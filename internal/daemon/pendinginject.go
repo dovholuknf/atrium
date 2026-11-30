@@ -174,8 +174,18 @@ func (d *Daemon) reholdPending(taskID string) {
 	if err != nil {
 		return
 	}
+	held := map[string]bool{}
+	d.pending.mu.Lock()
+	if ht := d.pending.by[taskID]; ht != nil {
+		for _, e := range ht.entries {
+			held[e.msgID] = true
+		}
+	}
+	d.pending.mu.Unlock()
 	for _, m := range pending {
-		d.deferPeerInjection(taskID, m.ID, m.FromPeer, m.Text, "", m.WaitTurn)
+		if !held[m.ID] {
+			d.deferPeerInjection(taskID, m.ID, m.FromPeer, m.Text, "", m.WaitTurn)
+		}
 	}
 }
 

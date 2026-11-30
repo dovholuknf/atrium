@@ -111,7 +111,7 @@
      `--term-thumb-hi` are set on the layout by `paintPaneBg` and fall back to the board's own when nothing is
      attached. */
   /* No transition: the colour changes on hover at once. Cutting the fade did not fix the flicker on hovering
-     this handle, which is how the search moved to the compositor and ended at `will-change` on `.term-pane`.
+     this handle, which is how the search moved to the compositor and ended at `will-change` on `#t-screen`.
      It stays cut because a 140ms fade on a 2px line is decoration nobody asked for. */
   .term-grip::after {
     content: ""; position: absolute; inset: 8px 2px;
@@ -413,19 +413,6 @@
        steps down where the bridge runs into it. */
     border: var(--framew, 1px) solid var(--framec, var(--term-edge, var(--stroke-dim)));
     border-radius: var(--r-lg); overflow: hidden;
-    /* The terminal keeps a compositor layer of its own. This pane holds a WebGL canvas, and without its own
-       layer it shares one with its siblings, so anything any of them repaints makes the compositor rebuild
-       the canvas too: hovering the 6px resize grip flickered the whole terminal, and so did leaving it.
-       An instrumented hover showed xterm doing nothing across a dozen enter and leave events: no `onRender`,
-       no ResizeObserver callback, no lost context. Nothing was re-measuring or redrawing the terminal, so no
-       work on that side of it would have helped.
-       What did not fix it is worth having written down. Removing the hover transition did not, so the repaint
-       is not about how long it takes. `contain: paint` on this pane did not: the grip is a sibling, so
-       containing this box isolates what is inside it and says nothing about a neighbour dirtying the layer
-       they share. Promoting the grip itself did not. Promoting this box did.
-       `will-change: transform` rather than `transform: translateZ(0)`, which is the same promotion written as
-       a hack, and rather than `contain`, which is a different mechanism this bug already ruled out. */
-    will-change: transform;
   }
   /* The bar keeps the board's colors whatever the terminal is themed. It is atrium's chrome: the name, the
      buttons and the cog belong to the board, and a bar that turned dark red with the terminal read as part of
@@ -657,6 +644,9 @@
     /* A little air under the bar and none at the bottom. The first line of output sitting against the bar
        read as clipped. */
     padding: 6px 0 0; margin: 0 5px; overflow: hidden;
+    /* Its own layer, or hovering the grip rebuilds the WebGL canvas and the terminal flickers. Not on the pane:
+       promoted at a half-pixel left edge, the pane lost its 1px right border. */
+    will-change: transform;
     /* The attached session's own background, so the strip xterm does not reach is the terminal's color rather
        than the board's. Falls back to nothing when there is no terminal, which is when the pane should look
        like the rest of the board. */

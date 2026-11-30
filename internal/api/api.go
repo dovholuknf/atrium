@@ -1065,6 +1065,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Replies != nil {
 		mux.HandleFunc("GET /v1/tasks/{id}/replies", s.cardReplies)
+		mux.HandleFunc("POST /v1/tasks/{id}/replytime", s.cardReplyTime)
 	}
 	if s.Changes != nil {
 		mux.HandleFunc("GET /v1/tasks/{id}/changes", s.cardChanges)

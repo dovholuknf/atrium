@@ -114,6 +114,7 @@
       next.forEach((v, k) => cards.set(k, v));
       loaded = true;
       tasksFails = 0;
+      if (window.mTime) window.mTime.src("list-read");
       mark("cards");
     } catch (e) {
       // Keep what is held, and ask again soon.
@@ -199,6 +200,7 @@
     if (d && d.row === 1 && d.id) {
       cards.set(d.id, d);
       if (during) during.set(d.id, d);
+      if (window.mTime) window.mTime.src("event");
       mark("cards");
       return;
     }

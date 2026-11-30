@@ -14,6 +14,8 @@ type fakeEnv struct {
 	dirs  map[string]bool // existing paths; true for a directory
 	vars  map[string]string
 	agent string
+	// onWindows answers windowsRoom.
+	onWindows bool
 }
 
 func (e fakeEnv) Git(string, gitexec.Op) (string, error) { return "", errors.New("no git here") }
@@ -31,6 +33,7 @@ func (e fakeEnv) HasPrefix(dir, prefix string) bool {
 }
 func (e fakeEnv) ReadFile(string) ([]byte, error) { return nil, errors.New("none") }
 func (e fakeEnv) Getenv(k string) string          { return e.vars[k] }
+func (e fakeEnv) OnWindows() bool                 { return e.onWindows }
 func (e fakeEnv) Agent() string                   { return e.agent }
 
 type call struct {

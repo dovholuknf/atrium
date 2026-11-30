@@ -26,8 +26,10 @@ type Rule struct {
 	ID    string   `json:"id"`
 	Check string   `json:"check"`
 	Tools []string `json:"tools"`
-	// Decision is "deny" (the default) or "allow". An allow answers the call
-	// without the permission prompt and stops the rules after it.
+	// Decision is "deny" (the default), "allow" or "rewrite". An allow answers
+	// the call without the permission prompt and stops the rules after it. A
+	// rewrite fixes the command and runs every rule again on the fix, and
+	// denies when its check cannot fix it.
 	Decision string `json:"decision,omitempty"`
 	// Reason is what the model reads. `{name}` is replaced by what the check
 	// found: the branch, the path, the git word.
@@ -108,7 +110,7 @@ func loadWith(raw []byte, table map[string]checkFunc) (*Rules, error) {
 		switch r.Decision {
 		case "":
 			r.Decision = "deny"
-		case "deny", "allow":
+		case "deny", "allow", "rewrite":
 		default:
 			return nil, fmt.Errorf("rule %s: decision %q is neither deny nor allow", r.ID, r.Decision)
 		}
@@ -128,9 +130,10 @@ func loadWith(raw []byte, table map[string]checkFunc) (*Rules, error) {
 
 // Input is the part of Claude Code's PreToolUse payload the guard reads.
 type Input struct {
-	ToolName  string `json:"tool_name"`
-	CWD       string `json:"cwd"`
-	ToolInput struct {
+	ToolName       string `json:"tool_name"`
+	CWD            string `json:"cwd"`
+	PermissionMode string `json:"permission_mode"`
+	ToolInput      struct {
 		Command      string `json:"command"`
 		FilePath     string `json:"file_path"`
 		Content      string `json:"content"`
@@ -148,6 +151,8 @@ type Decision struct {
 	Action string // "", "deny" or "allow"
 	Rule   string
 	Reason string
+	// Command is what the call runs instead, when a rewrite rule fixed it.
+	Command string
 }
 
 // Evaluate runs the rules in order against one tool call. The first rule that
@@ -173,15 +178,37 @@ func (rs *Rules) Evaluate(in Input, env Env) (d Decision) {
 				Reason: fmt.Sprintf("atrium's guard failed on this call (rule %s: %v), so it is refused. Rephrase it, or have the user run it.", id, p)}
 		}
 	}()
-	for _, r := range rs.List {
+	var notes []string
+	fixed := ""
+	for i := 0; i < len(rs.List); i++ {
+		r := rs.List[i]
 		if !ctx.toolMatches(r) {
 			continue
 		}
 		current = r
 		hit, name := rs.table[r.Check](ctx, r)
-		if hit {
-			return Decision{Action: r.Decision, Rule: r.ID, Reason: strings.ReplaceAll(r.Reason, "{name}", name)}
+		if !hit {
+			continue
 		}
+		if r.Decision == "rewrite" && ctx.rewrite != "" && len(notes) < 4 {
+			in.ToolInput.Command = ctx.rewrite
+			notes = append(notes, ctx.note)
+			fixed = r.ID
+			ctx = &evalCtx{in: in, env: env}
+			i = -1
+			continue
+		}
+		d := Decision{Action: r.Decision, Rule: r.ID, Reason: strings.ReplaceAll(r.Reason, "{name}", name)}
+		if d.Action == "rewrite" {
+			d.Action = "deny"
+		}
+		if d.Action == "allow" && len(notes) > 0 {
+			d.Command, d.Reason = in.ToolInput.Command, strings.Join(notes, " ")+" "+d.Reason
+		}
+		return d
+	}
+	if len(notes) > 0 {
+		return Decision{Action: "allow", Rule: fixed, Reason: strings.Join(notes, " "), Command: in.ToolInput.Command}
 	}
 	return Decision{}
 }
@@ -195,6 +222,10 @@ type evalCtx struct {
 	gits   []*gitCall
 	gitsOK bool
 	hub    *bool
+	// rewrite is the command a rewrite rule's check fixed, and note the
+	// sentence that says what it changed.
+	rewrite string
+	note    string
 }
 
 func (c *evalCtx) toolMatches(r *Rule) bool {

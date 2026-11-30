@@ -249,6 +249,14 @@ if (src.some(s => !s)) {
     fail("a card is excluded when one term matches its name and another matches its tags. " +
       "Terms are meant to be able to come from different fields.");
   }
+  const spread = { worktree: "D:/worktrees/github/dovholuknf/atrium/f-git-modes-form", display_repo: "atrium",
+    host: "github", org: "dovholuknf", branch: "claude/f-git-modes-form", display_title: "f-git-modes-form", tags: [] };
+  if (run.swScore(spread, "mint") >= 0) {
+    fail("a subsequence matches across the title and the owner/repo label, so `mint` lists unrelated cards.");
+  }
+  if (run.swScore(named, "atsw") < 0) {
+    fail("an abbreviation like `atsw` no longer finds `atrium:switcher`.");
+  }
   // Nothing typed scores everything the same, which is what leaves the recents
   // order in charge of the list you see first.
   says(run.swScore(named, ""), 0, "an empty query scores a card as though something was typed.");

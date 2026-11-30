@@ -15,8 +15,7 @@
 #>
 param(
     [string]$Repo,
-    [string]$Dest = (Join-Path $HOME '.atrium/push-to-github.ps1'),
-    [Parameter(ValueFromRemainingArguments)][string[]]$PassThrough
+    [string]$Dest = (Join-Path $HOME '.atrium/push-to-github.ps1')
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Repo) {
@@ -47,4 +46,5 @@ if ($same) {
         'kept the old copy'
     }
 }
-& $Dest -Repo $Repo @PassThrough
+# $args, not a [string[]] remaining-args param: that one splats $null into -PollSeconds (0, a busy loop) when empty.
+& $Dest -Repo $Repo @args

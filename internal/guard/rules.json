@@ -41,6 +41,29 @@
       "reason": "Do not start a desktop app from this shell. It inherits this card's ATRIUM_TASK_ID and ATRIUM_AGENT_NAME, so its own sessions fire hooks as this card. Ask the user to start it."
     },
     {
+      "id": "visible-window-cmd-start",
+      "check": "visible-window",
+      "tools": ["shell"],
+      "decision": "rewrite",
+      "params": {"names": ["cmd-start"]},
+      "reason": "Add /b (or /min) right after start in '{name}', because the room runs on the human's own desktop and a window it opens lands there."
+    },
+    {
+      "id": "visible-window-start-process",
+      "check": "visible-window",
+      "tools": ["shell"],
+      "decision": "rewrite",
+      "params": {"names": ["start-process"]},
+      "reason": "Add -WindowStyle Hidden (or -NoNewWindow) to '{name}', because the room runs on the human's own desktop and a window it opens lands there."
+    },
+    {
+      "id": "visible-window-wmi",
+      "check": "visible-window",
+      "tools": ["shell"],
+      "params": {"names": ["wmi"]},
+      "reason": "Pass a Win32_ProcessStartup with ShowWindow = 0 as ProcessStartupInformation to '{name}', because the room runs on the human's own desktop and a window it opens lands there."
+    },
+    {
       "id": "git-alias-config",
       "check": "git-alias-config",
       "tools": ["shell"],

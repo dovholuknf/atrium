@@ -399,6 +399,9 @@ func (d *Daemon) handleStop(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			d.itemCarried(task.ID, msgs)
 		}
+	} else {
+		// The turn is over for good and the hook will not block, so what a hook was to carry is typed instead.
+		d.reholdPending(task.ID)
 	}
 	if err != nil || len(msgs) == 0 {
 		// Not over while a subagent is out. The Stop that follows its report
