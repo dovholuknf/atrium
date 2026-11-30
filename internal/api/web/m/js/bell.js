@@ -136,6 +136,7 @@
     const cards = window.mStore.cards();
     const first = !baseline;
     let rang = false;
+    const ids = [];
     cards.forEach(t => {
       if (t.archived_at || t.status !== "needs-input") return;
       const key = t.id + "@" + (t.waiting_since || "");
@@ -145,9 +146,10 @@
       if (watching(t.id)) return;
       record(name(t) + " is waiting for you", "", t.id);
       rang = true;
+      ids.push(t.id);
     });
     baseline = true;
-    if (rang) play("waiting");
+    if (rang) { play("waiting"); if (window.mTime) window.mTime.beep(ids, "waiting", blocked()); }
   }
 
   function onPerms() {

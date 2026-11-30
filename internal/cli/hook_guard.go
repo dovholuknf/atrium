@@ -74,7 +74,41 @@ func guardHook(stdin []byte, env guard.Env) (out []byte) {
 			Reason: fmt.Sprintf("atrium's guard rules in %s do not load (%v), so this is refused. "+
 				"Fix that file with Write or Edit, or unset %s to use the built-in rules.", path, err, guardRulesEnv)})
 	}
-	return guardOutput(rules.Evaluate(in, env))
+	d := rules.Evaluate(in, env)
+	if d.Command != "" {
+		return guardRewriteOutput(d, in.PermissionMode, stdin)
+	}
+	return guardOutput(d)
+}
+
+// guardRewriteOutput runs the command a rewrite rule fixed. It allows without a prompt only in a mode that would
+// already have run the original without one, and otherwise asks, so the fix never gets more than the original would.
+func guardRewriteOutput(d guard.Decision, mode string, stdin []byte) []byte {
+	var raw struct {
+		ToolInput map[string]any `json:"tool_input"`
+	}
+	var upd map[string]any
+	if json.Unmarshal(stdin, &raw) == nil && strField(raw.ToolInput, "command") != "" {
+		upd = editedInput(raw.ToolInput, d.Command)
+	}
+	if upd == nil {
+		return guardOutput(guard.Decision{Action: "deny", Rule: d.Rule,
+			Reason: "atrium's guard could not apply its fix to this call, so it is refused: " + d.Reason})
+	}
+	action := "ask"
+	if mode == "bypassPermissions" || mode == "auto" {
+		action = "allow"
+	}
+	b, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName":            "PreToolUse",
+		"permissionDecision":       action,
+		"permissionDecisionReason": d.Reason,
+		"updatedInput":             upd,
+	}})
+	if err != nil {
+		return nil
+	}
+	return b
 }
 
 // guardRules is the override file when one is named, the built-in rules

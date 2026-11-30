@@ -714,11 +714,15 @@
     heldBySel = false;
     if (els && openId) paintReplies();
   }
+  function timeRender() {
+    const c = cache.get(openId), l = c && !c.failed && c.replies;
+    if (window.mTime) window.mTime.render(openId, l && l.length ? l[l.length - 1].at : "");
+  }
   function paintReplies() {
     const t = window.mStore.card(openId);
     if (!t) return;
     const html = repliesHTML(t, cache.get(openId));
-    if (els.replies.dataset.sig === html) { settle(); return; }
+    if (els.replies.dataset.sig === html) { timeRender(); settle(); return; }
     // Not under a selection: a redraw replaces every node, so the text being selected would be lost. It is drawn when
     // the selection goes (selectionchange).
     // A selection left after a native copy would hold it for good, so the hold ends when the composer takes focus (the
@@ -737,6 +741,7 @@
     }
     els.replies.innerHTML = html;
     els.replies.dataset.sig = html;
+    timeRender();
     if (hold) {
       const el = Array.from(els.replies.querySelectorAll("[data-k]")).find(e => e.dataset.k === hold.k);
       if (el) { const d = el.getBoundingClientRect().top - hold.y; if (d) setTop(els.scroll.scrollTop + d); }
@@ -788,11 +793,12 @@
 
   // The last replies. Read on open, when the card's turn ends and when its `output_at` moves, never on a timer. The working line follows the task
   // events, through the store.
-  async function loadReplies() {
+  async function loadReplies(why) {
     const id = openId;
     if (!id) return;
     const mine = ++seq;
     lastRead = Date.now();
+    const timed = window.mTime && window.mTime.fetchStart(id, why || "");
     let got;
     try {
       const r = await window.mNet.api("/v1/tasks/" + encodeURIComponent(id) + "/replies?n=" + REPLIES_N);
@@ -800,6 +806,7 @@
     } catch (e) {
       got = { failed: true };
     }
+    if (timed) timed(got.failed);
     if (mine !== seq || id !== openId) return;
     const o = older(id);
     // The newest window moves on with every refresh, pushing its oldest entries out of reach of the cursor the older
@@ -866,11 +873,11 @@
     if (out) outAt = out;
     const act = actOf(t);
     // A turn end or an `output_at` move reads at once, and the activity that came with it is covered by that read.
-    if (key !== turnKey || moved) { turnKey = key; actKey = act; clearTimeout(actTimer); actTimer = 0; loadReplies(); paintDocs(); }
+    if (key !== turnKey || moved) { turnKey = key; actKey = act; clearTimeout(actTimer); actTimer = 0; loadReplies(moved ? "output_at" : "turn"); paintDocs(); }
     if (act !== actKey) {
       actKey = act;
       // Only for a row with no `output_at`: where it is reported, its move is the signal.
-      if (!out && !actTimer) actTimer = setTimeout(() => { actTimer = 0; if (openId) loadReplies(); }, Math.max(0, lastRead + ACT_GAP - Date.now()));
+      if (!out && !actTimer) actTimer = setTimeout(() => { actTimer = 0; if (openId) loadReplies("activity"); }, Math.max(0, lastRead + ACT_GAP - Date.now()));
     }
   }
 
@@ -1256,7 +1263,7 @@
     // The thread is read on open and on a turn ending, both events. A reply that landed while the stream was down sent
     // none, so coming back reads it again.
     let wasLive = false;
-    window.mNet.on("live", () => { const on = !!window.mNet.live(); if (on && !wasLive && openId) loadReplies(); wasLive = on; });
+    window.mNet.on("live", () => { const on = !!window.mNet.live(); if (on && !wasLive && openId) loadReplies("live"); wasLive = on; });
     els.menuBack = q("m-card-menu-back");
     els.pick.addEventListener("click", () => menuToggle(els.pick));
     els.homePick = q("m-home-pick");
@@ -1274,6 +1281,7 @@
     q("m-card-changes").addEventListener("click", () => { if (openId && window.mChanges) window.mChanges.openCard(openId); });
     els.replies.addEventListener("click", bubbleAct);
     document.addEventListener("selectionchange", () => { if (heldBySel && els && openId && !selecting()) { heldBySel = false; clearTimeout(holdTimer); holdTimer = 0; paintReplies(); } });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && els && openId) loadReplies("visible"); });
     els.replies.addEventListener("click", e => {
       const c = e.target.closest && e.target.closest(".chg-chip");
       if (c && openId && window.mChanges) window.mChanges.openTurn(openId, c.dataset.at);

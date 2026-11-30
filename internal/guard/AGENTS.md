@@ -39,8 +39,11 @@ the answer go), and it corrects rather than prevents, since the reply is written
 2. **The rules are data, the checks are code.** A rule in `rules.json` names a check from the `checks` table in
    `checks.go`, and carries its tools, its params, its decision and the sentence the model reads. A new check is Go
    code AND a table entry. A rule naming a check that is not in the table fails the load.
-3. **Order matters. The first rule that matches answers.** `decision` is `deny` (the default) or `allow`. An allow
-   answers without the permission prompt and stops the rules after it.
+3. **Order matters. The first rule that matches answers.** `decision` is `deny` (the default), `allow` or `rewrite`.
+   An allow answers without the permission prompt and stops the rules after it. A rewrite fixes the command, runs
+   every rule again on the fix, and denies when its check cannot fix it safely. The hook sends the fix as
+   `updatedInput` and asks, unless `permission_mode` is `auto` or `bypassPermissions`, so a fix never gets more than
+   the original would.
 4. **`ATRIUM_GUARD_RULES` REPLACES the built-in set, it does not add to it.** A personal rules file has to carry
    atrium's own rules too, copied from `rules.json`.
 5. **A rule sees parsed commands, never raw text.** Bash goes through `mvdan.cc/sh`, the PowerShell tool through the
@@ -60,8 +63,13 @@ the answer go), and it corrects rather than prevents, since the reply is written
 
 ## Known limits
 
-The guard reads command text. It cannot see `Start-Process` or other ways of starting a program it does not parse, a
-renamed copy of a binary, or the contents of a script file run by path.
+The guard reads command text. It cannot see ways of starting a program it does not parse, a renamed copy of a binary,
+or the contents of a script file run by path.
+
+The `visible-window-*` rules answer only on Windows and match narrowly: `Start-Process` (and pwsh's `start`, `saps`)
+with no `-WindowStyle Hidden` or `-NoNewWindow`, `cmd /c start` with no `/b` or `/min`, and Win32_Process Create with
+no `ShowWindow = 0`. The first two are rewritten when the name is in command position exactly once per match. A
+check that breaks there lets the call through.
 
 `outside-card-folder` reads `ATRIUM_CARD_ROOT`, which the room sets only while the `guard_card_root` setting is on. It
 checks Write, Edit, redirects, git clone and worktree add, tar (-C, -f of a create, the cwd without -C), unzip -d,
@@ -82,6 +90,7 @@ that leads in.
 | `bash.go` | the Bash tool's commands through `mvdan.cc/sh`, falling back to the tokenizer |
 | `pwsh.go` | the PowerShell tool's tokenizer. Not a parser: enough to tell commands from arguments |
 | `env.go` | `Env` and `OSEnv`, the machine behind an interface |
+| `windows.go` | `visible-window`: a command that would open a window on the desktop, and its fix |
 | `*_integration_test.go` | behind the `integration` build tag. Real git, kept off the operator's git config by `internal/testguard` |
 
 ## Tests

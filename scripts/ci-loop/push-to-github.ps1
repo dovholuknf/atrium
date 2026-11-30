@@ -69,8 +69,12 @@ param(
     [string]$QueueDir,
     [string]$PrivateDir = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'atrium-ci-loop')
 )
+if ($PollSeconds -lt 1) {
+    $PollSeconds = 5
+    Write-Host 'PollSeconds was below 1, using 5' -ForegroundColor Yellow
+}
 $ErrorActionPreference = 'Stop'
-$self = Get-Item -LiteralPath $PSCommandPath
+$self =Get-Item -LiteralPath $PSCommandPath
 $selfHash = (Get-FileHash -LiteralPath $self.FullName -Algorithm SHA256).Hash.Substring(0, 12).ToLower()
 Write-Host "push-to-github $selfHash, written $($self.LastWriteTime.ToString('yyyy-MM-dd HH:mm')), $($self.FullName)" -ForegroundColor Cyan
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value

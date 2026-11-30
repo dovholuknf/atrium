@@ -43,6 +43,7 @@ func init() {
 		"content":                checkContent,
 		"file-name":              checkFileName,
 		"outside-home":           checkOutsideHome,
+		"visible-window":         checkVisibleWindow,
 	}
 }
 

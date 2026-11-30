@@ -6,7 +6,6 @@ import (
 	"os"
 	"time"
 
-	basedetach "github.com/dovholuknf/atrium/internal/base/detach"
 	"github.com/dovholuknf/atrium/internal/statusline"
 	"github.com/spf13/cobra"
 )
@@ -49,7 +48,7 @@ func spawnPost(url string, body []byte) {
 	if err != nil {
 		return
 	}
-	if p, err := basedetach.Start(exe, []string{"statusline", "--post-url", url, "--post-body", string(body)}, ""); err == nil {
+	if p, err := startPost(exe, []string{"statusline", "--post-url", url, "--post-body", string(body)}); err == nil {
 		_ = p.Release()
 	}
 }
