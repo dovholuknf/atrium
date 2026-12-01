@@ -642,6 +642,7 @@ func startTestDaemon(t *testing.T) (agentAddr, humanAddr string) {
 			cancel()
 			<-done
 			d.WaitActivity()
+			d.WaitCapabilities()
 			d.Close()
 		}
 		up, died := false, false

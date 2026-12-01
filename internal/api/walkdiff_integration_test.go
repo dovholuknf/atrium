@@ -489,7 +489,9 @@ func TestWalkDiffOfAnUnchangedTreeRunsNoGitPerFile(t *testing.T) {
 	t.Setenv("GIT_TRACE", trace)
 	spawns := func() int {
 		raw, _ := os.ReadFile(trace)
-		return strings.Count(string(raw), "trace: built-in: git ")
+		// gitexec rereads the hook names while .git is under two seconds old, which a fast run always is.
+		return strings.Count(string(raw), "trace: built-in: git ") -
+			strings.Count(string(raw), "trace: built-in: git config -z --show-scope --show-origin --list")
 	}
 	same := func(why string, want ...string) {
 		t.Helper()

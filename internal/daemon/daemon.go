@@ -348,6 +348,8 @@ type Daemon struct {
 	exits sync.WaitGroup
 	// activity counts the onActivity goroutines handleActivity detached after its reply, so a test can wait for them.
 	activity sync.WaitGroup
+	// capLoop counts the capability loop, which writes its results file beside the database after ctx ends.
+	capLoop sync.WaitGroup
 
 	// gone is what the reaper remembers about worktrees that have vanished. See
 	// worktreegone.go.
@@ -1354,7 +1356,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		// started inside it would race the first fixture.
 		d.settle.begin()
 		// Probes what is due and reads the hub's declared list. See capabilities.go.
-		go d.capabilityLoop(ctx)
+		d.capLoop.Add(1)
+		go func() { defer d.capLoop.Done(); d.capabilityLoop(ctx) }()
 		// Say so on the stream, and say again when the window closes. See health.go.
 		go d.WatchSettle(ctx)
 		// Terminals that come up with the daemon, and then the ones that were
