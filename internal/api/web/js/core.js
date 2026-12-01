@@ -285,12 +285,14 @@ function apiTake(write) {
   apiInflight++;
   if (write) apiWrites++;
 }
-function apiSlot(path, wait, write) {
-  if (apiFits(write)) { apiTake(write); return Promise.resolve(); }
+// An upload is a person waiting on it, so it goes at once, over the cap: fetchyield.js frees it a socket.
+function apiSlot(path, wait, write, now) {
+  if (now || apiFits(write)) { apiTake(write); return Promise.resolve(); }
   return new Promise((res, rej) => {
     let timer = 0;
     const take = () => { clearTimeout(timer); res(); };
     take.write = write;
+    take.path = path;
     apiQueue.push(take);
     // Six calls that never answer must not hold every later read in this queue forever.
     if (wait) timer = setTimeout(() => {
@@ -304,7 +306,9 @@ function apiSlot(path, wait, write) {
 function apiRelease(write) {
   apiInflight--;
   if (write) apiWrites--;
-  const i = apiQueue.findIndex(t => apiFits(t.write));
+  // A write is somebody's click, so it goes ahead of every queued read: a paste sat 32s behind a reattach's reads.
+  let i = apiQueue.findIndex(t => t.write && apiFits(true));
+  if (i < 0) i = apiQueue.findIndex(t => apiFits(t.write));
   if (i < 0) return;
   const next = apiQueue.splice(i, 1)[0];
   apiTake(next.write);
@@ -367,6 +371,8 @@ const API_WRITE_TIMEOUT = 60000;
 let hubGateP = null;
 const HUB_GATE_PROBE_MS = 1000;
 const hubGateStatus = (s) => s === 502 || s === 503 || s === 504;
+// A card's own path answered 503 by a hub is that card's room away, and the hub that answered is up.
+const hubGateCard = (path) => /^\/v1\/tasks\/[^/?]+\/./.test(path);
 function hubGateTrip() {
   if (hubGateP) return;
   let open;
@@ -395,7 +401,7 @@ const apiFetch = async (path, opts) => {
   const read = !opts || !opts.method || opts.method === "GET";
   for (;;) {
     if (read) while (hubGateP) await hubGateP;
-    await apiSlot(path, read ? API_READ_TIMEOUT : 0, !read);
+    await apiSlot(path, read ? API_READ_TIMEOUT : 0, !read, !read && opts.body instanceof FormData);
     // The gate may have closed while this waited for a slot.
     if (!read || !hubGateP) break;
     apiRelease();
@@ -427,7 +433,7 @@ const apiFetch = async (path, opts) => {
   }
   clearTimeout(timer);
   apiFailStreak = 0;
-  if (read && hubGateStatus(res.status)) hubGateTrip();
+  if (read && hubGateStatus(res.status) && !hubGateCard(path)) hubGateTrip();
   try {
     return await apiFinish(res);
   } finally {

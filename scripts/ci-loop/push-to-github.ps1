@@ -142,7 +142,7 @@ function Get-OriginCommit([string]$branch) {
     G rev-parse --verify "refs/remotes/origin/$branch^{commit}"
 }
 function Invoke-Rerun($id, [switch]$FailedOnly) {
-    $flags = if ($FailedOnly) { '--failed' }
+    $flags = @(if ($FailedOnly) { '--failed' })
     Invoke-GH run rerun $id --repo $GhRepo @flags
 }
 

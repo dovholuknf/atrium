@@ -3,14 +3,17 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -452,5 +455,81 @@ func TestWalkDiffProbeAndSummaryLeaveThePatchOut(t *testing.T) {
 	code, out, body := walkDiffQuery(t, s, task.ID, "?summary=1")
 	if code != http.StatusOK || out.Diff != "" || out.Modes["unstaged"] != 1 {
 		t.Errorf("summary: %d %s", code, body)
+	}
+}
+
+// AN UNCHANGED TREE IS NOT RE-WALKED: a board resyncs its walk every four seconds, and on Windows each git costs
+// real CPU. A change to a dirty file, a clean tracked file, a new file or a base ref is still walked, byte for byte.
+func TestWalkDiffOfAnUnchangedTreeRunsNoGitPerFile(t *testing.T) {
+	s, st, work := fileServer(t)
+	write := walkRepo(t, work, "feature")
+	write("base.txt", "base\nedited\n")
+	for _, f := range []string{"n1.txt", "n2.txt", "n3.txt", "n4.txt", "n5.txt"} {
+		write(f, f+"\n")
+	}
+	task := cardIn(t, st, work)
+	settle := func() {
+		t.Helper()
+		then := time.Now().Add(-time.Hour)
+		if err := filepath.WalkDir(work, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() && d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			if err != nil || d.IsDir() {
+				return err
+			}
+			return os.Chtimes(p, then, then)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trace := filepath.Join(t.TempDir(), "trace.txt")
+	t.Setenv("GIT_TRACE", trace)
+	spawns := func() int {
+		raw, _ := os.ReadFile(trace)
+		return strings.Count(string(raw), "trace: built-in: git ")
+	}
+	same := func(why string, want ...string) {
+		t.Helper()
+		code, out, body := walkDiffGet(t, s, task.ID)
+		fresh, _, err := walkModeAnswer(context.Background(), work, "")
+		if code != http.StatusOK || err != nil || !reflect.DeepEqual(out, fresh) {
+			t.Fatalf("%s: %d %v\n%s\nnot\n%+v", why, code, err, body, fresh)
+		}
+		for _, w := range want {
+			if !strings.Contains(out.Diff, w) {
+				t.Errorf("%s: the patch has no %s:\n%s", why, w, out.Diff)
+			}
+		}
+	}
+
+	settle()
+	first := spawns()
+	walkDiffGet(t, s, task.ID)
+	cold := spawns() - first
+	walkDiffGet(t, s, task.ID)
+	warm := spawns()
+	_, _, before := walkDiffGet(t, s, task.ID)
+	_, _, after := walkDiffGet(t, s, task.ID)
+	again := spawns() - warm
+	t.Logf("gits: first walk %d, each resync of the unchanged tree %d", cold, again/2)
+	if again > 2*4 || before != after {
+		t.Errorf("two resyncs of an unchanged tree ran %d gits, answers equal %v", again, before == after)
+	}
+
+	write("base.txt", "base\nedited twice\n")
+	settle()
+	same("a dirty file edited again", "+edited twice")
+	write("one.txt", "ONE edited\n")
+	settle()
+	same("a clean tracked file edited", "+ONE")
+	write("n1.txt", "N1\n")
+	settle()
+	same("a new file edited", "+N1")
+	git(t, work, "update-ref", "refs/heads/main", "HEAD")
+	settle()
+	same("the base moved to HEAD")
+	if _, out, _ := walkDiffGet(t, s, task.ID); len(out.Commits) != 0 {
+		t.Errorf("the base moved to HEAD but the walk still names %v", out.Commits)
 	}
 }

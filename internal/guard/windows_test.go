@@ -85,14 +85,13 @@ var windowCases = []windowCase{
 }
 
 func TestVisibleWindows(t *testing.T) {
-	winEnv := env0
-	winEnv.onWindows = true
 	rules, err := Builtin()
 	if err != nil {
 		t.Fatal(err)
 	}
+	rules.windowsRoom = true
 	for _, c := range windowCases {
-		d := rules.Evaluate(call{tool: c.tool, cmd: c.cmd}.input(), winEnv)
+		d := rules.Evaluate(call{tool: c.tool, cmd: c.cmd}.input(), env0)
 		if d.Action != c.action || d.Rule != c.rule || d.Command != c.fix {
 			t.Errorf("%s %q (%s): want %q %q %q, got %q %q %q (%s)", c.tool, c.cmd, c.note,
 				c.action, c.rule, c.fix, d.Action, d.Rule, d.Command, d.Reason)
@@ -105,22 +104,22 @@ func TestVisibleWindows(t *testing.T) {
 
 func TestVisibleWindowsOnlyOnWindows(t *testing.T) {
 	rules, _ := Builtin()
+	rules.windowsRoom = false
 	if d := rules.Evaluate(call{tool: "PowerShell", cmd: `Start-Process notepad`}.input(), env0); d.Action != "" {
 		t.Fatalf("answered off Windows: %+v", d)
 	}
 }
 
 func TestVisibleWindowReasonNamesCommandAndFlag(t *testing.T) {
-	winEnv := env0
-	winEnv.onWindows = true
 	rules, _ := Builtin()
+	rules.windowsRoom = true
 	for cmd, want := range map[string][]string{
 		`saps notepad`:                            {"saps", "-WindowStyle Hidden"},
 		`Start-Process x -WindowStyle Normal`:     {"'Start-Process'", "-WindowStyle Hidden"},
 		`cmd /c start x`:                          {"cmd /c start", "/b"},
 		`([wmiclass]"Win32_Process").Create("x")`: {"Win32_Process", "ShowWindow = 0"},
 	} {
-		d := rules.Evaluate(call{tool: "PowerShell", cmd: cmd}.input(), winEnv)
+		d := rules.Evaluate(call{tool: "PowerShell", cmd: cmd}.input(), env0)
 		for _, w := range want {
 			if !strings.Contains(d.Reason, w) {
 				t.Errorf("%q: reason lacks %q: %s", cmd, w, d.Reason)
@@ -131,20 +130,17 @@ func TestVisibleWindowReasonNamesCommandAndFlag(t *testing.T) {
 
 // The fixed command still goes through every other rule.
 func TestVisibleWindowFixIsCheckedAgain(t *testing.T) {
-	winEnv := env0
-	winEnv.onWindows = true
 	rules, _ := Builtin()
-	d := rules.Evaluate(call{tool: "PowerShell", cmd: "Start-Process notepad\nfind . -name x"}.input(), winEnv)
+	rules.windowsRoom = true
+	d := rules.Evaluate(call{tool: "PowerShell", cmd: "Start-Process notepad\nfind . -name x"}.input(), env0)
 	if d.Action != "deny" || d.Rule != "no-find" || d.Command != "" {
 		t.Fatalf("got %+v", d)
 	}
 }
 
 func TestVisibleWindowCheckThatBreaksAllows(t *testing.T) {
-	winEnv := env0
-	winEnv.onWindows = true
 	r := &Rule{Params: Params{Names: []string{"start-process"}}}
-	c := &evalCtx{in: call{tool: "PowerShell", cmd: "Start-Process x"}.input(), env: winEnv}
+	c := &evalCtx{in: call{tool: "PowerShell", cmd: "Start-Process x"}.input(), windowsRoom: true}
 	c.script = &Script{Cmds: []*Cmd{nil}}
 	if hit, _ := checkVisibleWindow(c, r); hit || c.rewrite != "" {
 		t.Fatal("a broken check answered")

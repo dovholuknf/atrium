@@ -2,19 +2,9 @@ package guard
 
 import (
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 )
-
-// windowsRoom says the room is on Windows, the only place a command here can
-// open a window on the human's desktop. An Env that has OnWindows answers it.
-func windowsRoom(env Env) bool {
-	if e, ok := env.(interface{ OnWindows() bool }); ok {
-		return e.OnWindows()
-	}
-	return runtime.GOOS == "windows"
-}
 
 // windowFix is one command that would open a window, and the flag that stops
 // it. An empty add means it cannot be fixed safely.
@@ -36,7 +26,7 @@ func checkVisibleWindow(c *evalCtx, r *Rule) (hit bool, name string) {
 			c.rewrite, c.note = "", ""
 		}
 	}()
-	if !windowsRoom(c.env) || len(r.Params.Names) != 1 {
+	if !c.windowsRoom || len(r.Params.Names) != 1 {
 		return false, ""
 	}
 	s := c.Script()

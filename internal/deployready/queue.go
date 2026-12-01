@@ -2,7 +2,9 @@ package deployready
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os/exec"
 	"path"
 	"regexp"
 	"sort"
@@ -118,7 +120,7 @@ func (c *Checker) Queue(ctx context.Context, hub string, rooms []Live) Queue {
 		list := hubList
 		full := ""
 		if sha := strings.ToLower(strings.TrimSpace(r.Commit)); shaRe.MatchString(sha) {
-			full, _ = c.rev(ctx, sha)
+			full = c.liveRev(ctx, sha, tip)
 		}
 		if full == "" {
 			q.Unreported = append(q.Unreported, r.Name)
@@ -245,3 +247,31 @@ func (q Queue) Markdown() string {
 	}
 	return b.String()
 }
+
+// liveRev is a running commit's full id, or "" when the checkout lacks it. A found commit is kept for good, and a
+// missing one until the branch moves, so rooms on one build the checkout lacks cost one git and not one each a pass.
+func (c *Checker) liveRev(ctx context.Context, sha, tip string) string {
+	c.mu.Lock()
+	k, ok := c.lives[sha]
+	c.mu.Unlock()
+	if ok && (k.full != "" || k.tip == tip) {
+		return k.full
+	}
+	full, err := c.rev(ctx, sha)
+	var ee *exec.ExitError
+	if err != nil && (!errors.As(err, &ee) || ee.ExitCode() != 1) {
+		return ""
+	}
+	c.mu.Lock()
+	if c.lives == nil || len(c.lives) >= maxLives {
+		c.lives = map[string]liveCommit{}
+	}
+	c.lives[sha] = liveCommit{full: full, tip: tip}
+	c.mu.Unlock()
+	return full
+}
+
+// maxLives bounds the running commits kept, far more than there are rooms.
+const maxLives = 256
+
+type liveCommit struct{ full, tip string }

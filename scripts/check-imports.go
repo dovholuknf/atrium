@@ -191,7 +191,7 @@ var table = []row{
 		"internal/base/addrfile", "internal/base/seenhost", "internal/statusline", "internal/link/ctl",
 		"docs/runtime/contract", "internal/base/dblock", "internal/base/testwait", "internal/worktrees",
 		"internal/base/address", "internal/api", "internal/base/cardcolors", "internal/base/cardproc", "internal/base/cardroot", "internal/base/claudeconf",
-		"internal/daemon", "internal/daemon/screen", "internal/deployready", "internal/base/detach", "internal/base/docshare", "internal/base/edge", "internal/base/forge", "internal/base/gitexec", "internal/gitsync",
+		"internal/daemon", "internal/daemon/roomconf", "internal/daemon/screen", "internal/deployready", "internal/base/detach", "internal/base/docshare", "internal/base/edge", "internal/base/forge", "internal/base/gitexec", "internal/gitsync",
 		"internal/guard", "internal/hubstore", "internal/link", "internal/link/conn", "internal/link/transport", "internal/link/wire",
 		"internal/base/nowindow", "internal/base/oslog", "internal/ptyhost", "internal/base/remoteaccess", "internal/base/requirements", "internal/base/resources", "internal/roomspec",
 		"internal/roomstats", "internal/runnersetup", "internal/base/setupcheck", "internal/shepherd", "internal/base/sshcfg", "internal/base/sshtarget", "internal/sshwizard",

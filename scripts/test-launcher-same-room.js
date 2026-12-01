@@ -15,7 +15,7 @@ function liftFn(name) {
 }
 
 const launcherOf = new Function(["bareId", "roomOf", "launcherOf"].map(n => liftFn(n)).join("\n") + "\nreturn launcherOf;")();
-const termNest = new Function(page.match(/^const (SUBAGENT|INTERVIEW|RESIDENT|DIRECTOR)_TAG = .*$/gm).join("\n") + "\n" +
+const termNest = new Function(page.match(/^const (SUBAGENT|INTERVIEW|RESIDENT|DIRECTOR|TOP_LEVEL)_TAG = .*$/gm).join("\n") + "\n" +
   ["bareId", "roomOf", "launcherOf", "isSubagent", "isInterview", "nestsUnderLauncher", "termNest"].map(n => liftFn(n)).join("\n") +
   "\nreturn termNest;")();
 
@@ -41,6 +41,10 @@ const director = Object.assign({}, resident, { id: "room-d~d1", tags: ["atrium:d
 is(termNest([orch2, director]).nested.has(director.id), false, "a director stays a top row");
 const untagged = { id: "room-d~u1", spawned_by: "orchestrator-room-e-control@room-e-control", tags: [] };
 is(termNest([orch2, untagged]).nested.has(untagged.id), true, "an untagged card with a launcher, a CLI launch or a re-parent, nests");
+const top = { id: "room-d~t1", spawned_by: "orchestrator-room-e-control@room-e-control", spawned_by_id: "room-e-control~01a0f2da",
+  tags: ["atrium:subagent", "atrium:top-level", "origin:agent"] };
+is(termNest([orch2, top]).nested.has(top.id), false, "a card launched top_level stays a top row");
+is(launcherOf(top, [orch2, top]), orch2, "a top_level card keeps its launcher");
 is(termNest([orch2, { id: "room-d~h1", spawned_by: "@human", tags: [] }]).nested.size, 0, "a card the human launched stays a top row");
 
 if (bad) process.exit(1);

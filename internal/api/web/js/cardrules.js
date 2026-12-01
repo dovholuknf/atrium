@@ -194,11 +194,13 @@ function cardHidden(t) {
   if (!isMinion(t) || minionShown() || cardNeedsYou(t)) return false;
   return !(typeof termTask !== "undefined" && termTask && termTask.id === t.id);
 }
-// A director stays a top row. Any other card nests under its launcher, tagged or not: a CLI launch and a re-parent add no tag.
+// A director, or a card launched with top_level, stays a top row. Any other card nests under its launcher, tagged or not: a
+// CLI launch and a re-parent add no tag.
 const DIRECTOR_TAG = "atrium:director";
+const TOP_LEVEL_TAG = "atrium:top-level";
 function nestsUnderLauncher(t) {
   const has = tag => !!(t && Array.isArray(t.tags) && t.tags.some(x => String(x).trim().toLowerCase() === tag));
-  return !!t && (isSubagent(t) || !has(DIRECTOR_TAG)) && !isInterview(t);
+  return !!t && (isSubagent(t) || !has(DIRECTOR_TAG)) && !isInterview(t) && !has(TOP_LEVEL_TAG);
 }
 
 // THE CARD THAT LAUNCHED `t`, from `cards`, or null. Every list that nests a child under its launcher asks this one

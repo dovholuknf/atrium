@@ -70,9 +70,13 @@ func newControl() *cobra.Command {
 			"the turn ends before the session is taken down.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if restartNow {
-				// The detached half. Not a separate binary, so there is one
-				// thing to install and it can never be a version behind.
+				// The detached half, in this binary so it is never a version behind.
 				return runRestart(db, delay)
+			}
+			if os.Getenv(controlChildEnv) == "" {
+				if exe, err := os.Executable(); err == nil {
+					return superviseControl(cmd.Context(), exe, os.Args[1:])
+				}
 			}
 			go warnIfControlOlderThanRoom(cmd.ErrOrStderr())
 			if chat {
@@ -81,9 +85,7 @@ func newControl() *cobra.Command {
 			return controlServer().Run(cmd.Context(), &mcp.StdioTransport{})
 		},
 	}
-	// Hidden: this is how the tool re-invokes itself detached, not something to
-	// run by hand. Running it by hand stops your daemon on a timer with no
-	// obvious way to call it off.
+	// Hidden: by hand it stops your daemon on a timer with no way to call it off.
 	c.Flags().BoolVar(&restartNow, "restart-now", false, "internal: perform the restart")
 	c.Flags().StringVar(&db, "db", "", "internal: database the restarted daemon should open")
 	c.Flags().StringVar(&delay, "delay", "", "internal: how long to wait first")

@@ -6,12 +6,13 @@ import (
 )
 
 // Status is `git status --porcelain`. V1 spells it --porcelain=v1. Untracked is "", "all", "normal" or "no".
-// Exclude limits it to "." without each of those paths.
+// Exclude limits it to "." without each of those paths. Z ends each path with NUL.
 type Status struct {
 	V1        bool
 	Untracked string
 	Exclude   []string
 	Ignored   bool
+	Z         bool
 }
 
 func (o Status) build(b *builder) {
@@ -22,6 +23,7 @@ func (o Status) build(b *builder) {
 		b.add("--porcelain")
 	}
 	b.flag(o.Ignored, "--ignored")
+	b.flag(o.Z, "-z")
 	if o.Untracked != "" {
 		b.add("--untracked-files=" + b.oneOf("untracked", o.Untracked, "all", "normal", "no"))
 	}

@@ -1789,6 +1789,8 @@ async function pasteIntoTerm() {
     new Promise(r => setTimeout(async () => r(await clipboardGranted() || answered ? work
       : { why: "the browser has not been told whether this page may read the clipboard" }), pasteWaitMs)),
   ]);
+  // A later paste took over: it owns the bar and says its own outcome, and this one says nothing.
+  if (mine !== pasteAttempt) return;
   if (got.ok) {
     // Nothing on the clipboard to send: the wait box has nothing to wait for.
     if (!pasteFlight) pasteEnd("nothing to paste");
@@ -1796,7 +1798,7 @@ async function pasteIntoTerm() {
   }
   pasteEnd(answered ? "the clipboard failing" : "the paste box");
   // A clipboard that answered and then failed is an error to say, never the box: the box is for a read nobody answered.
-  if (answered) toast("could not paste", got.why);
+  if (answered) toast("could not paste", got.why || "the clipboard gave nothing to paste");
   else openPasteBox(got.why);
 }
 
@@ -1855,7 +1857,7 @@ async function clipboardIntoTerm(mine, onRead, task) {
   if (mine !== pasteAttempt) return { ok: true };
   if (!pasteSameTerm(task)) { pasteEnd("the terminal changed"); return { ok: true }; }
   // A throw past the read is the board's, not the browser's refusal, so it never opens the box.
-  try { if (text) sendPasteText(text); } catch (e) { pasteEnd("an error"); toast("could not paste", String(e && e.message || e)); }
+  try { if (text) sendPasteText(text); } catch (e) { pasteEnd("an error"); toast("could not paste", String(e && e.message || e || "an unknown error")); }
   return { ok: true };
 }
 
@@ -1995,7 +1997,7 @@ async function pasteFilesIntoTerm(fromEmpty, onRead, task) {
 
   // Whatever goes wrong once the bytes are on their way is said here and never rethrown: the caller reads a throw as a
   // clipboard that would not read, and tries again, which saves the image twice.
-  try { await uploadIntoTerm(files, task); } catch (e) { pasteEnd("an error"); toast("could not paste", String(e && e.message || e)); }
+  try { await uploadIntoTerm(files, task); } catch (e) { pasteEnd("an error"); toast("could not paste", String(e && e.message || e || "an unknown error")); }
   return true;
 }
 

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
 
 // A stdio relay in front of the hub's HTTP control MCP.
@@ -93,8 +95,10 @@ type mcpRelay struct {
 	out io.Writer
 	wmu sync.Mutex
 
-	smu sync.Mutex
-	sid string // Mcp-Session-Id, only if the hub ever hands one out
+	smu       sync.Mutex
+	sid       string // Mcp-Session-Id, only if the hub ever hands one out
+	tools     string // the last ctl.ToolsHeader seen, "" from a hub that sends none
+	toolsSeen bool
 }
 
 func (r *mcpRelay) run(ctx context.Context, in io.Reader) error {
@@ -201,6 +205,9 @@ func (r *mcpRelay) once(ctx context.Context, msg []byte) (retry bool, err error)
 		return errors.As(err, &op) && op.Op == "dial", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 300 && r.toolsChanged(resp.Header.Get(ctl.ToolsHeader)) {
+		defer r.emit([]byte(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`))
+	}
 	if id := resp.Header.Get("Mcp-Session-Id"); id != "" {
 		r.smu.Lock()
 		r.sid = id
@@ -243,4 +250,15 @@ func (r *mcpRelay) once(ctx context.Context, msg []byte) (retry bool, err error)
 		r.emit(b)
 	}
 	return false, nil
+}
+
+// toolsChanged records the hub's tools fingerprint and says whether it differs from the last one seen. The first one
+// is no change: Claude Code has just listed them. A hub from before the fingerprint sends none, so the first one after
+// it is a change: that is a deploy.
+func (r *mcpRelay) toolsChanged(fp string) bool {
+	r.smu.Lock()
+	defer r.smu.Unlock()
+	prev, seen := r.tools, r.toolsSeen
+	r.tools, r.toolsSeen = fp, true
+	return seen && prev != fp
 }

@@ -214,23 +214,31 @@ func TestLooksIdleClearsOnOutputKeystrokeAndHook(t *testing.T) {
 
 func TestAnInterruptedTurnEndsWithNoStopHook(t *testing.T) {
 	t.Parallel()
-	d := testDaemon(t)
 	interrupted := "\x1b[H\x1b[2J  ⎿  Interrupted · What should Claude do instead?\r\n\r\n" + frameRule + "\r\n❯ \r\n" +
 		frameRule + "\r\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\r\n"
-	task, _ := runningCard(t, d, interrupted, 5*time.Second)
-	if err := d.st.SetStatus(task.ID, store.StatusRunning); err != nil {
-		t.Fatal(err)
-	}
-	d.act.setBackground(task.ID, 2)
+	// What Esc mid-Bash left on a real screen: a tool header and a status line both cut with "…" beside a "(".
+	realEsc := "\x1b[H\x1b[2J● Bash(cd . && echo starting-a-long-wait && powershell\r\n" +
+		"      -NoProfile -Command Start-Wait 90 && echo done-wi…)\r\n" +
+		"  ⎿  Interrupted · What should Claude do instead?\r\n" + frameRule + "\r\n❯ \r\n" + frameRule +
+		"\r\n  G:\\repo\\u-055 (claude/u-055-spinner-after-cancel) [Mon Nov 30, 11:34…\r\n" +
+		"  ⏵⏵ auto mode on (shift+tab to cycle)\r\n"
+	for _, frame := range []string{interrupted, realEsc} {
+		d := testDaemon(t)
+		task, _ := runningCard(t, d, frame, 5*time.Second)
+		if err := d.st.SetStatus(task.ID, store.StatusRunning); err != nil {
+			t.Fatal(err)
+		}
+		d.act.setBackground(task.ID, 2)
 
-	if err := d.watchLooksIdle(time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := d.st.Get(task.ID); got.Status != store.StatusNeedsInput {
-		t.Fatalf("status %s, wanted needs-input", got.Status)
-	}
-	if a := d.act.get(task.ID); a == nil || a.What != ActivityIdle {
-		t.Fatalf("activity %+v, wanted idle", a)
+		if err := d.watchLooksIdle(time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := d.st.Get(task.ID); got.Status != store.StatusNeedsInput {
+			t.Fatalf("status %s, wanted needs-input, frame %q", got.Status, frame)
+		}
+		if a := d.act.get(task.ID); a == nil || a.What != ActivityIdle {
+			t.Fatalf("activity %+v, wanted idle", a)
+		}
 	}
 }
 

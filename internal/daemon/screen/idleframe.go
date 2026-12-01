@@ -266,7 +266,8 @@ func classifyScreenPrompt(text string) (bool, string, string) {
 		if strings.Contains(lines[i], frameInterrupt) {
 			return false, FrameHint, ""
 		}
-		if strings.Contains(lines[i], "…") && strings.Contains(lines[i], "(") {
+		// The spinner's "Verb… (12s" and not any "…" beside a "(": a cut tool header or status line has both.
+		if strings.Contains(lines[i], "… (") {
 			return false, FrameSpinner, ""
 		}
 	}

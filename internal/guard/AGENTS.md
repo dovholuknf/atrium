@@ -42,8 +42,9 @@ the answer go), and it corrects rather than prevents, since the reply is written
 3. **Order matters. The first rule that matches answers.** `decision` is `deny` (the default), `allow` or `rewrite`.
    An allow answers without the permission prompt and stops the rules after it. A rewrite fixes the command, runs
    every rule again on the fix, and denies when its check cannot fix it safely. The hook sends the fix as
-   `updatedInput` and asks, unless `permission_mode` is `auto` or `bypassPermissions`, so a fix never gets more than
-   the original would.
+   `updatedInput`. It allows when Claude Code would have run the original silently (`permission_mode` `auto` or
+   `bypassPermissions`, or a settings allow rule matches it and no deny or ask rule might), and asks otherwise, so a
+   fix never adds a prompt and never gets more than the original would (`internal/cli/hook_guard_silent.go`).
 4. **`ATRIUM_GUARD_RULES` REPLACES the built-in set, it does not add to it.** A personal rules file has to carry
    atrium's own rules too, copied from `rules.json`.
 5. **A rule sees parsed commands, never raw text.** Bash goes through `mvdan.cc/sh`, the PowerShell tool through the

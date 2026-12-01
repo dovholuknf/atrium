@@ -288,7 +288,7 @@
       "file": "scripts/board-tests/rooms.js",
       "page": "rooms, the hub gate, the restart menu, transports, the down page",
       "units": [
-        "atriumDown", "reconnectPill", "hubGate", "apiSlots", "apiSlotsReads", "apiSlotsPaste", "walkYield", "rooms*", "restart*", "relaunchAttach", "pollsGone", "recogniserRepo", "transportChips", "pathBadges", "transportToggle", "hubTransports", "hubProfile", "zitiLogo", "zrokLogo", "loginNeeded", "findingsProbe"
+        "atriumDown", "reconnectPill", "hubGate", "apiSlots", "apiSlotsReads", "apiSlotsOrder", "walkOfferBurst", "apiSlotsPaste", "walkYield", "rooms*", "restart*", "relaunchAttach", "pollsGone", "recogniserRepo", "transportChips", "pathBadges", "transportToggle", "hubTransports", "hubProfile", "zitiLogo", "zrokLogo", "loginNeeded", "findingsProbe"
       ],
       "sources": [
         "internal/api/web/js/rooms.js",
@@ -312,7 +312,7 @@
       "file": "scripts/board-tests/settings.js",
       "page": "settings, themes and skins, providers, preferences",
       "units": [
-        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "dropdownsInstant", "dictBoop", "prefsEverywhere", "alias", "parent"
+        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "boardStalls", "dropdownsInstant", "dictBoop", "prefsEverywhere", "alias", "parent"
       ],
       "sources": [
         "internal/api/web/js/alias.js",
@@ -324,6 +324,7 @@
         "internal/api/web/js/providers.js",
         "internal/api/web/js/prefs-live.js",
         "internal/api/web/js/emerging.js",
+        "internal/api/web/js/stalls.js",
         "internal/api/web/js/logs-rules.js",
         "internal/api/web/js/look.js",
         "internal/api/web/css/look.css",
@@ -405,7 +406,7 @@
     }
   },
   "go": {
-    "api/cards": {"package": "./internal/api", "sources": ["internal/api/cardcolors.go", "internal/api/cardnames.go", "internal/api/cardoverlay.go", "internal/api/cardports.go", "internal/api/parent.go", "internal/api/cardprocstart.go", "internal/api/cardsarchive.go", "internal/api/state.go", "internal/api/actions.go", "internal/api/replies.go", "internal/api/replytime.go", "internal/api/placement.go", "internal/api/sweep.go", "internal/api/fixtures.go", "internal/api/changes.go"], "tests": ["internal/api/cardcolors_*test.go", "internal/api/cardnames_*test.go", "internal/api/cardoverlay_*test.go", "internal/api/cardports_*test.go", "internal/api/cardprocstart_*test.go", "internal/api/cardsarchive_*test.go", "internal/api/state_*test.go", "internal/api/revive_*test.go", "internal/api/replytime_*test.go", "internal/api/sweep_*test.go"]},
+    "api/cards": {"package": "./internal/api", "sources": ["internal/api/cardcolors.go", "internal/api/cardnames.go", "internal/api/cardoverlay.go", "internal/api/cardports.go", "internal/api/parent.go", "internal/api/cardprocstart.go", "internal/api/cardsarchive.go", "internal/api/state.go", "internal/api/actions.go", "internal/api/replies.go", "internal/api/replytime.go", "internal/api/boardstall.go", "internal/api/placement.go", "internal/api/sweep.go", "internal/api/fixtures.go", "internal/api/changes.go"], "tests": ["internal/api/cardcolors_*test.go", "internal/api/cardnames_*test.go", "internal/api/cardoverlay_*test.go", "internal/api/cardports_*test.go", "internal/api/cardprocstart_*test.go", "internal/api/cardsarchive_*test.go", "internal/api/state_*test.go", "internal/api/revive_*test.go", "internal/api/replytime_*test.go", "internal/api/boardstall_*test.go", "internal/api/sweep_*test.go"]},
     "api/sessions": {"package": "./internal/api", "sources": ["internal/api/sessions.go", "internal/api/sessionsfound.go", "internal/api/sessionexport.go", "internal/api/export.go", "internal/api/deliveryexport.go", "internal/api/hooks.go", "internal/api/setupcheck.go", "internal/api/serverhooks.go", "internal/api/exitguard.go"], "tests": ["internal/api/exitguard_*test.go", "internal/api/sessionexport_*test.go", "internal/api/sessions_*test.go", "internal/api/sessionsfound_*test.go", "internal/api/setupcheck_*test.go"]},
     "api/settings": {"package": "./internal/api", "sources": ["internal/api/settings.go", "internal/api/launchfolder.go", "internal/api/limits.go", "internal/api/overlays.go", "internal/api/access_ziti.go", "internal/api/resources.go", "internal/api/auth.go", "internal/api/web.go", "internal/api/api.go", "internal/api/icon.go", "internal/api/discover.go", "internal/api/recognisers.go", "internal/api/keepalive.go", "internal/api/inputlag.go", "internal/api/review.go"], "tests": ["internal/api/review_integration_test.go", "internal/api/auth_*test.go", "internal/api/inputlag_*test.go", "internal/api/keepalive_*test.go", "internal/api/overlays_*test.go", "internal/api/recognisers_*test.go", "internal/api/settings_*test.go", "internal/api/webnames_*test.go", "internal/api/websplit_*test.go"]},
     "api/files": {"package": "./internal/api", "sources": ["internal/api/artifacts.go", "internal/api/files.go", "internal/api/filedrop.go", "internal/api/filelist.go", "internal/api/fileopen.go", "internal/api/fileprobe.go", "internal/api/touched.go", "internal/api/openpaths.go", "internal/api/filetext.go", "internal/api/fileview.go", "internal/api/docshare.go", "internal/api/filezip.go", "internal/api/homes.go", "internal/api/browse.go", "internal/api/browseroots.go", "internal/api/longpath_other.go", "internal/api/longpath_windows.go", "internal/api/open.go", "internal/api/openkinds.go", "internal/api/openprogress.go"], "tests": ["internal/api/artifacts_*test.go", "internal/api/browse_*test.go", "internal/api/browseroots_*test.go", "internal/api/filedrop_*test.go", "internal/api/filelist_*test.go", "internal/api/fileprobe_*test.go", "internal/api/files_*test.go", "internal/api/homes_*test.go", "internal/api/fileview_*test.go", "internal/api/open_*test.go", "internal/api/openkinds_*test.go"]},
@@ -436,7 +437,7 @@
     "hub/deploypkg": {"package": "./internal/link/deploy", "sources": ["internal/link/deploy/*.go"], "tests": []},
     "hub/docs": {"package": "./internal/link/docs", "sources": ["internal/link/docs/*.go"], "tests": []},
 "hub/cihook": {"package": "./internal/link", "sources": ["internal/link/cihook_deliver.go"], "tests": ["internal/link/cihook_*test.go", "internal/link/eventhook_*test.go"]},
-    "mcp/control": {"package": "./internal/link", "sources": ["internal/link/control_mcp.go", "internal/link/moveask.go", "internal/link/control_alias.go", "internal/link/control_gate.go", "internal/link/control_remind.go", "internal/link/control_relay.go", "internal/link/hand.go", "internal/link/control_relay_launch.go", "internal/link/ctl_end.go", "internal/link/link_mcp.go", "internal/link/ctlaudit.go", "internal/link/ctlcalllog.go", "internal/link/ctlclass.go", "internal/link/record_mcp.go", "internal/link/review.go", "internal/link/review_mcp.go", "internal/link/mock_review.go"], "tests": ["internal/link/moveask_*test.go", "internal/link/review_integration_test.go", "internal/link/control_*test.go", "internal/link/ctl_*test.go", "internal/link/ctlaudit_*test.go", "internal/link/ctlclass_*test.go", "internal/link/launch_item_schema_test.go", "internal/link/launch_schema_integration_test.go", "internal/link/need_integration_test.go", "internal/link/link_mcp_integration_test.go"]},
+    "mcp/control": {"package": "./internal/link", "sources": ["internal/link/control_mcp.go", "internal/link/control_toolsfp.go", "internal/link/moveask.go", "internal/link/control_alias.go", "internal/link/control_gate.go", "internal/link/control_remind.go", "internal/link/control_relay.go", "internal/link/hand.go", "internal/link/control_relay_launch.go", "internal/link/ctl_end.go", "internal/link/link_mcp.go", "internal/link/ctlaudit.go", "internal/link/ctlcalllog.go", "internal/link/ctlclass.go", "internal/link/record_mcp.go", "internal/link/review.go", "internal/link/review_mcp.go", "internal/link/mock_review.go"], "tests": ["internal/link/moveask_*test.go", "internal/link/review_integration_test.go", "internal/link/control_*test.go", "internal/link/ctl_*test.go", "internal/link/ctlaudit_*test.go", "internal/link/ctlclass_*test.go", "internal/link/launch_item_schema_test.go", "internal/link/launch_schema_integration_test.go", "internal/link/need_integration_test.go", "internal/link/link_mcp_integration_test.go"]},
     "mcp/backlog": {"package": "./internal/link", "sources": ["internal/link/backlog_mcp.go"], "tests": []},
     "mcp/deploy": {"package": "./internal/link", "sources": ["internal/link/deploy_forward.go"], "tests": ["internal/link/deploy_*test.go"]},
     "mcp/deps": {"package": "./internal/link", "sources": ["internal/link/deps_mcp.go"], "tests": []},
@@ -464,7 +465,7 @@
     "cli": {"package": "./internal/cli", "sources": ["internal/cli/*.go"], "tests": ["internal/cli/*_test.go"]},
     "api/subscriptions": {"package": "./internal/api", "sources": ["internal/api/subscriptions.go", "internal/api/cardmove.go"], "tests": ["internal/api/subscriptions_*test.go", "internal/api/cardmove_*test.go"]},
     "api/scratch": {"package": "./internal/api", "sources": ["internal/api/scratch.go", "internal/api/tangent.go"], "tests": ["internal/api/scratch_*test.go", "internal/api/tangent_*test.go"]},
-    "api/walkdiff": {"package": "./internal/api", "sources": ["internal/api/walkdiff.go", "internal/api/walkstate.go", "internal/api/walkagent.go"], "tests": ["internal/api/walkdiff_*test.go", "internal/api/walkstate_*test.go"]},
+    "api/walkdiff": {"package": "./internal/api", "sources": ["internal/api/walkdiff.go", "internal/api/walkcache.go", "internal/api/walkstate.go", "internal/api/walkagent.go"], "tests": ["internal/api/walkdiff_*test.go", "internal/api/walkstate_*test.go"]},
     "api/page": {"package": "./internal/api", "sources": ["internal/api/page.go", "internal/api/pagemd.go"], "tests": ["internal/api/page_*test.go"]},
     "api/rest": {"package": "./internal/api", "rest": true, "ceiling": 29, "sources": [], "tests": []},
     "hub/page": {"package": "./internal/link", "sources": ["internal/link/page.go"], "tests": ["internal/link/page_*test.go"]},

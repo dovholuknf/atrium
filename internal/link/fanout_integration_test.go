@@ -301,6 +301,15 @@ func TestTheBoardCanStillReadItsSettings(t *testing.T) {
 		}
 	}
 
+	stall, err := http.Post(front.URL+"/v1/board/stall", "application/json", strings.NewReader(`{"kind":"frozen"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stall.Body.Close()
+	if stall.StatusCode == http.StatusConflict {
+		t.Error("a board stall report asked which room, so it never reaches a log")
+	}
+
 	// A WRITE STILL ASKS. Reading one machine's answer to draw a page is not
 	// the same as saving a setting onto a machine you did not choose.
 	res, err := http.Post(front.URL+"/v1/settings", "application/json",

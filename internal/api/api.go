@@ -1070,6 +1070,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Changes != nil {
 		mux.HandleFunc("GET /v1/tasks/{id}/changes", s.cardChanges)
 	}
+	mux.HandleFunc("POST /v1/board/stall", s.boardStall)
 	mux.HandleFunc("GET /v1/usage", s.roomUsage)
 	mux.HandleFunc("GET /v1/usage/export", s.usageExport)
 	mux.HandleFunc("GET /v1/deliveries/export", s.deliveryExport)

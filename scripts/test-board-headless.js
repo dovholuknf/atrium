@@ -8126,13 +8126,13 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention micin headsup roomoff waitchip gatebar replytime") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention micin headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
     await p.check('input[data-flag="walk"]');
     if (!(await p.evaluate(() => flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === true))) fail("emergingSwitch: the review switch did not store on");
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention micin headsup roomoff waitchip gatebar replytime") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention micin headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -18131,6 +18131,25 @@ async function pasteRightClickSection(browser, base) {
     });
     if (got.box) fail("pasteRightClick: a throw after the clipboard read opened the paste box");
     if (!/boom/.test(got.toast)) fail("pasteRightClick: the error was not said: " + JSON.stringify(got));
+    const twice = await p.evaluate(async () => {
+      document.getElementById("toasts").textContent = "";
+      const img = { types: ["image/png"], getType: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) };
+      Object.defineProperty(navigator, "clipboard", { configurable: true,
+        value: { read: () => new Promise(r => setTimeout(() => r([img]), 300)), readText: async () => "" } }); // wait: a read still in flight at the second click
+      const realUp = window.uploadIntoTerm;
+      let ups = 0;
+      window.uploadIntoTerm = async () => { ups++; };
+      const click = () => document.getElementById("t-screen").dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+      click();
+      click();
+      for (let i = 0; i < 200 && !ups; i++) await new Promise(r => requestAnimationFrame(r));
+      await new Promise(r => setTimeout(r, 300)); // wait: negative check, no toast may follow the superseded attempt
+      window.uploadIntoTerm = realUp;
+      return { ups, toast: document.getElementById("toasts").textContent };
+    });
+    if (twice.ups !== 1) fail("pasteRightClick: two clicks over one read uploaded " + twice.ups + " times, want 1");
+    if (/could not paste/.test(twice.toast)) fail("pasteRightClick: a paste superseded by the next one said it failed: " + JSON.stringify(twice));
   } finally {
     await ctx.close();
   }
@@ -32937,6 +32956,8 @@ async function main() {
     await unit("hubGate", bu("hubGate"));
     await unit("apiSlots", bu("apiSlots"));
     await unit("apiSlotsReads", bu("apiSlotsReads"));
+    await unit("apiSlotsOrder", bu("apiSlotsOrder"));
+    await unit("walkOfferBurst", bu("walkOfferBurst"));
     await unit("apiSlotsPaste", bu("apiSlotsPaste"));
     await unit("walkYield", bu("walkYield"));
     await unit("interviewTop", bu("interviewTop"));
@@ -33095,6 +33116,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("headerFold", () => headerFoldSection(browser, base));
     await unit("tabsOrder", () => tabsOrderSection(browser, base));
     await unit("emergingSwitch", () => emergingSwitchSection(browser, base));
+    await unit("boardStalls", bu("boardStalls"));
     await unit("pullsMorePending", bu("pullsMorePending"));
     await unit("pullsLiveSteps", bu("pullsLiveSteps"));
     await unit("pullsPasteOpening", bu("pullsPasteOpening"));

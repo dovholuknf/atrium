@@ -264,6 +264,10 @@ $at = [array]::IndexOf($list, '--json')
 Assert ($at -ge 0 -and $list[$at + 1] -is [string] -and $list[$at + 1] -ceq 'number,headRefName') 'json fields: one comma value reaches gh as a single argument'
 Assert ([bool](Run-Git -C $origin branch --list batch-9-n2)) 'batch: a re-send to the branch that holds the open PR is allowed'
 $script:ghBatch = @()
+$script:ghArgv.Clear()
+Invoke-Rerun 42 | Out-Null
+Invoke-Rerun 43 -FailedOnly | Out-Null
+Assert (($script:ghArgv[0] -join '|') -ceq 'run|rerun|42|--repo|fake/repo' -and ($script:ghArgv[1] -join '|') -ceq 'run|rerun|43|--repo|fake/repo|--failed') 'rerun: --failed reaches gh as one argument, only with -FailedOnly'
 # A name that is a glob is a file name, not a pattern: scripts/c[i].sh must not pull in scripts/ci.sh.
 New-Hub 'globs' @{ 'scripts/ci.sh' = "globbed`n"; 'scripts/c[i].sh' = "literal`n" } 'claude/squash'
 Write-Pr 'g1'

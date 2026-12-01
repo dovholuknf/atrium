@@ -172,6 +172,73 @@ func TestAClearedCardReadsItsNewSession(t *testing.T) {
 	}
 }
 
+// claudeLine is one main-thread assistant entry as Claude Code writes it, usage and all.
+func claudeLine(session string, at time.Time, input, write, read, output int64) string {
+	return fmt.Sprintf(`{"parentUuid":"p-%[2]d","isSidechain":false,"userType":"external","cwd":"C:\\work",`+
+		`"sessionId":%[1]q,"version":"2.1.288","gitBranch":"main","message":{"id":"msg_%[2]d","type":"message",`+
+		`"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn",`+
+		`"usage":{"input_tokens":%[3]d,"cache_creation_input_tokens":%[4]d,"cache_read_input_tokens":%[5]d,`+
+		`"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":%[4]d},"output_tokens":%[6]d,`+
+		`"service_tier":"standard"}},"requestId":"req_%[2]d","type":"assistant","uuid":"u-%[2]d","timestamp":%[7]q}`+"\n",
+		session, at.UnixNano(), input, write, read, output, at.UTC().Format(time.RFC3339Nano))
+}
+
+// sg4-control, 2026-11-30: a cycle cleared the card at 155k, and before the new session wrote its transcript
+// the read fell back to the old one and cycled the card again at "155k of 151k" while it held 58.7k.
+func TestAClearedCardDoesNotReadItsOldTranscriptBeforeTheNewOneIsWritten(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	_, worker := launchedPair(t, d)
+	if err := d.st.SetOverrides(worker.ID, map[string]string{api.OverrideContextLimitK: "151"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.st.SetResumeID(worker.ID, "sess-old"); err != nil {
+		t.Fatal(err)
+	}
+	worker, _ = d.st.Get(worker.ID)
+	dir := t.TempDir()
+	old, cleared := filepath.Join(dir, "sess-old.jsonl"), filepath.Join(dir, "sess-new.jsonl")
+	d.ctx.transcript = func(cwd, id string) string {
+		p := filepath.Join(dir, id+".jsonl")
+		if _, err := os.Stat(p); id == "" || err != nil {
+			return ""
+		}
+		return p
+	}
+	d.ctx.latest = func(string) string { return "sess-old" }
+	then := time.Now().Add(-time.Minute)
+	if err := os.WriteFile(old, []byte(claudeLine("sess-old", then, 6, 2_100, 152_900, 900)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(old, then, then); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := d.ctx.read(worker); got != 155_006 {
+		t.Fatalf("before the clear read %d, want 155006", got)
+	}
+
+	no := false
+	if err := d.onSession(SessionEvent{Agent: worker.WireName, Event: "start", Source: "clear",
+		Resume: "sess-new", Resumable: &no, TaskID: worker.ID}); err != nil {
+		t.Fatal(err)
+	}
+	worker, _ = d.st.Get(worker.ID)
+	if got, _ := d.ctx.read(worker); got != 0 {
+		t.Fatalf("cleared, new transcript not written yet, read %d, want 0 and not the old session's size", got)
+	}
+	watch(t, d)
+	if c := d.Nctx.Get(worker.ID); c != nil {
+		t.Fatalf("a cycle started on the old transcript's size: %+v", c)
+	}
+
+	if err := os.WriteFile(cleared, []byte(claudeLine("sess-new", time.Now(), 3, 1_225, 57_500, 412)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := d.ctx.read(worker); got != 58_728 {
+		t.Fatalf("after the new session wrote read %d, want 58728", got)
+	}
+}
+
 // The row carries the limit in force and the layer it came from, and the mark follows that limit.
 func TestTheRowNamesTheLayerTheLimitCameFrom(t *testing.T) {
 	t.Parallel()

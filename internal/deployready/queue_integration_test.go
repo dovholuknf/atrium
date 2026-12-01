@@ -6,6 +6,9 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
 func entryFor(q Queue, sha string) *QueueEntry {
@@ -105,5 +108,55 @@ func TestQueueUnknownWhenTheHubCommitIsNotInTheCheckout(t *testing.T) {
 		if q.Error == "" || !strings.HasPrefix(q.Line, "deploy queue unknown") || len(q.Entries) != 0 {
 			t.Fatalf("hub %q: %+v", hub, q)
 		}
+	}
+}
+
+// verifyGit counts the `rev-parse --verify` calls that ask for one revision.
+type verifyGit struct {
+	countGit
+	rev  string
+	asks int
+}
+
+func (g *verifyGit) Git(ctx context.Context, dir string, op gitexec.Op) (string, error) {
+	if v, ok := op.(gitexec.RevParseVerify); ok && v.Rev == g.rev {
+		g.mu.Lock()
+		g.asks++
+		g.mu.Unlock()
+	}
+	return g.countGit.Git(ctx, dir, op)
+}
+
+// r-031: five rooms on a build the checkout lacks asked git for it five times a pass, every pass. An unchanged sha
+// is one ask until the branch moves.
+func TestQueueAsksForARoomsUnknownCommitOnceUntilTheBranchMoves(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t)
+	base := r.commit("base", map[string]string{"internal/a/a.go": "package a\n"})
+	gone := strings.Repeat("b", 40)
+	g := &verifyGit{countGit: countGit{inner: gitsync.NewRunner()}, rev: gone + "^{commit}"}
+	c := &Checker{Git: g, Dir: r.dir, Branch: "claude/main"}
+	var rooms []Live
+	for _, n := range []string{"m1", "m2", "m3", "m4", "m5"} {
+		rooms = append(rooms, Live{Name: n, Commit: gone})
+	}
+	for range 2 {
+		if q := c.Queue(context.Background(), base, rooms); len(q.Unreported) != 5 {
+			t.Fatalf("unreported = %v", q.Unreported)
+		}
+	}
+	if g.asks != 1 {
+		t.Fatalf("asked git for the same unknown commit %d times over two passes, want 1", g.asks)
+	}
+	r.commit("more", map[string]string{"internal/a/a.go": "package a // 2\n"})
+	if q := c.Queue(context.Background(), base, rooms); len(q.Unreported) != 5 {
+		t.Fatalf("unreported after the branch moved = %v", q.Unreported)
+	}
+	if g.asks != 2 {
+		t.Fatalf("the branch moved and the unknown commit was asked %d times in all, want 2", g.asks)
+	}
+	q := c.Queue(context.Background(), base, []Live{{Name: "m1", Commit: base}})
+	if len(q.Unreported) != 0 {
+		t.Fatalf("a room that moved to a known commit is still unreported: %v", q.Unreported)
 	}
 }

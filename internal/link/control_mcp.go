@@ -159,14 +159,14 @@ func (c *controlMCP) handler() http.Handler {
 			servers[class|ctl.Elevated] = c.server(class | ctl.Elevated)
 		}
 	}
-	return mcp.NewStreamableHTTPHandler(
+	return withToolsHeader(toolsFingerprint(servers), mcp.NewStreamableHTTPHandler(
 		func(r *http.Request) *mcp.Server { return servers[c.classOf(r)] },
 		// STATELESS, so no Mcp-Session-Id is validated and a temporary session is
 		// used per request. Every session POSTs to the same URL carrying its own
 		// identity headers, which is the whole point: one endpoint, many callers,
 		// each read on its own.
 		&mcp.StreamableHTTPOptions{Stateless: true},
-	)
+	))
 }
 
 // server wires the tools of one class onto one MCP server.
@@ -1490,6 +1490,9 @@ const ChatTag = "atrium:chat"
 // ResidentTag marks a long-lived card: atrium_done and atrium_blocked report a task and leave it open.
 const ResidentTag = "atrium:resident"
 
+// TopLevelTag keeps a launched card a top row on the board, out from under its launcher. The lineage is untouched.
+const TopLevelTag = "atrium:top-level"
+
 // hasOriginTag reports whether a card carries the agent-launch marker.
 func hasOriginTag(tags []string) bool { return hasTag(tags, OriginTag) }
 
@@ -1898,6 +1901,9 @@ func (c *controlMCP) LaunchOnRoom(ctx context.Context, in launchInput, harness, 
 	callerTags := in.Tags
 	if in.Resident {
 		callerTags = append(append([]string{}, in.Tags...), ResidentTag)
+	}
+	if in.TopLevel {
+		callerTags = append(append([]string{}, callerTags...), TopLevelTag)
 	}
 	tags := WithLauncherDept(AgentLaunchTags(callerTags), launcherTags)
 	if workID != "" {

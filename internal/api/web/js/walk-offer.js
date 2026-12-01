@@ -14,16 +14,34 @@ function walkOffered(t) {
 }
 
 // Reads how many files the done card changed, once for each done. Repaints the list when it lands.
+// A board's first paint after a load or a reattach draws every done card at once, and each asked its diff then and
+// repainted the whole board on its answer: 36 reads ahead of a paste, and a long task per answer. Two at a time, one
+// paint for a burst, and a failure is asked again later rather than on the next paint.
+const WALK_OFFER_AT_ONCE = 2;
+const WALK_OFFER_RETRY_MS = 5000;
+const WALK_OFFER_RETRY_MAX_MS = 300000;
+const walkOfferQueue = [];
+let walkOfferOut = 0;
+function walkOfferPump() {
+  while (walkOfferOut < WALK_OFFER_AT_ONCE && walkOfferQueue.length) {
+    walkOfferOut++;
+    walkOfferQueue.shift()().finally(() => { walkOfferOut--; walkOfferPump(); });
+  }
+}
+
 function walkOfferRead(t) {
   if (!t || t.status !== "done" || !t.recap_at || !t.worktree) return;
   const have = walkOffers.get(t.id);
-  if (have && have.at === t.recap_at) return;
-  walkOffers.set(t.id, { at: t.recap_at, n: -1 });
-  api(`/v1/tasks/${t.id}/diff?mode=branch&summary=1`).then(r => {
+  if (have && have.at === t.recap_at && (have.n >= 0 || have.pending || Date.now() < have.retryAt)) return;
+  const tries = have && have.at === t.recap_at ? have.tries || 0 : 0;
+  walkOffers.set(t.id, { at: t.recap_at, n: -1, pending: true, tries });
+  walkOfferQueue.push(() => api(`/v1/tasks/${t.id}/diff?mode=branch&summary=1`).then(r => {
     const n = (r && r.modes && (r.modes.branch || r.modes.unstaged || r.modes.staged)) || 0;
     walkOffers.set(t.id, { at: t.recap_at, n, landed: !!(r && r.landed) });
-    if (typeof runPass === "function") runPass(); else if (typeof paintSoon === "function") paintSoon();
-  }).catch(() => walkOffers.set(t.id, { at: t.recap_at, n: 0 }));
+    if (typeof paintSoon === "function") paintSoon();
+  }).catch(() => walkOffers.set(t.id, { at: t.recap_at, n: -1, tries: tries + 1,
+    retryAt: Date.now() + Math.min(WALK_OFFER_RETRY_MAX_MS, WALK_OFFER_RETRY_MS * 2 ** tries) })));
+  walkOfferPump();
 }
 
 function walkOfferText(t) {

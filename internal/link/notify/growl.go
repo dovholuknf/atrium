@@ -57,7 +57,10 @@ import (
 //
 // The `growls` event carries THE WHOLE LIVE SET, not a delta, for the reason
 // `rooms` does (events.go): it is small, bounded by what is blocked rather than
-// by cards, and a screen that missed one heals on the next. It goes out when
+// by cards, and a screen that missed one heals on the next. Past growlEventMax
+// it carries the most urgent and a `total`, since 1061 leaked growlers once made
+// it 540 KB on every change (u-056), and the hub's `at`, so a screen tells a row
+// the cap left out from one raised since. It goes out when
 // the set changes, on a reminder, and once to every stream as it opens.
 //
 // ── what it must not break ──────────────────────────────
@@ -99,6 +102,10 @@ const (
 	growlBodyMax      = 200
 	growlFillTries    = 3
 	growlSnoozeMaxMin = 7 * 24 * 60
+	// growlNoticeKeep is how long a notice nothing ends stays up: a CI post, an atrium_need grant or a fired reminder.
+	growlNoticeKeep = 24 * time.Hour
+	// growlEventMax is how many growlers one event carries, most urgent first.
+	growlEventMax = 50
 )
 
 // growlBackoff is when a growler reminds, measured from its raise. The
@@ -618,6 +625,12 @@ func (g *Growler) tick(ctx context.Context) {
 		return
 	}
 	at := g.now()
+	if g.endNotices(live, at) {
+		changed = true
+		if live, err = g.st.Live(); err != nil {
+			return
+		}
+	}
 	missing := map[string]bool{}
 	// Misses for growlers that have ended are forgotten with them.
 	g.mu.Lock()
@@ -692,6 +705,28 @@ func (g *Growler) tick(ctx context.Context) {
 	if changed || len(remind) > 0 {
 		g.publish(dedupe(remind))
 	}
+}
+
+// endNotices ends each open notice raised growlNoticeKeep ago. Reports whether any ended.
+func (g *Growler) endNotices(live []GrowlRow, at time.Time) bool {
+	rs, ok := g.Raiser()
+	if !ok {
+		return false
+	}
+	ended := false
+	for _, r := range live {
+		notice := r.CardID == "" && (r.Reason == ReasonCI || strings.HasPrefix(r.ID, "need|"))
+		if r.Reason == ReasonReminder {
+			notice = true
+		}
+		if !notice || r.State != "open" || at.Sub(r.RaisedAt) < growlNoticeKeep {
+			continue
+		}
+		if ch, err := rs.End(r.ID); err == nil && ch {
+			ended = true
+		}
+	}
+	return ended
 }
 
 func dedupe(ids []string) []string {
@@ -826,12 +861,19 @@ func (g *Growler) decorate(r *GrowlRow) {
 
 // payload is the endpoint's body and the event's data.
 func (g *Growler) payload(remind []string) ([]byte, string, error) {
+	at := g.now().UTC()
 	rows, err := g.view()
 	if err != nil {
 		return nil, "", err
 	}
 	body := map[string]any{"growls": rows, "perm_after_seconds": int(g.permAfter() / time.Second)}
+	if len(rows) > growlEventMax {
+		body["growls"], body["total"] = rows[:growlEventMax], len(rows)
+	}
 	fp, _ := json.Marshal(body)
+	// The hub's time, read before the rows and kept out of the fingerprint: a row a screen lacked but raised by then
+	// was left out by the cap, not raised, and the board does not ring it (old reminders rang after a deploy).
+	body["at"] = at
 	if len(remind) > 0 {
 		body["remind"] = remind
 	}

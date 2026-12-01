@@ -681,6 +681,7 @@ type LaunchInput struct {
 	Tags   []string `json:"tags,omitempty" jsonschema:"a pile or topic shared by many cards, like pr, zendesk or a repo name such as ziti-sdk-c. not an item id (pass item), not a ticket number, not a role"`
 	// Resident marks a long-lived card. See link.ResidentTag.
 	Resident bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
+	TopLevel bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
 	// Item names the backlog item the worker works on. See link.WorkTagPrefix.
 	Item string `json:"item,omitempty" jsonschema:"a strong suggestion: pass an item, leave it out only for a one-off. the backlog item this worker works on, by id (like f-new-thing), or new:<title> to file one under your department (general when you have none) as you launch, or rerun:<id> to launch again on an item that already has a result. work is named in the backlog, so find the id with atrium_backlog list. a launch with no item proceeds, and the reply says none was attached"`
 	// Isolated starts the worker as an isolated item. See link.ItemTag.
@@ -793,6 +794,9 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 		return nil, out, err
 	}
 	in.Tags = link.WithWorkTag(in.Tags, workID)
+	if in.TopLevel {
+		in.Tags = append(in.Tags, link.TopLevelTag)
+	}
 	if s, _ := link.ParseItemSpec(in.Item); s.Rerun {
 		in.Tags = append(in.Tags, link.RerunTag)
 	}

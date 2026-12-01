@@ -219,7 +219,9 @@ async function cacheChipSection(browser, base) {
     if (!armed) fail("cacheChip flip: no timer is armed for the soonest card");
     await p.waitForFunction(() => /cold since/.test(document.querySelector('#stack-list [data-cid="cc-flip"] .cfull').textContent),
       null, { timeout: slow(8000) }).catch(() => fail("cacheChip flip: the chip did not flip to cold by itself"));
-    if (reqs.length !== n0) fail("cacheChip flip: the flip made " + (reqs.length - n0) + " requests: " + reqs.slice(n0).join(" "));
+    // The open walk re-asks its own two reads when the card changes; the chip itself asks for nothing.
+    const flipReqs = reqs.slice(n0).filter(u => !/\/files\/list\?path=findings$|\/diff(\?|$)/.test(u));
+    if (flipReqs.length) fail("cacheChip flip: the flip made " + flipReqs.length + " requests: " + flipReqs.join(" "));
     // A throttled tab is put right when it becomes visible again.
     // The cold card is no longer remembered, so the card is handed back as it would be by a list.
     const back = JSON.parse(JSON.stringify(mock.LAND["cc-flip"]));

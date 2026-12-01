@@ -89,7 +89,18 @@ function lagWireText(s) {
 }
 
 function lagFetches() {
-  return `fetches ${apiInflight}/${API_MAX_INFLIGHT} in flight, ${apiQueue.length} queued`;
+  return `fetches ${apiInflight}/${API_MAX_INFLIGHT} in flight, ${apiQueue.length} queued${lagQueuedPaths()}`;
+}
+
+// What the queue holds by path, card ids folded, so a stampede names its source: ` (/v1/tasks/*/diff x30)`.
+function lagQueuedPaths() {
+  const n = new Map();
+  for (const t of apiQueue) {
+    const k = String(t.path || "?").split("?")[0].replace(/^\/v1\/tasks\/[^/]+/, "/v1/tasks/*");
+    n.set(k, (n.get(k) || 0) + 1);
+  }
+  const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => `${k} x${c}`);
+  return top.length ? ` (${top.join(", ")})` : "";
 }
 
 // Called by `onData` before the keystroke is sent. Returns the start time, or

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -96,5 +97,38 @@ func TestScratchIsPassedToTheRoom(t *testing.T) {
 	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Scratch: true})
 	if err != nil || !got.Scratch {
 		t.Fatalf("scratch = %v, err = %v", got.Scratch, err)
+	}
+}
+
+func TestATopLevelLaunchIsTaggedAndStillAWorker(t *testing.T) {
+	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Brief: "do it", Prompt: "go", TopLevel: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasTag(got.Tags, TopLevelTag) || !hasTag(got.Tags, SubagentTag) || !hasTag(got.Tags, OriginTag) {
+		t.Errorf("tags = %v, want %s beside %s and %s", got.Tags, TopLevelTag, SubagentTag, OriginTag)
+	}
+	if !strings.Contains(got.Prompt, "atrium_done") {
+		t.Errorf("a top-level worker was not told to report to its launcher: %q", got.Prompt)
+	}
+}
+
+func TestAnOrdinaryLaunchIsNotTopLevel(t *testing.T) {
+	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Brief: "do it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasTag(got.Tags, TopLevelTag) {
+		t.Errorf("tags = %v, want no %s", got.Tags, TopLevelTag)
+	}
+}
+
+func TestTheTopLevelTagIsTheOneTheBoardReads(t *testing.T) {
+	js, err := os.ReadFile("../api/web/js/cardrules.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `const TOP_LEVEL_TAG = "` + TopLevelTag + `";`; !strings.Contains(string(js), want) {
+		t.Errorf("cardrules.js lacks %s", want)
 	}
 }
