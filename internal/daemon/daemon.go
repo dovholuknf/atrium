@@ -1356,8 +1356,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 		// started inside it would race the first fixture.
 		d.settle.begin()
 		// Probes what is due and reads the hub's declared list. See capabilities.go.
+		// Run does not return until the loop has stopped, because it writes beside the database.
+		capCtx, stopCap := context.WithCancel(ctx)
 		d.capLoop.Add(1)
-		go func() { defer d.capLoop.Done(); d.capabilityLoop(ctx) }()
+		go func() { defer d.capLoop.Done(); d.capabilityLoop(capCtx) }()
+		defer func() { stopCap(); d.capLoop.Wait() }()
 		// Say so on the stream, and say again when the window closes. See health.go.
 		go d.WatchSettle(ctx)
 		// Terminals that come up with the daemon, and then the ones that were
