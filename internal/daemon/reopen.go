@@ -103,6 +103,25 @@ func (d *Daemon) importReopenFile() {
 	log.Printf("[atrium] took %d card(s) from %s into the database", len(rec.Cards), reopenFile)
 }
 
+// holdBootActivity holds the activity time of every card this start may reattach, reopen or file: the last process's
+// hold went with it, and none of that is work.
+func (d *Daemon) holdBootActivity() {
+	ids, err := d.st.LiveCards()
+	if err != nil {
+		log.Printf("[atrium] could not read which cards were live: %v", err)
+	}
+	runs, err := d.st.UnfiledRunnerRuns()
+	if err != nil {
+		log.Printf("[atrium] could not read the unfiled runs: %v", err)
+	}
+	for _, r := range runs {
+		ids = append(ids, r.TaskID)
+	}
+	if err := d.st.HoldActivity(ids); err != nil {
+		log.Printf("[atrium] could not hold activity across the restart: %v", err)
+	}
+}
+
 // reopenSaved starts a runner again on every card that had one.
 //
 // MUST RUN AFTER `startFixtures`, and the ordering is load-bearing rather than

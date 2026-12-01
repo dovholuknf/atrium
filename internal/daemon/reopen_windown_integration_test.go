@@ -260,3 +260,45 @@ func TestAChildIsToldWhereItsDaemonIs(t *testing.T) {
 		t.Fatalf("a card's shell is told %q, want %q", found, d.opts.LocationFile)
 	}
 }
+
+// A room restart ends and reopens a card, and neither is work, so the board's recency order survives it.
+func TestARoomRestartKeepsACardsActivityTime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	t.Parallel()
+	d := testDaemon(t)
+	task := shellCard(t, d)
+	if err := d.st.BackdateActivity(task.ID, 3*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := d.st.Get(task.ID)
+	unmoved := func(what string) {
+		t.Helper()
+		if got, _ := d.st.Get(task.ID); !got.LastActivityAt.Equal(before.LastActivityAt) {
+			t.Fatalf("%s moved the activity time from %v to %v", what, before.LastActivityAt, got.LastActivityAt)
+		}
+	}
+	d.windingDown.Store(true)
+	d.stopSupervised(2 * time.Second)
+	waitGone(t, d, task.ID)
+	if err := d.onSession(SessionEvent{Agent: task.WireName, Event: "end", Reason: "prompt_input_exit",
+		TaskID: task.ID, Runner: "shelltest"}); err != nil {
+		t.Fatal(err)
+	}
+	d.windingDown.Store(false)
+	unmoved("the stop")
+
+	// The next process starts with no hold of its own.
+	d.st.ReleaseActivity(task.ID)
+	d.holdBootActivity()
+	d.reopenSaved()
+	if d.sup.get(task.ID) == nil {
+		t.Fatal("the card did not come back")
+	}
+	if err := d.onSession(SessionEvent{Agent: task.WireName, Event: "start", TaskID: task.ID, Runner: "shelltest"}); err != nil {
+		t.Fatal(err)
+	}
+	d.onActivity(ActivityEvent{Agent: task.WireName, TaskID: task.ID, Event: "waiting"})
+	unmoved("the reopen")
+}

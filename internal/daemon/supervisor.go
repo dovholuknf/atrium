@@ -2681,6 +2681,14 @@ func (d *Daemon) stopSupervised(grace time.Duration) {
 		return
 	}
 	log.Printf("[atrium] stopping %d supervised runner(s), up to %s each...", len(live), grace)
+	// Ending and reopening a card is not activity, so its time stays put until a hook reports real work.
+	held := make([]string, 0, len(live))
+	for _, r := range live {
+		held = append(held, r.taskID)
+	}
+	if err := d.st.HoldActivity(held); err != nil {
+		log.Printf("[atrium] could not hold activity across the stop: %v", err)
+	}
 
 	var wg sync.WaitGroup
 	for _, r := range live {

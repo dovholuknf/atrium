@@ -59,7 +59,7 @@ const composeDrafts = new Map();
 async function composeQueue(id, text) {
   try {
     await api("/v1/tasks/" + encodeURIComponent(id) + "/message", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, after_new_context: true }),
     });
   } catch (e) {
     toast("could not queue it", e.message);

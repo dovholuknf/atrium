@@ -439,7 +439,7 @@ func (pi *pendingInjector) try(taskID string) {
 		if !pi.d.FrozenForMove(taskID) {
 			kept := entries[:0:0]
 			for _, e := range entries {
-				if e.from == "" {
+				if e.from == "" && !pi.d.heldForCycle(e.msgID) {
 					kept = append(kept, e)
 				}
 			}

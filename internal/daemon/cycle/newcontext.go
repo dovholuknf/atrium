@@ -687,7 +687,7 @@ func (n *NewContexts) Revive(taskID string) (uint64, bool) {
 }
 
 // holding reports whether a card is inside a new-context cycle that has not
-// ended: from `begin` until the wake prompt has been typed. A failed chip is not
+// ended: from `begin` until the turn the wake prompt started has ended. A failed chip is not
 // holding, since nothing is running any more and a held message would be
 // stranded.
 func (n *NewContexts) Holding(taskID string) bool {
@@ -823,9 +823,9 @@ func (d *Service) FrozenForMove(taskID string) bool {
 
 // newContextHoldNote is what a sender is told while a card is held.
 const NewContextHoldNote = "queued: this card is starting a new context, and everything for it is held " +
-	"until its wake prompt has been typed."
+	"until it has read its handoff."
 
-// releaseHeld is called when a cycle ends any way at all: the wake typed, a
+// releaseHeld is called when a cycle ends any way at all: the handoff read, a
 // failed step, a dismissal. What was held is then delivered by the ordinary
 // paths, so the typist is kicked to try at once rather than at the end of a
 // backoff. It never types ahead of the wake prompt, which has been typed by now.
@@ -916,7 +916,7 @@ var (
 )
 
 var ErrNewContextAcked = errors.New("atrium ready came and the handoff is written, so this new context finishes: " +
-	"it clears and wakes the card in a moment, and what you type is queued for after the wake")
+	"it clears and wakes the card in a moment, and what you type is queued for after it reads its handoff")
 
 // errCycleUnder ends an automatic cycle whose card fell back under its limit
 // before the ack: the runner compacted, and there is nothing left to cycle.
@@ -1045,9 +1045,16 @@ func (d *Service) RunNewContext(taskID string, gen uint64) {
 	}
 	// A turn in progress is waited out: the new session may already be taking a turn
 	// on something else (r-016, @ui).
+	turns := d.Act.TurnsBegun(taskID)
 	if err := d.NcType(taskID, gen, NewContextLabel, d.NewContextWakeFor(taskID, file), d.Hk.NcTiming.CaptureEnd); err != nil {
 		fail("could not type the wake prompt", err)
 		return
+	}
+	if err := d.NcAwaitWakeRead(taskID, gen, turns); err != nil {
+		if errors.Is(err, ErrNewContextGone) {
+			return
+		}
+		log.Printf("[atrium] new context on %s: the wake was typed, releasing what was held: %v", taskID, err)
 	}
 	if finish(map[string]any{"done": true, "path": file}) {
 		log.Printf("[atrium] new context on %s done", taskID)
@@ -1219,6 +1226,27 @@ func (d *Service) NcCapture(taskID string, gen uint64, file string) (string, err
 		return "nothing cleared", err
 	}
 	return "", nil
+}
+
+// NcAwaitWakeRead holds the cycle, and so what it holds, until the turn the wake started has ended (u-053): a line
+// released as soon as the wake is typed lands in the turn that reads the handoff.
+func (d *Service) NcAwaitWakeRead(taskID string, gen uint64, turns int) error {
+	err := d.NcWait(taskID, gen, d.Hk.NcTiming.CaptureBegin, "the wake to start a turn",
+		func() (bool, error) { return d.Act.TurnsBegun(taskID) > turns, nil })
+	if err != nil {
+		return err
+	}
+	quiet := time.Time{}
+	return d.NcWait(taskID, gen, d.Hk.NcTiming.CaptureEnd, "the handoff read to end", func() (bool, error) {
+		if d.Act.MidTurn(taskID) || d.Act.OnSubagents(taskID) || d.CardRunning(taskID) {
+			quiet = time.Time{}
+			return false, nil
+		}
+		if quiet.IsZero() {
+			quiet = time.Now()
+		}
+		return time.Since(quiet) >= d.Hk.NcTiming.TurnSettle, nil
+	})
 }
 
 // cardRunning is whether the card's own status says a turn is going (r-022). The
