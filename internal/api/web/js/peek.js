@@ -678,9 +678,9 @@ function peekActions(box, id) {
   // Nothing runs on an off card (cardState, js/cardrules.js): no one to say it to and nothing to restart.
   const running = cardState(t) !== "off";
   if (running) add("say", "queue a message for it", () => peekSay(id));
-  if (t.supervised && t.status !== "done") {
+  if (t.supervised) {
     add("exit", "ask it to exit with its own keys. its card stays", () => oneAtATime("kill:" + bareId(id), () => exitTermNow(t)));
-    if (running) add("restart", "exit it with its own keys and resume the same conversation on this card", () => restartCard(id));
+    add("restart", "exit it with its own keys and resume the same conversation on this card", () => restartCard(id));
   }
   box.appendChild(row);
 }

@@ -1,6 +1,6 @@
 // launch: starting work: the launch dropdowns, the new work dialog, throwaway runners.
 //
-// Units: launchNewAgent, launchGroupPlus, launchNewAgentGroups, launchRepoUrls, launchLink, launchThrowaway, launchSetup, launchPresets, newWorkDialog, launchNewAgentPath.
+// Units: launchNewAgent, launchGroupPlus, launchNewAgentGroups, launchRepoUrls, launchLink, launchThrowaway, launchSetup, launchPresets, newWorkDialog, launchNewAgentPath, launchResumeFromDetail.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/launch.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -940,6 +940,85 @@ async function launchNewAgentPathSection(browser, base) {
   }
 }
 
+// RESUME ON A CARD'S DIALOG RESUMES (backlog u-055): one press posts the launch onto the card itself, on its own room
+// through its tagged id, and both dialogs end shut. Only a resume that cannot go as it is brings up the launch dialog,
+// aimed at the card and saying why at its top. A launch started from that dialog shuts the card dialog under it.
+async function launchResumeFromDetailSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const bodies = [];
+  let refuse = "";
+  try {
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    const card = { id: "sgx~c1", runner: "claude", resume_id: "conv-1", worktree: "D:/w", status: "dead", pid: 0,
+      title: "fix-fips", display_title: "fix-fips", tags: [] };
+    await p.route(/\/v1\/tasks\/sgx~c1$/, r => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(card) }));
+    await p.route(/\/v1\/launch(\?|$)/, async r => {
+      bodies.push({ body: JSON.parse(r.request().postData() || "{}"), room: r.request().headers()["x-atrium-room"] || "" });
+      if (refuse) { await r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: refuse }) }); return; }
+      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "sgx~c1", status: "running" }) });
+    });
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof openTask === "function" && typeof resumeCurrent === "function");
+    await p.evaluate(() => {
+      hubIsHub = true;
+      hubRooms = [{ name: "sg4-control", attached: true }, { name: "sgx", attached: true }];
+      localStorage.setItem("atrium.launch.room", "sg4-control");
+    });
+    const state = () => p.evaluate(() => ({ detail: detail.open, launch: document.getElementById("launch").open,
+      reason: (document.getElementById("l-reason") || {}).hidden === false ? document.getElementById("l-reason").textContent : "",
+      room: !document.getElementById("l-room-field").hidden }));
+    const press = async () => {
+      await p.evaluate(() => openTask("sgx~c1"));
+      await p.click("#d-runner button.go");
+    };
+
+    const posted = p.waitForResponse(/\/v1\/launch(\?|$)/, { timeout: slow(3000) }).catch(() => null);
+    await press();
+    await posted;
+    let s = await state();
+    const b0 = bodies[0] || { body: {} };
+    if (s.launch) fail("launchResumeFromDetail: resume opened the launch dialog " + JSON.stringify(s));
+    if (s.detail) fail("launchResumeFromDetail: the card dialog stayed open after resume");
+    if (bodies.length !== 1 || b0.body.task_id !== "sgx~c1" || b0.body.resume !== "conv-1")
+      fail("launchResumeFromDetail: resume did not post onto the card " + JSON.stringify(bodies));
+    await p.evaluate(() => { if (document.getElementById("launch").open) document.getElementById("launch").close(); });
+
+    refuse = "D:/w is not a directory";
+    await press();
+    await p.waitForFunction(() => document.getElementById("launch").open, null, { timeout: slow(3000) }).catch(() => {});
+    s = await state();
+    if (!s.launch || !/not a directory/.test(s.reason) || s.detail || s.room)
+      fail("launchResumeFromDetail: a refused resume did not ask, with the reason, onto the card " + JSON.stringify(s));
+    refuse = "";
+    await p.evaluate(() => doLaunch());
+    await p.waitForFunction(() => !document.getElementById("launch").open, null, { timeout: slow(5000) }).catch(() => fail("launchResumeFromDetail: the launch dialog stayed open"));
+    const b2 = bodies[bodies.length - 1] || { body: {} };
+    if (b2.body.task_id !== "sgx~c1" || b2.room === "sg4-control")
+      fail("launchResumeFromDetail: the launch dialog went to the board's room, not the card's " + JSON.stringify(b2));
+
+    const before = bodies.length;
+    await p.evaluate(() => { hubRooms = [{ name: "sg4-control", attached: true }, { name: "other", attached: true }]; });
+    await press();
+    await p.waitForFunction(() => document.getElementById("launch").open, null, { timeout: slow(3000) }).catch(() => {});
+    s = await state();
+    if (!s.launch || !/sgx is not attached/.test(s.reason) || bodies.length !== before)
+      fail("launchResumeFromDetail: a detached room did not ask with the reason " + JSON.stringify(s));
+    await p.evaluate(() => document.getElementById("launch").close());
+
+    await p.evaluate(async () => { await openTask("sgx~c1"); await openLaunch("claude", "conv-1", "D:/w", "sgx~c1"); });
+    s = await state();
+    if (s.reason) fail("launchResumeFromDetail: the reason carried over to the next open " + JSON.stringify(s));
+    await p.evaluate(() => doLaunch());
+    await p.waitForFunction(() => !document.getElementById("launch").open, null, { timeout: slow(5000) }).catch(() => fail("launchResumeFromDetail: the launch dialog stayed open"));
+    if ((await state()).detail) fail("launchResumeFromDetail: a launch left the card dialog open under it");
+    if (errors.length) fail("launchResumeFromDetail: page errors " + errors.join(" | "));
+  } finally {
+    await ctx.close();
+  }
+}
+
 const units = [
   { name: "launchNewAgent", run: ({ browser, base }) => launchNewAgentSection(browser, base) },
   { name: "launchGroupPlus", run: ({ browser, base }) => launchGroupPlusSection(browser, base) },
@@ -951,8 +1030,9 @@ const units = [
   { name: "launchPresets", run: ({ browser, base }) => launchPresetsSection(browser, base) },
   { name: "newWorkDialog", run: ({ browser, base }) => newWorkDialogSection(browser, base) },
   { name: "launchNewAgentPath", run: ({ browser, base }) => launchNewAgentPathSection(browser, base) },
+  { name: "launchResumeFromDetail", run: ({ browser, base }) => launchResumeFromDetailSection(browser, base) },
 ];
-const sections = { launchNewAgent: launchNewAgentSection, launchGroupPlus: launchGroupPlusSection, launchNewAgentGroups: launchNewAgentGroupsSection, launchRepoUrls: launchRepoUrlsSection, launchLink: launchLinkSection, launchThrowaway: launchThrowawaySection, launchSetup: launchSetupSection, launchPresets: launchPresetsSection, newWorkDialog: newWorkDialogSection, launchNewAgentPath: launchNewAgentPathSection };
+const sections = { launchNewAgent: launchNewAgentSection, launchGroupPlus: launchGroupPlusSection, launchNewAgentGroups: launchNewAgentGroupsSection, launchRepoUrls: launchRepoUrlsSection, launchLink: launchLinkSection, launchThrowaway: launchThrowawaySection, launchSetup: launchSetupSection, launchPresets: launchPresetsSection, newWorkDialog: newWorkDialogSection, launchNewAgentPath: launchNewAgentPathSection, launchResumeFromDetail: launchResumeFromDetailSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

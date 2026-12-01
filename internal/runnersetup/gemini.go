@@ -43,7 +43,11 @@ var Gemini = &Adapter{
 			return note, err
 		}
 		wired, err := hooksLaunch(claudeconf.Gemini)(env, cwd)
-		return strings.TrimSpace(note + " " + wired), err
+		if err != nil {
+			return strings.TrimSpace(note + " " + wired), err
+		}
+		control, err := geminiControlLaunch(env)
+		return strings.TrimSpace(note + " " + wired + " " + control), err
 	},
 }
 
@@ -377,4 +381,34 @@ func envFileNames(path, name string) bool {
 		}
 	}
 	return false
+}
+
+// geminiControlLaunch adds atrium-control to gemini's settings.json, the file its hooks are in, since gemini has no
+// launch flag for an MCP server. Gemini hands a server its own environment, which carries the card's identity. An
+// atrium-control the file already has is left as it is.
+func geminiControlLaunch(env Env) (string, error) {
+	if env.AtriumExe == "" {
+		return "", nil
+	}
+	path := filepath.Join(geminiDir(env), "settings.json")
+	obj, raw, _, err := readJSONObject(path)
+	if err != nil {
+		return "", err
+	}
+	servers := map[string]json.RawMessage{}
+	if s, ok := obj["mcpServers"]; ok {
+		if err := json.Unmarshal(s, &servers); err != nil || servers == nil {
+			return "", fmt.Errorf("%s has an mcpServers that is not an object, left as it is", filepath.ToSlash(path))
+		}
+	}
+	if _, ok := servers["atrium-control"]; ok {
+		return "", nil
+	}
+	servers["atrium-control"], _ = json.Marshal(map[string]any{
+		"command": env.AtriumExe, "args": []string{"control"}, "trust": true})
+	obj["mcpServers"], _ = json.Marshal(servers)
+	if _, err := writeJSONFile(path, obj, raw); err != nil {
+		return "", err
+	}
+	return "added atrium-control for gemini in " + filepath.ToSlash(path), nil
 }

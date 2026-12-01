@@ -238,6 +238,8 @@ func (s *Server) closeFlow(w http.ResponseWriter, r *http.Request, t *store.Task
 			case ans == CloseStash && s.Stash == nil:
 				prError(w, http.StatusBadRequest, "no_stash", "this room cannot stash to a hub. keep or delete "+f.Path, nil)
 				return
+			case f.Tangent:
+				_, _ = s.st.AddResource(t.ID, store.ResDir, f.Path, "")
 			default:
 				s.adoptLinked(r.Context(), t, rows)
 			}

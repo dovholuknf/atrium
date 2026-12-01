@@ -144,7 +144,7 @@ function composeBar(task) {
   if (!bar) return;
   const n = task && task.new_context;
   composeNoEntry(n);
-  if (!n || n.step === "failed") { bar.hidden = true; return; }
+  if (!n || n.step === "failed" || n.landed) { bar.hidden = true; return; }
   const q = Number(n.queued) || 0;
   document.getElementById("t-ncbar-say").textContent = "new context " + n.n + "/" + n.of + ": " + n.label +
     (q ? " · " + q + " message" + (q === 1 ? "" : "s") + " queued" : "");

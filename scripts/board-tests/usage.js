@@ -428,11 +428,13 @@ async function contextCycleSection(browser, base) {
     overrides: {}
   });
   const patches = [], posts = [];
+  let refuse = false;
   await ctx.route("**/v1/tasks/ll-cycle", async route => {
     const r = route.request();
     if (r.method() !== "PATCH") return route.fallback();
     const body = JSON.parse(r.postData() || "{}");
     patches.push(body);
+    if (refuse) return route.fulfill({ status: 400, json: { error: "context_limit_k is above this card's ceiling" } });
     card.overrides = Object.assign({}, card.overrides, body.overrides || {});
     await route.fulfill({ json: card });
   });
@@ -494,6 +496,14 @@ async function contextCycleSection(browser, base) {
       return { sign: !document.getElementById("t-ctxbox").hidden, gated };
     });
     if (unarmed.sign || unarmed.gated) fail("typing is held before the cycle found the line clear: " + JSON.stringify(unarmed));
+    const landed = await wp.evaluate(() => {
+      const n = { step: "wake", n: 3, of: 3, label: "waking it to read x", held: false, landed: true, queued: 1 };
+      composeBar({ new_context: n });
+      return { bar: !document.getElementById("t-ncbar").hidden, sign: !document.getElementById("t-ctxbox").hidden,
+        chip: newContextChip({ id: "ll-cycle", new_context: n }) };
+    });
+    if (landed.bar || landed.sign || !/context 3\/3/.test(landed.chip) || !/1 message queued/.test(landed.chip))
+      fail("a landed wake kept the panel or the strip, or lost the chip and its count: " + JSON.stringify(landed));
     if (process.env.NODEV_SHOTS) {
       fs.mkdirSync(process.env.NODEV_SHOTS, { recursive: true });
       const name = process.env.NODEV_NAME || "nodev";
@@ -681,6 +691,39 @@ async function contextCycleSection(browser, base) {
       .catch(() => {});
     if (!patches.some(p => p.overrides && p.overrides.context_limit_k === cogK))
       fail("the cog's context limit did not save as an override: " + JSON.stringify(patches));
+
+    // TYPED, ENTER, KEPT (b-stepper-enter-saved). 210 typed over a 200 limit in force stays 210 after the menu is
+    // opened again, and the row says saved. A refused save says failed and puts the saved number back.
+    const openCog = () => wp.evaluate(async () => {
+      await termSettings({ preventDefault() {}, stopPropagation() {}, clientX: 10, clientY: 10, currentTarget: document.body });
+    });
+    const ctxField = ".stepper:has-text('context limit') .stepval";
+    const ctxMark = ".stepper:has-text('context limit') .stepmark";
+    await wp.evaluate(() => { closeCardMenu(); document.getElementById("detail").close(); });
+    const menuW = () => wp.evaluate(() => cardMenuEl.getBoundingClientRect().width);
+    await openCog();
+    const bareW = await menuW();
+    await wp.fill(ctxField, "210");
+    await wp.press(ctxField, "Enter");
+    await wp.locator(ctxMark + ".ok").waitFor({ timeout: slow(5000) }).catch(() => {});
+    const typedMark = await wp.locator(ctxMark).textContent();
+    if (typedMark !== "saved") fail("Enter on 210 did not mark the row saved: " + JSON.stringify(typedMark));
+    if (await menuW() !== bareW) fail("the saved mark changed the menu's width from " + bareW + " to " + await menuW());
+    if (patches.filter(p => p.overrides && p.overrides.context_limit_k === "210").length !== 1)
+      fail("Enter on 210 did not save it once: " + JSON.stringify(patches));
+    await wp.evaluate(() => closeCardMenu());
+    await openCog();
+    const reopened = await wp.locator(ctxField).inputValue();
+    if (reopened !== "210") fail("the reopened menu shows " + reopened + ", not the 210 saved");
+    refuse = true;
+    await wp.fill(ctxField, "999");
+    await wp.press(ctxField, "Enter");
+    await wp.locator(ctxMark + ".bad").waitFor({ timeout: slow(5000) }).catch(() => {});
+    const refused = { mark: await wp.locator(ctxMark).textContent(), value: await wp.locator(ctxField).inputValue() };
+    if (refused.mark !== "failed" || refused.value !== "210") fail("a refused save reads " + JSON.stringify(refused));
+    if (await menuW() !== bareW) fail("the failed mark changed the menu's width from " + bareW + " to " + await menuW());
+    refuse = false;
+    await wp.evaluate(() => closeCardMenu());
 
     await wp.evaluate(() => document.getElementById("detail").close());
 

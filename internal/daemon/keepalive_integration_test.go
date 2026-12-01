@@ -744,6 +744,34 @@ func TestKeepaliveTwoMissesOnTwoCardsSuspend(t *testing.T) {
 	}
 }
 
+// A first miss clears on a real turn. A second, in a later stretch, stays
+// stopped through a real turn.
+func TestKeepaliveMissInTwoStretchesStaysStopped(t *testing.T) {
+	t.Parallel()
+	f := newKAFix(t)
+	f.answer = func() ([]byte, error) { return receipt(1, 0, "success", 1_000, 290_000), nil }
+	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
+	f.tick()
+	if f.state() != store.KeepaliveMiss {
+		t.Fatalf("state = %s after the first miss", f.state())
+	}
+	f.now = f.now.Add(2 * time.Hour)
+	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
+	f.tick()
+	if f.state() != store.KeepaliveMissAgain || f.forks() != 2 {
+		t.Fatalf("state = %s, forks = %d after the second stretch", f.state(), f.forks())
+	}
+	f.now = f.now.Add(2 * time.Hour)
+	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
+	f.tick()
+	if f.state() != store.KeepaliveMissAgain || f.forks() != 2 {
+		t.Fatalf("state = %s, forks = %d after a real turn", f.state(), f.forks())
+	}
+	if f.st.KeepaliveSuspended() != "" {
+		t.Fatal("misses on one card suspended the room")
+	}
+}
+
 // A new card takes the room default, an existing one keeps its own switch, and
 // the 1h pin follows the switch.
 func TestKeepaliveAtLaunch(t *testing.T) {

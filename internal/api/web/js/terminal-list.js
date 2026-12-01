@@ -783,13 +783,14 @@ async function termMenu(e, id) {
 
 // The items, apart from the drawing so a test and the phone sheet read the same list.
 function termMenuItems(id, t) {
-  // A finished card has nothing to restart or stop, and offering them produced a dialog that failed.
-  const over = ["done", "dead", "paused"].includes(t.status);
+  // A finished card has nothing to restart or stop, unless its runner outlived a done report, as a card with no
+  // launcher's does.
+  const over = ["done", "dead", "paused"].includes(t.status) && !t.supervised;
   const stopped = t.status === "paused";
   return [
     // The one used nearly every time. Only where atrium owns the terminal, since it types the exit keys, or on a
     // parked card, which restarts as a resume.
-    !over && cardState(t) !== "off" && (t.supervised || (t.parked_at && t.resume_id)) ? {
+    !over && (t.supervised || (cardState(t) !== "off" && t.parked_at && t.resume_id)) ? {
       label: "restart",
       help: "Types the runner's exit keys (claude: ctrl-d twice), waits for it to leave, then starts it again " +
         "on this card, resuming the same conversation with the same model, effort, arguments and settings. " +

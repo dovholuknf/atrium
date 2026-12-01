@@ -1516,6 +1516,7 @@ async function openLaunch(id, resume, cwd, ontoTask, prefill, where) {
     return;
   }
   const picking = !id;
+  document.getElementById("l-reason").hidden = true;
   // New work starts closed and empty each time the dialog opens (js/launchrepo.js).
   document.getElementById("l-nw").hidden = true;
   document.getElementById("l-nw-name").value = "";
@@ -2057,6 +2058,7 @@ async function launchNow(opening) {
     method: "POST", headers, body: JSON.stringify(body)
   });
   document.getElementById("launch").close();
+  if (detail.open) detail.close();
   // The room a launch went to is the default the next link opens on (linkRoomFor), whichever way it launched.
   rememberLaunchRoom(room, task && task.id);
   // Recorded for a launch onto a card the board already lists. A brand new card is left for the list to bring. See

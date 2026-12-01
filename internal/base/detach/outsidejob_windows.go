@@ -103,9 +103,10 @@ func outsideJobScript() string {
 		`if (-not $env:ATRIUM_DETACH_CMD.StartsWith('cmd.exe ')) { [Console]::Out.Write($p); exit 0 }; ` +
 		`$sw = [Diagnostics.Stopwatch]::StartNew(); ` +
 		`while ($sw.ElapsedMilliseconds -lt 5000) { ` +
+		`$c = Get-Process -Id $r.ProcessId -ErrorAction SilentlyContinue; ` +
+		`if (-not $c -or $c.HasExited) { exit 4 }; ` +
 		`$k = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($r.ProcessId)" | Where-Object { $_.Name -ne 'conhost.exe' } | Select-Object -First 1; ` +
 		`if ($k) { $p = $k.ProcessId; break }; ` +
-		`if (-not (Get-CimInstance Win32_Process -Filter "ProcessId=$($r.ProcessId)")) { exit 4 }; ` +
 		`[Threading.Thread]::Sleep(100) ` +
 		`}; [Console]::Out.Write($p)`
 }

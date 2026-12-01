@@ -48,7 +48,7 @@ func (n *NewContexts) TypingHeld(taskID string) bool {
 	n.Mu.Lock()
 	defer n.Mu.Unlock()
 	cur := n.By[taskID]
-	return cur != nil && cur.Step != NewContextFailed && !cur.CapOnly && cur.Armed
+	return cur != nil && cur.Step != NewContextFailed && !cur.CapOnly && cur.Armed && !cur.Landed
 }
 
 // arm marks gen's run as holding input. It reports whether the run is armed, and whether this call armed it.

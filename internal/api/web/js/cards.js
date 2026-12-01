@@ -31,6 +31,8 @@ let cardsLoading = null;
 // A pin the board has drawn and the room has not confirmed yet: id -> wanted value. A list read that began before the
 // PATCH landed carries the old value and would flip the star back off.
 const pinHeld = new Map();
+// A card the board has terminated and the room has not confirmed yet, drawn dead so it leaves its column at once.
+const killHeld = new Set();
 // A board link an agent wrote as the loopback address opens nowhere but the agent's own machine, so the ask shows the
 // origin this board was reached on.
 function ownOriginLinks(t) {
@@ -47,6 +49,7 @@ function loadCards(signal) {
     const next = new Map();
     (tasks || []).forEach(t => { if (t && t.id) next.set(t.id, ownOriginLinks(t)); });
     pinHeld.forEach((on, id) => { if (next.has(id)) next.set(id, Object.assign({}, next.get(id), { pinned: on })); });
+    killHeld.forEach(id => { if (next.has(id)) next.set(id, Object.assign({}, next.get(id), { status: "dead" })); });
     if (cardsLoaded) next.forEach((t, id) => cleanupWhenDone(cardRows.get(id), t));
     cardRows = next;
     cardsLoaded = true;
@@ -73,6 +76,7 @@ function cardRowComplete(d) {
 
 function upsertCard(row) {
   cleanupWhenDone(cardRows.get(row.id), row);
+  if (killHeld.has(row.id)) row = Object.assign({}, row, { status: "dead" });
   cardRows.set(row.id, ownOriginLinks(row));
 }
 

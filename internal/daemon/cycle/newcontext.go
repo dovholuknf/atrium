@@ -409,6 +409,9 @@ type NewContext struct {
 	// armed is set once the operator's line gate has been open since the claim. Until then the cycle holds
 	// nothing, so keys already typed are never shut behind it. See ncArm.
 	Armed bool
+	// landed is set once the wake has started a turn: the board draws nothing and types freely, and messages stay
+	// held until that turn ends.
+	Landed bool
 }
 
 type NewContexts struct {
@@ -573,6 +576,18 @@ func (n *NewContexts) Fail(taskID string, gen uint64, reason string) bool {
 	cur.Step, cur.Reason, cur.Since = NewContextFailed, reason, time.Now()
 	n.Mu.Unlock()
 	n.Save()
+	return true
+}
+
+// Land marks gen's run as landed. It reports whether this call changed it.
+func (n *NewContexts) Land(taskID string, gen uint64) bool {
+	n.Mu.Lock()
+	defer n.Mu.Unlock()
+	cur := n.By[taskID]
+	if cur == nil || cur.Gen != gen || cur.Step == NewContextFailed || cur.Landed {
+		return false
+	}
+	cur.Landed = true
 	return true
 }
 
@@ -746,7 +761,10 @@ func (d *Service) NewContextFor(taskID string) any {
 	v := NewContextView(cur)
 	if cur.Step != NewContextFailed {
 		v["typing"] = cur.Typing && !cur.CapOnly
-		v["held"] = cur.Armed && !cur.CapOnly
+		v["held"] = cur.Armed && !cur.CapOnly && !cur.Landed
+		if cur.Landed {
+			v["landed"] = true
+		}
 		if !cur.Armed {
 			v["label"] = "waiting for your line to clear"
 		} else if cur.Typing {
@@ -1235,6 +1253,9 @@ func (d *Service) NcAwaitWakeRead(taskID string, gen uint64, turns int) error {
 		func() (bool, error) { return d.Act.TurnsBegun(taskID) > turns, nil })
 	if err != nil {
 		return err
+	}
+	if d.Nctx.Land(taskID, gen) {
+		d.Publish(taskID)
 	}
 	quiet := time.Time{}
 	return d.NcWait(taskID, gen, d.Hk.NcTiming.CaptureEnd, "the handoff read to end", func() (bool, error) {

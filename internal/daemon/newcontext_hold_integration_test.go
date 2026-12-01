@@ -99,6 +99,54 @@ func TestSayDuringCaptureIsHeldAndDeliveredAfterTheWake(t *testing.T) {
 	}
 }
 
+func TestWakeTurnTakesThePanelOffAndKeepsSaysHeld(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	d := testDaemon(t)
+	fastNewContext(t, d)
+	task, f, dir := ncCard(t, d)
+	id := task.ID
+
+	if err := d.StartNewContext(id); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the limit prompt", func() bool { return strings.Contains(f.written(), limitPrompt) })
+	finishCycle(t, d, id, dir, f)
+	r := httptest.NewRequest(http.MethodPost, "/v1/tasks/"+id+"/message",
+		strings.NewReader(`{"text":"`+heldSay+`","after_new_context":true}`))
+	r.SetPathValue("id", id)
+	w := httptest.NewRecorder()
+	d.handleMessage(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("message answered %d: %s", w.Code, w.Body.String())
+	}
+	d.Wake.SawSession(id, time.Now())
+	until(t, "the wake prompt", func() bool { return strings.Contains(f.written(), ncWakeMark) })
+	if v, _ := d.NewContextFor(id).(map[string]any); v == nil || v["held"] != true || v["landed"] != nil || !d.Nctx.TypingHeld(id) {
+		t.Fatalf("the panel went before the wake started a turn: %v", v)
+	}
+
+	d.act.set(id, ActivityThinking, "")
+	until(t, "the panel to go", func() bool {
+		v, _ := d.NewContextFor(id).(map[string]any)
+		return v != nil && v["landed"] == true
+	})
+	v, _ := d.NewContextFor(id).(map[string]any)
+	if v["held"] != false || v["step"] != cycle.NewContextWake || v["queued"] != 1 {
+		t.Fatalf("the landed chip lost its step or its queued count, or still holds the panel: %v", v)
+	}
+	if d.Nctx.TypingHeld(id) {
+		t.Fatal("board keys still refused once the wake's turn began")
+	}
+	if !d.HoldingMessages(id) || strings.Contains(f.written(), heldSay) {
+		t.Fatal("says released inside the turn that reads the handoff")
+	}
+
+	ncTurnEnds(d, id)
+	until(t, "the hold to end", func() bool { return !d.HoldingMessages(id) })
+}
+
 func TestSayDuringClearIsHeldAndTellIsQueued(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real ptys, processes and timers")

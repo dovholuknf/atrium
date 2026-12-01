@@ -677,7 +677,7 @@ func (c *client) write(q *Request, p *hpty) {
 		c.fail(q, "%s has exited", p.runID)
 		return
 	}
-	if _, err := p.p.Write(q.Data); err != nil {
+	if _, err := WritePty(p.p, q.Data); err != nil {
 		c.fail(q, "write: %v", err)
 		return
 	}

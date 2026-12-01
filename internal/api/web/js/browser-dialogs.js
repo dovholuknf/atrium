@@ -185,7 +185,8 @@ function answerOf(opts, btnValue, input, choices) {
   return btnValue;
 }
 
-// opts: { title, body (html) or bodyText (text), buttons: [{label, value, style}], input, value, plain (no kicker) }
+// opts: { title, body (html) or bodyText (text), buttons: [{label, value, style}], input, value, plain (no kicker),
+//   help (text for a (?) after the title) }
 function askUser(opts) {
   return new Promise(resolve => {
     // A question asked while another one is up.
@@ -212,7 +213,16 @@ function askUser(opts) {
       if (askPending === resolve) askPending = null;
       resolve(v);
     };
-    document.getElementById("ask-title").textContent = opts.title || "";
+    const askTitle = document.getElementById("ask-title");
+    askTitle.textContent = opts.title || "";
+    if (opts.help) {
+      const q = document.createElement("span");
+      q.className = "help";
+      q.tabIndex = 0;
+      q.dataset.tip = opts.help;
+      q.textContent = "?";
+      askTitle.append(" ", q);
+    }
     askDlg.querySelector(".dlg-eyebrow").hidden = !!opts.plain;
     const askBody = document.getElementById("ask-body");
     if (opts.bodyText != null) askBody.textContent = opts.bodyText;
@@ -329,6 +339,12 @@ function askUser(opts) {
     // Already open means the element on screen has just been rewritten with
     // this question, so it needs showing again like it needs opening twice.
     if (!askDlg.open) askDlg.showModal();
+    // The (?) is the first thing a modal would focus, and a focused one shows its tip before anybody asked.
+    if (askTitle.contains(document.activeElement)) {
+      const next = [...askDlg.querySelectorAll(".dlg-body input, .dlg-body select, .dlg-foot button")]
+        .find(el => el.offsetParent && !el.disabled);
+      if (next) next.focus(); else document.activeElement.blur();
+    }
     if (opts.input) { input.focus(); input.select(); }
     // A list longer than its cap opens scrolled to the top, which can be
     // nowhere near the row that is already chosen. Showing the selection is
@@ -399,12 +415,13 @@ function resetConfirms() {
 // card, clearing a column, deleting a runner and turning a session loose
 // unattended have no key: each throws away something there is no way back to,
 // so each one asks every time.
-const confirmUser = (title, body, okLabel, rememberKey) => {
+// `more` is more askUser options, and `style` on it is the answer button's.
+const confirmUser = (title, body, okLabel, rememberKey, more) => {
   if (rememberKey && skippedConfirms()[rememberKey]) return Promise.resolve(true);
-  return askUser({
+  return askUser(Object.assign({}, more, {
     title, body, rememberKey,
-    buttons: [{ label: "cancel", value: null }, { label: okLabel || "ok", value: true, style: "go" }]
-  }).then(v => v === true);
+    buttons: [{ label: "cancel", value: null }, { label: okLabel || "ok", value: true, style: (more && more.style) || "go" }]
+  })).then(v => v === true);
 };
 
 const tellUser = (title, body) => askUser({

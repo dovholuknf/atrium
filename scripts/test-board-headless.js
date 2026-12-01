@@ -16228,6 +16228,25 @@ async function termMenuSection(browser, base) {
     await p.locator("dialog[open] button", { hasText: "cancel" }).click();
     await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
     if (closes.length) fail("termMenu: cancelling the foreign worktree dialog still closed it: " + JSON.stringify(closes));
+    // A TANGENT'S FOLDER is deleted by clean up, named in the question, with no tick, and the answer is the danger one.
+    foreign = { path: "D:/worktrees/tangents/random-work", tangent: true, dirty: 0, unpushed: 0 };
+    await openMenu("land-tm-run");
+    await pick("terminate and clean up");
+    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
+    const tw = await dialogUp().first().textContent();
+    if (!/Deletes D:\/worktrees\/tangents\/random-work and everything in it\./.test(tw) || /Its files stay/.test(tw) || await p.locator("#ask-adopt").count()) {
+      fail("termMenu: the tangent wording is " + JSON.stringify(tw));
+    }
+    if (await p.evaluate(() => document.querySelector("#ask-actions button:last-child").className) !== "danger") fail("termMenu: clean up's terminate is not the danger button.");
+    if (process.env.SHOTS_DIR) {
+      await settleStyle(p);
+      await p.locator("dialog#ask").screenshot({ path: path.join(process.env.SHOTS_DIR, "terminate-cleanup-tangent.png") });
+    }
+    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
+    await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
+    if (closes.length !== 1 || closes[0].adopt !== true) fail("termMenu: clean up of a tangent did not ask for its folder: " + JSON.stringify(closes));
+    closes.length = 0;
+    await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
     foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", why: "it is a gwt worktree", dirty: 0, unpushed: 0 };
     await openMenu("land-tm-run");
     await pick("terminate and clean up");
@@ -21362,12 +21381,15 @@ async function offCardActionsSection(browser, base) {
     p.on("pageerror", e => errors.push(String(e)));
     await p.goto(base + "/", { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => typeof peekActions === "function" && typeof termMenuItems === "function", null, { timeout: slow(15000) });
-    const got = await p.evaluate(() => {
+    await p.route("**/v1/tasks/doneLive", r => r.fulfill({ contentType: "application/json",
+      body: JSON.stringify({ id: "doneLive", display_title: "doneLive", status: "done", supervised: true, pid: 0, resume_id: "x" }) }));
+    const got = await p.evaluate(async () => {
       const mk = (id, extra) => Object.assign({ id, display_title: id, status: "running", supervised: true, pid: 100 }, extra);
       const cards = {
         running: mk("running"),
         exited: mk("exited", { status: "done", supervised: false, pid: 0, resume_id: "x" }),
         parked: mk("parked", { status: "running", supervised: false, pid: 0, parked_at: "2026-10-13T10:00:00Z", resume_id: "x" }),
+        doneLive: mk("doneLive", { status: "done", pid: 0, resume_id: "x" }),
       };
       lastTasks = Object.values(cards);
       const out = {};
@@ -21379,6 +21401,17 @@ async function offCardActionsSection(browser, base) {
         if (k === "exited") { box.id = "offcard-host"; box.className = "peek-body"; box.style.cssText = "position:fixed;left:20px;top:20px;width:320px;z-index:99999;background:#fff;padding:8px";
           box.innerHTML = '<div class="peek-head"><span class="peek-title">u-resume-menu-missing</span></div>'; peekActions(box, t.id); document.body.appendChild(box); }
       }
+      const was = showMenu;
+      try {
+        let shown = null;
+        showMenu = (e, items) => { shown = items; };
+        const card = document.createElement("div");
+        card.className = "card";
+        document.body.appendChild(card);
+        await cardMenu({ target: card, preventDefault() {}, stopPropagation() {} }, "doneLive");
+        card.remove();
+        out.doneLive.cardMenu = (shown || []).filter(Boolean).map(i => i.label);
+      } finally { showMenu = was; }
       return out;
     });
     if (process.env.OFFCARD_SHOTS) await p.screenshot({ path: process.env.OFFCARD_SHOTS + "/off-card-actions.png", clip: { x: 0, y: 0, width: 380, height: 120 } });
@@ -21393,6 +21426,10 @@ async function offCardActionsSection(browser, base) {
       if (!has(g.popup, "open")) fail("offCardActions: the " + k + " popup lost open: " + JSON.stringify(g.popup));
       if (has(g.menu, "restart")) fail("offCardActions: the " + k + " terminals menu still offers restart: " + JSON.stringify(g.menu));
     }
+    // A done report leaves a card with no launcher running in its terminal, and pause was its only way down.
+    for (const w of ["pause", "restart", "new context"]) if (!has(got.doneLive.menu, w)) fail("offCardActions: a done card whose runner is still up lost " + w + ": " + JSON.stringify(got.doneLive.menu));
+    for (const w of ["pause", "restart", "handoff / clear context"]) if (!has(got.doneLive.cardMenu, w)) fail("offCardActions: a done card whose runner is still up lost " + w + " from its card menu: " + JSON.stringify(got.doneLive.cardMenu));
+    for (const w of ["exit", "restart"]) if (!has(got.doneLive.popup, w)) fail("offCardActions: a done card whose runner is still up lost " + w + " from its popup: " + JSON.stringify(got.doneLive.popup));
     if (errors.length) fail("offCardActions: page errors: " + errors.join("; "));
     else console.log("offCardActions ok");
   } finally { await ctx.close(); }
@@ -32935,6 +32972,7 @@ async function main() {
     await unit("backForward", () => backForwardSection(browser, base));
     await unit("bootClean", bu("bootClean"));
     await unit("pinHold", bu("pinHold"));
+    await unit("killOptimistic", bu("killOptimistic"));
     await unit("linkRoomPick", bu("linkRoomPick"));
     await unit("dialogTitlePhone", bu("dialogTitlePhone"));
     await unit("backlogAbsent", bu("backlogAbsent"));
@@ -33012,6 +33050,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("launchSetup", bu("launchSetup"));
     await unit("launchPresets", bu("launchPresets"));
     await unit("newWorkDialog", bu("newWorkDialog"));
+    await unit("launchResumeFromDetail", bu("launchResumeFromDetail"));
     await unit("mWorking", () => mWorkingSection(browser));
     await unit("mReload", () => mReloadSection(browser));
     await unit("mReconnect", () => mReconnectSection(browser));
@@ -33553,7 +33592,8 @@ async function mResumeSection(browser) {
   const paused = over => mCard("shelf-1", Object.assign({ alias: "big conversation", display_title: "big conversation", status: "done",
     supervised: false, resume_id: "sess-1", runner: "claude", worktree: "/tmp/res" }, over || {}));
   const st = mServer({});
-  st.tasks = [paused(), mCard("live-1", { display_title: "already running", supervised: true })];
+  st.tasks = [paused(), mCard("live-1", { display_title: "already running", supervised: true }),
+    mCard("done-live", { display_title: "done and still up", status: "done", supervised: true, resume_id: "sess-2", runner: "claude" })];
   await st.open();
   const shots = process.env.RESUME_SHOTS, shotTag = process.env.RESUME_TAG || "after";
   try {
@@ -33605,6 +33645,10 @@ async function mResumeSection(browser) {
     await p.evaluate(() => window.mResume.open("live-1"));
     const run = await p.$eval("#m-rmenu", e => [...e.querySelectorAll(".rmenu-item")].map(b => b.firstChild.textContent.trim()));
     if (run.join() !== "restart,new context,settings,pause,terminate and clean up,and don't clean up") fail(tag + "a running card was offered " + JSON.stringify(run));
+    await p.tap("#m-rmenu .rmenu-x");
+    await p.evaluate(() => window.mResume.open("done-live"));
+    const doneRun = await p.$eval("#m-rmenu", e => [...e.querySelectorAll(".rmenu-item")].map(b => b.firstChild.textContent.trim()));
+    if (doneRun.join() !== run.join()) fail(tag + "a done card whose runner is still up was offered " + JSON.stringify(doneRun));
     await p.tap("#m-rmenu .rmenu-x");
 
     // 3. Resume: one launch with the card's resume id, the row spins and says so, a second resume launches nothing.

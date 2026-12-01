@@ -77,13 +77,13 @@
   const tagOf = (g, name) => groupIsNew(name, g.made) ? "new" : "";
 
   function items(id, t) {
-    const over = ["done", "dead", "paused"].indexOf(t.status) >= 0;
+    const over = ["done", "dead", "paused"].indexOf(t.status) >= 0 && !t.supervised;
     const stopped = t.status === "paused";
     const g = groupsOf(t);
     const why = cannotResumeCard(t);
     const done = () => window.mNet.refresh();
     return [
-      !over && cardState(t) !== "off" && (t.supervised || (t.parked_at && t.resume_id)) ? {
+      !over && (t.supervised || (cardState(t) !== "off" && t.parked_at && t.resume_id)) ? {
         label: "restart",
         help: "Stops the agent and starts it again on the same conversation, with the same model and settings.",
         act: () => post(id, t.supervised ? "restart" : "resume").then(done)
@@ -167,13 +167,15 @@
   function showForeign(id, t, pv) {
     const f = pv.foreign;
     const box = sheet.querySelector(".rmenu-box");
-    const offer = f && !f.why;
+    const tangent = !!(f && f.tangent && !f.why);
+    const offer = f && !f.why && !tangent;
     box.innerHTML = '<p class="rmenu-name"></p><p class="rmenu-ask" style="white-space: pre-line"></p>' +
       (offer ? '<label class="rmenu-tick"><input type="checkbox" class="rmenu-adopt"> <span></span></label>' : "") +
       '<button type="button" class="rmenu-go rmenu-danger" data-ans="go">stop</button>' +
       '<button type="button" class="rmenu-x" data-close="1">cancel</button>';
     box.querySelector(".rmenu-name").textContent = "Stop " + window.mUtil.cardName(t).main + "?";
     let said = t && t.throwaway ? "Its folder and this card are deleted." : "Its files stay.";
+    if (tangent) said = "Deletes " + f.path + " and everything in it.";
     if (f && !f.main && f.why && f.repo) {
       said += " Atrium does not offer to delete it: " + f.why + ". To delete it yourself:\n" +
         "git -C " + f.repo + " worktree remove " + f.path + (f.branch ? "\ngit -C " + f.repo + " branch -d " + f.branch : "");
@@ -181,7 +183,7 @@
     box.querySelector(".rmenu-ask").textContent = said;
     if (offer) box.querySelector(".rmenu-tick span").textContent = "Also delete worktree " + f.path + (f.branch ? " and branch " + f.branch : "");
     box.querySelector("[data-ans]").onclick = () => {
-      const adopt = !!(offer && box.querySelector(".rmenu-adopt").checked);
+      const adopt = tangent || !!(offer && box.querySelector(".rmenu-adopt").checked);
       if (adopt && (f.dirty || f.unpushed)) { showAdoptAsk(id, f, pv.can_stash); return; }
       finishCleanUp(id, {}, adopt);
     };

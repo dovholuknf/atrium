@@ -489,9 +489,9 @@ async function openOlderScrollback(id) {
 
 async function setTermContextLimit(t, k) {
   const v = String(k);
-  if (await patchTask(t.id, { overrides: { context_limit_k: v } })) {
-    t.overrides = Object.assign({}, t.overrides, { context_limit_k: v });
-  }
+  if (!await patchTask(t.id, { overrides: { context_limit_k: v } })) return false;
+  t.overrides = Object.assign({}, t.overrides, { context_limit_k: v });
+  return true;
 }
 
 function termMenuIcon(name) {
@@ -513,7 +513,9 @@ async function termSettings(e) {
   if (!allActions.length) await loadActions();
   const own = readSize("atrium.popout." + t.id);
   const ctxMax = (t.context_size && t.context_size.ceiling_k) || 2000;
-  let ctxK = peekThresholdK(t);
+  // The card's own limit first: `threshold_k` is the limit in force as of the last poll, so a reopen right after a
+  // save showed the old number.
+  let ctxK = Number(t.overrides && t.overrides.context_limit_k) || peekThresholdK(t);
   const say = actionItems(t), share = shareItem(t);
   // The left nav's own rows from `stop` down, so the two menus cannot drift: stop, dismiss, terminate and clean up.
   const nav = termMenuItems(t.id, t);
@@ -540,7 +542,14 @@ async function termSettings(e) {
       help: "In thousands of tokens. Past it atrium cycles this card's context. Saved on the card and wins " +
         "over the hub's limit for its harness.",
       get: () => ctxK,
-      set: (n) => { ctxK = Math.min(ctxMax, Math.max(10, Math.round(n) || 10)); setTermContextLimit(t, ctxK); } },
+      // No cap at the ceiling here, which snapped 210 to 200 unsaid: the room refuses above it and says why.
+      set: async (n) => {
+        const was = ctxK;
+        ctxK = Math.max(10, Math.round(n) || 10);
+        if (await setTermContextLimit(t, ctxK)) return true;
+        ctxK = was;
+        return false;
+      } },
     t.overrides && t.overrides.context_limit_k ? {
       label: "use the default context limit", note: "the hub's, for its harness",
       act: () => setTermContextLimit(t, "") } : null,
