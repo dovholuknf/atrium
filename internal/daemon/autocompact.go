@@ -96,7 +96,7 @@ func (d *Daemon) probeAutocompact() {
 }
 
 // modelWindowK is the context window of a model in thousands of tokens, by the name the card
-// was launched with: `[1m]` in it means 1M, any other named model 200k. Zero when no model
+// was launched with: `[1m]` in it means 1M, Opus 5.5 400k, any other named model 200k. Zero when no model
 // was named, which is unknown: the runner picks its own default and atrium cannot say how
 // large its window is.
 func modelWindowK(model string) int {
@@ -106,6 +106,8 @@ func modelWindowK(model string) int {
 		return 0
 	case strings.Contains(model, "[1m]"):
 		return 1000
+	case strings.Contains(model, "opus-5-5"):
+		return 400
 	}
 	return 200
 }

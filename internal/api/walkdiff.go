@@ -147,8 +147,8 @@ func walkOnlyRepo(dir string) string {
 	return found
 }
 
-// walkModeDiff is the patch for mode, with how many files each mode holds.
-func walkModeDiff(ctx context.Context, dir, mode string) (walkDiffOut, int, error) {
+// walkModeAnswer is the patch for mode, with how many files each mode holds.
+func walkModeAnswer(ctx context.Context, dir, mode string) (walkDiffOut, int, error) {
 	untracked := len(walkOthers(ctx, dir))
 	modes := map[string]int{
 		"unstaged": walkNames(ctx, dir, gitexec.Diff{NameOnly: true, Z: true}) + untracked,

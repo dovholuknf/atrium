@@ -1,6 +1,6 @@
 // rooms: rooms, the hub gate, the restart menu, transports, the down page.
 //
-// Units: reconnectPill, restartGate, restartStays, atriumDown, roomsDash, transportChips, pathBadges, transportToggle, hubTransports, zitiLogo, zrokLogo, pollsGone, findingsProbe, roomsMachine, roomsLogin, loginNeeded, restartMenu, roomsSetup, roomsRelease, hubGate, apiSlots, apiSlotsReads, apiSlotsPaste, walkYield, recogniserRepo, roomsMenuScroll, roomsThemes.
+// Units: reconnectPill, restartGate, restartStays, atriumDown, roomsDash, transportChips, pathBadges, transportToggle, hubTransports, zitiLogo, zrokLogo, pollsGone, findingsProbe, roomsMachine, roomsLogin, loginNeeded, restartMenu, roomsSetup, roomsRelease, hubGate, apiSlots, apiSlotsReads, apiSlotsOrder, walkOfferBurst, apiSlotsPaste, walkYield, recogniserRepo, roomsMenuScroll, roomsThemes.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/rooms.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -2163,6 +2163,108 @@ async function apiSlotsReadsSection(browser, base) {
   }
 }
 
+// ── a click goes ahead of queued reads, an upload past a full cap, and a card's 503 leaves the hub gate open ──
+async function apiSlotsOrderSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const p = await ctx.newPage();
+  const heldReads = [], arrived = [];
+  await p.route("**/v1/held-read*", r => { heldReads.push(r); });
+  await p.route("**/v1/held-write", () => {});
+  await p.route("**/v1/quick-*", r => { arrived.push(new URL(r.request().url()).pathname.slice(4)); r.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+  await p.route("**/v1/tasks/gone-room/diff*", r => r.fulfill({ status: 503, body: "the room is not answering" }));
+  try {
+    await p.goto(base + "/raw", { waitUntil: "load" });
+    await p.waitForFunction(() => typeof apiQueue !== "undefined" && typeof walkOfferRead === "function");
+    const gate = await p.evaluate(async () => {
+      try { await api("/v1/tasks/gone-room/diff"); } catch (e) {}
+      return !!hubGateP;
+    });
+    if (gate) fail("apiSlotsOrder: a card's 503 from an away room closed the hub gate on every read");
+    await p.evaluate(() => {
+      for (let i = 0; i < API_MAX_INFLIGHT - 1; i++) api("/v1/held-read?" + i).catch(() => {});
+      api("/v1/held-write", { method: "POST", body: "{}" }).catch(() => {});
+    });
+    await untilTrue(() => heldReads.length >= 4, 5000, "four reads and a write held every slot");
+    await p.evaluate(() => {
+      for (let i = 0; i < 3; i++) api("/v1/quick-read?" + i).catch(() => {});
+      api("/v1/quick-write", { method: "POST", body: "{}" }).catch(() => {});
+    });
+    const queued = await p.evaluate(() => [apiInflight === API_MAX_INFLIGHT, apiQueue.length, lagFetches()]);
+    if (!queued[0] || queued[1] < 4) fail("apiSlotsOrder: the cap was not full with four queued: " + JSON.stringify(queued));
+    if (!/quick-read x3/.test(queued[2])) fail("apiSlotsOrder: the fetch line does not name what is queued: " + queued[2]);
+    await heldReads[0].fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    await untilTrue(() => arrived.length >= 1, 5000, "a queued call went out when a read answered");
+    if (arrived[0] !== "quick-write") fail("apiSlotsOrder: a queued read went ahead of a queued write: " + arrived.join());
+    await p.evaluate(() => {
+      for (let i = 0; i < API_MAX_INFLIGHT; i++) api("/v1/held-read?again" + i).catch(() => {});
+      api("/v1/held-write", { method: "POST", body: "{}" }).catch(() => {});
+    });
+    await p.waitForFunction(() => apiInflight >= API_MAX_INFLIGHT && apiQueue.length > 0, null, { timeout: slow(5000) });
+    await p.evaluate(() => {
+      const form = new FormData();
+      form.append("file", new File([new Uint8Array(1024)], "pasted.png", { type: "image/png" }));
+      api("/v1/quick-upload", { method: "POST", body: form }).catch(() => {});
+    });
+    await untilTrue(() => arrived.includes("quick-upload"), 3000, "the upload").catch(() =>
+      fail("apiSlotsOrder: an upload waited for a slot behind a full cap: " + arrived.join()));
+  } finally {
+    await ctx.close();
+  }
+}
+
+// ── a board full of done cards asks their diffs two at a time, and a failed diff is not asked on every paint ──
+async function walkOfferBurstSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const p = await ctx.newPage();
+  const held = [];
+  let asked = 0;
+  await p.route(/\/v1\/tasks\/wo-\d+\/diff/, r => { asked++; held.push(r); });
+  try {
+    await p.goto(base + "/raw", { waitUntil: "load" });
+    await p.waitForFunction(() => typeof walkOfferRead === "function" && typeof dockLoad === "function");
+    await p.evaluate(() => { for (let i = 0; i < 10; i++) walkOfferRead({ id: "wo-" + i, status: "done", recap_at: "r1", worktree: "/w" }); });
+    await untilTrue(() => held.length >= 2, 5000, "the first diffs were asked");
+    await new Promise(r => setTimeout(r, 300)); // wait: no third read may start while two are out
+    if (asked !== 2) fail("walkOfferBurst: " + asked + " diffs asked at once, want 2");
+    while (asked < 10) {
+      const r = held.shift();
+      if (r) await r.fulfill({ status: 503, body: "the room is not answering" });
+      else await new Promise(res => setTimeout(res, 20)); // wait: the next read is a pump away
+    }
+    for (const r of held.splice(0)) await r.fulfill({ status: 503, body: "the room is not answering" });
+    await p.waitForFunction(() => [...walkOffers.values()].every(o => !o.pending));
+    const again = await p.evaluate(() => {
+      for (let i = 0; i < 10; i++) walkOfferRead({ id: "wo-" + i, status: "done", recap_at: "r1", worktree: "/w" });
+      const o = walkOffers.get("wo-0");
+      return { n: o.n, wait: o.retryAt - Date.now() };
+    });
+    if (asked !== 10) fail("walkOfferBurst: a failed diff was asked again on the next paint: " + asked + " asks");
+    if (again.n !== -1 || !(again.wait > 1000)) fail("walkOfferBurst: a failed diff is not waiting to be asked again: " + JSON.stringify(again));
+    const dockLoads = await p.evaluate(async () => {
+      let n = 0;
+      const paint = window.dockPaint;
+      window.dockPaint = () => {};
+      dock.tenant = { load: async () => { n++; throw Object.assign(new Error("not answering"), { status: 503 }); } };
+      dock.taskId = "wo-dock";
+      await dockLoad();
+      for (let i = 0; i < 5; i++) dockResync();
+      const backed = n;
+      dockReset();
+      dock.tenant = { load: async () => { n++; throw Object.assign(new Error("no walk"), { status: 409 }); } };
+      await dockLoad();
+      dockResync();
+      const out = { backed, refused: n - backed };
+      window.dockPaint = paint;
+      dockReset();
+      return out;
+    });
+    if (dockLoads.backed !== 1) fail("walkOfferBurst: the dock asked a 503 again on every card event: " + JSON.stringify(dockLoads));
+    if (dockLoads.refused !== 2) fail("walkOfferBurst: a refusal that is an answer was held back: " + JSON.stringify(dockLoads));
+  } finally {
+    await ctx.close();
+  }
+}
+
 // ── a pasted image reaches the server while the board's reads hang (b-paste-image-stall-20s) ──
 // Real sockets, not page.route: the browser's per-host socket pool, where the stall was, is only on the wire.
 async function apiSlotsPasteSection(browser, base) {
@@ -2619,13 +2721,15 @@ const units = [
   { name: "hubGate", run: ({ browser, base }) => hubGateSection(browser, base) },
   { name: "apiSlots", run: ({ browser, base }) => apiSlotsSection(browser, base) },
   { name: "apiSlotsReads", run: ({ browser, base }) => apiSlotsReadsSection(browser, base) },
+  { name: "apiSlotsOrder", run: ({ browser, base }) => apiSlotsOrderSection(browser, base) },
+  { name: "walkOfferBurst", run: ({ browser, base }) => walkOfferBurstSection(browser, base) },
   { name: "apiSlotsPaste", run: ({ browser, base }) => apiSlotsPasteSection(browser, base) },
   { name: "walkYield", run: ({ browser, base }) => walkYieldSection(browser, base) },
   { name: "recogniserRepo", run: ({ browser, base }) => recogniserRepoSection(browser, base) },
   { name: "roomsMenuScroll", run: ({ browser, base }) => roomsMenuScrollSection(browser, base) },
   { name: "roomsThemes", run: ({ browser, base }) => roomsThemesSection(browser, base) },
 ];
-const sections = { reconnectPill: reconnectPillSection, restartGate: restartGateSection, restartStays: restartStaysSection, atriumDown: atriumDownSection, roomsDash: roomsDashSection, transportChips: transportChipsSection, pathBadges: pathBadgesSection, transportToggle: transportToggleSection, hubTransports: hubTransportsSection, zitiLogo: zitiLogoSection, zrokLogo: zrokLogoSection, pollsGone: pollsGoneSection, findingsProbe: findingsProbeSection, roomsMachine: roomsMachineSection, roomsLogin: roomsLoginSection, loginNeeded: loginNeededSection, restartMenu: restartMenuSection, roomsSetup: roomsSetupSection, roomsRelease: roomsReleaseSection, hubGate: hubGateSection, apiSlots: apiSlotsSection, apiSlotsReads: apiSlotsReadsSection, apiSlotsPaste: apiSlotsPasteSection, walkYield: walkYieldSection, recogniserRepo: recogniserRepoSection, roomsMenuScroll: roomsMenuScrollSection, roomsThemes: roomsThemesSection };
+const sections = { reconnectPill: reconnectPillSection, restartGate: restartGateSection, restartStays: restartStaysSection, atriumDown: atriumDownSection, roomsDash: roomsDashSection, transportChips: transportChipsSection, pathBadges: pathBadgesSection, transportToggle: transportToggleSection, hubTransports: hubTransportsSection, zitiLogo: zitiLogoSection, zrokLogo: zrokLogoSection, pollsGone: pollsGoneSection, findingsProbe: findingsProbeSection, roomsMachine: roomsMachineSection, roomsLogin: roomsLoginSection, loginNeeded: loginNeededSection, restartMenu: restartMenuSection, roomsSetup: roomsSetupSection, roomsRelease: roomsReleaseSection, hubGate: hubGateSection, apiSlots: apiSlotsSection, apiSlotsReads: apiSlotsReadsSection, apiSlotsOrder: apiSlotsOrderSection, walkOfferBurst: walkOfferBurstSection, apiSlotsPaste: apiSlotsPasteSection, walkYield: walkYieldSection, recogniserRepo: recogniserRepoSection, roomsMenuScroll: roomsMenuScrollSection, roomsThemes: roomsThemesSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

@@ -33,6 +33,9 @@ func liveIDs(t *testing.T, s *Store) map[string]string {
 func TestGrowlSameIdentityIsOneRowAndANewSpellReplaces(t *testing.T) {
 	s := open(t)
 	r := added(t, s, "sparta")
+	if _, err := s.Announce(r.ID, []Card{{ID: "a", Payload: []byte(`{}`)}}); err != nil {
+		t.Fatal(err)
+	}
 	a1 := growlFor("sparta", "a", GrowlQuestion, "1")
 	present := map[string]bool{"a": true}
 	raised, changed, err := s.GrowlSync(r.ID, cardReasons, []Growl{a1}, present)
@@ -63,6 +66,9 @@ func TestGrowlSameIdentityIsOneRowAndANewSpellReplaces(t *testing.T) {
 func TestGrowlAbsentCardKeepsItsGrowler(t *testing.T) {
 	s := open(t)
 	r := added(t, s, "sparta")
+	if _, err := s.Announce(r.ID, []Card{{ID: "a", Payload: []byte(`{}`)}}); err != nil {
+		t.Fatal(err)
+	}
 	a := growlFor("sparta", "a", GrowlPermission, "1")
 	_, _, _ = s.GrowlSync(r.ID, cardReasons, []Growl{a}, map[string]bool{"a": true})
 	_, changed, _ := s.GrowlSync(r.ID, cardReasons, nil, map[string]bool{})
@@ -314,5 +320,46 @@ func TestGrowlPruneKeepsAnEndedRowWhileItsCardIsCached(t *testing.T) {
 	}
 	if live := liveIDs(t, s); len(live) != 0 {
 		t.Fatalf("a growler is live again: %v", live)
+	}
+}
+
+// A GROWLER WHOSE CARD THE ROOM NO LONGER HOLDS IS NOT SHOWN (u-056). An archived card leaves the announcement, so its
+// growler never ended and stood open: 1061 of them on the live hub. It is left out of the live set, not ended, so a
+// card that comes back brings its growler with it. A reminder is the human's own and stays.
+func TestGrowlLiveLeavesOutACardNoLongerCached(t *testing.T) {
+	s := open(t)
+	r := added(t, s, "sparta")
+	card := []Card{{ID: "a", Status: "needs-input", Payload: []byte(`{}`)}}
+	if _, err := s.Announce(r.ID, card); err != nil {
+		t.Fatal(err)
+	}
+	a := growlFor("sparta", "a", GrowlQuestion, "1")
+	_, _, _ = s.GrowlSync(r.ID, cardReasons, []Growl{a}, map[string]bool{"a": true})
+	q := Growl{ID: "cr|cr_1", Reason: GrowlQuestion, Title: "a change request"}
+	if _, err := s.GrowlRaise(r.ID, q); err != nil {
+		t.Fatal(err)
+	}
+	rem := Growl{ID: "reminder|a|1", CardID: "a", Reason: GrowlReminder, Title: "a reminder"}
+	if _, err := s.GrowlRaise(r.ID, rem); err != nil {
+		t.Fatal(err)
+	}
+	if live := liveIDs(t, s); len(live) != 3 {
+		t.Fatalf("live %v, want the card's, the change request's and the reminder", live)
+	}
+	if _, err := s.Announce(r.ID, []Card{}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = s.GrowlSync(r.ID, cardReasons, nil, map[string]bool{})
+	if live := liveIDs(t, s); len(live) != 2 || live[q.ID] != GrowlOpen || live[rem.ID] != GrowlOpen {
+		t.Fatalf("live %v after the card was archived, want the change request and the reminder", live)
+	}
+	if got, _ := s.GrowlGet(a.ID); got.State != GrowlOpen || got.EndedAt != nil {
+		t.Fatalf("the archived card's growler is %q ended %v, want open and not ended", got.State, got.EndedAt)
+	}
+	if _, err := s.Announce(r.ID, card); err != nil {
+		t.Fatal(err)
+	}
+	if live := liveIDs(t, s); live[a.ID] != GrowlOpen {
+		t.Fatalf("live %v, the card came back without its growler", live)
 	}
 }

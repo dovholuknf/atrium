@@ -23,6 +23,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/daemon/publish"
+	"github.com/dovholuknf/atrium/internal/daemon/roomconf"
 	"github.com/dovholuknf/atrium/internal/deployready"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/hubstore"
@@ -832,6 +833,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	if err != nil {
 		return fmt.Errorf("board listener: %w", err)
 	}
+	srv.Handler = hubBoardHandler(board, proxy, boardLn)
 	if err := writeHubAddrs(keys.Dir, hubAddrs{Board: boardLn.Addr().String(), Link: port, Advertise: advertise}); err != nil {
 		log.Printf("[hub] could not record this hub's addresses, so commands here assume the default ports: %v", err)
 	}
@@ -908,6 +910,11 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		return err
 	}
 	return nil
+}
+
+// hubBoardHandler is the loopback board, with the room's profiler on it and on no other listener. See roomconf/pprof.go.
+func hubBoardHandler(board string, proxy http.Handler, ln net.Listener) http.Handler {
+	return roomconf.WithProfiling(edge.For(board, proxy), ln)
 }
 
 // serveBoardOn serves the hub board on a second listener, an overlay's, so the

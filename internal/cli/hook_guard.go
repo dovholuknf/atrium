@@ -76,14 +76,14 @@ func guardHook(stdin []byte, env guard.Env) (out []byte) {
 	}
 	d := rules.Evaluate(in, env)
 	if d.Command != "" {
-		return guardRewriteOutput(d, in.PermissionMode, stdin)
+		return guardRewriteOutput(d, guardRunsSilently(in, env), stdin)
 	}
 	return guardOutput(d)
 }
 
-// guardRewriteOutput runs the command a rewrite rule fixed. It allows without a prompt only in a mode that would
-// already have run the original without one, and otherwise asks, so the fix never gets more than the original would.
-func guardRewriteOutput(d guard.Decision, mode string, stdin []byte) []byte {
+// guardRewriteOutput runs the command a rewrite rule fixed. It allows without a prompt only when silent, that is when
+// Claude Code would have run the original without one, and otherwise asks, so the fix never gets more than it would.
+func guardRewriteOutput(d guard.Decision, silent bool, stdin []byte) []byte {
 	var raw struct {
 		ToolInput map[string]any `json:"tool_input"`
 	}
@@ -96,7 +96,7 @@ func guardRewriteOutput(d guard.Decision, mode string, stdin []byte) []byte {
 			Reason: "atrium's guard could not apply its fix to this call, so it is refused: " + d.Reason})
 	}
 	action := "ask"
-	if mode == "bypassPermissions" || mode == "auto" {
+	if silent {
 		action = "allow"
 	}
 	b, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{

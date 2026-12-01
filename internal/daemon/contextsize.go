@@ -83,6 +83,8 @@ type contextSizes struct {
 	// session is the session each card's runner last said it started, which
 	// is newer than its resume id after a `/clear`. See started.
 	session map[string]string
+	// startedAt is when each entry in session was heard.
+	startedAt map[string]time.Time
 	// transcript finds a card's transcript. api.TranscriptPath, swapped in tests.
 	transcript func(cwd, sessionID string) string
 	// latest finds the newest session in a directory. api.LatestSession, swapped in tests.
@@ -93,7 +95,7 @@ type contextSizes struct {
 
 func newContextSizes() *contextSizes {
 	return &contextSizes{replies: &cycle.LastReplies{}, m: map[string]contextSeen{}, judged: map[string]int64{},
-		session: map[string]string{}, transcript: api.TranscriptPath, latest: api.LatestSession}
+		session: map[string]string{}, startedAt: map[string]time.Time{}, transcript: api.TranscriptPath, latest: api.LatestSession}
 }
 
 // started records the session a card's runner says it has just started.
@@ -111,6 +113,7 @@ func (c *contextSizes) started(id, sessionID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.session[id] = sessionID
+	c.startedAt[id] = time.Now()
 }
 
 // sessionOf is the session to read a card's context from: the one its runner
@@ -160,18 +163,37 @@ func (d *Daemon) contextSizeFor(taskID string) any {
 // The session its runner last said it started comes first, then its resume id. A resumed card or a fixture
 // can have neither on disk yet (the runner's hook has not said, or the id is the one the resume replaced),
 // so the newest transcript in its directory is the last resort, which is the one the runner is writing.
+//
+// A FALLBACK MUST BE WRITTEN SINCE THE SESSION STARTED. Between a `/clear` and the new session's first write the
+// resume id and the newest file are both the old conversation, and its last size cycled a card at 58.7k as
+// "155k of 151k" (sg4-control, 2026-11-30). A card just cleared reads as nothing until its new file is written.
 func (c *contextSizes) transcriptOf(t *store.Task) string {
 	cwd := t.Worktree
 	if p := c.transcript(cwd, c.sessionOf(t)); p != "" {
 		return p
 	}
-	if p := c.transcript(cwd, t.ResumeID); p != "" {
+	c.mu.Lock()
+	since := c.startedAt[t.ID]
+	c.mu.Unlock()
+	if p := c.transcript(cwd, t.ResumeID); p != "" && writtenSince(p, since) {
 		return p
 	}
 	if strings.TrimSpace(cwd) == "" {
 		return ""
 	}
-	return c.transcript(cwd, c.latest(cwd))
+	if p := c.transcript(cwd, c.latest(cwd)); p != "" && writtenSince(p, since) {
+		return p
+	}
+	return ""
+}
+
+// writtenSince is whether the file at path was written after at, true for a zero at.
+func writtenSince(path string, at time.Time) bool {
+	if at.IsZero() {
+		return true
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.ModTime().After(at)
 }
 
 // read is a card's context now, and whether it changed since the last read. A
@@ -225,6 +247,7 @@ func (c *contextSizes) forgetSessions(open map[string]bool) {
 	for id := range c.session {
 		if !open[id] {
 			delete(c.session, id)
+			delete(c.startedAt, id)
 		}
 	}
 }

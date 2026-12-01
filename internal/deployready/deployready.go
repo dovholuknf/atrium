@@ -111,6 +111,7 @@ type Checker struct {
 	last   *memo
 	cache  map[string]commitInfo
 	covers map[string]coverResult
+	lives  map[string]liveCommit
 }
 
 // DefaultMaxCommits is well past what lands between two deploys. A range longer than this answers unknown.

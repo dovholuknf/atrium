@@ -676,3 +676,73 @@ func TestALaunchWithNoBaseFetchesThroughItsOwnForwarderWhenTheCloneHoldsAStaleTo
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestALaunchWithNoBaseFetchesThroughItsOwnForwarderWhenTheCloneHoldsAStaleTokenHeaderForALongerURL(t *testing.T) {
+	t.Parallel()
+	d, _ := homeRoom(t)
+	clone, hub := hubClone(t)
+	tip := cullGit(t, hub, "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", "-m", "ahead", "-p", "claude/main", "claude/main^{tree}")
+	cullGit(t, hub, "update-ref", "refs/heads/claude/main", tip)
+	srv := httptest.NewServer(uploadPackHub{repo: hub})
+	t.Cleanup(srv.Close)
+	d.SetHubGit(func() (http.RoundTripper, error) {
+		return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			u, _ := url.Parse(srv.URL)
+			out := r.Clone(r.Context())
+			out.URL.Scheme, out.URL.Host, out.Host = u.Scheme, u.Host, u.Host
+			return http.DefaultTransport.RoundTrip(out)
+		}), nil
+	})
+	fw := httptest.NewServer(d.HubRemote())
+	t.Cleanup(fw.Close)
+	d.SetAgentAddr(fw.Listener.Addr())
+	own := d.HubRemoteURL("github/o/r")
+	cullGit(t, clone, "remote", "set-url", "hub", own)
+	cullGit(t, clone, "config", "--add", "http."+own+".extraHeader", "X-Atrium-Card-Token: gone.00")
+	cullGit(t, clone, "config", "protocol.version", "0")
+	req := shared.LaunchRequest{Repo: clone, Title: "Fresh Start"}
+	_, dd, err := d.LaunchHome(store.CardHomeWorktree, &req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cullGit(t, dd.Work, "rev-parse", "HEAD"); got != tip {
+		t.Fatalf("started from %s, the hub's claude/main is %s", got, tip)
+	}
+}
+
+func TestALaunchWithNoBaseFetchesThroughItsOwnForwarderWhenTheSharedConfigNamesAnotherRoomsBeforeItsOwnWorktreeURL(t *testing.T) {
+	t.Parallel()
+	d, _ := homeRoom(t)
+	other, _ := homeRoom(t)
+	clone, hub := hubClone(t)
+	tip := cullGit(t, hub, "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", "-m", "ahead", "-p", "claude/main", "claude/main^{tree}")
+	cullGit(t, hub, "update-ref", "refs/heads/claude/main", tip)
+	srv := httptest.NewServer(uploadPackHub{repo: hub})
+	t.Cleanup(srv.Close)
+	d.SetHubGit(func() (http.RoundTripper, error) {
+		return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			u, _ := url.Parse(srv.URL)
+			out := r.Clone(r.Context())
+			out.URL.Scheme, out.URL.Host, out.Host = u.Scheme, u.Host, u.Host
+			return http.DefaultTransport.RoundTrip(out)
+		}), nil
+	})
+	fw := httptest.NewServer(d.HubRemote())
+	t.Cleanup(fw.Close)
+	d.SetAgentAddr(fw.Listener.Addr())
+	ofw := httptest.NewServer(other.HubRemote())
+	t.Cleanup(ofw.Close)
+	other.SetAgentAddr(ofw.Listener.Addr())
+	cullGit(t, clone, "remote", "set-url", "hub", other.HubRemoteURL("github/o/r"))
+	cullGit(t, clone, "config", "extensions.worktreeConfig", "true")
+	cullGit(t, clone, "config", "--worktree", "remote.hub.url", d.HubRemoteURL("github/o/r"))
+	cullGit(t, clone, "config", "protocol.version", "0")
+	req := shared.LaunchRequest{Repo: clone, Title: "Fresh Start"}
+	_, dd, err := d.LaunchHome(store.CardHomeWorktree, &req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cullGit(t, dd.Work, "rev-parse", "HEAD"); got != tip {
+		t.Fatalf("started from %s, the hub's claude/main is %s", got, tip)
+	}
+}

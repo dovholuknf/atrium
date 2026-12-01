@@ -18,6 +18,9 @@ import (
 // `X-Atrium-Room` avoid all five.
 const AgentHeader = "X-Atrium-Agent"
 
+// ToolsHeader is a hash of the hub's tools, so the stdio relay can send tools/list_changed after a deploy.
+const ToolsHeader = "X-Atrium-Tools"
+
 // BoardError is a refusal from the board, with its status kept. The sentence
 // is the whole of what a tool shows. The code is what the relay reads to tell
 // a room that is not answering from a refusal that will never succeed.
@@ -104,6 +107,7 @@ type LaunchInput struct {
 	Tags   []string `json:"tags,omitempty" jsonschema:"a pile or topic shared by many cards, like pr, zendesk or a repo name such as ziti-sdk-c. not an item id (pass item), not a ticket number, not a role"`
 	// Resident marks a long-lived card. See ResidentTag.
 	Resident bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
+	TopLevel bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
 	// Theme names the terminal palette the new session comes up in. Empty leaves
 	// it to the board, which colours a themeless card from its repo, so an
 	// agent-driven launch looks the same as a board-dialog one without this.

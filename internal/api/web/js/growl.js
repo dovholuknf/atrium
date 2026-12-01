@@ -15,6 +15,8 @@
 let growlSet = [];
 // Whether an event has arrived yet. The first one seeds: a page load is not a pile of new growlers.
 let growlHeard = false;
+// The hub's time on the last event, empty from a hub that does not say it.
+let growlAt = "";
 let growlOpen = false;
 let growlSnoozing = "";
 // The growler "next" brought up, by id. The open set is turned until it is first, so a later event that replaces the
@@ -133,21 +135,31 @@ function onGrowlsEvent(e) {
   try { d = JSON.parse(e.data); } catch (err) { return; }
   if (!d || !Array.isArray(d.growls)) return;
   if (d.perm_after_seconds) growlPermAfter = d.perm_after_seconds;
-  growlApply(d.growls, !growlHeard, Array.isArray(d.remind) ? d.remind : []);
+  growlApply(d.growls, !growlHeard, Array.isArray(d.remind) ? d.remind : [], d.at);
   growlHeard = true;
+}
+
+// A ROW THE LAST EVENT LEFT OUT IS NOT NEW. The event carries the most urgent 50, so a row raised before that event
+// and missing from it was live and cut, and it comes in when others end. Old reminders rang again after a deploy
+// that way. The slack covers a raise that was stamped before the event and stored after it.
+function growlLeftOut(g, at) {
+  const t = Date.parse(at || ""), r = Date.parse(g.raised_at || "");
+  return !isNaN(t) && !isNaN(r) && r <= t - 5000;
 }
 
 // The stream opened again: the hub went and came back, so its first set is what was already open, not a raise.
 function growlReseed() { growlHeard = false; }
 
-function growlApply(next, seed, remind) {
+function growlApply(next, seed, remind, at) {
+  const before = growlAt;
+  growlAt = at || "";
   const was = new Map(growlSet.map(g => [g.id, g]));
   const now = new Map(next.map(g => [g.id, g]));
   const raised = [];
   if (!seed) {
     next.forEach(g => {
       const w = was.get(g.id);
-      if (g.state === "open" && (!w || w.state !== "open")) {
+      if (g.state === "open" && (w ? w.state !== "open" : !growlLeftOut(g, before))) {
         if (growlOnIt(g)) growlQuiet.add(g.id); else { growlQuiet.delete(g.id); growlLog("growler", g); raised.push(g); }
       }
       if (g.state === "snoozed" && w && w.state === "open") growlLog("growler snoozed", g);

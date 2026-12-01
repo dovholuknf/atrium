@@ -331,12 +331,16 @@ func (s *Store) GrowlFill(id, subject, body string) (bool, error) {
 	return n > 0, err
 }
 
-// GrowlLive is every open and snoozed growler.
+// GrowlLive is every open and snoozed growler whose card, if it has one, its room still holds, and every reminder.
 func (s *Store) GrowlLive() ([]Growl, error) {
 	var out []Growl
 	err := s.guard(func() error {
 		var err error
-		out, err = queryGrowls(s.db, `g.state IN ('open','snoozed') ORDER BY g.raised_at, g.id`)
+		// An archived card is never announced again, so its growler never ends: it is left out, not ended. A reminder is
+		// the human's own and outlives its card.
+		out, err = queryGrowls(s.db, `g.state IN ('open','snoozed') AND (g.card_id = '' OR g.reason = 'reminder' OR EXISTS (
+			SELECT 1 FROM room_card c WHERE c.room_id = g.room_id AND c.card_id = g.card_id))
+			ORDER BY g.raised_at, g.id`)
 		return err
 	})
 	return out, err

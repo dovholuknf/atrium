@@ -841,7 +841,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// One room's answer, which is a choice the operator can override by
 		// scoping to the room they mean. Writing one is still refused, because
 		// that is the question `needsARoom` exists to ask.
-		if r.Method == http.MethodGet && borrowed[r.URL.Path] {
+		// A board stall report is a log line, and any room's log will do.
+		if (r.Method == http.MethodGet && borrowed[r.URL.Path]) || (r.Method == http.MethodPost && r.URL.Path == "/v1/board/stall") {
 			if first := p.firstRoom(); first != "" {
 				room = first
 			}

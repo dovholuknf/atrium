@@ -258,15 +258,23 @@ func (d *Service) hubFetchEnv(card, clone string) []string {
 	if err != nil {
 		return nil
 	}
+	// git fetches from the first url, and `config --get` answers the last, such as a config.worktree one.
+	have, err := shared.GitIn(clone, gitexec.ConfigGetAll{Key: "remote.hub.url"})
+	have, _, _ = strings.Cut(strings.TrimSpace(have), "\n")
+	have = strings.TrimSpace(have)
+	fwd := err == nil && strings.HasPrefix(have, "http://") && strings.Contains(have, "/git/hub/")
+	// Scoped to the repository's own url: git drops a header scoped to a shorter url than a stale one in the clone's config.
+	scope := base
+	if fwd {
+		scope = base + have[strings.Index(have, "/git/hub/")+len("/git/"):]
+	}
 	// An empty value first clears a stale header the clone's own config holds for this url, which the forwarder would read before ours.
-	env := append(gitsync.PushEnv(base, tok, 1), "GIT_CONFIG_KEY_0="+gitsync.ExtraHeaderKey(base), "GIT_CONFIG_VALUE_0=")
+	env := append(gitsync.PushEnv(scope, tok, 1), "GIT_CONFIG_KEY_0="+gitsync.ExtraHeaderKey(scope), "GIT_CONFIG_VALUE_0=")
 	// A shared clone's hub remote can name another room's forwarder, where this token is no good.
-	if have, err := shared.GitIn(clone, gitexec.ConfigGet{Key: "remote.hub.url"}); err == nil {
-		// Any host spelling: localhost, a bracketed ::1 or another port are all a forwarder that is not this room's.
-		if have = strings.TrimSpace(have); strings.HasPrefix(have, "http://") && strings.Contains(have, "/git/hub/") && !strings.HasPrefix(have, base) {
-			env[0] = "GIT_CONFIG_COUNT=3"
-			env = append(env, "GIT_CONFIG_KEY_2=url."+base+".insteadOf", "GIT_CONFIG_VALUE_2="+have[:strings.Index(have, "/git/hub/")+len("/git/")])
-		}
+	// Any host spelling: localhost, a bracketed ::1 or another port are all a forwarder that is not this room's.
+	if fwd && !strings.HasPrefix(have, base) {
+		env[0] = "GIT_CONFIG_COUNT=3"
+		env = append(env, "GIT_CONFIG_KEY_2=url."+base+".insteadOf", "GIT_CONFIG_VALUE_2="+have[:strings.Index(have, "/git/hub/")+len("/git/")])
 	}
 	return env
 }

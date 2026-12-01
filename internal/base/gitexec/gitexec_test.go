@@ -19,6 +19,7 @@ type opCase struct {
 func opCases() []opCase {
 	return []opCase{
 		{"status", Status{}, "status --porcelain", nil},
+		{"status z", Status{Z: true, Untracked: "all"}, "status --porcelain -z --untracked-files=all", nil},
 		{"status v1", Status{V1: true, Untracked: "all", Exclude: []string{"node_modules"}},
 			"status --porcelain=v1 --untracked-files=all -- . :(exclude)node_modules", map[string]func(string) Op{
 				"exclude": func(v string) Op { return Status{Exclude: []string{"a" + nul}} },

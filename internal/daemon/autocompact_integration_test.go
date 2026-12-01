@@ -244,11 +244,25 @@ func TestTheWindowNeverPassesTheModels(t *testing.T) {
 	setLimits(t, d, `{"claude":300}`)
 	for model, want := range map[string]int{
 		"":                      363,
-		"claude-opus-5-5":       200,
+		"claude-opus-5-5":       363,
+		"claude-sonnet-5-5":     200,
 		"claude-sonnet-5-5[1m]": 363,
 		"CLAUDE-OPUS-5-5[1M]":   363,
 	} {
 		if got := d.autocompactK(&store.Task{Runner: "claude", Model: model}); got != want {
+			t.Errorf("model %q: %dk, want %dk", model, got, want)
+		}
+	}
+}
+
+// Opus 5.5 has a 400k window, not the 200k of an older named model.
+func TestOpusFiveFiveCountsAsFourHundredK(t *testing.T) {
+	t.Parallel()
+	for model, want := range map[string]int{
+		"claude-opus-5-5": 400, "CLAUDE-OPUS-5-5": 400, "claude-opus-5-5[1m]": 1000,
+		"claude-sonnet-5-5": 200, "claude-opus-4-7": 200, "": 0,
+	} {
+		if got := modelWindowK(model); got != want {
 			t.Errorf("model %q: %dk, want %dk", model, got, want)
 		}
 	}

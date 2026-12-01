@@ -1,6 +1,6 @@
 // settings: settings, themes and skins, providers, preferences.
 //
-// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, settingsLabelsOneLine.
+// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, settingsLabelsOneLine, boardStalls.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/settings.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -1572,6 +1572,59 @@ async function themeLookSection(browser, base) {
   }
   if (!bad) console.log("themeLook ok");
 }
+// The stall recorder: off installs nothing, on reports a tab that stopped beating on screen and a frozen main thread
+// with the script's file:line, and switching it off takes its record away.
+async function boardStallsSection(browser, base) {
+  const errors = [];
+  const off = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  try {
+    const p = await off.newPage();
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector(".tab.on", { timeout: slow(15000) });
+    const st = await p.evaluate(() => ({ wired: stallsWired, on: stallsOn, es: String(EventSource).includes("[native code]"),
+      keys: Object.keys(localStorage).filter(k => k.startsWith("atrium.stalls.")) }));
+    if (st.wired || st.on || !st.es || st.keys.length) fail("boardStalls: the switch off still installed the recorder: " + JSON.stringify(st));
+  } finally {
+    await off.close();
+  }
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await ctx.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    const now = Date.now();
+    localStorage.setItem("atrium.flags", JSON.stringify({ stalls: true }));
+    localStorage.setItem("atrium.stalls.dead", JSON.stringify({ beat: now - 60000, vis: true, frames: [], recent: [[now - 61000, "sse", "task 7"]] }));
+    localStorage.setItem("atrium.stalls.away", JSON.stringify({ beat: now - 60000, vis: false, frames: [], recent: [] }));
+  });
+  const sent = [];
+  await ctx.route("**/v1/board/stall", r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({ status: 204 }); });
+  await ctx.route("**/js/stall-probe.js", r => r.fulfill({ status: 200, contentType: "text/javascript",
+    body: "// probe\nfunction stallProbe() {\n  const end = Date.now() + 3500;\n  while (Date.now() < end) {}\n}\n" }));
+  try {
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector(".tab.on", { timeout: slow(15000) });
+    const lost = await until(() => sent.find(b => b.kind === "lost"), 5000, "the dead tab's report");
+    if (!(lost.gap_ms >= 60000) || JSON.stringify(lost.recent) !== JSON.stringify([[1000, "sse", "task 7"]])) fail("boardStalls: the lost report is wrong: " + JSON.stringify(lost));
+    const kept = await p.evaluate(() => [localStorage.getItem("atrium.stalls.dead"), localStorage.getItem("atrium.stalls.away")]);
+    if (kept[0] !== null || kept[1] === null) fail("boardStalls: the dead record was not taken or the hidden one was: " + JSON.stringify(kept));
+    await until(() => p.evaluate(() => Object.keys(localStorage).some(k => k.startsWith("atrium.stalls.") && k !== "atrium.stalls.away" &&
+      (JSON.parse(localStorage.getItem(k)).recent || []).some(i => i[1] === "fetch"))), 5000, "a fetch in the saved ring");
+    await p.addScriptTag({ url: "/js/stall-probe.js" });
+    await p.evaluate(() => setTimeout(stallProbe, 0));
+    const hung = await until(() => sent.find(b => b.kind === "frozen"), 10000, "the frozen report");
+    if (!(hung.gap_ms >= 3000) || !/\/js\/stall-probe\.js$/.test(hung.src) || hung.line !== 2 || hung.fn !== "stallProbe" || !(hung.frame_ms >= 3000)
+      || !hung.recent.some(i => i[1] === "fetch")) fail("boardStalls: the frozen report is wrong: " + JSON.stringify({ ...hung, recent: hung.recent.length }));
+    await p.evaluate(() => flagSet("stalls", false));
+    const left = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("atrium.stalls.")));
+    if (JSON.stringify(left) !== JSON.stringify(["atrium.stalls.away"])) fail("boardStalls: switching off left its record: " + JSON.stringify(left));
+    if (errors.length) fail("boardStalls: page errors: " + errors.join(" | "));
+  } finally {
+    await ctx.close();
+  }
+  console.log("boardStalls ok");
+}
 const units = [
   { name: "helpTip", run: ({ browser, base }) => helpTipSection(browser, base) },
   { name: "helpRoomPane", run: ({ browser, base }) => helpRoomPaneSection(browser, base) },
@@ -1593,8 +1646,9 @@ const units = [
   { name: "dropdownsInstant", run: ({ browser, base }) => dropdownsInstantSection(browser, base) },
   { name: "settingsLabelsOneLine", run: ({ browser, base }) => settingsLabelsOneLineSection(browser, base) },
   { name: "themeLook", run: ({ browser, base }) => themeLookSection(browser, base) },
+  { name: "boardStalls", run: ({ browser, base }) => boardStallsSection(browser, base) },
 ];
-const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, themeLook: themeLookSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
+const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

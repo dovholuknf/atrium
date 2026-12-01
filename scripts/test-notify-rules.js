@@ -112,6 +112,34 @@ const row = o => Object.assign({ id: "room-e~c", status: "needs-input", wire_nam
   if (!b.engagedWith("room-e~c", T + 1000)) fail("its own terminal attached does not read engaged");
 }
 
+// (3) a growler the capped event left out is not raised when it comes in: old reminders rang after a deploy
+{
+  const growl = js("growl.js");
+  const g = new Function(`
+    let growlSet = [], growlAt = "", growlPhoneUndo = null;
+    const growlQuiet = new Set(), growlUndo = new Map(), raised = [];
+    const document = { getElementById: () => null };
+    const growlOnIt = () => false, growlLog = () => {}, growlDraw = () => {}, growlReapNotes = () => {};
+    const growlAttention = () => {}, growlAttend = r => r.forEach(x => raised.push(x.id));
+    ${fn(growl, "growlLeftOut")}
+    ${fn(growl, "growlApply")}
+    return { growlApply, raised };
+  `)();
+  const T = Date.parse("2026-11-30T18:03:00.000Z"), iso = ms => new Date(ms).toISOString();
+  const row = (id, raised) => ({ id, state: "open", reason: "reminder", raised_at: iso(raised) });
+  const old = row("remind|old", T - 3 * 86400000);
+  g.growlApply([row("ci|a", T - 86400000)], true, [], iso(T));
+  g.growlApply([old], false, [], iso(T + 30000));
+  if (g.raised.includes("remind|old")) fail("a reminder fired days ago rang again when the cap let it into the set");
+  g.growlApply([old, row("remind|new", T + 40000)], false, [], iso(T + 60000));
+  if (!g.raised.includes("remind|new")) fail("a reminder raised since the last event did not ring");
+  g.growlApply([old, row("remind|close", T + 58000)], false, [], iso(T + 90000));
+  if (!g.raised.includes("remind|close")) fail("a raise stamped just before the last event and stored after it did not ring");
+  g.growlApply([old, row("remind|hub", T - 86400000)], false, [], undefined);
+  g.growlApply([old, row("remind|hub2", T - 86400000)], false, [], undefined);
+  if (!g.raised.includes("remind|hub2")) fail("a hub that says no time lost the raise");
+}
+
 // The wiring, since these two are only worth anything if the page calls them.
 {
   const notify = js("notify.js"), spine = js("settings-spine.js"), links = js("terminal-links.js"), growl = js("growl.js");

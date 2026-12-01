@@ -6,11 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/dovholuknf/atrium/internal/link/conn"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -272,14 +274,14 @@ func growlQuestionCard(id string, tags ...string) conn.CardState {
 func TestGrowlDerivation(t *testing.T) {
 	rig := newGrowlRig(t)
 	now := rig.g.now()
-	rig.g.Announced("sparta", []conn.CardState{
+	rig.announce(t,
 		growlPermCard("young", now.Add(-time.Minute)),
 		growlPermCard("old", now.Add(-3*time.Minute)),
 		growlPermCard("agent", now.Add(-3*time.Minute), "origin:agent"),
 		growlQuestionCard("q"),
 		growlQuestionCard("aq", "origin:agent"),
 		growlCard("idle", `{"status":"needs-input","seen":{"turn_ended_at":"2026-09-30T10:00:00Z"}}`),
-	})
+	)
 	got := map[string]GrowlRow{}
 	for _, r := range rig.live(t) {
 		got[r.CardID] = r
@@ -713,5 +715,109 @@ func TestGrowlRunnerLoginDue(t *testing.T) {
 	rig.g.tick(context.Background())
 	if rows := rig.live(t); len(rows) != 0 {
 		t.Fatalf("a renewed login kept %+v", rows)
+	}
+}
+
+// A NOTICE THAT NOTHING ENDS GOES AFTER A DAY (u-056). A CI post and an atrium_need grant each raised a new growler with
+// no card that only a human could close, and the live hub held hundreds. A question something ends is kept.
+func TestGrowlNoticesEndAfterADay(t *testing.T) {
+	rig := newGrowlRig(t)
+	rig.g.Ask("sparta", GrowlRow{ID: "ci|1|1", Reason: ReasonCI, Title: "CI passed"})
+	rig.g.Ask("sparta", GrowlRow{ID: "need|sparta|c1|1", Reason: ReasonQuestion, Subject: "c1", Title: "c1 was given gh"})
+	rig.g.Ask("sparta", GrowlRow{ID: "cr|cr_1", Reason: ReasonQuestion, Subject: "cr_1", Title: "a change request"})
+	rig.g.tick(context.Background())
+	if rows := rig.live(t); len(rows) != 3 {
+		t.Fatalf("a fresh notice went: %+v", rows)
+	}
+	rig.advance(growlNoticeKeep + time.Minute)
+	rig.g.tick(context.Background())
+	rows := rig.live(t)
+	if len(rows) != 1 || rows[0].ID != "cr|cr_1" {
+		t.Fatalf("after a day the live set is %+v, want only the change request", rows)
+	}
+	if n := len(rig.lastEvent(t)["growls"].([]any)); n != 1 {
+		t.Fatalf("the event after the notices ended carries %d growlers, want 1", n)
+	}
+}
+
+// THE EVENT IS BOUNDED (u-056). The live hub said 1061 growlers in one 540 KB event on every change, and every open
+// board parsed and drew all of it. The event carries the most urgent growlEventMax and says how many there are.
+func TestGrowlEventIsBounded(t *testing.T) {
+	rig := newGrowlRig(t)
+	body := strings.Repeat("a question about something that waits on the operator ", 6)
+	rs, _ := rig.g.Raiser()
+	for i := 0; i < 1061; i++ {
+		if _, err := rs.Raise("sparta", GrowlRow{ID: "cr|" + strconv.Itoa(i), Reason: ReasonQuestion,
+			Subject: strconv.Itoa(i), Title: "a change request into main", Body: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rig.advance(3 * time.Minute)
+	rig.announce(t, growlPermCard("p", rig.clock.Add(-3*time.Minute)))
+	data, _, err := rig.g.payload(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("the growls event with 1062 live growlers is %d bytes", len(data))
+	var ev struct {
+		Growls []GrowlRow `json:"growls"`
+		Total  int        `json:"total"`
+	}
+	if err := json.Unmarshal(data, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if len(ev.Growls) != growlEventMax || ev.Total != 1062 {
+		t.Fatalf("the event carries %d growlers of %d, want %d of 1062", len(ev.Growls), ev.Total, growlEventMax)
+	}
+	if ev.Growls[0].Reason != ReasonPermission {
+		t.Fatalf("the most urgent growler is not first: %+v", ev.Growls[0])
+	}
+	if len(data) > 64<<10 {
+		t.Fatalf("the event is %d bytes, want at most 64 KiB", len(data))
+	}
+}
+
+// THE EVENT SAYS THE HUB'S TIME, so a board tells a row the cap left out from one raised since. It stays out of the
+// fingerprint: a set that did not change is still not sent again because the clock moved.
+func TestGrowlEventSaysTheHubTime(t *testing.T) {
+	rig := newGrowlRig(t)
+	rs, _ := rig.g.Raiser()
+	if _, err := rs.Raise("sparta", GrowlRow{ID: "remind|1", CardID: "a", Reason: ReasonReminder, Title: "Reminder: x"}); err != nil {
+		t.Fatal(err)
+	}
+	rig.g.publish(nil)
+	rig.advance(time.Minute)
+	rig.g.publish(nil)
+	if len(rig.events) != 1 {
+		t.Fatalf("an unchanged set was sent %d times", len(rig.events))
+	}
+	at, err := time.Parse(time.RFC3339Nano, fmt.Sprint(rig.events[0]["at"]))
+	if err != nil || !at.Equal(rig.clock.Add(-time.Minute)) {
+		t.Fatalf("the event's at is %v (%v), want the hub's time %v", rig.events[0]["at"], err, rig.clock.Add(-time.Minute))
+	}
+}
+
+// A FIRED REMINDER GOES AFTER A DAY like a notice. Its row stayed open until dismissed, the live hub held 29 from the
+// week before, and the capped event rang them again on a deploy.
+func TestGrowlReminderEndsAfterADay(t *testing.T) {
+	rig := newGrowlRig(t)
+	rig.st.SetClock(rig.g.now)
+	t.Cleanup(func() { rig.st.SetClock(nil) })
+	rs, _ := rig.g.Raiser()
+	if _, err := rs.Raise("sparta", GrowlRow{ID: "remind|old", CardID: "a", Reason: ReasonReminder, Title: "Reminder: old"}); err != nil {
+		t.Fatal(err)
+	}
+	rig.advance(growlNoticeKeep - time.Hour)
+	if _, err := rs.Raise("sparta", GrowlRow{ID: "remind|new", CardID: "a", Reason: ReasonReminder, Title: "Reminder: new"}); err != nil {
+		t.Fatal(err)
+	}
+	rig.g.tick(context.Background())
+	if rows := rig.live(t); len(rows) != 2 {
+		t.Fatalf("a reminder under a day old went: %+v", rows)
+	}
+	rig.advance(2 * time.Hour)
+	rig.g.tick(context.Background())
+	if rows := rig.live(t); len(rows) != 1 || rows[0].ID != "remind|new" {
+		t.Fatalf("after a day the live set is %+v, want only the newer reminder", rows)
 	}
 }

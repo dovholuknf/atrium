@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -63,6 +64,8 @@ type Rules struct {
 	List []*Rule
 	// table is the checks a rule may name. It is the package `checks`, or the one a test loaded the rules with.
 	table map[string]checkFunc
+	// windowsRoom says the room is on Windows, the only place a command can open a window on the human's desktop.
+	windowsRoom bool
 }
 
 // Builtin is the rule set compiled into atrium. It is checked by a test, so a
@@ -125,7 +128,7 @@ func loadWith(raw []byte, table map[string]checkFunc) (*Rules, error) {
 			r.patterns = append(r.patterns, re)
 		}
 	}
-	return &Rules{List: doc.Rules, table: table}, nil
+	return &Rules{List: doc.Rules, table: table, windowsRoom: runtime.GOOS == "windows"}, nil
 }
 
 // Input is the part of Claude Code's PreToolUse payload the guard reads.
@@ -162,7 +165,7 @@ type Decision struct {
 // A REPLY IS THE OPPOSITE. ToolName "reply" is a Stop payload, and a Stop that
 // blocks keeps a session working, so a check that panics there answers nothing.
 func (rs *Rules) Evaluate(in Input, env Env) (d Decision) {
-	ctx := &evalCtx{in: in, env: env}
+	ctx := &evalCtx{in: in, env: env, windowsRoom: rs.windowsRoom}
 	var current *Rule
 	defer func() {
 		if p := recover(); p != nil {
@@ -194,7 +197,7 @@ func (rs *Rules) Evaluate(in Input, env Env) (d Decision) {
 			in.ToolInput.Command = ctx.rewrite
 			notes = append(notes, ctx.note)
 			fixed = r.ID
-			ctx = &evalCtx{in: in, env: env}
+			ctx = &evalCtx{in: in, env: env, windowsRoom: rs.windowsRoom}
 			i = -1
 			continue
 		}
@@ -216,12 +219,13 @@ func (rs *Rules) Evaluate(in Input, env Env) (d Decision) {
 // evalCtx is one call being evaluated. The script and the git analysis are
 // made on first use, so a call no rule needs parsed is never parsed.
 type evalCtx struct {
-	in     Input
-	env    Env
-	script *Script
-	gits   []*gitCall
-	gitsOK bool
-	hub    *bool
+	in          Input
+	env         Env
+	script      *Script
+	gits        []*gitCall
+	gitsOK      bool
+	hub         *bool
+	windowsRoom bool
 	// rewrite is the command a rewrite rule's check fixed, and note the
 	// sentence that says what it changed.
 	rewrite string

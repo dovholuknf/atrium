@@ -76,6 +76,8 @@ function dockReset() {
   dock.gen++;
   clearTimeout(dock.timer);
   dock.timer = 0;
+  clearTimeout(dock.retryTimer);
+  dock.retryWait = dock.retryAt = 0;
   dock.open = false;
   dock.items = [];
   dock.cur = "";
@@ -160,8 +162,12 @@ function walkReprobe(id) {
     if (!dock.tenant && termTask && termTask.id === id && !document.hidden) walkProbe(termTask);
   }, WALK_REPROBE_MS);
 }
+// A read that failed on the room's side (5xx or no answer) is not asked again by every card event: it waits, doubling.
+const DOCK_RETRY_MS = 2000;
+const DOCK_RETRY_MAX_MS = 60000;
 function dockResync() {
   if (!dock.tenant || document.hidden) return;
+  if (dock.retryAt && Date.now() < dock.retryAt) return;
   // A read in flight may have listed the folder before the change: read once more when it lands.
   if (dock.loading) { dock.again = true; return; }
   dockLoad();
@@ -187,6 +193,12 @@ async function dockLoad() {
     if (gen !== dock.gen) return;
     dock.loading = false;
     if (e && e.status === 409 && t === walkTenant && !t.hub && !t.commit && !t.dir && dock.taskId) walkNoWalk.set(dock.taskId, walkWhere(dock.taskId));
+    if (!e || !e.status || e.status >= 500) {
+      dock.retryWait = Math.min(DOCK_RETRY_MAX_MS, dock.retryWait ? dock.retryWait * 2 : DOCK_RETRY_MS);
+      dock.retryAt = Date.now() + dock.retryWait;
+      clearTimeout(dock.retryTimer);
+      dock.retryTimer = setTimeout(() => { dock.retryAt = 0; if (gen === dock.gen) dockResync(); }, dock.retryWait);
+    }
     dock.error = (e && e.message) || "the walk could not be read";
     if (!dock.items.length) dockPaint();
     return;
@@ -195,6 +207,7 @@ async function dockLoad() {
   if (gen !== dock.gen) return;
   dock.loading = false;
   dock.error = "";
+  dock.retryWait = dock.retryAt = 0;
   if (dock.again) { dock.again = false; dockResync(); }
   const was = dock.cur;
   const wasIdx = dock.items.findIndex(i => i.key === was);
