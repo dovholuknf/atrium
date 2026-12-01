@@ -48,7 +48,7 @@ func TestOutsideJobScriptHidesTheWindowAndStopsWhenCmdIsGone(t *testing.T) {
 	for _, want := range []string{
 		"Win32_ProcessStartup", "ShowWindow=[uint16]0", "ProcessStartupInformation=$si",
 		"[Diagnostics.Stopwatch]::StartNew()", "-lt 5000",
-		`-Filter "ProcessId=$($r.ProcessId)")) { exit 4 }`,
+		"Get-Process -Id $r.ProcessId", "$c.HasExited) { exit 4 }",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the script lacks %q:\n%s", want, s)

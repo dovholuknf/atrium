@@ -10,7 +10,8 @@ import (
 )
 
 // A TANGENT is a named scratch folder and a card in it, no repo. `<git.scm_root>/scratch/tangents/<name>`. The folder
-// is not on the card's inventory, so a close leaves it, and the next tangent of that name works in it again.
+// is not on the card's inventory, so a close leaves it and the next tangent of that name works in it again. Terminate and
+// clean up asks for it with adopt, and then it is deleted (closeFlow).
 
 // tangentHost is the scratch folder's host segment for a tangent.
 const tangentHost = "tangents"

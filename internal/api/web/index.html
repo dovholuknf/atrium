@@ -1655,13 +1655,13 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label for="s-termkeep">kept alive <span class="help" tabindex="0" data-tip="Switching away hides a terminal instead of closing it, so coming back is instant and nothing is replayed. This many recently used terminals stay attached, plus every pinned one, never more than 12. 0 closes a terminal when you leave it. A kept terminal still counts as watched and keeps its vote on the terminal's size while this tab is open.">?</span></label>
           <div class="picker">
             <input type="number" id="s-termkeep" min="0" max="12" step="1" class="s-num"
-              onchange="setTermKeep('atrium.termKeep', Math.max(0, Math.min(12, Math.round(Number(this.value) || 0))))">
+              onchange="setTermKeep('atrium.termKeep', Math.max(0, Math.min(12, Math.round(Number(this.value) || 0)))); flashSaved(this)">
             <span class="unit">terminals</span>
           </div>
           <label for="s-termkeeplines">history <span class="help" tabindex="0" data-tip="Lines of scrollback a hidden terminal holds (a full 50000 lines is over 100 MB). The terminal you are looking at keeps its whole history. Lines cut from a hidden terminal do not come back.">?</span></label>
           <div class="picker">
             <input type="number" id="s-termkeeplines" min="100" max="50000" step="100" class="s-num"
-              onchange="setTermKeep('atrium.termKeepLines', Math.max(100, Math.min(50000, Math.round(Number(this.value) || 5000))))">
+              onchange="setTermKeep('atrium.termKeepLines', Math.max(100, Math.min(50000, Math.round(Number(this.value) || 5000)))); flashSaved(this)">
             <span class="unit">lines, hidden terminals</span>
           </div>
           <label>switcher key <span class="help" tabindex="0" data-tip="Press the button, then the keys you want. Needs ctrl, alt or cmd. ctrl-shift-k is the default: Chrome, Edge and Brave leave it alone. Firefox takes it for the Web Console, so rebind to alt-k there. ctrl-k works everywhere and costs readline's kill-line.">?</span></label>
@@ -1779,7 +1779,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
         <span class="help" tabindex="0" data-tip="A longer selection copies as shown, and the button by it copies it clean. 16000 by default.">?</span></label>
       <div class="picker">
         <input id="s-cleanlimit" type="number" min="1000" max="1000000" step="1000" value="16000" style="max-width:110px"
-          onchange="setCleanCopyLimit(this.value)">
+          onchange="setCleanCopyLimit(this.value); flashSaved(this)">
         <span class="unit">characters</span>
       </div>
     </div>
@@ -3243,6 +3243,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <button onclick="document.getElementById('launch').close()">close</button>
   </div>
   <div class="dlg-body">
+    <span class="hintline" id="l-reason" role="status" hidden></span>
     <section class="dlg-sec">
     <div class="dlg-sec-h">what and where</div>
     <!-- WHICH MACHINE THIS RUNS ON. Hidden when there is nothing to ask: no

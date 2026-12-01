@@ -24,7 +24,7 @@ const SettingKeepaliveDefault = "cache_keepalive_default"
 const SettingKeepaliveSuspended = "cache_keepalive_suspended"
 
 // Keep-alive card states. The `stopped:` ones are set by the daemon. The first
-// three clear on the card's next real turn, and `stopped:acted` only by hand.
+// three clear on the card's next real turn, `stopped:acted` and `stopped:missed-again` only by hand.
 const (
 	KeepaliveOn        = "on"
 	KeepaliveOff       = "off"
@@ -32,11 +32,13 @@ const (
 	KeepaliveMiss      = "stopped:miss"
 	KeepaliveFailing   = "stopped:failing"
 	KeepaliveActed     = "stopped:acted"
+	KeepaliveMissAgain = "stopped:missed-again"
 )
 
 // KeepaliveStates lists every value a card's state may hold.
 var KeepaliveStates = []string{
 	KeepaliveOn, KeepaliveOff, KeepaliveBreakEven, KeepaliveMiss, KeepaliveFailing, KeepaliveActed,
+	KeepaliveMissAgain,
 }
 
 // ErrKeepaliveState is a state that is not one of KeepaliveStates.

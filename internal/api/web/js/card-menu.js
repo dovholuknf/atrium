@@ -309,13 +309,13 @@ function openingPoint(id) {
 
 // One at a time per card, so a second resume while the first is starting is
 // refused here. See oneAtATime in js/core.js.
-function resumeNow(id, t, where, pick, full) {
+function resumeNow(id, t, where, pick, full, fail) {
   const o = openingState(id);
   if (o && o.state === "opening") { openingPoint(id); return undefined; }
-  return oneAtATime("launch:" + bareId(id), () => resumeStart(id, t, where, pick, full));
+  return oneAtATime("launch:" + bareId(id), () => resumeStart(id, t, where, pick, full, fail));
 }
 
-async function resumeStart(id, t, where, pick, full) {
+async function resumeStart(id, t, where, pick, full, fail) {
   // Which conversation, when the directory has more than one. Returns the
   // card's own resume id without asking when there is nothing to choose
   // between, and null when the choice was cancelled.
@@ -347,6 +347,7 @@ async function resumeStart(id, t, where, pick, full) {
     // elsewhere. `ok` was the wrong word for it too: it meant "I accept that
     // nothing happened".
     const busy = e.body && e.body.kind === "resume-busy" ? e.body : null;
+    if (!busy && fail) { openingEnd(id); fail(e.message); return; }
     if (!busy) {
       openingSlow(id, resumeFailText(e));
       tellText("could not start it", e.message);
@@ -691,7 +692,8 @@ async function cardMenu(e, id) {
   // A card that is finished has nothing to terminate, and offering it produced
   // a dialog that failed and changed nothing. Auto mode and pausing are the
   // same: they answer future requests from a session that will not make any.
-  const over = ["done", "dead", "paused"].includes(t.status);
+  // A runner that outlived a done report is not finished.
+  const over = ["done", "dead", "paused"].includes(t.status) && !t.supervised;
 
   // A card is a place as much as a session: it carries a worktree, and that
   // outlives whatever ran in it. So the menu is ordered by what you came to
@@ -905,7 +907,7 @@ async function cardMenu(e, id) {
     // keys. Shown and dimmed elsewhere, with the reason, like pause.
     // Left out where atrium cannot do it: a session it does not own has no terminal to type into, and a
     // parked card restarts as a resume, which needs the conversation id.
-    !over && cardState(t) !== "off" && (t.supervised || (t.parked_at && t.resume_id)) ? {
+    !over && (t.supervised || (cardState(t) !== "off" && t.parked_at && t.resume_id)) ? {
       label: "restart",
       help: (isLeanCard(t) ? "Comes back lean. " : "") + "Types the runner's exit keys (claude: ctrl-d twice), waits for it to leave, then starts it again " +
         "on this card, resuming the same conversation with the same model, effort, arguments and settings. " +

@@ -44,6 +44,16 @@
   /* The answers are the foot, to the right, the affirmative last: the restart card's order. */
   dialog#ask .dlg-foot { justify-content: flex-end; gap: var(--sp-2); }
   dialog#ask .dlg-body { padding-bottom: 8px; }
+  #ask-title .help { vertical-align: middle; margin-left: 2px; }
+  /* An answer that ends something, filled so it reads as one before it is hovered. Hover deepens it and nothing moves. */
+  dialog#ask .dlg-foot button.danger {
+    background: var(--danger); border-color: var(--danger); color: var(--on-danger);
+  }
+  dialog#ask .dlg-foot button.danger:hover,
+  dialog#ask .dlg-foot button.danger:active {
+    background: var(--danger); border-color: var(--danger); color: var(--on-danger);
+    filter: brightness(1.08); box-shadow: 0 0 14px rgba(var(--danger-rgb),.3); transform: none;
+  }
   #recogniser { width: min(1000px, 96vw); }
 
   /* Above everything. A tooltip is always about something and is drawn against

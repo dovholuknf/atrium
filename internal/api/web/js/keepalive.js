@@ -11,6 +11,7 @@ const KEEPALIVE_STOPPED = {
   "stopped:miss": "keep-alive stopped: a refresh missed the cache",
   "stopped:failing": "keep-alive stopped: two refreshes in a row failed",
   "stopped:acted": "keep-alive stopped: a refresh tried to use a tool. turn it back on by hand",
+  "stopped:missed-again": "keep-alive stopped: refreshes missed the cache in two idle stretches. turn it back on by hand",
 };
 
 // The daemon's last skip reason, in words for the watching chip's tooltip. A
@@ -61,7 +62,8 @@ const KA_STOP_WORD = {
   "stopped:break-even": "not worth it",
   "stopped:miss": "cache missed",
   "stopped:failing": "refresh failing",
-  "stopped:acted": "refresh used a tool"
+  "stopped:acted": "refresh used a tool",
+  "stopped:missed-again": "cache missed again"
 };
 
 // The daemon's `keepaliveMargin`, used only until it sends `next_refresh_at`.
@@ -138,7 +140,7 @@ function kaModel(t, now) {
     // A suspended room refreshes nothing, so say it before the card is blamed.
     if (k.suspended) m.tip.push(kaSuspendedTip(k.suspended));
     m.tip.push("it starts again on this card's next turn" +
-      (k.state === "stopped:acted" ? " only if you turn it back on" : ", or when you turn it on by hand"));
+      (k.state === "stopped:acted" || k.state === "stopped:missed-again" ? " only if you turn it back on" : ", or when you turn it on by hand"));
     m.tip.push("state: " + k.state);
     return m;
   }

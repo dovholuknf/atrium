@@ -4,6 +4,8 @@ package api
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/dovholuknf/atrium/internal/gitsync"
@@ -79,6 +81,48 @@ func TestTangentNameIsAFolderName(t *testing.T) {
 	} {
 		if got := tangentName(in); got != want {
 			t.Errorf("tangentName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTerminateAndCleanUpDeletesATangentsFolderAndTheOtherClosesKeepIt(t *testing.T) {
+	oh, scm := tangentHarness(t)
+	card := func(name string) (string, string) {
+		t.Helper()
+		code, out := tangentCall(t, oh, name)
+		if code != 200 {
+			t.Fatalf("%d %v", code, out)
+		}
+		dir := scm + "/scratch/tangents/" + name
+		if err := os.WriteFile(filepath.Join(filepath.FromSlash(dir), "notes.txt"), []byte("mine"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return out["id"].(string), dir
+	}
+
+	gone, dir := card("spike")
+	rec := post(t, oh.h, "/v1/tasks/"+gone+"/close", map[string]any{})
+	var pv closePreview
+	if err := json.Unmarshal(rec.Body.Bytes(), &pv); err != nil {
+		t.Fatal(err)
+	}
+	if f := pv.Foreign; f == nil || !f.Tangent || f.Why != "" || !samePathFold(f.Path, dir) {
+		t.Fatalf("the tangent's folder is not offered: %+v", f)
+	}
+	if code, out := closeCall(t, oh, gone, map[string]any{"confirm": true, "adopt": true}); code != 200 || !out.Closed {
+		t.Fatalf("%d %+v", code, out)
+	}
+	if exists(dir) {
+		t.Error("terminate and clean up left the tangent's folder")
+	}
+
+	for _, body := range []map[string]any{{"confirm": true, "adopt": true, "keep": true}, {"confirm": true}} {
+		kept, dir := card("kept")
+		if code, out := closeCall(t, oh, kept, body); code != 200 || !out.Closed {
+			t.Fatalf("%v: %d %+v", body, code, out)
+		}
+		if !exists(dir + "/notes.txt") {
+			t.Errorf("%v deleted the tangent's folder", body)
 		}
 	}
 }

@@ -95,6 +95,8 @@ type closeForeign struct {
 	Dirty    int    `json:"dirty"`
 	Unpushed int    `json:"unpushed"`
 	Why      string `json:"why,omitempty"`
+	// Tangent is a tangent card's scratch folder, no git, which terminate and clean up deletes.
+	Tangent bool `json:"tangent,omitempty"`
 }
 
 // foreignWorktree describes the card's folder for a close whose inventory does not list it, or nil when it does.
@@ -112,6 +114,17 @@ func (s *Server) foreignWorktree(ctx context.Context, t *store.Task, rows []*sto
 	dir := filepath.FromSlash(wt)
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		f.Why = "it is not on disk"
+		return f
+	}
+	if slices.Contains(t.Tags, "tangent") && s.inScratch(wt) != "" {
+		f.Tangent = true
+		if all, err := s.st.List(); err == nil {
+			for _, o := range all {
+				if o.ID != t.ID && o.ArchivedAt == nil && samePathFold(o.Worktree, wt) {
+					f.Why = "another open card works in it"
+				}
+			}
+		}
 		return f
 	}
 	gctx, cancel := context.WithTimeout(ctx, closeGitWait)

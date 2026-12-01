@@ -556,7 +556,21 @@ async function openTask(id) {
 // out of the string literal.
 function resumeCurrent() {
   if (!current) return;
-  openLaunch(current.runner || "claude", current.resume_id, current.worktree || "");
+  const t = current;
+  detail.close();
+  const room = roomOf(t.id);
+  const why = cannotResume(t) ||
+    (room && !hubRooms.some(r => r.name === room) ? "room " + room + " is not attached to this hub" : "");
+  if (why) return resumeAsk(t, why);
+  return resumeNow(t.id, t, lastPlace(t.id), t.resume_id, false, msg => resumeAsk(t, msg));
+}
+
+// Onto the card itself, so the room comes off its tagged id and not the board's last launch room.
+async function resumeAsk(t, why) {
+  if (!await openLaunch(t.runner || "claude", t.resume_id, t.worktree || "", t.id)) return;
+  const note = document.getElementById("l-reason");
+  note.textContent = "could not resume it as it is: " + why;
+  note.hidden = false;
 }
 
 // Patches the card the detail dialog is open on. Goes through patchTask so
@@ -714,13 +728,9 @@ function killTask() {
 }
 
 async function killTaskNow(t) {
-  if (!await confirmUser("stop this runner?",
-    `<b>${esc(t.display_title)}</b> is killed. The card and its history stay.`,
-    "stop it", "kill-runner")) return;
-  try { await api(`/v1/tasks/${t.id}/kill`, { method: "POST" }); }
-  catch (e) { toast("could not terminate", e.message); return; }
+  if (!await killAsk(t)) return;
   detail.close();
-  refresh();
+  await killGo(t.id, t);
 }
 
 // Recap commits on change. Tags and the description wait for "Save changes".

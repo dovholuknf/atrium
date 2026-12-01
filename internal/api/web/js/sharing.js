@@ -554,7 +554,8 @@ function showMenu(e, items, opened) {
     : it.step
     ? `<div class="stepper" data-i="${i}">
         <span class="steplabel">${esc(it.label)}${
-          it.help ? `<span class="help" tabindex="0" data-tip="${esc(it.help)}">?</span>` : ""}</span>
+          it.help ? `<span class="help" tabindex="0" data-tip="${esc(it.help)}">?</span>` : ""}<span
+          class="stepmark" role="status" aria-live="polite"></span></span>
         <button class="stepdown" aria-label="smaller" data-tip="smaller">&minus;</button>
         <input class="stepval" type="number" inputmode="numeric"
           min="${it.min}" max="${it.max}" value="${it.get()}"
@@ -631,23 +632,37 @@ function showMenu(e, items, opened) {
   cardMenuEl.querySelectorAll(".stepper").forEach(row => {
     const it = items[Number(row.dataset.i)];
     const input = row.querySelector(".stepval");
-    const apply = (n) => {
-      it.set(n);
+    const mark = row.querySelector(".stepmark");
+    let markTimer = 0, sent = null;
+    // A setter answers false, or a promise of false, when the save failed.
+    const apply = async (n) => {
+      let ok;
+      const p = it.set(n);
       input.value = it.get();
+      try { ok = await p; } catch (err) { ok = false; }
+      input.value = it.get();
+      sent = input.value;
+      clearTimeout(markTimer);
+      mark.textContent = ok === false ? "failed" : "saved";
+      mark.className = "stepmark " + (ok === false ? "bad" : "ok");
+      markTimer = setTimeout(() => { mark.textContent = ""; mark.className = "stepmark"; }, ok === false ? 4000 : 1600);
     };
     row.querySelector(".stepdown").onclick = ev => { ev.stopPropagation(); apply(it.get() - 1); };
     row.querySelector(".stepup").onclick = ev => { ev.stopPropagation(); apply(it.get() + 1); };
     // Clicking into the field, and typing in it, must not reach the document
     // listener that dismisses an open menu, nor the board's own shortcuts.
     input.onclick = ev => ev.stopPropagation();
+    // Enter and the change Chromium fires for the same Enter are one save.
+    const typed = () => { if (input.value !== sent) { sent = input.value; apply(Number(input.value)); } };
+    input.oninput = () => { sent = null; };
     input.onkeydown = ev => {
       ev.stopPropagation();
-      if (ev.key === "Enter") apply(Number(input.value));
+      if (ev.key === "Enter") { ev.preventDefault(); typed(); }
       if (ev.key === "Escape") closeCardMenu();
     };
     // On the way out as well as on Enter, so a value typed and then clicked
     // away from is not silently discarded.
-    input.onchange = () => apply(Number(input.value));
+    input.onchange = typed;
   });
   wireFlyouts();
 
@@ -751,14 +766,40 @@ function fromTerminal(e) {
 function killById(id) { return oneAtATime("kill:" + id, () => killNow(id)); }
 
 async function killNow(id) {
-  const t = await api(`/v1/tasks/${id}`);
-  if (!await confirmUser(`terminate ${t.display_title}?`,
-    `Stops pid ${t.pid}. Anything it was part way through is lost. ` +
-    `The card and its history stay, in <b>dead</b>.`, "terminate", "kill-runner")) return;
-  // A failure is a toast. A second dialog after the one you just answered is
-  // two dialogs for one decision.
-  try { await api(`/v1/tasks/${id}/kill`, { method: "POST" }); }
-  catch (e) { toast("could not terminate", e.message); }
+  const t = cardRows.get(id) || await api(`/v1/tasks/${id}`);
+  if (!await killAsk(t)) return;
+  await killGo(id, t);
+}
+
+// The words are what Daemon.Kill does (internal/daemon/launch.go): it kills the process tree and marks the card dead,
+// and touches nothing on disk.
+function killAsk(t) {
+  return confirmUser(`terminate ${t.display_title}?`,
+    "Stops the runner. The card, its history, worktree and branch stay.", "terminate", "kill-runner", {
+      plain: true, style: "danger",
+      help: `Kills ${t.pid > 0 ? "process " + t.pid : "the runner's process"} and every process it started. ` +
+        "A turn in progress is lost. The card moves to done."
+    });
+}
+
+// The card leaves its column in the frame of the click, not when the kill answers: the room waits up to five seconds
+// for the process to go, then the list is read again. A failure puts it back and says why, in a toast, because a
+// second dialog after the one just answered is two dialogs for one decision.
+async function killGo(id, t) {
+  const was = cardRows.get(id);
+  killHeld.add(id);
+  if (was) { cardRows.set(id, Object.assign({}, was, { status: "dead" })); repaintLists(undefined, true); }
+  try {
+    await api(`/v1/tasks/${id}/kill`, { method: "POST" });
+  } catch (e) {
+    killHeld.delete(id);
+    if (was) { cardRows.set(id, was); repaintLists(undefined, true); }
+    toast(`could not terminate ${t.display_title}`, e.message);
+    refresh();
+    return;
+  }
+  // A read already in flight started before the kill landed, so the hold outlives it.
+  Promise.resolve(cardsLoading).catch(() => {}).then(() => killHeld.delete(id));
   refresh();
 }
 
@@ -962,6 +1003,7 @@ function closeNotDone(out) { return (out.items || []).some(it => it.action === "
 // stopBody is the stop question's text for the card's folder atrium did not make (pv.foreign), or for none.
 function stopBody(f, t) {
   const said = t && t.throwaway ? "Its folder and this card are deleted." : "Its files stay.";
+  if (f && f.tangent && !f.why) return `Deletes <b>${esc(f.path)}</b> and everything in it.`;
   if (!f || f.main) return said;
   if (!f.why) {
     return said + `<div class="field"><label class="check"><input type="checkbox" id="ask-adopt">` +
@@ -992,11 +1034,11 @@ async function cleanUpNow(id, t, asked) {
       plain: true,
       title: `Terminate ${title}?`,
       body: "Ends the session and the card. " + stopBody(f, t),
-      buttons: [{ label: "cancel", value: null }, { label: "terminate", value: true, style: "go" }]
+      buttons: [{ label: "cancel", value: null }, { label: "terminate", value: true, style: "danger" }]
     });
     if (!ok) return;
     const tick = document.getElementById("ask-adopt");
-    adopt = !!(f && !f.why && tick && tick.checked);
+    adopt = !!(f && !f.why && (f.tangent || (tick && tick.checked)));
     if (adopt && (f.dirty || f.unpushed)) {
       // Enter takes the LAST button, so keep is it: a tick is not reason enough to lose work.
       const buttons = [{ label: "cancel", value: null }, { label: "delete it", value: "delete", style: "no" }];

@@ -3,6 +3,7 @@
 package runnersetup
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,5 +56,37 @@ func TestAnUnreadableSettingsFileIsLeftAloneAtLaunch(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(path); string(raw) != `{not json` {
 		t.Fatalf("the file was rewritten: %s", raw)
+	}
+}
+
+func TestGeminiLaunchAddsAtriumControlOnceAndKeepsTheOperatorsServers(t *testing.T) {
+	env, _ := geminiHome(t)
+	env.AtriumExe = "/opt/atrium/atrium"
+	path := filepath.Join(env.Home, ".gemini", "settings.json")
+	writeFile(t, path, `{"mcpServers":{"mine":{"command":"x"}}}`)
+
+	if note, err := Gemini.Launch(env, env.Home); err != nil || !strings.Contains(note, "added atrium-control") {
+		t.Fatalf("first launch: %q %v", note, err)
+	}
+	var doc struct {
+		MCPServers map[string]struct {
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+			Trust   bool     `json:"trust"`
+		} `json:"mcpServers"`
+	}
+	raw, _ := os.ReadFile(path)
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	c := doc.MCPServers["atrium-control"]
+	if c.Command != env.AtriumExe || len(c.Args) != 1 || c.Args[0] != "control" || !c.Trust {
+		t.Fatalf("atrium-control is %+v in:\n%s", c, raw)
+	}
+	if doc.MCPServers["mine"].Command != "x" {
+		t.Fatalf("the operator's server was lost:\n%s", raw)
+	}
+	if note, err := Gemini.Launch(env, env.Home); err != nil || note != "" {
+		t.Fatalf("second launch should change nothing: %q %v", note, err)
 	}
 }

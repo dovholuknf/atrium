@@ -1121,7 +1121,11 @@ func (k *Keepalive) Apply(t *store.Task, outcome string, v Verdict) {
 	case OutcomeRefused:
 		k.Stop(t, store.KeepaliveActed, v)
 	case OutcomeMiss:
-		k.Stop(t, store.KeepaliveMiss, v)
+		if k.MissedBefore(t.ID, v) {
+			k.Stop(t, store.KeepaliveMissAgain, v)
+		} else {
+			k.Stop(t, store.KeepaliveMiss, v)
+		}
 		if prevMiss != "" && prevMiss != t.ID {
 			k.Suspend("two refreshes in a row on two cards missed the cache")
 		}
@@ -1135,6 +1139,24 @@ func (k *Keepalive) Apply(t *store.Task, outcome string, v Verdict) {
 			k.Stop(t, store.KeepaliveFailing, v)
 		}
 	}
+}
+
+// missedBefore says whether the ledger holds a miss for the card from an earlier
+// idle stretch, one made before the reply this stretch started from.
+func (k *Keepalive) MissedBefore(taskID string, v Verdict) bool {
+	if v.Reply == nil {
+		return false
+	}
+	rows, err := k.St.KeepaliveRefreshesSince(taskID, time.Time{})
+	if err != nil {
+		return false
+	}
+	for _, r := range rows {
+		if r.Outcome == OutcomeMiss && r.At.Before(v.Reply.At) {
+			return true
+		}
+	}
+	return false
 }
 
 // stop sets a card's stopped state, and for break-even raises the toast.

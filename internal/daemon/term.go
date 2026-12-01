@@ -9,6 +9,7 @@ import (
 
 	"github.com/aymanbagabas/go-pty"
 
+	"github.com/dovholuknf/atrium/internal/ptyhost"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -58,7 +59,7 @@ type localTerm struct {
 func newLocalTerm(p pty.Pty, c *pty.Cmd) *localTerm { return &localTerm{pty: p, cmd: c} }
 
 func (t *localTerm) Read(p []byte) (int, error)  { return t.pty.Read(p) }
-func (t *localTerm) Write(p []byte) (int, error) { return t.pty.Write(p) }
+func (t *localTerm) Write(p []byte) (int, error) { return ptyhost.WritePty(t.pty, p) }
 func (t *localTerm) Resize(cols, rows int) error { return t.pty.Resize(cols, rows) }
 func (t *localTerm) Close() error                { return t.pty.Close() }
 
