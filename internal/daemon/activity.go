@@ -870,6 +870,9 @@ func (d *Daemon) handleActivity(w http.ResponseWriter, r *http.Request) {
 // WaitActivity returns once every detached onActivity has finished, for a test that closes the store next.
 func (d *Daemon) WaitActivity() { d.activity.Wait() }
 
+// WaitCapabilities returns once the capability loop has stopped writing, for a test that removes its folder next.
+func (d *Daemon) WaitCapabilities() { d.capLoop.Wait() }
+
 // onActivity applies one event. Returns the task it landed on, or "" when
 // there was nothing to land on.
 func (d *Daemon) onActivity(in ActivityEvent) string {
