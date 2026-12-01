@@ -468,9 +468,11 @@ func TestWalkDiffOfAnUnchangedTreeRunsNoGitPerFile(t *testing.T) {
 		write(f, f+"\n")
 	}
 	task := cardIn(t, st, work)
+	// Git off Windows stats in whole seconds, so each settle takes its own second or a same-size edit reads as clean.
+	then := time.Now().Add(-time.Hour).Truncate(time.Second)
 	settle := func() {
 		t.Helper()
-		then := time.Now().Add(-time.Hour)
+		then = then.Add(-time.Second)
 		if err := filepath.WalkDir(work, func(p string, d os.DirEntry, err error) error {
 			if err == nil && d.IsDir() && d.Name() == ".git" {
 				return filepath.SkipDir

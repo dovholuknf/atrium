@@ -5,6 +5,7 @@ package daemon
 import (
 	"encoding/json"
 	"github.com/dovholuknf/atrium/internal/daemon/cycle"
+	"github.com/dovholuknf/atrium/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -385,5 +386,55 @@ func TestSayDuringTheHandoffWriteDoesNotFailTheCall(t *testing.T) {
 	}
 	if auto != nil && strings.Contains(auto.Reason, heldSay) {
 		t.Fatalf("the handoff Write was failed to deliver a say: %q", auto.Reason)
+	}
+}
+
+func TestComposeBoxTextWaitsForTheHandoffRead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	d := testDaemon(t)
+	fastNewContext(t, d)
+	task, f, dir := ncCard(t, d)
+	id := task.ID
+
+	if err := d.StartNewContext(id); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the limit prompt", func() bool { return strings.Contains(f.written(), limitPrompt) })
+	finishCycle(t, d, id, dir, f)
+
+	const line = "COMPOSEBOXLINE"
+	r := httptest.NewRequest(http.MethodPost, "/v1/tasks/"+id+"/message",
+		strings.NewReader(`{"text":"`+line+`","after_new_context":true}`))
+	r.SetPathValue("id", id)
+	w := httptest.NewRecorder()
+	d.handleMessage(w, r)
+	out := map[string]any{}
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	if w.Code != http.StatusOK || out["delivered"] != "queued" || out["warning"] != cycle.NewContextHoldNote {
+		t.Fatalf("the compose box's text was not held: %d %v", w.Code, out)
+	}
+
+	d.Wake.SawSession(id, time.Now())
+	until(t, "the wake prompt", func() bool { return strings.Contains(f.written(), ncWakeMark) })
+	d.act.set(id, ActivityThinking, "")
+	_ = d.st.SetStatus(id, store.StatusRunning)
+	time.Sleep(150 * time.Millisecond) // wait: nothing must be typed while the handoff is read
+	if strings.Contains(f.written(), line) {
+		t.Fatalf("the compose box's text was typed while the handoff was read: %q", f.written())
+	}
+	if msgs, _ := d.takeMessages(id, "permission"); len(msgs) != 0 {
+		t.Fatal("a hook carried the compose box's text into the handoff read")
+	}
+	if !d.HoldingMessages(id) {
+		t.Fatal("released while the handoff was read")
+	}
+
+	ncTurnEnds(d, id)
+	until(t, "the compose box's text", func() bool { return strings.Contains(f.written(), line) })
+	got := f.written()
+	if strings.Index(got, line) < strings.Index(got, ncWakeMark) {
+		t.Fatalf("the compose box's text went ahead of the wake prompt: %q", got)
 	}
 }

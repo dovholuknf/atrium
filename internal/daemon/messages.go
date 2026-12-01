@@ -113,6 +113,9 @@ func (d *Daemon) markDelivered(taskID, via string, ids []string) error {
 	if err := d.st.MarkDelivered(taskID, via, ids); err != nil {
 		return err
 	}
+	for _, id := range ids {
+		d.cycleHeld.Delete(id)
+	}
 	if d.pending != nil {
 		d.pending.deliveredElsewhere(taskID, ids)
 	}
@@ -122,6 +125,13 @@ func (d *Daemon) markDelivered(taskID, via string, ids []string) error {
 	}
 	d.Publish(taskID)
 	return nil
+}
+
+// heldForCycle is whether the operator's message asked to wait out a new-context cycle. In memory, so after a
+// restart it goes like any other operator message.
+func (d *Daemon) heldForCycle(msgID string) bool {
+	_, ok := d.cycleHeld.Load(msgID)
+	return ok
 }
 
 // takeMessages returns anything queued for a task and marks it delivered.
@@ -141,7 +151,7 @@ func (d *Daemon) takeMessages(taskID, via string) ([]*store.Message, error) {
 	if held {
 		kept := msgs[:0:0]
 		for _, m := range msgs {
-			if m.FromHuman() {
+			if m.FromHuman() && !d.heldForCycle(m.ID) {
 				kept = append(kept, m)
 			}
 		}
@@ -558,6 +568,9 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 		Kind string `json:"kind"`
 		// Force types now when the typing gate cannot say the line is clear. See forcesay.go.
 		Force bool `json:"force"`
+		// AfterNewContext holds the operator's text through a new-context cycle as well, for the board's
+		// compose box, which promises to send it when the new context is ready (u-053).
+		AfterNewContext bool `json:"after_new_context"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		small.WriteJSONErr(w, http.StatusBadRequest, err)
@@ -743,14 +756,15 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 	// end. See saywhen.go.
 	//
 	// NOT WHILE THE CARD IS IN A NEW-CONTEXT CYCLE: held in the queue below, and
-	// delivered after the wake prompt.
+	// delivered once the new session has read its handoff.
 	//
 	// NOR RIGHT AFTER A WAKE: the woken card gets its text through the ordinary
 	// queued path, whose hook delivery lands after the session has started.
 	//
 	// NOR FROM ANOTHER AGENT WHILE THE CARD IS HELD FOR A DEPLOY. The operator's
 	// words still go. See roomhold.go.
-	holding := d.HoldingFrom(taskID, from) || d.stop.stopping()
+	cycleHeld := from == "" && body.AfterNewContext && d.HoldingMessages(taskID)
+	holding := d.HoldingFrom(taskID, from) || cycleHeld || d.stop.stopping()
 	// FORCE: types now, past the typing gate and the turn rule. Only a dialog or a new-context cycle refuses it, and
 	// it says so rather than queueing, because the sender asked for now.
 	if body.Force && gate == sayOK && !woke {
@@ -828,6 +842,9 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 		small.WriteJSONErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	if cycleHeld {
+		d.cycleHeld.Store(m.ID, true)
+	}
 	// Only once the message is somewhere. The operator saying something to a
 	// card that asked a question IS the answer to it, through the other
 	// channel, and a card left holding an answered question makes the one
@@ -848,7 +865,7 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 	// A queued message keeps trying to type in on the same backoff as the bus,
 	// whoever sent it, so it lands the moment the line clears. See
 	// pendinginject.go.
-	if !byHooks {
+	if !byHooks || cycleHeld {
 		d.deferPeerInjection(taskID, m.ID, from, body.Text, kind, waitTurn)
 	}
 

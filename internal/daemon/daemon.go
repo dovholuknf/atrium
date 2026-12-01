@@ -337,6 +337,8 @@ type Daemon struct {
 	bootAt time.Time
 	// kept is the cards a wake is delivering held messages to. See injectKept.
 	kept sync.Map
+	// cycleHeld is the operator's messages held through a new-context cycle. See heldForCycle.
+	cycleHeld sync.Map
 
 	// closeOnce guards releasing the store, so the shutdown path and a caller's
 	// deferred Close cannot both close the database. See closeDB.
@@ -1382,6 +1384,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			// a live runner is not started a second time. Whatever the setting says: off is the rollback, and a
 			// host still holding runners must be picked up or the next start would run a second copy of each.
 			d.waitForHost()
+			d.holdBootActivity()
 			d.reattachRuns()
 			close(d.reattached)
 			d.startFixtures()
