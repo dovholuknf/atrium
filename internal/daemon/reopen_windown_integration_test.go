@@ -66,6 +66,11 @@ func windDownLike(t *testing.T, d *Daemon, task *store.Task) {
 		t.Fatal("the card had no runner to stop")
 	}
 	waitGone(t, d, task.ID)
+	// The exit's filing reads the status and then writes dead, so a status set before that write is overwritten.
+	testwait.Eventually(t, 10*time.Second, "the exit to be filed", func() bool {
+		got, err := d.st.Get(task.ID)
+		return err == nil && got.Status == store.StatusDead
+	})
 	// THE RUNNER IS NAMED, as the real hook names it. Left out, the hook takes it
 	// for claude, and the reopen then started a real claude in the test's
 	// directory, whose own hooks put it on the live board.

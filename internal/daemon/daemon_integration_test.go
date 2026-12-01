@@ -58,6 +58,18 @@ func closeAtCleanup(t testing.TB, d *Daemon) {
 		}
 		_ = d.Close()
 		releaseDB(t, filepath.FromSlash(d.opts.DBPath))
+		listLeft(t, filepath.Dir(filepath.FromSlash(d.opts.DBPath)))
+	})
+}
+
+// listLeft logs every file under dir, so a temp dir that will not delete names what is in it.
+func listLeft(t testing.TB, dir string) {
+	t.Helper()
+	_ = filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+		if err == nil && p != dir {
+			t.Logf("left in %s at cleanup: %s", dir, p)
+		}
+		return nil
 	})
 }
 
