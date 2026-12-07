@@ -4,11 +4,16 @@ package cli
 
 import (
 	"errors"
+	flagpkg "flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -103,5 +108,115 @@ func TestAllowedSwapExeRefusesAJunctionOutOfHome(t *testing.T) {
 	}
 	if _, err := allowedSwapExe(filepath.Join(inst, "atrium-zrok.new.exe"), []string{inst}); err != nil {
 		t.Errorf("an install dir reached through a junction refused: %v", err)
+	}
+}
+
+// A room detach started through WMI runs under cmd's `>>`, which holds room.log for reading only. Each generation
+// restarts into the next as sg4 does: the room spawns its restarter, exits, and the restarter starts the next room
+// under cmd into room.log. Two restarts in a row is the case that failed. cmd is started directly, since WMI is
+// refused to some users and the share mode is cmd's.
+func TestRestartIntoTwiceFromARoomUnderCmd(t *testing.T) {
+	dir := t.TempDir()
+	roomLog, chain := filepath.Join(dir, "room.log"), filepath.Join(dir, "chain.txt")
+	t.Cleanup(func() {
+		for _, line := range strings.Split(readChain(chain), "\n") {
+			if f := strings.Fields(line); len(f) == 3 && f[0] == "PID" {
+				if pid, err := strconv.Atoi(f[2]); err == nil {
+					if p, err := os.FindProcess(pid); err == nil {
+						_ = p.Kill()
+					}
+				}
+			}
+		}
+	})
+	if err := startUnderCmd(chainArgs("room", dir, 1, 0), roomLog); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(120 * time.Second)
+	for {
+		got := readChain(chain)
+		if strings.Contains(got, "FAIL") {
+			t.Fatalf("the chain failed:\n%s\nroom.log:\n%s", got, readChain(roomLog))
+		}
+		if strings.Contains(got, "UP 3") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("room 3 never came up:\n%s\nroom.log:\n%s", got, readChain(roomLog))
+		}
+		time.Sleep(100 * time.Millisecond) // wait: poll the chain file, which the detached helpers write
+	}
+	log := readChain(roomLog)
+	for _, want := range []string{"room 1 up", "room 2 up", "room 3 up"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("room.log lacks %q:\n%s", want, log)
+		}
+	}
+}
+
+func chainArgs(role, dir string, gen, old int) []string {
+	return []string{"-test.run=^TestRestartChainHelper$", role, dir, strconv.Itoa(gen), strconv.Itoa(old)}
+}
+
+// CREATE_NO_WINDOW, a hidden console like the one WMI gives: a cmd with DETACHED_PROCESS drops its redirect.
+func startUnderCmd(args []string, log string) error {
+	line := `"` + os.Args[0] + `"`
+	for _, a := range args {
+		line += " " + syscall.EscapeArg(a)
+	}
+	c := exec.Command("cmd.exe")
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP | 0x08000000,
+		CmdLine: `cmd.exe /c "` + line + ` >> "` + log + `" 2>&1"`}
+	if err := c.Start(); err != nil {
+		return err
+	}
+	return c.Process.Release()
+}
+
+func readChain(p string) string {
+	b, _ := os.ReadFile(p)
+	return string(b)
+}
+
+func TestRestartChainHelper(t *testing.T) {
+	a := flagpkg.Args()
+	if len(a) != 4 {
+		t.Skip("started by TestRestartIntoTwiceFromARoomUnderCmd")
+	}
+	role, dir := a[0], a[1]
+	gen, _ := strconv.Atoi(a[2])
+	old, _ := strconv.Atoi(a[3])
+	note := func(format string, args ...any) {
+		f, err := os.OpenFile(filepath.Join(dir, "chain.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err == nil {
+			fmt.Fprintf(f, format+"\n", args...)
+			_ = f.Close()
+		}
+	}
+	note("PID %s %d", role, os.Getpid())
+	switch role {
+	case "room":
+		fmt.Fprintf(os.Stderr, "room %d up\n", gen)
+		if gen == 3 {
+			note("UP 3")
+			return
+		}
+		p, err := startDetached(os.Args[0], chainArgs("restarter", dir, gen+1, os.Getpid()), restarterLog(dir))
+		if err != nil {
+			note("FAIL room %d could not start its restarter: %v", gen, err)
+			return
+		}
+		_ = p.Release()
+	case "restarter":
+		for deadline := time.Now().Add(30 * time.Second); pidAlive(old); {
+			if time.Now().After(deadline) {
+				note("FAIL room %d never exited", gen-1)
+				return
+			}
+			time.Sleep(50 * time.Millisecond) // wait: poll for the old room to exit, as the restarter does
+		}
+		if err := startUnderCmd(chainArgs("room", dir, gen, 0), filepath.Join(dir, "room.log")); err != nil {
+			note("FAIL restarter %d could not start room %d: %v", gen, gen, err)
+		}
 	}
 }

@@ -587,6 +587,9 @@ func leanSettings(user []byte, stopHook string, agents []string, hk *hooks) (str
 	for k, v := range noAgentViewSettings {
 		out[k] = v
 	}
+	for k, v := range claudeconf.RunnerSettings {
+		out[k] = v
+	}
 	for _, k := range []string{"permissions", "env", "model", "effortLevel", "statusLine"} {
 		if v, ok := doc[k]; ok {
 			out[k] = v

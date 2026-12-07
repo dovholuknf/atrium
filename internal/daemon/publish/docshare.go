@@ -486,10 +486,12 @@ func (d *Service) DocShareHandler(dir string) (http.Handler, error) {
 	type asset struct{ File, Ct string }
 	static := map[string]asset{
 		"/read.js":          {"read.js", "text/javascript; charset=utf-8"},
+		"/readview.js":      {"readview.js", "text/javascript; charset=utf-8"},
 		"/vendor/marked.js": {"vendor/marked.js", "text/javascript; charset=utf-8"},
 		"/vendor/purify.js": {"vendor/purify.js", "text/javascript; charset=utf-8"},
 		"/css/tokens.css":   {"css/tokens.css", "text/css; charset=utf-8"},
 		"/css/themes.css":   {"css/themes.css", "text/css; charset=utf-8"},
+		"/read.css":         {"read.css", "text/css; charset=utf-8"},
 	}
 	const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
 		"connect-src 'self'; base-uri 'none'; form-action 'none'"

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/cardroot"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -95,8 +96,47 @@ type closeForeign struct {
 	Dirty    int    `json:"dirty"`
 	Unpushed int    `json:"unpushed"`
 	Why      string `json:"why,omitempty"`
-	// Tangent is a tangent card's scratch folder, no git, which terminate and clean up deletes.
+	// Tangent is a folder with no git, a tangent's scratch folder or a plain one, which terminate and clean up deletes.
 	Tangent bool `json:"tangent,omitempty"`
+}
+
+// plainDir is the Detail of a ResDir row for a plain folder outside the scratch root that clean up adopted.
+const plainDir = "plain"
+
+// plainKeep says why a plain folder, no git, is not deleted by clean up, or "" when it may be.
+func (s *Server) plainKeep(path string) string {
+	dir := filepath.Clean(filepath.FromSlash(path))
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
+		return "it is not a git worktree"
+	}
+	under := func(a, b string) bool {
+		rel, err := filepath.Rel(filepath.Clean(b), a)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	}
+	state := strings.TrimSpace(s.StateDir)
+	if state != "" && under(dir, state) {
+		return "it is in atrium's own folder"
+	}
+	home, _ := os.UserHomeDir()
+	set, _ := s.st.Setting(cardroot.Setting)
+	for _, root := range []string{home, s.scratchRoot(), state, strings.TrimSpace(set)} {
+		if root != "" && under(filepath.Clean(filepath.FromSlash(root)), dir) {
+			return "it holds " + filepath.ToSlash(root)
+		}
+	}
+	return ""
+}
+
+// otherCardIn says another open card works in the folder, or "".
+func (s *Server) otherCardIn(card, wt string) string {
+	if all, err := s.st.List(); err == nil {
+		for _, o := range all {
+			if o.ID != card && o.ArchivedAt == nil && samePathFold(o.Worktree, wt) {
+				return "another open card works in it"
+			}
+		}
+	}
+	return ""
 }
 
 // foreignWorktree describes the card's folder for a close whose inventory does not list it, or nil when it does.
@@ -132,7 +172,11 @@ func (s *Server) foreignWorktree(ctx context.Context, t *store.Task, rows []*sto
 	gitDir, err := gitIn(gctx, dir, gitexec.RevParseGitDirs{Absolute: true, GitDir: true})
 	common, err2 := gitIn(gctx, dir, gitexec.RevParseGitDirs{Absolute: true, Common: true})
 	if err != nil || err2 != nil {
-		f.Why = "it is not a git worktree"
+		f.Why = s.plainKeep(wt)
+		if f.Why == "" {
+			f.Tangent = true
+			f.Why = s.otherCardIn(t.ID, wt)
+		}
 		return f
 	}
 	gitDir, common = strings.TrimSpace(gitDir), strings.TrimSpace(common)

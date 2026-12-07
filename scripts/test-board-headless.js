@@ -8126,13 +8126,13 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention micin headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
     await p.check('input[data-flag="walk"]');
     if (!(await p.evaluate(() => flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === true))) fail("emergingSwitch: the review switch did not store on");
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention micin headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -10368,13 +10368,14 @@ async function busyGuardSection(browser, base) {
       document.getElementById("l-cwd").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       doLaunch();
       setTimeout(() => done({ busy: go.getAttribute("aria-busy"), disabled: go.disabled,
-        spin: !!go.querySelector(".busy-spin"), label: go.textContent }), 100);
+        spin: !!go.querySelector(".busy-spin"), label: go.textContent, modal: (document.querySelector("dialog:modal") || {}).id }), 100);
     }));
     await p.waitForFunction(() => !document.querySelector("button[data-busy]") && !document.getElementById("launch").open, null, { timeout: slow(5000) }).catch(() => {});
     once("launch", "the launch dialog's launch button");
     if (during.busy !== "true" || !during.disabled || !during.spin || !/starting/.test(during.label)) {
       fail("a held launch did not show it was working: " + JSON.stringify(during));
     }
+    if (during.modal) fail("a held launch kept the " + during.modal + " dialog modal, so the board took no clicks until the room answered.");
     const after = await p.evaluate(() => ({ open: document.getElementById("launch").open,
       label: document.getElementById("l-go").textContent, disabled: document.getElementById("l-go").disabled }));
     if (after.open) fail("a launch that succeeded left its dialog open.");
@@ -15812,10 +15813,37 @@ async function shiftMenuSection(browser, base) {
     });
     if (!opens.plain || opens.right || opens.drag) fail("shiftMenu: a link opens on more than a plain click: " + JSON.stringify(opens));
     await p.evaluate(() => { termHoverURL = ""; });
-    await p.evaluate(() => term.element.classList.add("xterm-cursor-pointer"));
+    await termWrite(p, "\x1b[2J\x1b[Hsee https://example.com/plain.jpg here\r\n" +
+      "\x1b]8;;https://example.com/osc.jpg\x1b\\OSCWORD\x1b]8;;\x1b\\\r\n");
+    for (const [word, url] of [["https://example.com/plain", "https://example.com/plain.jpg"], ["OSCWORD", "https://example.com/osc.jpg"]]) {
+      const pt = await p.evaluate(w => {
+        const buf = term.buffer.active, rect = document.querySelector("#t-screen .xterm-screen").getBoundingClientRect();
+        const cw = rect.width / term.cols, ch = rect.height / term.rows;
+        for (let y = 0; y < term.rows; y++) {
+          const x = buf.getLine(buf.viewportY + y).translateToString(true).indexOf(w);
+          if (x >= 0) return { x: rect.left + (x + 2.5) * cw, y: rect.top + (y + 0.5) * ch };
+        }
+        return null;
+      }, word);
+      if (!pt) { fail("shiftMenu: " + word + " is not on screen"); continue; }
+      await p.mouse.move(pt.x + 200, pt.y + 200);
+      await p.mouse.move(pt.x, pt.y, { steps: 3 });
+      await p.waitForSelector("#t-screen .xterm-cursor-pointer", { timeout: slow(5000) }).catch(() => {});
+      const named = await p.evaluate(() => termHoverURL);
+      if (named !== url) fail("shiftMenu: hovering " + word + " named " + JSON.stringify(named));
+      r = await fire({});
+      if (r.pasted || !r.prevented) fail("shiftMenu: a right click on " + word + " pasted: " + JSON.stringify(r));
+      await p.waitForFunction(() => document.querySelector("#cardmenu.on button"), null, { timeout: slow(5000) }).catch(() => {});
+      m = await menu();
+      if (m.labels.join("|") !== "Open in new tab|Copy link") fail("shiftMenu: no link menu on " + word + ": " + JSON.stringify(m));
+      await closeMenu();
+      await p.mouse.move(pt.x + 200, pt.y + 200);
+      await p.waitForFunction(() => !termHoverURL, null, { timeout: slow(5000) }).catch(() => {});
+    }
+    await p.evaluate(() => document.querySelector("#t-screen .xterm-screen").classList.add("xterm-cursor-pointer"));
     r = await fire({});
     if (r.pasted || !r.prevented) fail("shiftMenu: a right click on a file or doc link pasted: " + JSON.stringify(r));
-    await p.evaluate(() => term.element.classList.remove("xterm-cursor-pointer"));
+    await p.evaluate(() => document.querySelector("#t-screen .xterm-screen").classList.remove("xterm-cursor-pointer"));
     r = await fire({});
     if (r.pasted !== 1) fail("shiftMenu: a right click off the link stopped pasting: " + JSON.stringify(r));
 
@@ -16213,6 +16241,23 @@ async function termMenuSection(browser, base) {
     // A FOLDER ATRIUM DID NOT CREATE: the preview names it as foreign. The menu says it stays, offers a tick to delete it
     // too, and stops the session only on "stop". CLOSE_SHOT=<dir> writes the picture.
     freed = [];
+    // Nothing to free and nothing to offer: clean up never asks the plain "Its files stay." question first.
+    for (const fo of [undefined, { path: "D:/worktrees/tangents/drafts", tangent: true, why: "another open card works in it", dirty: 0, unpushed: 0 },
+      { path: "/g/notes", why: "it is not a git worktree", dirty: 0, unpushed: 0 },
+      { path: "/g/repo", repo: "/g", main: true, why: "it is the repository's main checkout", dirty: 0, unpushed: 0 }]) {
+      foreign = fo;
+      await openMenu("land-tm-run");
+      await pick("terminate and clean up");
+      await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
+      if (await dialogUp().count()) fail("termMenu: clean up asked 'Its files stay.' for " + JSON.stringify(fo) + ": " + await dialogUp().first().textContent());
+      if (closes.length !== 1 || closes[0].confirm !== true || closes[0].adopt !== false) fail("termMenu: clean up with nothing to offer did not close once: " + JSON.stringify(closes));
+      closes.length = 0;
+      if (await dialogUp().count()) {
+        await p.locator("dialog[open] button", { hasText: "cancel" }).click();
+        await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {});
+      }
+      await frames(p, 2);
+    }
     foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", dirty: 0, unpushed: 0 };
     await openMenu("land-tm-run");
     await pick("terminate and clean up");

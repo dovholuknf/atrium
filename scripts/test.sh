@@ -21,6 +21,8 @@ set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
+# a room started by WMI or restart-into may lack the PATH record, so go is looked for where room-toolchain.ps1 puts it
+command -v go >/dev/null 2>&1 || PATH="$HOME/.local/share/atrium-tools/go/bin:$PATH"
 
 mode="${1:-unit}"
 case "$mode" in

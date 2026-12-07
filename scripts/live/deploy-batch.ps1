@@ -103,7 +103,7 @@ $revert = Save-Revert
 if (-not (Stop-Room)) {
   # Nothing was stopped, so the hold set above must not keep every card waiting. The preflight above makes this rare.
   try { Invoke-RestMethod -Method Post -Uri $RoomHoldUrl -ContentType 'application/json' -Body '{"action":"lift","by":"deploy-batch","outcome":"cancelled"}' -TimeoutSec 15 | Out-Null } catch { Say "could not lift the deploy hold: $($_.Exception.Message)" }
-  Say 'FATAL: the room refused to stop without ending its runners. nothing changed, the deploy hold is lifted. pass -KillRunners to end them'; exit 1
+  Say 'FATAL: the room refused to stop, see REFUSED above. nothing changed, the deploy hold is lifted'; exit 1
 }
 
 # 2. Stop the hub, unless this is a room-only deploy.
@@ -165,7 +165,7 @@ if (-not $WhatIf) {
     Say "ROOM IS NOT SERVING. reverting to $revert. last lines of room.err:"
     Get-Content (Join-Path $RoomLogs 'room.err') -Tail 20 | ForEach-Object { Say "  $_" }
     # A frozen room does not answer the shutdown post either. Stop-Room forces after its 45s.
-    if (-not (Stop-Room)) { Say 'FATAL: the room refused to stop (its pty host would die with it), so the revert is not installed over a room that is still running. nothing was changed. pass -KillRunners to end its runners'; exit 1 }
+    if (-not (Stop-Room)) { Say 'FATAL: the room refused to stop, see REFUSED above, so the revert is not installed over a room that is still running. nothing was changed'; exit 1 }
     if (-not $RoomOnly) { Stop-Hub }
     if (-not (Install-Atrium $revert)) { Say 'FATAL: revert install failed' }
     if (-not $RoomOnly) { Start-Hub -ViaTask; $null = Confirm-HubUp }

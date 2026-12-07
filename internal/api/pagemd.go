@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"html"
 	"net/http"
 	"strconv"
@@ -15,43 +17,51 @@ func pageMarkdown(w http.ResponseWriter, src []byte, prefix, name string) {
 	out := `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(name) + `</title>` +
 		`<link rel="stylesheet" href="` + b + `css/tokens.css"><link rel="stylesheet" href="` + b + `css/themes.css">` +
+		`<link rel="stylesheet" href="` + b + `read.css">` +
 		pageMarkdownStyle + `</head><body><header><code>` + html.EscapeString(name) +
-		`</code><a class="raw" href="?raw=1">Raw</a></header><article id="md" class="md"></article>` +
+		`</code>` + pageMarkdownControls + `<a class="raw" href="?raw=1">Raw</a></header><article id="md" class="md"></article>` +
 		`<script id="src" type="text/plain">` + text + `</script>` +
 		`<script src="` + b + `vendor/marked.js"></script><script src="` + b + `vendor/purify.js"></script>` +
-		pageMarkdownScript + `</body></html>`
+		pageMarkdownScript + `<script src="` + b + `readview.js"></script></body></html>`
+	w.Header().Set("Content-Security-Policy", pageMarkdownCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
 	w.Write([]byte(out))
 }
 
+// pageMarkdownCSP takes the page out of the sandbox so readview.js shares the read views' keys in localStorage. It is
+// read.html's policy: the document is sanitised, and no script runs but the board's files and the one inline below.
+var pageMarkdownCSP = func() string {
+	sum := sha256.Sum256([]byte(strings.TrimSuffix(strings.TrimPrefix(pageMarkdownScript, "<script>"), "</script>")))
+	return "default-src 'none'; script-src 'self' 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; " +
+		"style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+}()
+
+// pageMarkdownControls are read.html's text size and width buttons, which readview.js drives.
+const pageMarkdownControls = `<span class="zoom" title="Text size for every read tab. Ctrl+= bigger, Ctrl+- smaller, Ctrl+0 reset.">` +
+	`<button id="zoom-down" type="button" aria-label="smaller text">A&minus;</button><span class="val" id="zoom-val"></span>` +
+	`<button id="zoom-up" type="button" aria-label="bigger text">A+</button></span>` +
+	`<span class="zoom" id="width" role="group" title="Reading width for every read tab.">` +
+	`<button type="button" data-width="narrow" aria-label="narrow column">Narrow</button>` +
+	`<button type="button" data-width="wide" aria-label="wide column">Wide</button>` +
+	`<button type="button" data-width="full" aria-label="the whole window">Full</button></span>`
+
 const pageMarkdownStyle = `<style>
 html, body { height: auto; overflow: visible; }
 html { overflow-y: scroll; }
-body { display: block; min-height: 100%; margin: 0; background: var(--bg-1); color: var(--body); font: 15px/1.5 var(--sans); }
-header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--stroke-dim);
+body { display: block; min-height: 100%; margin: 0; background: var(--bg-1); color: var(--body); font: var(--read-fs)/1.5 var(--sans); }
+header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 18px; border-bottom: 1px solid var(--stroke-dim);
   background: var(--shell-0); position: sticky; top: 0; z-index: 1; }
 header code { font: var(--fs-sm)/1.4 var(--mono); color: var(--head); }
-header .raw { margin-left: auto; color: var(--label); font-size: var(--fs-sm); }
-.md { margin: 0; padding: 18px 22px 60px; color: var(--body); }
-.md > * { max-width: 52rem; margin-left: auto; margin-right: auto; }
-.md table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
-.md h1, .md h2, .md h3, .md h4 { color: var(--head); line-height: 1.25; margin-top: 1.4em; margin-bottom: .5em; }
-.md h1, .md h2 { border-bottom: 1px solid var(--stroke-dim); padding-bottom: .25em; }
-.md a { color: var(--head); text-decoration: underline; }
-.md code { font: .9em/1.4 var(--mono); background: var(--shell-0); padding: .1em .35em; border-radius: 4px; }
-.md pre { background: var(--shell-0); padding: 12px 14px; border-radius: 6px; overflow: auto; white-space: pre; }
-.md pre code { background: none; padding: 0; }
-.md blockquote { margin-top: 1em; margin-bottom: 1em; padding: 0 1em; border-left: 3px solid var(--stroke-dim); color: var(--dim); }
-.md th, .md td { border: 1px solid var(--stroke-dim); padding: 4px 10px; }
-.md img { max-width: 100%; }
+header .zoom:first-of-type { margin-left: auto; }
+header .raw { color: var(--label); font-size: var(--fs-sm); }
 </style>`
 
 const pageMarkdownScript = `<script>
 (function () {
   var r = new marked.Renderer();
   r.html = function (h) {
-    var s = typeof h === "string" ? h : (h && (h.text || h.raw)) || "";
+    var s = (typeof h === "string" ? h : (h && (h.text || h.raw)) || "").replace(/<!--(?:-?>|[\s\S]*?(?:-->|$))/g, "");
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   };
   var dirty = marked.parse(document.getElementById("src").textContent, { gfm: true, breaks: false, renderer: r, async: false });

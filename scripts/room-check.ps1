@@ -147,7 +147,7 @@ function Find-Hub {
     $lines = @()
     if ($isWin) {
         $lines = @(Get-CimInstance Win32_Process -Filter "Name='atrium.exe'" |
-            Where-Object { $_.CommandLine -match '\s+run(\s|$)' } |
+            Where-Object { $_.CommandLine -match '\s+"?run"?(\s|$)' } |
             ForEach-Object { [pscustomobject]@{ Cmd = $_.CommandLine; Exe = $_.ExecutablePath } })
     } else {
         $lines = @(& ps -eo args 2>$null | Where-Object { $_ -match '(^|/)atrium\s+run(\s|$)' } |

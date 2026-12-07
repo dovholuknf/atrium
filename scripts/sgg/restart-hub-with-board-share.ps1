@@ -45,7 +45,7 @@ if ($ShareMode -eq 'public') {
 # Stop the running hub (and ONLY the hub). Matched by path and the ' run '
 # argument: every hook in flight is also atrium.exe, and the room is ' room '.
 $hub = Get-CimInstance Win32_Process -Filter "Name='atrium.exe'" |
-  Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match ' run ' } | Select-Object -First 1
+  Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match ' "?run"? ' } | Select-Object -First 1
 if ($hub) {
   Write-Host "stopping hub pid $($hub.ProcessId)"
   Stop-Process -Id $hub.ProcessId -Force

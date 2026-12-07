@@ -1029,7 +1029,9 @@ async function cleanUpNow(id, t, asked) {
   const f = pv.foreign;
   const answers = {};
   let adopt = false;
-  if (!asked && (f || (!(pv.items || []).length && !(pv.asks || []).length))) {
+  // A question whose whole answer is "Its files stay." offers nothing to the click that asked to clean up.
+  const nothingToSay = !(t && t.throwaway) && (!f || f.main || (f.why && !f.repo));
+  if (!asked && !nothingToSay && (f || (!(pv.items || []).length && !(pv.asks || []).length))) {
     const ok = await askUser({
       plain: true,
       title: `Terminate ${title}?`,

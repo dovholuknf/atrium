@@ -6,8 +6,8 @@
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms all -WhatIf      # say every step, change nothing
 #
 # -Rooms takes any of hub, claude-sg4, sg3, m1mini, sgg, sgg-zrok, or `local` (hub, claude-sg4, the default) or `all`.
-# The order is fixed whatever order they are given in: remote rooms first, because they touch no terminal here, then the
-# hub and claude-sg4 (deploy-batch.ps1, or deploy-hub-only.ps1 when claude-sg4 is not named), then sg4-control.
+# The order is fixed whatever order they are given in: remote rooms first, because they touch no terminal here, then
+# claude-sg4, then the hub (deploy-hub-only.ps1), then sg4-control.
 #
 # sgg-zrok is a second, --isolated room on sgg, as localai, in ~/.atrium-zrok, on 7787 and 7791, linking over zrok. It
 # is reached over sgg's ssh route, never its own name.
@@ -15,6 +15,11 @@
 # sg4-control is OPT-IN. It is in no default and not in `all`, and takes both -Control and -IKnowItKillsMyShell, because
 # the orchestrator works in it. Its claude.exe runs under the pty host (atrium-pty.exe), not the room, so a stop keeps
 # it (2026-10-26 22:44). One switch without the other is refused.
+#
+# claude-sg4 and sg4-control restart into the new build as sgg and sg3 do (Request-LocalRestartInto): the build is copied
+# beside the room's binary as atrium.new.exe and the room is asked through the hub. The room starts its own successor and
+# its pty host keeps the runners, so no process is started from this shell. A service room cannot restart-into, so it is
+# stopped and started through the SCM as before. deploy-batch.ps1 is the manual stop-and-start, kept for -KillRunners.
 #
 # THE RESULT is one line per room, printed last and logged:
 #
@@ -233,6 +238,36 @@ function Request-RestartInto([string]$Name, [string]$SshHost, $Room) {
   }
   [pscustomobject]@{ Out = "restart-into: $($a.Out)"; TimedOut = $false }
 }
+# Request-LocalRestartInto is Request-RestartInto for a room on this machine: the build is copied beside the room's own
+# binary, the one folder besides home the room takes a swap from, and the token is read from its config folder. It then
+# waits for the hub to see the room back on the new commit. Answers the result line.
+function Request-LocalRestartInto([string]$Name) {
+  $exe = Join-Path $selfSwap[$Name].Bin 'atrium.new.exe'
+  $tokFile = [IO.Path]::Combine($AtriumRoot, $Name, 'config', 'restart.token')
+  $url = ([uri]$selfSwap[$Name].Serves).GetLeftPart('Authority')
+  $keeps = (-not $WhatIf) -and (Test-RunnersSurvive "$url/v1/preflight")
+  Say "${Name}: runners survive the restart: $keeps"
+  $stops = if ($WhatIf -or $keeps) { '' } else { Get-StoppedCards "$url/v1/preflight" }
+  Invoke-Step "copy $AtriumNew -> $exe" { Copy-Item $AtriumNew $exe -Force }
+  $start = Get-Date
+  $script:swapStart = $start
+  if ($WhatIf) { Say "WHATIF: ask $Name through the hub to restart into $exe"; return 'success (WhatIf)' }
+  try { $token = (Get-Content -Raw -LiteralPath $tokFile -ErrorAction Stop).Trim() }
+  catch { return "failed - could not read the room's restart token at $tokFile, nothing was changed" }
+  $a = Invoke-RestartInto $Name $exe $token "deploy $($commit.Substring(0, 8))"
+  if (-not $a.Ok) {
+    $why = if ($a.Code -eq 404) { 'the room runs a build without restart-into, deploy it once with deploy-batch.ps1' } else { 'the room refused' }
+    return "failed - $why ($($a.Code) $($a.Out)), it still runs the old build"
+  }
+  Say "${Name}: restart-into: $($a.Out)"
+  $RoomName = $Name
+  $back = Wait-RoomAttached $start $ReattachBudget
+  if (-not $back) { return "failed - asked to restart but not back on the hub after ${ReattachBudget}s, see $AtriumRoot\$Name\config\restart.log" }
+  if (-not (Test-Unheld "$url/v1/hold")) { return $heldMsg }
+  if ($keeps) { return 'success (runners kept)' }
+  if ($stops) { return "success ($stops)" }
+  'success'
+}
 function Get-HungMsg([string]$Label, [int]$Cap) { "failed - $Label hung past ${Cap}s and was killed" }
 $built = @()
 
@@ -274,10 +309,11 @@ $remote = @{
 # on the commit just built. Never an ssh call, which can hang or fail while the room is fine (2026-10-14, m1mini). The
 # room's own log is read over ssh only to explain a failure, in Show-RoomLog.
 $localRoomLink = ${function:Get-RoomLink}
+$selfSwap = @{ 'claude-sg4' = @{ Bin = $AtriumBinDir; Serves = $RoomServes }; 'sg4-control' = @{ Bin = $CtlBinDir; Serves = $CtlServes } }
 $script:swapStart = Get-Date
 $script:sshHosts = @{}
 function Get-RoomLink {
-  if (-not $remote.Contains($RoomName)) { return & $localRoomLink }
+  if (-not $remote.Contains($RoomName) -and -not $selfSwap.Contains($RoomName)) { return & $localRoomLink }
   if (Test-RoomBackOnHub $RoomName $script:swapStart $commit) { return 'up' }
   return 'down'
 }
@@ -394,34 +430,30 @@ foreach ($name in $remoteNames) {
     else { 'success' }
 }
 
-# 3. The hub, with claude-sg4 when it is named. Run as child scripts, so their own checks and reverts apply.
-# The heads-up is asked once here, for both paths, so the hub-only script is not asked again below.
+# 3. claude-sg4 restarts into the new build, then the hub. The heads-up is asked once here, for the hub only.
+if ($want -contains 'claude-sg4') {
+  if (Get-RoomService) {
+    &"$PSScriptRoot\deploy-batch.ps1" -WhatIf:$WhatIf -Immediate:$Immediate -KillRunners:$KillRunners -RoomOnly
+    $results['claude-sg4'] = if ($LASTEXITCODE -ne 0) { "failed - exit $LASTEXITCODE, see deploy-batch.log" } elseif ($WhatIf) { 'success (WhatIf)' } else { 'success' }
+  } else {
+    $results['claude-sg4'] = Request-LocalRestartInto 'claude-sg4'
+    if ($results['claude-sg4'] -like 'success*') { Install-Control | Out-Null }
+  }
+}
 $headsUp = $true
 if (($want -contains 'hub') -and -not $WhatIf) { $headsUp = Invoke-HeadsUp }
 if (-not $headsUp) {
   $results['hub'] = 'held - paused from the board, nothing changed'
-  if ($want -contains 'claude-sg4') { $results['claude-sg4'] = 'held - paused from the board, nothing changed' }
-} elseif ($want -contains 'claude-sg4') {
-  $stops = if ($WhatIf -or (Test-RunnersSurvive)) { '' } else { Get-StoppedCards }
-  &"$PSScriptRoot\deploy-batch.ps1" -WhatIf:$WhatIf -Immediate:$Immediate -KillRunners:$KillRunners -RoomOnly:(-not ($want -contains 'hub'))
-  $code = $LASTEXITCODE
-  $ok = if ($WhatIf) { 'success (WhatIf)' } else { 'success' }
-  switch ($code) {
-    0 { $results['claude-sg4'] = if ($stops) { "success ($stops)" } else { $ok }; if ($results.Contains('hub')) { $results['hub'] = $ok } }
-    2 { $results['claude-sg4'] = 'failed - serves locally but is not on the hub, see deploy-batch.log'
-      if ($results.Contains('hub')) { $results['hub'] = $ok } }
-    default { $results['claude-sg4'] = "failed - exit $code, see deploy-batch.log"
-      if ($results.Contains('hub')) { $results['hub'] = "failed - exit $code, see deploy-batch.log" } }
-  }
-  if ($code -eq 0 -and -not (Test-Unheld $RoomHoldUrl)) { $results['claude-sg4'] = $heldMsg }
 } elseif ($want -contains 'hub') {
   & "$PSScriptRoot\deploy-hub-only.ps1" -WhatIf:$WhatIf -NoGate
   $code = $LASTEXITCODE
   $results['hub'] = if ($code -ne 0) { "failed - exit $code, see deploy.log" } elseif ($WhatIf) { 'success (WhatIf)' } else { 'success' }
 }
 
-# 4. sg4-control last: stop it, swap its own binary in ctl-bin by two renames, start it. Its cards reopen.
-if ($want -contains 'sg4-control') {
+# 4. sg4-control last, by restart-into like claude-sg4. A service is stopped, swapped and started as before.
+if ($want -contains 'sg4-control' -and -not (Get-ControlService)) {
+  $results['sg4-control'] = Request-LocalRestartInto 'sg4-control'
+} elseif ($want -contains 'sg4-control') {
   Stop-Control
   $ctlExe = Join-Path $CtlBinDir 'atrium.exe'
   $next = Join-Path $CtlBinDir 'atrium.next.exe'

@@ -585,6 +585,37 @@ async function contextCycleSection(browser, base) {
     await wp.evaluate(() => document.getElementById("t-ctxbox-in").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     await wp.waitForFunction(() => !composeOpen(), null, { timeout: slow(5000) });
     if (composed.length !== 1 || composed[0].text !== "hello after the cycle") fail("Enter did not queue the text: " + JSON.stringify(composed));
+    // ONE CLICK QUEUES ONCE (clint 2026-12-01: four clicks typed his line four times). A slow answer must not leave
+    // the text in the box to be queued again, and the next held row must not bring the box back as if nothing went.
+    let slowGo = null;
+    await wp.route("**/v1/tasks/ll-cycle/message", async route => {
+      composed.push(JSON.parse(route.request().postData() || "{}"));
+      await new Promise(r => { slowGo = r; });
+      await route.fulfill({ json: { delivered: "queued" } });
+    });
+    const clicks = await wp.evaluate(() => {
+      composeRefused();
+      document.getElementById("t-ctxbox-in").value = "queue me once";
+      const q = document.querySelector("#t-ctxbox button[onclick^=composeSend]");
+      q.click(); q.click();
+      document.getElementById("t-ctxbox-in").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      return { look: getComputedStyle(q).opacity };
+    });
+    await wp.waitForFunction(() => !!document.querySelector("#t-ctxbox") && !composeOpen(), null, { timeout: slow(5000) })
+      .catch(() => fail("a queue click left the box open with its text while the queue was in flight"));
+    if (Number(clicks.look) < 1) fail("the queue button is drawn dimmed: opacity " + clicks.look);
+    await until(() => slowGo, slow(5000), "the slow queue POST");
+    slowGo();
+    await wp.waitForFunction(() => !composeSending, null, { timeout: slow(5000) });
+    const after = await sign("limit");
+    if (composed.length !== 2 || composed[1].text !== "queue me once") fail("three presses did not queue the text exactly once: " + JSON.stringify(composed.slice(1)));
+    if (after) fail("the next held row reopened the box after a queue: " + after);
+    composed.length = 1;
+    await wp.unroute("**/v1/tasks/ll-cycle/message");
+    await wp.route("**/v1/tasks/ll-cycle/message", async route => {
+      composed.push(JSON.parse(route.request().postData() || "{}"));
+      await route.fulfill({ json: { delivered: "queued" } });
+    });
     await wp.evaluate(() => composeRefused());
     await wp.evaluate(() => { document.getElementById("t-ctxbox-in").value = "never mind"; });
     let woke = nextFree();

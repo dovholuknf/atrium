@@ -585,9 +585,9 @@ const server = http.createServer((req, res) => {
     res.end(fs.readFileSync(path.join(WEB_ROOT, "index.html")));
     return;
   }
-  if (url === "/read.html" || url === "/read.js" || url === "/walk.html") {
-    res.writeHead(200, { "Content-Type": url.endsWith(".js") ? "application/javascript" : "text/html" });
-    res.end(fs.readFileSync(path.join(WEB_ROOT, { "/read.html": "read.html", "/read.js": "read.js" }[url] || "walk.html")));
+  if (url === "/read.html" || url === "/read.js" || url === "/readview.js" || url === "/read.css" || url === "/walk.html") {
+    res.writeHead(200, { "Content-Type": url.endsWith(".js") ? "application/javascript" : url.endsWith(".css") ? "text/css" : "text/html" });
+    res.end(fs.readFileSync(path.join(WEB_ROOT, { "/read.html": "read.html", "/read.js": "read.js", "/readview.js": "readview.js", "/read.css": "read.css" }[url] || "walk.html")));
     return;
   }
   if (/^\/(js|css)\/[A-Za-z0-9_.-]+\.(js|css)$/.test(url)) {

@@ -13,6 +13,9 @@ type CompactSettings struct {
 	Off bool
 }
 
+// RunnerSettings go in every claude runner's `--settings`. Idle compaction swaps atrium's handoff for its own summary.
+var RunnerSettings = map[string]any{"idleCompaction": false}
+
 // AutoCompact reads `autoCompactWindow` and `autoCompactEnabled` from the settings files SettingsPaths names,
 // the narrowest file last so it wins. A file that is missing or cannot be parsed says nothing. This is the one
 // place atrium can see the runner's own compaction point, since the flag atrium starts it with is not the only

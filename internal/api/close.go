@@ -238,8 +238,10 @@ func (s *Server) closeFlow(w http.ResponseWriter, r *http.Request, t *store.Task
 			case ans == CloseStash && s.Stash == nil:
 				prError(w, http.StatusBadRequest, "no_stash", "this room cannot stash to a hub. keep or delete "+f.Path, nil)
 				return
-			case f.Tangent:
+			case f.Tangent && s.inScratch(f.Path) != "":
 				_, _ = s.st.AddResource(t.ID, store.ResDir, f.Path, "")
+			case f.Tangent:
+				_, _ = s.st.AddResource(t.ID, store.ResDir, f.Path, plainDir)
 			default:
 				s.adoptLinked(r.Context(), t, rows)
 			}
@@ -382,6 +384,10 @@ func (s *Server) closePreview(ctx context.Context, t *store.Task) (*closePreview
 				pv.Asks = append(pv.Asks, closeAsk{Seq: r.Seq, Path: r.Detail + " " + r.Ref, Branch: r.Ref, Hub: true})
 			}
 		case store.ResDir:
+			if r.Detail == plainDir && s.plainKeep(r.Ref) == "" {
+				it.Note = "the card's own folder, no git, deleted with what is in it"
+				break
+			}
 			if s.inScratch(r.Ref) == "" {
 				it.Action, it.Note = "keep", "a folder outside the scratch folder is not freed by a close. the sweep lists it"
 				break
@@ -784,6 +790,9 @@ func (s *Server) closeCard(t *store.Task, pv *closePreview, answers map[string]s
 	// 5b. scratch folders, only under the scratch root
 	for _, r := range of(store.ResDir) {
 		dir := s.inScratch(r.Ref)
+		if dir == "" && r.Detail == plainDir && s.plainKeep(r.Ref) == "" {
+			dir = filepath.Clean(filepath.FromSlash(r.Ref))
+		}
 		if dir == "" {
 			continue
 		}

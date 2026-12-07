@@ -204,28 +204,39 @@ func serviceExitCode(code int, restart bool) int {
 	return code
 }
 
-// A stderr that is a file is handed on so a scripted room keeps one log, and a console or pipe is not: it dies or blocks.
 func spawnRoomRestart(l roomLaunch) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	args := l.restartArgs()
-	out, ok := detachpkg.PathOf(os.Stderr)
-	if !ok {
-		out = filepath.Join(l.dir, restartLogName)
-		if f, err := os.OpenFile(out, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err != nil {
-			out = ""
-		} else {
-			_ = f.Close()
-		}
-	}
-	p, err := startDetached(self, args, out)
+	p, err := startDetached(self, args, restarterLog(l.dir))
 	if err != nil {
 		return err
 	}
 	restartLog(l.dir, "spawned restarter pid %d: %s %s", p.Pid, self, strings.Join(args, " "))
 	return p.Release()
+}
+
+// A stderr that is a file is handed on so a scripted room keeps one log, and a console or pipe is not: it dies or blocks.
+// Nor is one another process holds: cmd's `>>` for a room started through WMI shares it for reading only.
+func restarterLog(dir string) string {
+	if out, ok := detachpkg.PathOf(os.Stderr); ok && canAppend(out) {
+		return out
+	}
+	if out := filepath.Join(dir, restartLogName); canAppend(out) {
+		return out
+	}
+	return ""
+}
+
+func canAppend(p string) bool {
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
 
 // waitForRoomRestart is what `--restart-after` does: give the old room time to

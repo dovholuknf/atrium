@@ -205,6 +205,16 @@ func buildRepos(t *testing.T) repos {
 	midRebase("rebase-claude", "refs/heads/claude/test")
 	midRebase("rebase-main", "refs/heads/main")
 	midRebase("detached", "")
+	unborn := func(name, branch string) {
+		p := add(name)
+		initRepo(t, tmpl, p, "")
+		writeFile(t, filepath.Join(p, ".git", "HEAD"), "ref: refs/heads/"+branch+"\n")
+		if err := os.Remove(filepath.Join(p, ".git", "refs", "heads", "main")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unborn("unborn-claude", "claude/x")
+	unborn("unborn-other", "feature/x")
 
 	hubGood := fakeAgent + "/git/hub/github.com/o/r.git"
 	hubRepo := func(name, url string) string {
@@ -379,6 +389,16 @@ var gitCases = []gitCase{
 	{cmd: `git add CHANGELOG.md`, repo: "rebase-main", expect: "block"},
 	{cmd: `git rebase --continue`, repo: "rebase-main", expect: "block"},
 	{cmd: `git add .`, repo: "detached", expect: "block"},
+
+	// --- an unborn branch: the first commit goes by its name ---
+	{cmd: `git add .`, repo: "unborn-claude", expect: "allow"},
+	{cmd: `git commit -m init`, repo: "unborn-claude", expect: "allow"},
+	{cmd: `git add .`, repo: "unborn-other", expect: "block"},
+	{cmd: `git commit -m init`, repo: "unborn-other", expect: "block"},
+	{cmd: `git commit-tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904 -m init`, repo: "unborn-claude", expect: "allow"},
+	{cmd: `git update-ref refs/heads/claude/x 4b825dc642cb6eb9a060e54bf8d69288fbee4904`, repo: "unborn-claude", expect: "allow"},
+	{cmd: `git update-ref refs/heads/claude/x $(git commit-tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904 -m init)`, repo: "unborn-claude", expect: "allow"},
+	{cmd: `$t = git commit-tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904 -m init; git update-ref refs/heads/claude/x $t`, repo: "unborn-claude", expect: "allow", tool: "PowerShell"},
 
 	// --- the git policy binds every shell ---
 	{cmd: `git commit -m "wip"`, repo: "main", expect: "block", tool: "PowerShell"},

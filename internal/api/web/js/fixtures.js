@@ -2052,13 +2052,24 @@ async function launchNow(opening) {
     body.repo = document.getElementById("l-home-repo").value.trim();
     body.branch = document.getElementById("l-home-branch").value.trim();
   }
-  // A refusal throws, and `busyWhile` puts the reason in this dialog with the
-  // form still filled in, rather than closing it and stacking a modal.
-  const task = await api("/v1/launch", {
-    method: "POST", headers, body: JSON.stringify(body)
-  });
-  document.getElementById("launch").close();
+  // A launch through the hub takes seconds, and a modal held open that long left every click on the board dead, so
+  // the dialog shuts first. A refusal brings it back still filled in, and `busyWhile` puts the reason in it.
+  const dlg = document.getElementById("launch");
+  const shown = dlg.open;
+  dlg.close();
   if (detail.open) detail.close();
+  const starting = shown ? toast("starting " + (body.title || body.harness), body.cwd || room || "") : null;
+  let task;
+  try {
+    task = await api("/v1/launch", {
+      method: "POST", headers, body: JSON.stringify(body)
+    });
+  } catch (e) {
+    if (shown) dlg.showModal();
+    throw e;
+  } finally {
+    if (starting && starting.dismiss) starting.dismiss();
+  }
   // The room a launch went to is the default the next link opens on (linkRoomFor), whichever way it launched.
   rememberLaunchRoom(room, task && task.id);
   // Recorded for a launch onto a card the board already lists. A brand new card is left for the list to bring. See

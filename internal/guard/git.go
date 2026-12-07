@@ -538,10 +538,13 @@ func checkGitCurrentBranch(c *evalCtx, r *Rule) (bool, string) {
 }
 
 // branch is the branch checked out in dir. Mid-rebase HEAD is detached, and the
-// branch being rebased is in head-name.
+// branch being rebased is in head-name. An unborn branch has no commit for rev-parse, so symbolic-ref names it.
 func (c *evalCtx) branch(dir string) string {
 	out, err := c.env.Git(dir, gitexec.RevParseAbbrevRef{Rev: "HEAD"})
 	if err != nil {
+		if sym, serr := c.env.Git(dir, gitexec.SymbolicRef{Name: "HEAD", Short: true}); serr == nil {
+			return strings.TrimSpace(sym)
+		}
 		return ""
 	}
 	b := strings.TrimSpace(out)

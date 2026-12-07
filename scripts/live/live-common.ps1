@@ -279,7 +279,7 @@ function Find-Atrium([ValidateSet('run', 'room', 'ptyhost')][string]$Sub) {
       $_.ExecutablePath -and
       ((Split-Path $_.ExecutablePath) -eq $AtriumBinDir) -and
       ((Split-Path $_.ExecutablePath -Leaf) -like 'atrium*.exe') -and
-      ($_.CommandLine -match " $Sub( |$)")
+      ($_.CommandLine -match " `"?$Sub`"?( |$)")
     }
 }
 
@@ -291,7 +291,7 @@ function Get-RoomService {
   try {
     $bin = $AtriumBin -replace '/', '\'
     $s = Get-CimInstance Win32_Service -ErrorAction Stop |
-      Where-Object { $_.PathName -like "*$bin*" -and $_.PathName -match ' room( |$)' } | Select-Object -First 1
+      Where-Object { $_.PathName -like "*$bin*" -and $_.PathName -match ' "?room"?( |$)' } | Select-Object -First 1
     return $s.Name
   } catch { return $null }
 }
@@ -303,7 +303,7 @@ function Get-ControlService {
   try {
     $bin = (Join-Path $CtlBinDir 'atrium.exe') -replace '/', '\'
     $s = Get-CimInstance Win32_Service -ErrorAction Stop |
-      Where-Object { $_.PathName -like "*$bin*" -and $_.PathName -match ' room( |$)' } | Select-Object -First 1
+      Where-Object { $_.PathName -like "*$bin*" -and $_.PathName -match ' "?room"?( |$)' } | Select-Object -First 1
     return $s.Name
   } catch { return $null }
 }
@@ -316,7 +316,7 @@ function Find-Control {
     Where-Object {
       $_.ExecutablePath -and
       ((Split-Path $_.ExecutablePath) -eq $CtlBinDir) -and
-      ($_.CommandLine -match ' room( |$)')
+      ($_.CommandLine -match ' "?room"?( |$)')
     }
 }
 
@@ -410,12 +410,14 @@ function Test-NewBuildStamped([string]$Path = $AtriumNew) {
   return $true
 }
 
-# Get-RoomLink reads what the room says about its own link, from the last [link] attach or failure line in room.err.
+# Get-RoomLink reads what the room says about its own link, from the last [link] attach or failure line in room.err,
+# or in room.log when that was written later: a room that restarted into a new build logs there.
 # Returns 'up', 'down' or '' when it has said neither yet. The room has no endpoint for this: /v1/settings and
 # /v1/health answer from the room itself whether or not the hub has it.
 function Get-RoomLink {
-  $err = Join-Path $RoomLogs 'room.err'
-  if (-not (Test-Path $err)) { return '' }
+  $err = Get-ChildItem -LiteralPath (Join-Path $RoomLogs 'room.err'), (Join-Path $RoomLogs 'room.log') -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTimeUtc | Select-Object -Last 1 -ExpandProperty FullName
+  if (-not $err) { return '' }
   $last = Select-String -Path $err -Pattern '\[link\] (attached to hub|hub \S+: )' | Select-Object -Last 1
   if (-not $last) { return '' }
   if ($last.Line -match '\[link\] attached to hub') { return 'up' }
@@ -489,7 +491,7 @@ function New-StoreWaitScript([string]$Kind, [string]$DbExpr, [int]$Budget = $Sto
   }
   return '$db = ' + $DbExpr + ' ; $held = $true ; $n = 0 ; ' +
     '$pids = @(Get-CimInstance Win32_Process -Filter "Name like ''atrium%''" -EA SilentlyContinue | ' +
-    'Where-Object { $_.CommandLine -match '' room'' } | ForEach-Object { $_.ProcessId }) ; ' +
+    'Where-Object { $_.CommandLine -match '' \x22?room'' } | ForEach-Object { $_.ProcessId }) ; ' +
     '"waiting for the old room (pid $($pids -join '','')) to release $db (up to ' + $Budget + 's)" ; ' +
     'while ($n -lt ' + $Budget + ') { ' +
     'if (-not (Test-Path -LiteralPath $db)) { $held = $false ; break } ; ' +
@@ -633,9 +635,10 @@ function Get-WrapWait([string]$Url = $RoomServes) {
   try { return [int](Invoke-RestMethod $Url -TimeoutSec 5).restart_wrap_wait_s } catch { return 300 }
 }
 #
-# A 409 from the room means the pty host would die with the room's task, so this stop would end every runner and
-# whatever is typed and unsent in them. That is never done on its own: Stop-Room says so, changes nothing and returns
-# $false, and the caller stops. Only -KillRunners on the calling script ($KillRunners) posts {"runners":true}.
+# A 409 from the room, with preflight saying in_job, means the pty host would die with the room's task, so this stop
+# would end every runner and whatever is typed and unsent in them. That is never done on its own: Stop-Room says so,
+# changes nothing and returns $false, and the caller stops. Only -KillRunners on the calling script ($KillRunners) posts
+# {"runners":true}. Any other 409 is refused the same way, with the room's own words.
 function Invoke-ShutdownPost([string]$Uri, [string]$Body) {
   if ($Body) { Invoke-RestMethod $Uri -Method Post -ContentType 'application/json' -Body $Body -TimeoutSec 8 | Out-Null }
   else { Invoke-RestMethod $Uri -Method Post -TimeoutSec 8 | Out-Null }
@@ -662,18 +665,23 @@ function Stop-Room {
       catch {
         Say "room shutdown post: $($_.Exception.Message)"
         if ((Get-ShutdownStatus $_) -eq 409) {
-          if ($KillRunners) {
+          if ($_.ErrorDetails -and $_.ErrorDetails.Message) { Say "the room answered: $($_.ErrorDetails.Message.Trim())" }
+          try {
+            $pf = Invoke-RestMethod $RoomPreflightUrl -TimeoutSec 5
+          } catch {
+            $pf = $null
+            Say "could not read $RoomPreflightUrl for the runner counts: $($_.Exception.Message)"
+          }
+          # A 409 is also a pty host restart or another stop in flight, which --runners would join.
+          if (-not ($pf -and $pf.pty_host -and $pf.pty_host.in_job)) {
+            $script:StopRoomRefused = $true
+            Say 'REFUSED: the room answered 409 and its preflight does not say the pty host is in a job, so it is busy with what it named above. nothing was stopped. let that finish, then run this again'
+          } elseif ($KillRunners) {
             Say 'the pty host would die with the room. -KillRunners was passed, stopping with --runners'
             try { Invoke-ShutdownPost $post '{"runners":true}' }
             catch { Say "room shutdown post: $($_.Exception.Message)" }
           } else {
             $script:StopRoomRefused = $true
-            try {
-              $pf = Invoke-RestMethod $RoomPreflightUrl -TimeoutSec 5
-            } catch {
-              $pf = $null
-              Say "could not read $RoomPreflightUrl for the runner counts: $($_.Exception.Message)"
-            }
             foreach ($line in (Get-HostInJobLines $pf)) { Say $line }
           }
         }
@@ -984,7 +992,7 @@ function Start-Jobless([string]$Command, [string]$Tag, [string]$Dir, [switch]$Vi
   if ($null -eq $procId) { $procId = Start-Breakaway $Command $Dir }
   $in = Test-ProcessInJob $procId
   if ($in) {
-    Say "WARNING: $Tag (pid $procId) is inside a job object that refused breakaway, inherited from the terminal or task that ran this script. closing that terminal can end it and its pty host. run this from a shell started outside any job (a service or scheduled task) to avoid that"
+    Say "$Tag started as pid $procId (route $route), in a job object. whether that job can end it is what the room's /v1/preflight pty_host.in_job says"
   } elseif ($null -eq $in) {
     Say "$Tag started as pid $procId (route $route). whether it is in a job could not be read"
   } else {
