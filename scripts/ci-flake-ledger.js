@@ -98,7 +98,7 @@ function ingest(args) {
     const dir = path.join(ARTIFACTS, id);
     const hasDir = fs.existsSync(dir);
     if (!hasDir && conclusion !== 'success') {
-      console.log(`${id}: no artifact folder. download its failing jobs with atrium_ci first, or pass --conclusion success if the run was green`);
+      console.log(`${id}: no artifact folder. download its failing jobs with atrium ci first, or pass --conclusion success if the run was green`);
       continue;
     }
     const fails = [];
