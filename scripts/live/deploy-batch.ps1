@@ -145,8 +145,8 @@ if (-not $WhatIf) {
   $h = Wait-Hub 5
   Say "room $RoomName attached and held: $attached since $($r.since) build $($h.build) rooms=$($h.rooms)"
   if (-not $attached) {
-    Say "room $RoomName did not attach and stay attached. room link: '$(Get-RoomLink)'. last lines of room.err:"
-    Get-Content (Join-Path $RoomLogs 'room.err') -Tail 20 | ForEach-Object { Say "  $_" }
+    Say "room $RoomName did not attach and stay attached. room link: '$(Get-RoomLink)'. last lines of its day file and room.err:"
+    Show-RoomLogTail
   }
 }
 
@@ -162,8 +162,8 @@ if (-not $WhatIf) {
     Say "room serves $RoomServes ${StaySeconds}s later: $serves"
   }
   if (-not $serves) {
-    Say "ROOM IS NOT SERVING. reverting to $revert. last lines of room.err:"
-    Get-Content (Join-Path $RoomLogs 'room.err') -Tail 20 | ForEach-Object { Say "  $_" }
+    Say "ROOM IS NOT SERVING. reverting to $revert. last lines of its day file and room.err:"
+    Show-RoomLogTail
     # A frozen room does not answer the shutdown post either. Stop-Room forces after its 45s.
     if (-not (Stop-Room)) { Say 'FATAL: the room refused to stop, see REFUSED above, so the revert is not installed over a room that is still running. nothing was changed'; exit 1 }
     if (-not $RoomOnly) { Stop-Hub }

@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -11,7 +10,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/oslog"
 )
 
-// newLogs is `atrium logs`: the last lines of the rolling log the hub, room and pty host all write.
+// newLogs is `atrium logs`: the last lines of the day files the hub, rooms and pty host each write.
 func newLogs() *cobra.Command {
 	var component string
 	var n int
@@ -19,7 +18,7 @@ func newLogs() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "logs",
 		Short: "Show the last lines atrium's hub, room and pty host logged.",
-		Long: "Show the last lines of the rolling log under the atrium folder. The same lines go to journald on Linux, " +
+		Long: "Show the last lines of the day files under the atrium folder's logs. Warnings go to journald on Linux, " +
 			"the unified log on macOS (subsystem-less, tag atrium) and the Application Event Log on Windows.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -35,7 +34,7 @@ func newLogs() *cobra.Command {
 			if !follow {
 				return nil
 			}
-			return oslog.Follow(cmd.Context(), filepath.Join(dir, oslog.FileName), component, out, 500*time.Millisecond)
+			return oslog.Follow(cmd.Context(), dir, component, out, 500*time.Millisecond)
 		},
 	}
 	c.Flags().StringVar(&component, "component", "", "only lines of this component: hub, room, ptyhost, link, supervisor")

@@ -238,6 +238,12 @@ func newHook() *cobra.Command {
 			if borrowedByCursor(runner) {
 				return nil
 			}
+			if strings.EqualFold(strings.TrimSpace(event), preToolAllEvent) {
+				if out := preToolAll(hubURL, name, runner, readStdin()); out != nil {
+					fmt.Fprintln(cmd.OutOrStdout(), string(out))
+				}
+				return nil
+			}
 			// Permission decisions need their own stdout protocol rather than activity reporting.
 			if strings.EqualFold(strings.TrimSpace(event), permissionEvent) {
 				if out := codexPreToolUse(cursorPreToolUse(permissionHookForRunner(hubURL, readStdin(), runnerPID, runner)), runner); out != nil {
@@ -283,7 +289,7 @@ func newHook() *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().StringVar(&event, "event", "", "tool-start, tool-end, prompt, subagent-start, subagent-end, permission or pre-tool-use")
+	c.Flags().StringVar(&event, "event", "", "tool-start, tool-end, prompt, subagent-start, subagent-end, permission, pre-tool-use or pre-tool-all")
 	c.Flags().StringVar(&allow, "allow", "", "lean-agents: the agent names a lean worker may start, comma separated")
 	c.Flags().StringVar(&name, "name", "", "what this session calls itself (default: the directory name)")
 	c.Flags().StringVar(&hubURL, "url", "", "atrium agent address (default: $ATRIUM_HUB_URL or localhost:7777)")

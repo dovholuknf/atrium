@@ -47,6 +47,8 @@ type Timings struct {
 	// answering, and the ceiling it grows to.
 	Backoff    time.Duration
 	BackoffMax time.Duration
+	// RefusedMax is the ceiling for a hub that has no room by this name, which a retry cannot change.
+	RefusedMax time.Duration
 	// ProbeEvery is how often a room on a fallback transport tries the better
 	// ones. Two good probes in a row move it back up. See ladder.go.
 	ProbeEvery time.Duration
@@ -88,6 +90,7 @@ func DefaultTimings() Timings {
 		// down for hours. At five seconds that is 720 connect attempts an
 		// hour, each one a TCP handshake that fails immediately. Nothing.
 		BackoffMax: 5 * time.Second,
+		RefusedMax: 5 * time.Minute,
 		// TWO MINUTES, and two in a row before moving. A move is a reattach and
 		// costs what a hub restart costs, so a path that flaps must not drag a
 		// room back and forth.
@@ -125,6 +128,9 @@ func (t Timings) Fill() Timings {
 	}
 	if t.BackoffMax <= 0 {
 		t.BackoffMax = d.BackoffMax
+	}
+	if t.RefusedMax <= 0 {
+		t.RefusedMax = d.RefusedMax
 	}
 	if t.ProbeEvery <= 0 {
 		t.ProbeEvery = d.ProbeEvery

@@ -256,6 +256,14 @@ func (o MergeTree) build(b *builder) {
 	b.add(eoo, b.ref("branch1", o.Branch1), b.ref("branch2", o.Branch2))
 }
 
+// MergeTreeStdin is MergeTree of each "<branch1> <branch2>" line of stdin in one git: per merge a status, the merged
+// tree and the paths that conflict, each NUL terminated, then an empty field. Git 2.40 or later.
+type MergeTreeStdin struct{}
+
+func (MergeTreeStdin) build(b *builder) {
+	b.sub("merge-tree", "--write-tree", "--name-only", "--no-messages", "--stdin")
+}
+
 // CommitTree is `git commit-tree` of Tree with Parents and Message, or with the message on stdin as it is when
 // StdinMessage, signed when Sign. It takes no --end-of-options before git 2.25, and ref already refuses a leading '-'.
 type CommitTree struct {

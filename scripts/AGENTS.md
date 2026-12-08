@@ -7,9 +7,9 @@ Most take `-WhatIf`, `-Check` or a dry run by default.
 ## Tests and CI
 
 - **`test.sh` is the one way to run Go tests**, for a person and for CI. `unit` (the default), `all` adds
-  `-tags integration`, `full` adds `-tags integration,git`. A file named `*_integration_test.go` starts with
-  `//go:build integration` and does not compile without the tag. CI is the only place integration tests run as a
-  matter of course.
+  `-tags integration`, `full` adds `-tags integration,git`, `tags a,b` adds `-tags a,b`. A file named
+  `*_integration_test.go` starts with `//go:build integration` and does not compile without the tag. CI is the only
+  place integration tests run as a matter of course.
 - **A board unit on `flaky-suite.json` that fails its shard and passes alone on the retry is a PASS, marked and never
   clean.** `test-board-sharded.js` exits 0 and prints `PASSED ON RETRY (slow or stalled, first try failed)` with the
   first-try error and both timings, and the flaky board jobs give their units that one retry. `ci.sh` writes
@@ -55,7 +55,8 @@ Most take `-WhatIf`, `-Check` or a dry run by default.
   the struct that uses them.
 - **`test-touched.sh` is what a worker runs before handing back**: the Go packages, headless units and node tests
   its diff touched, each with the reason it was picked (`test-touched-plan.js` makes the plan,
-  `test-touched-selftest.js` checks it). The whole board suite is for after landing: `check-board.sh`,
+  `test-touched-selftest.js` checks it). A touched package runs with every build tag its test files carry, `git`
+  included, and the run fails when one of its test files needs a tag the run does not pass. The whole board suite is for after landing: `check-board.sh`,
   `test-board-headless.js` and `test-board-sharded.js` refuse a full run without `FULL_SUITE=1`.
 - `check-board.sh` syntax-checks the board, which nothing else parses before a browser does. `check-powershell.ps1`
   checks every `.ps1` parses, Windows job only. The `test-*.ps1` files are tests of scripts and run on Windows only.

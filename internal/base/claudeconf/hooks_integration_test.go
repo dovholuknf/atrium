@@ -133,12 +133,15 @@ func TestInstallIsSafeToRunTwice(t *testing.T) {
 				}
 			}
 		}
-		// One per wanted row, and PreToolUse carries two: tool-start and the gate.
+		// One per wanted row, and PreToolUse carries one: the gate and tool-start folded.
 		want := 0
 		for _, w := range WantedHooks {
 			if w.Hook == name && !w.Optional {
 				want++
 			}
+		}
+		if name == "PreToolUse" {
+			want = 1
 		}
 		if seen != want {
 			t.Fatalf("%s has %d atrium commands after two installs, wanted %d", name, seen, want)
@@ -355,7 +358,7 @@ func TestInstallReplacesTheOldScript(t *testing.T) {
 	if strings.Contains(joined, "atrium-perm-hook.ps1") {
 		t.Fatalf("the old permission script is still registered:\n%s", joined)
 	}
-	if n := strings.Count(joined, "hook --event permission"); n != 1 {
+	if n := strings.Count(joined, "hook --event "+foldedArg); n != 1 {
 		t.Fatalf("the gate is registered %d times, want exactly one:\n%s", n, joined)
 	}
 	// The timeout the operator set on the entry survives.

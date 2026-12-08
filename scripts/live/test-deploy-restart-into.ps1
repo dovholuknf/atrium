@@ -1,6 +1,6 @@
 # Proves claude-sg4 and sg4-control deploy by restart-into: the build is copied beside the room's own binary, the room
 # is asked through the hub with the token from its config folder, nothing on this machine is stopped or started, and
-# the verdict is the hub's. Also that the local link check reads room.log once a restarted room writes there. Fakes
+# the verdict is the hub's. Also that the local link check reads the room's day file since its last start. Fakes
 # every call, starts nothing.
 # Usage: pwsh -NoProfile -File scripts/live/test-deploy-restart-into.ps1
 $ErrorActionPreference = 'Stop'
@@ -13,7 +13,7 @@ function Say($m) { $said.Add("$m") }
 
 $deployAst = [System.Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot\atrium-deploy.ps1", [ref]$null, [ref]$null)
 $commonAst = [System.Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot\live-common.ps1", [ref]$null, [ref]$null)
-foreach ($p in @(@($deployAst, 'Request-LocalRestartInto'), @($commonAst, 'Invoke-Step'), @($commonAst, 'Get-RoomLink'))) {
+foreach ($p in @(@($deployAst, 'Request-LocalRestartInto'), @($commonAst, 'Invoke-Step'), @($commonAst, 'Get-RoomLink'), @($commonAst, 'Get-RoomDayLog'), @($commonAst, 'Get-AtriumLogsDir'))) {
   $def = $p[0].FindAll({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $p[1] }, $true) |
     Select-Object -First 1
   . ([scriptblock]::Create($def.Extent.Text))
@@ -80,13 +80,34 @@ try {
   $r = Request-LocalRestartInto 'claude-sg4'
   Check 'under -WhatIf the room is not asked' ($null -eq $script:asked -and $r -eq 'success (WhatIf)')
 
-  $RoomLogs = Join-Path $tmp 'logs'
-  New-Item -ItemType Directory $RoomLogs | Out-Null
-  Set-Content (Join-Path $RoomLogs 'room.err') '[link] hub 127.0.0.1:7779: refused'
-  (Get-Item (Join-Path $RoomLogs 'room.err')).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
-  Check 'with only room.err the link reads from it' ((Get-RoomLink) -eq 'down')
-  Set-Content (Join-Path $RoomLogs 'room.log') '[link] attached to hub'
-  Check 'a newer room.log, as a restarted room writes, is the one read' ((Get-RoomLink) -eq 'up')
+  $wtRoot = $env:WORKTREE_ROOT
+  $env:WORKTREE_ROOT = 'D:\worktrees\'
+  Check 'the logs folder is WORKTREE_ROOT\hub\logs when it is set, as cardroot.StateDir' ((Get-AtriumLogsDir) -eq 'D:\worktrees\hub\logs')
+  $env:WORKTREE_ROOT = ''
+  Check 'else it is the atrium dir logs folder' ((Get-AtriumLogsDir) -eq 'C:\Users\claude\.atrium\logs')
+  $env:WORKTREE_ROOT = $wtRoot
+
+  $AtriumLogs = Join-Path $tmp 'logs'
+  $RoomLogs = Join-Path $tmp 'roomlogs'
+  New-Item -ItemType Directory $AtriumLogs, $RoomLogs | Out-Null
+  $day = Join-Path $AtriumLogs "room-claude-sg4-$(Get-Date -Format yyyy-MM-dd).log"
+  Check 'with no log at all the link has said nothing' ((Get-RoomLink) -eq '')
+  $err = Join-Path $RoomLogs 'room.err'
+  Set-Content $err @('2026/12/04 21:00:00 [room] start pid=1 reason="atrium room" by="" level=info',
+    '2026/12/04 21:00:01 [link] attached to hub h as "claude-sg4"')
+  Check 'a room on a build older than the day files is read from room.err' ((Get-RoomLink) -eq 'up')
+  Add-Content $err '=== 2026-12-04T21:05:00.000-05:00 start pid=2'
+  Check 'a new build that has only marked room.err has said nothing yet' ((Get-RoomLink) -eq '')
+  (Get-Item $err).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
+  Check 'with no day file the link has said nothing' ((Get-RoomLink) -eq '')
+  Set-Content $day @('t INFO [room] start pid=1 reason="atrium room" by="" level=info', 't INFO [link] attached to hub h as "claude-sg4"',
+    't INFO [room] start pid=2 reason="atrium room" by="" level=info')
+  Check 'an attach line from before the room last started is not read' ((Get-RoomLink) -eq '')
+  Add-Content $day 't INFO [link] hub 127.0.0.1:7779: refused (trying again in 1s)'
+  Check 'a fresh start that was refused reads down' ((Get-RoomLink) -eq 'down')
+  Add-Content $day 't INFO [link] attached to hub h as "claude-sg4"'
+  Set-Content (Join-Path $AtriumLogs "room-claude-sg4-two-$(Get-Date -Format yyyy-MM-dd).log") 't INFO [link] hub h: refused'
+  Check 'a fresh room start finds its attach line in its own day file' ((Get-RoomLink) -eq 'up')
 
   $deploy = Get-Content -Raw "$PSScriptRoot\atrium-deploy.ps1"
   Check 'claude-sg4 deploys by restart-into, and deploy-batch only for a service room' (

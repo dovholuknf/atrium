@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/small"
 )
 
@@ -47,7 +48,7 @@ func captureEnv(prepare, cwd string) (map[string]string, error) {
 	script := "set -e\n" + prepare + "\n" + fence + "\nenv -0\n" + fence
 	cmd := exec.CommandContext(ctx, shell, "-lc", script)
 	cmd.Dir = cwd
-	out, err := cmd.Output()
+	out, err := oslog.Output(cmd, "prepare", false)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("the prepare command did not finish in %s", prepareTimeout)

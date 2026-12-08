@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/daemon/home"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"io"
@@ -123,7 +124,7 @@ func runPreflightCommand(ctx context.Context, exe string, args []string, out io.
 	cmd.Stderr = out
 	// A grandchild holding the pipe open must not outlive the timeout.
 	cmd.WaitDelay = 2 * time.Second
-	return cmd.Run()
+	return oslog.Run(cmd, "preflight")
 }
 
 func (d *Daemon) handlePreflight(w http.ResponseWriter, r *http.Request) {

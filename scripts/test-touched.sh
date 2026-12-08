@@ -10,8 +10,8 @@
 # THE PLAN comes from scripts/test-touched-plan.js, which says WHY it picked each item:
 #   - DECLARED FIRST: scripts/test-buckets.json says which bucket owns a changed file. The plan names the bucket, and a
 #     board bucket's units and node tests are the candidates. A file in no bucket falls back to the inference below
-#   - go test on each changed Go package, through scripts/test.sh, with -tags integration only when an integration
-#     file (*_integration_test.go, or one carrying that build tag) changed
+#   - go test on each changed Go package, through scripts/test.sh, with every build tag the package's test files carry
+#     (integration, git, ...). A check fails the run when a test file in one of them needs a tag the run does not pass
 #   - the headless board units read off the code for each changed internal/api/web file, plus bootClean, run through
 #     scripts/test-board-sharded.js --local --units (which sets HEADLESS_UNITS per shard). A web file that maps to no
 #     unit gets bootClean only, and a warning
@@ -88,12 +88,12 @@ step() {
   return 0
 }
 
-gopkgs=(); mode=unit; units=""; gofiles=(); govet=(); nodes=(); jschecks=(); shchecks=(); gobuild=0; pwshs=()
+gopkgs=(); gotags=""; units=""; gofiles=(); govet=(); nodes=(); jschecks=(); shchecks=(); gobuild=0; pwshs=()
 while read -r kind rest; do
   case "$kind" in
     BUCKET) ;;   # which bucket owns what changed: said in the plan, nothing to run
     GO) gopkgs+=("$rest") ;;
-    TAGS) mode=all ;;
+    TAGS) gotags="${gotags:+$gotags,}$rest" ;;
     GOFILES) gofiles+=("$rest") ;;
     GOVET) govet+=("$rest") ;;
     GOBUILD) gobuild=1 ;;
@@ -139,7 +139,7 @@ if [ ${#gopkgs[@]} -gt 0 ] || [ -n "$units" ]; then
   fpk=()
   for p in ${gopkgs[@]+"${gopkgs[@]}"}; do case "$flaky_gopkgs" in *" $p "*) fpk+=("$p") ;; esac; done
   if [ ${#fpk[@]} -gt 0 ] && [ -n "$flaky_re" ]; then
-    step "flaky suite: go test ${fpk[*]}" bash scripts/test.sh all -run "$flaky_re" "${fpk[@]}"
+    step "flaky suite: go test ${fpk[*]}" bash scripts/test.sh tags "integration${gotags:+,$gotags}" -run "$flaky_re" "${fpk[@]}"
     flaky_skip=(-skip "$flaky_re")
   fi
   fu=""; rest_units=""
@@ -154,8 +154,27 @@ fi
 [ "$gobuild" = 1 ] && step "go build ./..." go build -o /dev/null $(go list -m -f '{{.Path}}/...')
 for g in ${gofiles[@]+"${gofiles[@]}"}; do step "go test $g" go test -count=1 $g; done
 for g in ${govet[@]+"${govet[@]}"}; do step "go vet $g" go vet "$g"; done
-# test.sh: unit mode keeps the 20ms budget, all mode adds -tags integration.
-[ ${#gopkgs[@]} -gt 0 ] && step "go test ($mode) ${gopkgs[*]}" bash scripts/test.sh "$mode" ${flaky_skip[@]+"${flaky_skip[@]}"} "${gopkgs[@]}"
+# a test file whose tag the run leaves out does not compile, so it would be skipped with nothing said
+tags_cover() {
+  local plat bad="" d f t
+  plat=" $(go tool dist list | tr '/' '\n' | sort -u | tr '\n' ' ') unix cgo gc gccgo "
+  for d in "$@"; do
+    for f in "$d"/*_test.go; do
+      [ -f "$f" ] || continue
+      for t in $(head -n 5 "$f" | tr -d '\r' | sed -n 's|^//go:build ||p' | grep -oE '!?[A-Za-z0-9_.]+'); do
+        case "$t" in ignore) continue 2 ;; '!'*|go1.*) continue ;; esac
+        case "$plat" in *" $t "*) continue ;; esac
+        case ",$gotags," in *",$t,"*) ;; *) bad+="$f needs -tags $t"$'\n' ;; esac
+      done
+    done
+  done
+  [ -z "$bad" ] && return 0
+  printf 'these test files in a touched package would not compile into the run:\n%s' "$bad"; return 1
+}
+[ ${#gopkgs[@]} -gt 0 ] && step "build tags cover the touched packages' tests (${gotags:-none})" tags_cover "${gopkgs[@]}"
+# test.sh: unit mode keeps the 20ms budget, tags mode passes the tags the touched packages' tests carry.
+if [ -n "$gotags" ]; then mode=(tags "$gotags"); else mode=(unit); fi
+[ ${#gopkgs[@]} -gt 0 ] && step "go test (${mode[*]}) ${gopkgs[*]}" bash scripts/test.sh "${mode[@]}" ${flaky_skip[@]+"${flaky_skip[@]}"} "${gopkgs[@]}"
 for n in ${nodes[@]+"${nodes[@]}"}; do step "node $n" node "$n"; done
 for t in ${pwshs[@]+"${pwshs[@]}"}; do
   case "$(uname -s)" in

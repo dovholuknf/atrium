@@ -8,7 +8,7 @@
 //
 //   BUCKET <name> <files>  a declared bucket the diff touched (nothing to run, it says why the rest was picked)
 //   GO <dir>            go test that package (./internal/store)
-//   TAGS integration    an integration file changed, so the Go run takes -tags integration
+//   TAGS <tag>          a test file in a changed package carries this build tag, so the Go run passes it
 //   GOFILES <a> <b>     a standalone Go file under scripts/ and its test, run as go test a b
 //   GOVET <file>        a standalone Go file under scripts/ with no test of its own
 //   GOBUILD ./...       go.mod or go.sum changed
@@ -302,10 +302,29 @@ function unitsForHarnessLines(ix, ranges) {
   return { hit, shared };
 }
 
-function isIntegrationGo(rel, root) {
-  if (/_integration_test\.go$/.test(rel)) return true;
-  const src = read(rel, root);
-  return !!src && /^\/\/go:build[^\n]*\bintegration\b/m.test(src.split("\n").slice(0, 5).join("\n"));
+const PLATFORM_TAGS = new Set(("aix android darwin dragonfly freebsd hurd illumos ios js linux nacl netbsd openbsd plan9 " +
+  "solaris wasip1 windows zos unix 386 amd64 arm arm64 loong64 mips mips64 mips64le mipsle ppc64 ppc64le riscv64 s390x " +
+  "wasm cgo gc gccgo").split(" "));
+
+// the tags a test file needs passed: the names on its //go:build line that are not negated and not a platform, null for ignore
+function buildTags(src) {
+  const m = /^\/\/go:build ([^\n]*)$/m.exec(src.replace(/\r/g, "").split("\n").slice(0, 5).join("\n"));
+  if (!m) return [];
+  const names = [...m[1].matchAll(/(!?)([A-Za-z0-9_.]+)/g)];
+  if (names.some(n => !n[1] && n[2] === "ignore")) return null;
+  return names.filter(n => !n[1] && !PLATFORM_TAGS.has(n[2]) && !/^go1\.\d+$/.test(n[2])).map(n => n[2]);
+}
+
+// every build tag a package's test files carry, each with the first file that carries it
+function packageTags(dir, root) {
+  const out = new Map();
+  let names = [];
+  try { names = fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith("_test.go")).sort(); } catch (e) { return out; }
+  for (const f of names) {
+    const rel = path.posix.join(dir, f);
+    for (const t of buildTags(read(rel, root) || "") || []) if (!out.has(t)) out.set(t, rel);
+  }
+  return out;
 }
 
 // ── declared buckets ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -382,7 +401,8 @@ function plan(files, opts) {
       if (gbk) addBucket(gbk, rel);
       if (/^internal\/(api|link)\//.test(rel) && !rel.endsWith("_test.go")) addNode("scripts/check-test-buckets.js", lintNote);
       if (!p.go.has(dir)) p.go.set(dir, rel + " changed" + (gbk ? ", bucket " + gbk.name : ", in no bucket"));
-      if (isIntegrationGo(rel, root) && !p.tags.length) p.tags.push({ tag: "integration", why: rel + " is an integration test file" });
+      for (const [t, f] of packageTags(path.posix.dirname(rel), root))
+        if (!p.tags.some(x => x.tag === t)) p.tags.push({ tag: t, why: f + " carries it" });
       continue;
     }
     for (const n of scriptsForFile(ix, rel)) { addNode(n.script, n.why); used = true; }
@@ -528,7 +548,7 @@ function actions(p) {
   return out;
 }
 
-module.exports = { plan, describe, actions, buildIndex, parseHarness, declared };
+module.exports = { plan, describe, actions, buildIndex, parseHarness, declared, buildTags };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

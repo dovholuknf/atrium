@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"log"
 	"os"
@@ -158,7 +159,7 @@ func (d *Daemon) fetchFacts(ctx context.Context, r *rules.Recogniser,
 	cmd.Stdout = &shared.LimitedWriter{W: &out, Left: recogniserFetchLimit + 1}
 	cmd.Stderr = &shared.LimitedWriter{W: &errOut, Left: 8 << 10}
 
-	err := cmd.Run()
+	err := oslog.Run(cmd, "recognise")
 	if runCtx.Err() == context.DeadlineExceeded {
 		return nil, fmt.Errorf("took longer than %s and was stopped", recogniserFetchTimeout)
 	}

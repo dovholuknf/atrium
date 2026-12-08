@@ -25,19 +25,23 @@ check("the harness has its units", Object.keys(ix.h.units).length > 100, Object.
 check("bootClean is a unit", "bootClean" in ix.h.units);
 check("the core pin group is read", ix.h.pins.some(g => g.includes("core") && g.includes("core2")), ix.h.pins);
 
-// a Go file: its package, no tags, nothing else
+// a Go file: its package, the tags its package's tests carry, nothing else
 let p = P(["internal/store/tasks.go"]);
 check("go: the package", [...p.go.keys()].join() === "./internal/store", [...p.go.keys()]);
-check("go: no tags", p.tags.length === 0, p.tags);
+check("go: the package's tags", p.tags.map(t => t.tag).join() === "integration", p.tags);
 check("go: no units, no node", !p.units.size && !p.node.size, [units(p), nodes(p)]);
 
-// an integration file adds the tag, by name and by build line
+// every tag a touched package's test files carry, git included, each once
 p = P(["internal/cli/hook_nopoll_integration_test.go", "internal/store/tasks.go"]);
-check("integration: tag", p.tags.map(t => t.tag).join() === "integration", p.tags);
+check("integration: tag once", p.tags.map(t => t.tag).join() === "integration", p.tags);
 check("integration: both packages", [...p.go.keys()].sort().join() === "./internal/cli,./internal/store", [...p.go.keys()]);
-const tagged = fs.readdirSync(path.join(ROOT, "internal/store")).find(f => f.endsWith("_test.go") && !f.includes("integration") &&
-  /^\/\/go:build[^\n]*integration/m.test(fs.readFileSync(path.join(ROOT, "internal/store", f), "utf8").split("\n").slice(0, 5).join("\n")));
-if (tagged) check("integration: by build line", P(["internal/store/" + tagged]).tags.length === 1);
+p = P(["internal/gitsync/mergerun.go"]);
+check("git: a git package passes git", p.tags.map(t => t.tag).sort().join() === "git,integration", p.tags);
+check("git: in the actions", actions(p).includes("TAGS git"), actions(p));
+const { buildTags } = require("./test-touched-plan.js");
+check("buildTags: platforms and negations are not tags", buildTags("//go:build integration && git && !windows\n").join() === "integration,git");
+check("buildTags: darwin only", buildTags("//go:build darwin\n").length === 0);
+check("buildTags: ignore never runs", buildTags("//go:build ignore\n") === null);
 
 // go.mod builds everything, a standalone script Go file runs with its test
 check("go.mod: build ./...", !!P(["go.mod"]).gobuild);

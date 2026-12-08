@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -109,6 +110,7 @@ func (s *Server) openTerminal(w http.ResponseWriter, r *http.Request) {
 			"could not run "+name+": "+err.Error()))
 		return
 	}
+	oslog.Started(cmd, "terminal open")
 	// Not waited on. A terminal window outlives this request by design, and
 	// `wt.exe` in particular hands off to the running Windows Terminal and
 	// exits at once. The process is released rather than left as a zombie.

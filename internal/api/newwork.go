@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"io"
 	"log"
@@ -426,7 +427,7 @@ func (s *Server) runWorktreeHook(ctx context.Context, host, org, repo, path stri
 	cmd.Env = append(userenv.Refresh(os.Environ()), "ATRIUM_WORKTREE="+filepath.FromSlash(path), "ATRIUM_ORG="+org,
 		"ATRIUM_REPO="+repo, "ATRIUM_HOST="+host)
 	nowindow.Hide(cmd)
-	out, err := cmd.CombinedOutput()
+	out, err := oslog.Output(cmd, "new work", true)
 	if err != nil {
 		msg := strings.TrimSpace(tailLines(string(out)))
 		if msg == "" {

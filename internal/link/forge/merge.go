@@ -66,6 +66,8 @@ type mergeQueue struct {
 	mu      sync.Mutex
 	held    map[string]string
 	stalls  map[string]mergeStall
+	// pruning is the rooms a MergePruneRoom is running for, so an attach during one does not start a second.
+	pruning map[string]bool
 	silent  map[int64]time.Time
 	// now is the clock the watch ages a run by, time.Now when nil.
 	Now func() time.Time
@@ -80,6 +82,25 @@ type mergeQueue struct {
 	// cardState is the status of the card that answers to agent on room, "" when none does, and false when the room
 	// could not be asked. mergeCardState when nil.
 	CardState func(ctx context.Context, room, agent string) (string, bool)
+}
+
+func (q *mergeQueue) pruneStart(room string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.pruning[room] {
+		return false
+	}
+	if q.pruning == nil {
+		q.pruning = map[string]bool{}
+	}
+	q.pruning[room] = true
+	return true
+}
+
+func (q *mergeQueue) pruneEnd(room string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.pruning, room)
 }
 
 func (q *mergeQueue) hold(repo, why string) {
@@ -1349,21 +1370,124 @@ func (p *Service) MergePruneRoom(room string) {
 	if !git {
 		return
 	}
+	room = strings.ToLower(room)
+	if !p.Merges.pruneStart(room) {
+		return
+	}
+	defer p.Merges.pruneEnd(room)
 	ms, err := st.MergeList(hubstore.MergeFilter{Limit: 500})
 	if err != nil {
 		log.Printf("[hub] merge: could not read the landed branches for %s: %v", room, err)
 		return
 	}
-	since := time.Now().Add(-mergePruneAge)
+	var memo mergePruneMemo
+	if raw, err := st.Setting(mergePruneSetting + room); err != nil {
+		log.Printf("[hub] merge: could not read what %s last pruned: %v", room, err)
+		return
+	} else if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &memo)
+	}
+	ps, newest := mergePrunePlan(ms, memo, time.Now())
+	if len(ps) == 0 {
+		return
+	}
+	next := mergePruneMemo{Since: newest}
+	for len(ps) > 0 {
+		n := min(len(ps), mergePruneChunk)
+		var out struct {
+			Answers []gitsync.MergePruneAnswer `json:"answers"`
+		}
+		in := gitsync.MergePrunes{Prunes: make([]gitsync.MergePrune, n)}
+		for i, x := range ps[:n] {
+			in.Prunes[i] = x.MergePrune
+		}
+		err := p.mergeRoomCall(context.Background(), room, http.MethodPost, "/v1/git/merge/prunes", in, &out)
+		if ra := (*mergeRoomAnswer)(nil); errors.As(err, &ra) && (ra.Code == http.StatusNotFound || ra.Code == http.StatusMethodNotAllowed) {
+			for _, x := range ps {
+				p.mergePruneOn(context.Background(), room, x.Repo, x.Branch, x.SHA)
+			}
+			return
+		}
+		if err == nil && len(out.Answers) != n {
+			err = fmt.Errorf("%d answers to %d prunes", len(out.Answers), n)
+		}
+		if err != nil {
+			log.Printf("[hub] merge: %s did not prune: %v", room, err)
+			return
+		}
+		for i, a := range out.Answers {
+			switch {
+			case a.Error != "":
+				log.Printf("[hub] merge: %s did not prune %s: %s", room, ps[i].Branch, a.Error)
+			case !a.Deleted && a.Kept != "":
+				log.Printf("[hub] merge: %s kept %s: %s", room, ps[i].Branch, a.Kept)
+			}
+			if !a.Final {
+				next.Retry = append(next.Retry, ps[i])
+			}
+		}
+		ps = ps[n:]
+	}
+	raw, _ := json.Marshal(next)
+	if err := st.SetSetting(mergePruneSetting+room, string(raw)); err != nil {
+		log.Printf("[hub] merge: could not keep what %s pruned: %v", room, err)
+	}
+}
+
+// mergePruneSetting is the hub setting, by room, that holds a room's mergePruneMemo.
+const mergePruneSetting = "merge_pruned."
+
+// mergePruneChunk is the most prunes one request to a room carries, so each answers well inside mergeAsk.
+const mergePruneChunk = 100
+
+// mergePruneMemo is what a room answered last: every landing that ended by Since was asked, and Retry is the ones
+// whose answer may change. A gone branch or a room with no clone stays that way, so those are never asked again.
+type mergePruneMemo struct {
+	Since string            `json:"since"`
+	Retry []mergePruneAgain `json:"retry,omitempty"`
+}
+
+// mergePruneAgain is a prune to ask again and when its landing ended, so it ages out with mergePruneAge.
+type mergePruneAgain struct {
+	gitsync.MergePrune
+	At string `json:"at"`
+}
+
+// mergePrunePlan is each landing that ended after memo.Since and within mergePruneAge, newest first, then memo's
+// retries, each repo, branch and sha once, and the newest end it read.
+func mergePrunePlan(ms []hubstore.MergeRequest, memo mergePruneMemo, now time.Time) ([]mergePruneAgain, string) {
+	floor := now.Add(-mergePruneAge)
+	since, _ := time.Parse(time.RFC3339Nano, memo.Since)
+	newest, newestAt := memo.Since, since
+	seen := map[gitsync.MergePrune]bool{}
+	var out []mergePruneAgain
+	add := func(x mergePruneAgain) {
+		if !seen[x.MergePrune] {
+			seen[x.MergePrune] = true
+			out = append(out, x)
+		}
+	}
 	for _, m := range ms {
 		if m.State != hubstore.MergeLanded || m.Candidate == "" {
 			continue
 		}
-		if at, err := time.Parse(time.RFC3339Nano, m.EndedAt); err != nil || at.Before(since) {
+		at, err := time.Parse(time.RFC3339Nano, m.EndedAt)
+		if err != nil || at.Before(floor) {
 			continue
 		}
-		p.mergePruneOn(context.Background(), strings.ToLower(room), m.Repo, m.Branch, m.SHA)
+		if at.After(newestAt) {
+			newest, newestAt = m.EndedAt, at
+		}
+		if at.After(since) {
+			add(mergePruneAgain{gitsync.MergePrune{Repo: m.Repo, Branch: m.Branch, SHA: m.SHA}, m.EndedAt})
+		}
 	}
+	for _, r := range memo.Retry {
+		if at, err := time.Parse(time.RFC3339Nano, r.At); err == nil && !at.Before(floor) {
+			add(r)
+		}
+	}
+	return out, newest
 }
 
 // mergeTell says how a request ended to its requester and its launcher. One that is gone is not an error: the row

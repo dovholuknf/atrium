@@ -17,7 +17,8 @@ type RunOptions struct {
 	IdleExit time.Duration // DefaultIdleExit when zero
 	Logf     func(format string, args ...any)
 	Log      string // a file the standard logger and a crash append to
-	LogDir   string // the rolling log folder the standard logger also goes to, and the OS log
+	LogDir   string // the folder of the day files the standard logger goes to, beside warnings to the OS log
+	LogLevel string // debug, info, warn or error, see oslog.ParseLevel
 }
 
 // Listen starts a host in this process on Address(stateDir) and serves it in the background. It is what a test
@@ -46,7 +47,7 @@ func Run(o RunOptions) error {
 		return err
 	}
 	if o.Log != "" {
-		f, err := os.OpenFile(o.Log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		f, err := oslog.AppendKept(o.Log)
 		if err != nil {
 			return err
 		}
@@ -55,7 +56,7 @@ func Run(o RunOptions) error {
 		_ = debug.SetCrashOutput(f, debug.CrashOptions{})
 	}
 	if o.LogDir != "" {
-		defer oslog.Setup(o.LogDir)()
+		defer oslog.Setup(o.LogDir, "ptyhost", o.LogLevel)()
 	}
 	addr := Address(o.StateDir)
 	ln, err := listenChannel(addr)

@@ -304,7 +304,7 @@ $remote = @{
     Log = 'tail -n 300 ~/.atrium/room/room.log' }
 }
 
-# Get-RoomLink here shadows live-common's, which reads the local room.err. For a remote room, $RoomName is that room's
+# Get-RoomLink here shadows live-common's, which reads the local day file. For a remote room, $RoomName is that room's
 # name while Wait-RoomAttached runs, and the verdict is the hub's: attached on a connection made after the swap started,
 # on the commit just built. Never an ssh call, which can hang or fail while the room is fine (2026-10-14, m1mini). The
 # room's own log is read over ssh only to explain a failure, in Show-RoomLog.

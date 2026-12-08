@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 )
 
 // CommandBound is how long any one git command may run. A clone of atrium from scratch is
@@ -265,7 +266,9 @@ func (r *Runner) start(ctx context.Context, args []string, stdin []byte, maxOut 
 	if err == nil {
 		t := startTree(cmd)
 		tree.Store(t)
+		since := oslog.Started(cmd, "gitsync")
 		err = cmd.Wait()
+		oslog.Exited(cmd, "gitsync", since)
 		if t != nil {
 			t.close()
 		}

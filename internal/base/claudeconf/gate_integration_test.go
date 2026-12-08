@@ -60,7 +60,7 @@ func TestInstallAllWritesTheGateWithADayTimeout(t *testing.T) {
 	if !g.Installed || g.TimeoutShort || g.Other != "" {
 		t.Fatalf("gate row after install all: %+v", g)
 	}
-	if n, ok := timeoutFor(t, path, "PreToolUse", "--event permission"); !ok || n != 86400 {
+	if n, ok := timeoutFor(t, path, "PreToolUse", "--event "+foldedArg); !ok || n != 86400 {
 		t.Fatalf("gate timeout is %v (present %v), wanted 86400", n, ok)
 	}
 	if rep.Missing != 0 {
@@ -155,7 +155,7 @@ func gateCommands(t *testing.T, path string) []map[string]any {
 	var out []map[string]any
 	for _, h := range hooksOf(t, path, "PreToolUse") {
 		if s, _ := h["command"].(string); strings.Contains(s, "--event permission") ||
-			strings.Contains(s, dotfilesGateMarker) {
+			strings.Contains(s, "--event "+foldedArg) || strings.Contains(s, dotfilesGateMarker) {
 			out = append(out, h)
 		}
 	}
@@ -187,7 +187,7 @@ func TestTheDotfilesGateIsStaleAndInstallAllReplacesIt(t *testing.T) {
 		t.Fatalf("after install all: missing %d, two gates %v", after.Missing, after.TwoGates)
 	}
 	gates := gateCommands(t, path)
-	if len(gates) != 1 || gates[0]["command"] != testExe+" hook --event permission" {
+	if len(gates) != 1 || gates[0]["command"] != testExe+" hook --event "+foldedArg {
 		t.Fatalf("wanted atrium's gate alone in place of the script, got %v", gates)
 	}
 	if gates[0]["timeout"] != float64(86400) {
@@ -195,7 +195,7 @@ func TestTheDotfilesGateIsStaleAndInstallAllReplacesIt(t *testing.T) {
 	}
 	// Replaced in place: still first, and the operator's own hook beside it survives.
 	first, _ := hooksOf(t, path, "PreToolUse")[0]["command"].(string)
-	if !strings.Contains(first, "--event permission") {
+	if !strings.Contains(first, "--event "+foldedArg) {
 		t.Fatalf("the gate moved: first command is %q", first)
 	}
 	if _, ok := timeoutFor(t, path, "PreToolUse", "pre-tool-use-hook.ps1"); !ok {
@@ -248,5 +248,69 @@ func TestTheCodexTargetUsesNativeGate(t *testing.T) {
 	w, ok := eventForTarget(Codex, permissionEvent)
 	if !ok || w.Hook != "PermissionRequest" || w.Timeout != gateTimeout {
 		t.Fatalf("codex native gate: %+v, found %v", w, ok)
+	}
+}
+
+func preToolCommands(t *testing.T, path string) []string {
+	t.Helper()
+	var out []string
+	for _, h := range hooksOf(t, path, "PreToolUse") {
+		s, _ := h["command"].(string)
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestInstallFoldsTheGateToolStartAndTheGuardIntoOneHook(t *testing.T) {
+	path := withHome(t, `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[`+
+		`{"type":"command","command":"`+testExe+` hook --event permission","timeout":86400},`+
+		`{"type":"command","command":"`+testExe+` hook --event pre-tool-use"},`+
+		`{"type":"command","command":"`+testExe+` hook --event tool-start"},`+
+		`{"type":"command","command":"C:/x/mine.exe"}]}]}}`)
+
+	rep, res, err := Install(testExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := preToolCommands(t, path)
+	if len(got) != 2 || got[0] != testExe+" hook --event "+foldedArg || got[1] != "C:/x/mine.exe" {
+		t.Fatalf("wanted the folded hook then the operator's own, got %q", got)
+	}
+	if n, ok := timeoutFor(t, path, "PreToolUse", "--event "+foldedArg); !ok || n != 86400 {
+		t.Fatalf("the folded hook lost the gate's timeout: %v (present %v)", n, ok)
+	}
+	if !res.Changed || rep.Missing != 0 {
+		t.Fatalf("changed %v, missing %d", res.Changed, rep.Missing)
+	}
+	for _, h := range rep.Hooks {
+		if (h.Event == permissionEvent || h.Event == "tool-start") && (!h.Installed || h.Stale) {
+			t.Fatalf("%s row after folding: %+v", h.Event, h)
+		}
+	}
+	if _, again, err := Install(testExe); err != nil || again.Changed {
+		t.Fatalf("a second install rewrote the folded hook: %+v, %v", again, err)
+	}
+}
+
+func TestWatchOnlyLeavesToolStartUnfolded(t *testing.T) {
+	path := withHome(t, "")
+	if _, _, err := InstallOnly(testExe, []string{"tool-start"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := preToolCommands(t, path); len(got) != 1 || got[0] != testExe+" hook --event tool-start" {
+		t.Fatalf("watch only wrote %q", got)
+	}
+}
+
+func TestAGateUnderANarrowMatcherIsNotFolded(t *testing.T) {
+	path := withHome(t, `{"hooks":{"PreToolUse":[`+
+		`{"matcher":"Bash","hooks":[{"type":"command","command":"`+testExe+` hook --event permission","timeout":86400}]},`+
+		`{"matcher":"","hooks":[{"type":"command","command":"`+testExe+` hook --event tool-start"}]}]}}`)
+	if _, _, err := Install(testExe); err != nil {
+		t.Fatal(err)
+	}
+	got := preToolCommands(t, path)
+	if len(got) != 2 || got[0] != testExe+" hook --event permission" || got[1] != testExe+" hook --event tool-start" {
+		t.Fatalf("a gate the operator narrowed was folded: %q", got)
 	}
 }

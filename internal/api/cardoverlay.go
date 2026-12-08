@@ -25,6 +25,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/cardproc"
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -244,8 +245,10 @@ func (s *Server) startOwned(card, dir, logFile, bin string, args ...string) (pid
 		_ = lf.Close()
 		return 0, 0, err
 	}
+	since := oslog.Started(cmd, "card overlay")
 	go func() {
 		_ = cmd.Wait()
+		oslog.Exited(cmd, "card overlay", since)
 		_ = lf.Close()
 	}()
 	pid = cmd.Process.Pid
@@ -414,7 +417,7 @@ func makeIdentity(ctx context.Context, bin, home, ctrl, dir, name string, roles 
 	enroll := exec.CommandContext(ectx, bin, "edge", "enroll", "--jwt", jwt,
 		"--out", filepath.Join(dir, name+".json"))
 	nowindow.Hide(enroll)
-	out, err := enroll.CombinedOutput()
+	out, err := oslog.Output(enroll, "card overlay enroll", true)
 	if err != nil {
 		return "", fmt.Errorf("the enrolment failed: %s", strings.TrimSpace(tailLines(string(out))))
 	}

@@ -208,6 +208,12 @@ func TestMergeRunnerPrunesOnlyALandedBranchNobodyHasOut(t *testing.T) {
 	if _, _, err := m.Prune(bg, MergePrune{Repo: hubRepo, Branch: "claude/main", SHA: tip}); err == nil {
 		t.Fatal("claude/main was considered")
 	}
+	got := m.PruneEach(bg, []MergePrune{{Repo: hubRepo, Branch: "claude/done", SHA: tip},
+		{Repo: hubRepo, Branch: "claude/out", SHA: tip}, {Repo: "github/o/none", Branch: "claude/x", SHA: tip},
+		{Repo: hubRepo, Branch: "claude/main", SHA: tip}})
+	if len(got) != 4 || !got[0].Final || got[1].Final || !got[2].Final || got[3].Final || got[3].Error == "" {
+		t.Fatalf("each: %+v", got)
+	}
 }
 
 func TestMergeFailingNamesEachOnceInOrder(t *testing.T) {

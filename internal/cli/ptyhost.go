@@ -13,7 +13,7 @@ import (
 // of the binary.
 // See docs/terminal/ptyhost-protocol.md.
 func newPtyHost() *cobra.Command {
-	var stateDir, build, logPath string
+	var stateDir, build, logPath, logLevel string
 	var idle time.Duration
 	cmd := &cobra.Command{
 		Use:    "ptyhost",
@@ -22,12 +22,14 @@ func newPtyHost() *cobra.Command {
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			raisePriority()
-			return ptyhost.Run(ptyhost.RunOptions{StateDir: stateDir, Build: build, IdleExit: idle, Log: logPath, LogDir: logsDir()})
+			return ptyhost.Run(ptyhost.RunOptions{StateDir: stateDir, Build: build, IdleExit: idle, Log: logPath, LogDir: logsDir(),
+				LogLevel: logLevel})
 		},
 	}
 	cmd.Flags().StringVar(&stateDir, "state-dir", "", "the state dir this host belongs to, which names its channel")
 	cmd.Flags().StringVar(&build, "build", "", "the build string reported to a daemon")
 	cmd.Flags().StringVar(&logPath, "log", "", "append the host's log and any crash to this file")
+	logLevelFlag(cmd, &logLevel)
 	cmd.Flags().DurationVar(&idle, "idle-exit", ptyhost.DefaultIdleExit,
 		"exit after this long with no pty and no daemon connected")
 	_ = cmd.MarkFlagRequired("state-dir")

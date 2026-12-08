@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 )
 
 // prepareTree makes a kill take the whole tree: an npm opencode.cmd runs through
@@ -18,7 +19,7 @@ func prepareTree(cmd *exec.Cmd) {
 		}
 		kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
 		nowindow.Hide(kill)
-		return kill.Run()
+		return oslog.Run(kill, "opencode stop")
 	}
 }
 

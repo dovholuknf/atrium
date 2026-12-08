@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -109,6 +110,7 @@ func (s *Server) openFile(w http.ResponseWriter, r *http.Request) {
 			"could not run "+name+": "+err.Error()))
 		return
 	}
+	oslog.Started(cmd, "file open")
 	// Not waited on. An editor outlives this request by design, and holding the
 	// handler open until somebody closes their editor is the opposite of what
 	// was asked for. The process is released rather than left as a zombie.

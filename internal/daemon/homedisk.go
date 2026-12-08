@@ -3,6 +3,7 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/daemon/home"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"os"
@@ -187,6 +188,7 @@ func (d *Daemon) OpenHome(id string) (any, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("could not open the folder: %v", err)
 	}
-	go func() { _ = cmd.Wait() }()
+	since := oslog.Started(cmd, "open folder")
+	go func() { _ = cmd.Wait(); oslog.Exited(cmd, "open folder", since) }()
 	return map[string]bool{"ok": true}, nil
 }

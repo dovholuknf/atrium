@@ -97,6 +97,7 @@ func (h *Hub) expireStashesIn(ctx context.Context, e Entry, cut time.Time) ([]Ex
 		pushed[r.Ref] = r.At
 	}
 	var out []ExpiredStash
+	var old [][2]string
 	for _, line := range strings.Split(text, "\n") {
 		f := strings.Fields(line)
 		if len(f) != 3 || !strings.HasPrefix(f[0], stashPrefix) {
@@ -115,9 +116,17 @@ func (h *Hub) expireStashesIn(ctx context.Context, e Entry, cut time.Time) ([]Ex
 		if p.After(at) {
 			at = p
 		}
-		if at.After(cut) {
-			continue
+		if !at.After(cut) {
+			old = append(old, [2]string{ref, sha})
 		}
+	}
+	tips := make([]string, len(old))
+	for i, o := range old {
+		tips[i] = o[1]
+	}
+	h.Store().heldAsk(ctx, e.Dir, tips)
+	for _, o := range old {
+		ref, sha := o[0], o[1]
 		if !h.Store().holdsAll(ctx, e.Dir, sha, ClaudeMainRef) {
 			continue
 		}

@@ -254,7 +254,7 @@ func startedByFlag(c *cobra.Command, v *string) {
 }
 
 func roomCmd() *cobra.Command {
-	var dir, db, human, agent, startedBy, root, name, logDir string
+	var dir, db, human, agent, startedBy, root, name, logDir, logLevel string
 	var isolated, detach bool
 	c := &cobra.Command{
 		Use:   "room",
@@ -292,10 +292,10 @@ func roomCmd() *cobra.Command {
 				}
 				after = 0
 			}
-			if err := redirectLogs(logDir, "room", false); err != nil {
+			if err := redirectLogs(logDir, "room"); err != nil {
 				return err
 			}
-			defer oslog.Setup(logsDir())()
+			defer oslog.Setup(logsDir(), "room-"+roomLogTag(lay, keys), logLevel)()
 			oslog.Event("room", "start", os.Getpid(), "atrium room", startedBy)
 			err = runRoom(keys, db, human, agent, after, isolated, startedBy, lay)
 			oslog.Event("room", "stop", os.Getpid(), fmt.Sprintf("runRoom returned: %v", err), startedBy)
@@ -317,6 +317,7 @@ func roomCmd() *cobra.Command {
 	isolatedFlag(c, &isolated)
 	startedByFlag(c, &startedBy)
 	logDirFlag(c, &logDir)
+	logLevelFlag(c, &logLevel)
 	c.Flags().BoolVar(&detach, "detach", false,
 		"start the room in the background, logging to room.log beside --dir, and return once it answers")
 	// Hidden: how a hub-triggered restart re-invokes this room detached. It waits
@@ -753,4 +754,15 @@ func roomLocationEnv(isolated bool, dir string) (location, shared string) {
 		return filepath.Join(dir, "daemon.json"), "-"
 	}
 	return roomLocation(), "-"
+}
+
+// roomLogTag names this room's day files: its --name, else the name it joined the hub as.
+func roomLogTag(lay roomLayout, keys transport.Keys) string {
+	if lay.on() {
+		return lay.name
+	}
+	if s, err := keys.Joined(); err == nil && s.Room != "" {
+		return s.Room
+	}
+	return "room"
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 )
 
 // Op is one git operation. Only the structs in this package are Ops.
@@ -277,7 +278,7 @@ func hookGit(o Opts, args ...string) ([]byte, error) {
 	cmd.Dir = o.Dir
 	cmd.Env = o.environ()
 	nowindow.Hide(cmd)
-	return cmd.Output()
+	return oslog.Output(cmd, "gitexec hook", false)
 }
 
 // environ is the environment git runs with, nil for the process's own.
@@ -328,10 +329,10 @@ func Run(ctx context.Context, o Opts, op Op) ([]byte, error) {
 		return nil, err
 	}
 	if o.Combined {
-		return cmd.CombinedOutput()
+		return oslog.Output(cmd, "gitexec", true)
 	}
 	cmd.Stderr = o.Stderr
-	return cmd.Output()
+	return oslog.Output(cmd, "gitexec", false)
 }
 
 type builder struct {

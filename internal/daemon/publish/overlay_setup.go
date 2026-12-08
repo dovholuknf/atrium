@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/link/transport"
 	"github.com/openziti/zrok/v2/environment/env_core"
 )
@@ -40,7 +41,7 @@ func RunSetup(name string, args []string) (string, error) {
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	nowindow.Hide(cmd)
-	err := cmd.Run()
+	err := oslog.Run(cmd, "overlay setup")
 	out := strings.TrimSpace(buf.String())
 
 	if ctx.Err() != nil {

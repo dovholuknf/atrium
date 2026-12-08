@@ -20,6 +20,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/base/rules"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"github.com/dovholuknf/atrium/internal/small"
@@ -563,7 +564,7 @@ func RunForkProcess(ctx context.Context, spec ForkSpec, agentFork func(exe strin
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
 	nowindow.Hide(cmd)
-	err := cmd.Run()
+	err := oslog.Run(cmd, "keepalive")
 	if err != nil && out.Len() == 0 {
 		return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(small.FirstLine(errb.String())))
 	}
