@@ -1236,7 +1236,7 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	}
 	// finishArgs adds the Stop hook, or for a lean launch the whole lean set,
 	// which carries the Stop hook itself.
-	finishArgs := func(a []string) ([]string, error) {
+	finishArgsStdio := func(a []string) ([]string, error) {
 		stop := ""
 		if agent {
 			stop = d.hk.stopHookCommand()
@@ -1245,6 +1245,14 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 			return withStopHook(h, a, stop), nil
 		}
 		return leanArgs(a, d.hk.readUserSettings(), stop, leanMCP, kit, gateway, os.ReadFile, &d.hk)
+	}
+	mcpHTTP := d.mcpHTTPFor(h, home.IsOutsideCode(req, task))
+	finishArgs := func(a []string) ([]string, error) {
+		a, err := finishArgsStdio(a)
+		if err == nil && mcpHTTP {
+			a = mcpHTTPArgs(a, d.mcpURL(), os.ReadFile)
+		}
+		return a, err
 	}
 	if args, err = finishArgs(args); err != nil {
 		return nil, err
@@ -1435,6 +1443,9 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	// THE CARD'S GIT TOKEN for the room's hub forwarder, scoped to the forwarder's URL. Nothing for a card that runs
 	// outside code. See hubGitEnv.
 	d.HubGitEnv(task.ID, home.IsOutsideCode(req, task), overEnv(h.Env, addedEnv), atrium)
+	if mcpHTTP {
+		atrium[MCPTokenEnv] = d.mcpToken(task.ID, agentName)
+	}
 	// WHICH ROOM THIS SESSION BELONGS TO, so its HTTP control MCP registration
 	// resolves ${ATRIUM_ROOM} and the hub scopes control calls to this room.
 	// Only set when this daemon is a room: a plain daemon with no hub has no

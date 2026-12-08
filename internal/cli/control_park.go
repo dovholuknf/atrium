@@ -2,10 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -80,7 +80,7 @@ const parkIdleAfter = 120
 // "everyone except me" answerable at all: without it the caller would be
 // counted among the busy sessions it is waiting for, and a restart requested by
 // a working agent could never proceed.
-func meID() string { return strings.TrimSpace(os.Getenv("ATRIUM_TASK_ID")) }
+func meID(ctx context.Context) string { return strings.TrimSpace(cardEnv(ctx, "ATRIUM_TASK_ID")) }
 
 // busyAgents lists supervised sessions that are working, excluding the caller.
 //
@@ -91,6 +91,11 @@ func meID() string { return strings.TrimSpace(os.Getenv("ATRIUM_TASK_ID")) }
 // it tracks in memory, plus the status for the case where activity is unknown
 // because a session has no hooks installed.
 func busyAgents(board string) ([]busyCard, error) {
+	return busyAgentsBut(board, meID(context.Background()))
+}
+
+// busyAgentsBut is busyAgents leaving out the card me, the caller.
+func busyAgentsBut(board, me string) ([]busyCard, error) {
 	client := &http.Client{Timeout: 5 * time.Second}
 	res, err := client.Get(board + "/v1/tasks")
 	if err != nil {
@@ -105,7 +110,6 @@ func busyAgents(board string) ([]busyCard, error) {
 		return nil, fmt.Errorf("could not read the board's answer: %w", err)
 	}
 
-	me := meID()
 	var busy []busyCard
 	for _, t := range body.Tasks {
 		// Only what the restart will actually kill.
@@ -210,8 +214,8 @@ func tellToPark(board, id, why string) error {
 // thinking has nothing on disk it would lose, and the message it was sent says
 // in as many words not to start another tool, so a session that obeyed is
 // exactly one that is not mid-tool.
-func parkAgents(board, why string, wait time.Duration) ([]busyCard, []string, error) {
-	busy, err := busyAgents(board)
+func parkAgents(ctx context.Context, board, why string, wait time.Duration) ([]busyCard, []string, error) {
+	busy, err := busyAgentsBut(board, meID(ctx))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -236,7 +240,7 @@ func parkAgents(board, why string, wait time.Duration) ([]busyCard, []string, er
 	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		time.Sleep(parkPoll)
-		busy, err = busyAgents(board)
+		busy, err = busyAgentsBut(board, meID(ctx))
 		if err != nil {
 			// The board went away while waiting, which means the thing being
 			// waited for is already over.

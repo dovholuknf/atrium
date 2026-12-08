@@ -103,6 +103,36 @@ func TestSweepLandedDeletesByContentAndListsTheRest(t *testing.T) {
 	}
 }
 
+// AN UNLANDED BRANCH IS NOT ASKED AGAIN UNTIL IT OR CLAUDE/MAIN MOVES. Every hub start swept a store of 767 old
+// branches with three git each, a merge-tree a second, for twenty minutes.
+func TestSweepAsksGitOncePerBranchUntilClaudeMainMoves(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	st := h.Store()
+	run := h.runner()
+	sweep := func() int64 {
+		before := run.Spawned.Load()
+		res, err := st.SweepLanded(context.Background(), "github/o/r")
+		if err != nil || len(res.Unlanded) != 2 {
+			t.Fatalf("result = %+v, %v", res, err)
+		}
+		return run.Spawned.Load() - before
+	}
+	sweep()
+	sweep()
+	if n := sweep(); n != 1 {
+		t.Fatalf("a sweep with no ref moved ran %d git commands, want the one listing", n)
+	}
+	c := exec.Command("git", "update-ref", "refs/heads/claude/main", "refs/heads/claude/uniq")
+	c.Dir = dir
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	res, err := st.SweepLanded(context.Background(), "github/o/r")
+	if err != nil || len(res.Deleted) != 2 {
+		t.Fatalf("claude/main moved and the sweep did not ask again: %+v, %v", res, err)
+	}
+}
+
 func TestSweepSkipsABranchPushedJustNow(t *testing.T) {
 	h, dir := hygieneRepo(t)
 	h.PushLog = seedPushes(t, map[string]time.Duration{"refs/heads/claude/sq": time.Hour})

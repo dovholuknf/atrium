@@ -360,6 +360,9 @@ type Daemon struct {
 
 	mu          sync.Mutex
 	agentServer *http.Server
+
+	// ControlMCP serves atrium-control on /mcp, for a card the room proved. Nil serves nothing. See mcphttp.go.
+	ControlMCP http.Handler
 }
 
 // StateDir returns the directory atrium keeps its own state in: a hub folder
@@ -1230,6 +1233,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	// The room's stable hub remote: a card's git reaches the hub's store through here, on its own token, and
 	// the token opens this route and no other. See hubremote.go.
 	agentMux.Handle(gitsync.HubRemotePrefix, d.HubRemote())
+	agentMux.HandleFunc("/mcp", d.serveMCP)
 
 	// THE BROWSER EDGE on both: a web page on this machine cannot write here,
 	// rebind a name onto it, or open a terminal. See internal/edge.

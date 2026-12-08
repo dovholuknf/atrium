@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -50,7 +49,7 @@ func newReady() *cobra.Command {
 }
 
 func reportReady(out io.Writer, hubURL, name string) error {
-	answer, err := postReady(hubURL, name, nil)
+	answer, err := postReady(context.Background(), hubURL, name, nil)
 	if err != nil {
 		return err
 	}
@@ -71,15 +70,15 @@ type ReadyOutput struct {
 	Message string `json:"message"`
 }
 
-func readyHandler(_ context.Context, _ *mcp.CallToolRequest, in ReadyInput) (*mcp.CallToolResult, ReadyOutput, error) {
+func readyHandler(ctx context.Context, _ *mcp.CallToolRequest, in ReadyInput) (*mcp.CallToolResult, ReadyOutput, error) {
 	out := ReadyOutput{}
 	if strings.TrimSpace(in.Handoff) == "" {
 		return nil, out, fmt.Errorf("the handoff is empty: write what a fresh session needs to carry on")
 	}
-	if strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME")) == "" && os.Getenv("ATRIUM_TASK_ID") == "" {
+	if strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME")) == "" && cardEnv(ctx, "ATRIUM_TASK_ID") == "" {
 		return nil, out, fmt.Errorf("this session has no ATRIUM_AGENT_NAME to mean itself by, so atrium cannot tell which card is ready")
 	}
-	answer, err := postReady("", "", &in.Handoff)
+	answer, err := postReady(ctx, "", "", &in.Handoff)
 	if err != nil {
 		return nil, out, err
 	}
@@ -95,20 +94,20 @@ type readyAnswer struct {
 }
 
 // postReady says the handoff is written, with its text when the session has no shell to write the file.
-func postReady(hubURL, name string, handoff *string) (readyAnswer, error) {
+func postReady(ctx context.Context, hubURL, name string, handoff *string) (readyAnswer, error) {
 	var answer readyAnswer
 	agent := name
 	if agent == "" {
-		agent = os.Getenv("ATRIUM_AGENT_NAME")
+		agent = cardEnv(ctx, "ATRIUM_AGENT_NAME")
 	}
 	if agent == "" {
-		if cwd, err := os.Getwd(); err == nil {
+		if cwd := cardDir(ctx); cwd != "" {
 			agent = filepath.Base(cwd)
 		}
 	}
 	taskID := ""
 	if name == "" {
-		taskID = os.Getenv("ATRIUM_TASK_ID")
+		taskID = cardEnv(ctx, "ATRIUM_TASK_ID")
 	}
 	if agent == "" && taskID == "" {
 		return answer, fmt.Errorf("could not work out which session this is. pass --name")

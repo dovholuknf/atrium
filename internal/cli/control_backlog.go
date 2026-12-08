@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -19,9 +18,9 @@ import (
 // hubAskWait bounds one call: this room, the link, the hub's board and back.
 const hubAskWait = 60 * time.Second
 
-func addBacklogTools(s *mcp.Server) {
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
-	room := strings.TrimSpace(os.Getenv("ATRIUM_ROOM"))
+func addBacklogTools(ctx context.Context, s *mcp.Server) {
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
+	room := strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM"))
 	call := func(ctx context.Context, method, path string, body, out any) error {
 		err := askFor(ctx, hubAskWait, http.MethodPost, "/v1/hub/ask",
 			map[string]any{"from": me, "method": method, "path": path, "body": body}, out)
@@ -45,8 +44,7 @@ func addBacklogTools(s *mcp.Server) {
 		Call: call,
 		By:   func(*mcp.CallToolRequest) string { return me },
 		Here: func(ctx context.Context) (string, string, string, error) {
-			dir, _ := os.Getwd()
-			return mergeHere(ctx, dir)
+			return mergeHere(ctx, cardDir(ctx))
 		},
 	})
 }

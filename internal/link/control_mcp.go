@@ -159,14 +159,14 @@ func (c *controlMCP) handler() http.Handler {
 			servers[class|ctl.Elevated] = c.server(class | ctl.Elevated)
 		}
 	}
-	return withToolsHeader(toolsFingerprint(servers), mcp.NewStreamableHTTPHandler(
+	return withToolsHeader(toolsFingerprint(servers), ctl.ToolsChangedOnce(mcp.NewStreamableHTTPHandler(
 		func(r *http.Request) *mcp.Server { return servers[c.classOf(r)] },
 		// STATELESS, so no Mcp-Session-Id is validated and a temporary session is
 		// used per request. Every session POSTs to the same URL carrying its own
 		// identity headers, which is the whole point: one endpoint, many callers,
 		// each read on its own.
 		&mcp.StreamableHTTPOptions{Stateless: true},
-	))
+	)))
 }
 
 // server wires the tools of one class onto one MCP server.

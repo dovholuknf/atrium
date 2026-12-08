@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -25,12 +24,12 @@ func needHandler(ctx context.Context, _ *mcp.CallToolRequest, in NeedInput) (*mc
 	if strings.TrimSpace(in.Why) == "" {
 		return nil, out, fmt.Errorf("say why you need it, in one line")
 	}
-	path, err := myCardPath("/need")
+	path, err := myCardPath(ctx, "/need")
 	if err != nil {
 		return nil, out, err
 	}
 	err = askFor(ctx, 30*time.Second, http.MethodPost, path,
-		map[string]any{"needs": in.Needs, "why": in.Why, "by": os.Getenv("ATRIUM_AGENT_NAME")}, &out)
+		map[string]any{"needs": in.Needs, "why": in.Why, "by": cardEnv(ctx, "ATRIUM_AGENT_NAME")}, &out)
 	return nil, out, err
 }
 

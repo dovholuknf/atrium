@@ -1240,6 +1240,13 @@ func (p *Service) MergeEnd(ctx context.Context, st *hubstore.Store, step hubstor
 	if m.State != hubstore.MergeCancelled || step.From == hubstore.MergeTesting {
 		p.mergeTell(ctx, m)
 	}
+	if m.State == hubstore.MergeCancelled && step.From == hubstore.MergeTesting && m.Room != "" {
+		go func(ctx context.Context) {
+			if err := p.mergeRoomCall(ctx, m.Room, http.MethodPost, "/v1/git/merge/cancel", map[string]int64{"n": m.N}, nil); err != nil {
+				log.Printf("[hub] merge %d: the merge room %s did not stop the run: %v", m.N, m.Room, err)
+			}
+		}(context.WithoutCancel(ctx))
+	}
 	if m.State == hubstore.MergeRed || m.State == hubstore.MergeRefused {
 		p.mergeTellOrchestrator(ctx, st, m)
 	}

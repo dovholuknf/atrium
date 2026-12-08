@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -26,11 +25,11 @@ const launchAcrossWait = 55 * time.Second
 // launchAcrossRoom launches on `room` when it is not this room. done is false when the
 // room turned out to be this one, and the caller then launches here as it always has.
 func launchAcrossRoom(ctx context.Context, in LaunchInput, harness, room string) (done bool, out LaunchOutput, err error) {
-	if strings.EqualFold(room, strings.TrimSpace(os.Getenv("ATRIUM_ROOM"))) {
+	if strings.EqualFold(room, strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM"))) {
 		return false, out, nil
 	}
 	req := map[string]any{
-		"room": room, "from": strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME")),
+		"room": room, "from": strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME")),
 		"runner": harness, "cwd": in.Cwd, "title": in.Title, "why": in.Why,
 		"prompt": strings.TrimSpace(in.Prompt), "brief": strings.TrimSpace(in.Brief), "tags": in.Tags,
 		"model": in.Model, "effort": in.Effort, "args": in.Args, "env": in.Env,

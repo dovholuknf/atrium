@@ -312,7 +312,8 @@ func (p *Proxy) seen(ctx context.Context, g LandGit, name, commit, landed string
 // RefreshAllGitSteps derives every item that still has something to learn. force says to ask the forge again whatever it
 // last said, which a mirror pass and a collect do and a timer or a room attaching does not: the forge is asked ONCE per
 // pass, for every item together, and at most every five minutes otherwise. It is what a collect, a mirror pass and a room
-// dialing in call, and it never fails the caller: a read that cannot be made leaves the stored steps as they were.
+// dialing in call, and it never fails the caller: a read that cannot be made leaves the stored steps as they were. An item
+// that holds an approval is derived again with git here, since git can take the approval away and the board reads none.
 func (p *Proxy) RefreshAllGitSteps(ctx context.Context, force bool) {
 	st := p.itemStore()
 	p.mu.Lock()
@@ -331,6 +332,9 @@ func (p *Proxy) RefreshAllGitSteps(ctx context.Context, force bool) {
 			return
 		}
 		_, _ = p.RefreshGitSteps(ctx, id, forge)
+		if rows, err := st.WorkSteps(id); err == nil && approvalHeld(rows) {
+			_, _ = p.refreshWork(ctx, st, id, true)
+		}
 	}
 }
 

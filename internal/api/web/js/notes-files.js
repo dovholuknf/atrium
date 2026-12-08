@@ -1227,6 +1227,8 @@ function fillMachineFields(s) {
   if (cruft) cruft.checked = s.cruft_nightly === true;
   const guardRoot = document.getElementById("s-guardroot");
   if (guardRoot) guardRoot.checked = s.guard_card_root === true;
+  const mcpHTTP = document.getElementById("s-mcphttp");
+  if (mcpHTTP) mcpHTTP.checked = s.mcp_http === true;
   fillIdlePark(s);
   // What an empty box comes out as. A search of the daemon's own PATH, so it
   // is not something the person reading the box could work out from here.
@@ -1916,6 +1918,20 @@ async function saveGuardRoot() {
   }
   afterMachineSave();
   toast("saved", el.checked ? "cards started from now on keep to their own folder" : "cards may write anywhere in the card root");
+}
+
+// Whether a claude card gets atrium-control over HTTP from this room, on or off for this room.
+async function saveMcpHTTP() {
+  const el = document.getElementById("s-mcphttp");
+  if (!el) return;
+  try {
+    pastePrefs = await api("/v1/settings", { method: "POST", body: JSON.stringify({ mcp_http: !!el.checked }) });
+  } catch (e) {
+    toast("that did not save", e.message);
+    return;
+  }
+  afterMachineSave();
+  toast("saved", el.checked ? "cards started from now on get atrium-control over HTTP" : "cards started from now on get a control process again");
 }
 
 // The idle park timer is seconds on the wire and minutes in the box. `idle_park_after_now` is what is in force,

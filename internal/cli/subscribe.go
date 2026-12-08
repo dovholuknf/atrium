@@ -33,7 +33,7 @@ func subscribeCall(ctx context.Context, in SubscribeInput) (map[string]any, erro
 	default:
 		return out, fmt.Errorf("say the action: subscribe, unsubscribe or list")
 	}
-	path, err := myCardPath("/subscriptions")
+	path, err := myCardPath(ctx, "/subscriptions")
 	if err != nil {
 		return out, err
 	}

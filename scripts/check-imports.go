@@ -184,7 +184,7 @@ var table = []row{
 		"internal/base/nowindow", "internal/base/oslog", "internal/base/userenv", "internal/base/prreview/render", "internal/ptyhost", "internal/roomstats",
 		"internal/base/rules", "internal/runnerprofile", "internal/runnersetup", "internal/base/safepath",
 		"internal/base/scratch", "internal/base/shellpick", "internal/store", "internal/base/testguard", "internal/worktrees", "internal/wtfree",
-		"internal/zitictx",
+		"internal/zitictx", "internal/link/ctl",
 	}},
 	{6, "internal/cli", []string{
 		"internal/capability",
