@@ -19,7 +19,8 @@ and a context reset loses them. Directors have also started items whose work was
    per-item landing record every director writes, and the hub reads it without anybody telling it.
 4. `atrium_launch` refuses a worker whose alias or title names an item with an open gate. That is the enforcement:
    worker names are item ids, so a director cannot start blocked work by accident.
-5. One MCP tool, `atrium_deps`, adds, lists, checks and answers "what is ready in my department". It has no clear.
+5. The wait_ actions of `atrium_item` add, list, check and answer "what is ready in my department". They have no
+   clear.
 
 ## 2. Decisions on the three open questions
 
@@ -129,9 +130,9 @@ a no-op that answers the existing row.
 ### 4.3 Renames
 
 A slug item (`r-new-item-dependencies`) gets a number when it lands, and a gate written against the slug has to follow.
-@merge's landing step already renames the files. It also calls `atrium_deps rename {from, to}`, which writes
-`item_rename` and rewrites `item` and `target` on open gates in one transaction. The landed check tries both names,
-so a slug that lands before the rename is still seen. A rename is a fact about a name. It clears nothing.
+@merge's landing step already renames the files. It also calls `atrium_item wait_rename {from, to}`, which writes
+`item_rename` and rewrites `item` and `target` on open gates in one transaction. The landed check tries both names, so a
+slug that lands before the rename is still seen. A rename is a fact about a name. It clears nothing.
 
 ### 4.4 The surface
 
@@ -147,13 +148,13 @@ Hub endpoints, loopback only like the rest of `/_hub/` (in `serveHubAPI`'s switc
 
 `repo` defaults to the only `git_repos` entry, and is required when there are more.
 
-MCP tool `atrium_deps`, full class only (workers do not get it), one tool with an `action`:
+The wait_ actions of the hub's MCP tool `atrium_item`, full class only (workers do not get it):
 
-- `add {item, waits_on[], why}`: `waits_on` entries are item ids or `cond` strings as in section 3.
-- `list {item?, open?}`: everything blocked and on what, in one call. This is the orchestrator's "list all blocked".
-- `check {item}`: `ready`, or the open gates with their reasons.
-- `ready {dept}`: 4.6.
-- `rename {from, to}`.
+- `wait_add {id, waits_on[], why}`: `waits_on` entries are item ids or `cond` strings as in section 3.
+- `wait_list {id?, open?}`: everything blocked and on what, in one call. This is the orchestrator's "list all blocked".
+- `wait_check {id}`: `ready`, or the open gates with their reasons.
+- `wait_ready {dept}`: 4.6, in `ready_items`.
+- `wait_rename {from, to}`.
 
 There is **no clear action**, and the tool description says so: "a gate clears when the board sees the work land, or
 when a human clears it on the board. If a gate is wrong, ask the human." `POST /_hub/deps/clear` refuses a request
@@ -190,7 +191,7 @@ up to the first `:`. If that item has an open gate, refuse:
 
 ```
 r-038 waits on: r-037 (not landed: no changelog/*/*-r-037.md on claude/main 9f1e2d3). a gate clears when the
-board sees the work land or a human clears it. atrium_deps check r-038 shows it again.
+board sees the work land or a human clears it. atrium_item wait_check r-038 shows it again.
 ```
 
 No override flag, for agents or anyone. A human who wants it started clears the gate first, which is one click and
@@ -257,10 +258,11 @@ on it and on reconnect.
 
 This part is instructions for whoever owns `DIRECTOR.md` and the orchestrator's cold start, not code:
 
-- A prerequisite goes into `atrium_deps add` the moment it is known, never only into a handoff.
-- A director picks work with `atrium_deps ready <dept>`, or at least runs `atrium_deps check <id>` first.
-- @merge's landing step adds `atrium_deps rename` when it gives a slug its number.
-- The morning question "what is stuck" is `atrium_deps list open`.
+- A prerequisite goes into `atrium_item wait_add` the moment it is known, never only into a handoff.
+- A director picks work with `atrium_item wait_ready <dept>`, or at least runs `atrium_item wait_check <id>`
+  first.
+- @merge's landing step adds `atrium_item wait_rename` when it gives a slug its number.
+- The morning question "what is stuck" is `atrium_item wait_list open`.
 
 ## 7. Resilience
 

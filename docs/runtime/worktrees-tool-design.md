@@ -125,8 +125,8 @@ column saying what happened: `removed`, `removed, branch kept: <why>`, or `kept:
 `reclaimBlock` passes when an agent launched the card, it is not tagged to stay open, it is done, and its last report
 says done.
 
-**It never exits a session.** A runner still alive in the worktree is `atrium_cull`'s case, which asks it to leave
-first. This tool cleans up after sessions that already left.
+**It never exits a session.** A runner still alive in the worktree is `atrium_close merged`'s case, which asks it
+to leave first. This tool cleans up after sessions that already left.
 
 **The order inside one removal** is the cull's: `git worktree remove` without `--force`, so git refuses a worktree
 these checks passed by mistake. The long path fallback is the cull's too. Then `git branch -D`, after the carried

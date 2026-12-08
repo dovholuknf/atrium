@@ -413,7 +413,7 @@ func (p *Proxy) launchGate(ctx context.Context, title string) (string, bool) {
 		return "", false
 	}
 	return fmt.Sprintf("%s waits on: %s. a gate clears when the board sees the work land or a human clears it. "+
-		"atrium_deps check %s shows it again.", item, strings.Join(open, ", "), item), true
+		"atrium_item wait_check %s shows it again.", item, strings.Join(open, ", "), item), true
 }
 
 // ── the ticker, and telling the waiter ──────────────────

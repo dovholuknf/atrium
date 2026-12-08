@@ -138,16 +138,13 @@ func controlServer() *mcp.Server {
 	// The other agents on this board: finding them, talking to them, starting
 	// one, and asking one to leave. See control_peers.go.
 	addPeerTools(s)
-	addGitCloneTool(s)
 	addGitTools(s)
 	addCITool(s)
 	addCapabilityTool(s)
 	addBacklogTools(s)
-	addOpenTool(s)
 	addCloseTool(s)
 	addOwnTools(s)
 	addNeedTool(s)
-	addSubscribeTool(s)
 	addRemindTool(s)
 
 	return s

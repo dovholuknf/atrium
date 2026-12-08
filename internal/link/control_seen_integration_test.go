@@ -37,33 +37,6 @@ func seenBoard(t *testing.T) *httptest.Server {
 	}))
 }
 
-// An empty card is the caller's own, which is how the orchestrator asks about
-// itself.
-func TestTaskWithNoCardIsYourOwnAndCarriesSeen(t *testing.T) {
-	srv := seenBoard(t)
-	defer srv.Close()
-	c := &controlMCP{board: srv.URL, client: srv.Client()}
-
-	_, out, err := c.taskHandler(context.Background(), ctlReq("orch", ""), taskInput{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.Card != "c1" || out.Seen == nil || !out.Seen.Unseen || len(out.Seen.OpenQuestions) != 2 {
-		t.Fatalf("got %+v seen=%+v", out, out.Seen)
-	}
-
-	// A card with no turn yet has no seen block at all.
-	_, out, err = c.taskHandler(context.Background(), ctlReq("orch", ""), taskInput{Card: "sa25"})
-	if err != nil || out.Seen != nil {
-		t.Fatalf("a card with no turn: %+v %v", out.Seen, err)
-	}
-
-	// No card and no identity is a sentence, not a crash.
-	if _, _, err := c.taskHandler(context.Background(), ctlReq("", ""), taskInput{}); err == nil {
-		t.Fatal("no card and no caller did not refuse")
-	}
-}
-
 func TestPeersCountUnseenAndOpenQuestions(t *testing.T) {
 	srv := seenBoard(t)
 	defer srv.Close()

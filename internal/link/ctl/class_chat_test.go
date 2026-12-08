@@ -8,7 +8,7 @@ func TestChatClassSeesAtriumNeedAndNothingElse(t *testing.T) {
 			t.Errorf("%s in chat class: %v, want %v", name, got, want)
 		}
 	}
-	if InClass("atrium_launch", ClassChat|Elevated) || InClass("atrium_launch_worker", ClassChat) {
+	if InClass("atrium_launch", ClassChat|Elevated) || InClass("atrium_launch", ClassChat) {
 		t.Fatal("a chat card is shown a launch tool")
 	}
 }

@@ -1077,6 +1077,12 @@ func (d *Daemon) onPermRequest(req PermissionRequest) (string, *AutoDecision, er
 		}
 		return p.ID, &AutoDecision{Decision: rule.Decision, Reason: rule.Reason}, nil
 	}
+	if atriumReadOnly(tool, command) {
+		if _, err := d.st.DecidePermissionBy(p.ID, "approve", atriumReadReason, decidedByAtriumRead); err != nil {
+			return "", nil, err
+		}
+		return p.ID, &AutoDecision{Decision: "approve", Reason: atriumReadReason}, nil
+	}
 
 	// Auto mode comes last so messages and prior refusals win, with expiry checked here to survive restarts.
 	at := time.Now().UTC()

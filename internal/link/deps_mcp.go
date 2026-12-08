@@ -12,29 +12,25 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
 
-// atrium_deps, the control tool over /_hub/deps. Full class only: `workerTools` does not
-// name it, so a worker never sees it. It has NO clear action, on purpose. See deps.go.
+// The wait_ actions of the hub's atrium_item, over /_hub/deps. Full class only, as atrium_item is. They have NO clear
+// action, on purpose. See deps.go.
 
-const depsToolDesc = "Work items that wait on other work, kept on the hub across rooms and context resets.\n\n" +
-	"Put a prerequisite here THE MOMENT YOU KNOW IT, never only in a handoff. An item is a backlog id " +
-	"(`r-037`, `u-033`). `waits_on` takes item ids and conditions: `live:<item>` (landed AND in the " +
-	"hub's own build), `room:<name>` (that room attached), `sha:<commit>` (on the integration branch), " +
-	"or free text, which only a human can clear.\n\n" +
-	"An item target is met when the integration branch holds `changelog/<dept>/<date>-<id>.md`. A gate " +
-	"met stays met.\n\n" +
-	"THERE IS NO CLEAR. A gate clears when the board sees the work land, or when a human clears it on " +
-	"the board. If a gate is wrong, ask the human.\n\n" +
-	"`atrium_launch` REFUSES a worker whose title starts with an item that has an open gate: `<id>: ...`, " +
-	"or `<id> ...` for a numbered id such as `r-037`.\n\n" +
-	"action is one of:\n" +
-	"- `add {item, waits_on, why}`: item waits on each entry. A loop is refused, naming it. You are " +
-	"told once, by a say, when the item's last gate clears.\n" +
-	"- `list {item?, open?}`: every gate and what it waits on. open defaults to true: this is \"what is " +
-	"stuck\" in one call.\n" +
-	"- `check {item}`: `ready`, or the open gates with their reasons.\n" +
-	"- `ready {dept}`: that department's backlog items on the integration branch that have not landed " +
-	"and have no open gate. Pick your next item from this.\n" +
-	"- `rename {from, to}`: a slug item got its number. Open gates follow. Clears nothing.\n\n" +
+const itemWaitsDesc = "\n\nWORK ITEMS THAT WAIT ON OTHER WORK, the wait_ actions, on the hub's control only. Kept on the hub " +
+	"across rooms and context resets. Put a prerequisite here THE MOMENT YOU KNOW IT, never only in a handoff. `id` is " +
+	"a backlog id (`r-037`, `u-033`). `waits_on` takes item ids and conditions: `live:<item>` (landed AND in the hub's " +
+	"own build), `room:<name>` (that room attached), `sha:<commit>` (on the integration branch), or free text, which " +
+	"only a human can clear. An item target is met when the integration branch holds " +
+	"`changelog/<dept>/<date>-<id>.md`. A gate met stays met.\n\n" +
+	"THERE IS NO CLEAR. A gate clears when the board sees the work land, or when a human clears it on the board. If a " +
+	"gate is wrong, ask the human. `atrium_launch` REFUSES a worker whose title starts with an item that has an open " +
+	"gate: `<id>: ...`, or `<id> ...` for a numbered id such as `r-037`.\n" +
+	"- `wait_add {id, waits_on, why}`: the item waits on each entry. A loop is refused, naming it. You are told once, " +
+	"by a say, when the item's last gate clears.\n" +
+	"- `wait_list {id?, open?}`: every gate and what it waits on. open defaults to true: \"what is stuck\" in one call.\n" +
+	"- `wait_check {id}`: `ready`, or the open gates with their reasons.\n" +
+	"- `wait_ready {dept}`: that department's backlog items on the integration branch that have not landed and have " +
+	"no open gate, in `ready_items`. Pick your next item from this.\n" +
+	"- `wait_rename {from, to}`: a slug item got its number. Open gates follow. Clears nothing.\n" +
 	"`repo` is needed only when the hub serves more than one repository."
 
 type depsInput struct {
@@ -55,11 +51,6 @@ type depsOutput struct {
 	Items []readyItem `json:"items,omitempty"`
 	Moved *int        `json:"moved,omitempty"`
 	Note  string      `json:"note,omitempty"`
-}
-
-func (c *controlMCP) registerDeps(s *mcp.Server, class ctl.Class) {
-	addTool(s, class, &mcp.Tool{Name: "atrium_deps", Description: depsToolDesc},
-		audited(c, "ctl-deps", describeDeps, c.depsHandler))
 }
 
 // describeDeps records the writes. A read is not a line.
@@ -88,7 +79,7 @@ func (c *controlMCP) depsHandler(ctx context.Context, req *mcp.CallToolRequest, 
 	switch strings.TrimSpace(in.Action) {
 	case "add":
 		if item == "" || len(in.WaitsOn) == 0 {
-			return nil, out, &ctl.RefusedError{Msg: "add needs item and waits_on"}
+			return nil, out, &ctl.RefusedError{Msg: "wait_add needs id and waits_on"}
 		}
 		err := c.Ask(ctx, http.MethodPost, "/_hub/deps", "", map[string]any{
 			"repo": in.Repo, "item": item, "waits_on": in.WaitsOn, "why": in.Why,
@@ -96,7 +87,7 @@ func (c *controlMCP) depsHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, out, err
 	case "list", "check":
 		if in.Action == "check" && item == "" {
-			return nil, out, &ctl.RefusedError{Msg: "check needs item"}
+			return nil, out, &ctl.RefusedError{Msg: "wait_check needs id"}
 		}
 		if item != "" {
 			q.Set("item", item)
@@ -121,7 +112,7 @@ func (c *controlMCP) depsHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, out, nil
 	case "ready":
 		if strings.TrimSpace(in.Dept) == "" {
-			return nil, out, &ctl.RefusedError{Msg: "ready needs dept"}
+			return nil, out, &ctl.RefusedError{Msg: "wait_ready needs dept"}
 		}
 		q.Set("dept", strings.TrimSpace(in.Dept))
 		err := c.Ask(ctx, http.MethodGet, "/_hub/deps/ready?"+q.Encode(), "", nil, &out)
@@ -131,7 +122,7 @@ func (c *controlMCP) depsHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, out, err
 	case "rename":
 		if strings.TrimSpace(in.From) == "" || strings.TrimSpace(in.To) == "" {
-			return nil, out, &ctl.RefusedError{Msg: "rename needs from and to"}
+			return nil, out, &ctl.RefusedError{Msg: "wait_rename needs from and to"}
 		}
 		by := callerName(req)
 		if by == "" {
@@ -144,5 +135,6 @@ func (c *controlMCP) depsHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, out, &ctl.RefusedError{Msg: "there is no clear. a gate clears when the board sees the work land, " +
 			"or when a human clears it on the board. if a gate is wrong, ask the human"}
 	}
-	return nil, out, &ctl.RefusedError{Msg: fmt.Sprintf("action %q is not one of add, list, check, ready, rename", in.Action)}
+	return nil, out, &ctl.RefusedError{Msg: fmt.Sprintf("action wait_%s is not one of wait_add, wait_list, wait_check, "+
+		"wait_ready, wait_rename", in.Action)}
 }

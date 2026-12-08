@@ -2,6 +2,7 @@ package link
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -178,19 +179,22 @@ func (c *controlMCP) postSay(ctx context.Context, room, id, handle, fromWire, te
 		To: handle + "@" + room, Card: wire.TagFor(room, id)}
 }
 
-// cardAcross reads `to` on `room`, named across, for a room's atrium_task.
+// cardAcross reads `to` on `room`, named across, for a room's `atrium task`.
 func (c *controlMCP) cardAcross(ctx context.Context, room, to string, withEvents bool) RelayAnswer {
 	id, _, err := c.ResolvePeer(ctx, room, to)
 	if err != nil {
 		return refusal(err)
 	}
-	t, events, _, err := c.readCard(ctx, room, id, withEvents, false)
+	t, events, err := c.readCard(ctx, room, id, withEvents)
 	if err != nil {
 		return refusal(err)
 	}
 	card, handle := namedFrom("", room, t.ID, t.Wire)
 	task := &RelayTask{Card: card, Handle: handle, Title: t.Title, Status: t.Status, Doing: t.Activity.What,
 		Where: t.Worktree, Why: t.Why, Idle: t.Idle, Waiting: t.Wait, Owned: t.Superv}
+	if t.Seen != nil {
+		task.Seen, _ = json.Marshal(t.Seen)
+	}
 	for _, e := range events {
 		task.Events = append(task.Events, RelayEvent{At: e.At, Kind: e.Kind})
 	}

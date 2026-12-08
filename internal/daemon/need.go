@@ -24,7 +24,7 @@ const (
 	needQuietTick = 250 * time.Millisecond
 )
 
-// ElevatedTag gives a worker card atrium_launch and atrium_launch_worker. The hub's class lookup reads it.
+// ElevatedTag gives a worker card atrium_launch. The hub's class lookup reads it.
 const ElevatedTag = "atrium:elevated"
 
 // needLaunch is the kind that asks for ElevatedTag, which any card may be given, lean or not.

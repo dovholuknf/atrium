@@ -2,7 +2,6 @@ package link
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,9 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/dovholuknf/atrium/internal/link/ctl"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 	"github.com/dovholuknf/atrium/internal/roommove"
 )
@@ -188,47 +184,4 @@ func (c *controlMCP) moveStatusFor(id string, run *moveRun) moveStatus {
 		st.State = "refused"
 	}
 	return st
-}
-
-const moveToolDesc = "Move a card on your room to another room: its branch, its conversation and its files. The card " +
-	"is frozen, carried, parked here and resumed there on the same conversation, and this card is then done. A " +
-	"failure before the cut-over undoes it all.\n\n" +
-	"- start: `card` (default your own) and `to`, the room. `wip` commits a dirty tree as WIP first, or a dirty " +
-	"tree refuses the move. Answers a `move_id` at once.\n" +
-	"- follow: `move_id` alone answers its `step`, its `state` (running, done, failed or refused) and the log."
-
-type moveInput struct {
-	Card   string `json:"card,omitempty" jsonschema:"a card id on this room. default your own card"`
-	To     string `json:"to,omitempty" jsonschema:"the room to move it to"`
-	Wip    bool   `json:"wip,omitempty" jsonschema:"commit a dirty tree as WIP instead of refusing"`
-	MoveID string `json:"move_id,omitempty" jsonschema:"follow this move instead of starting one"`
-}
-
-func (c *controlMCP) moveHandler(ctx context.Context, req *mcp.CallToolRequest, in moveInput) (
-	*mcp.CallToolResult, moveStatus, error) {
-
-	room, me := ctl.RoomOf(req), ctl.AgentOf(req)
-	if room == "" {
-		return nil, moveStatus{}, fmt.Errorf("there is no room calling this to move")
-	}
-	if id := strings.TrimSpace(in.MoveID); id != "" {
-		st, ok := c.moveStatusOf(room, id)
-		if !ok {
-			return nil, st, fmt.Errorf("no move %s from %s", id, room)
-		}
-		return nil, st, nil
-	}
-	card := strings.TrimSpace(in.Card)
-	if card == "" {
-		if me == "" {
-			return nil, moveStatus{}, fmt.Errorf("say the card to move")
-		}
-		card = me
-	}
-	_, id, _, err := c.resolveCardStrict(ctx, room, card)
-	if err != nil {
-		return nil, moveStatus{}, err
-	}
-	st, err := c.moveStart(room, id, in.To, in.Wip)
-	return nil, st, err
 }

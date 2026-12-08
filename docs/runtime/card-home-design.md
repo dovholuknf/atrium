@@ -25,9 +25,9 @@ Nothing owns the space a card works in. The pieces that touch it:
   hub.
 - **Atrium's own litter**: `os.TempDir()/atrium-says` (`launchersay.go`) and `os.TempDir()/atrium/handoffs`
   (`newcontext.go`), both per card.
-- **Reclaim** (`reclaim.go`, `docs/changes/r-card-reclaim-on-done.md`). `atrium_cull` from the launcher takes back the
-  session, the worktree and its branch, BRIEF.md, and the directory only when that leaves it empty. It never calls
-  `RemoveAll`, because a launcher made the directory and atrium cannot know what else is in it. Never a card clint
+- **Reclaim** (`reclaim.go`, `docs/changes/r-card-reclaim-on-done.md`). `atrium_close merged` from the launcher takes
+  back the session, the worktree and its branch, BRIEF.md, and the directory only when that leaves it empty. It never
+  calls `RemoveAll`, because a launcher made the directory and atrium cannot know what else is in it. Never a card clint
   started, never one whose work is not done (H4), never one tagged to stay open, never the main checkout.
 - **The sweep** (`sweep.go`). A dead card is ARCHIVED after `SweepDeadAfter` (a minute): it leaves the board and keeps
   its row. A finished card is DELETED with its history after `prune_after` (offered as 30 days), and only when pruning
@@ -125,7 +125,7 @@ which the next sweep marks `removed`, and never a folder with no row.
 
 ## 3. The launch: callers name a repo, not a directory
 
-`atrium_launch` and `atrium_launch_worker` gain fields, and `LaunchRequest` with them:
+`atrium_launch` gains fields, and `LaunchRequest` with them:
 
 | Field | Means |
 | --- | --- |
@@ -190,7 +190,7 @@ made the folder, so everything in it is the card's, and "cleanup only what atriu
 
 | Event | Home |
 | --- | --- |
-| `atrium_cull` by the launcher, card done (today's reclaim) | removed, after the checks below |
+| `atrium_close merged` by the launcher, card done (today's reclaim) | removed, after the checks below |
 | item-task capture acknowledged by the hub | removed (item-tasks design 4) |
 | throwaway runner exits, not promoted | removed |
 | throwaway promoted | kept: the ledger row goes `kept` with "promoted by <who>". No move any more |

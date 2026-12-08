@@ -287,10 +287,10 @@ clear the cached prefix is gone by design, so the ledger for the old session is 
 "new context running" while `nctx.holding`, and it follows the card to the new session when `sessionOf` moves. Its own
 economics point the same way: a 300k context is expensive to keep warm, so cycling it is the cheaper end.
 
-Auto-cull. `mergedcull` and `atrium_cull` exit a worker. A cycle in progress must not be culled under it, so cull adds
-one refusal, "a new context is running on it, try again", using `nctx.holding`. The sweep is periodic, so the next
-pass gets it. If a cull's exit wins the race anyway, `ncWait` sees `d.sup.get(taskID) == nil` ("the terminal closed"),
-the run fails, and there is nothing to clear. The card is gone regardless.
+Auto-cull. `mergedcull` and `atrium_close merged` exit a worker. A cycle in progress must not be culled under it, so
+cull adds one refusal, "a new context is running on it, try again", using `nctx.holding`. The sweep is periodic, so the
+next pass gets it. If a cull's exit wins the race anyway, `ncWait` sees `d.sup.get(taskID) == nil` ("the terminal
+closed"), the run fails, and there is nothing to clear. The card is gone regardless.
 
 A director's held reports. If a director is cycled, the reports it was waiting on queue behind the hold and arrive
 after the wake. A test below covers that none is lost.

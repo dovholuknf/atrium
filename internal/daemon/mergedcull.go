@@ -28,7 +28,7 @@ import (
 // hook and must never fail a merge, so an error is logged and the answer is
 // still 200.
 
-// WORK CARDS ARE EXITED ON MERGE, WHATEVER THE GRACE. A card launched with atrium_launch_worker has lifetime `work`:
+// WORK CARDS ARE EXITED ON MERGE, WHATEVER THE GRACE. A card launched with close_when_done has lifetime `work`:
 // once its branch is merged atrium exits its runner, and leaves the card and the worktree. merged_cull_grace is
 // only for those cards too, to mark and reclaim them. A card from atrium_launch has no lifetime, and atrium never
 // exits or marks it because of a merge.
@@ -284,14 +284,14 @@ func (d *Daemon) tellLauncherMerged(t *store.Task, w *store.WorkItem, into, sha 
 	}
 	who := orDefault(t.WireName, t.ID)
 	text := fmt.Sprintf("%s's branch merged into %s at %s. It will be culled at %s. "+
-		"To keep it, atrium_cull card=%s hold=true.",
+		"To keep it, atrium_close card=%s hold=true.",
 		who, into, shortRef(sha), at.Local().Format("15:04"), t.ID)
 	if _, _, err := d.deliverPeerWhenID(l, "atrium", text, "", true); err != nil {
 		log.Printf("[atrium] could not tell %s that %s merged: %v", l.DisplayTitle(), who, err)
 	}
 }
 
-// HoldCull is the hold: `atrium_cull hold=true` and the chip's keep. The mark
+// HoldCull is the hold: `atrium_close hold=true` and the chip's keep. The mark
 // goes and nothing marks the card again.
 func (d *Daemon) HoldCull(taskID, by string) error {
 	t, err := d.st.Get(taskID)

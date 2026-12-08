@@ -63,7 +63,7 @@ Staging worktree for landing (on claude-sg4): `D:\worktrees\minion-ssh-default`.
 
 ## 2. Launch the worker
 
-`atrium_launch_worker` with:
+`atrium_launch` with `close_when_done: true` and:
 
 | arg | value |
 | --- | --- |
@@ -78,8 +78,8 @@ Staging worktree for landing (on claude-sg4): `D:\worktrees\minion-ssh-default`.
 
 Do NOT pass `item: true` (the tool rejects it for a worker that must `atrium_say`/`atrium_done` to its launcher).
 `lean` defaults to true: the worker gets only its brief, the repo, atrium's hooks and the control MCP.
-Use `atrium_launch_worker`, not `atrium_launch`: atrium exits the runner once its branch merges, and the card and
-worktree stay for the cleanup in step 6.
+Pass `close_when_done: true`: atrium exits the runner once its branch merges, and the card and worktree stay for the
+cleanup in step 6.
 
 The brief is the item body, then this block, with the item's specifics added (board PNG paths, the phase to build):
 

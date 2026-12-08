@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -21,7 +22,9 @@ const remindToolDesc = "Ask atrium to bring something back to you, or to another
 	"- `set`: `in` (such as `3d`, `4h`, `90m`) or `at` (RFC3339), and `text`. Optional `card` (a card id on this " +
 	"room, default yours). `wake` also types the text into the card when it is due, resuming it if parked.\n" +
 	"- `list`: the pending reminders on the card.\n" +
-	"- `cancel`: the `id` of one, or every pending one on the card when `id` is left out."
+	"- `cancel`: the `id` of one, or every pending one on the card when `id` is left out.\n\n" +
+	"`when: restart` is for a restart that takes you down: `set` with `text` queues one prompt on your own card, typed " +
+	"in once your runner is back and its line is empty. A second set replaces it, and `cancel` clears it."
 
 // RemindInput is the atrium_remind tool's input.
 type RemindInput struct {
@@ -32,6 +35,7 @@ type RemindInput struct {
 	Card   string `json:"card,omitempty" jsonschema:"a card id on this room. default your own card"`
 	Wake   bool   `json:"wake,omitempty" jsonschema:"set: type the text into the card when due, resuming it if parked"`
 	ID     string `json:"id,omitempty" jsonschema:"cancel: the id of one reminder, from list"`
+	When   string `json:"when,omitempty" jsonschema:"restart: typed into your own card once a restart brings it back, instead of at a time"`
 }
 
 func remindHandler(ctx context.Context, _ *mcp.CallToolRequest, in RemindInput) (*mcp.CallToolResult, map[string]any, error) {
@@ -46,6 +50,13 @@ func remindHandler(ctx context.Context, _ *mcp.CallToolRequest, in RemindInput) 
 	default:
 		return nil, out, fmt.Errorf("action is set, list or cancel")
 	}
+	switch strings.TrimSpace(in.When) {
+	case "":
+	case "restart":
+		return remindAtRestart(ctx, in)
+	default:
+		return nil, out, fmt.Errorf("when is restart, or left out for a timed reminder")
+	}
 	path, err := myCardPath("/remind")
 	if err != nil {
 		return nil, out, err
@@ -59,4 +70,25 @@ func remindHandler(ctx context.Context, _ *mcp.CallToolRequest, in RemindInput) 
 
 func addRemindTool(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "atrium_remind", Description: remindToolDesc}, remindHandler)
+}
+
+// remindAtRestart is atrium_remind when=restart: the after-restart wake, on this session's own card only.
+func remindAtRestart(ctx context.Context, in RemindInput) (*mcp.CallToolResult, map[string]any, error) {
+	out := map[string]any{}
+	if in.Card != "" || in.In != "" || in.At != "" || in.ID != "" || in.Wake {
+		return nil, out, fmt.Errorf("when=restart is for your own card and takes only text, or action cancel")
+	}
+	path, err := myCardPath("/restart-wake")
+	if err != nil {
+		return nil, out, err
+	}
+	switch in.Action {
+	case "list":
+		err = askFor(ctx, remindWait, http.MethodGet, path, nil, &out)
+	case "cancel":
+		err = askFor(ctx, remindWait, http.MethodDelete, path+"?by="+url.QueryEscape(meID()), nil, &out)
+	default:
+		err = askFor(ctx, remindWait, http.MethodPost, path, map[string]string{"text": in.Text, "by": meID()}, &out)
+	}
+	return nil, out, err
 }

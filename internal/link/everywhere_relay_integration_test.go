@@ -146,21 +146,6 @@ func TestHubSideSayMissListsTheEverywhereCards(t *testing.T) {
 	}
 }
 
-// atrium_task reads the everywhere card, named across.
-func TestHubSideTaskFallsThroughToTheEverywhereCard(t *testing.T) {
-	x := newRelayPair(t)
-	defer x.stop()
-	indexRoomE(x)
-
-	_, out, err := x.control.taskHandler(relayCtx(t), ctlReq("sa1", "room-a"), taskInput{Card: "orchestrator"})
-	if err != nil {
-		t.Fatalf("task: %v", err)
-	}
-	if out.Card != "room-e~s1" || out.Handle != "atrium-87300@room-e" || out.Status != "needs-input" {
-		t.Fatalf("out = %+v", out)
-	}
-}
-
 // FE6: exit, cull and alias do not fall through.
 func TestHubSideExitDoesNotFallThrough(t *testing.T) {
 	x := newRelayPair(t)

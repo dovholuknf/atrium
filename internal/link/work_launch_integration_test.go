@@ -13,13 +13,30 @@ import (
 func TestALaunchWithNoItemStartsAndSaysSo(t *testing.T) {
 	h := newClassHarness(t, classTasks)
 	s := h.connect(t, "boss", "alpha")
-	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_launch_worker",
+	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_launch",
 		Arguments: map[string]any{"cwd": "/work/dir", "prompt": "do the thing"}})
 	if err != nil || res == nil || res.IsError {
 		t.Fatalf("a launch with no item was refused: %+v, %v", res, err)
 	}
 	if len(*h.launches) != 1 {
 		t.Fatalf("launches = %d, want 1", len(*h.launches))
+	}
+}
+
+func TestCloseWhenDoneLaunchesALifetimeWorkCardAndALaunchWithoutItDoesNot(t *testing.T) {
+	h := newClassHarness(t, classTasks)
+	s := h.connect(t, "boss", "alpha")
+	for _, close := range []bool{true, false} {
+		if _, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_launch",
+			Arguments: map[string]any{"cwd": "/work/dir", "prompt": "x", "close_when_done": close}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := (*h.launches)[0]["lifetime"]; got != LifetimeWork {
+		t.Errorf("close_when_done launched lifetime %v, want %q", got, LifetimeWork)
+	}
+	if got := (*h.launches)[1]["lifetime"]; got != "" && got != nil {
+		t.Errorf("a plain launch launched lifetime %v", got)
 	}
 }
 

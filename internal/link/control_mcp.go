@@ -188,7 +188,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	}, c.statusHandler)
 
 	addTool(s, class, &mcp.Tool{Name: "atrium_remind", Description: remindToolDesc}, c.remindHandler)
-	addTool(s, class, &mcp.Tool{Name: "atrium_move", Description: moveToolDesc}, c.moveHandler)
 
 	addTool(s, class, &mcp.Tool{
 		Name: "atrium_peers",
@@ -280,31 +279,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 
 	addTool(s, class, &mcp.Tool{Name: "atrium_record", Description: recordToolDesc}, c.recordHandler)
 
-	addTool(s, class, &mcp.Tool{
-		Name: "atrium_task",
-		Description: "One card: its status, what its runner is doing right now, and its recent " +
-			"events.\n\n" +
-			"This does NOT return what the session printed. Atrium records that a session ran " +
-			"and every status it moved through, never its output, so `needs-input` here means " +
-			"it stopped and not what it said. To learn what it thinks, ask it, and have it " +
-			"answer with `atrium_say`.\n\n" +
-			"`seen` says whether the HUMAN has seen the card's last turn (`unseen`, which a report " +
-			"to the launcher of an agent-launched card also clears, `seen_via` `launcher`) and which of " +
-			"that turn's Open Questions they have not answered yet (`open_questions`, `answered`, and " +
-			"`answered_via` is `dismissed` when the operator dismissed the questions without replying). " +
-			"Leave `card` empty to ask about your own card. Before telling the human your " +
-			"questions are still open, check this: if `unseen` is true they never read them, so " +
-			"repeat them in full rather than referring back.\n\n" +
-			"`notices: true` with `card` empty is how a card tagged `atrium:orchestrator` or " +
-			"`atrium:hold-notices` hears about its workers. Atrium never types their automatic notices " +
-			"(a silent stop, a context size, a session that ended without a report) into its terminal, " +
-			"and keeps them on its card instead. Its workers' reports and `fyi` says are " +
-			"typed into it at the end of its turn, not kept. A say or report is never parked unseen. Reading your own notices marks " +
-			"them read, which clears the `held_notices` count on your card's row.\n\n" +
-			"A card on ANOTHER ROOM is `name@room`, `alias@room` or `room~id`, as `atrium_say` " +
-			"takes it and as `atrium_launch` with `room` hands it back.",
-	}, c.taskHandler)
-
 	addTool(s, class, &mcp.Tool{Name: "atrium_alias", Description: aliasToolDesc},
 		audited(c, "ctl-alias", describeAlias, c.aliasHandler))
 
@@ -362,22 +336,9 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"WHAT IT WRITES GOES IN GIT. A `cwd` that is not a git checkout on a `claude/*` branch is " +
 			"REFUSED, with the reason, so a writeup is not lost in a scratch folder. Use `repo` and `branch`, or " +
 			"pass `scratch: true` for work that is throwaway.\n\n" +
-			"Returns the card id. Use it with `atrium_task`, `atrium_say` and `atrium_exit`, on another room too.",
+			"CLOSE WHEN DONE OR LEFT OPEN is the one choice to make. `close_when_done: true` is parallel work that ends in a merge or a report: atrium exits its runner once its branch merges or a few seconds after its final `atrium_done`, and `atrium_say` with `wake: true` resumes it for another round. Leave it out for an investigation, a long conversation, or anything the human said to leave open.\n\n" +
+			"Returns the card id. Use it with `atrium_say`, `atrium_exit` and `atrium task` in a shell, on another room too.",
 	}, audited(c, "ctl-launch", describeLaunch, c.launchHandler))
-
-	addTool(s, class, &mcp.Tool{
-		Name: "atrium_launch_worker",
-		Description: "Start a new agent for PARALLEL WORK that ends when its branch merges. Same parameters as " +
-			"`atrium_launch`, and the same session, but the card is CLOSE WHEN DONE: once its branch is merged " +
-			"to claude/main atrium EXITS its runner, and it also exits it a few seconds after the worker's own final " +
-			"`atrium_done`, scratch or not, so a finished worker never holds a launch slot. Pass `resident: true` to " +
-			"keep one running. A blocked worker keeps running. The card and the worktree stay, and `atrium_say` with " +
-			"`wake: true` resumes the worker for another round. A card with no repo closes when it reports done, and " +
-			"its folder goes with it, unless it holds work to ask about. Use it for a worker with a job that ends in a " +
-			"merge or a report.\n\n" +
-			"Use `atrium_launch` instead for an investigation, a long conversation, or anything the human said to " +
-			"leave open: atrium never exits that card on a merge. Which one you call is the choice, so make it.",
-	}, audited(c, "ctl-launch", describeLaunch, c.launchWorkerHandler))
 
 	addTool(s, class, &mcp.Tool{
 		Name: "atrium_exit",
@@ -406,27 +367,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	}, audited(c, "ctl-model", describeModel, c.modelHandler))
 
 	addTool(s, class, &mcp.Tool{
-		Name: "atrium_cull",
-		Description: "Reclaim a finished worker once its work is MERGED AND DEPLOYED: ask it to leave, then " +
-			"remove its worktree and branch, its BRIEF.md, its scratch directory and what it owns.\n\n" +
-			"CALLING THIS IS YOUR WORD THAT THE WORK IS MERGED AND DEPLOYED. Call it then, as the launcher, " +
-			"or the merger acting for it. Not before: a reclaimed worker cannot be sent back to fix " +
-			"anything. A worker cannot cull itself. Its done report closed its card already, so " +
-			"this is the second step, and it is yours.\n\n" +
-			"NEVER RECLAIMED, and refused: a card that is not done (it stays in Terminals), a card " +
-			"you did not launch, and a card tagged atrium:keep-open or atrium:investigation.\n\n" +
-			"THE ROOM CHECKS, and refuses the whole cull when the card is not tagged " +
-			"atrium:subagent or its branch is not merged. A worktree with uncommitted changes is " +
-			"kept, and so is its branch, and the answer says why. The worker is still asked to " +
-			"leave in that case, which frees its launch-cap slot. Nothing is forced: git removes " +
-			"the worktree only when it agrees it is clean. The card and its history stay.\n\n" +
-			"A room reclaims a landed worker on its own: merged_cull_grace (a day unless set, `off` opts out) " +
-			"marks a merged worker, and one idle that long is culled unless it has a new turn or is held. `hold=true` " +
-			"keeps a worker for good: the mark is dropped and nothing marks it again, only an " +
-			"explicit cull removes it.",
-	}, audited(c, "ctl-cull", describeCull, c.cullHandler))
-
-	addTool(s, class, &mcp.Tool{
 		Name: "atrium_close",
 		Description: "Close a card the way the operator does: stop its session, archive its review and remove the " +
 			"worktree, branch and fetched refs its inventory lists. The card goes to done and stays in history.\n\n" +
@@ -436,8 +376,18 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"is lost). Never pick delete unless whoever you work for said so. Do not close a card you were not " +
 			"asked to.\n\n" +
 			"Use this rather than a script against the API. A card on ANOTHER ROOM is `name@room`, `alias@room` " +
-			"or `room~id`, as `atrium_say` takes it.",
-	}, audited(c, "ctl-close", describeClose, c.closeHandler))
+			"or `room~id`, as `atrium_say` takes it.\n\n" +
+			"`merged: true` RECLAIMS A FINISHED WORKER once its work is MERGED AND DEPLOYED, with no preview: it is " +
+			"asked to leave, and its worktree, branch, BRIEF.md, scratch directory and what it owns are removed. " +
+			"Calling it is your word that the work is merged and deployed, as the launcher or the merger acting for " +
+			"it. A worker cannot reclaim itself. The room refuses a card that is not done, one not tagged " +
+			"atrium:subagent, one tagged atrium:keep-open or atrium:investigation, and one whose branch is not merged " +
+			"into `into` (default claude/main). `tip` is a merge proof: the room reclaims only if the worktree is on " +
+			"it. A worktree with uncommitted changes is kept, and the answer says why.\n\n" +
+			"A room reclaims a landed worker on its own after merged_cull_grace (a day unless set, `off` opts out). " +
+			"`hold: true` keeps a worker for good: only an explicit `merged: true` close removes it.",
+	}, c.closeOrReclaim(audited(c, "ctl-close", describeClose, c.closeHandler),
+		audited(c, "ctl-cull", describeCull, c.cullHandler), class))
 
 	addTool(s, class, &mcp.Tool{Name: "atrium_review", Description: reviewToolDesc},
 		audited(c, "ctl-review", describeReview, c.reviewHandler))
@@ -454,7 +404,7 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"rather than answered.\n\n" +
 			"OTHER AGENTS ARE PARKED FIRST. Any supervised session that is working is told what is " +
 			"coming and given time to stop. Pass `force` to restart even if some are still busy.\n\n" +
-			"To be prompted when you come back, call `atrium_wake_after_restart` first.",
+			"To be prompted when you come back, call `atrium_remind` with `when: restart` first.",
 	}, audited(c, "ctl-restart", describeRestart, c.restartHandler))
 
 	addTool(s, class, &mcp.Tool{
@@ -470,25 +420,11 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	}, audited(c, "ctl-restart-pty-host", describeRestartPtyHost, c.restartPtyHostHandler))
 
 	addTool(s, class, &mcp.Tool{
-		Name: "atrium_wake_after_restart",
-		Description: "Queue one prompt for YOUR OWN card, typed into your terminal once after a restart " +
-			"brings your session back.\n\n" +
-			"A restart ends your terminal, and the resumed session sits idle until somebody types. Call " +
-			"this before a restart that takes you down, with the line you want to receive, for example " +
-			"what to check next. The room types it once your runner is back, the input line is empty " +
-			"and the turn is over. It is not typed into the session running now.\n\n" +
-			"ONE PER CARD. A second call replaces the first. It waits however long your runner takes " +
-			"to come back, and is typed behind a grey `[atrium] restart wake:` label. Pass `clear` to " +
-			"cancel it.",
-	}, audited(c, "ctl-wake", describeWake, c.wakeHandler))
-
-	addTool(s, class, &mcp.Tool{
 		Name:        "atrium_need",
 		Description: NeedToolDesc,
 	}, c.needHandler)
 
 	c.registerGit(s, class)
-	c.registerDeps(s, class)
 	c.registerBacklog(s, class)
 	c.registerItems(s, class)
 	c.registerCapabilities(s, class)
@@ -659,7 +595,7 @@ type peer struct {
 	Owned bool `json:"atrium_owns_terminal"`
 	// Unseen is this session's latest turn having ended with the operator not
 	// looking, and OpenQuestions is how many questions it asked that they have
-	// not answered. `atrium_task` has the questions themselves.
+	// not answered. `atrium task` has the questions themselves.
 	Unseen        bool `json:"unseen,omitempty"`
 	OpenQuestions int  `json:"open_questions,omitempty"`
 	// WaitsOn is what a needs-input card is blocked on: its open asks and approve gates, each with the board link.
@@ -1137,185 +1073,36 @@ func (c *controlMCP) endReport(ctx context.Context, req *mcp.CallToolRequest, bo
 
 // ── one card ────────────────────────────────────────────────────────────────────
 
-type taskInput struct {
-	// Card is optional so a session can ask about itself, which is the
-	// orchestrator's question: has the operator read my last turn.
-	Card string `json:"card,omitempty" jsonschema:"a card id, handle or alias, name@room or room~id for a card on another room. empty means your own card"`
-	// Events includes the recent history, which is what a card DID rather than
-	// where it is now.
-	Events bool `json:"events,omitempty" jsonschema:"include recent events"`
-	// Notices is what a launcher that holds its notices reads instead of having
-	// them typed. See holdsNotices in internal/daemon/a2a.go.
-	Notices bool `json:"notices,omitempty" jsonschema:"include the automatic notices held on the card, newest last"`
-	// Dismiss closes the owed item a worker left on your card, by the worker's handle. Reading
-	// the notices does not close an item. See internal/daemon/owed.go.
-	Dismiss string `json:"dismiss,omitempty" jsonschema:"a worker whose owed item on your card you are closing, by handle. an item also closes when you message, exit or relaunch the worker"`
-}
-
 type taskEvent struct {
 	At   string `json:"at"`
 	Kind string `json:"kind"`
 }
 
-// heldNotice is one automatic notice atrium recorded on a card instead of typing
-// it: a worker's silent stop, context size, or end without a report.
-type heldNotice struct {
-	At     string `json:"at"`
-	Source string `json:"source"`
-	// Kind is `fyi` for news a worker or peer sent you with kind fyi, and absent for
-	// an automatic notice. About says who sent it.
-	Kind  string `json:"kind,omitempty"`
-	About string `json:"about,omitempty"`
-	Card  string `json:"about_card,omitempty"`
-	Text  string `json:"text"`
-}
-
-type taskOutput struct {
-	Card    string      `json:"card"`
-	Handle  string      `json:"handle,omitempty"`
-	Title   string      `json:"title,omitempty"`
-	Status  string      `json:"status"`
-	Doing   string      `json:"doing,omitempty"`
-	Where   string      `json:"where,omitempty"`
-	Why     string      `json:"why,omitempty"`
-	Idle    int         `json:"idle_seconds,omitempty"`
-	Waiting int         `json:"waiting_seconds,omitempty"`
-	Owned   bool        `json:"atrium_owns_terminal"`
-	Events  []taskEvent `json:"events,omitempty"`
-	// Notices are the held notices, when asked for. The last 20.
-	Notices []heldNotice `json:"notices,omitempty"`
-	// Seen is whether the operator has seen this card's latest turn, and the
-	// Open Questions it asked that they have not answered. Absent when no turn has
-	// ended on it.
-	Seen *ctlSeen `json:"seen,omitempty"`
-	Note string   `json:"note,omitempty"`
-}
-
-func (c *controlMCP) taskHandler(ctx context.Context, req *mcp.CallToolRequest, in taskInput) (
-	*mcp.CallToolResult, taskOutput, error) {
-
-	out := taskOutput{}
-	room := ctl.RoomOf(req)
-	who := strings.TrimSpace(in.Card)
-	scope, id := room, ""
-	var err error
-	if who == "" {
-		if who = ctl.AgentOf(req); who == "" {
-			return nil, out, fmt.Errorf("say which card. this session is not on the board, " +
-				"so it has no card of its own to default to")
-		}
-		// Your own handle is on your own room, whatever it looks like.
-		id, _, err = c.ResolvePeer(ctx, room, who)
-	} else {
-		scope, id, _, err = c.ResolveCard(ctx, room, who)
-		if err != nil && !strings.Contains(who, "@") && !strings.Contains(who, wire.IDJoin) {
-			// A READ, SO IT FALLS THROUGH like a say does, to the one card on
-			// another room that answers to this bare name. Continues as the
-			// read of that card, named across, exactly as `room~id` would.
-			card, ferr := c.everywhereFallthrough(room, who, err)
-			if ferr != nil {
-				return nil, out, ferr
-			}
-			scope, id, err = card.Room, card.ID, nil
-		}
-	}
-	if err != nil {
-		return nil, out, err
-	}
-	if dismiss := strings.TrimSpace(in.Dismiss); dismiss != "" {
-		if strings.TrimSpace(in.Card) != "" {
-			return nil, out, fmt.Errorf("dismiss closes an item on your own card, so leave card empty")
-		}
-		wscope, wid, _, derr := c.ResolveCard(ctx, room, dismiss)
-		if derr != nil || wscope != scope {
-			return nil, out, fmt.Errorf("no worker of yours called %q on this room to dismiss", dismiss)
-		}
-		if err := c.Ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/owed-dismiss", scope,
-			map[string]string{"worker": wid}, nil); err != nil {
-			return nil, out, err
-		}
-	}
-	t, events, notices, err := c.readCard(ctx, scope, id, in.Events, in.Notices)
-	if err != nil {
-		return nil, out, err
-	}
-	out.Notices = notices
-	if in.Notices && strings.TrimSpace(in.Card) == "" && len(notices) > 0 {
-		// A READ, so the held count on this card's row drops. Stamped with the newest
-		// notice handed back and never with now, so one held after the read stays
-		// unread. Best effort: a notice that stays counted is a nag, and a failed read
-		// must not fail the answer.
-		_ = c.Ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/notices-read", scope,
-			map[string]string{"through": notices[len(notices)-1].At}, nil)
-	}
-	out.Card, out.Handle = namedFrom(room, scope, t.ID, t.Wire)
-	out.Title = t.Title
-	out.Status, out.Doing, out.Where, out.Why = t.Status, t.Activity.What, t.Worktree, t.Why
-	out.Idle, out.Waiting, out.Owned = t.Idle, t.Wait, t.Superv
-	out.Seen = t.Seen
-	out.Events = events
-	out.Note = "status and events only. atrium does not record what a session printed, so this " +
-		"cannot tell you what it said or thinks. `seen` says whether the operator has seen its " +
-		"last turn and answered that turn's Open Questions."
-	return nil, out, nil
-}
-
-// readCard reads one card on `scope`, and its recent events and held notices
-// when asked.
-func (c *controlMCP) readCard(ctx context.Context, scope, id string, withEvents, withNotices bool) (
-	ctlCard, []taskEvent, []heldNotice, error) {
-
+// readCard reads one card on `scope`, and its recent events when asked.
+func (c *controlMCP) readCard(ctx context.Context, scope, id string, withEvents bool) (ctlCard, []taskEvent, error) {
 	var t ctlCard
 	if err := c.Ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id), scope, nil, &t); err != nil {
-		return t, nil, nil, err
+		return t, nil, err
 	}
-	if !withEvents && !withNotices {
-		return t, nil, nil, nil
+	if !withEvents {
+		return t, nil, nil
 	}
 	var body struct {
 		Events []struct {
-			At      string          `json:"at"`
-			Kind    string          `json:"kind"`
-			Payload json.RawMessage `json:"payload"`
+			At   string `json:"at"`
+			Kind string `json:"kind"`
 		} `json:"events"`
 	}
-	// Decoded one event at a time: payloads differ by kind, and one that does not
-	// fit must not lose the rest.
-	type heldPayload struct {
-		Held   bool   `json:"held"`
-		Source string `json:"source"`
-		About  string `json:"about"`
-		Card   string `json:"about_card"`
-		Text   string `json:"text"`
-	}
-	var (
-		events  []taskEvent
-		notices []heldNotice
-	)
+	var events []taskEvent
 	if err := c.Ask(ctx, http.MethodGet,
 		"/v1/tasks/"+url.PathEscape(id)+"/events", scope, nil, &body); err == nil {
 		for _, e := range body.Events {
-			if withEvents {
-				events = append(events, taskEvent{At: e.At, Kind: e.Kind})
-			}
-			if !withNotices || e.Kind != "notified" {
-				continue
-			}
-			var p heldPayload
-			if json.Unmarshal(e.Payload, &p) == nil && p.Held {
-				n := heldNotice{At: e.At, Source: p.Source, About: p.About, Card: p.Card, Text: p.Text}
-				if p.Source == "fyi" {
-					n.Kind = "fyi"
-					n.Text = "fyi from " + p.About + ": " + p.Text
-				}
-				notices = append(notices, n)
-			}
+			events = append(events, taskEvent{At: e.At, Kind: e.Kind})
 		}
-		// The tail, because the useful end of a history is the recent one and a
-		// card that has been up for days has hundreds.
-		events, notices = lastN(events, 20), lastN(notices, 20)
+		// The tail: a card up for days has hundreds.
+		events = lastN(events, 20)
 	}
-	return t, events, notices, nil
+	return t, events, nil
 }
 
 func lastN[T any](s []T, n int) []T {
@@ -1742,22 +1529,17 @@ func (c *controlMCP) findLaunched(ctx context.Context, room, cwd string, known m
 	return nil
 }
 
-// LifetimeWork is the lifetime atrium_launch_worker stamps. It is store.LifetimeWork, which this package does not
+// LifetimeWork is the lifetime close_when_done stamps. It is store.LifetimeWork, which this package does not
 // import.
 const LifetimeWork = "work"
-
-// launchWorkerHandler is atrium_launch_worker: atrium_launch with the card marked lifetime work.
-func (c *controlMCP) launchWorkerHandler(ctx context.Context, req *mcp.CallToolRequest, in launchInput) (
-	*mcp.CallToolResult, launchOutput, error) {
-
-	in.Lifetime = LifetimeWork
-	return c.launchHandler(ctx, req, in)
-}
 
 func (c *controlMCP) launchHandler(ctx context.Context, req *mcp.CallToolRequest, in launchInput) (
 	*mcp.CallToolResult, launchOutput, error) {
 
 	out := launchOutput{}
+	if in.CloseWhenDone {
+		in.Lifetime = LifetimeWork
+	}
 	in.Home = strings.TrimSpace(in.Cwd) == "" && strings.TrimSpace(in.Repo) == ""
 	if strings.TrimSpace(in.Cwd) != "" && strings.TrimSpace(in.Repo) != "" {
 		return nil, out, &ctl.RefusedError{Msg: "pass cwd for a directory you made, or repo for one atrium makes, not both"}
@@ -1797,7 +1579,7 @@ func (c *controlMCP) launchHandler(ctx context.Context, req *mcp.CallToolRequest
 // launcherDir is the directory of the launcher's card on its own room, "" when it cannot be read. Best effort: the
 // room it launches on only asks git about it.
 func (c *controlMCP) launcherDir(ctx context.Context, room, id string) string {
-	t, _, _, err := c.readCard(ctx, room, id, false, false)
+	t, _, err := c.readCard(ctx, room, id, false)
 	if err != nil {
 		return ""
 	}
@@ -2276,7 +2058,7 @@ func aliasBeats(s, c, bs, bc string) bool {
 
 // ── cull ────────────────────────────────────────────────────────────────────────
 
-// cullTimeout bounds atrium_cull's one call to the room. Longer than
+// cullTimeout bounds atrium_close merged=true's one call to the room. Longer than
 // controlTimeout, because the room waits out the worker's exit and then runs git
 // before it answers.
 const cullTimeout = 60 * time.Second
@@ -2320,7 +2102,7 @@ func (c *controlMCP) cullHandler(ctx context.Context, req *mcp.CallToolRequest, 
 	// Only a card on the caller's own room can be the caller.
 	if me := ctl.AgentOf(req); me != "" && wire.EqualFold(scope, room) {
 		if myID, _, err := c.ResolvePeer(ctx, room, me); err == nil && myID == id {
-			return nil, out, fmt.Errorf("a worker cannot cull itself. whoever accepts the work culls it")
+			return nil, out, fmt.Errorf("a worker cannot reclaim itself. whoever accepts the work closes it with merged")
 		}
 	}
 	if in.Hold {
@@ -2328,7 +2110,7 @@ func (c *controlMCP) cullHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		// rather than reading the flag as an ordinary cull.
 		by := ctl.AgentOf(req)
 		if by == "" {
-			by = "atrium_cull"
+			by = "atrium_close"
 		}
 		// To the card's own room, which is not the caller's for name@room (f-010).
 		if err := c.Ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/cull/hold", scope,
@@ -2340,7 +2122,7 @@ func (c *controlMCP) cullHandler(ctx context.Context, req *mcp.CallToolRequest, 
 			}
 			return nil, out, err
 		}
-		out.Note = "held. it will not be culled automatically, only by an explicit atrium_cull."
+		out.Note = "held. it will not be culled automatically, only by an explicit atrium_close merged=true."
 		return nil, out, nil
 	}
 	long := &controlMCP{board: c.board, client: &http.Client{Timeout: cullTimeout, Transport: c.client.Transport}}
@@ -2383,6 +2165,38 @@ type closeInput struct {
 	Card    string            `json:"card" jsonschema:"the card to close: a card id, handle or alias. name@room or room~id for a card on another room"`
 	Confirm bool              `json:"confirm,omitempty" jsonschema:"false (the default) only answers what a close would do. true closes"`
 	Answers map[string]string `json:"answers,omitempty" jsonschema:"keep, stash or delete for each asked worktree, by its seq"`
+	Merged  bool              `json:"merged,omitempty" jsonschema:"reclaim a finished worker whose branch is merged and deployed, with no preview"`
+	Into    string            `json:"into,omitempty" jsonschema:"merged: the branch its branch must be merged into. default claude/main"`
+	Tip     string            `json:"tip,omitempty" jsonschema:"merged: a merge proof made where the area branch lives. the room reclaims only if its worktree is on it"`
+	Hold    bool              `json:"hold,omitempty" jsonschema:"keep the worker instead: cancels the automatic reclaim of a merged worker for good"`
+}
+
+// closeOrReclaim is atrium_close: merged or hold is the reclaim of a finished worker, anything else the operator's close.
+// A worker class is refused the reclaim, as it was never served the cull.
+func (c *controlMCP) closeOrReclaim(shut mcp.ToolHandlerFor[closeInput, map[string]any],
+	cull mcp.ToolHandlerFor[cullInput, cullOutput], class ctl.Class) mcp.ToolHandlerFor[closeInput, map[string]any] {
+
+	return func(ctx context.Context, req *mcp.CallToolRequest, in closeInput) (*mcp.CallToolResult, map[string]any, error) {
+		if !in.Merged && !in.Hold {
+			return shut(ctx, req, in)
+		}
+		out := map[string]any{}
+		if class != ctl.ClassFull && class != ctl.ClassFullResident {
+			return nil, out, fmt.Errorf("a worker does not reclaim. whoever accepts the work closes it with merged")
+		}
+		if in.Confirm || len(in.Answers) > 0 {
+			return nil, out, fmt.Errorf("merged and hold take no confirm or answers. leave them out")
+		}
+		_, res, err := cull(ctx, req, cullInput{Card: in.Card, Into: in.Into, Hold: in.Hold, Tip: in.Tip})
+		if err != nil {
+			return nil, out, err
+		}
+		raw, err := json.Marshal(res)
+		if err == nil {
+			err = json.Unmarshal(raw, &out)
+		}
+		return nil, out, err
+	}
 }
 
 // closeHandler forwards a close to the card's room, which makes every check and
@@ -2519,7 +2333,7 @@ func (c *controlMCP) wakeHandler(ctx context.Context, req *mcp.CallToolRequest, 
 	out := wakeOutput{}
 	me := ctl.AgentOf(req)
 	if me == "" {
-		return nil, out, fmt.Errorf("atrium_wake_after_restart is for a session atrium knows. this call did " +
+		return nil, out, fmt.Errorf("atrium_remind when=restart is for a session atrium knows. this call did " +
 			"not say which one it is")
 	}
 	room := ctl.RoomOf(req)

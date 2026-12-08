@@ -124,7 +124,7 @@ func TestStdioControlHasBothGitTools(t *testing.T) {
 	for _, tl := range res.Tools {
 		have[tl.Name] = true
 	}
-	for _, n := range []string{"atrium_git_push", "atrium_git_url", "atrium_git_clone", "atrium_ci"} {
+	for _, n := range []string{"atrium_git_push", "atrium_git_url", "atrium_ci"} {
 		if !have[n] {
 			t.Errorf("the stdio control has no %s", n)
 		}

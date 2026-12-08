@@ -200,8 +200,9 @@ The two shapes differ in the folder and in what lasts:
 The room's clone of `repo` comes from the hub (`atrium_git_url` and fetch), like every worker's, and is never the main
 checkout: a worktree is added from it, and `inspectCull`'s refusal of the main checkout is untouched.
 
-**Reaping and the cleanup rules.** A task card is reaped by capture, not by `atrium_cull` and not by the merged sweep,
-because capture is a stronger proof than either: the hub holds the branch, so nothing on the room is the only copy.
+**Reaping and the cleanup rules.** A task card is reaped by capture, not by `atrium_close merged` and not by the merged
+sweep, because capture is a stronger proof than either: the hub holds the branch, so nothing on the room is the only
+copy.
 The rules of `r-card-reclaim-on-done` stay true for every other card. Cleanup only what atrium created holds: the folder
 and the worktree are removed by the `card_home` row atrium wrote, and nothing else on the room is touched. The card
 stays, archived.

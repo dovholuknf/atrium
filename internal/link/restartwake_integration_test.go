@@ -12,9 +12,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// atrium_wake_after_restart queues on the CALLER's card and nobody else's, and
+// atrium_remind when=restart queues on the CALLER's card and nobody else's, and
 // clears with DELETE. The room does the rest. See docs/runtime/restart-wake.md.
-func TestWakeAfterRestartQueuesOnTheCallersOwnCard(t *testing.T) {
+func TestRemindWhenRestartQueuesOnTheCallersOwnCard(t *testing.T) {
 	var got struct {
 		method, path, room, by string
 		body                   map[string]any
@@ -36,7 +36,7 @@ func TestWakeAfterRestartQueuesOnTheCallersOwnCard(t *testing.T) {
 	defer srv.Close()
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
-	_, out, err := c.wakeHandler(context.Background(), ctlReq("orchestrator", "beta"), wakeInput{Text: "we up"})
+	_, out, err := c.remindHandler(context.Background(), ctlReq("orchestrator", "beta"), remindInput{When: "restart", Text: "we up"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,21 +46,31 @@ func TestWakeAfterRestartQueuesOnTheCallersOwnCard(t *testing.T) {
 	if got.body["text"] != "we up" || got.body["by"] != "orchestrator" {
 		t.Fatalf("queued body %v", got.body)
 	}
-	if !out.Queued || out.Card != "o1" || out.Replaced != "older" {
+	if out["queued"] != true || out["card"] != "o1" || out["replaced"] != "older" {
 		t.Fatalf("answer %+v", out)
 	}
 
-	if _, out, err = c.wakeHandler(context.Background(), ctlReq("orchestrator", "beta"), wakeInput{Clear: true}); err != nil {
+	if _, out, err = c.remindHandler(context.Background(), ctlReq("orchestrator", "beta"), remindInput{When: "restart", Action: "cancel"}); err != nil {
 		t.Fatal(err)
 	}
-	if got.method != http.MethodDelete || got.path != "/v1/tasks/o1/restart-wake" || got.by != "orchestrator" || !out.Cleared {
+	if got.method != http.MethodDelete || got.path != "/v1/tasks/o1/restart-wake" || got.by != "orchestrator" || out["cleared"] != true {
 		t.Fatalf("cleared with %s %s by %q: %+v", got.method, got.path, got.by, out)
 	}
 
-	if _, _, err := c.wakeHandler(context.Background(), ctlReq("", "beta"), wakeInput{Text: "x"}); err == nil {
+	if _, _, err := c.remindHandler(context.Background(), ctlReq("", "beta"), remindInput{When: "restart", Text: "x"}); err == nil {
 		t.Fatal("a caller with no handle queued a wake")
 	}
-	if _, _, err := c.wakeHandler(context.Background(), ctlReq("orchestrator", "beta"), wakeInput{}); err == nil {
+	if _, _, err := c.remindHandler(context.Background(), ctlReq("orchestrator", "beta"), remindInput{When: "restart", Action: "set"}); err == nil {
 		t.Fatal("a wake with no text was queued")
+	}
+	if _, _, err := c.remindHandler(context.Background(), ctlReq("orchestrator", "beta"), remindInput{When: "restart", Text: "x", Card: "w1"}); err == nil {
+		t.Fatal("a wake was queued on another card")
+	}
+
+	if _, _, err := c.remindHandler(context.Background(), ctlReq("orchestrator", "beta"), remindInput{When: "restart"}); err != nil {
+		t.Fatal(err)
+	}
+	if got.method != http.MethodGet || got.path != "/v1/tasks/o1/restart-wake" {
+		t.Fatalf("listed with %s %s", got.method, got.path)
 	}
 }

@@ -25,7 +25,8 @@ import (
 // launcher's copy is durable before the runner is asked to go.
 //
 // A scratch launch is exited like any other: it gets no keep-open tag of its own, so it never holds a launch slot after
-// its done report and `atrium_cull` can reclaim its directory. A launcher that wants one open passes the tag.
+// its done report and `atrium_close merged=true` can reclaim its directory. A launcher that wants one open passes
+// the tag.
 
 // exitOnReportDelay is how long the worker is left running after its report is recorded, so the launcher's
 // delivery is under way before the worker's terminal goes. A variable so a test does not wait.

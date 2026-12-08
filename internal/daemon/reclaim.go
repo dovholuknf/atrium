@@ -22,7 +22,7 @@ import (
 //     `atrium_say` to the launcher that starts `done <sha>`. All three land in finish(), so they cannot drift.
 //  2. THE LAUNCHER SAYS MERGED AND DEPLOYED, and the card is reclaimed: its session, its worktree and branch, its
 //     BRIEF.md, its scratch directory and whatever its inventory lists. The card's row, its transcript and its
-//     history stay, because cards are durable. The signal is `atrium_cull`, the call that was already the
+//     history stay, because cards are durable. The signal is `atrium_close merged=true`, the call that was already the
 //     launcher's acceptance. A new verb would be a second way to say the same thing, and a mark on the card would
 //     be a claim nobody made: only the launcher knows the work is deployed, so only its call can mean it. Nothing
 //     on the room reclaims on a merge alone any more, because a merge is not a deploy. See mergedGrace.

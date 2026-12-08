@@ -33,7 +33,7 @@ func TestEveryLaunchArgTheRoomReadsIsAdvertisedByStdioControl(t *testing.T) {
 	}
 	seen := 0
 	for _, tl := range res.Tools {
-		if tl.Name != "atrium_launch" && tl.Name != "atrium_launch_worker" {
+		if tl.Name != "atrium_launch" {
 			continue
 		}
 		seen++
@@ -41,8 +41,8 @@ func TestEveryLaunchArgTheRoomReadsIsAdvertisedByStdioControl(t *testing.T) {
 			t.Errorf("%s does not advertise %q, which the room reads", tl.Name, arg)
 		}
 	}
-	if seen != 2 {
-		t.Fatalf("found %d launch tools, want 2", seen)
+	if seen != 1 {
+		t.Fatalf("found %d launch tools, want 1", seen)
 	}
 }
 

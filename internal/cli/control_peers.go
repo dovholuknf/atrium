@@ -17,6 +17,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/link"
+	"github.com/dovholuknf/atrium/internal/link/ctl"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -157,34 +158,9 @@ func addPeerTools(s *mcp.Server) {
 			"that is not answering is refused and not held, so launch again when it is. A launch that " +
 			"may have started is `unconfirmed`: look at `atrium_peers` with `rooms` before launching " +
 			"again. Needs a hub that knows launching on another room.\n\n" +
-			"Returns the card id. Use it with `atrium_task`, `atrium_say` and `atrium_exit`.",
+			"CLOSE WHEN DONE OR LEFT OPEN is the one choice to make. `close_when_done: true` is parallel work that ends in a merge or a report: atrium exits its runner once its branch merges or a few seconds after its final `atrium_done`, and `atrium_say` with `wake: true` resumes it for another round. Leave it out for an investigation, a long conversation, or anything the human said to leave open.\n\n" +
+			"Returns the card id. Use it with `atrium task`, `atrium_say` and `atrium_exit`.",
 	}, launchHandler)
-
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "atrium_launch_worker",
-		Description: "Start a new agent for PARALLEL WORK that ends when its branch merges. Same parameters as " +
-			"`atrium_launch`, and the same session, but the card is CLOSE WHEN DONE: once its branch is merged " +
-			"to claude/main atrium EXITS its runner, and it also exits it a few seconds after the worker's own final " +
-			"`atrium_done`, scratch or not, so a finished worker never holds a launch slot. Pass `resident: true` to " +
-			"keep one running. A blocked worker keeps running. The card and the worktree stay, and `atrium_say` with " +
-			"`wake: true` resumes the worker for another round. A card with no repo closes when it reports done, and " +
-			"its folder goes with it, unless it holds work to ask about. Use it for a worker with a job that ends in a " +
-			"merge or a report.\n\n" +
-			"Use `atrium_launch` instead for an investigation, a long conversation, or anything the human said to " +
-			"leave open: atrium never exits that card on a merge. Which one you call is the choice, so make it.",
-	}, launchWorkerHandler)
-
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "atrium_task",
-		Description: "One card: its status, what its runner is doing right now, and its recent " +
-			"events.\n\n" +
-			"This does NOT return what the session printed. Atrium records that a session ran " +
-			"and every status it moved through, never its output, so `needs-input` here means " +
-			"it stopped and not what it said. To learn what it thinks, ask it, and have it " +
-			"answer with `atrium_say`.\n\n" +
-			"A card on ANOTHER ROOM is `name@room`, `alias@room` or `room~id`, as `atrium_say` " +
-			"takes it, asked of this room's hub.",
-	}, taskHandler)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "atrium_exit",
@@ -317,6 +293,7 @@ type card struct {
 	Activity      struct {
 		What string `json:"what"`
 	} `json:"activity"`
+	Seen *ctl.Seen `json:"seen,omitempty"`
 }
 
 // ── peers ───────────────────────────────────────────────────────────────────
@@ -453,7 +430,7 @@ type SayInput struct {
 }
 
 type SayOutput struct {
-	// Say is this say's id, for looking it up afterwards through atrium_task with says.
+	// Say is this say's id, for looking it up afterwards through `atrium task --says`.
 	Say string `json:"say,omitempty"`
 	// Via is how the name resolved: handle, alias or card.
 	Via string `json:"via,omitempty"`
@@ -650,7 +627,7 @@ func resolvePeer(ctx context.Context, who string) (id, handle string, err error)
 // ── launch ──────────────────────────────────────────────────────────────────
 
 type LaunchInput struct {
-	// Lifetime is not a parameter: atrium_launch_worker sets it to `work`.
+	// Lifetime is not a parameter: close_when_done sets it to `work`.
 	Lifetime string `json:"-"`
 	Cwd      string `json:"cwd,omitempty" jsonschema:"a directory you made to run in. it has to exist already. leave it out and atrium makes the card's own folder under the room's card root (with a worktree when you name repo). not together with repo"`
 	Repo     string `json:"repo,omitempty" jsonschema:"the repository to work in, as host/owner/repo (cloned from the hub when the room has no clone yet) or an absolute path to a clone on the room. atrium makes the card's home under its card root and adds a git worktree there as the card's directory. use this instead of making a worktree yourself. not together with cwd"`
@@ -680,13 +657,14 @@ type LaunchInput struct {
 	Runner string   `json:"runner,omitempty" jsonschema:"which configured runner to start. default is claude when the room has it, else the first runner it finds"`
 	Tags   []string `json:"tags,omitempty" jsonschema:"a pile or topic shared by many cards, like pr, zendesk or a repo name such as ziti-sdk-c. not an item id (pass item), not a ticket number, not a role"`
 	// Resident marks a long-lived card. See link.ResidentTag.
-	Resident bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
-	TopLevel bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
+	Resident      bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
+	CloseWhenDone bool `json:"close_when_done,omitempty" jsonschema:"PARALLEL WORK that ends when its branch merges: once the branch is merged to claude/main atrium exits the runner, and also a few seconds after the worker's own final atrium_done, so a finished worker never holds a launch slot. a blocked worker keeps running, and the card and worktree stay. a card with no repo closes when it reports done. leave it out for an investigation, a long conversation or anything the human said to leave open"`
+	TopLevel      bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
 	// Item names the backlog item the worker works on. See link.WorkTagPrefix.
 	Item string `json:"item,omitempty" jsonschema:"a strong suggestion: pass an item, leave it out only for a one-off. the backlog item this worker works on, by id (like f-new-thing), or new:<title> to file one under your department (general when you have none) as you launch, or rerun:<id> to launch again on an item that already has a result. work is named in the backlog, so find the id with atrium_backlog list. a launch with no item proceeds, and the reply says none was attached"`
 	// Isolated starts the worker as an isolated item. See link.ItemTag.
 	ItemOwner string `json:"item_owner,omitempty" jsonschema:"with isolated: who owns the item and hears when it is blocked or finished. empty is you, the creating session. orchestrator or director is whoever holds that role when it ends. human is the person at the board, and no session is told. tester is refused, it has several holders"`
-	Isolated  bool   `json:"isolated,omitempty" jsonschema:"start the worker ISOLATED: a task whose only routing is to tell whoever wanted it when it is done. its ending lines never mention a launcher, its opening prompt comes from atrium, it has no atrium_say, atrium_peers, atrium_task or atrium_report, and atrium refuses any say from it. leave it out for an ordinary worker, which is unchanged"`
+	Isolated  bool   `json:"isolated,omitempty" jsonschema:"start the worker ISOLATED: a task whose only routing is to tell whoever wanted it when it is done. its ending lines never mention a launcher, its opening prompt comes from atrium, it has no atrium_say, atrium_peers or atrium_report, and atrium refuses any say from it. leave it out for an ordinary worker, which is unchanged"`
 	// The launch options, as the hub's atrium_launch takes them. See
 	// docs/runtime/launch-options-design.md.
 	Model  string            `json:"model,omitempty" jsonschema:"which model the runner starts on, in the shape its runner row declares. not checked against any list. empty is the runner's default"`
@@ -769,18 +747,13 @@ func writeBrief(cwd, brief string) (string, error) {
 // it.
 func briefPrompt(prompt string) string { return daemon.BriefPrompt(briefFile, prompt) }
 
-// launchWorkerHandler is atrium_launch_worker: atrium_launch with the card marked lifetime work.
-func launchWorkerHandler(ctx context.Context, req *mcp.CallToolRequest, in LaunchInput) (
-	*mcp.CallToolResult, LaunchOutput, error) {
-
-	in.Lifetime = link.LifetimeWork
-	return launchHandler(ctx, req, in)
-}
-
 func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) (
 	*mcp.CallToolResult, LaunchOutput, error) {
 
 	out := LaunchOutput{}
+	if in.CloseWhenDone {
+		in.Lifetime = link.LifetimeWork
+	}
 	atriumHome := strings.TrimSpace(in.Cwd) == ""
 	in.Home = atriumHome && strings.TrimSpace(in.Repo) == ""
 	if !atriumHome && strings.TrimSpace(in.Repo) != "" {
@@ -980,6 +953,8 @@ type TaskInput struct {
 	Events bool `json:"events,omitempty" jsonschema:"include recent events"`
 	// Says includes the says this card sent and received, and what became of each.
 	Says bool `json:"says,omitempty" jsonschema:"include the says this card sent and received, with their state, channel and whether a reply is owed"`
+	// Notices is what a card that holds its notices reads instead of having them typed. Reading your own marks them read.
+	Notices bool `json:"notices,omitempty"`
 }
 
 // TaskSay is one say on a card, from its own side.
@@ -1016,7 +991,20 @@ type TaskOutput struct {
 	Owned   bool        `json:"atrium_owns_terminal"`
 	Events  []TaskEvent `json:"events,omitempty"`
 	Says    []TaskSay   `json:"says,omitempty"`
-	Note    string      `json:"note,omitempty"`
+	// Notices are the automatic notices and fyi says held on the card, the last 20.
+	Notices []TaskNotice `json:"notices,omitempty"`
+	Seen    *ctl.Seen    `json:"seen,omitempty"`
+	Note    string       `json:"note,omitempty"`
+}
+
+// TaskNotice is one notice atrium kept on a card that holds its notices instead of typing it.
+type TaskNotice struct {
+	At     string `json:"at"`
+	Source string `json:"source"`
+	Kind   string `json:"kind,omitempty"`
+	About  string `json:"about,omitempty"`
+	Card   string `json:"about_card,omitempty"`
+	Text   string `json:"text"`
 }
 
 func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
@@ -1024,6 +1012,15 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 
 	out := TaskOutput{}
 	who := strings.TrimSpace(in.Card)
+	own := who == ""
+	if own && strings.TrimSpace(in.Dismiss) == "" {
+		if who = meID(); who == "" {
+			if who = strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME")); who == "" {
+				return nil, out, fmt.Errorf("say which card. this session is not on the board, " +
+					"so it has no card of its own to default to")
+			}
+		}
+	}
 	if dismiss := strings.TrimSpace(in.Dismiss); dismiss != "" {
 		me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
 		if me == "" {
@@ -1048,8 +1045,6 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 		}
 	}
 	if isAcross(who) {
-		// ANOTHER ROOM, by way of this room's hub. See item 68 in
-		// docs/backlog-2.md.
 		path := "/v1/peers/card?to=" + url.QueryEscape(who)
 		if in.Events {
 			path += "&events=1"
@@ -1070,7 +1065,14 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 	}
 	id, _, err := resolvePeer(ctx, who)
 	if err != nil {
-		return nil, out, err
+		if own || isAcross(who) {
+			return nil, out, err
+		}
+		across, ferr := everywhereNamed(ctx, who, err)
+		if ferr != nil {
+			return nil, out, ferr
+		}
+		return taskHandler(ctx, nil, TaskInput{Card: across, Events: in.Events})
 	}
 	var t card
 	if err := ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id), nil, &t); err != nil {
@@ -1079,6 +1081,15 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 	out.Card, out.Handle, out.Title = t.ID, t.Wire, t.Title
 	out.Status, out.Doing, out.Where, out.Why = t.Status, t.Activity.What, t.Worktree, t.Why
 	out.Idle, out.Waiting, out.Owned = t.Idle, t.Wait, t.Superv
+	out.Seen = t.Seen
+	if in.Notices {
+		out.Notices = heldNotices(ctx, id)
+		if own && len(out.Notices) > 0 {
+			// Stamped with the newest notice handed back and never with now, so one held after the read stays unread.
+			_ = ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/notices-read",
+				map[string]string{"through": out.Notices[len(out.Notices)-1].At}, nil)
+		}
+	}
 
 	if in.Events {
 		var body struct {
@@ -1089,8 +1100,7 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 		}
 		if err := ask(ctx, http.MethodGet,
 			"/v1/tasks/"+url.PathEscape(id)+"/events", nil, &body); err == nil {
-			// The tail, because the useful end of a history is the recent one
-			// and a card that has been up for days has hundreds.
+			// The tail: a card up for days has hundreds.
 			from := 0
 			if len(body.Events) > 20 {
 				from = len(body.Events) - 20
@@ -1142,6 +1152,71 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 
 const taskNote = "status and events only. atrium does not record what a session printed, so this " +
 	"cannot tell you what it said or thinks."
+
+// heldNotices reads the notices held on a card from its events, the last 20. A failed read is none.
+func heldNotices(ctx context.Context, id string) []TaskNotice {
+	var body struct {
+		Events []struct {
+			At      string          `json:"at"`
+			Kind    string          `json:"kind"`
+			Payload json.RawMessage `json:"payload"`
+		} `json:"events"`
+	}
+	if ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id)+"/events", nil, &body) != nil {
+		return nil
+	}
+	var out []TaskNotice
+	for _, e := range body.Events {
+		if e.Kind != "notified" {
+			continue
+		}
+		var p struct {
+			Held   bool   `json:"held"`
+			Source string `json:"source"`
+			About  string `json:"about"`
+			Card   string `json:"about_card"`
+			Text   string `json:"text"`
+		}
+		if json.Unmarshal(e.Payload, &p) != nil || !p.Held {
+			continue
+		}
+		n := TaskNotice{At: e.At, Source: p.Source, About: p.About, Card: p.Card, Text: p.Text}
+		if p.Source == "fyi" {
+			n.Kind, n.Text = "fyi", "fyi from "+p.About+": "+p.Text
+		}
+		out = append(out, n)
+	}
+	if len(out) > 20 {
+		out = out[len(out)-20:]
+	}
+	return out
+}
+
+// everywhereNamed is the one card tagged atrium:everywhere on another room that a bare name missed on this room
+// means, as `name@room`. A read falls through like a say does. None answers the miss, two or more name both.
+func everywhereNamed(ctx context.Context, who string, miss error) (string, error) {
+	var more struct {
+		Peers []Peer `json:"peers"`
+	}
+	if ask(ctx, http.MethodGet, "/v1/peers/rooms?everywhere=1", nil, &more) != nil {
+		return "", miss
+	}
+	bare := strings.TrimPrefix(who, "@")
+	var hits []string
+	for _, p := range more.Peers {
+		name, _, _ := strings.Cut(p.Handle, "@")
+		if name == who || (p.Alias != "" && strings.EqualFold(p.Alias, bare)) {
+			hits = append(hits, p.Handle)
+		}
+	}
+	switch len(hits) {
+	case 0:
+		return "", miss
+	case 1:
+		return hits[0], nil
+	}
+	return "", fmt.Errorf("%q is on more than one room: %s", who, strings.Join(hits, ", "))
+}
 
 // isAcross is whether an address names a room at all, `name@room` or
 // `room~id`. The room decides whether that room is itself.

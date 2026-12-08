@@ -42,7 +42,7 @@ const itemToolDesc = "Items you own: work you started with `item` on a launch, o
 	"terminal."
 
 type itemInput struct {
-	Action  string   `json:"action" jsonschema:"list, get, show, unblock, cancel or submit"`
+	Action  string   `json:"action" jsonschema:"list, get, show, unblock, cancel, submit, a task_ action or a wait_ action"`
 	Pool    string   `json:"pool,omitempty" jsonschema:"for submit: the pool's name"`
 	Brief   string   `json:"brief,omitempty" jsonschema:"for submit: the task, typed to whichever card takes it"`
 	Owner   string   `json:"owner,omitempty" jsonschema:"for submit: human, orchestrator or director. empty is you"`
@@ -57,9 +57,15 @@ type itemInput struct {
 	Model   string   `json:"model,omitempty" jsonschema:"for task_add: the model the worker runs on. empty is the launch default"`
 	Context string   `json:"context,omitempty" jsonschema:"for task_add and task_context: the words every task of this item carries in its brief, up to 2 KB"`
 	Kind    string   `json:"kind,omitempty" jsonschema:"for task_add: scratch. code is not built yet"`
-	Repo    string   `json:"repo,omitempty" jsonschema:"for task_add: reserved for code tasks"`
+	Repo    string   `json:"repo,omitempty" jsonschema:"for the wait_ actions: one repository from the hub's git_repos, only when it has more than one. for task_add: reserved"`
 	Base    string   `json:"base,omitempty" jsonschema:"for task_add: reserved for code tasks"`
 	After   []string `json:"after,omitempty" jsonschema:"for task_add: reserved for ordered tasks"`
+	WaitsOn []string `json:"waits_on,omitempty" jsonschema:"for wait_add: item ids, or live:<item>, room:<name>, sha:<commit>, or free text"`
+	Why     string   `json:"why,omitempty" jsonschema:"for wait_add: why it waits, read back later"`
+	Open    *bool    `json:"open,omitempty" jsonschema:"for wait_list: only open gates. default true"`
+	Dept    string   `json:"dept,omitempty" jsonschema:"for wait_ready: the department, e.g. runtime"`
+	From    string   `json:"from,omitempty" jsonschema:"for wait_rename: the old id"`
+	To      string   `json:"to,omitempty" jsonschema:"for wait_rename: the new id"`
 }
 
 type itemOutput struct {
@@ -70,6 +76,11 @@ type itemOutput struct {
 	// Lines and Folder are `show`: one line per step, and where the item's logs live.
 	Lines  []string `json:"lines,omitempty"`
 	Folder string   `json:"folder,omitempty"`
+	// Gates, Ready, ReadyItems and Moved are the wait_ actions, depsHandler's answer.
+	Gates      []depView   `json:"gates,omitempty"`
+	Ready      *bool       `json:"ready,omitempty"`
+	ReadyItems []readyItem `json:"ready_items,omitempty"`
+	Moved      *int        `json:"moved,omitempty"`
 }
 
 // ownerItemTools is atrium_item over one way to reach the hub's endpoints, as backlogTools is.
@@ -85,7 +96,19 @@ func (c *controlMCP) registerItems(s *mcp.Server, class ctl.Class) {
 		},
 		by: callerName,
 	}
-	addTool(s, class, &mcp.Tool{Name: "atrium_item", Description: itemToolDesc}, t.itemHandler)
+	deps := audited(c, "ctl-deps", describeDeps, c.depsHandler)
+	addTool(s, class, &mcp.Tool{Name: "atrium_item", Description: itemToolDesc + itemWaitsDesc},
+		func(ctx context.Context, req *mcp.CallToolRequest, in itemInput) (*mcp.CallToolResult, itemOutput, error) {
+			action, ok := strings.CutPrefix(strings.TrimSpace(in.Action), "wait_")
+			if !ok {
+				return t.itemHandler(ctx, req, in)
+			}
+			var out itemOutput
+			_, d, err := deps(ctx, req, depsInput{Action: action, Item: in.ID, WaitsOn: in.WaitsOn, Why: in.Why,
+				Open: in.Open, Dept: in.Dept, From: in.From, To: in.To, Repo: in.Repo})
+			out.Gates, out.Ready, out.ReadyItems, out.Moved, out.Note = d.Gates, d.Ready, d.Items, d.Moved, d.Note
+			return nil, out, err
+		})
 }
 
 // AddRoomItemTools puts atrium_item on a room's stdio control server. call reaches the hub through the room, and by is
@@ -168,6 +191,9 @@ func (t ownerItemTools) itemHandler(ctx context.Context, req *mcp.CallToolReques
 	}
 	if strings.HasPrefix(strings.TrimSpace(in.Action), "task_") {
 		return t.taskAction(ctx, req, in)
+	}
+	if strings.HasPrefix(strings.TrimSpace(in.Action), "wait_") {
+		return nil, out, &ctl.RefusedError{Msg: "the wait_ actions are on the hub's atrium_item, not this room's"}
 	}
 	return nil, out, &ctl.RefusedError{Msg: fmt.Sprintf("action %q is not one of list, get, show, unblock, cancel, submit, task_add, task_list, "+
 		"task_hold, task_release, task_cancel, task_retry, task_context", in.Action)}

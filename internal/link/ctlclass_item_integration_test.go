@@ -70,7 +70,8 @@ func itemLaunchBody(t *testing.T, h *classHarness, args map[string]any) map[stri
 	t.Helper()
 	before := len(*h.launches)
 	s := h.connect(t, "boss", "alpha")
-	if _, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_launch_worker", Arguments: args}); err != nil {
+	args["close_when_done"] = true
+	if _, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_launch", Arguments: args}); err != nil {
 		t.Fatalf("launch: %v", err)
 	}
 	if len(*h.launches) != before+1 {
@@ -118,7 +119,8 @@ func TestAUIItemWorkerWaitsForTheApprovedMockAndAMockReviewIsLaunchable(t *testi
 	h.flow = map[string]map[string]any{"f-ui": {"item_id": "f-ui", "stage": "mocked", "ui": true}}
 	s := h.connect(t, "boss", "alpha")
 	call := func(args map[string]any) error {
-		res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_launch_worker", Arguments: args})
+		args["close_when_done"] = true
+		res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_launch", Arguments: args})
 		if err == nil && res.IsError {
 			err = fmt.Errorf("%v", res.Content[0].(*mcp.TextContent).Text)
 		}

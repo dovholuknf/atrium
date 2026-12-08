@@ -114,7 +114,7 @@ func (l linkRelay) reach(ctx context.Context, req wire.RelayRequest) (daemon.Rel
 	if t := ans.Task; t != nil {
 		res.Task = &daemon.RemoteTask{
 			Card: t.Card, Handle: t.Handle, Title: t.Title, Status: t.Status, Doing: t.Doing, Where: t.Where,
-			Why: t.Why, Idle: t.Idle, Waiting: t.Waiting, Owned: t.Owned,
+			Why: t.Why, Idle: t.Idle, Waiting: t.Waiting, Owned: t.Owned, Seen: t.Seen,
 		}
 		for _, e := range t.Events {
 			res.Task.Events = append(res.Task.Events, daemon.RemoteEvent{At: e.At, Kind: e.Kind})

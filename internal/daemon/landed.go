@@ -21,8 +21,9 @@ import (
 //
 // THE SWEEP reclaims an agent-launched worker that is landed, idle for merged_cull_grace and sitting at needs-input or
 // done, whether or not it ever said done. It is asked to leave, its worktree is removed only when clean and its branch
-// pruned, by the same cull an explicit atrium_cull runs. A card the operator started is never in scope. A landed card
-// that is kept, by a tag, a hold, an open question or a dirty worktree, says so on the board through landedKeptFor.
+// pruned, by the same cull an explicit atrium_close merged=true runs. A card the operator started is never in scope.
+// A landed card that is kept, by a tag, a hold, an open question or a dirty worktree, says so on the board through
+// landedKeptFor.
 
 // landedRecheck is how often one card's landing is read again: every read is a few git commands.
 const landedRecheck = 10 * time.Minute

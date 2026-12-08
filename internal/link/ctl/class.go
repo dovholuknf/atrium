@@ -22,7 +22,6 @@ var WorkerTools = map[string]bool{
 	"atrium_gate": true,
 	// How a worker says what a test found, pinned to its own commit. See record_mcp.go.
 	"atrium_record": true,
-	"atrium_task":   true,
 	"atrium_alias":  true,
 	// A card asks the hub to bring something back to it later. See control_remind.go.
 	"atrium_remind": true,
@@ -56,14 +55,14 @@ var WorkerTools = map[string]bool{
 }
 
 // ItemWithheld is what an item worker loses from the worker set: every way to talk to anything but the tool that ends
-// its work. The same four the say endpoint refuses for, so a worker that reached one by lying about its class meets
+// its work. The same three the say endpoint refuses for, so a worker that reached one by lying about its class meets
 // the refusal there.
 var ItemWithheld = map[string]bool{
-	"atrium_say": true, "atrium_peers": true, "atrium_task": true, "atrium_report": true,
+	"atrium_say": true, "atrium_peers": true, "atrium_report": true,
 }
 
 // LaunchTools are what Elevated adds to a worker class.
-var LaunchTools = map[string]bool{"atrium_launch": true, "atrium_launch_worker": true}
+var LaunchTools = map[string]bool{"atrium_launch": true}
 
 // InClass reports whether a tool is served to a class.
 func InClass(name string, class Class) bool {

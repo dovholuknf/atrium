@@ -14,14 +14,14 @@ import (
 )
 
 // Clones in the operator's scm folder: `<git.scm_root>/<host>/<owner>/<repo>`, made by
-// `atrium_git_clone {url}`. See docs/fabric/hub-forge-design.md section 5.2.
+// the room's git clone route. See docs/fabric/hub-forge-design.md section 5.2.
 //
 // WHAT IS NOT HERE. The `hub` remote's URL is the room's stable forwarder, which another item
 // builds. This file reaches it through SCM.HubURL, and hubremote.go holds the one function that
 // adds the remote, so the two can meet in one place.
 
 // SettingSCMRoot is the room setting naming the scm folder. Empty means unset, and
-// atrium_git_clone then refuses and says how to set it. It is set on the room at install, and
+// a clone then refuses and says how to set it. It is set on the room at install, and
 // never by the hub. It is NOT `git_root`, which is where the hub's git sync keeps its clones.
 const SettingSCMRoot = "git.scm_root"
 
@@ -92,7 +92,7 @@ var ErrAsked = errors.New("this clone was made by the operator, so atrium asked 
 // ErrDenied is what a clone answers when the operator said no. The clone is left as it was.
 var ErrDenied = errors.New("the operator said no to atrium adding its remotes to this clone, so it was left as it was")
 
-// SCMResult is what atrium_git_clone answers.
+// SCMResult is what a clone in the scm folder answers.
 type SCMResult struct {
 	// Path is the clone, always under the scm folder.
 	Path string `json:"path"`

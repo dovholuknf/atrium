@@ -215,7 +215,7 @@ type RelayAnswer struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
-// RelayTask is one card on another room, as atrium_task reports it. Card is
+// RelayTask is one card on another room, as `atrium task` reports it. Card is
 // `room~id` and Handle `name@room`.
 type RelayTask struct {
 	Card    string       `json:"card"`
@@ -229,6 +229,8 @@ type RelayTask struct {
 	Waiting int          `json:"waiting_seconds,omitempty"`
 	Owned   bool         `json:"atrium_owns_terminal"`
 	Events  []RelayEvent `json:"events,omitempty"`
+	// Seen is the card's ctl.Seen, carried as it is so this package learns nothing of it.
+	Seen json.RawMessage `json:"seen,omitempty"`
 }
 
 // RelayEvent is one event on a RelayTask.

@@ -72,7 +72,7 @@ func TestCullRefusesTheCallerItself(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err := c.cullHandler(context.Background(), ctlReq("sa36", "beta"), cullInput{Card: "w1"})
-	if err == nil || !strings.Contains(err.Error(), "cannot cull itself") {
+	if err == nil || !strings.Contains(err.Error(), "cannot reclaim itself") {
 		t.Fatalf("err = %v, want a self-cull refused", err)
 	}
 	if board.culled != "" {
