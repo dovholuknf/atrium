@@ -467,14 +467,14 @@ func TestFilesToolPutContentOverTheCapIs413(t *testing.T) {
 	}
 }
 
-// A room's stdio atrium_get and atrium_files reach the hub as relayed asks, and the get lands in the asking card on the
+// A room's `atrium drop get` and `ls` reach the hub as relayed asks, and the get lands in the asking card on the
 // asking room, the link's room and never the body's.
 func TestFilesToolGetAndListRelayedThroughHubAsk(t *testing.T) {
 	h := newFilesHarness(t)
 	if _, err := h.put("r-031", putInput{Content: "payload", Name: "p.txt"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{docs.DropFilesPath, docs.DropGetPath} {
+	for _, p := range []string{docs.DropFilesPath, docs.DropGetPath, docs.DropPutPath, docs.DropExportPath} {
 		if !hubAskPath(p) {
 			t.Fatalf("%s is not relayable", p)
 		}
@@ -500,5 +500,11 @@ func TestFilesToolGetAndListRelayedThroughHubAsk(t *testing.T) {
 	if miss := h.c.hubAsk(context.Background(), "room-d", wire.RelayRequest{Op: "hub", From: "r-032", Method: "POST",
 		Path: docs.DropGetPath, Body: json.RawMessage(`{"name":"nope"}`)}); miss.OK || miss.Code != 404 {
 		t.Fatalf("missing answer = %+v", miss)
+	}
+	ans = h.c.hubAsk(context.Background(), "room-d", wire.RelayRequest{Op: "hub", From: "r-032", Method: "POST",
+		Path: docs.DropPutPath, Body: json.RawMessage(`{"content":"two","name":"q.txt"}`)})
+	var put putOutput
+	if !ans.OK || json.Unmarshal(ans.Data, &put) != nil || put.Name != "q.txt" || put.Size != 3 {
+		t.Fatalf("put answer = %+v", ans)
 	}
 }

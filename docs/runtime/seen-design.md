@@ -83,7 +83,7 @@ already follows.
 
 ### The source
 
-Atrium does not record session output, and `atrium_task` says so. This does not change that. The cheapest honest
+Atrium does not record session output, and `atrium task` says so. This does not change that. The cheapest honest
 source is the Stop hook's own payload:
 
 1. `last_assistant_message`, which recent Claude Code puts in the Stop payload. The whole text of the turn's last
@@ -234,13 +234,13 @@ running. The detector is `js/seen.js`, ticking every half second.
 
 ### Agents
 
-`atrium_task` gains a `seen` block, the same shape as above, and `card` becomes optional: empty means the calling
+`atrium task` gains a `seen` block, the same shape as above, and `card` becomes optional: empty means the calling
 session's own card, so the orchestrator asks about itself with no handle.
 
 `atrium_peers` gains `unseen` and `open_questions` (a count) per peer, so one call answers "who has something the
 operator has not read".
 
-The orchestrator's loop becomes: before saying "my questions are still open", call `atrium_task` with no card. If
+The orchestrator's loop becomes: before saying "my questions are still open", call `atrium task` with no card. If
 `seen.unseen` is true, the operator has not read the last turn and the questions should be re-surfaced in full
 rather than referred to. If `answered` is true, the operator replied, and the reply is in the prompt it is already
 holding.

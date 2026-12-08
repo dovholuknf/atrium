@@ -7,12 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// The tool is the hub's. This only reaches it through this room's daemon, which asks the hub over its link.
+// The hub keeps the capabilities. A stdio launch with needs reads them through this room's daemon, which asks the hub over its link.
 
 func roomCapabilityAsk(ctx context.Context, method, path string, out any) error {
 	err := askFor(ctx, hubAskWait, http.MethodPost, "/v1/hub/ask", map[string]any{
@@ -21,10 +19,6 @@ func roomCapabilityAsk(ctx context.Context, method, path string, out any) error 
 		return &peerToolErr{code: http.StatusNotFound, msg: "this room predates the hub backlog on its own control server. update the room"}
 	}
 	return err
-}
-
-func addCapabilityTool(s *mcp.Server) {
-	link.AddRoomCapabilityTool(s, roomCapabilityAsk)
 }
 
 // placeByNeeds is the room a stdio launch with needs goes to, read from the hub's matrix.

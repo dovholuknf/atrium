@@ -21,7 +21,7 @@ func TestBriefFileCarriesTheResourcesLineOnceEvenWithoutGitURL(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw, _ := os.ReadFile(filepath.Join(dir, briefFileName))
-		if n := strings.Count(string(raw), "atrium_resources"); n != 1 {
+		if n := strings.Count(string(raw), "atrium resources"); n != 1 {
 			t.Fatalf("gitURL=%v: the line appears %d times: %q", gitURL, n, raw)
 		}
 	}

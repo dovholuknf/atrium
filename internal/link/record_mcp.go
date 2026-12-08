@@ -11,19 +11,11 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
 
-// atrium_record: a worker saying what a test run found, pinned to the commit it ran on. See work_record.go for the rules.
+// `atrium record`: a worker saying what a test run found, pinned to the commit it ran on. See work_record.go for the rules.
 //
 // THERE IS NO SHA FIELD, AND NO KIND BUT `test`. The room reads the commit from the card's own worktree at the moment of the
 // call, with a dirty flag, and the hub refuses a worktree on another branch than the item's. A reported test is shown on the
 // item with the `reported` tag and does not make it ready: only a test atrium saw counts.
-
-const recordToolDesc = "Record a test run against the item you are working on. Call it after you run the tests, with " +
-	"the command, `pass` or `fail`, and the log. Atrium pins it to the commit your directory is at RIGHT NOW (and says " +
-	"so if there are uncommitted changes), so commit first and run the tests on the commit. You cannot name a commit, and " +
-	"you cannot record a review: atrium reads reviews itself. The call is refused when your directory is on a branch that " +
-	"is not the item's. A test you report is shown as reported, and it does not make the item ready: only a test atrium " +
-	"ran or saw does. `log` is the output as text (up to 512 KB) or `log_file` is a file inside your directory, and atrium " +
-	"keeps a copy outside the repository."
 
 type recordInput struct {
 	Kind     string  `json:"kind,omitempty" jsonschema:"what is recorded. only test"`

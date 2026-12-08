@@ -2,7 +2,7 @@
 
 There is no way to install atrium. You build it and copy the binary somewhere, and every machine ends up with a
 different somewhere. Three things go stale when that somewhere moves: every hook in `settings.json`, the logon
-task, and the binary swap `restart_atrium` performs.
+task, and the binary swap `atrium restart` performs.
 
 An `atrium install` subcommand was written for this and removed before it shipped. Copying a file to a fixed
 path is the shallow half of the problem, and doing it in-tree makes the deep half harder to reach: no version,
@@ -466,7 +466,7 @@ own hook would block is a script nobody can run locally.
 
 ### 1. Which binary is running
 
-Every hook in `settings.json` names one, the logon task names one, and `restart_atrium` swaps onto one. The
+Every hook in `settings.json` names one, the logon task names one, and `atrium restart` swaps onto one. The
 daemon records its own binary in the location file it already writes, and `claudeconf.HookExe` resolves against
 that. This is correct however the binary arrived, which is why packaging does not disturb it.
 
@@ -477,7 +477,7 @@ during a working session fails with a sharing violation that reads like a virus 
 
 ### 2. Self-update against a package manager
 
-**This is the unsolved one and it is worth naming before it bites.** `restart_atrium` renames a staged binary
+**This is the unsolved one and it is worth naming before it bites.** `atrium restart` renames a staged binary
 over the running one. Under scoop, choco, a deb or a Homebrew formula, the package manager owns that file, and a
 rename behind its back leaves it reporting a version that is not what is installed. The next `scoop update`
 would then quietly put the old one back.

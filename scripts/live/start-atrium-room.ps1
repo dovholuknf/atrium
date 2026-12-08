@@ -1,6 +1,6 @@
 # Start the claude-sg4 room, detached, with its exact arguments.
 #
-# Use this when the room is down and the hub is up, for example after a restart_atrium whose restarter never
+# Use this when the room is down and the hub is up, for example after a atrium restart whose restarter never
 # brought the room back. It does nothing if a room is already running.
 #
 # Input-lag timing is on by default (hops over 20ms are logged to room.err). Pass -NoLagLog to start without it.

@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// ReportSummaryMax is the longest summary atrium_report takes, in words. The same limit atrium_blocked has.
+// ReportSummaryMax is the longest summary `atrium finish` takes, in words. The same limit atrium_blocked has.
 const ReportSummaryMax = 50
 
-// CheckReportSummary is why the summary of an atrium_report is refused, or "": one line of up to 50 words. Trailing
+// CheckReportSummary is why the summary of a report is refused, or "": one line of up to 50 words. Trailing
 // whitespace and a trailing newline are not a second line. An empty summary is not this rule's to refuse.
 func CheckReportSummary(summary string) string {
 	s := strings.TrimSpace(summary)

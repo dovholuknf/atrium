@@ -43,6 +43,13 @@ type cardCall struct {
 }
 
 func callCard(boardURL, method, who, verb string, body any) (cardCall, error) {
+	return callCardFor(30*time.Second, boardURL, method, who, verb, body)
+}
+
+// gitWaitSlack is what a card verb that runs git waits past git's own bound.
+const gitWaitSlack = 2 * time.Minute
+
+func callCardFor(wait time.Duration, boardURL, method, who, verb string, body any) (cardCall, error) {
 	who = strings.TrimSpace(who)
 	if who == "" {
 		return cardCall{}, fmt.Errorf("say which card: a handle, an alias, name@room or an id")
@@ -67,7 +74,7 @@ func callCard(boardURL, method, who, verb string, body any) (cardCall, error) {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: wait}
 	res, err := client.Do(req)
 	if err != nil {
 		return cardCall{}, fmt.Errorf("no board answered at %s: %w", addr, err)

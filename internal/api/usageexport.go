@@ -9,7 +9,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// usageExport answers the usage rows as they are, one JSON object per line, for the hub's atrium_export. The charts
+// usageExport answers the usage rows as they are, one JSON object per line, for the hub's `atrium drop export`. The charts
 // read buckets and this reads rows. Read-only, and the same rows the room's other usage routes read.
 //
 //	GET /v1/usage/export?since=<RFC 3339>   default seven days ago

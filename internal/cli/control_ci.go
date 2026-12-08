@@ -12,14 +12,14 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// atrium_ci on the stdio server, and `atrium ci`. THE TOOL IS THE HUB'S (link.CIDoor): this file only says how this
-// server reaches the hub's forge, which is this room's daemon, which asks the hub over its link (POST /v1/hub/ci,
+// `atrium ci`. THE DOOR IS THE HUB'S (link.CIDoor): this file only says how this
+// room reaches the hub's forge, which is this room's daemon, which asks the hub over its link (POST /v1/hub/ci,
 // internal/daemon/hubci.go). Nothing here runs gh.
 
 // ciWait bounds a CI question: the hub runs gh, and an artifact download may take a while.
 const ciWait = 6 * time.Minute
 
-var errOlderCIRoom = errors.New("this room predates atrium_ci on its own control server. update the room")
+var errOlderCIRoom = errors.New("this room predates atrium ci. update the room")
 
 func roomCIDoor() link.CIDoor {
 	return link.CIDoor{
@@ -32,8 +32,4 @@ func roomCIDoor() link.CIDoor {
 			return ans, err
 		},
 	}
-}
-
-func addCITool(s *mcp.Server) {
-	link.AddCITool(s, roomCIDoor())
 }

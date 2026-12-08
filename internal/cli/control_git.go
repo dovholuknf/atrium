@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -14,8 +13,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// atrium_git_push and atrium_git_url on the stdio server, for a card on a room whose sessions run `atrium control`
-// rather than the hub's HTTP one. THE TOOLS ARE THE HUB'S (link.GitDoor): this file only says how this server
+// atrium_git_url on the stdio server, for a card on a room whose sessions run `atrium control`
+// rather than the hub's HTTP one. THE TOOL IS THE HUB'S (link.GitDoor): this file only says how this server
 // reaches the room, which is this machine's daemon, and the hub's lookup, which the room asks over its link
 // (GET /v1/hub/git/url, internal/daemon/hubremote.go).
 
@@ -28,15 +27,6 @@ func addGitTools(s *mcp.Server) {
 
 func stdioGitDoor() link.GitDoor {
 	return link.GitDoor{
-		Card: func(ctx context.Context, _ *mcp.CallToolRequest) (string, error) {
-			me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
-			if me == "" {
-				return "", fmt.Errorf("atrium_git_push is for a session atrium launched. this one has no " +
-					"ATRIUM_AGENT_NAME, so there is no card to push for")
-			}
-			id, _, err := resolvePeer(ctx, me)
-			return id, err
-		},
 		// Every caller here is on this room, so its URLs go on this room's forwarder, which is the only address
 		// this machine has for the hub. One with no card token is refused by the forwarder, with its sentence.
 		IsCard: func(*mcp.CallToolRequest) bool { return true },
@@ -55,6 +45,5 @@ func stdioGitDoor() link.GitDoor {
 			}
 			return ans, err
 		},
-		Older: olderRoom,
 	}
 }

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/spf13/cobra"
 
@@ -11,13 +12,28 @@ import (
 
 // newResources is `atrium resources`. See docs/fabric/f-003-resources-design.md.
 func newResources() *cobra.Command {
+	var board string
 	c := &cobra.Command{
 		Use:   "resources",
-		Short: "The inventory of machines and environments agents may use",
-		Long: "The inventory is the file resources.md in atrium's state dir, edited by hand and read by agents\n" +
-			"through atrium_resources. It names hosts, identities and commands, and never holds a token,\n" +
-			"password or key.",
+		Short: "The machines and environments you may use. Run it before looking for a machine",
+		Long: "Read from the hub: resources.md, the inventory the operator keeps by hand in the hub's state dir, and\n" +
+			"the rooms the hub knows, with their OS, where each toolchain is, how each reaches Linux and docker, and\n" +
+			"what hardware it has. Place GPU work with a launch's needs, like gpu:cuda or vram>=12g.\n" +
+			"No agent writes the file: tell your director what belongs in it. It names hosts, identities and\n" +
+			"commands, and never holds a token, password or key.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var out struct {
+				Text string `json:"text"`
+			}
+			if err := backlogCall(board, http.MethodGet, "/_hub/resources", nil, &out); err != nil {
+				return err
+			}
+			fmt.Fprint(cmd.OutOrStdout(), out.Text)
+			return nil
+		},
 	}
+	boardFlag(c, &board)
 	c.AddCommand(&cobra.Command{
 		Use:   "init",
 		Short: "Write a starter resources.md, and never overwrite one",

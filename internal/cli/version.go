@@ -16,7 +16,7 @@ import (
 // It is the first thing every packaging format asks for. Scoop compares it to
 // decide whether an update exists, a deb and an rpm refuse to install one
 // package over another without it, Homebrew names the bottle with it, and
-// `restart_atrium` swapping a binary over another has no way to say whether
+// `atrium restart` swapping a binary over another has no way to say whether
 // anything changed. `docs/backlog.md` has the rest under "Proper packaging".
 //
 // It also answers a question that comes up without any of that: this daemon

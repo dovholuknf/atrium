@@ -70,7 +70,7 @@ type controlMCP struct {
 	// http://127.0.0.1:7778. See loopbackBase.
 	board  string
 	client *http.Client
-	// hub forwards a restart_atrium down the link to a room. Nil in a test that
+	// hub forwards a atrium restart down the link to a room. Nil in a test that
 	// only exercises the read tools.
 	hub *Hub
 	// audit records an operational event, e.g. a launch refused by the cap. Nil
@@ -108,9 +108,8 @@ type controlMCP struct {
 	// docs is the hub's document store, read at each call so SetDocs may come later. Nil on a
 	// hub without one. See docs_mcp.go.
 	docs func() *hubstore.Store
-	// resourcesDir and rooms feed atrium_resources. Nil in a test that does not read it. See resources_mcp.go.
-	resourcesDir func() string
-	rooms        func() []resourceRoom
+	// rooms feeds the file drop's room list. Nil in a test that does not read it. See resources_mcp.go.
+	rooms func() []resourceRoom
 	// growler is the hub's growler, read at each call. Nil on a hub without one. See tellNeed.
 	growler  func() *Growler
 	deployMu sync.Mutex
@@ -179,14 +178,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	s.AddReceivingMiddleware(c.logCalls)
 	ctl.OpenOutputs(s)
 
-	addTool(s, class, &mcp.Tool{
-		Name: "atrium_status",
-		Description: "Is atrium running, is its store healthy, and what is on the board.\n\n" +
-			"Answered from the hub, which serves the board, rather than from a local daemon. " +
-			"Scopes to your room when your session has one, so the counts are yours and not " +
-			"every room's.",
-	}, c.statusHandler)
-
 	addTool(s, class, &mcp.Tool{Name: "atrium_remind", Description: remindToolDesc}, c.remindHandler)
 
 	addTool(s, class, &mcp.Tool{
@@ -245,25 +236,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"nothing is typed into you, and your launcher is told you stopped without reporting.",
 	}, audited(c, "ctl-wake-say", describeSay, c.sayHandler))
 
-	addTool(s, class, &mcp.Tool{
-		Name: "atrium_report",
-		Description: "Report on your work to the session that launched you.\n\n" +
-			"A launched session ends with `atrium_done` or `atrium_blocked`, " +
-			"and that is what its launch prompt asks for. Use this only when your launcher " +
-			"asks for a report by this tool. Either one counts as telling your launcher.\n\n" +
-			"status is one of:\n" +
-			"- `done`: the work is finished. Give `sha`, the commit it landed as, or `no_commit` " +
-			"saying why there is none.\n" +
-			"- `blocked`: you cannot go on. Give `ask`: what you need, and from whom.\n" +
-			"- `question`: you need an answer to go on. Give `ask`.\n" +
-			"- `progress`: you are stopping on purpose while something runs.\n\n" +
-			"`summary` is what happened, in your words. It reaches your launcher verbatim. An " +
-			"incomplete report is refused with what is missing, so fix it and call again.\n\n" +
-			"`kind` is `fyi` for news your launcher need not act on, or `needs` (the default) for " +
-			"anything that wants an answer or an action. An `fyi` to a launcher that holds its notices is " +
-			"typed when its turn ends, so it is read without being interrupted. Only `progress` with no `ask` can be an `fyi`: `done`, `blocked`, `question` and anything with an `ask` are always `needs`.",
-	}, c.reportHandler)
-
 	end := EndDoor{Report: c.endReport}
 	doneDesc, blockedDesc := doneToolDesc, blockedToolDesc
 	if residentClass(class) {
@@ -276,11 +248,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	addTool(s, class, &mcp.Tool{Name: "atrium_blocked", Description: blockedDesc}, end.Blocked)
 	addTool(s, class, &mcp.Tool{Name: "atrium_link", Description: linkToolDesc}, c.linkHandler)
 	addTool(s, class, &mcp.Tool{Name: "atrium_gate", Description: gateToolDesc}, c.gateHandler)
-
-	addTool(s, class, &mcp.Tool{Name: "atrium_record", Description: recordToolDesc}, c.recordHandler)
-
-	addTool(s, class, &mcp.Tool{Name: "atrium_alias", Description: aliasToolDesc},
-		audited(c, "ctl-alias", describeAlias, c.aliasHandler))
 
 	addTool(s, class, &mcp.Tool{
 		Name: "atrium_launch",
@@ -353,20 +320,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	}, audited(c, "ctl-exit", describeExit, c.exitHandler))
 
 	addTool(s, class, &mcp.Tool{
-		Name: "atrium_model",
-		Description: "Switch a live session's model, now.\n\n" +
-			"Atrium types `/model <model>` into the card's terminal when its input line is clear, the way " +
-			"an immediate `atrium_say` is typed. No new context and no relaunch: the session keeps its " +
-			"conversation. The choice is also recorded on the card, so a later resume or relaunch starts " +
-			"on it.\n\n" +
-			"`model` is `sonnet`, `opus`, `haiku`, `fable`, or a full id starting `claude-`. Only a claude " +
-			"session whose terminal atrium owns takes it, and anything else is refused with the reason. " +
-			"`typed` says whether it went in now. When it did not, `delivered` is `waiting` and atrium " +
-			"keeps trying until the line clears.\n\n" +
-			"A card on ANOTHER ROOM is `name@room`, `alias@room` or `room~id`, as `atrium_say` takes it.",
-	}, audited(c, "ctl-model", describeModel, c.modelHandler))
-
-	addTool(s, class, &mcp.Tool{
 		Name: "atrium_close",
 		Description: "Close a card the way the operator does: stop its session, archive its review and remove the " +
 			"worktree, branch and fetched refs its inventory lists. The card goes to done and stays in history.\n\n" +
@@ -393,33 +346,6 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 		audited(c, "ctl-review", describeReview, c.reviewHandler))
 
 	addTool(s, class, &mcp.Tool{
-		Name: "restart_atrium",
-		Description: "Wind a room's daemon down and bring it straight back on the same database.\n\n" +
-			"FORWARDED TO THE ROOM. The hub spawns nothing on the room's machine: it sends the " +
-			"instruction over the link and the room parks its other agents, spawns a detached " +
-			"restarter that outlives it, and winds down. Scoped to your room via X-Atrium-Room.\n\n" +
-			"SCHEDULED, not immediate. It returns at once and the restart happens a moment later, " +
-			"because it takes down every terminal the room owns, this session included if it is " +
-			"one of them. Say what you are doing before you call this, and expect to be resumed " +
-			"rather than answered.\n\n" +
-			"OTHER AGENTS ARE PARKED FIRST. Any supervised session that is working is told what is " +
-			"coming and given time to stop. Pass `force` to restart even if some are still busy.\n\n" +
-			"To be prompted when you come back, call `atrium_remind` with `when: restart` first.",
-	}, audited(c, "ctl-restart", describeRestart, c.restartHandler))
-
-	addTool(s, class, &mcp.Tool{
-		Name: "restart_pty_host",
-		Description: "Restart a room's pty host and bring its cards back, WITHOUT restarting the room. Use it after a " +
-			"claude update, so every runner starts on the new binary.\n\n" +
-			"FORWARDED TO THE ROOM. The room asks its working sessions to wrap up and queues a restart wake on " +
-			"each, ends the runners the host holds, replaces the host from its installed binary, and reopens every " +
-			"card that had a runner. The room process, its hub link and the ssh route that rides it stay up.\n\n" +
-			"Names a room with `room`, else your own. It returns at once and the restart happens a moment later. " +
-			"If your session is on that room it is restarted too: say nothing further this turn and expect to be " +
-			"resumed. Pass `immediate` to skip the wrap-up.",
-	}, audited(c, "ctl-restart-pty-host", describeRestartPtyHost, c.restartPtyHostHandler))
-
-	addTool(s, class, &mcp.Tool{
 		Name:        "atrium_need",
 		Description: NeedToolDesc,
 	}, c.needHandler)
@@ -427,15 +353,8 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	c.registerGit(s, class)
 	c.registerBacklog(s, class)
 	c.registerItems(s, class)
-	c.registerCapabilities(s, class)
-	c.registerFlow(s, class)
 	c.registerMerge(s, class)
 	c.registerDocs(s, class)
-	c.registerFiles(s, class)
-	c.registerDeploy(s, class)
-	c.registerWorktrees(s, class)
-	c.registerTransport(s, class)
-	c.registerResources(s, class)
 
 	return s
 }
@@ -520,48 +439,6 @@ type statusOutput struct {
 	// reading without opening the board.
 	Waiting int    `json:"waiting,omitempty"`
 	Note    string `json:"note,omitempty"`
-}
-
-func (c *controlMCP) statusHandler(ctx context.Context, req *mcp.CallToolRequest, _ statusInput) (
-	*mcp.CallToolResult, statusOutput, error) {
-
-	out := statusOutput{Board: c.board, Room: ctl.RoomOf(req)}
-	room := out.Room
-
-	var health map[string]any
-	if err := c.Ask(ctx, http.MethodGet, "/v1/health", room, nil, &health); err != nil {
-		out.Note = "the hub board did not answer: " + err.Error()
-		return nil, out, nil
-	}
-	out.Running = true
-	if v, ok := health["halted"].(bool); ok {
-		out.Halted = v
-	}
-	if v, ok := health["cause"].(string); ok {
-		out.Cause = v
-	}
-	if v, ok := health["db"].(string); ok {
-		out.DB = v
-	}
-
-	var body struct {
-		Tasks []struct {
-			Status string `json:"status"`
-		} `json:"tasks"`
-	}
-	if err := c.Ask(ctx, http.MethodGet, "/v1/tasks", room, nil, &body); err == nil {
-		out.Cards = len(body.Tasks)
-		for _, t := range body.Tasks {
-			if t.Status == "needs-input" || t.Status == "needs-permission" {
-				out.Waiting++
-			}
-		}
-	}
-	if room == "" {
-		out.Note = "no room named, so this is every room the hub can see. set X-Atrium-Room, " +
-			"or launch from a session that has one, to scope it."
-	}
-	return nil, out, nil
 }
 
 // ── peers ──────────────────────────────────────────────────────────────────────
@@ -968,69 +845,7 @@ func (c *controlMCP) sayHandler(ctx context.Context, req *mcp.CallToolRequest, i
 
 // ── report ──────────────────────────────────────────────────────────────────────
 
-type reportInput struct {
-	Status   string `json:"status" jsonschema:"done, blocked, question or progress"`
-	Summary  string `json:"summary" jsonschema:"what happened, in your words. your launcher reads it verbatim"`
-	SHA      string `json:"sha,omitempty" jsonschema:"for done: the commit the work landed as"`
-	NoCommit string `json:"no_commit,omitempty" jsonschema:"for done with no commit: why there is none"`
-	Ask      string `json:"ask,omitempty" jsonschema:"for blocked or question: what you need, and from whom"`
-	Kind     string `json:"kind,omitempty" jsonschema:"needs (the default): wants an answer or an action. fyi: news your launcher need not act on, typed at the end of its turn instead of mid-turn"`
-}
-
-type reportOutput struct {
-	Recorded     bool   `json:"recorded"`
-	Status       string `json:"status"`
-	Unverified   bool   `json:"unverified,omitempty"`
-	LauncherTold any    `json:"launcher_told"`
-	Note         string `json:"note,omitempty"`
-}
-
-// reportHandler files the caller's report on its own card. The room validates
-// it and queues it to the launcher, so this only finds the card. See
-// internal/daemon/finish.go.
-func (c *controlMCP) reportHandler(ctx context.Context, req *mcp.CallToolRequest, in reportInput) (
-	*mcp.CallToolResult, reportOutput, error) {
-
-	out := reportOutput{}
-	me := ctl.AgentOf(req)
-	if me == "" {
-		return nil, out, fmt.Errorf("atrium_report is for a session atrium knows. this call did not say which one it is")
-	}
-	room := ctl.RoomOf(req)
-	id, _, err := c.ResolvePeer(ctx, room, me)
-	if err != nil {
-		return nil, out, err
-	}
-	var res struct {
-		Recorded     bool   `json:"recorded"`
-		Status       string `json:"status"`
-		Unverified   bool   `json:"unverified"`
-		LauncherTold Told   `json:"launcher_told"`
-	}
-	if err := c.Ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/report", room,
-		map[string]string{
-			"status": strings.TrimSpace(in.Status), "recap": in.Summary, "sha": strings.TrimSpace(in.SHA),
-			"no_commit": in.NoCommit, "ask": in.Ask, "kind": strings.TrimSpace(in.Kind),
-		}, &res); err != nil {
-		return nil, out, err
-	}
-	out.Recorded, out.Status, out.Unverified, out.LauncherTold = res.Recorded, res.Status, res.Unverified, res.LauncherTold.Value()
-	if res.Recorded {
-		c.followItem(ctx, room, id, in.Status, me)
-	}
-	switch {
-	case res.Unverified:
-		out.Note = "recorded, but that commit is not in your worktree, so the card is flagged. if it " +
-			"landed somewhere else, say where in REPORT.md."
-	case res.LauncherTold == ToldHeld:
-		out.Note = HeldNote
-	case !res.LauncherTold.Any():
-		out.Note = "recorded on your card. nobody launched you, so there was nobody else to tell."
-	}
-	return nil, out, nil
-}
-
-// endReport files atrium_done and atrium_blocked as the caller's report, by the path reportHandler takes.
+// endReport files atrium_done and atrium_blocked as the caller's report on its own card.
 func (c *controlMCP) endReport(ctx context.Context, req *mcp.CallToolRequest, body map[string]any) (EndOutput, error) {
 	out := EndOutput{}
 	me := ctl.AgentOf(req)
@@ -1992,57 +1807,6 @@ func (c *controlMCP) exitHandler(ctx context.Context, req *mcp.CallToolRequest, 
 	}
 	out.Asked = true
 	out.Note = "asked to leave with its harness's exit keys. the card and its history stay."
-	return nil, out, nil
-}
-
-// ── model ───────────────────────────────────────────────────────────────────────
-
-type modelInput struct {
-	Card  string `json:"card" jsonschema:"a card id, handle or alias. name@room or room~id for a card on another room"`
-	Model string `json:"model" jsonschema:"sonnet, opus, haiku, fable, or a full id such as claude-opus-4-7"`
-}
-
-type modelOutput struct {
-	Card      string `json:"card"`
-	Handle    string `json:"handle,omitempty"`
-	Model     string `json:"model"`
-	Was       string `json:"was,omitempty"`
-	Typed     bool   `json:"typed"`
-	Delivered string `json:"delivered,omitempty"`
-	When      string `json:"when,omitempty"`
-	Note      string `json:"note,omitempty"`
-}
-
-// modelHandler forwards a model switch to the room holding the card, which
-// checks everything: that atrium owns a claude terminal for it, and the shape of
-// the model. See internal/daemon/modelswitch.go.
-func (c *controlMCP) modelHandler(ctx context.Context, req *mcp.CallToolRequest, in modelInput) (
-	*mcp.CallToolResult, modelOutput, error) {
-
-	out := modelOutput{}
-	room := ctl.RoomOf(req)
-	scope, id, handle, err := c.ResolveCard(ctx, room, in.Card)
-	if err != nil {
-		return nil, out, err
-	}
-	out.Card, out.Handle = namedFrom(room, scope, id, handle)
-	body := map[string]string{"model": strings.TrimSpace(in.Model)}
-	if me := ctl.AgentOf(req); me != "" {
-		body["from"] = me
-	}
-	var res struct {
-		Model     string `json:"model"`
-		From      string `json:"from"`
-		Typed     bool   `json:"typed"`
-		Delivered string `json:"delivered"`
-		When      string `json:"when"`
-		Note      string `json:"note"`
-	}
-	if err := c.Ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/model", scope, body, &res); err != nil {
-		return nil, out, err
-	}
-	out.Model, out.Was, out.Typed, out.Delivered, out.When, out.Note =
-		res.Model, res.From, res.Typed, res.Delivered, res.When, res.Note
 	return nil, out, nil
 }
 

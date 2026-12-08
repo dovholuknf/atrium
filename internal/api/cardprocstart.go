@@ -18,9 +18,9 @@ import (
 //
 //	POST /v1/tasks/{id}/proc {argv, cwd, name}   run argv in the background, held on the card as a proc
 //
-// It is atrium_own's proc made in one step: the room starts the process in a group of its own, reads its start time
-// and records it, so the pid is never unowned. Its life is the card's, not the runner's. Closing the card stops it.
-// Output goes to a log named for the card's short id, so two cards never share one.
+// It is `atrium proc start`, `atrium own`'s proc made in one step: the room starts the process in a group of its
+// own, reads its start time and records it, so the pid is never unowned. Its life is the card's, not the runner's.
+// Closing the card stops it. Output goes to a log named for the card's short id, so two cards never share one.
 
 // cardShortID is the first eight characters of a card's id, without the room's tag.
 func cardShortID(id string) string {

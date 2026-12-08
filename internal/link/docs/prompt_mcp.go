@@ -12,7 +12,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/dovholuknf/atrium/internal/hubstore"
-	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
 
 // A prompt is the hub document `prompt-<name>`, versioned like any other. prompts/ ship with atrium and answer only
@@ -25,15 +24,6 @@ var builtinPrompts embed.FS
 const PromptSlugPrefix = "prompt-"
 
 const promptMaxBytes = 256 << 10
-
-const promptToolDesc = "The prompt library: named, reusable task recipes. Call `list` when a task looks like a " +
-	"known recipe (an explainer, a review, a write-up) or a brief says \"follow the prompt <name>\", then `get` the " +
-	"one you need and follow it.\n\n" +
-	"`list` answers each prompt's name and one-line summary. `get` with `name` answers the full text of the newest " +
-	"version, and `version` picks an older one. Fill-in fields such as FEATURE or OUT sit at the top of the text and " +
-	"are yours to fill.\n\n" +
-	"A prompt is the hub document `prompt-<name>`: publish one with atrium_publish and the title \"prompt <name>\", " +
-	"and a new version with its slug."
 
 type PromptInput struct {
 	Action  string `json:"action" jsonschema:"list or get"`
@@ -53,10 +43,6 @@ type PromptOutput struct {
 	// Builtin is a prompt that ships with atrium and has no hub document yet. It has no versions.
 	Builtin bool   `json:"builtin,omitempty"`
 	Text    string `json:"text,omitempty"`
-}
-
-func (c *MCP) RegisterPrompts(s *mcp.Server, class ctl.Class) {
-	ctl.AddTool(s, class, &mcp.Tool{Name: "atrium_prompt", Description: promptToolDesc}, c.PromptHandler)
 }
 
 func (c *MCP) PromptHandler(_ context.Context, _ *mcp.CallToolRequest, in PromptInput) (

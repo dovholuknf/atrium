@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -59,7 +61,49 @@ func newWorktree() *cobra.Command {
 		},
 	}
 	list.Flags().StringVar(&base, "base", "claude/main", "the branch to count ahead and behind")
-	c.AddCommand(add, rm, list)
+	c.AddCommand(add, rm, list, worktreeAuditCmd())
+	return c
+}
+
+// worktreesWait is the room's whole bound on an audit, 60 seconds, and a little over for the trip.
+const worktreesWait = 70 * time.Second
+
+// worktreeAuditCmd asks this room, which knows which worktrees atrium made and which a card is using.
+func worktreeAuditCmd() *cobra.Command {
+	var repo, prefix string
+	var paths []string
+	c := &cobra.Command{
+		Use:   "audit",
+		Short: "One line per worktree of a repo on this room, and whether it could go, changing nothing.",
+		Long: "Each line is the path, branch, dirty count, whether its commits landed on claude/main (ancestry, patch\n" +
+			"id, or subject with the same files), and removable or keep with the reasons. --repo is a path inside any\n" +
+			"checkout or host/org/repo, default this directory. --prefix or --path narrow it, never both.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if prefix != "" && len(paths) > 0 {
+				return errors.New("give --prefix or --path, not both")
+			}
+			me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+			if repo == "" && me == "" {
+				repo, _ = os.Getwd()
+			}
+			var res struct {
+				Text string `json:"text"`
+			}
+			if err := askFor(cmd.Context(), worktreesWait, http.MethodPost, "/v1/worktrees/audit", map[string]any{
+				"repo": repo, "prefix": prefix, "paths": paths, "caller": me}, &res); err != nil {
+				if olderRoom(err) {
+					return errors.New("this room is older than the worktree audit. update the room")
+				}
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), strings.TrimRight(res.Text, "\n"))
+			return nil
+		},
+	}
+	c.Flags().StringVar(&repo, "repo", "", "a path inside any checkout, or host/org/repo (default this directory)")
+	c.Flags().StringVar(&prefix, "prefix", "", "only worktrees whose path starts with this")
+	c.Flags().StringArrayVar(&paths, "path", nil, "only this worktree, repeatable")
 	return c
 }
 

@@ -40,7 +40,7 @@ import (
 // surface.
 //
 // THE SAME VERB IS THE WORKER'S REPORT. A card launched by another session
-// owes that session a report, and `atrium_report` on the control MCP is the
+// owes that session a report, and `atrium_done` on the control MCP is the
 // door a launched claude session is told to use. It lands in `finish` below,
 // the same function this endpoint does, so the two cannot drift. A report is
 // validated, recorded, and queued to the launcher. See
@@ -132,7 +132,7 @@ func (d *Daemon) handleFinish(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleReport is the same thing addressed by card, for the hub's
-// `atrium_report`, which knows the caller's card and not its wire name.
+// `atrium_done`, which knows the caller's card and not its wire name.
 func (d *Daemon) handleReport(w http.ResponseWriter, r *http.Request) {
 	var in FinishRequest
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
@@ -346,7 +346,7 @@ func checkFollowUps(s string) string {
 	return ""
 }
 
-// pushBranch pushes the branch a card's directory is on to the hub, as atrium_git_push does, and names it. "" and no
+// pushBranch pushes the branch a card's directory is on to the hub, as `git push hub` does, and names it. "" and no
 // error when the room has no hub, keeps its cards' work local, or the card runs outside code. A variable so a test
 // does not need a hub.
 var pushBranch = func(d *Daemon, task *store.Task) (string, error) {

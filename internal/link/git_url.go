@@ -43,7 +43,7 @@ const gitURLToolDesc = "Get the URL to fetch code that is not in your cwd. Call 
 	"for it, when the forge has that branch.\n\n" +
 	"The URL is on your own room's forwarder, which carries your card's token, so `git fetch` it from your " +
 	"checkout as it stands. A room's work in progress (`room`) has no URL for a card yet: the answer says so, " +
-	"and the way to it is to ask the card on that room to `atrium_git_push` the branch, then ask again. " +
+	"and the way to it is to ask the card on that room to `git push hub` the branch, then ask again. " +
 	"Nothing is copied: the hub's store is read from the hub."
 
 type gitURLInput struct {

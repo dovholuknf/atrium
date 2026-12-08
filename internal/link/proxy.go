@@ -1614,7 +1614,6 @@ func (p *Proxy) SetControl(boardAddr string) {
 		return p.capStore
 	}
 	c.docs = p.docStore
-	c.resourcesDir = p.resourcesStateDir
 	if dir := p.resourcesStateDir(); dir != "" {
 		c.calls = calllog.New(dir, "hub-calls.log", 0)
 	}
@@ -1803,6 +1802,8 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"rooms": p.attachedView()})
 	case "capabilities":
 		p.serveCapabilities(w, r)
+	case "resources":
+		p.serveResources(w, r)
 	case "capability-list":
 		p.serveCapabilityList(w, r)
 	case "setup-check":

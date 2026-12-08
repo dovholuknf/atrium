@@ -51,7 +51,7 @@ func hubRoomsCmd(use, prefix string) *cobra.Command {
 	c.Flags().StringVar(&hub, "hub", "", "the hub's board address, when it is not the default")
 	c.AddCommand(roomAddCmd(prefix), roomApproveCmd(prefix), roomListCmd(prefix), roomTokenCmd(prefix), roomMarkCmd(prefix),
 		roomRemoveCmd(prefix), roomLogCmd(prefix), roomLegacyCmd(prefix), roomGitCmd(prefix),
-		roomSpecCmd(prefix), roomLockCmd(prefix), roomTransportsCmd(prefix), roomRetireShareCmd(prefix))
+		roomSpecCmd(prefix), roomLockCmd(prefix), roomTransportsCmd(prefix), roomTransportCmd(prefix), roomRetireShareCmd(prefix))
 	return c
 }
 

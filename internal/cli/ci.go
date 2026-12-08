@@ -14,14 +14,14 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/forge"
 )
 
-// `atrium ci`: atrium_ci from a terminal, asked through the same door (roomCIDoor). A log or an artifact's file is
+// `atrium ci`: a repository's CI from a terminal, asked through the room's door (roomCIDoor). A log or an artifact's file is
 // written to a file and its path printed, because a log is read with an editor or grep, not scrolled past.
 
 func ciCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "ci",
 		Short: "A repository's CI, read through the hub: runs, run, log, artifacts, artifact",
-		Long: "Read only, and answered by the hub, which has gh, as atrium_ci is. <repo> is <owner>/<repo> or\n" +
+		Long: "Read only, and answered by the hub, which has gh. <repo> is <owner>/<repo> or\n" +
 			"<host>/<owner>/<repo>. A log is written to a file and its path printed.",
 	}
 	c.AddCommand(ciRunsCmd(), ciRunCmd(), ciLogCmd(), ciArtifactsCmd(), ciArtifactCmd())
@@ -131,7 +131,7 @@ func ciLogCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "log <repo> --run <id> | --job <id>",
 		Short: "The end of a job's log, or of a run's failed jobs, written to a file",
-		Long: "The last --tail lines (default 400, at most 5000) within 64 KiB, as atrium_ci answers them. A run's log is\n" +
+		Long: "The last --tail lines (default 400, at most 5000) within 64 KiB, as the hub answers them. A run's log is\n" +
 			"its failed steps unless --failed-only=false. The file is --out, or one under the temp folder, and its\n" +
 			"path is printed.",
 		Args: cobra.ExactArgs(1),

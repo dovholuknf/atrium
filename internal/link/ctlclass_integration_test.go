@@ -125,16 +125,13 @@ func toolNames(t *testing.T, s *mcp.ClientSession) []string {
 	return names
 }
 
-// workerSeven is the six a worker talks and reports with, and atrium_publish, because workers write the reports, and
-// atrium_git_push, because the cards that push to the hub are workers, and atrium_git_url, because the cards that read code they do not have are too.
-// The name is the count it had before those.
-var workerSeven = []string{"atrium_alias", "atrium_blocked", "atrium_capabilities", "atrium_ci", "atrium_close", "atrium_done", "atrium_export", "atrium_files", "atrium_gate", "atrium_get", "atrium_git_push", "atrium_git_sync", "atrium_git_url", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_prompt", "atrium_publish", "atrium_put", "atrium_record", "atrium_remind", "atrium_report", "atrium_reports", "atrium_resources", "atrium_say", "atrium_status"}
+// workerSeven is every tool a worker is served. The name is a count it once had.
+var workerSeven = []string{"atrium_blocked", "atrium_close", "atrium_done", "atrium_gate", "atrium_git_url", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_publish", "atrium_remind", "atrium_say"}
 
-// fullFifteen is f-021's eleven, f-019's two git tools, atrium_deploy, and atrium_model, and atrium_publish,
-// all full-only. The name is the count it had before atrium_model.
-var fullFifteen = []string{"atrium_alias", "atrium_backlog", "atrium_blocked", "atrium_capabilities", "atrium_ci", "atrium_close", "atrium_deploy", "atrium_done", "atrium_exit", "atrium_export", "atrium_files",
-	"atrium_flow", "atrium_gate", "atrium_get", "atrium_git_collect", "atrium_git_push", "atrium_git_sync", "atrium_git_url", "atrium_item", "atrium_launch", "atrium_link", "atrium_merge", "atrium_model", "atrium_need", "atrium_peers", "atrium_prompt", "atrium_publish", "atrium_put", "atrium_record", "atrium_remind", "atrium_report", "atrium_reports", "atrium_resources",
-	"atrium_say", "atrium_status", "atrium_transport", "atrium_worktrees", "restart_atrium", "restart_pty_host"}
+// fullFifteen is every tool the full class is served. The name is a count it once had.
+var fullFifteen = []string{"atrium_backlog", "atrium_blocked", "atrium_close", "atrium_done", "atrium_exit",
+	"atrium_gate", "atrium_git_url", "atrium_item", "atrium_launch", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_publish", "atrium_remind",
+	"atrium_say"}
 
 func sameNames(t *testing.T, who string, got, want []string) {
 	t.Helper()

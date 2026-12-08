@@ -45,7 +45,7 @@ cases step by step. This page holds the rules and the evidence behind them. The 
 
 ## Reading CI
 
-- **Use `atrium_ci` only.** A room never runs `gh`. A run's logs refuse until the whole run is complete.
+- **Use `atrium ci` only.** A room never runs `gh`. A run's logs refuse until the whole run is complete.
 - **Read in this order:** the run's jobs and steps, the failing job's `failing.tsv`, `steps.tsv` and `summary.md`, then
   `board.log` and the shard logs. A job with an empty `failing.tsv` failed on a step, so read `steps.tsv`.
 - **`failing.tsv` is not the list of what failed.** A check that is not a unit prints `FAIL` into `board.log` and never

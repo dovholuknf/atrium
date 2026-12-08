@@ -112,34 +112,3 @@ func TestSayPassesTheUndeliverableWarningThrough(t *testing.T) {
 		t.Fatalf("say answered %+v, want the room's warning", out)
 	}
 }
-
-// The report lands on the caller's own card, found from its identity header.
-func TestReportGoesToTheCallersOwnCard(t *testing.T) {
-	board := &a2aBoard{reply: map[string]any{
-		"recorded": true, "status": "done", "unverified": true, "launcher_told": true,
-	}}
-	srv := httptest.NewServer(board.handler())
-	defer srv.Close()
-	c := &controlMCP{board: srv.URL, client: srv.Client()}
-
-	_, out, err := c.reportHandler(context.Background(), ctlReq("worker", "beta"),
-		reportInput{Status: "done", Summary: "it works", SHA: "abc1234"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if board.report["sha"] != "abc1234" || board.report["recap"] != "it works" || board.report["status"] != "done" {
-		t.Fatalf("the room got %v", board.report)
-	}
-	if !out.Recorded || out.LauncherTold != true || !out.Unverified || !strings.Contains(out.Note, "not in your worktree") {
-		t.Fatalf("report answered %+v", out)
-	}
-}
-
-// A caller atrium cannot name has no card to report on.
-func TestReportWithNoCallerIsRefused(t *testing.T) {
-	c := &controlMCP{board: "http://127.0.0.1:1", client: http.DefaultClient}
-	if _, _, err := c.reportHandler(context.Background(), ctlReq("", "beta"),
-		reportInput{Status: "done"}); err == nil {
-		t.Fatal("a report from nobody was accepted")
-	}
-}

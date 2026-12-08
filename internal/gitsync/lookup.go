@@ -1023,7 +1023,7 @@ func (b URLBranch) pick() (URLSource, string) {
 		}
 		if cut != nil && cut.Source == "room" {
 			why += ". " + cut.Room + " has work in progress that a card cannot fetch: ask the card on it to " +
-				"atrium_git_push it, then ask again"
+				"push it to the hub with git push hub <branch>, then ask again"
 		}
 		return *hub, why
 	}
@@ -1038,7 +1038,7 @@ func (b URLBranch) pick() (URLSource, string) {
 // the room on the hub's own board, and a card's room has no forwarder for it (only for the hub's store). The operator
 // can fetch it, and so can a card once the room has pushed it.
 const NoRoomForCards = "a card cannot fetch a room's work in progress: its room has no forwarder for it yet. " +
-	"ask the card on that room to atrium_git_push it (then it is on the hub), or ask the operator"
+	"ask the card on that room to push it with git push hub <branch> (then it is on the hub), or ask the operator"
 
 // NoHubRemote is what the hub's own work is answered with to a card whose room did not say where its hub forwarder is.
 const NoHubRemote = "this card's room did not say where its hub remote is (a room older than the forwarder, or one " +

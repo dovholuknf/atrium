@@ -58,7 +58,7 @@ func newFinish() *cobra.Command {
 			"A session another session launched reports with this too, and its launcher is told. " +
 			"--status done needs --sha (or --no-commit saying why there is none). --status " +
 			"blocked and --status question need --ask. --status progress says you are stopping " +
-			"on purpose while something runs. The same report as the atrium_report tool.",
+			"on purpose while something runs. atrium_done and atrium_blocked report done and blocked the same way.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if recap == "" && len(args) > 0 {

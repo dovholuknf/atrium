@@ -141,7 +141,7 @@ func (p *Proxy) readCaps(ctx context.Context, a wire.Attached) bool {
 	return true
 }
 
-// CapabilityView is what the board draws, and what `atrium_capabilities` answers from.
+// CapabilityView is what the board draws, and what `atrium capabilities` answers from.
 type CapabilityView struct {
 	Caps    []json.RawMessage        `json:"caps"`
 	Rooms   []CapabilityRoom         `json:"rooms"`

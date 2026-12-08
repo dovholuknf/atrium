@@ -181,7 +181,7 @@ The board always binds loopback and has no login. A wide `--addr` is refused.
 | `atrium version` | The build, its commit, and whether the tree was clean. |
 
 Sessions get the same verbs and more as MCP tools from the hub's control server at `/_hub/mcp`: `atrium_peers`,
-`atrium_say`, `atrium_launch`, `atrium_report`, `atrium_backlog` and the rest. `website/docs/control-mcp.md` lists
+`atrium_say`, `atrium_launch`, `atrium_done`, `atrium_backlog` and the rest. `website/docs/control-mcp.md` lists
 them.
 
 Two room endpoints are worth knowing by hand. `POST /v1/tasks/{id}/model` with `{"model":"sonnet|opus|..."}` switches

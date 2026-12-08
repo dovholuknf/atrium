@@ -19,7 +19,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// atrium_deploy: one call asks for a room deploy, the deploy owner holds the
+// `atrium deploy`: one call asks for a room deploy, the deploy owner holds the
 // room, waits for it to go quiet, and runs the deploy it runs today.
 //
 // THE REQUEST IS ON THE HUB, because the hub outlives the room and the owner may
@@ -102,17 +102,6 @@ func (v roomHoldView) held() bool {
 	return s != "" && s != "null"
 }
 
-const deployToolDesc = "Ask for a room deploy, or, as the deploy owner, run one without interrupting anybody.\n\n" +
-	"`request` (anyone): records why you need the room redeployed and tells the deploy owner once. Keep " +
-	"working: you are held when the deploy starts and woken after it. A second request while one is " +
-	"waiting is added to it.\n\n" +
-	"The DEPLOY OWNER runs the rest. `start` holds the room: every other card's next tool call is refused " +
-	"with \"end your turn and wait\", and messages between agents are held. `wait` blocks until the room " +
-	"is quiet, at most 600 seconds, and answers `quiet` or who is still busy. Then run the deploy as you " +
-	"do today. The room lifts its own hold when it comes back and wakes every held card with one line. " +
-	"`cancel` lifts the hold with no restart and wakes them the same way.\n\n" +
-	"`status` (anyone): the waiting requests, the hold, and who is busy."
-
 // MCP is the deploy tool. The Caller is the hub's control server.
 type MCP struct {
 	ctl.Caller
@@ -122,11 +111,6 @@ type MCP struct {
 	Mu *sync.Mutex
 	// Say sends a message to a card as the caller.
 	Say func(ctx context.Context, req *mcp.CallToolRequest, to, text string) error
-}
-
-func (c *MCP) RegisterDeploy(s *mcp.Server, class ctl.Class) {
-	ctl.AddTool(s, class, &mcp.Tool{Name: "atrium_deploy", Description: deployToolDesc},
-		ctl.Audited(c, "ctl-deploy", DescribeDeploy, c.DeployHandler))
 }
 
 func DescribeDeploy(req *mcp.CallToolRequest, in DeployInput, out DeployOutput) (string, string, bool) {
@@ -252,7 +236,7 @@ func (c *MCP) deployRequest(ctx context.Context, req *mcp.CallToolRequest, in De
 	case first:
 		out.State = "requested"
 		c.tellOwner(ctx, req, out.Owner, "deploy requested for "+out.Room+" by "+orUnnamed(ctl.AgentOf(req))+
-			": "+why+". when you are ready: atrium_deploy start, then wait, then run the deploy.")
+			": "+why+". when you are ready: atrium deploy start, then atrium deploy wait, then run the deploy.")
 		out.Note = "requested, " + out.Owner + " deploys it. keep working: you will be held when it starts " +
 			"and woken after."
 	default:
@@ -329,7 +313,7 @@ func (c *MCP) deployStart(ctx context.Context, req *mcp.CallToolRequest, in Depl
 		return nil, out, err
 	}
 	out.State, out.Running, out.Hold, out.Busy, out.Ungated = "held", rec.Running, view.Hold, view.Busy, view.Ungated
-	out.Note = "held. call atrium_deploy wait until it answers quiet, then run the deploy."
+	out.Note = "held. run atrium deploy wait until it answers quiet, then run the deploy."
 	if len(view.Ungated) > 0 {
 		out.Note += " some cards are not gated and were not held: see ungated."
 	}

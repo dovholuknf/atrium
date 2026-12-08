@@ -35,7 +35,7 @@ Staging worktree for landing (on claude-sg4): `D:\worktrees\minion-ssh-default`.
 
 ## 1. Make the worktree on the room
 
-1. Bring the room's clone up to date: `atrium_git_sync` `{room: "<room>"}`. A `behind` answer with the right `sha`
+1. Bring the room's clone up to date: `atrium rooms git sync <room>`. A `behind` answer with the right `sha`
    is fine (a worktree holds the branch). A failed `git worktree add` after this silently continues in the WRONG
    directory, so always read the HEAD line in step 3.
 2. Write the script, in the shell that will run it (the Bash and PowerShell `/tmp` differ), then pipe it to the room.
@@ -102,7 +102,7 @@ Time limits: a launch after 21:30 EDT is not made; at 22:00 EDT every worker com
 
 When the worker's `atrium_done` arrives (it carries the sha):
 
-1. `atrium_git_collect` `{room: "<room>"}`. The branch is now the ref `refs/remotes/<room>/claude/<id>` in
+1. `atrium rooms git collect <room>`. The branch is now the ref `refs/remotes/<room>/claude/<id>` in
    `D:\git\github\dovholuknf\atrium`. It is only a ref: a collected branch is NOT accepted.
 2. Read what it holds, in PowerShell:
 

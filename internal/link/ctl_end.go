@@ -12,7 +12,7 @@ import (
 // atrium_done and atrium_blocked: how a worker ends its work, in a fixed format.
 //
 // SHORT AND NOTHING ELSE. `done` takes a commit, `blocked` takes a reason of up to 50 words, and both go to the
-// launcher exactly as `atrium_report` goes, through the room's report endpoint with `ended` set. Atrium sends the card
+// launcher through the room's report endpoint with `ended` set. Atrium sends the card
 // no nudge after either, because a told report ends what is owed (store.Task.OwesReport) and a blocked one moves its
 // item to reported as a done one does. The room checks the commit against the card's own directory, then the hub, and
 // records nothing when neither has it. See internal/daemon/finish.go. ONE CODE for the hub's control and the stdio one.

@@ -55,7 +55,7 @@ point is a second kind of rule, and section 6 says what that would cost.
 Claude Code's own rule for allow globs is that the glob may appear "only after a literal `mcp__<server>__` prefix"
 and the server segment "must be glob-free". Atrium takes the same rule for allow AND deny. The deny side is stricter
 than Claude Code, which accepts a bare `mcp__*` deny, on purpose: a standing deny of every MCP tool would also deny
-`mcp__atrium-control__atrium_report`, the call that ends a worker's turn. The importer reports that one (section 2)
+`mcp__atrium-control__atrium_done`, the call that ends a worker's work. The importer reports that one (section 2)
 and does not silently store it.
 
 Normalising `mcp__mercurius` to `mcp__mercurius__*` and never keeping the bare form matters. A bare form matched by
@@ -66,7 +66,7 @@ The names are the real ones. From the mercurius server: `mcp__mercurius__discour
 `..._read_topic`, `..._create_topic`, `..._create_user`, `..._update_user`, `..._upload_file`, and the session tools
 `mcp__mercurius__mercurius_open_session`, `..._collect_round`. The doubled `discourse_discourse` is how that server
 names them, which is why a glob such as `mcp__mercurius__discourse_discourse_get_*` is the useful shape for "the
-readers". From atrium: `mcp__atrium-control__atrium_report`, `atrium_say`, `atrium_peers`, `atrium_status`.
+readers". From atrium: `mcp__atrium-control__atrium_done`, `atrium_say`, `atrium_peers`.
 
 **Matching mechanics** (for the implementer, not code):
 
@@ -168,7 +168,7 @@ An MCP rule is a standing rule, step 4 of `onPermRequest`, and nothing is added,
 
 The consequences are the ones the chain already promises, restated for MCP because this is the first time it applies:
 
-- A queued message (2) and a shelved card (3) still win. A shelved card blocks `mcp__atrium-control__atrium_report`,
+- A queued message (2) and a shelved card (3) still win. A shelved card blocks `mcp__atrium-control__atrium_done`,
   as it blocks everything else.
 - An MCP allow beats nothing above it. It cannot approve a call while a message is queued for the session.
 - Auto mode (5) is below the rule. `auto` approving every call of a gateway session does not undo an MCP deny, so a

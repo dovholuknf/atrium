@@ -17,7 +17,7 @@ type HubAsker interface {
 	Hub(ctx context.Context, from, method, path string, body json.RawMessage) (RelayResult, error)
 }
 
-// handleHubAsk is `POST /v1/hub/ask` with `{from, method, path, body}`: the room's atrium_backlog and atrium_reports,
+// handleHubAsk is `POST /v1/hub/ask` with `{from, method, path, body}`: the room's atrium_backlog and `atrium reports`,
 // asked of the hub over the link this room already holds. The hub says which paths it serves and stamps who asked from
 // the link. Nothing is held for later: a write that did not get an answer is the caller's to look at and repeat.
 func (d *Service) HandleHubAsk(w http.ResponseWriter, r *http.Request) {

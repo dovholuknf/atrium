@@ -386,7 +386,7 @@ func TestForCardRewritesTheHubsURLsAndTakesTheRoomsAway(t *testing.T) {
 	}
 	// The line gives the hub's, even with the room ahead, and says why the room is left.
 	if got := c.Text(); !strings.HasPrefix(got, "fetch it with: git fetch http://127.0.0.1:7777/git/hub/github/o/r.git fix/x") ||
-		!strings.Contains(got, "atrium_git_push") {
+		!strings.Contains(got, "git push hub") {
 		t.Fatalf("%s", got)
 	}
 	// No forwarder said: nothing is given, and the line says so and does not tell a card to fetch.
@@ -400,7 +400,7 @@ func TestForCardRewritesTheHubsURLsAndTakesTheRoomsAway(t *testing.T) {
 	// A room's branch alone has no URL and says what to do.
 	only := URLAnswer{State: URLFound, Branch: "b", Branches: []URLBranch{{Name: "b", Sources: []URLSource{
 		{Source: "room", Room: "room-e", Online: true, URL: "http://h/git/room/room-e/x.git"}}}}}.ForCard("http://127.0.0.1:7777/git/")
-	if got := only.Text(); strings.Contains(got, "git fetch") || !strings.Contains(got, "atrium_git_push") {
+	if got := only.Text(); strings.Contains(got, "git fetch") || !strings.Contains(got, "git push hub") {
 		t.Fatalf("%s", got)
 	}
 }

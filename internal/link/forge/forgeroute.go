@@ -713,9 +713,6 @@ func (p *Service) ServeForgeAdmin(w http.ResponseWriter, r *http.Request, rest s
 		}
 		p.RecordAudit("", "forge-entries", string(raw))
 		crJSON(w, http.StatusOK, map[string]any{"entries": in.Entries})
-	case rest == "ci" && r.Method == http.MethodPost:
-		// The hub's own control MCP, for `atrium_ci` called on the hub. The room is the caller's, from its header.
-		p.serveCI(w, r, f, strings.TrimSpace(r.Header.Get(wire.RoomHeader)))
 	case rest == "check" && r.Method == http.MethodPost:
 		if err := wire.DocsCrossOrigin.Check(r); err != nil {
 			crFail(w, http.StatusForbidden, "a page on another origin cannot run the hub's forge check")

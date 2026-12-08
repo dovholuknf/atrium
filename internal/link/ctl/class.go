@@ -8,11 +8,8 @@ import "github.com/modelcontextprotocol/go-sdk/mcp"
 // this list and not on a list of exclusions, so a tool added later, such as the
 // git tools a `registerGit` adds, lands in `full` alone with no further change.
 var WorkerTools = map[string]bool{
-	"atrium_status":       true,
-	"atrium_peers":        true,
-	"atrium_say":          true,
-	"atrium_capabilities": true,
-	"atrium_report":       true,
+	"atrium_peers": true,
+	"atrium_say":   true,
 	// How a worker ends, in one line. See ctl_end.go.
 	"atrium_done":    true,
 	"atrium_blocked": true,
@@ -20,45 +17,27 @@ var WorkerTools = map[string]bool{
 	"atrium_link": true,
 	// How a worker says what it waits on the human for. See control_gate.go.
 	"atrium_gate": true,
-	// How a worker says what a test found, pinned to its own commit. See record_mcp.go.
-	"atrium_record": true,
-	"atrium_alias":  true,
 	// A card asks the hub to bring something back to it later. See control_remind.go.
 	"atrium_remind": true,
+	// A card with no shell says its handoff is written. Only `atrium control` serves it. See readyHandler.
+	"atrium_ready": true,
 	// A lean worker names what it lacks. See needHandler.
 	"atrium_need": true,
 	// Workers write the reports, so a worker publishes. See docs_mcp.go.
 	"atrium_publish": true,
-	// And read the prompt library, which a brief may name. See prompt_mcp.go.
-	"atrium_prompt": true,
-	// Workers hand files between rooms. See files_mcp.go.
-	"atrium_put":    true,
-	"atrium_get":    true,
-	"atrium_files":  true,
-	"atrium_export": true,
-	// The cards that push to the hub are workers. See git_hub.go.
-	"atrium_git_push": true,
-	// A pull request's card is a worker and syncs its branch with no room. See git_mcp.go.
-	"atrium_git_sync": true,
 	// And the ones that read code that is not in their cwd. See git_url.go.
 	"atrium_git_url": true,
-	// And the ones that read the CI of a repository, which the hub reads for them. See ci_door.go.
-	"atrium_ci": true,
-	// And the ones that need a build machine. See resources_mcp.go.
-	"atrium_resources": true,
 	// And the ones that clear up cards, which otherwise script the API by hand. See closeHandler.
 	"atrium_close": true,
-	// And the ones that file what a run cost and what slowed it, for the work ledger. See backlog_mcp.go.
-	"atrium_reports": true,
 	// And the ones that land their branch, through the merge queue. See merge_mcp.go.
 	"atrium_merge": true,
 }
 
-// ItemWithheld is what an item worker loses from the worker set: every way to talk to anything but the tool that ends
-// its work. The same three the say endpoint refuses for, so a worker that reached one by lying about its class meets
+// ItemWithheld is what an item worker loses from the worker set: every way to talk to anything but the tools that end
+// its work. The same two the say endpoint refuses for, so a worker that reached one by lying about its class meets
 // the refusal there.
 var ItemWithheld = map[string]bool{
-	"atrium_say": true, "atrium_peers": true, "atrium_report": true,
+	"atrium_say": true, "atrium_peers": true,
 }
 
 // LaunchTools are what Elevated adds to a worker class.

@@ -154,7 +154,7 @@ func convert(raw, decision, source string, entries *[]Entry, skipped *[]Skipped)
 // takes any input. The accepted forms are in mcprule.Normalize.
 //
 // A bare `mcp__*` DENY is imported as Broad, so it needs include_broad: it would
-// also block atrium's own tools, `atrium_report` among them. The same entry as an
+// also block atrium's own tools, `atrium_done` among them. The same entry as an
 // allow is refused, as Claude Code refuses an unanchored allow glob.
 func convertMCP(raw, decision, source string, entries *[]Entry, skipped *[]Skipped) {
 	if raw == mcprule.Prefix+"*" && decision == "block" {

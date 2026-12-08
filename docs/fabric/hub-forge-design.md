@@ -301,7 +301,7 @@ Three walls, so no single one has to hold:
    - It refuses any force flag (`-f`, `--force`, `--force-with-lease`), a `+` refspec, `--mirror`, `--all`, `--tags`,
      `--delete` or `:<ref>`, and any other remote.
    - Everything else stays refused as today.
-   - `atrium_git_push` makes the same URL check.
+   - The room's own push for a card, which `atrium_done` makes, makes the same URL check.
 2. **The room's forwarder** is the only place a card's push can go. `origin`'s URL is the forge, and a card has no
    forge credential unless the operator gave atrium one. Atrium once set `remote.origin.pushurl` to
    `atrium-refused://origin-push` on clones it made. That lived in the shared `.git/config`, so it broke the
@@ -312,8 +312,7 @@ Three walls, so no single one has to hold:
 The push permission is a room setting, `git.push`: `none`, or `hub`. Its default is `hub`, by clint's answer to Q7.
 With `none`, the forwarder refuses receive-pack.
 
-An MCP tool, `atrium_git_push {branch}`, does the same push for a card that would rather not shell out, and is
-refused by the same rules.
+The MCP tool `atrium_git_push {branch}` that once made the same push is gone: a card runs `git push hub <branch>`.
 
 ## 6. Finished, and the change record
 

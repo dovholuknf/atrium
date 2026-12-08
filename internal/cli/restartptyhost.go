@@ -64,9 +64,13 @@ func newRestartPtyHost() *cobra.Command {
 			"First each working session is asked to wrap up and gets a restart wake, as a room restart does, for " +
 			"at most the room's restart_wrap_wait_s. --immediate skips that.\n\n" +
 			"Refused unless the request comes from this machine, or carries the token the daemon was started with. " +
-			"For a room on another machine, use the restart_pty_host tool of the control MCP.",
+			"Run by a session (ATRIUM_AGENT_NAME set) it is asked through the hub instead and returns at once, since the " +
+			"restart ends the runner the session is in.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME")) != "" && boardURL == "" {
+				return restartPtyHostScheduled(cmd, why, wait, immediate)
+			}
 			if token == "" {
 				token = os.Getenv("ATRIUM_SHUTDOWN_TOKEN")
 			}

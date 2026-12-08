@@ -17,8 +17,6 @@ import (
 	"testing"
 
 	"github.com/dovholuknf/atrium/internal/base/forge"
-	"github.com/dovholuknf/atrium/internal/link/ctl"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type ciHub struct {
@@ -155,17 +153,6 @@ func TestCIOnBitbucketSaysNotSupported(t *testing.T) {
 	}
 }
 
-func TestTheHubsOwnBoardRouteAnswersCIToo(t *testing.T) {
-	x := newCIHub(t)
-	rec := httptest.NewRecorder()
-	raw, _ := json.Marshal(ci("runs"))
-	req := httptest.NewRequest(http.MethodPost, "http://hub/_hub/forge/ci", strings.NewReader(string(raw)))
-	x.p.forgeService().ServeForgeAdmin(rec, req, "ci")
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"head_sha":"abc"`) {
-		t.Errorf("%d %s", rec.Code, rec.Body)
-	}
-}
-
 func TestCIRepoNames(t *testing.T) {
 	for in, want := range map[string]string{"o/r": "github.com o r", "github.com/o/r": "github.com o r",
 		"https://git.x.io/o/r.git": "git.x.io o r"} {
@@ -176,29 +163,5 @@ func TestCIRepoNames(t *testing.T) {
 	}
 	if _, _, _, err := ciRepo("atrium"); err == nil {
 		t.Error("a bare name")
-	}
-}
-
-func TestTheHubControlMCPOffersCIToWorkersAndFull(t *testing.T) {
-	for _, class := range []ctl.Class{ctl.ClassFull, ctl.ClassWorker} {
-		s := mcp.NewServer(&mcp.Implementation{Name: "t"}, nil)
-		(&controlMCP{}).registerGit(s, class)
-		ct, st := mcp.NewInMemoryTransports()
-		if _, err := s.Connect(context.Background(), st, nil); err != nil {
-			t.Fatal(err)
-		}
-		cs, err := mcp.NewClient(&mcp.Implementation{Name: "c"}, nil).Connect(context.Background(), ct, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, _ := cs.ListTools(context.Background(), nil)
-		found := false
-		for _, tl := range res.Tools {
-			found = found || tl.Name == "atrium_ci"
-		}
-		if !found {
-			t.Errorf("class %d lacks atrium_ci", class)
-		}
-		_ = cs.Close()
 	}
 }

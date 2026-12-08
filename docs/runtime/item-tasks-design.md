@@ -16,7 +16,7 @@ done but first capture any durable artifacts necessary on that item."
 - **The assignment** (items stage 2a, the hub `item` table): one card's run, `running`, `blocked`, `finished`, with an
   owner who gets one notice per state and unblocks with `atrium_item unblock`. The room mirrors it and pushes through an
   outbox keyed `(item_id, revision, state)`, so a hub outage loses nothing and a replay is a no-op.
-- **The isolated toolset** (stage 1): no `atrium_say`, `atrium_peers`, `atrium_task` or `atrium_report`. The worker
+- **The isolated toolset** (stage 1): no `atrium_say`, `atrium_peers` or `atrium_report`. The worker
   ends with `atrium_done` or `atrium_blocked`, and nothing else.
 - **Pools and LEARNINGS.md** (stage 3): `learned` on `atrium_done`, one paragraph up to 1500 bytes, appended under a
   cap.

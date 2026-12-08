@@ -20,7 +20,7 @@ import (
 // record's C1 and C2, on the item.
 //
 //	POST /_hub/work/record         {room, card, kind: test, cmd, result: pass|fail, duration_s?, log? | log_file?}
-//	                               a card's `atrium_record`. The hub finds the item the card is attached to, asks the card's room
+//	                               a card's `atrium record`. The hub finds the item the card is attached to, asks the card's room
 //	                               to read the card's own worktree, and writes a `test` fact REPORTED at the sha the room read
 //	POST /_hub/work/<id>/review    {verdict: ok|hold, findings?, report?, by?}
 //	                               a review atrium took (what `atrium_review` will call). Never from a card

@@ -107,10 +107,15 @@ func TestARoomSessionsBacklogToolReachesTheHubOverTheLink(t *testing.T) {
 		t.Fatal("a missing item was not an error")
 	}
 
-	// Reports, the same door.
-	res, text = callTool(t, cs, "atrium_reports", map[string]any{"action": "add", "subject": "landed", "body": "sha abc"})
-	if res.IsError || !strings.Contains(text, "rp_1") {
-		t.Fatalf("report: %v %s", res.IsError, text)
+	// Reports, the same door `atrium reports` takes: the hub stamps who from the link.
+	ans, err := x.miniR.Relay(relayCtx(t), wire.RelayRequest{Op: RelayHub, From: "sa1", Method: "POST", Path: "/_hub/reports",
+		Body: json.RawMessage(`{"subject":"landed","body":"sha abc","by":"liar@room-e","room":"room-e"}`)})
+	if err != nil || !ans.OK {
+		t.Fatalf("report: %+v %v", ans, err)
+	}
+	code, body = (&backlogRig{p: x.proxy}).send("GET", "/_hub/reports", "", loopAddr)
+	if code != http.StatusOK || !strings.Contains(body, "sa1@room-a") || !strings.Contains(body, `"from_room":"room-a"`) {
+		t.Fatalf("report rows: %d %s", code, body)
 	}
 }
 

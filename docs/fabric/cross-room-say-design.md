@@ -218,7 +218,7 @@ tested equal to the hub-side one.
 
 ## Reading and exiting a card on another room (item 68)
 
-`atrium_task` and `atrium_exit` take the same addresses as `atrium_say`: `name@room`, `alias@room` and `room~id`.
+`atrium task` and `atrium_exit` take the same addresses as `atrium_say`: `name@room`, `alias@room` and `room~id`.
 A bare name, or the caller's own room, stays local. A card on another room comes back named across, card
 `room~id` and handle `name@room`, which is what `atrium_launch` with `room` returns, so the three tools hand each
 other the same names.
@@ -267,9 +267,9 @@ launched card still had no `atrium_say`. This mirrors the hub machine's own row 
 
 | Part | Side |
 |---|---|
-| Grammar parse for `/_hub/mcp`, forward of a cross-room say to the sender's room, `serveRelay` (say, peers, card, exit, launch), `atrium_peers rooms`, `atrium_launch room`, `atrium_task` and `atrium_exit` by address | HUB-SIDE |
+| Grammar parse for `/_hub/mcp`, forward of a cross-room say to the sender's room, `serveRelay` (say, peers, card, exit, launch), `atrium_peers rooms`, `atrium_launch room`, `atrium task` and `atrium_exit` by address | HUB-SIDE |
 | Grammar parse, `POST /v1/say`, `/tell` grammar, `GET /v1/peers/rooms`, `GET /v1/peers/card`, `POST /v1/peers/exit`, `POST /v1/peers/launch`, outbox and drain, remote launcher notices, report into the outbox, cross-room `peerSaid` | ROOM-SIDE |
-| stdio `atrium control`: `from`, `atrium_report`, grammar, `rooms`, `atrium_task`, `atrium_exit` by address, `atrium_launch` with `room` | ROOM-SIDE (runs on the room's machine) |
+| stdio `atrium control`: `from`, `atrium_report`, grammar, `rooms`, `atrium task`, `atrium_exit` by address, `atrium_launch` with `room` | ROOM-SIDE (runs on the room's machine) |
 | `relay` connection kind, `Room.Relay` client, `Room.OnAttach` | link, both |
 | provisioning registers atrium-control | script |
 

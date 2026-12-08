@@ -10,8 +10,8 @@ The overnight token-efficiency report, repeatable. Three scripts, PowerShell 7 (
 
 ## Where the inputs come from
 
-`atrium_export` is an MCP tool, but it only calls two room endpoints through the hub and stores the answers in the
-drop (`exportHandler` in `internal/link/files_mcp.go`). `fetch.ps1` calls the same endpoints directly, so no card and
+`atrium drop export` only calls two room endpoints through the hub and stores the answers in the drop
+(`ExportHandler` in `internal/link/docs/files_mcp.go`). `fetch.ps1` calls the same endpoints directly, so no card and
 no drop file is needed:
 
 - `GET <hub>/v1/tasks` with header `X-Atrium-Room: <room>`, the card list

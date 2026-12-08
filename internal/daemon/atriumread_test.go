@@ -14,6 +14,13 @@ func TestAtriumReadOnlyApprovesALoneReadAndNothingBesideIt(t *testing.T) {
 		"atrium ci runs --repo github/o/r",
 		"atrium reports read 12",
 		"atrium task 'name@room'",
+		"atrium alias",
+		"atrium alias sa12",
+		"atrium worktree audit --prefix wt/",
+		"atrium flow item f-x",
+		"atrium deploy status",
+		"atrium drop ls --mine",
+		"atrium prompt explainer",
 	}
 	for _, c := range yes {
 		if !atriumReadOnly("Bash", c) {
@@ -47,6 +54,12 @@ func TestAtriumReadOnlyApprovesALoneReadAndNothingBesideIt(t *testing.T) {
 		"ci log":        "atrium ci log 5",
 		"bare ci":       "atrium ci",
 		"bare atrium":   "atrium",
+		"alias set":     "atrium alias sa12 x",
+		"alias clear":   "atrium alias sa12 --clear",
+		"worktree new":  "atrium worktree new x",
+		"flow stage":    "atrium flow stage f-x merged",
+		"deploy start":  "atrium deploy start",
+		"drop get":      "atrium drop get x",
 	}
 	for why, c := range no {
 		if atriumReadOnly("Bash", c) {

@@ -174,4 +174,4 @@ and the tab request the owner's id, and the editor title names the owner.
 
 - Narrowing a wide card's reach over its own directory (decision 2).
 - Paths on another room.
-- `atrium_files` and every agent-facing tool. An agent reads its own filesystem, and this is about the board.
+- `atrium drop` and every agent-facing tool. An agent reads its own filesystem, and this is about the board.

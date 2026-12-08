@@ -133,7 +133,7 @@ function paintTermAlias(task, el, label) {
 }
 
 // Repaints the bar when the attached card's alias changed under it: set from
-// the card menu, or by an agent with `atrium_alias`. Handed whatever list a
+// the card menu, or by an agent with `atrium alias`. Handed whatever list a
 // poll just read. Not on an exited pane, whose label says so instead.
 function followTermAlias(list) {
   if (typeof termTask === "undefined" || !termTask || !Array.isArray(list)) return;

@@ -318,7 +318,7 @@ func TestSessionEndClearsActivity(t *testing.T) {
 
 // A turn ending on a card that is already `done` still ends the turn.
 //
-// The order a worker finishes in: it calls atrium_report, which marks the card
+// The order a worker finishes in: it calls atrium_done, which marks the card
 // done and forgets the activity. Then PostToolUse posts tool-end, which sets
 // `thinking` again. Then Stop fires. The Stop has to put the badge to idle,
 // whatever column the card is in, or a finished card reads `thinking`.

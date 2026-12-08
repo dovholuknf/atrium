@@ -116,34 +116,6 @@ func TestPeersWithNoAgentHeaderSaysSo(t *testing.T) {
 	}
 }
 
-func TestStatusCountsWaiting(t *testing.T) {
-	board := &fakeBoardTasks{
-		health: map[string]any{"halted": false, "db": "/tmp/atrium.db"},
-		tasks: []map[string]any{
-			{"id": "1", "status": "working"},
-			{"id": "2", "status": "needs-input"},
-			{"id": "3", "status": "needs-permission"},
-		},
-	}
-	srv := httptest.NewServer(board.handler())
-	defer srv.Close()
-	c := &controlMCP{board: srv.URL, client: srv.Client()}
-
-	_, out, err := c.statusHandler(context.Background(), ctlReq("a", "beta"), statusInput{})
-	if err != nil {
-		t.Fatalf("status: %v", err)
-	}
-	if !out.Running {
-		t.Errorf("board answered health, so running should be true")
-	}
-	if out.Cards != 3 || out.Waiting != 2 {
-		t.Errorf("cards=%d waiting=%d, want 3 and 2", out.Cards, out.Waiting)
-	}
-	if out.DB != "/tmp/atrium.db" {
-		t.Errorf("db = %q, want it carried through from health", out.DB)
-	}
-}
-
 func TestLaunchForwardsBriefToTheRoom(t *testing.T) {
 	var gotBrief, gotRoom string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

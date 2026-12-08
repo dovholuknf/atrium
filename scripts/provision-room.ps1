@@ -1492,8 +1492,8 @@ function Invoke-SmokeCase {
         "Use only the atrium-control tools: no Bash, no file reads, no edits.`n"
     $n = 1
     if ($to) { $prompt += "$n. Call atrium_say to $to with the text: $said`n"; $n++ }
-    $prompt += "$n. Call atrium_report with status done, the summary: $said, and no_commit: smoke test, no work.`n" +
-        "Then stop. When you finish, get blocked, or need an answer, call atrium_report (or atrium_say your launcher) before you end your turn."
+    $prompt += "$n. Call atrium_done with artifact . and the line: $said`n" +
+        "Then stop."
     $body = [ordered]@{
         harness = 'claude'; cwd = $cwd; title = "smoke: $Name claude $nonce"; prompt = $prompt
         tags = @('atrium:smoke'); lean = $true
@@ -1510,7 +1510,7 @@ function Invoke-SmokeCase {
         # ONE ARGUMENT, WITH =. --allowedTools takes any number of values, so as
         # two arguments it also swallowed the prompt that follows it, and the
         # card came up at an empty input line with nothing to do. Seen on sg3.
-        args = @('--allowedTools=mcp__atrium-control__atrium_say,mcp__atrium-control__atrium_report')
+        args = @('--allowedTools=mcp__atrium-control__atrium_say,mcp__atrium-control__atrium_done')
     }
     }
     # WHO LAUNCHED IT, so the report lands on the caller's card. A launcher on
@@ -1546,7 +1546,7 @@ function Invoke-SmokeCase {
         }
         $took = [int]((Get-Date) - $t0).TotalSeconds
         # WHAT THE CARD SHOWS, read before it is exited, so a smoke that did not report says why instead of only that it
-        # did not. Seen on sgg: claude answered at once that it had no atrium_say or atrium_report, because the mcp step had
+        # did not. Seen on sgg: claude answered at once that it had no atrium_say or atrium_done, because the mcp step had
         # not run on a provision that stopped early, and the card then sat done, reporting nothing.
         $screen = @()
         if (-not $reported) {
@@ -1575,7 +1575,7 @@ function Invoke-SmokeCase {
             $smokeErr = "the smoke card $id did not report $nonce in ${SmokeTimeout}s ($leftWord). look at it on the board, it is on $Name"
             $screenText = $screen -join ' '
             $sshT = (@($Ssh) + $SshOption + @('-t', $Target)) -join ' '
-            if ($screenText -match "(?i)(atrium_say|atrium_report|atrium-control)[^.]*(not available|aren.t available|unavailable|not found)|(not available|aren.t available)[^.]*(atrium_say|atrium_report)") {
+            if ($screenText -match "(?i)(atrium_say|atrium_done|atrium-control)[^.]*(not available|aren.t available|unavailable|not found)|(not available|aren.t available)[^.]*(atrium_say|atrium_done)") {
                 $smokeErr += ". the card's own screen says claude there has no atrium-control tools: rerun without -SmokeOnly, whose mcp step writes ~/.atrium/mcp.json and names it in the claude runner row"
             } elseif ($screenText -match '(?i)trust this folder|choose the text style|select login method|Welcome to Claude|dark mode|press enter to continue') {
                 $smokeErr += ". the card is at a claude first-run screen nobody answers. run once: $sshT claude, answer its screens, then /exit"
@@ -2756,7 +2756,7 @@ foreach ($runner in @($Runners + $Install | Select-Object -Unique)) {
 # ── 11. atrium-control for the room's claude sessions ──────────────────────
 
 # THE STDIO CONTROL SERVER, in an MCP config file the room's claude runner row
-# names, so a claude session on this room can call atrium_say, atrium_report and
+# names, so a claude session on this room can call atrium_say, atrium_done and
 # atrium_peers, and answer a card on another room. The hub's own control MCP is
 # loopback only and cannot be reached from here. See
 # docs/fabric/cross-room-say-design.md.

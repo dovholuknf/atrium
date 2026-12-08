@@ -88,16 +88,6 @@ func describeExit(req *mcp.CallToolRequest, in exitInput, out exitOutput) (strin
 	return cardRoom(req, in.Card), "exit " + namedOr(out.Card, in.Card), true
 }
 
-// describeModel records the card and the model asked for. The model is a short
-// identifier, never free text.
-func describeModel(req *mcp.CallToolRequest, in modelInput, out modelOutput) (string, string, bool) {
-	model := []rune(strings.TrimSpace(in.Model))
-	if len(model) > 80 {
-		model = model[:80]
-	}
-	return cardRoom(req, in.Card), "model " + namedOr(out.Card, in.Card) + " to " + string(model), true
-}
-
 func describeCull(req *mcp.CallToolRequest, in cullInput, out cullOutput) (string, string, bool) {
 	verb := "cull "
 	if in.Hold {
@@ -144,29 +134,6 @@ func describeWake(req *mcp.CallToolRequest, in wakeInput, out wakeOutput) (strin
 		what += " " + out.Card
 	}
 	return ctl.RoomOf(req), what, true
-}
-
-// describeAlias records a set or a clear. A read writes nothing.
-func describeAlias(req *mcp.CallToolRequest, in aliasInput, out aliasOutput) (string, string, bool) {
-	set := strings.TrimSpace(in.Alias)
-	if set == "" && !in.Clear {
-		return "", "", false
-	}
-	who := namedOr(out.Card, in.Card)
-	if who == "" {
-		who = "own card"
-	}
-	what := "alias set to " + set + " on " + who
-	if in.Clear {
-		what = "alias cleared on " + who
-	}
-	// The room of the card it names, like exit and cull, so a cross-room alias
-	// is written where the card is.
-	room := ctl.RoomOf(req)
-	if strings.TrimSpace(in.Card) != "" {
-		room = cardRoom(req, in.Card)
-	}
-	return room, what, true
 }
 
 // describeSay records only a say that wakes a parked session, which costs a cold

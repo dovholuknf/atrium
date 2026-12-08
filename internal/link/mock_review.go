@@ -22,8 +22,9 @@ not up for editing. You never edit the mock.
 2. RENDER the real-board preview headless at desktop (1280 wide) and phone (390 wide). Click every state in the MOCK
    bar that the item names.
 3. CHECK each state against the item's text, line by line, and read every screenshot before you judge.
-4. RECORD the verdict with atrium_flow action mock_review, id, verdict ready or not-ready, ref, shots and a one line
-   note. READY moves the item to mock-reviewed, and the human is asked to approve it next. NOT-READY sends it back.
+4. RECORD the verdict in a shell: atrium flow mock-review <id> ready (or not-ready) --ref <mock> --shots <screenshots>
+   --note "<one line>". READY moves the item to mock-reviewed, and the human is asked to approve it next. NOT-READY
+   sends it back.
 5. END with atrium_done, saying the verdict and where the screenshots are.
 
 # Item and mock

@@ -164,7 +164,7 @@ Every run uploads `build.claude/ci`, and `timings.sorted.tsv` in it has every te
 one: a test that is 11.7, 12.4 and 7.9 s is slow for a reason, a test that is 11.7 once is noise.
 
 ```
-atrium_ci action=artifact repo=dovholuknf/atrium run_id=39000703278 name=ci-windows-latest-go-test-attempt-1
+atrium ci artifact dovholuknf/atrium 39000703278 ci-windows-latest-go-test-attempt-1
 ```
 
 Look at the neighbours in the same file. Here `internal/detach.TestStartOutsideJobAnswersTheProgramNotCmd` sat at

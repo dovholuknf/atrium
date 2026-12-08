@@ -19,7 +19,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// STAMPING A RECORD (item lifecycle L4). `atrium_record` is the hub's tool, and the hub cannot see a card's worktree, so it asks
+// STAMPING A RECORD (item lifecycle L4). `atrium record` is the hub's tool, and the hub cannot see a card's worktree, so it asks
 // the room that holds the card to read it. The room answers three things about the card's OWN directory and nothing the
 // card said: the commit it is at, whether anything there is uncommitted, and the branch. It also keeps the log.
 //

@@ -30,7 +30,7 @@ import (
 // attention on is what to say.
 //
 // THESE ARE ON THE CONTROL SERVER, not the daemon, and not because of the
-// restart problem that put `restart_atrium` here. It is that a stdio MCP
+// restart problem that once put a restart tool here. It is that a stdio MCP
 // server is reachable from a session whether or not that session is on the
 // board, whether or not it is supervised, and whether or not `atrium` is on
 // the PATH. The last one is not hypothetical: the first time an agent was
@@ -94,25 +94,6 @@ func addPeerTools(s *mcp.Server) {
 			"not say the same thing with this as well. A turn that ends without either is a silent stop: " +
 			"nothing is typed into you, and your launcher is told you stopped without reporting.",
 	}, sayHandler)
-
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "atrium_report",
-		Description: "Report on your work to the session that launched you, on this room or another.\n\n" +
-			"A launched session ends with `atrium_done` or `atrium_blocked`, " +
-			"and that is what its launch prompt asks for. Use this only when your launcher " +
-			"asks for a report by this tool. Either one counts as telling your launcher.\n\n" +
-			"status is one of:\n" +
-			"- `done`: the work is finished. Give `sha`, the commit it landed as, or `no_commit` " +
-			"saying why there is none.\n" +
-			"- `blocked`: you cannot go on. Give `ask`: what you need, and from whom.\n" +
-			"- `question`: you need an answer to go on. Give `ask`.\n" +
-			"- `progress`: you are stopping on purpose while something runs.\n\n" +
-			"`summary` is what happened, in your words. It reaches your launcher verbatim. An " +
-			"incomplete report is refused with what is missing, so fix it and call again.\n\n" +
-			"`kind` is `fyi` for news your launcher need not act on, or `needs` (the default) for " +
-			"anything that wants an answer or an action. An `fyi` to a launcher that holds its notices is " +
-			"typed when its turn ends, so it is read without being interrupted. Only `progress` with no `ask` can be an `fyi`: `done`, `blocked`, `question` and anything with an `ask` are always `needs`.",
-	}, reportHandler)
 
 	link.AddEndTools(s, link.EndDoor{Report: endReport})
 	link.AddRoomGateTool(s, gateSet)
@@ -186,7 +167,7 @@ func board() (string, error) {
 	loc, err := readLocation()
 	if err != nil || strings.TrimSpace(loc.Board) == "" {
 		return "", fmt.Errorf("no daemon is running, or none has recorded an address. " +
-			"call atrium_status")
+			"run atrium status")
 	}
 	return strings.TrimRight(loc.Board, "/"), nil
 }
@@ -664,7 +645,7 @@ type LaunchInput struct {
 	Item string `json:"item,omitempty" jsonschema:"a strong suggestion: pass an item, leave it out only for a one-off. the backlog item this worker works on, by id (like f-new-thing), or new:<title> to file one under your department (general when you have none) as you launch, or rerun:<id> to launch again on an item that already has a result. work is named in the backlog, so find the id with atrium_backlog list. a launch with no item proceeds, and the reply says none was attached"`
 	// Isolated starts the worker as an isolated item. See link.ItemTag.
 	ItemOwner string `json:"item_owner,omitempty" jsonschema:"with isolated: who owns the item and hears when it is blocked or finished. empty is you, the creating session. orchestrator or director is whoever holds that role when it ends. human is the person at the board, and no session is told. tester is refused, it has several holders"`
-	Isolated  bool   `json:"isolated,omitempty" jsonschema:"start the worker ISOLATED: a task whose only routing is to tell whoever wanted it when it is done. its ending lines never mention a launcher, its opening prompt comes from atrium, it has no atrium_say, atrium_peers or atrium_report, and atrium refuses any say from it. leave it out for an ordinary worker, which is unchanged"`
+	Isolated  bool   `json:"isolated,omitempty" jsonschema:"start the worker ISOLATED: a task whose only routing is to tell whoever wanted it when it is done. its ending lines never mention a launcher, its opening prompt comes from atrium, it has no atrium_say or atrium_peers, and atrium refuses any say from it. leave it out for an ordinary worker, which is unchanged"`
 	// The launch options, as the hub's atrium_launch takes them. See
 	// docs/runtime/launch-options-design.md.
 	Model  string            `json:"model,omitempty" jsonschema:"which model the runner starts on, in the shape its runner row declares. not checked against any list. empty is the runner's default"`
@@ -685,7 +666,7 @@ type LaunchInput struct {
 	Lean    *bool    `json:"lean,omitempty" jsonschema:"start a claude worker lean: no user CLAUDE.md, memory, skills or agents, only its brief, the repo, atrium's hooks and the atrium-control and mercurius MCP servers. false starts it with the operator's whole setup"`
 	MCP     []string `json:"mcp,omitempty" jsonschema:"extra MCP servers a lean worker keeps beside atrium-control and mercurius, by name from the runner's MCP config"`
 	Theme   string   `json:"theme,omitempty" jsonschema:"the terminal palette to come up in. empty lets the board colour it from the repo"`
-	Needs   []string `json:"needs,omitempty" jsonschema:"capability ids the room must pass, like ssh:agentwsl, or hardware: gpu, gpu:cuda, gpu:rocm, gpu:metal, vram>=12g, ram>=32g, disk>=100g (free), cores>=8. the launch goes only to a room where every one passes, newer than 24h, and is refused with each room's reason when none does. see atrium_capabilities"`
+	Needs   []string `json:"needs,omitempty" jsonschema:"capability ids the room must pass, like ssh:agentwsl, or hardware: gpu, gpu:cuda, gpu:rocm, gpu:metal, vram>=12g, ram>=32g, disk>=100g (free), cores>=8. the launch goes only to a room where every one passes, newer than 24h, and is refused with each room's reason when none does. see atrium capabilities"`
 }
 
 type LaunchOutput struct {

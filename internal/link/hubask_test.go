@@ -39,6 +39,9 @@ func TestHubAskPath(t *testing.T) {
 		{"/_hub/move/mv-1/undo", true},
 		{"/_hub/move/mv-1/undo/x", false},
 		{"/_hub/movex", false},
+		{"/_hub/flow/items/f-x", true},
+		{"/_hub/flow/roles?role=orchestrator", true},
+		{"/_hub/flowx", false},
 		{"/_hub/backlog/follow", false},
 		{"/_hub/backlog/follow/", false},
 		{"/_hub/backlog/follow?x=1", false},
@@ -58,6 +61,18 @@ func TestHubAskPath(t *testing.T) {
 	} {
 		if got := hubAskPath(c.path); got != c.want {
 			t.Errorf("hubAskPath(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+}
+
+func TestFlowAskWriteKeepsRolesRepoMockStagesAndEpochOnTheHub(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/_hub/flow/items/f-x": true, "/_hub/flow/mock-reviews/f-x": true, "/_hub/flow/checks": true,
+		"/_hub/flow/deploys": true, "/_hub/flow/roles": false, "/_hub/flow/repo": false, "/_hub/flow/mock-stages": false,
+		"/_hub/flow/epoch": false, "/_hub/flow": false, "/_hub/backlog": true,
+	} {
+		if got := flowAskWrite(path); got != want {
+			t.Errorf("flowAskWrite(%q) = %v, want %v", path, got, want)
 		}
 	}
 }

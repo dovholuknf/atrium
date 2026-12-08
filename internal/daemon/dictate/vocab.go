@@ -7,7 +7,7 @@ import (
 
 // Words is what every prompt carries: the atrium words a person says that a speech model spells as prose.
 var Words = []string{
-	"atrium", "atrium_say", "atrium_done", "atrium_blocked", "atrium_report", "atrium_merge", "claude/main",
+	"atrium", "atrium_say", "atrium_done", "atrium_blocked", "atrium_merge", "claude/main",
 	"orchestrator", "hub", "room", "card", "worker", "ziti", "zrok", "sha", "rebase", "worktree", "walk", "mock",
 	"repo", "PR", "CI", "Claude Code", "codex",
 }
@@ -40,7 +40,7 @@ func Prompt(extra []string) string {
 var (
 	reNoise  = regexp.MustCompile(`\[[A-Z_ ]+\]|\((?i:silence|music|blank_audio)\)`)
 	reSpace  = regexp.MustCompile(`\s+`)
-	reTool   = regexp.MustCompile(`(?i)\batrium[ -](say|done|blocked|report|merge|status|need|get|put|files|peers|resources|remind)\b`)
+	reTool   = regexp.MustCompile(`(?i)\batrium[ -](say|done|blocked|merge|need|peers|resources|remind)\b`)
 	reSlash  = regexp.MustCompile(`(?i)\s*\bslash\b\s*`)
 	reSplits = regexp.MustCompile(`[-_]+`)
 )

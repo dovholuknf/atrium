@@ -17,7 +17,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The room's half of the hub file drop. The hub's atrium_get sends the bytes of a drop file here, over the link, and
+// The room's half of the hub file drop. The hub's `atrium drop get` sends the bytes of a drop file here, over the link, and
 // this writes them inside the card the tool was called from.
 //
 // NOT THROUGH UPLOAD. Upload follows paste_keep, and in scrap mode it writes to ScrapDir, which is outside the card.

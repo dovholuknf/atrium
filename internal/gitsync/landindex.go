@@ -40,8 +40,12 @@ type landIndexCache struct {
 	// known is a commit the repository holds, keyed by dir and sha. memo is the answers of git about shas. See memo.
 	known map[string]bool
 	memo  map[string]*memoEntry
-	// held is holdsAll's answer, keyed by dir, tip sha and into's sha. See holdsAll.
-	held map[string]bool
+	// held is holdsAll's answer, keyed by dir and tip sha, and moves what a move of into changed. See heldmemo.go.
+	held      map[string]heldAnswer
+	heldDirty bool
+	heldOnce  sync.Once
+	saveMu    sync.Mutex
+	moves     map[string]heldMove
 }
 
 type refTip struct{ stamp, sha string }

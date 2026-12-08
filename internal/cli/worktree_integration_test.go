@@ -4,6 +4,9 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,5 +59,37 @@ func TestWorktreeNewListRm(t *testing.T) {
 	}
 	if _, err := exec.Command("git", "-C", main, "rev-parse", "--verify", "claude/w1").Output(); err == nil {
 		t.Fatal("merged branch not deleted")
+	}
+}
+
+// audit asks this room with the caller's name, prints the room's text, and refuses prefix and path together before
+// asking.
+func TestWorktreeAuditAsksThisRoomAsTheCaller(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/worktrees/audit" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": "wt/a  claude/a  removable\n"})
+	}))
+	t.Cleanup(srv.Close)
+	loc := filepath.Join(t.TempDir(), "daemon.json")
+	raw, _ := json.Marshal(map[string]any{"board": srv.URL, "pid": os.Getpid()})
+	if err := os.WriteFile(loc, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ATRIUM_LOCATION", loc)
+	t.Setenv("ATRIUM_SHARED_LOCATION", "-")
+	t.Setenv("ATRIUM_AGENT_NAME", "sa1")
+
+	out, err := runHuman(t, "worktree", "audit", "--prefix", "wt/")
+	if err != nil || out != "wt/a  claude/a  removable\n" || got["caller"] != "sa1" || got["prefix"] != "wt/" {
+		t.Fatalf("printed %q, asked %v, %v", out, got, err)
+	}
+	got = nil
+	if _, err := runHuman(t, "worktree", "audit", "--prefix", "a", "--path", "b"); err == nil || got != nil {
+		t.Fatalf("prefix and path together: %v, asked %v", err, got)
 	}
 }

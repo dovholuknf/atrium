@@ -89,7 +89,7 @@ Every decision is recorded with what made it. [Permissions and auto mode](./perm
 A message reaches a session one of two ways: typed into its terminal, when atrium owns it and your line is empty and
 quiet, or carried by a hook on its next tool call or turn end. Agents use the hub's
 [control MCP server](./control-mcp.md): `atrium_peers` to find handles, `atrium_say` to say something,
-`atrium_report` to answer the card that launched them. `name@room` reaches a card on another machine.
+`atrium_done` and `atrium_blocked` to answer the card that launched them. `name@room` reaches a card on another machine.
 [Messages and peers](./messages.md).
 
 ## State

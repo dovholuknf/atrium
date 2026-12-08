@@ -87,22 +87,16 @@ func capSession(t *testing.T, b *capBoard) *mcp.ClientSession {
 	return cs
 }
 
-func TestStdioCapabilitiesAsksTheHubThroughTheRoom(t *testing.T) {
+func TestCapabilitiesWhichAsksTheHubThroughTheRoom(t *testing.T) {
 	b := &capBoard{passing: []string{"b"}}
-	cs := capSession(t, b)
-	out, msg := callTool(t, cs, "atrium_capabilities", map[string]any{"action": "which", "need": []string{"ssh:x"}})
-	if msg != "" {
-		t.Fatal(msg)
-	}
-	rooms, _ := out["rooms"].([]any)
-	if len(rooms) != 1 || rooms[0].(map[string]any)["room"] != "b" || rooms[0].(map[string]any)["ok"] != true {
-		t.Fatalf("which = %v", out)
+	capSession(t, b)
+	noHubBoard(t)
+	out, err := runHuman(t, "capabilities", "which", "ssh:x")
+	if err != nil || !strings.Contains(out, "b") || !strings.Contains(out, "match") || strings.Contains(out, "a ") {
+		t.Fatalf("which = %q %v", out, err)
 	}
 	if len(b.asked) != 1 || b.asked[0] != "GET /_hub/capabilities" {
 		t.Errorf("asked = %v", b.asked)
-	}
-	if _, msg := callTool(t, cs, "atrium_capabilities", map[string]any{"action": "which"}); !strings.Contains(msg, "name what is needed") {
-		t.Errorf("msg = %q", msg)
 	}
 }
 

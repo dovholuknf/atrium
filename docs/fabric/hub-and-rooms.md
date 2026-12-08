@@ -156,8 +156,8 @@ started until it returns.
 
 The hub serves the control MCP at `/_hub/mcp`, on its board port and loopback only, since its tools drive sessions and
 restart processes. Every session gets the `atrium_*` tools from it: `atrium_peers`, `atrium_say`, `atrium_launch`,
-`atrium_report`, `atrium_backlog`, `atrium_reports`, `atrium_resources`, `atrium_git_url`,
-`atrium_git_push` and the rest. `website/docs/control-mcp.md` lists them.
+`atrium_done`, `atrium_backlog`, `atrium_git_url`
+and the rest. `website/docs/control-mcp.md` lists them.
 
 A bare name in `atrium_say` is a card on the caller's own room. `name@room` names a card on another room, and the hub
 delivers it there with the sender shown as `you@yourroom`. A card tagged `atrium:everywhere` is reachable from every
@@ -177,7 +177,7 @@ rides the room link: the hub asks the room for `/_link/preview/<port>/...`, a ro
 room dials its own 127.0.0.1 and nothing else.
 
 - Same auth as the board, because it is the board's handler. A path with no slash after the port is sent to the slash.
-- Only a port in the room's card range (`ports.card_range`, the ports `atrium_port` hands out) or the previews'
+- Only a port in the room's card range (`ports.card_range`, the ports `atrium port` hands out) or the previews'
   50000-50999. Atrium's own listeners trust loopback, so they are never a target, and every forwarded request carries
   `X-Forwarded-For` besides.
 - Prefix aware: a `Location`, and root-relative `href`, `src`, `action`, `poster`, `formaction` and `url()` in HTML and

@@ -128,29 +128,31 @@ func (s *Store) commitHeld(ctx context.Context, dir, sha string) (bool, error) {
 
 // holdsAll says whether into already has every change of tip: it is an ancestor, or a squash or a cherry-pick left it
 // off into's history and merging it into changes no file.
-// The answer is kept per tip and into's sha, a no included, because a sweep asks it of every old branch and one
-// merge-tree is a second on a big store.
+// The answer is kept per tip, a no included, on disk and across a move of into (heldmemo.go), because a sweep asks it
+// of every old branch and one merge-tree is a second on a big store.
 func (s *Store) holdsAll(ctx context.Context, dir, tip, into string) bool {
 	at, err := s.resolveTip(ctx, dir, into)
 	if err != nil || at == "" || !safeRevArg(tip) {
 		return false
 	}
-	c := &s.landIdx
-	key := dir + "\x00" + tip + "\x00" + at
-	c.mu.Lock()
-	v, ok := c.held[key]
-	c.mu.Unlock()
-	if ok {
-		return v
+	key := dir + "\x00" + tip
+	a, ok := s.heldGet(key)
+	if ok && a.At == at {
+		s.heldPut(key, a)
+		return a.Held
+	}
+	if ok && s.stillLacks(ctx, dir, tip, a, at) {
+		a.At = at
+		s.heldPut(key, a)
+		return false
 	}
 	v, sure := s.holdsAllOnce(ctx, dir, tip, at)
 	if sure {
-		c.mu.Lock()
-		if c.held == nil || len(c.held) > heldMax {
-			c.held = map[string]bool{}
+		a = heldAnswer{At: at, Held: v}
+		if !v {
+			a.Known, a.Paths = s.tipPaths(ctx, dir, tip, at)
 		}
-		c.held[key] = v
-		c.mu.Unlock()
+		s.heldPut(key, a)
 	}
 	return v
 }

@@ -2845,7 +2845,7 @@ function headDrop(e) {
 // So the daemon is asked. `/v1/health` answering means the daemon is up and
 // this was the runner; a failed request means the daemon is the thing missing.
 // One extra request, only on a disconnect, and it is the difference between a
-// terminal that reconnects itself after `restart_atrium` and one that clears
+// terminal that reconnects itself after `atrium restart` and one that clears
 // itself two seconds before the daemon comes back.
 const attachRetryFor = 5 * 60 * 1000;
 const attachRetryEvery = 700;

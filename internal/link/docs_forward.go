@@ -69,10 +69,6 @@ func (c *controlMCP) docsMCP() *docs.MCP {
 
 func (c *controlMCP) registerDocs(s *mcp.Server, class ctl.Class) { c.docsMCP().RegisterDocs(s, class) }
 
-func (c *controlMCP) registerFiles(s *mcp.Server, class ctl.Class) {
-	c.docsMCP().RegisterFiles(s, class)
-}
-
 func (c *controlMCP) callerCard(ctx context.Context, room, agent string) (*ctlCard, error) {
 	return ctl.CallerCard(ctx, c, room, agent)
 }
@@ -90,13 +86,8 @@ type (
 
 var attachmentHeader = docs.AttachmentHeader
 
-// AddRoomDropTools is atrium_files and atrium_get on a room's stdio server.
-func AddRoomDropTools(s *mcp.Server, call func(ctx context.Context, method, path string, body, out any) error) {
-	docs.AddRoomDropTools(s, call)
-}
-
-// dropAsk answers a room's atrium_files or atrium_get. FROM THE LINK, as publishAsk: the room is the one that attached
-// and the card is the sender it names on that room, set as the headers the HTTP control server reads.
+// dropAsk answers `atrium drop`: put, ls, get and export. FROM THE LINK, as publishAsk: the room is the one that
+// attached and the card is the sender it names on that room, set as the headers the HTTP control server reads.
 func (c *controlMCP) dropAsk(ctx context.Context, from, base string, req wire.RelayRequest) RelayAnswer {
 	agent := strings.TrimSpace(req.From)
 	call := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: http.Header{
@@ -104,17 +95,25 @@ func (c *controlMCP) dropAsk(ctx context.Context, from, base string, req wire.Re
 	dm := c.docsMCP()
 	var out any
 	var err error
-	if base == docs.DropGetPath {
+	if len(req.Body) > 0 && !json.Valid(req.Body) {
+		return RelayAnswer{Code: http.StatusBadRequest, Error: "the body is not a JSON object"}
+	}
+	switch base {
+	case docs.DropGetPath:
 		var in docs.GetInput
-		if json.Unmarshal(req.Body, &in) != nil {
-			return RelayAnswer{Code: http.StatusBadRequest, Error: "a get is a POST of a JSON object"}
-		}
+		_ = json.Unmarshal(req.Body, &in)
 		_, out, err = ctl.Audited(dm, "ctl-get", docs.DescribeGet, dm.GetHandler)(ctx, call, in)
-	} else {
+	case docs.DropPutPath:
+		var in docs.PutInput
+		_ = json.Unmarshal(req.Body, &in)
+		_, out, err = ctl.Audited(dm, "ctl-put", docs.DescribePut, dm.PutHandler)(ctx, call, in)
+	case docs.DropExportPath:
+		var in docs.ExportInput
+		_ = json.Unmarshal(req.Body, &in)
+		_, out, err = ctl.Audited(dm, "ctl-export", docs.DescribeExport, dm.ExportHandler)(ctx, call, in)
+	default:
 		var in docs.FilesInput
-		if len(req.Body) > 0 && json.Unmarshal(req.Body, &in) != nil {
-			return RelayAnswer{Code: http.StatusBadRequest, Error: "a files list is a POST of a JSON object"}
-		}
+		_ = json.Unmarshal(req.Body, &in)
 		_, out, err = dm.FilesHandler(ctx, call, in)
 	}
 	if err != nil {

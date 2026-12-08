@@ -18,7 +18,7 @@ import (
 // TWO STEPS, TWO SPEAKERS, because the worker and its launcher know different things.
 //
 //  1. THE WORKER SAYS DONE, and the card closes: it goes to `done`, its work item to `reported`, and its runner is
-//     asked to leave. That is `atrium_report`, `atrium finish`, and the words the launch text prescribes, an
+//     asked to leave. That is `atrium_done`, `atrium finish`, and the words the launch text prescribes, an
 //     `atrium_say` to the launcher that starts `done <sha>`. All three land in finish(), so they cannot drift.
 //  2. THE LAUNCHER SAYS MERGED AND DEPLOYED, and the card is reclaimed: its session, its worktree and branch, its
 //     BRIEF.md, its scratch directory and whatever its inventory lists. The card's row, its transcript and its

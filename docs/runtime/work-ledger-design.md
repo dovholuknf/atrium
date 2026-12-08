@@ -47,7 +47,7 @@ brief, the launcher, a work state, the declared outputs, and a bounded **work lo
 message between worker and launcher, and every verdict. The work state is a second axis beside the card's column.
 The column keeps meaning what the session is doing. The work state says where the work is, and only the
 worker's structured report, the launcher's verdict, the human, and one automatic rule (the session ended without
-a final report) move it. The board gets a Work view, `atrium_peers` and `atrium_task` return the work state, and
+a final report) move it. The board gets a Work view, `atrium_peers` and `atrium task` return the work state, and
 the room writes a readable snapshot file beside its database so the list survives without a daemon.
 
 ## Where it lives
@@ -260,7 +260,7 @@ What the less obvious cells mean:
 Three things can arrive at once: a worker's report, an exit, and a verdict. Each change is one SQLite transaction
 (see "Transactions"), so they are ordered, and the rules below make every order safe.
 
-- **A verdict names what it rules on.** `atrium_verdict` takes the item's `revision`, which `atrium_task` and
+- **A verdict names what it rules on.** `atrium_verdict` takes the item's `revision`, which `atrium task` and
   `atrium_peers` return. Accept and reject also rule on `latest_report_id` at that revision. If the revision has
   moved (a newer report, a reassign, another verdict), the verdict is refused with what changed, and the arbiter
   looks again. An accept can never close a report nobody read.
@@ -325,7 +325,7 @@ sa19 and sa20 were resumed on 2026-09-24 as new sessions. `atrium_launch` gains 
 
 ## Pruned cards
 
-Ledger operations address an item by its id, which is the card's id, and never need the card row. `atrium_task` and
+Ledger operations address an item by its id, which is the card's id, and never need the card row. `atrium task` and
 `atrium_verdict` fall back to the ledger when the card is gone and say so.
 
 A pruned card's item can be read and ruled on. Reopening one is allowed and leaves it `reopened` with no session
@@ -359,7 +359,7 @@ names: it lists every item the caller is arbiter of **that is not closed, whatev
 worker is in the list rather than hidden with the `done` and `dead` cards `atrium_peers` leaves out by default.
 This is the orchestrator's replacement for building `AGENTS-UNFINISHED.md` by hand.
 
-### `atrium_task`
+### `atrium task`
 
 Gains a `work` block: state, revision, who moved it and when, arbiter, liveness, the brief's head,
 `latest_report_id`, outputs with their check results, and the newest ten log entries. `log: true` returns the log,
@@ -479,7 +479,7 @@ Each stage lands on its own and is labelled by where it deploys.
    `reported`, the move on `exited` and the liveness sweep, the durable `ended` notice, the snapshot file,
    `atrium ledger`.
 2. **The arbiter rules (HUB-SIDE and ROOM-SIDE).** `atrium_verdict` with revisions, the verdict endpoint and its
-   rules, the reject reaching the worker, `atrium_peers` `work` and `mine`, `atrium_task` `work`.
+   rules, the reject reaching the worker, `atrium_peers` `work` and `mine`, `atrium task` `work`.
 3. **Structured outputs (HUB-SIDE and ROOM-SIDE).** `outputs` on `atrium_report` and `atrium finish`, the branch and
    path checks, `landed_as`.
 4. **The Work view (HUB-SIDE).** The tab, the row detail, the human's verdicts, the chip on the main board.
@@ -611,7 +611,7 @@ The full design is the body of this file, above.
 - Opening a row shows the whole history, which is what used to scroll away in the orchestrator's terminal.
 - The main board gets a small work chip on each launched card, and the columns stay as they are.
 - `atrium_peers mine` gives a launcher its open work, including workers whose sessions are gone. That replaces
-  building `AGENTS-UNFINISHED.md` by hand. `atrium_task` shows one item's state, outputs and recent log.
+  building `AGENTS-UNFINISHED.md` by hand. `atrium task` shows one item's state, outputs and recent log.
 - A new `atrium_verdict` tool is the launcher's one verb: accept, reject, abandon or reopen. Only the launcher or
   the human can use it on an item.
 
@@ -625,7 +625,7 @@ The full design is the body of this file, above.
 ### Build stages
 
 1. The ledger records: transactions, reports, messages, the ended-without-report flag, the crash notice, the file.
-2. The launcher rules: `atrium_verdict`, and the work state in `atrium_peers` and `atrium_task`.
+2. The launcher rules: `atrium_verdict`, and the work state in `atrium_peers` and `atrium task`.
 3. Structured outputs: branch, commits and files on the report, each one checked.
 4. The Work view on the board, with verdict buttons for you.
 5. Continuing work on a new card, tracking any card by hand, and handing an item to a new arbiter.

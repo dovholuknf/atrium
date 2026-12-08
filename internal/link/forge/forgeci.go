@@ -16,11 +16,10 @@ import (
 // THE HUB READS CI FOR ITS ROOMS: runs, jobs and steps, failed-job logs and artifacts, all read only, through the
 // forge CLI on the hub (gh), which no room runs.
 //
-//	POST /_forge/ci     (a room, on the git kind)  forge.HubCIAsk   asked by a room's `atrium_ci` over the link
-//	POST /_hub/forge/ci                            forge.HubCIAsk   asked by the hub's own control MCP
+//	POST /_forge/ci     (a room, on the git kind)  forge.HubCIAsk   asked by a room's `atrium ci` over the link
 //
-// Both answer forge.HubCI. A missing or expired login answers the one command to run on the hub, as a pull request
-// question does (forgeRefusal). Bitbucket answers `not_supported`. See ci_door.go for the tool.
+// It answers forge.HubCI. A missing or expired login answers the one command to run on the hub, as a pull request
+// question does (forgeRefusal). Bitbucket answers `not_supported`. See ci_door.go for the door.
 
 // SetCIDir is the hub's folder an artifact is downloaded under. Unset, it is a folder in the hub machine's temp.
 func (p *Service) SetCIDir(dir string) {
