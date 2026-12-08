@@ -28,7 +28,7 @@ import (
 //
 // NOT A FORCED TURN. `peers.go` explains why one session's words are gated on
 // another's terminal. A wake is queued by the session for itself, through
-// `atrium_wake_after_restart`, or by a script a human runs, and it only resumes
+// `atrium_remind` when=restart, or by a script a human runs, and it only resumes
 // work a restart interrupted. It still goes through the same gate as every
 // automated write: an empty line, a quiet keyboard, and a turn that has ended.
 //

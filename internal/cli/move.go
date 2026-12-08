@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"os"
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/roommove"
@@ -25,7 +26,7 @@ func (o moveOpts) opts() roommove.Opts {
 func newMove() *cobra.Command {
 	var o moveOpts
 	c := &cobra.Command{
-		Use:   "move <card> --from <room> --to <room>",
+		Use:   "move [card] --from <room> --to <room>",
 		Short: "Move a card, its branch and its conversation, to another room.",
 		Long: "Freezes the card on --from, commits nothing unless --wip, carries its branch as a git bundle, its " +
 			"conversation, its project memory and its BRIEF.md and HANDOFF files, parks it, and resumes it on --to " +
@@ -33,7 +34,7 @@ func newMove() *cobra.Command {
 			"card takes its alias and pin, and the old card is done.\n\n" +
 			"Through the hub (--url, the default board) or straight to each room's board (--from-url, --to-url), " +
 			"which needs no hub. --undo <move id> rolls a move back that did not reach the cut-over, and --resume " +
-			"<move id> finishes one that did.",
+			"<move id> finishes one that did. With no card it moves this session's own, $ATRIUM_TASK_ID from $ATRIUM_ROOM.",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -45,10 +46,16 @@ func newMove() *cobra.Command {
 			case o.resume != "":
 				return roommove.Resume(out, o.resume, o.opts())
 			}
-			if len(args) != 1 {
+			card := os.Getenv("ATRIUM_TASK_ID")
+			if len(args) == 1 {
+				card = args[0]
+			} else if o.from == "" {
+				o.from = os.Getenv("ATRIUM_ROOM")
+			}
+			if card == "" {
 				return errors.New("say which card")
 			}
-			return roommove.Run(out, args[0], o.opts())
+			return roommove.Run(out, card, o.opts())
 		},
 	}
 	c.Flags().StringVar(&o.from, "from", "", "the room the card is on (or give the card as room~id)")

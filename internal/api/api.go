@@ -94,7 +94,7 @@ type Server struct {
 	// fetch may use. A test points them at a local repo.
 	advisoryForkURL      func(host, org, repo, ghsa string) string
 	advisoryForkProtocol string
-	// SCMClone is the scm clone path (atrium_git_clone), for a PR on a repo with no checkout.
+	// SCMClone is the scm clone path, for a PR on a repo with no checkout.
 	SCMClone func(ctx context.Context, url string) (gitsync.SCMResult, error)
 	// SCMHas is whether the scm folder already holds a clone of the repo at a url. Nil reads as no. It lets a PR
 	// worktree find the clone while the forge is read. See prWorktree.
@@ -256,7 +256,7 @@ type Server struct {
 	Need http.HandlerFunc
 	// Gate is a session setting the gate on its own card: the verb waiting on the human and the stage. See daemon/help.go.
 	Gate http.HandlerFunc
-	// GitClone is `atrium_git_clone`: a clone in the scm folder for a card. Owned by the daemon,
+	// GitClone is `POST /v1/tasks/{id}/git/clone`: a clone in the scm folder for a card. Owned by the daemon,
 	// which holds the settings and asks the one yes. See internal/daemon/gitclone.go.
 	GitClone http.HandlerFunc
 	// HubRemote is where this room's hub forwarder is, `http://127.0.0.1:<agent port>/git/`, for the hub's
@@ -2959,7 +2959,7 @@ func (s *Server) exitRunner(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// cullRunner is atrium_cull on the room. A refusal is a 409 carrying the
+// cullRunner is atrium_close merged=true on the room. A refusal is a 409 carrying the
 // sentence, because each one is a check that held and says which.
 func (s *Server) cullRunner(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -3005,7 +3005,7 @@ func (s *Server) gitPush(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// holdCull is atrium_cull hold=true and the chip's keep. A refusal is a 409
+// holdCull is atrium_close hold=true and the chip's keep. A refusal is a 409
 // carrying the sentence.
 func (s *Server) holdCull(w http.ResponseWriter, r *http.Request) {
 	var body struct {

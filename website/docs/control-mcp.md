@@ -72,10 +72,9 @@ The hub address is `--url`, then `ATRIUM_HUB_MCP`, then `http://127.0.0.1:7778/_
 | `atrium_peers` | The other sessions: what each is called, what it is doing, where, and how long it has waited. |
 | `atrium_say` | Say something to another session. Typed in where atrium owns the terminal, queued otherwise. |
 | `atrium_report` | Report to the session that launched you: `done` with a commit, `blocked`, `question` or `progress`. |
-| `atrium_task` | One card: its status, what its runner is doing, its recent events, and whether you saw its last turn. |
 | `atrium_launch` | Start a new agent in a directory, on its own card, supervised by atrium. |
 | `atrium_exit` | Ask a session to finish and leave. Asked, not killed. |
-| `atrium_cull` | Retire a worker whose merged work you accepted: it leaves, its worktree and branch are removed. |
+| `atrium_close` | Close a card with a preview first, or with `merged` retire a worker whose merged work you accepted: it leaves, its worktree and branch are removed. |
 | `atrium_git_url` | Where to fetch code that is not in your directory: the hub's copy of finished work, or a room's work in progress. |
 | `atrium_ci` | A repository's CI, read by the hub: runs, a run's jobs and steps, a failed job's log, artifacts. |
 | `atrium_git_push` | Push your branch to the hub, the same push `git push hub <branch>` makes, with no shell. Plain branch pushes only. |
@@ -91,21 +90,19 @@ The hub address is `--url`, then `ATRIUM_HUB_MCP`, then `http://127.0.0.1:7778/_
 | `atrium_export` | Pull every online room's usage rows or card list into the drop in one call, with no card needed on those rooms. |
 | `atrium_backlog` | The backlog, kept on the hub, so an item filed on one room is seen on every room. |
 | `atrium_reports` | Director reports, kept on the hub, append-only and marked read once read. |
-| `atrium_remind` | Bring something back to a card later, up to 90 days out: an alert on the board and the phone, and with `wake` the text typed into the card. Kept on the hub. |
-| `atrium_deps` | Work items that wait on other work: other items, a room attached, a commit landed. |
+| `atrium_remind` | Bring something back to a card later, up to 90 days out: an alert on the board and the phone, and with `wake` the text typed into the card. Kept on the hub. With `when: restart`, one prompt typed into your own card once a restart brings it back. |
 | `atrium_resources` | The machines and environments you may use. Call it before looking for a machine. |
 | `atrium_deploy` | Ask for a room deploy, or, as the deploy owner, run one that holds every agent first. |
-| `atrium_wake_after_restart` | Queue one prompt for your own card, typed in once a restart brings your session back. |
 | `restart_atrium` | Wind a room down and bring it straight back on the same database. |
 
 A worker, a card tagged `atrium:subagent` and not a director, gets only the tools it needs to talk, report and
-push: `atrium_status`, `atrium_peers`, `atrium_say`, `atrium_report`, `atrium_task`, `atrium_alias`,
+push: `atrium_status`, `atrium_peers`, `atrium_say`, `atrium_report`, `atrium_alias`,
 `atrium_publish`, the four file drop tools, `atrium_git_push`, `atrium_git_url`, `atrium_ci` and `atrium_resources`.
 Everyone else gets them all.
 
 `atrium control`, the stdio server for a session that does not reach the hub, carries `atrium_status`,
-`restart_atrium`, the peer tools, `atrium_git_push`, `atrium_git_url`, `atrium_ci`, `atrium_remind`, and two of its own: `atrium_git_clone`, which
-returns a clone of a repository on this room and makes it if it is missing, and `atrium_open`.
+`restart_atrium`, the peer tools, `atrium_git_push`, `atrium_git_url`, `atrium_ci` and `atrium_remind`. To open a link
+as a card use `atrium open <url>`, and to work in a repository launch with `repo`, which makes the clone.
 
 ### The file drop
 
@@ -160,9 +157,9 @@ turn that ends with neither is a silent stop, and the launcher is told, then you
 
 ### Culling a finished worker
 
-`atrium_cull` is how a worker's slot comes back once its work is done. Calling it is the acceptance, so call it after
-the worker's branch is merged into `claude/main` and you are finished with the work, never before. A worker cannot
-cull itself.
+`atrium_close` with `merged: true` is how a worker's slot comes back once its work is done. Calling it is the
+acceptance, so call it after the worker's branch is merged into `claude/main` and you are finished with the work, never
+before. A worker cannot cull itself.
 
 - **The room checks.** A card not tagged `atrium:subagent`, or one whose branch is not merged, is refused whole.
 - **It asks, then removes.** The worker is asked to leave, then its worktree is removed and its branch deleted.
@@ -171,7 +168,7 @@ cull itself.
 
 ### Seen
 
-`atrium_task` with no card answers about the caller's own card. Its `seen` block says whether you have read the
+`atrium task` with no card answers about the caller's own card. Its `seen` block says whether you have read the
 last turn and which of its Open Questions you have not answered. `atrium_peers` counts unseen turns and open
 questions per peer. An agent checks this before assuming you read what it wrote.
 

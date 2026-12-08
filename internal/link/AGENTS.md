@@ -55,7 +55,7 @@ against and the operator chose on purpose.
   loopback can set, and a failed lookup serves the full set. Every handler keeps every check. The worker set is the
   `workerTools` map and only that map, so a new tool lands in `full` alone unless it is named there. Some file headers
   disagree with the map about which tools workers get. Trust the map. An item worker (`atrium:item`, `classWorkerItem`) gets the map less `itemWithheld`
-  (`atrium_say`, `atrium_peers`, `atrium_task`, `atrium_report`) and done and blocked words that name no launcher. The
+  (`atrium_say`, `atrium_peers`, `atrium_report`) and done and blocked words that name no launcher. The
   room's say endpoints refuse its says as well.
 - **`atrium_item` (get, list, unblock, cancel) is for owners and is in no worker set** (`items_mcp.go`, `items.go`). The hub owns the
   items and forwards an unblock or cancel to the item's room. `/_hub/items/sync` takes a room's outbox, a replay a no-op,
@@ -73,7 +73,7 @@ against and the operator chose on purpose.
   and is never logged, returned or written anywhere but `hub_setting`. A push endpoint is a capability and stays out of
   logs and error text.
 - **Only the hub decides a gate is met** (`deps.go`), from what it reads itself or a person on the board. A failed check
-  leaves the gate open with the reason. `atrium_deps` has no clear action on purpose.
+  leaves the gate open with the reason. The wait_ actions of `atrium_item` have no clear on purpose.
 - **Only the hub talks to a forge** (`forgeroute.go`). A room never runs `gh` or `bb` and never fetches from a forge
   host. The hub only reads.
 - **A cross-room launch is never retried.** It is not idempotent, so a failure that may have come after the post is

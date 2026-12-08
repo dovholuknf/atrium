@@ -273,7 +273,7 @@ the room at launch, and is never written into `.git/config`.
 - **The scm folder** is a room setting, `git.scm_root`, set at install (`D:/git` on sg4, `~/git` on m1mini). The
   layout is `<scm_root>/<host>/<owner>/<repo>`. A card's worktree stays `<repo>-worktrees/<id>` beside it, as
   git-sync stage 2 has it.
-- **"Go work on `<url>`"** is `atrium_git_clone {url}`. The room:
+- **"Go work on `<url>`"** is `atrium_launch` with `repo`, which reaches the room's clone route. The room:
   1. resolves the path;
   2. if a clone is there, uses it;
   3. else runs `git clone <url> <path>` with `GIT_TERMINAL_PROMPT=0` and only the credential helper the operator
@@ -346,7 +346,7 @@ Stage 1 needs none of the pass-through, the clone model or the lookup. It works 
 
 | stage | what | owner | size |
 | --- | --- | --- | --- |
-| 2 | Clones in the scm folder (5.2): `git.scm_root`, `atrium_git_clone`, clint's failure sentence, and `hub` on existing clones after a yes | @runtime | 1.5 days |
+| 2 | Clones in the scm folder (5.2): `git.scm_root`, the clone route, clint's failure sentence, and `hub` on existing clones after a yes | @runtime | 1.5 days |
 | 3 | Pass-through to the owning room (3.3), under the room's served set, offline as 503, the per-reader rate, the `room/<room>` URLs and `atrium git setup` | @fabric, @runtime (the room's served set) | 2 days |
 | 4 | `atrium_git_url` (section 4) and the brief line | @fabric, @runtime | 1 day |
 | 5 | Change requests between rooms (section 6), and the change record's "Pushed" from the push log | @fabric, @ui | 2 days |

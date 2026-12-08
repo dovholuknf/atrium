@@ -29,12 +29,12 @@ func TestAnElevatedWorkerGetsTheLaunchToolsAndKeepsItsOwnSet(t *testing.T) {
 		{"id": "r1", "wire_name": "rev", "status": "working", "tags": []string{"atrium:subagent", ReviewTag, ElevatedTag}},
 		{"id": "d1", "wire_name": "boss", "status": "working", "tags": []string{"atrium:director", ElevatedTag}},
 	})
-	want := append(append([]string{}, workerSeven...), "atrium_launch", "atrium_launch_worker")
+	want := append(append([]string{}, workerSeven...), "atrium_launch")
 	slices.Sort(want)
 	sameNames(t, "elevated worker", toolNames(t, h.connect(t, "worker1", "alpha")), want)
 	for _, who := range []string{"itemw", "rev"} {
 		got := toolNames(t, h.connect(t, who, "alpha"))
-		if !slices.Contains(got, "atrium_launch") || !slices.Contains(got, "atrium_launch_worker") {
+		if !slices.Contains(got, "atrium_launch") {
 			t.Fatalf("%s tools %v, want the launch tools", who, got)
 		}
 	}

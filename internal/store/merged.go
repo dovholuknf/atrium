@@ -17,7 +17,7 @@ import (
 // back to running is the launcher sending it back to fix something, and the
 // only place that sees every such change is the one place a status is written.
 //
-// A HOLD IS NOT A MARK. It survives everything but an explicit atrium_cull:
+// A HOLD IS NOT A MARK. It survives everything but an explicit atrium_close merged=true:
 // a later merge never marks a held card again.
 
 // MarkMerged marks a worker's item as merged into `into` at `sha`, to be culled

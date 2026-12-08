@@ -136,7 +136,7 @@ func newLaunch() *cobra.Command {
 			"is a builder. a designer is --step designed, and its finishing makes the design wait for the human to approve it")
 	c.Flags().BoolVar(&o.isolated, "isolated", false,
 		"start the card isolated: its ending never mentions a launcher, its opening prompt comes from atrium, "+
-			"it has no atrium_say, atrium_peers, atrium_task or atrium_report, and atrium refuses any say from it")
+			"it has no atrium_say, atrium_peers or atrium_report, and atrium refuses any say from it")
 	c.Flags().BoolVar(&o.lean, "lean", false,
 		"start a claude runner lean: no user CLAUDE.md, memory, skills or agents, only its brief, the repo, "+
 			"atrium's hooks and the atrium-control and mercurius MCP servers. claude only")

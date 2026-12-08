@@ -46,8 +46,8 @@ func (c *controlMCP) worktreesHandler(ctx context.Context, req *mcp.CallToolRequ
 	switch strings.TrimSpace(in.Action) {
 	case "audit":
 	case "remove":
-		return nil, nil, &ctl.RefusedError{Msg: "remove is not built yet. audit tells what is removable, and atrium_cull " +
-			"reclaims a finished worker"}
+		return nil, nil, &ctl.RefusedError{Msg: "remove is not built yet. audit tells what is removable, and " +
+			"atrium_close merged=true reclaims a finished worker"}
 	default:
 		return nil, nil, &ctl.RefusedError{Msg: "action is audit or remove"}
 	}
@@ -85,7 +85,7 @@ func AddRoomWorktreesTool(s *mcp.Server, me, room string,
 			case "audit":
 			case "remove":
 				return nil, nil, &ctl.RefusedError{Msg: "remove is not built yet. audit tells what is removable, and " +
-					"atrium_cull reclaims a finished worker"}
+					"atrium_close merged=true reclaims a finished worker"}
 			default:
 				return nil, nil, &ctl.RefusedError{Msg: "action is audit or remove"}
 			}

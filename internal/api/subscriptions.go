@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// A card's subscriptions to hub events, for `atrium_subscribe` and `atrium subscribe`. One handler: both act on the
+// A card's subscriptions to hub events, for `atrium subscribe` and `atrium unsubscribe`. One handler: both act on the
 // calling session's own card, named in the path, and the hub keeps the rows. The room says only the card's id. The hub
 // puts the room in front of it from the link, so a room can never write another room's card. See
 // docs/fabric/land-webhook-design.md, 3.

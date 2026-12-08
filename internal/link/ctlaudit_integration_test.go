@@ -222,7 +222,6 @@ func TestAuditedWritesNothingForReadsPlainSayAndReport(t *testing.T) {
 	_, _, _ = c.reportHandler(ctx, req, reportInput{Status: "progress", Summary: "s"})
 	_, _, _ = c.peersHandler(ctx, req, peersInput{})
 	_, _, _ = c.statusHandler(ctx, req, statusInput{})
-	_, _, _ = c.taskHandler(ctx, req, taskInput{Card: "sa36"})
 	c.server(ctl.ClassFull)
 	if len(*lines) != 0 {
 		t.Fatalf("lines = %+v, want none", *lines)

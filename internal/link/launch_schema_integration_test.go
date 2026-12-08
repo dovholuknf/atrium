@@ -33,7 +33,7 @@ func TestEveryLaunchArgTheRoomReadsIsAdvertisedOnTheHub(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, tl := range res.Tools {
-			if tl.Name != "atrium_launch" && tl.Name != "atrium_launch_worker" {
+			if tl.Name != "atrium_launch" {
 				continue
 			}
 			props := schemaProps(t, tl.InputSchema)

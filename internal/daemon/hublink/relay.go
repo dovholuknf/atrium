@@ -103,19 +103,20 @@ type RelayResult struct {
 	Data json.RawMessage
 }
 
-// RemoteTask is one card on another room, as atrium_task reports it.
+// RemoteTask is one card on another room, as `atrium task` reports it.
 type RemoteTask struct {
-	Card    string        `json:"card"`
-	Handle  string        `json:"handle,omitempty"`
-	Title   string        `json:"title,omitempty"`
-	Status  string        `json:"status"`
-	Doing   string        `json:"doing,omitempty"`
-	Where   string        `json:"where,omitempty"`
-	Why     string        `json:"why,omitempty"`
-	Idle    int           `json:"idle_seconds,omitempty"`
-	Waiting int           `json:"waiting_seconds,omitempty"`
-	Owned   bool          `json:"atrium_owns_terminal"`
-	Events  []RemoteEvent `json:"events,omitempty"`
+	Card    string          `json:"card"`
+	Handle  string          `json:"handle,omitempty"`
+	Title   string          `json:"title,omitempty"`
+	Status  string          `json:"status"`
+	Doing   string          `json:"doing,omitempty"`
+	Where   string          `json:"where,omitempty"`
+	Why     string          `json:"why,omitempty"`
+	Idle    int             `json:"idle_seconds,omitempty"`
+	Waiting int             `json:"waiting_seconds,omitempty"`
+	Owned   bool            `json:"atrium_owns_terminal"`
+	Events  []RemoteEvent   `json:"events,omitempty"`
+	Seen    json.RawMessage `json:"seen,omitempty"`
 }
 
 // RemoteEvent is one event on a RemoteTask.
@@ -754,7 +755,7 @@ func (d *Service) SayEverywhere(w http.ResponseWriter, ctx context.Context, from
 // ── one card on another room ────────────────────────────────────────────────
 
 // handleRoomCard is `GET /v1/peers/card?to=<address>`: one card on another
-// room, asked of the hub, for atrium_task. `events=1` adds its recent events.
+// room, asked of the hub, for `atrium task`. `events=1` adds its recent events.
 // An address on this room answers `{"local": name}`, and the caller reads the
 // card here the way it always has. See item 68 in docs/backlog-2.md.
 func (d *Service) HandleRoomCard(w http.ResponseWriter, r *http.Request) {

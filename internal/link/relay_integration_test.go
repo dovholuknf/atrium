@@ -230,7 +230,7 @@ func newRelayPair(t *testing.T) *relayPair {
 		{"id": "m1", "wire_name": "sa1", "status": "working", "alias": "sa1"},
 	}}
 	x.roomE = &relayRoom{tasks: []map[string]any{
-		{"id": "s1", "wire_name": "atrium-87300", "status": "needs-input", "alias": "orch"},
+		{"id": "s1", "wire_name": "atrium-87300", "status": "needs-input", "alias": "orch", "seen": map[string]any{"unseen": true}},
 		{"id": "s2", "wire_name": "gone", "status": "done"},
 	}}
 	room := func(name string, h http.Handler) *Room {
@@ -528,7 +528,8 @@ func TestARelayReadsAndExitsACardOnAnotherRoom(t *testing.T) {
 
 	ans, err := x.miniR.Relay(relayCtx(t), wire.RelayRequest{Op: RelayCard, Room: "room-e", To: "@orch"})
 	if err != nil || !ans.OK || ans.Task == nil || ans.Task.Card != "room-e~s1" ||
-		ans.Task.Handle != "atrium-87300@room-e" || ans.Task.Status != "needs-input" {
+		ans.Task.Handle != "atrium-87300@room-e" || ans.Task.Status != "needs-input" ||
+		!strings.Contains(string(ans.Task.Seen), `"unseen":true`) {
 		t.Fatalf("card = %+v (task %+v), %v", ans, ans.Task, err)
 	}
 	ans, err = x.miniR.Relay(relayCtx(t), wire.RelayRequest{Op: RelayExit, Room: "room-e", To: "s1"})
@@ -538,8 +539,6 @@ func TestARelayReadsAndExitsACardOnAnotherRoom(t *testing.T) {
 	if got := x.roomE.exits(); len(got) != 1 || got[0] != "s1" {
 		t.Fatalf("room-e exits = %v", got)
 	}
-	// Its own room is refused, an unknown name lists who is there, and an
-	// unknown room is named.
 	if ans, _ = x.miniR.Relay(relayCtx(t), wire.RelayRequest{Op: RelayExit, Room: "ROOM-A", To: "sa1"}); ans.OK ||
 		ans.Code != http.StatusBadRequest {
 		t.Fatalf("own room = %+v", ans)
@@ -603,30 +602,9 @@ func TestAHubSideExitStaysHomeAndRefusesAnUnknownRoom(t *testing.T) {
 	}
 }
 
-// atrium_task reads a card on another room the same way.
-func TestAHubSideTaskReadsACardOnAnotherRoom(t *testing.T) {
-	x := newRelayPair(t)
-	defer x.stop()
-
-	for _, card := range []string{"atrium-87300@room-e", "orch@room-e", "room-e~s1"} {
-		_, out, err := x.control.taskHandler(relayCtx(t), ctlReq("sa1", "room-a"), taskInput{Card: card})
-		if err != nil {
-			t.Fatalf("task %q: %v", card, err)
-		}
-		if out.Card != "room-e~s1" || out.Handle != "atrium-87300@room-e" || out.Status != "needs-input" {
-			t.Fatalf("task %q = %+v", card, out)
-		}
-	}
-	// Empty is still the caller's own card, on its own room.
-	_, out, err := x.control.taskHandler(relayCtx(t), ctlReq("sa1", "room-a"), taskInput{})
-	if err != nil || out.Card != "m1" || out.Handle != "sa1" {
-		t.Fatalf("own task = %+v, %v", out, err)
-	}
-}
-
-// What atrium_launch with `room` hands back is what atrium_task and atrium_exit
-// then take, card and handle both.
-func TestACardLaunchedOnAnotherRoomCanBeReadAndExited(t *testing.T) {
+// What atrium_launch with `room` hands back is what atrium_exit then takes, card
+// and handle both.
+func TestACardLaunchedOnAnotherRoomCanBeExited(t *testing.T) {
 	x := newRelayPair(t)
 	defer x.stop()
 
@@ -638,10 +616,6 @@ func TestACardLaunchedOnAnotherRoomCanBeReadAndExited(t *testing.T) {
 	x.roomE.tasks = append(x.roomE.tasks, map[string]any{"id": "kid", "wire_name": "kid", "status": "running"})
 	x.roomE.mu.Unlock()
 	for _, card := range []string{launched.Card, launched.Handle} {
-		_, task, err := x.control.taskHandler(relayCtx(t), ctlReq("sa1", "room-a"), taskInput{Card: card})
-		if err != nil || task.Card != launched.Card {
-			t.Fatalf("task %q = %+v, %v", card, task, err)
-		}
 		_, out, err := x.control.exitHandler(relayCtx(t), ctlReq("sa1", "room-a"), exitInput{Card: card})
 		if err != nil || out.Card != launched.Card || out.Handle != launched.Handle {
 			t.Fatalf("exit %q = %+v, %v", card, out, err)

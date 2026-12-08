@@ -7,28 +7,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 )
 
-// Hearing a hub event, for the calling session's own card. The tool and the commands share one call, which goes to this
+// Hearing a hub event, for the calling session's own card. The commands share one call, which goes to this
 // room, which asks the hub over its link. Nothing here names a card but the caller's own: ATRIUM_TASK_ID. See
 // docs/fabric/land-webhook-design.md, 3.
 
 const subscribeWait = 60 * time.Second
 
-const subscribeToolDesc = "Ask to hear a hub event on YOUR card, or stop hearing it. Only your own card: you cannot " +
-	"subscribe another one, and a card that should hear landings is told to call this, or the operator adds it on the " +
-	"board.\n\n" +
-	"- `subscribe`: `kind` (today `land`: a landing on a branch was pushed, not pushed or stopped), `repo` as " +
-	"owner/name and `branch` to hear only that one, either left out for any. `wake` resumes your card when it is " +
-	"parked, at the cost of a cold start. Twice is one subscription.\n" +
-	"- `unsubscribe`: the same `kind`, `repo` and `branch`, or the `id` of one.\n" +
-	"- `list`: your subscriptions.\n\n" +
-	"An event arrives as a short fyi from `land@<hub>`. A card that is parked without `wake` gets the newest one for " +
-	"each repo and branch when it is back, for up to a day."
-
-// SubscribeInput is the atrium_subscribe tool's input.
+// SubscribeInput is the body `atrium subscribe` and `atrium unsubscribe` send.
 type SubscribeInput struct {
 	Action string `json:"action" jsonschema:"subscribe, unsubscribe or list"`
 	Kind   string `json:"kind,omitempty" jsonschema:"the kind of event. today: land"`
@@ -54,15 +42,6 @@ func subscribeCall(ctx context.Context, in SubscribeInput) (map[string]any, erro
 		return out, fmt.Errorf("this room predates subscriptions. update the room")
 	}
 	return out, err
-}
-
-func subscribeHandler(ctx context.Context, _ *mcp.CallToolRequest, in SubscribeInput) (*mcp.CallToolResult, map[string]any, error) {
-	out, err := subscribeCall(ctx, in)
-	return nil, out, err
-}
-
-func addSubscribeTool(s *mcp.Server) {
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_subscribe", Description: subscribeToolDesc}, subscribeHandler)
 }
 
 func subscribeFlags(c *cobra.Command, in *SubscribeInput, withWake bool) {
@@ -102,8 +81,7 @@ func newSubscribe() *cobra.Command {
 		Use:   "subscribe <kind>",
 		Short: "Have this session's card hear a hub event, such as land.",
 		Long: "Asks the hub to tell this session's card when something happens: `atrium subscribe land --repo " +
-			"dovholuknf/atrium --branch main`. The card is the one $ATRIUM_TASK_ID names. The same as the " +
-			"atrium_subscribe tool.",
+			"dovholuknf/atrium --branch main`. The card is the one $ATRIUM_TASK_ID names.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			in.Kind = args[0]

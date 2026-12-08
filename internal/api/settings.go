@@ -104,7 +104,7 @@ func globalAutoView(s *Server) map[string]any {
 		// The new agent dialog's starting folder and in place or in a copy. Empty is no default.
 		SettingLaunchFolder: "launch_folder",
 		SettingLaunchMode:   "launch_mode",
-		// Where atrium_git_clone makes clones, and the credential helper it may use for a
+		// Where the scm clone makes clones, and the credential helper it may use for a
 		// private repository. Empty is a value: no scm folder means the tool refuses and
 		// says how to set it, and no helper means public repositories only.
 		gitsync.SettingSCMRoot: "git_scm_root",

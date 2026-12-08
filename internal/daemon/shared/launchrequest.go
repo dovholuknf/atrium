@@ -198,7 +198,7 @@ type LaunchRequest struct {
 	// such a launch is refused, so what an agent writes is kept in git. See agentCheckoutRefusal.
 	Scratch bool `json:"scratch,omitempty"`
 
-	// Lifetime is `work` for a launch from atrium_launch_worker: atrium exits the runner once the card's branch
+	// Lifetime is `work` for a launch with close_when_done: atrium exits the runner once the card's branch
 	// merges. Empty leaves a relaunched card's own value and gives a new card none. Anything but `work` is refused.
 	Lifetime string `json:"lifetime,omitempty"`
 	// Item starts the card as an item: the ItemTag, an ending that names no launcher, atrium as the opening prompt's

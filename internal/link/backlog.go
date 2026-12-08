@@ -33,8 +33,9 @@ import (
 //	POST /_hub/reports/<id>                   {do:"read", by?}
 //
 // WHO MAY WRITE is what the deps routes allow: the cross-origin check, and the machine the hub runs on. A room's control
-// server asks from there, and says who it speaks for in `by` and `room`, as `atrium_deps` does. Reads are open to the
-// board like the change request list. The words are data, bounded and free of control characters, and are never run.
+// server asks from there, and says who it speaks for in `by` and `room`, as `atrium_item`'s wait_ actions do. Reads
+// are open to the board like the change request list. The words are data, bounded and free of control characters, and
+// are never run.
 //
 // The `backlog` and `report` events go to every board when something is accepted.
 

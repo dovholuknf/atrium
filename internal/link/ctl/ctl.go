@@ -106,8 +106,9 @@ type LaunchInput struct {
 	Runner string   `json:"runner,omitempty" jsonschema:"which configured runner to start. default claude"`
 	Tags   []string `json:"tags,omitempty" jsonschema:"a pile or topic shared by many cards, like pr, zendesk or a repo name such as ziti-sdk-c. not an item id (pass item), not a ticket number, not a role"`
 	// Resident marks a long-lived card. See ResidentTag.
-	Resident bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
-	TopLevel bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
+	Resident      bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
+	CloseWhenDone bool `json:"close_when_done,omitempty" jsonschema:"PARALLEL WORK that ends when its branch merges: once the branch is merged to claude/main atrium exits the runner, and also a few seconds after the worker's own final atrium_done, so a finished worker never holds a launch slot. a blocked worker keeps running, and the card and worktree stay. a card with no repo closes when it reports done. leave it out for an investigation, a long conversation or anything the human said to leave open"`
+	TopLevel      bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
 	// Theme names the terminal palette the new session comes up in. Empty leaves
 	// it to the board, which colours a themeless card from its repo, so an
 	// agent-driven launch looks the same as a board-dialog one without this.
@@ -138,9 +139,9 @@ type LaunchInput struct {
 	// Item is the backlog item the worker is on, REQUIRED. See WorkTagPrefix and work_launch.go.
 	Item string `json:"item,omitempty" jsonschema:"a strong suggestion: pass an item, leave it out only for a one-off. the backlog item this worker is on, by its id (find it with atrium_backlog list), or new:<a title> to file one as you launch, under your own department (general when you have none), or rerun:<id> to launch again on an item that already has a result. every card launched on one id is attached to the same item. a launch with no item proceeds, and the reply says none was attached"`
 	// Isolated starts the worker with the isolated toolset. See ItemTag.
-	Isolated  bool   `json:"isolated,omitempty" jsonschema:"start the worker ISOLATED: its ending lines never mention a launcher, its opening prompt comes from atrium, it has no atrium_say, atrium_peers, atrium_task or atrium_report, and atrium refuses any say from it. it ends with atrium_done or atrium_blocked and nothing else. leave it out for an ordinary worker, which is unchanged. this is no longer what makes a card an item: item is"`
+	Isolated  bool   `json:"isolated,omitempty" jsonschema:"start the worker ISOLATED: its ending lines never mention a launcher, its opening prompt comes from atrium, it has no atrium_say, atrium_peers or atrium_report, and atrium refuses any say from it. it ends with atrium_done or atrium_blocked and nothing else. leave it out for an ordinary worker, which is unchanged. this is no longer what makes a card an item: item is"`
 	ItemOwner string `json:"item_owner,omitempty" jsonschema:"who owns the item and hears when it is blocked or finished. empty is you, the creating session. orchestrator or director is whoever holds that role when it ends. human is the person at the board, and no session is told. tester is refused, it has several holders"`
-	// Lifetime is not a parameter: atrium_launch_worker sets it to `work`, atrium_launch leaves it empty.
+	// Lifetime is not a parameter: close_when_done sets it to `work`.
 	Lifetime string `json:"-"`
 	// Task is a task of an item: the room makes the folder and writes the brief. Never a parameter. See tasks_launch.go.
 	Task *TaskBlock `json:"-"`

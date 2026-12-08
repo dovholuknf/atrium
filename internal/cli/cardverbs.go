@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -115,11 +116,28 @@ func (c cardCall) reached() string {
 func newTaskCmd() *cobra.Command {
 	var boardURL string
 	var asJSON bool
+	var in TaskInput
 	c := &cobra.Command{
-		Use:   "task <who>",
-		Short: "Show one card, named by its handle, alias, name@room or id.",
-		Args:  cobra.ExactArgs(1),
+		Use:   "task [who]",
+		Short: "Show one card, named by its handle, alias, name@room or id. With none, this session's own.",
+		Long: "Show one card: its status, what its runner is doing and, with --events, its recent events. It never " +
+			"shows what a session printed. With no card it is this session's own, whose seen block says whether " +
+			"the human read its last turn and which Open Questions they have not answered. --notices reads the " +
+			"notices held on a card tagged atrium:orchestrator or atrium:hold-notices, and reading your own marks " +
+			"them read. --dismiss closes the owed item a worker left on your card. A card on another room is " +
+			"name@room, alias@room or room~id.",
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if boardURL == "" && strings.TrimSpace(os.Getenv("ATRIUM_BOARD_URL")) == "" {
+				if len(args) == 1 {
+					in.Card = args[0]
+				}
+				return printTask(cmd, in, asJSON)
+			}
+			if len(args) == 0 || in.Events || in.Notices || in.Says || in.Dismiss != "" {
+				return fmt.Errorf("with --url or $ATRIUM_BOARD_URL, name the card and leave out --events, " +
+					"--notices, --says and --dismiss: those read this session's own room")
+			}
 			got, err := callCard(boardURL, http.MethodGet, args[0], "", nil)
 			if err != nil {
 				return err
@@ -161,8 +179,68 @@ func newTaskCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&asJSON, "json", false, "print the card as the board API answers it")
+	c.Flags().BoolVar(&in.Events, "events", false, "include the last 20 events")
+	c.Flags().BoolVar(&in.Says, "says", false, "include the says the card sent and received")
+	c.Flags().BoolVar(&in.Notices, "notices", false, "include the notices held on the card")
+	c.Flags().StringVar(&in.Dismiss, "dismiss", "", "close the owed item this worker left on your card, by handle")
 	c.Flags().StringVar(&boardURL, "url", "", "atrium board address (default: $ATRIUM_BOARD_URL or the running daemon's)")
 	return c
+}
+
+// printTask reads one card the way an agent does, from this session's own room, and prints it.
+func printTask(cmd *cobra.Command, in TaskInput, asJSON bool) error {
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	_, t, err := taskHandler(ctx, nil, in)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if asJSON {
+		raw, err := json.MarshalIndent(t, "", "  ")
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(out, "%s\n", raw)
+		return err
+	}
+	if t.Card == "" {
+		_, err := fmt.Fprintln(out, t.Note)
+		return err
+	}
+	fmt.Fprintf(out, "%s\n", orDefaultWord(t.Title, t.Card))
+	fmt.Fprintf(out, "  handle  %s\n", t.Handle)
+	fmt.Fprintf(out, "  card    %s\n", t.Card)
+	fmt.Fprintf(out, "  status  %s\n", t.Status)
+	if t.Doing != "" {
+		fmt.Fprintf(out, "  doing   %s\n", t.Doing)
+	}
+	if t.Waiting > 0 {
+		fmt.Fprintf(out, "  waiting %s\n", (time.Duration(t.Waiting) * time.Second).String())
+	}
+	if s := t.Seen; s != nil {
+		fmt.Fprintf(out, "  unseen  %v\n", s.Unseen)
+		for _, q := range s.OpenQuestions {
+			if s.Answered != nil && !*s.Answered {
+				fmt.Fprintf(out, "  open    %s\n", q)
+			}
+		}
+		if s.Answered != nil {
+			fmt.Fprintf(out, "  answered %v %s\n", *s.Answered, s.AnsweredVia)
+		}
+	}
+	for _, e := range t.Events {
+		fmt.Fprintf(out, "  event   %s %s\n", e.At, e.Kind)
+	}
+	for _, s := range t.Says {
+		fmt.Fprintf(out, "  say     %s %s %s %s %s\n", s.SentAt, s.Direction, s.Other, s.State, s.Preview)
+	}
+	for _, n := range t.Notices {
+		fmt.Fprintf(out, "  notice  %s %s\n", n.At, n.Text)
+	}
+	return nil
 }
 
 func newCdCmd() *cobra.Command {

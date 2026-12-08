@@ -774,8 +774,8 @@ func (d *Service) HomeClone(row store.CardHome, dd HomeDirs) string {
 	return filepath.Dir(filepath.Clean(common))
 }
 
-// cullHome is atrium_cull on a card that has a home: the runner leaves, then the home goes by its ledger row. The
-// launcher's call is the acceptance, so the card closes as accepted even when a check kept the home.
+// cullHome is atrium_close merged=true on a card that has a home: the runner leaves, then the home goes by its ledger
+// row. The launcher's call is the acceptance, so the card closes as accepted even when a check kept the home.
 func (d *Service) CullHome(t *store.Task, into string, row store.CardHome) (*shared.CullResult, error) {
 	res := &shared.CullResult{Card: t.ID, Into: into, Worktree: t.Worktree}
 	if err := d.LeaveForCull(t, res); err != nil {

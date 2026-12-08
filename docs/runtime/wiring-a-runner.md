@@ -86,7 +86,7 @@ delivers it.
 - The hub's control MCP server, at `/_hub/mcp` on the board port, exposes `atrium_status`, `atrium_peers`,
   `atrium_say`, `atrium_launch` and similar. A runner that can register an MCP server could use these directly.
   `atrium control` is a separate stdio server for sessions that do not reach the hub. It serves `atrium_status`,
-  `restart_atrium`, the peer tools, `atrium_git_clone`, `atrium_git_push`, `atrium_git_url` and `atrium_open`.
+  `restart_atrium`, the peer tools, `atrium_git_push` and `atrium_git_url`.
 - What a card starts belongs to the card. `atrium_port {count}` hands out free ports from the room's range and records
   them on the card. `atrium_own {kind: proc|dir|port, ref}` records a long-running process (its pid) or a folder the
   agent made. Closing the card stops those processes with their children and frees the rest. Builds and tests are not

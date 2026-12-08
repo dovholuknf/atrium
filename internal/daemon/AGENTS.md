@@ -27,7 +27,8 @@ do not do it without reading why each one sits where it does.
 3. **A shelved card.** A standing no. Putting work down has to answer for that work, or the agent freezes
    behind a card you stopped looking at.
 4. **A deploy hold.** A held card is refused so it parks before the room restarts, over rules and auto mode.
-5. **A standing rule.** The most specific match wins. Prefix, glob, or folder.
+5. **A standing rule.** The most specific match wins. Prefix, glob, or folder. After the human's rules, atrium's
+   built-in read-only list (`atriumread.go`) approves a lone `atrium <verb>` that only reads, and nothing chained to it.
 6. **Auto mode.** Approve without asking, record everything. LAST on purpose: it means "stop asking me new
    questions", not "forget the answers I already gave", so 2 to 5 all still win.
 7. **Ask the human.** The card moves to `needs-permission` and the agent blocks.

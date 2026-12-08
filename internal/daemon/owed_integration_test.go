@@ -281,7 +281,7 @@ func TestTheListingLineAfterAClearAndAfterACompaction(t *testing.T) {
 		msgs := pendingFrom(t, d, launcher.ID)
 		if len(msgs) != 1 || msgs[0].FromPeer != "atrium" ||
 			!strings.Contains(msgs[0].Text, "1 open item from your workers: "+worker.WireName) ||
-			!strings.Contains(msgs[0].Text, "atrium_task notices") {
+			!strings.Contains(msgs[0].Text, "atrium task --notices") {
 			t.Fatalf("%s: line = %+v", ev.Event, msgs)
 		}
 	}

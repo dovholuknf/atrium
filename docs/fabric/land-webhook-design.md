@@ -95,7 +95,7 @@ the other case: a card asked to hear something. Both exist, and neither replaces
 - Once a day the hub asks each attached room, in one request per room, which of its subscribed card ids still exist
   (`POST /v1/tasks/exist` with the ids, answering the ones that do), and deletes the rest. A room that is not attached
   is skipped, never treated as "every card gone".
-- `atrium_subscribe unsubscribe` and the board's remove remove it at once.
+- `atrium unsubscribe` and the board's remove remove it at once.
 
 An archived card still exists and keeps its subscriptions. A parked one gets pending deliveries (4).
 
@@ -105,10 +105,9 @@ An archived card still exists and keeps its subscriptions. A parked one gets pen
 with a remove cross, and **+ land** that adds one with the card's repo and `main` filled in, both editable. It posts to
 `/_hub/events/subs` through the hub. The human may add or remove a subscription on any card.
 
-**The agent.** A new control MCP tool, `atrium_subscribe`, with `action` `subscribe`, `unsubscribe` or `list`, and
-`kind`, `repo`, `branch`, `wake`. It acts on the CALLER'S card only, found as every own-card tool finds it. An agent
-cannot subscribe another card: a card that should hear landings is told to subscribe, or the human does it on the
-board. The tool is deferred like the others, so its schema costs nothing until loaded.
+**The agent.** `atrium subscribe <kind>` and `atrium unsubscribe <kind>`, with `--repo`, `--branch` and `--wake`. They act
+on the CALLER'S card only, `$ATRIUM_TASK_ID`. An agent cannot subscribe another card: a card that should hear landings
+is told to subscribe, or the human does it on the board.
 
 **The command.** `atrium subscribe land [--repo r] [--branch b] [--wake]`, `atrium unsubscribe land ...` and
 `atrium subscriptions`, for a runner with a shell and no MCP. It takes the card from `ATRIUM_TASK_ID` and goes through
@@ -171,7 +170,7 @@ pwsh -File scripts/atrium-event.ps1 -Kind land -Repo dovholuknf/atrium -Branch $
 ```
 
 with `not-pushed` and `stopped` and a `-Reason` on the other paths. Then the orchestrator's card subscribes once:
-`atrium_subscribe {action: "subscribe", kind: "land", repo: "dovholuknf/atrium", branch: "main"}`.
+`atrium subscribe land --repo dovholuknf/atrium --branch main`.
 
 ### 7. Other kinds later
 
@@ -188,7 +187,7 @@ The filters stay `repo` and `branch` until a kind needs another, which is then a
 
 1. **E1, events and subscriptions.** `POST /_hub/events` with the `land` parser, `hub_event`, `event_sub`,
    `event_delivery`, the shared delivery loop and the `Deliverer` rename, `/_hub/events/subs` with the room identity
-   check, `atrium_subscribe`, `atrium subscribe`, the daily existence check and `POST /v1/tasks/exist` on the room,
+   check, `atrium subscribe`, the daily existence check and `POST /v1/tasks/exist` on the room,
    `scripts/atrium-event.ps1` and `.sh`, and the land script change in the change notes.
 2. **E2, the board.** The **Hears** line on the card with add and remove.
 3. **E3, more kinds.** `ci` from the CI hook, then `deploy` and `merge`, each when its sender is changed.

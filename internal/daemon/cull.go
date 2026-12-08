@@ -23,7 +23,7 @@ import (
 // until somebody exited it and removed its worktree and branch by hand. On
 // 2026-09-28 four of them filled the cap and a new launch was refused.
 //
-// WHO DECIDES. The caller of `atrium_cull`, which is whoever accepted the work:
+// WHO DECIDES. The caller of `atrium_close merged=true`, which is whoever accepted the work:
 // the orchestrator, or the merger once the orchestrator has said so. Not the
 // worker. A worker's own done report means it thinks it is finished, and a
 // worker that culled itself would remove the worktree its reviewer has not read

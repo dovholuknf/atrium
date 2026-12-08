@@ -1185,7 +1185,7 @@ func (s *Store) SetLaunchOptions(id, effort string, args []string, env map[strin
 	})
 }
 
-// LifetimeWork is the lifetime of a card launched with atrium_launch_worker: parallel work, whose runner atrium
+// LifetimeWork is the lifetime of a card launched with close_when_done: parallel work, whose runner atrium
 // exits once its branch merges. Any other card has no lifetime and is never exited by atrium.
 const LifetimeWork = "work"
 

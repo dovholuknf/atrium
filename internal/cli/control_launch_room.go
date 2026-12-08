@@ -13,7 +13,7 @@ import (
 
 // atrium_launch with `room`, on the stdio control server. See docs/fabric/cross-room-say-design.md.
 //
-// THE SAME ROAD AS atrium_exit AND atrium_task on another room: this room's daemon
+// THE SAME ROAD AS atrium_exit AND `atrium task` on another room: this room's daemon
 // (POST /v1/peers/launch) asks its hub, and the hub launches on the target exactly as its
 // own atrium_launch with `room` does. Nothing is written or looked at on THIS machine:
 // the brief travels in the request and the target room writes BRIEF.md on its own disk,

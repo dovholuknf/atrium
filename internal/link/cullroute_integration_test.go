@@ -10,7 +10,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// f-010. atrium_cull takes a card on another room and reaches THAT room, with the
+// f-010. atrium_close merged=true takes a card on another room and reaches THAT room, with the
 // proof body exactly as the caller gave it.
 func TestACullReachesTheOwningRoomWithItsProofUntouched(t *testing.T) {
 	x := newRelayPair(t)
@@ -155,7 +155,7 @@ func TestAWorkerOnAnotherRoomCannotCullItself(t *testing.T) {
 	// sa1 is on room-a and culls itself, named with its own room.
 	for _, card := range []string{"sa1", "sa1@room-a", "room-a~m1"} {
 		_, _, err := x.control.cullHandler(relayCtx(t), ctlReq("sa1", "room-a"), cullInput{Card: card})
-		if err == nil || !strings.Contains(err.Error(), "cannot cull itself") {
+		if err == nil || !strings.Contains(err.Error(), "cannot reclaim itself") {
 			t.Fatalf("cull %q: err = %v, want a self-cull refused", card, err)
 		}
 	}

@@ -470,6 +470,6 @@
     "api/rest": {"package": "./internal/api", "rest": true, "ceiling": 29, "sources": [], "tests": []},
     "hub/page": {"package": "./internal/link", "sources": ["internal/link/page.go"], "tests": ["internal/link/page_*test.go"]},
     "hub/remind": {"package": "./internal/link", "sources": ["internal/link/remind.go", "internal/link/cruft.go"], "tests": ["internal/link/remind_*test.go", "internal/link/cruft_*test.go"]},
-    "hub/rest": {"package": "./internal/link", "rest": true, "ceiling": 26, "sources": [], "tests": []}
+    "hub/rest": {"package": "./internal/link", "rest": true, "ceiling": 25, "sources": [], "tests": []}
   }
 }

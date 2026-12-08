@@ -141,12 +141,12 @@ func TestMCPRelayTellsASessionListedOnAnOldHubThatToolsChanged(t *testing.T) {
 		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true})
 	}
 	oldHub := hub(func(s *mcp.Server) {
-		mcp.AddTool(s, &mcp.Tool{Name: "atrium_launch_worker"}, func(context.Context, *mcp.CallToolRequest, oldIn) (*mcp.CallToolResult, any, error) {
+		mcp.AddTool(s, &mcp.Tool{Name: "atrium_launch"}, func(context.Context, *mcp.CallToolRequest, oldIn) (*mcp.CallToolResult, any, error) {
 			return &mcp.CallToolResult{}, nil, nil
 		})
 	})
 	newMux := hub(func(s *mcp.Server) {
-		mcp.AddTool(s, &mcp.Tool{Name: "atrium_launch_worker"}, func(context.Context, *mcp.CallToolRequest, newIn) (*mcp.CallToolResult, any, error) {
+		mcp.AddTool(s, &mcp.Tool{Name: "atrium_launch"}, func(context.Context, *mcp.CallToolRequest, newIn) (*mcp.CallToolResult, any, error) {
 			return &mcp.CallToolResult{}, nil, nil
 		})
 	})

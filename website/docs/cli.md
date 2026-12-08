@@ -40,12 +40,12 @@ passive: it does not start fixtures or open shares, so it is a place to look, ne
 | `atrium hook status` | Inspect Claude hooks. |
 | `atrium hook`, `atrium session`, `atrium turn` | The hook entry points. Wired for you. `atrium --help` leaves out `session` and `turn`. |
 | `atrium replay [file]` | Render a captured terminal stream the way an attach would. |
-| `atrium task <who>` | One card, named by handle, alias, `name@room` or id. |
+| `atrium task [who]` | One card, named by handle, alias, `name@room` or id, or with none your own: `--events`, `--says`, `--notices` (an orchestrator's held notices, marked read), `--dismiss <worker>`, and a `seen` block for your last turn. |
 | `atrium exit <who>` | Ask a card's runner to leave, as `atrium_exit` does. `--force` for a card that is not yours. |
 | `atrium new-context <who>` | Cycle a card onto a fresh context, as the board's new-context does. |
 | `atrium archive-workers` | Archive done worker cards that piled up. Never a director. `--dry-run` lists them. |
 | `atrium merged` | Tell the room a merge happened, so the covered workers are marked finished. Run by git's post-merge hook. |
-| `atrium control` | A stdio MCP server for sessions that do not reach the hub: `atrium_status`, `restart_atrium`, the peer tools (`atrium_peers`, `atrium_say`, `atrium_report`, `atrium_launch`, `atrium_task`, `atrium_exit`), `atrium_git_clone`, `atrium_git_push`, `atrium_git_url` and `atrium_open`. |
+| `atrium control` | A stdio MCP server for sessions that do not reach the hub: `atrium_status`, `restart_atrium`, the peer tools (`atrium_peers`, `atrium_say`, `atrium_report`, `atrium_launch`, `atrium_exit`), `atrium_git_push` and `atrium_git_url`. |
 
 `atrium launch` takes `--cwd`, `--title`, `--tags`, `--prompt`, `--model`, and where the work came from: `--source`,
 `--external` and `--item-url`.

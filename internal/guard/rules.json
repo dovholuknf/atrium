@@ -11,7 +11,7 @@
       "check": "subagent",
       "tools": ["Task", "Agent"],
       "params": {"env": "ATRIUM_ONLY_SUBAGENTS", "allow": ["explore", "plan", "web-fetch"]},
-      "reason": "Plain Claude subagents are off here (ATRIUM_ONLY_SUBAGENTS). Run substantive agent work as a REAL atrium session instead, so it is watchable on the board and kept in history. HARD RULE, check FIRST: call the atrium-control MCP tool atrium_peers and count the running sessions YOU launched (sessions the user started do not count); if you launched 10 or more (the concurrency cap), do NOT launch another -- wait for one to finish or ask the operator, do not spawn past the cap. Otherwise: (1) make/prepare the working directory first -- it must already exist; (2) call atrium_launch with cwd, a short title, a one-line why, and a FULL prompt containing the ENTIRE task (the new session inherits NONE of this conversation's context, so spell it all out); (3) use the returned card id with atrium_task / atrium_say to follow up. If a normal one-shot subagent is genuinely wanted this session, the user can set ATRIUM_ONLY_SUBAGENTS=0 and retry."
+      "reason": "Plain Claude subagents are off here (ATRIUM_ONLY_SUBAGENTS). Run substantive agent work as a REAL atrium session instead, so it is watchable on the board and kept in history. HARD RULE, check FIRST: call the atrium-control MCP tool atrium_peers and count the running sessions YOU launched (sessions the user started do not count); if you launched 10 or more (the concurrency cap), do NOT launch another -- wait for one to finish or ask the operator, do not spawn past the cap. Otherwise: (1) make/prepare the working directory first -- it must already exist; (2) call atrium_launch with cwd, a short title, a one-line why, and a FULL prompt containing the ENTIRE task (the new session inherits NONE of this conversation's context, so spell it all out); (3) use the returned card id with atrium_say, or `atrium task <card>` in a shell, to follow up. If a normal one-shot subagent is genuinely wanted this session, the user can set ATRIUM_ONLY_SUBAGENTS=0 and retry."
     },
     {
       "id": "no-coauthor",
@@ -131,7 +131,7 @@
       "check": "checkout-home",
       "tools": ["shell"],
       "params": {"env": "ATRIUM_HOME", "names": ["gwt"], "verbs": ["new", "twig", "pr", "add", "clone"]},
-      "reason": "A card never makes a second checkout outside its home ('{name}' would land outside ATRIUM_HOME, or the guard cannot tell where), because nothing records or removes it. Work in the card's own work/ folder and use a claude/* branch there. A checkout you truly need goes under the home's tmp/ folder, written as a full path, where the room stashes and removes it with the card. Work that needs a tree of its own is a worker: atrium_launch_worker with repo and branch, and the room makes its home."
+      "reason": "A card never makes a second checkout outside its home ('{name}' would land outside ATRIUM_HOME, or the guard cannot tell where), because nothing records or removes it. Work in the card's own work/ folder and use a claude/* branch there. A checkout you truly need goes under the home's tmp/ folder, written as a full path, where the room stashes and removes it with the card. Work that needs a tree of its own is a worker: atrium_launch with close_when_done, repo and branch, and the room makes its home."
     },
     {
       "id": "outside-card-folder",

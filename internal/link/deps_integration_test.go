@@ -312,7 +312,7 @@ func TestALaunchForAGatedItemIsRefused(t *testing.T) {
 	ctx := context.Background()
 	msg, blocked := f.x.proxy.launchGate(ctx, "r-039: the third")
 	if !blocked || !strings.Contains(msg, "r-039 waits on: r-050 (not landed") ||
-		!strings.Contains(msg, "atrium_deps check r-039") {
+		!strings.Contains(msg, "atrium_item wait_check r-039") {
 		t.Fatalf("gated = %v %q", blocked, msg)
 	}
 	if _, blocked := f.x.proxy.launchGate(ctx, "r-099: no gate"); blocked {
@@ -400,8 +400,8 @@ func TestReadyListsWhatHasNotLandedAndIsNotGated(t *testing.T) {
 }
 
 func TestTheDepsToolHasNoClearAndIsNotAWorkers(t *testing.T) {
-	if inClass("atrium_deps", ctl.ClassWorker) {
-		t.Fatal("a worker is served atrium_deps")
+	if inClass("atrium_item", ctl.ClassWorker) {
+		t.Fatal("a worker is served atrium_item, which holds the waits")
 	}
 	f := newDepsFix(t)
 	_, _, err := f.x.proxy.ctl.depsHandler(context.Background(), nil, depsInput{Action: "clear", Item: "r-038"})

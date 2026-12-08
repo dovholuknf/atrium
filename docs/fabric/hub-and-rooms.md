@@ -156,7 +156,7 @@ started until it returns.
 
 The hub serves the control MCP at `/_hub/mcp`, on its board port and loopback only, since its tools drive sessions and
 restart processes. Every session gets the `atrium_*` tools from it: `atrium_peers`, `atrium_say`, `atrium_launch`,
-`atrium_report`, `atrium_task`, `atrium_backlog`, `atrium_reports`, `atrium_resources`, `atrium_git_url`,
+`atrium_report`, `atrium_backlog`, `atrium_reports`, `atrium_resources`, `atrium_git_url`,
 `atrium_git_push` and the rest. `website/docs/control-mcp.md` lists them.
 
 A bare name in `atrium_say` is a card on the caller's own room. `name@room` names a card on another room, and the hub

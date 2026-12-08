@@ -8,8 +8,8 @@ A wake is that line, queued before the restart and typed by the room after it.
 
 ## Queuing one
 
-- **From the session itself:** `atrium_wake_after_restart` on atrium-control, with `text`. It queues on the
-  caller's own card, named by `X-Atrium-Agent`, and on no other card. `clear` cancels it.
+- **From the session itself:** `atrium_remind` with `when: restart` and `text`. It queues on the caller's own card,
+  named by `X-Atrium-Agent`, and on no other card. `action: cancel` clears it and `action: list` reads it.
 - **From a script:** `POST /v1/tasks/{id}/restart-wake` with `{"text": "...", "by": "deploy.ps1"}` on the room's
   board, or on the hub with `X-Atrium-Room`. `{id}` is a card id or a wire name. `GET` reads it and `DELETE`
   clears it.
@@ -74,5 +74,5 @@ forced turn: the room types it into a card whose turn the room's own exit interr
 - `internal/store/restartwake.go`: the `restart_wake` table (migration `0059_restart_wake`) and its events.
 - `internal/daemon/restartwake.go`: the in-memory mirror, the tick, the readiness rule and the endpoint.
 - `internal/daemon/peers.go`: `atriumLabel`, the label the wake and a peer's message share.
-- `internal/link/control_mcp.go`: `atrium_wake_after_restart`.
+- `internal/link/control_remind.go` and `internal/cli/remind.go`: `atrium_remind` with `when: restart`.
 - `internal/api/web/js/board.js`: the `wake queued` chip.

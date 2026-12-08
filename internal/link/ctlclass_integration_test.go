@@ -128,13 +128,13 @@ func toolNames(t *testing.T, s *mcp.ClientSession) []string {
 // workerSeven is the six a worker talks and reports with, and atrium_publish, because workers write the reports, and
 // atrium_git_push, because the cards that push to the hub are workers, and atrium_git_url, because the cards that read code they do not have are too.
 // The name is the count it had before those.
-var workerSeven = []string{"atrium_alias", "atrium_blocked", "atrium_capabilities", "atrium_ci", "atrium_close", "atrium_done", "atrium_export", "atrium_files", "atrium_gate", "atrium_get", "atrium_git_push", "atrium_git_sync", "atrium_git_url", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_prompt", "atrium_publish", "atrium_put", "atrium_record", "atrium_remind", "atrium_report", "atrium_reports", "atrium_resources", "atrium_say", "atrium_status", "atrium_task"}
+var workerSeven = []string{"atrium_alias", "atrium_blocked", "atrium_capabilities", "atrium_ci", "atrium_close", "atrium_done", "atrium_export", "atrium_files", "atrium_gate", "atrium_get", "atrium_git_push", "atrium_git_sync", "atrium_git_url", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_prompt", "atrium_publish", "atrium_put", "atrium_record", "atrium_remind", "atrium_report", "atrium_reports", "atrium_resources", "atrium_say", "atrium_status"}
 
-// fullFifteen is f-021's eleven, f-019's two git tools, atrium_deps and atrium_deploy, and atrium_model, and atrium_publish,
+// fullFifteen is f-021's eleven, f-019's two git tools, atrium_deploy, and atrium_model, and atrium_publish,
 // all full-only. The name is the count it had before atrium_model.
-var fullFifteen = []string{"atrium_alias", "atrium_backlog", "atrium_blocked", "atrium_capabilities", "atrium_ci", "atrium_close", "atrium_cull", "atrium_deploy", "atrium_deps", "atrium_done", "atrium_exit", "atrium_export", "atrium_files",
-	"atrium_flow", "atrium_gate", "atrium_get", "atrium_git_collect", "atrium_git_push", "atrium_git_sync", "atrium_git_url", "atrium_item", "atrium_launch", "atrium_launch_worker", "atrium_link", "atrium_merge", "atrium_model", "atrium_move", "atrium_need", "atrium_peers", "atrium_prompt", "atrium_publish", "atrium_put", "atrium_record", "atrium_remind", "atrium_report", "atrium_reports", "atrium_resources",
-	"atrium_say", "atrium_status", "atrium_task", "atrium_transport", "atrium_wake_after_restart", "atrium_worktrees", "restart_atrium", "restart_pty_host"}
+var fullFifteen = []string{"atrium_alias", "atrium_backlog", "atrium_blocked", "atrium_capabilities", "atrium_ci", "atrium_close", "atrium_deploy", "atrium_done", "atrium_exit", "atrium_export", "atrium_files",
+	"atrium_flow", "atrium_gate", "atrium_get", "atrium_git_collect", "atrium_git_push", "atrium_git_sync", "atrium_git_url", "atrium_item", "atrium_launch", "atrium_link", "atrium_merge", "atrium_model", "atrium_need", "atrium_peers", "atrium_prompt", "atrium_publish", "atrium_put", "atrium_record", "atrium_remind", "atrium_report", "atrium_reports", "atrium_resources",
+	"atrium_say", "atrium_status", "atrium_transport", "atrium_worktrees", "restart_atrium", "restart_pty_host"}
 
 func sameNames(t *testing.T, who string, got, want []string) {
 	t.Helper()
@@ -150,7 +150,7 @@ var classTasks = []map[string]any{
 	{"id": "b1", "wire_name": "both", "status": "working", "tags": []string{"atrium:subagent", "atrium:director"}},
 }
 
-func TestWorkerSeesSixToolsAndCullIsUnknown(t *testing.T) {
+func TestWorkerSeesSixToolsAndCannotReclaim(t *testing.T) {
 	h := newClassHarness(t, classTasks)
 	s := h.connect(t, "worker1", "alpha")
 	sameNames(t, "worker", toolNames(t, s), workerSeven)
@@ -161,6 +161,17 @@ func TestWorkerSeesSixToolsAndCullIsUnknown(t *testing.T) {
 		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "unknown tool") {
 			t.Fatalf("%s by a worker: err = %v, want unknown tool", tool, err)
 		}
+	}
+	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_close",
+		Arguments: map[string]any{"card": "x", "merged": true}})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "does not reclaim") {
+		t.Fatalf("atrium_close merged by a worker: err = %v, res = %+v", err, res)
+	}
+
+	res, err = h.connect(t, "boss", "alpha").CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_close",
+		Arguments: map[string]any{"card": "worker1", "merged": true}})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "predates cull") {
+		t.Fatalf("atrium_close merged by a director did not reach the cull route: err = %v, res = %+v", err, res)
 	}
 }
 
@@ -293,4 +304,21 @@ func TestAChatCardSeesAtriumNeedAndNoOtherTool(t *testing.T) {
 		{"id": "c1", "wire_name": "chatty", "status": "working", "tags": []string{"atrium:lean", "atrium:superlean", ChatTag, ElevatedTag}},
 	})
 	sameNames(t, "chat", toolNames(t, h.connect(t, "chatty", "alpha")), []string{"atrium_need"})
+}
+
+func TestTheHubsItemToolCarriesTheWaitsAndARoomsRefusesThem(t *testing.T) {
+	h := newClassHarness(t, classTasks)
+	s := h.connect(t, "boss", "alpha")
+	wants := map[string]string{"wait_check": "wait_check needs id", "wait_bogus": "is not one of wait_add"}
+	for args, want := range wants {
+		res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_item",
+			Arguments: map[string]any{"action": args}})
+		if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, want) {
+			t.Fatalf("atrium_item %s: err = %v, res = %+v", args, err, res)
+		}
+	}
+	_, _, err := ownerItemTools{}.itemHandler(context.Background(), nil, itemInput{Action: "wait_list"})
+	if err == nil || !strings.Contains(err.Error(), "hub's atrium_item") {
+		t.Fatalf("a room's atrium_item wait_list = %v", err)
+	}
 }

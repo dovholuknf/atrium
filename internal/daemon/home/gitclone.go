@@ -16,7 +16,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// atrium_git_clone, room side: `POST /v1/tasks/{id}/git/clone {url}`. The clone, its path rules and
+// A clone in the scm folder, room side: `POST /v1/tasks/{id}/git/clone {url}`. The clone, its path rules and
 // its remotes are gitsync.SCM. This file is the room's settings, the agent address the `hub` remote
 // points at, and the ONE YES for a clone the operator made.
 //
