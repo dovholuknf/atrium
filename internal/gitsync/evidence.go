@@ -2,6 +2,8 @@ package gitsync
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -77,6 +79,20 @@ func (s *Store) ItemEvidence(ctx context.Context, name, branch string, shas []st
 	}
 	ctx, cancel := context.WithTimeout(ctx, readBound)
 	defer cancel()
+	stamp := repoStamp(dir)
+	key := "evidence\x00" + dir + "\x00" + branch + "\x00" + strings.Join(slices.Sorted(slices.Values(shas)), " ") + "\x00" + stamp
+	v, err := s.memo(ctx, key, stamp != "", func() (any, error) { return s.evidenceAt(ctx, dir, branch, shas) })
+	if ctx.Err() != nil {
+		s.forget(key)
+	}
+	ev, _ = v.(Evidence)
+	ev.Since = maps.Clone(ev.Since)
+	return ev, err
+}
+
+// evidenceAt is ItemEvidence read from git. A partial read is no error, and every answer rests on the repository's refs.
+func (s *Store) evidenceAt(ctx context.Context, dir, branch string, shas []string) (Evidence, error) {
+	var ev Evidence
 	tip, ok, err := s.tipOf(ctx, dir, branch)
 	if err != nil || !ok {
 		return ev, err

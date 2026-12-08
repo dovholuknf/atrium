@@ -57,7 +57,7 @@ func remindHandler(ctx context.Context, _ *mcp.CallToolRequest, in RemindInput) 
 	default:
 		return nil, out, fmt.Errorf("when is restart, or left out for a timed reminder")
 	}
-	path, err := myCardPath("/remind")
+	path, err := myCardPath(ctx, "/remind")
 	if err != nil {
 		return nil, out, err
 	}
@@ -78,7 +78,7 @@ func remindAtRestart(ctx context.Context, in RemindInput) (*mcp.CallToolResult, 
 	if in.Card != "" || in.In != "" || in.At != "" || in.ID != "" || in.Wake {
 		return nil, out, fmt.Errorf("when=restart is for your own card and takes only text, or action cancel")
 	}
-	path, err := myCardPath("/restart-wake")
+	path, err := myCardPath(ctx, "/restart-wake")
 	if err != nil {
 		return nil, out, err
 	}
@@ -86,9 +86,9 @@ func remindAtRestart(ctx context.Context, in RemindInput) (*mcp.CallToolResult, 
 	case "list":
 		err = askFor(ctx, remindWait, http.MethodGet, path, nil, &out)
 	case "cancel":
-		err = askFor(ctx, remindWait, http.MethodDelete, path+"?by="+url.QueryEscape(meID()), nil, &out)
+		err = askFor(ctx, remindWait, http.MethodDelete, path+"?by="+url.QueryEscape(meID(ctx)), nil, &out)
 	default:
-		err = askFor(ctx, remindWait, http.MethodPost, path, map[string]string{"text": in.Text, "by": meID()}, &out)
+		err = askFor(ctx, remindWait, http.MethodPost, path, map[string]string{"text": in.Text, "by": meID(ctx)}, &out)
 	}
 	return nil, out, err
 }

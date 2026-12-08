@@ -3,6 +3,7 @@ package gitsync
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,6 +37,17 @@ func (s *Store) RevertScan(ctx context.Context, name string) ([]Revert, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, readBound)
 	defer cancel()
+	stamp := repoStamp(dir)
+	key := "reverts\x00" + dir + "\x00" + stamp
+	v, err := s.memo(ctx, key, stamp != "", func() (any, error) { return s.revertScanAt(ctx, dir) })
+	if ctx.Err() != nil {
+		s.forget(key)
+	}
+	out, _ := v.([]Revert)
+	return slices.Clone(out), err
+}
+
+func (s *Store) revertScanAt(ctx context.Context, dir string) ([]Revert, error) {
 	seen := map[string]bool{}
 	var out []Revert
 	for _, ref := range []string{ClaudeMainRef, MainRef} {

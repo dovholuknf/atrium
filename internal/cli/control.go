@@ -108,7 +108,10 @@ func chatControlServer() *mcp.Server {
 }
 
 // controlServer builds the MCP server with both tools attached.
-func controlServer() *mcp.Server {
+func controlServer() *mcp.Server { return controlServerFor(context.Background()) }
+
+// controlServerFor is controlServer for the card on ctx. See cardEnv.
+func controlServerFor(ctx context.Context) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "atrium-control", Version: "v0.0.0-dev"}, nil)
 	ctl.OpenOutputs(s)
 
@@ -141,7 +144,7 @@ func controlServer() *mcp.Server {
 	addGitTools(s)
 	addCITool(s)
 	addCapabilityTool(s)
-	addBacklogTools(s)
+	addBacklogTools(ctx, s)
 	addCloseTool(s)
 	addOwnTools(s)
 	addNeedTool(s)
@@ -253,7 +256,7 @@ type RestartOutput struct {
 	Busy []busyCard `json:"busy,omitempty"`
 }
 
-func restartHandler(_ context.Context, _ *mcp.CallToolRequest, in RestartInput) (
+func restartHandler(ctx context.Context, _ *mcp.CallToolRequest, in RestartInput) (
 	*mcp.CallToolResult, RestartOutput, error) {
 
 	// The database is captured NOW, while the daemon is still up, because
@@ -295,7 +298,7 @@ func restartHandler(_ context.Context, _ *mcp.CallToolRequest, in RestartInput) 
 		if in.WaitSeconds > 0 {
 			wait = time.Duration(in.WaitSeconds) * time.Second
 		}
-		busy, told, perr := parkAgents(loc.Board, in.Why, wait)
+		busy, told, perr := parkAgents(ctx, loc.Board, in.Why, wait)
 		parked = told
 		if perr == nil && len(busy) > 0 && !in.Force {
 			return nil, RestartOutput{

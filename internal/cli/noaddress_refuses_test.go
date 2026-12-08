@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ func TestTypedCommandsWithNoAddressFileRefuse(t *testing.T) {
 
 	calls := map[string]func() error{
 		"join":   func() error { return sessionEvent("", "join", "", "", "") },
-		"ready":  func() error { _, err := postReady("", "", nil); return err },
+		"ready":  func() error { _, err := postReady(context.Background(), "", "", nil); return err },
 		"finish": func() error { return reportFinished(io.Discard, "", "", finishReport{Recap: "r"}) },
 		"ask":    func() error { return reportStuck(io.Discard, "", "", "q", "", false) },
 		"peers":  func() error { return listPeers(io.Discard, "", "", false, "") },

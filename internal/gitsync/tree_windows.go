@@ -19,14 +19,15 @@ import (
 // started inside a job belongs to it, and closing a job made with KILL_ON_JOB_CLOSE ends
 // all of them.
 //
-// A process the child starts in the moment between Start and the assignment below escapes
-// the job. git does its startup work first, so in practice nothing does, but this is not a
-// guarantee.
+// The child starts suspended and runs only once it is in the job, so nothing it starts can
+// escape. Git for Windows' bin/bash.exe starts usr/bin/bash.exe at once and a merge test
+// run left a test tree running after a cancel.
 type procTree struct{ job windows.Handle }
 
-// startTree puts a started command into a new job. A failure answers nil, and the caller
-// falls back to killing the child alone, which is what happened before.
+// startTree puts a started command into a new job, then lets it run. A failure answers nil,
+// and the caller falls back to killing the child alone, which is what happened before.
 func startTree(cmd *exec.Cmd) *procTree {
+	defer resume(uint32(cmd.Process.Pid))
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return nil
@@ -60,5 +61,27 @@ func (t *procTree) close() { windows.CloseHandle(t.job) }
 
 // prepareTree starts the child without a console window. The hub and the rooms have no
 // console, so without this every git child opens one on the operator's desktop. The job
-// is made after Start.
-func prepareTree(cmd *exec.Cmd) { nowindow.Hide(cmd) }
+// is made after Start, while the child is suspended.
+func prepareTree(cmd *exec.Cmd) {
+	nowindow.Hide(cmd)
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+}
+
+// resume starts every thread of a process created suspended.
+func resume(pid uint32) {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(snap)
+	te := windows.ThreadEntry32{Size: uint32(unsafe.Sizeof(windows.ThreadEntry32{}))}
+	for err = windows.Thread32First(snap, &te); err == nil; err = windows.Thread32Next(snap, &te) {
+		if te.OwnerProcessID != pid {
+			continue
+		}
+		if th, err := windows.OpenThread(windows.THREAD_SUSPEND_RESUME, false, te.ThreadID); err == nil {
+			_, _ = windows.ResumeThread(th)
+			windows.CloseHandle(th)
+		}
+	}
+}

@@ -95,6 +95,8 @@ type ReadyState struct {
 	kicking bool
 	sig     string
 	run     deployRun
+	// tickPrint is what the tick's last pass rested on. See readyPrint.
+	tickPrint string
 
 	// version is the installed binary's answer, kept while the file is the same file.
 	vPath string
@@ -332,13 +334,40 @@ func (p *Service) scriptFor() (string, error) {
 }
 
 // DeployReadyTick re-reads the answer once a minute and tells watching boards when it moved. It deploys nothing.
-// Skipped while nobody is watching, because the next GET pays for the same pass.
+// Skipped while nobody is watching, because the next GET pays for the same pass, and while no ref of the checkout and
+// not the installed build moved since a pass that answered.
 func (p *Service) DeployReadyTick(ctx context.Context) {
 	st := p.DeployReady()
 	if st == nil || p.Watchers() == 0 {
 		return
 	}
+	print := p.readyPrint(ctx, st)
+	st.Mu.Lock()
+	same := print != "" && print == st.tickPrint && st.HaveRep && !st.lastAt.IsZero() &&
+		st.last.State != deployready.StateUnknown
+	st.Mu.Unlock()
+	if same {
+		return
+	}
 	p.readyReport(ctx, true) // announces the answer itself when it moved
+	st.Mu.Lock()
+	st.tickPrint = print
+	st.Mu.Unlock()
+}
+
+// readyPrint is what a pass's answer rests on, read with no git: the checkout's refs, which hold every verdict and the
+// branch, and the installed build. "" when either cannot be read.
+func (p *Service) readyPrint(ctx context.Context, st *ReadyState) string {
+	repo, err := p.RepoFor("")
+	if err != nil {
+		return ""
+	}
+	refs := gitsync.CheckoutRefsPrint(repo.Checkout)
+	inst, err := st.Installed(ctx, p)
+	if refs == "" || err != nil {
+		return ""
+	}
+	return repo.Checkout + "\x00" + repo.Branch + "\x00" + inst + "\x00" + refs
 }
 
 func (p *Service) deployReadyChanged() {

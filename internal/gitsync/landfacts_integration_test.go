@@ -3,6 +3,7 @@
 package gitsync
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -360,4 +361,47 @@ func TestLandFactsComparePatchesOncePerTip(t *testing.T) {
 	if f, _ := st.LandFacts(bg, hubRepo, "fix/e", "", "f-e", nil); !f.Landed || f.LandedSHA != again {
 		t.Fatalf("claude/main moved and was not read again: %+v", f)
 	}
+}
+
+// A REF OR A COMMIT THE MIRROR LACKS, AND A READ THAT FAILED, ARE NOT ASKED AGAIN WHILE NO REF MOVED. An idle hub re-asked
+// all three every pass, and each ask is a git process.
+func TestNothingTheMirrorLacksIsAskedAgainUntilARefMoves(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: git subprocesses and a real smart-HTTP rig")
+	}
+	x := newRecv(t)
+	x.seedMain(hubRepo)
+	st := x.h.Store()
+	dir, _ := st.bareFor(hubRepo)
+	run := x.h.runner()
+	late := x.branch("fix/late", "late.go")
+
+	ask := func() {
+		if tip, err := st.resolveTip(bg, dir, "refs/heads/nope"); err != nil || tip != "" {
+			t.Fatalf("missing ref: %q %v", tip, err)
+		}
+		if known, err := st.commitKnown(bg, dir, late); err != nil || known {
+			t.Fatalf("unpushed commit: %v %v", known, err)
+		}
+	}
+	ask()
+	before := run.Spawned.Load()
+	ask()
+	if n := run.Spawned.Load() - before; n != 0 {
+		t.Fatalf("asking again with no ref moved ran %d git commands", n)
+	}
+
+	calls := 0
+	fail := func() (any, error) { calls++; return nil, errors.New("capped") }
+	_, _ = st.memo(bg, "fail-test", true, fail)
+	_, _ = st.memo(bg, "fail-test", true, fail)
+	if calls != 1 {
+		t.Fatalf("a failure was read %d times under one key, want 1", calls)
+	}
+
+	x.must(x.push(operator, hubRepo, "fix/late:refs/heads/fix/late"))
+	testwait.Eventually(t, 10*time.Second, "the pushed commit to be known", func() bool {
+		known, err := st.commitKnown(bg, dir, late)
+		return err == nil && known
+	})
 }

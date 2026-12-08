@@ -122,15 +122,33 @@ func (s *Store) refsPrint() uint64 {
 	f := fnv.New64a()
 	ents, _ := s.List()
 	for _, e := range ents {
-		statPrint(f, filepath.Join(e.Dir, "HEAD"))
-		statPrint(f, filepath.Join(e.Dir, "packed-refs"))
-		statPrint(f, filepath.Join(e.Dir, "reftable", "tables.list"))
-		_ = filepath.WalkDir(filepath.Join(e.Dir, "refs"), func(p string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() {
-				statPrint(f, p)
-			}
-			return nil
-		})
+		refFilesPrint(f, e.Dir)
 	}
 	return f.Sum64()
+}
+
+// refFilesPrint writes every ref file of the git directory dir to w: HEAD, packed-refs, the reftable stack and the files
+// under refs.
+func refFilesPrint(w io.Writer, dir string) {
+	statPrint(w, filepath.Join(dir, "HEAD"))
+	statPrint(w, filepath.Join(dir, "packed-refs"))
+	statPrint(w, filepath.Join(dir, "reftable", "tables.list"))
+	_ = filepath.WalkDir(filepath.Join(dir, "refs"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			statPrint(w, p)
+		}
+		return nil
+	})
+}
+
+// CheckoutRefsPrint is a hash of every ref file of the checkout's repository, read with no git, so a reader can tell
+// that no ref moved. "" when its git directory is not found.
+func CheckoutRefsPrint(checkout string) string {
+	dir := commonDir(checkout)
+	if dir == "" {
+		return ""
+	}
+	f := fnv.New64a()
+	refFilesPrint(f, dir)
+	return fmt.Sprintf("%x", f.Sum64())
 }

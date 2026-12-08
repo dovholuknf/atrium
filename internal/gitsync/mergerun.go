@@ -28,6 +28,7 @@ import (
 //
 //	POST /v1/git/merge/run     {n, repo, candidate, base}, sent by the hub over the link. Answers 202 at once.
 //	GET  /v1/git/merge/status  ?n=, the last verdict of a run, from memory, for a hub that restarted mid-run
+//	POST /v1/git/merge/cancel  {n}, end that run and its whole process tree, sent by the hub when the request is cancelled
 //	POST /v1/git/merge/prune   {repo, branch, sha}, delete a landed local branch when it is safe to
 //
 // THE MERGE REPOSITORY IS NOT A CARD AND NOT A CLONE A PERSON WORKS IN. One per repository under Dir, fetched from the
@@ -118,6 +119,7 @@ func (m *MergeRunner) runner() *Runner {
 func (m *MergeRunner) mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/git/merge/run", m.serveRun)
 	mux.HandleFunc("GET /v1/git/merge/status", m.serveStatus)
+	mux.HandleFunc("POST /v1/git/merge/cancel", m.serveCancel)
 	mux.HandleFunc("POST /v1/git/merge/prune", m.servePrune)
 }
 
@@ -197,6 +199,24 @@ func (m *MergeRunner) serveStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, rep)
+}
+
+func (m *MergeRunner) serveCancel(w http.ResponseWriter, r *http.Request) {
+	var in struct{ N int64 }
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&in); err != nil || in.N <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "say which run with {n}"})
+		return
+	}
+	cancelled := false
+	m.mu.Lock()
+	for _, run := range m.running {
+		if run.job.N == in.N {
+			run.cancel()
+			cancelled = true
+		}
+	}
+	m.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"cancelled": cancelled})
 }
 
 // report posts a verdict, trying for ten minutes, since the hub may be restarting. The verdict stays in memory for
@@ -378,6 +398,16 @@ func (m *MergeRunner) test(ctx context.Context, wt, base string) (string, int, e
 	}
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
+	r := m.runner()
+	r.mu.Lock()
+	if r.stopped {
+		r.mu.Unlock()
+		return "", 0, &cannotRun{"the room is stopping"}
+	}
+	r.children.Add(1)
+	r.mu.Unlock()
+	defer r.children.Done()
+	defer context.AfterFunc(r.root, cancel)()
 	bash := m.bash()
 	if bash == "" {
 		return "", 0, &cannotRun{"this room has no Git Bash to run " + MergeScript + " with. put a full Git on its PATH"}
@@ -412,7 +442,7 @@ func (m *MergeRunner) test(ctx context.Context, wt, base string) (string, int, e
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return out, 0, fmt.Errorf("%s did not finish in %s and was killed", MergeScript, bound)
 		}
-		return out, 0, &cannotRun{"the run was stopped: a newer run of this repository took its place"}
+		return out, 0, &cannotRun{"the run was stopped: it was cancelled, a newer run of this repository took its place, or the room is stopping"}
 	case errors.As(err, &ee):
 		return out, ee.ExitCode(), nil
 	case err != nil:

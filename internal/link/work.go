@@ -175,12 +175,12 @@ func (p *Proxy) serveWorkSet(w http.ResponseWriter, r *http.Request, st *hubstor
 	crJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// listedWork is one item of the list. The steps come from the cache, and the engine runs when it has not written its own yet
-// (an item from before this stage), or when the item holds an approval, whose staleness is a fact about git and so changes
-// without a push.
+// listedWork is one item of the list, and runs no git: the board polls it. The steps come from the cache, and the engine
+// runs when it has not written its own yet (an item from before this stage). An approval, whose staleness is a fact about
+// git, is kept current by the git steps pass (RefreshAllGitSteps).
 func (p *Proxy) listedWork(r *http.Request, st *hubstore.Store, wk hubstore.Work, cached []hubstore.WorkStepRow) workView {
-	if !engineStepsWritten(cached) || approvalHeld(cached) {
-		if got, err := p.refreshWork(r.Context(), st, wk.BacklogID, approvalHeld(cached)); err == nil {
+	if !engineStepsWritten(cached) && !approvalHeld(cached) {
+		if got, err := p.refreshWork(r.Context(), st, wk.BacklogID, false); err == nil {
 			return workView{Work: wk, Lifecycle: got.Lifecycle}
 		}
 	}

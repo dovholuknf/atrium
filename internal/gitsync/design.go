@@ -2,6 +2,7 @@ package gitsync
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -26,7 +27,7 @@ func (s *Store) FindCommit(ctx context.Context, sha string) (name, full string, 
 	ctx, cancel := context.WithTimeout(ctx, readBound)
 	defer cancel()
 	for _, e := range entries {
-		out, err := s.git(ctx, e.Dir, gitexec.RevParseVerify{Rev: sha + "^{commit}", Quiet: true})
+		out, err := s.refsGit(ctx, e.Dir, gitexec.RevParseVerify{Rev: sha + "^{commit}", Quiet: true})
 		if err != nil {
 			continue
 		}
@@ -83,7 +84,7 @@ func (s *Store) LastTouch(ctx context.Context, name, base, path string) (string,
 	}
 	ctx, cancel := context.WithTimeout(ctx, readBound)
 	defer cancel()
-	out, err := s.git(ctx, dir, gitexec.Log{MaxCount: 1, Format: "%H", All: true, AncestryPath: true,
+	out, err := s.refsGit(ctx, dir, gitexec.Log{MaxCount: 1, Format: "%H", All: true, AncestryPath: true,
 		Revs: []string{"^" + base}, Paths: []string{path}})
 	if err != nil {
 		return base, err
@@ -102,11 +103,24 @@ func (s *Store) TouchesSince(ctx context.Context, name, base, path string) (int,
 	}
 	ctx, cancel := context.WithTimeout(ctx, readBound)
 	defer cancel()
-	out, err := s.git(ctx, dir, gitexec.RevList{Count: true, All: true, AncestryPath: true,
+	out, err := s.refsGit(ctx, dir, gitexec.RevList{Count: true, All: true, AncestryPath: true,
 		Revs: []string{"^" + base}, Paths: []string{path}})
 	if err != nil {
 		return 0, err
 	}
 	n, _ := strconv.Atoi(strings.TrimSpace(out))
 	return n, nil
+}
+
+// refsGit is s.git kept while no ref of dir moves, for a read whose answer rests only on the refs: a pass over the open
+// items asks the same ones every time.
+func (s *Store) refsGit(ctx context.Context, dir string, op gitexec.Op) (string, error) {
+	stamp := repoStamp(dir)
+	key := "refs\x00" + dir + "\x00" + fmt.Sprintf("%#v", op) + "\x00" + stamp
+	v, err := s.memo(ctx, key, stamp != "", func() (any, error) { return s.git(ctx, dir, op) })
+	if ctx.Err() != nil {
+		s.forget(key)
+	}
+	out, _ := v.(string)
+	return out, err
 }

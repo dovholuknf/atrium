@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -17,7 +16,7 @@ import (
 
 func roomCapabilityAsk(ctx context.Context, method, path string, out any) error {
 	err := askFor(ctx, hubAskWait, http.MethodPost, "/v1/hub/ask", map[string]any{
-		"from": strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME")), "method": method, "path": path}, out)
+		"from": strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME")), "method": method, "path": path}, out)
 	if olderRoom(err) {
 		return &peerToolErr{code: http.StatusNotFound, msg: "this room predates the hub backlog on its own control server. update the room"}
 	}
@@ -34,7 +33,7 @@ func placeByNeeds(ctx context.Context, in LaunchInput) (string, error) {
 	if err := roomCapabilityAsk(ctx, http.MethodGet, "/_hub/capabilities", &v); err != nil {
 		return "", fmt.Errorf("could not read the rooms' capabilities to place this launch: %w", err)
 	}
-	own, named := strings.TrimSpace(os.Getenv("ATRIUM_ROOM")), strings.TrimSpace(in.Room) != ""
+	own, named := strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM")), strings.TrimSpace(in.Room) != ""
 	want := own
 	if named {
 		want = strings.TrimSpace(in.Room)

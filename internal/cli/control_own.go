@@ -85,7 +85,7 @@ func procStartHandler(ctx context.Context, _ *mcp.CallToolRequest, in ProcStartI
 	if len(in.Argv) == 0 {
 		return nil, out, fmt.Errorf("say argv: the program and its arguments")
 	}
-	path, err := myCardPath("/proc")
+	path, err := myCardPath(ctx, "/proc")
 	if err != nil {
 		return nil, out, err
 	}
@@ -105,7 +105,7 @@ func overlayHandler(ctx context.Context, _ *mcp.CallToolRequest, in OverlayInput
 	if strings.TrimSpace(in.Action) == "" {
 		return nil, out, fmt.Errorf("say the action: up, identity, tunnel or down")
 	}
-	path, err := myCardPath("/overlay")
+	path, err := myCardPath(ctx, "/overlay")
 	if err != nil {
 		return nil, out, err
 	}
@@ -114,8 +114,8 @@ func overlayHandler(ctx context.Context, _ *mcp.CallToolRequest, in OverlayInput
 }
 
 // myCardPath is a path under the calling session's own card, or an error for a session with no card.
-func myCardPath(tail string) (string, error) {
-	me := meID()
+func myCardPath(ctx context.Context, tail string) (string, error) {
+	me := meID(ctx)
 	if me == "" {
 		return "", fmt.Errorf("this session has no card (ATRIUM_TASK_ID is not set), so there is nothing to record it on")
 	}
@@ -124,7 +124,7 @@ func myCardPath(tail string) (string, error) {
 
 func portHandler(ctx context.Context, _ *mcp.CallToolRequest, in PortInput) (*mcp.CallToolResult, PortOutput, error) {
 	out := PortOutput{}
-	path, err := myCardPath("/ports")
+	path, err := myCardPath(ctx, "/ports")
 	if err != nil {
 		return nil, out, err
 	}
@@ -141,7 +141,7 @@ func ownHandler(ctx context.Context, _ *mcp.CallToolRequest, in OwnInput) (*mcp.
 	if strings.TrimSpace(in.Kind) == "" || strings.TrimSpace(in.Ref) == "" {
 		return nil, out, fmt.Errorf("say the kind (proc, dir or port) and the ref")
 	}
-	path, err := myCardPath("/own")
+	path, err := myCardPath(ctx, "/own")
 	if err != nil {
 		return nil, out, err
 	}

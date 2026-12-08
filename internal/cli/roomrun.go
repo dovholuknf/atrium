@@ -464,6 +464,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	if err != nil {
 		return err
 	}
+	d.ControlMCP = controlHTTP()
 	if err := pinCardRoot(d.Store(), cardroot.SystemEnv()); err != nil {
 		return err
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -30,7 +29,7 @@ func addGitTools(s *mcp.Server) {
 func stdioGitDoor() link.GitDoor {
 	return link.GitDoor{
 		Card: func(ctx context.Context, _ *mcp.CallToolRequest) (string, error) {
-			me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+			me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 			if me == "" {
 				return "", fmt.Errorf("atrium_git_push is for a session atrium launched. this one has no " +
 					"ATRIUM_AGENT_NAME, so there is no card to push for")

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -307,6 +308,8 @@ func TestDeployReadyTickTellsAWatchingBoardOnlyWhenTheAnswerMoves(t *testing.T) 
 	if p.deployReady().HaveRep {
 		t.Fatal("the tick read git with nobody watching")
 	}
+	counted := &countGit{g: gitsync.NewRunner()}
+	p.deployReady().Checker = &deployready.Checker{Git: counted, Dir: r.dir, Branch: "claude/main"}
 
 	s := p.feeds.add("")
 	defer p.feeds.drop(s)
@@ -327,15 +330,35 @@ func TestDeployReadyTickTellsAWatchingBoardOnlyWhenTheAnswerMoves(t *testing.T) 
 	if !heard() {
 		t.Fatal("the first answer was not announced")
 	}
+	before := counted.n.Load()
 	p.deployReadyTick(context.Background())
 	if heard() {
 		t.Fatal("an unchanged answer was announced again")
+	}
+	if n := counted.n.Load() - before; n != 0 {
+		t.Fatalf("a tick with no ref moved ran %d git commands", n)
 	}
 	r.commit("Review\n\nAtrium-Verdict: hub-ok "+code, map[string]string{"docs/backlog/rt/r-new-review-a.md": "ok"})
 	p.deployReadyTick(context.Background())
 	if !heard() {
 		t.Fatal("a verdict landing was not announced")
 	}
+}
+
+// countGit counts the git commands a checker runs.
+type countGit struct {
+	g deployready.Git
+	n atomic.Int64
+}
+
+func (c *countGit) Git(ctx context.Context, dir string, op gitexec.Op) (string, error) {
+	c.n.Add(1)
+	return c.g.Git(ctx, dir, op)
+}
+
+func (c *countGit) GitInput(ctx context.Context, dir string, in []byte, op gitexec.Op) (string, error) {
+	c.n.Add(1)
+	return c.g.GitInput(ctx, dir, in, op)
 }
 
 // slowGit never answers until its context ends, which is what a git on a huge history looks like from outside.

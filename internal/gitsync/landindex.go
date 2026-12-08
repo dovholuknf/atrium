@@ -2,11 +2,14 @@ package gitsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 )
@@ -37,6 +40,8 @@ type landIndexCache struct {
 	// known is a commit the repository holds, keyed by dir and sha. memo is the answers of git about shas. See memo.
 	known map[string]bool
 	memo  map[string]*memoEntry
+	// held is holdsAll's answer, keyed by dir, tip sha and into's sha. See holdsAll.
+	held map[string]bool
 }
 
 type refTip struct{ stamp, sha string }
@@ -48,7 +53,7 @@ const landIndexMax = 8
 const changelogIndexCap = 64 << 20
 
 // refStamp changes whenever ref may have moved: the reftable stack's table list, the loose ref, packed-refs' size and
-// time. Empty when none can be read, and then the tip is always asked of git.
+// time. A ref that is in none of them is stamped absent, since it can only appear in one of them.
 func refStamp(dir, ref string) string {
 	var b strings.Builder
 	if l, err := os.ReadFile(filepath.Join(dir, "reftable", "tables.list")); err == nil {
@@ -58,6 +63,8 @@ func refStamp(dir, ref string) string {
 	if l, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(ref))); err == nil {
 		b.WriteString("|loose:")
 		b.Write(l)
+	} else {
+		b.WriteString("|loose:-")
 	}
 	if fi, err := os.Stat(filepath.Join(dir, "packed-refs")); err == nil {
 		fmt.Fprintf(&b, "|packed:%d:%d", fi.Size(), fi.ModTime().UnixNano())
@@ -97,14 +104,39 @@ func (s *Store) resolveTip(ctx context.Context, dir, ref string) (string, error)
 	return sha, nil
 }
 
-// repoStamp changes whenever any ref of a reftable repository moves. Empty for a files repository, whose refs are not
-// all in one file, and then nothing is remembered of a commit the mirror lacked.
+// repoStamp changes whenever any ref of the repository moves: a reftable stack's table list, or a files repository's
+// HEAD, packed-refs and every loose ref. Empty when the repository cannot be read.
 func repoStamp(dir string) string {
 	l, err := os.ReadFile(filepath.Join(dir, "reftable", "tables.list"))
-	if err != nil {
+	if err == nil {
+		return string(l)
+	}
+	return filesStamp(dir)
+}
+
+// filesStampFor is how long one walk of a files repository's refs answers, so a pass that asks for every item walks
+// once. A ref that moves inside it is seen by the next pass.
+const filesStampFor = time.Second
+
+type filesPrint struct {
+	at    time.Time
+	print string
+}
+
+var filesStamps sync.Map
+
+func filesStamp(dir string) string {
+	if v, ok := filesStamps.Load(dir); ok && time.Since(v.(filesPrint).at) < filesStampFor {
+		return v.(filesPrint).print
+	}
+	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil {
 		return ""
 	}
-	return string(l)
+	f := fnv.New64a()
+	refFilesPrint(f, dir)
+	p := fmt.Sprintf("files:%x", f.Sum64())
+	filesStamps.Store(dir, filesPrint{at: time.Now(), print: p})
+	return p
 }
 
 // commitKnown is commitHeld asked once per commit. A commit once known stays known, and one the mirror lacked is asked
@@ -136,31 +168,42 @@ func (s *Store) commitKnown(ctx context.Context, dir, sha string) (bool, error) 
 	return known, nil
 }
 
-// memoEntry is one answer of git about commits named by sha, which never changes.
+// memoEntry is one answer of git about commits named by sha, which never changes. A failure is kept until `until`.
 type memoEntry struct {
-	done chan struct{}
-	v    any
-	err  error
+	done  chan struct{}
+	v     any
+	err   error
+	until time.Time
 }
 
 // memoMax bounds the answers kept. A pass asks a handful per open item.
 const memoMax = 4096
 
+// memoFailFor is how long a failure is kept under its key. A read that hit its cap or its bound fails the same way at
+// the same tips, and asking again every pass is what kept git spawning on an idle hub.
+const memoFailFor = 10 * time.Minute
+
 // memo answers fn once per key, and readers that ask while it runs wait for the one git rather than start their own. A
-// failure is not kept. keep false runs fn without keeping the answer, still shared with whoever asked meanwhile.
+// failure is kept for memoFailFor, unless the caller gave up. keep false runs fn without keeping the answer, still
+// shared with whoever asked meanwhile. When full, a quarter of the finished answers is dropped, not all of them.
 func (s *Store) memo(ctx context.Context, key string, keep bool, fn func() (any, error)) (any, error) {
 	c := &s.landIdx
 	c.mu.Lock()
 	e, ok := c.memo[key]
+	if ok && closed(e.done) && e.err != nil && time.Now().After(e.until) {
+		ok = false
+	}
 	if !ok {
-		if c.memo == nil || len(c.memo) >= memoMax {
-			kept := map[string]*memoEntry{}
-			for k, v := range c.memo {
-				if !closed(v.done) {
-					kept[k] = v
-				}
+		if c.memo == nil {
+			c.memo = map[string]*memoEntry{}
+		}
+		for k, v := range c.memo {
+			if len(c.memo) < memoMax*3/4 {
+				break
 			}
-			c.memo = kept
+			if closed(v.done) {
+				delete(c.memo, k)
+			}
 		}
 		e = &memoEntry{done: make(chan struct{})}
 		c.memo[key] = e
@@ -175,8 +218,9 @@ func (s *Store) memo(ctx context.Context, key string, keep bool, fn func() (any,
 		}
 	}
 	e.v, e.err = fn()
+	e.until = time.Now().Add(memoFailFor)
 	close(e.done)
-	if e.err != nil || !keep {
+	if !keep || (e.err != nil && errors.Is(ctx.Err(), context.Canceled)) {
 		c.mu.Lock()
 		if c.memo[key] == e {
 			delete(c.memo, key)
@@ -184,6 +228,16 @@ func (s *Store) memo(ctx context.Context, key string, keep bool, fn func() (any,
 		c.mu.Unlock()
 	}
 	return e.v, e.err
+}
+
+// forget drops key's answer, for one read too short to stand for later readers.
+func (s *Store) forget(key string) {
+	c := &s.landIdx
+	c.mu.Lock()
+	if e, ok := c.memo[key]; ok && closed(e.done) {
+		delete(c.memo, key)
+	}
+	c.mu.Unlock()
 }
 
 func closed(done chan struct{}) bool {

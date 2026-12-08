@@ -128,16 +128,51 @@ func (s *Store) commitHeld(ctx context.Context, dir, sha string) (bool, error) {
 
 // holdsAll says whether into already has every change of tip: it is an ancestor, or a squash or a cherry-pick left it
 // off into's history and merging it into changes no file.
+// The answer is kept per tip and into's sha, a no included, because a sweep asks it of every old branch and one
+// merge-tree is a second on a big store.
 func (s *Store) holdsAll(ctx context.Context, dir, tip, into string) bool {
+	at, err := s.resolveTip(ctx, dir, into)
+	if err != nil || at == "" || !safeRevArg(tip) {
+		return false
+	}
+	c := &s.landIdx
+	key := dir + "\x00" + tip + "\x00" + at
+	c.mu.Lock()
+	v, ok := c.held[key]
+	c.mu.Unlock()
+	if ok {
+		return v
+	}
+	v, sure := s.holdsAllOnce(ctx, dir, tip, at)
+	if sure {
+		c.mu.Lock()
+		if c.held == nil || len(c.held) > heldMax {
+			c.held = map[string]bool{}
+		}
+		c.held[key] = v
+		c.mu.Unlock()
+	}
+	return v
+}
+
+// heldMax bounds holdsAll's answers. A store keeps a few thousand old branches at most.
+const heldMax = 1 << 16
+
+// holdsAllOnce is holdsAll asked of git. sure is false for a kill or a timeout, which is not kept. A merge-tree that
+// exits with an error, a conflict or unrelated histories, is a no for these shas.
+func (s *Store) holdsAllOnce(ctx context.Context, dir, tip, into string) (held, sure bool) {
 	if ok, err := s.isAncestor(ctx, dir, tip, into); err == nil && ok {
-		return true
+		return true, true
 	}
 	merged, err := s.git(ctx, dir, gitexec.MergeTree{Branch1: into, Branch2: tip})
 	if err != nil {
-		return false
+		return false, exitCode(err) > 0
 	}
 	have, err := s.git(ctx, dir, gitexec.RevParseVerify{Rev: into + "^{tree}", Quiet: true})
-	return err == nil && strings.TrimSpace(strings.SplitN(merged, "\n", 2)[0]) == strings.TrimSpace(have)
+	if err != nil {
+		return false, false
+	}
+	return strings.TrimSpace(strings.SplitN(merged, "\n", 2)[0]) == strings.TrimSpace(have), true
 }
 
 // isAncestor says whether a is b or a commit b is built on. Both must be commits the repository holds.

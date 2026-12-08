@@ -344,7 +344,7 @@ func peersHandler(ctx context.Context, _ *mcp.CallToolRequest, in PeersInput) (
 	// The environment names this session, which is how a runner learns its own
 	// handle. Absent when the caller is not one of atrium's runners, which is a
 	// perfectly ordinary way to use these tools and not an error.
-	out.Me = strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	out.Me = strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 
 	var body struct {
 		Tasks []card `json:"tasks"`
@@ -457,7 +457,7 @@ func sayHandler(ctx context.Context, _ *mcp.CallToolRequest, in SayInput) (
 	// WHO IS SAYING IT, from the environment the room launched this session
 	// with. It used to send nobody, which the room reads as the operator, so a
 	// peer's words were typed as though the human had typed them.
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	body := map[string]any{"text": in.Text, "from": me, "to": in.To}
 	if w := strings.TrimSpace(in.When); w != "" {
 		body["when"] = w
@@ -495,7 +495,7 @@ func sayHandler(ctx context.Context, _ *mcp.CallToolRequest, in SayInput) (
 		if perr != nil {
 			return nil, out, perr
 		}
-		if room != "" && !strings.EqualFold(room, strings.TrimSpace(os.Getenv("ATRIUM_ROOM"))) {
+		if room != "" && !strings.EqualFold(room, strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM"))) {
 			return nil, out, fmt.Errorf("this room is older than cross-room say, so it cannot reach %s", in.To)
 		}
 		return sayByCard(ctx, name, me, in.Text, in.When)
@@ -797,7 +797,7 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 	homeBrief := ""
 	if brief := strings.TrimSpace(in.Brief); brief != "" {
 		// THE ITEM'S STEP LINES AND FOLDER GO FIRST (item lifecycle L8). A hub that cannot answer costs the header only.
-		brief = link.WithItemBrief(brief, link.ItemBrief(ctx, roomHubCall(strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))), workID))
+		brief = link.WithItemBrief(brief, link.ItemBrief(ctx, roomHubCall(strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))), workID))
 		if atriumHome {
 			homeBrief = brief
 		} else {
@@ -819,7 +819,7 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 	// launched it, the origin marker, the worker marker and the report line. Without them the room
 	// filed every stdio launch as the board's own dialog (`@human`), so the worker had no launcher
 	// and its reports and notices reached nobody. The hub's launch cap stays the hub's.
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	callerTags := in.Tags
 	if in.Resident {
 		callerTags = append(append([]string{}, in.Tags...), link.ResidentTag)
@@ -1014,15 +1014,15 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 	who := strings.TrimSpace(in.Card)
 	own := who == ""
 	if own && strings.TrimSpace(in.Dismiss) == "" {
-		if who = meID(); who == "" {
-			if who = strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME")); who == "" {
+		if who = meID(ctx); who == "" {
+			if who = strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME")); who == "" {
 				return nil, out, fmt.Errorf("say which card. this session is not on the board, " +
 					"so it has no card of its own to default to")
 			}
 		}
 	}
 	if dismiss := strings.TrimSpace(in.Dismiss); dismiss != "" {
-		me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+		me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 		if me == "" {
 			return nil, out, fmt.Errorf("dismiss closes an item on your own card, and this session has no " +
 				"ATRIUM_AGENT_NAME to mean itself by")
@@ -1054,7 +1054,7 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 			Task  *TaskOutput `json:"task"`
 		}
 		err := ask(ctx, http.MethodGet, path, nil, &res)
-		if who, err = localAfterAll(who, res.Local, err); err != nil {
+		if who, err = localAfterAll(ctx, who, res.Local, err); err != nil {
 			return nil, out, err
 		}
 		if who == "" && res.Task != nil {
@@ -1231,13 +1231,13 @@ func isAcross(who string) bool {
 //
 // A room older than this has no such endpoint. Its own room name is still
 // this room, and any other it cannot reach.
-func localAfterAll(who, local string, err error) (string, error) {
+func localAfterAll(ctx context.Context, who, local string, err error) (string, error) {
 	if olderRoom(err) {
 		name, room, perr := address.SplitAddress(who)
 		if perr != nil {
 			return "", perr
 		}
-		if strings.EqualFold(room, strings.TrimSpace(os.Getenv("ATRIUM_ROOM"))) {
+		if strings.EqualFold(room, strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM"))) {
 			return name, nil
 		}
 		return "", fmt.Errorf("this room is older than reaching a card on another room, so it cannot reach %s", who)
@@ -1267,7 +1267,7 @@ func exitHandler(ctx context.Context, _ *mcp.CallToolRequest, in ExitInput) (
 
 	out := ExitOutput{}
 	// NO CARD IS YOU. See the hub's exitHandler.
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	who := strings.TrimSpace(in.Card)
 	if who == "" {
 		if me == "" {
@@ -1285,7 +1285,7 @@ func exitHandler(ctx context.Context, _ *mcp.CallToolRequest, in ExitInput) (
 			Asked  bool   `json:"asked"`
 		}
 		err := ask(ctx, http.MethodPost, "/v1/peers/exit", map[string]any{"to": who, "from": me, "force": in.Force}, &res)
-		if who, err = localAfterAll(who, res.Local, err); err != nil {
+		if who, err = localAfterAll(ctx, who, res.Local, err); err != nil {
 			return nil, out, err
 		}
 		if who == "" {
