@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 )
 
 // toolAlts are other names that satisfy a role, a C compiler being cc, gcc or clang.
@@ -86,10 +87,37 @@ func toolEnv(path string) map[string]string {
 // discoverTools puts the usual toolchain directories on the room's PATH and CC, CXX and CGO_ENABLED in its env,
 // leaving any the operator already set.
 func discoverTools() {
+	if runtime.GOOS == "windows" {
+		home, _ := os.UserHomeDir()
+		if b, err := os.ReadFile(filepath.Join(home, ".atrium", "toolchain", "path.txt")); err == nil {
+			os.Setenv("PATH", pathRecordFirst(string(b), os.Getenv("PATH")))
+		}
+	}
 	addToPath(toolExtraDirs(runtime.GOOS))
 	for k, v := range toolEnv(os.Getenv("PATH")) {
 		if os.Getenv(k) == "" {
 			os.Setenv(k, v)
 		}
 	}
+}
+
+// pathRecordFirst is path with the folders in the record (~/.atrium/toolchain/path.txt) in front, each once, because a
+// room started by WMI or restart-into never dot-sources room-env.ps1 and so would lose go and node.
+func pathRecordFirst(record, path string) string {
+	var out []string
+	add := func(d string) {
+		if d = strings.TrimSpace(d); d != "" && !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, d) }) {
+			out = append(out, d)
+		}
+	}
+	for _, d := range strings.Split(record, "\n") {
+		add(d)
+	}
+	if len(out) == 0 {
+		return path
+	}
+	for _, d := range strings.Split(path, ";") {
+		add(d)
+	}
+	return strings.Join(out, ";")
 }

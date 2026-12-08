@@ -67,3 +67,48 @@ func TestCloseRemovesAWorktreeAtriumDidNotMakeOnlyWhenAskedAndNeverTheMainChecko
 		t.Error("the branch is still there")
 	}
 }
+
+func TestTerminateAndCleanUpDeletesTheCardsPlainFolderButNeverOneHoldingHome(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: a real server with git worktrees and a database")
+	}
+	t.Parallel()
+	oh, card, _, _ := openForClose(t)
+	preview := func() *closeForeign {
+		t.Helper()
+		rec := post(t, oh.h, "/v1/tasks/"+card+"/close", map[string]any{})
+		var pv closePreview
+		if err := json.Unmarshal(rec.Body.Bytes(), &pv); err != nil {
+			t.Fatal(err)
+		}
+		return pv.Foreign
+	}
+
+	home, _ := os.UserHomeDir()
+	if err := oh.srv.st.SetWorktree(card, filepath.ToSlash(filepath.Dir(home))); err != nil {
+		t.Fatal(err)
+	}
+	if f := preview(); f == nil || f.Tangent || f.Why == "" {
+		t.Fatalf("a folder holding the home folder is offered: %+v", f)
+	}
+
+	plain := filepath.ToSlash(filepath.Join(t.TempDir(), "bakeoff"))
+	if err := os.MkdirAll(filepath.FromSlash(plain), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.FromSlash(plain), "draft.md"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := oh.srv.st.SetWorktree(card, plain); err != nil {
+		t.Fatal(err)
+	}
+	if f := preview(); f == nil || !f.Tangent || f.Why != "" || !samePathFold(f.Path, plain) {
+		t.Fatalf("the card's plain folder is not offered: %+v", f)
+	}
+	if code, out := closeCall(t, oh, card, map[string]any{"confirm": true, "adopt": true}); code != 200 || !out.Closed {
+		t.Fatalf("%d %+v", code, out)
+	}
+	if exists(plain) {
+		t.Error("terminate and clean up left the card's plain folder")
+	}
+}

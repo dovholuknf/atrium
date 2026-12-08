@@ -87,7 +87,6 @@
 <link rel="stylesheet" href="/css/chat.css">
 <link rel="stylesheet" href="/css/review.css">
 <link rel="stylesheet" href="/css/growl.css">
-<link rel="stylesheet" href="/css/mic.css">
 <link rel="stylesheet" href="/css/cardurl.css">
 <link rel="stylesheet" href="/css/yourqueue.css">
 <link rel="stylesheet" href="/m/compose.css">
@@ -494,7 +493,6 @@ Exports honor whatever filter is applied.">?</span>
           <!-- The picker behind the cog's attach row and the phone key bar's. No `accept`, since a narrow one blocks
                HEIC and the camera on iOS and Android. -->
           <input type="file" id="t-attach-in" multiple hidden tabindex="-1">
-          <button type="button" class="mic" data-mic-term="1" tabindex="-1" aria-label="dictate into the terminal" data-tip="dictate into the terminal"></button>
           <button id="t-full" class="icon" onclick="toggleTermFull()" aria-pressed="false"
             aria-label="full screen terminal" data-tip="full screen: the terminal fills the window"><svg
             viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor"
@@ -683,7 +681,7 @@ Exports honor whatever filter is applied.">?</span>
           <div class="pastebox-row">
             <button id="t-ctxbox-free" onclick="composeFree()"
               data-tip="stop the new context, send what is queued and type in the terminal now">let me type</button>
-            <button onclick="composeSend()" data-tip="queue it (enter)">queue</button>
+            <button id="t-ctxbox-send" onclick="composeSend()" data-tip="queue it (enter)">queue</button>
             <button onclick="composeDismiss()" aria-label="dismiss (escape)" data-tip="dismiss and type (escape)">&times;</button>
           </div>
         </div>
@@ -1787,7 +1785,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <div class="dk-map" id="dk-map"></div>
     <div class="dk-table">
       <label class="eyebrow">push-to-talk key
-        <span class="help" tabindex="0" data-tip="Hold it, talk, let go. Space only listens when nothing that takes typing has the focus, so a space in a terminal is still a space. The mic at the bottom of the screen works with any choice. Kept in this browser only.">?</span></label>
+        <span class="help" tabindex="0" data-tip="Hold it, talk, let go. Space only listens when nothing that takes typing has the focus, so a space in a terminal is still a space. The mic in the header works with any choice. Kept in this browser only.">?</span></label>
       <div class="dk-seg" id="dk-ptt">
         <button type="button" data-v="right-ctrl" onclick="setDictKey('right-ctrl')"><span class="key">Right Ctrl</span></button>
         <button type="button" data-v="space" onclick="setDictKey('space')"><span class="key">Space</span></button>
@@ -2140,8 +2138,6 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="stalls" onchange="flagSet(this.dataset.flag, this.checked)"> record board stalls to the room log</label>
           <label>keep to the card folder <span class="help" tabindex="0" data-tip="With the guard on, a card may not write or make a folder in the card root outside its own folder, so nothing is left behind when it closes. Applies to cards started after it is switched on. Saved on this room.">?</span></label>
           <label class="ac-check"><input id="s-guardroot" type="checkbox" data-saves="saveGuardRoot"> refuse writes outside the card's folder</label>
-          <label>mic in every text box <span class="help" tabindex="0" data-tip="A mic beside every box that sends text to an agent, on the board and the phone page. Tap it, speak, and the words are typed into the box. One listens at a time. Needs a browser with speech recognition.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="micin" onchange="flagSet(this.dataset.flag, this.checked)"> use the mic in every text box</label>
           <label>restart heads-up <span class="help" tabindex="0" data-tip="A countdown with a pause button before a deploy restarts atrium, a cover while it is away and a note when it is back. Also the board updated notice with its Reload button.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="headsup" onchange="flagSet(this.dataset.flag, this.checked)"> use the restart heads-up</label>
           <label>offline on purpose <span class="help" tabindex="0" data-tip="Mark a room that is away on purpose, from the rooms menu or the room's own pane. The rooms count then reads it as fine and the room as offline (expected). The mark lives on the hub and clears when the room reconnects.">?</span></label>
@@ -2180,7 +2176,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="chatter" onchange="flagSet(this.dataset.flag, this.checked)"> messages between agents tab</label>
           <label>path links <span class="help" tabindex="0" data-tip="A file path printed in a terminal is a link that opens the file. Off, it is plain text.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="pathlinks" onchange="flagSet(this.dataset.flag, this.checked)"> paths in a terminal open the file</label>
-          <label>mic <span class="help" tabindex="0" data-tip="Push-to-talk: the mic at the bottom of the screen and the held key, with the dictation pane of this dialog.">?</span></label>
+          <label>mic <span class="help" tabindex="0" data-tip="Push-to-talk: the mic in the header and the held key, with the dictation pane of this dialog.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="mic" onchange="flagSet(this.dataset.flag, this.checked)"> mic and push-to-talk key</label>
           <label>pop out <span class="help" tabindex="0" data-tip="Opening one terminal in a window of its own, from its bar and the card menu.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="popout" onchange="flagSet(this.dataset.flag, this.checked)"> terminals pop out to a window</label>
@@ -3850,7 +3846,6 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/quickpaste.js"></script>
 <script src="/js/repolink.js"></script>
 <script src="/js/dictate.js"></script>
-<script src="/js/mic.js"></script>
 <script src="/js/hubrestart.js"></script>
 <script src="/js/topnav.js"></script>
 <script src="/js/down.js"></script>

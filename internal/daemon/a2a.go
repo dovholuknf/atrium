@@ -199,6 +199,9 @@ func stopHookSettings(command string) string {
 	for k, v := range noAgentViewSettings {
 		doc[k] = v
 	}
+	for k, v := range claudeconf.RunnerSettings {
+		doc[k] = v
+	}
 	if command != "" {
 		doc["hooks"] = map[string]any{
 			"Stop": []any{map[string]any{

@@ -28,7 +28,8 @@ func waitConInRead(f *os.File) {
 	}
 }
 
-// conInDrained says whether the write end holds nothing unread. A pipe that cannot be asked counts as drained.
+// conInDrained says whether the write end holds nothing unread. A pipe that cannot be asked counts as drained. A
+// pending read is taken off WriteQuotaAvailable, so conhost waiting on its 4096-byte read shows 0, not the full quota.
 func conInDrained(f *os.File) bool {
 	var i filePipeLocalInfo
 	var iosb windows.IO_STATUS_BLOCK
@@ -36,5 +37,5 @@ func conInDrained(f *os.File) bool {
 		uint32(unsafe.Sizeof(i)), filePipeLocalInformation); err != nil {
 		return true
 	}
-	return i.WriteQuotaAvailable >= i.OutboundQuota
+	return i.WriteQuotaAvailable == 0 || i.WriteQuotaAvailable >= i.OutboundQuota
 }

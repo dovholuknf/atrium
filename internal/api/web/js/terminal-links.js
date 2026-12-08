@@ -864,7 +864,10 @@ const termLinkHandler = {
     try { w.opener = null; } catch (e) {}
     const here = boardLinkHere(uri);
     w.location.href = here ? here.href : uri;
-  }
+  },
+  // An OSC 8 link wins over the web links addon on its cells, so its hover is the one that names a web link.
+  hover: (ev, uri) => { if (/^https?:/i.test(uri) && !carryAction(uri)) termHoverURL = uri; },
+  leave: () => { termHoverURL = ""; },
 };
 
 function carryAct(act, uri) {

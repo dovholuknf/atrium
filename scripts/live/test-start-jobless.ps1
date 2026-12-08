@@ -196,7 +196,7 @@ try {
 
   Reset $true $true $false $true
   $p = Start-Jobless '"x.exe" room --log-dir logs' 'room' $Base
-  Check 'a result still in a job says so plainly and says what to do' (($said -join "`n") -match 'inside a job object that refused breakaway, inherited from the terminal or task that ran this script' -and ($said -join "`n") -match 'outside any job')
+  Check 'a result in a job says so plainly and names preflight in_job as the verdict' (($said -join "`n") -match 'in a job object\. whether that job can end it is what the room''s /v1/preflight pty_host\.in_job says' -and -not (($said -join "`n") -match 'WARNING: room|refused breakaway'))
 } finally {
   Remove-Item $Base -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item Env:ATRIUM_HOSTS, Env:ATRIUM_PCT, Env:ATRIUM_QUOTE, Env:LIVE_TEST_SECRET -ErrorAction SilentlyContinue

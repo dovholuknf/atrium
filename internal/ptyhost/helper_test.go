@@ -19,6 +19,7 @@ import (
 //	burstgo <kb>          prints READY, waits for one byte, then writes <kb> KB and behaves like echo
 //	burstexit <kb> <code> writes <kb> KB and exits at once with <code>
 //	conkeys               Windows: reads console key records to a `q`, prints CHARS:<n> SYNTH:<keys with no char>
+//	conpaste              Windows: reads key records like a prompt, prints SUBMIT paste=<n> synth=<n> on Enter
 //
 // And as `__host <stateDir> <idle>`, which is what the Start test launches detached.
 func TestMain(m *testing.M) {
@@ -65,6 +66,8 @@ func runnerMain(args []string) {
 		echoLoop(out)
 	case "conkeys":
 		conKeys(out)
+	case "conpaste":
+		conPaste(out)
 	case "parent":
 		ch := exec.Command(os.Args[0], "__runner", "sleeper")
 		if err := ch.Start(); err != nil {

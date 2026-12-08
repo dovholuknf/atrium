@@ -45,6 +45,8 @@ while [ $# -gt 0 ]; do
 done
 
 if ! command -v node >/dev/null 2>&1; then echo "test-touched: node is not on PATH, and the plan is made by node" >&2; exit 2; fi
+# a room started by WMI or restart-into may lack the PATH record, so go is looked for where room-toolchain.ps1 puts it
+command -v go >/dev/null 2>&1 || PATH="$HOME/.local/share/atrium-tools/go/bin:$PATH"
 # workers fetch only the hub, so the local claude/main lags it: the default base is the hub's when that is ahead
 if [ "$base_given" = 0 ] && git rev-parse --verify --quiet "hub/claude/main^{commit}" >/dev/null &&
   ! git merge-base --is-ancestor hub/claude/main claude/main 2>/dev/null; then

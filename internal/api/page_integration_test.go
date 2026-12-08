@@ -3,11 +3,14 @@
 package api
 
 import (
+	"encoding/json"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -120,9 +123,178 @@ func TestAMarkdownFileIsDrawnAsAPageAndRawIsKept(t *testing.T) {
 		strings.Contains(w.Body.String(), "# Hi</script>") {
 		t.Fatalf("not drawn: %q", w.Body.String())
 	}
+	for _, want := range []string{`id="width"`, `data-width="narrow"`, `data-width="wide"`, `data-width="full"`, `id="zoom-up"`,
+		"_board/readview.js", "_board/read.css"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); strings.Contains(csp, "sandbox") || !strings.Contains(csp, "default-src 'none'") ||
+		!strings.Contains(csp, "script-src 'self' 'sha256-") {
+		t.Errorf("csp = %q", csp)
+	}
+	for _, f := range []string{"_board/readview.js", "_board/read.css"} {
+		if w := pageVia(s, task.ID, f); w.Code != http.StatusOK {
+			t.Errorf("%s = %d", f, w.Code)
+		}
+	}
 	if w := get("?raw=1"); w.Body.String() != "# Hi</script>" {
 		t.Fatalf("raw = %q", w.Body.String())
 	}
+}
+
+func pageVia(s *Server, id, p string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", "/v1/tasks/"+id+"/page/"+p, nil)
+	r.SetPathValue("id", id)
+	r.SetPathValue("path", p)
+	r.Header.Set(PagePrefixHeader, "/room/r/"+id+"/files/")
+	w := httptest.NewRecorder()
+	s.servePage(w, r)
+	return w
+}
+
+// The .md page in a browser: each width keeps a wide table inside the text column, and the width is the reader's key.
+func TestTheMarkdownPageKeepsAWideTableInTheTextColumnAtEveryWidth(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not on PATH")
+	}
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "node_modules", "playwright")); err != nil {
+		t.Skip("playwright is not installed: npm install")
+	}
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	cell := strings.Repeat("the quick brown fox jumps over the lazy dog ", 2)
+	doc := "# Wide table\n\nA paragraph of prose that stays a readable column.\n\n| a | b | c | d |\n| - | - | - | - |\n"
+	for i := 0; i < 4; i++ {
+		doc += "| item | " + cell + " | " + cell + " | " + strings.Repeat("k", 120) + " |\n"
+	}
+	doc += "\n```\n" + strings.Repeat("x", 400) + "\n```\n\nAfter.\n"
+	os.WriteFile(filepath.Join(work, "doc.md"), []byte(doc), 0o644)
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	script := `
+const { chromium } = require("playwright");
+(async () => {
+  const b = await chromium.launch();
+  const out = [];
+  try {
+    const p = await b.newPage({ viewport: { width: 2400, height: 900 } });
+    const errs = [];
+    p.on("pageerror", e => errs.push(String(e)));
+    await p.goto(process.env.URL);
+    await p.evaluate(() => localStorage.setItem("atrium.readwidth", "wide"));
+    await p.reload();
+    await p.waitForSelector("#md table");
+    out.push("stored=" + (await p.evaluate(() => document.documentElement.dataset.width)));
+    for (const w of ["narrow", "wide", "full"]) {
+      await p.click('#width button[data-width="' + w + '"]');
+      const r = await p.evaluate(() => {
+        const W = s => Math.round(document.querySelector("#md " + s).getBoundingClientRect().width);
+        const L = s => Math.round(document.querySelector("#md " + s).getBoundingClientRect().left);
+        return { w: document.documentElement.dataset.width, key: localStorage.getItem("atrium.readwidth"),
+          para: W("p"), table: W("table"), pre: W("pre"), lefts: [L("p"), L("table"), L("pre")].join(),
+          scrolls: document.querySelector("#md table").scrollWidth > document.querySelector("#md table").clientWidth };
+      });
+      out.push(JSON.stringify(r));
+      if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/mdpage-" + w + ".png" });
+    }
+    out.push("errors=" + errs.length + " " + errs.join(" | "));
+  } finally { await b.close(); }
+  console.log(out.join("\n"));
+})().catch(e => { console.error(e); process.exit(1); });
+`
+	cmd := exec.Command(node, "-e", script)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "URL="+srv.URL+"/room/r1/"+task.ID+"/files/doc.md", "SHOTS="+os.Getenv("MD_SHOTS"))
+	got, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, got)
+	}
+	lines := strings.Split(strings.TrimSpace(string(got)), "\n")
+	if len(lines) != 5 || lines[0] != "stored=wide" || !strings.HasPrefix(lines[4], "errors=0") {
+		t.Fatalf("the page did not take the reader's stored width, or threw:\n%s", got)
+	}
+	paras := map[string]int{}
+	for i, w := range []string{"narrow", "wide", "full"} {
+		var r struct {
+			W, Key, Lefts    string
+			Para, Table, Pre int
+			Scrolls          bool
+		}
+		if err := json.Unmarshal([]byte(lines[i+1]), &r); err != nil {
+			t.Fatal(err)
+		}
+		if r.W != w || r.Key != w {
+			t.Errorf("%s: width %q, stored %q", w, r.W, r.Key)
+		}
+		if r.Table > r.Para || r.Pre > r.Para || w == "narrow" && !r.Scrolls {
+			t.Errorf("%s: the table or code is wider than the text, or does not scroll: %s", w, lines[i+1])
+		}
+		if l := strings.Split(r.Lefts, ","); l[0] != l[1] || l[0] != l[2] {
+			t.Errorf("%s: the text, table and code are not one column: %s", w, r.Lefts)
+		}
+		paras[w] = r.Para
+	}
+	if paras["narrow"] > 52*16+2 || paras["wide"] > 84*16+2 || paras["wide"] <= paras["narrow"] || paras["full"] <= paras["wide"] {
+		t.Errorf("the measures are not the reader's: %v", paras)
+	}
+}
+
+const mdCommentsDoc = "<!-- REVIEW NOTES\nsecret\n-->\n\ntext <!-- inline hid --> after <b>x</b>\n\n<!-- unclosed tail"
+
+func mdCommentsCheck(t *testing.T, script string) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not on PATH")
+	}
+	marked, err := filepath.Abs(filepath.Join("web", "vendor", "marked.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pre := "globalThis.marked = require(" + strconv.Quote(filepath.ToSlash(marked)) + ");\n" +
+		"globalThis.DOMPurify = { sanitize: (s) => s };\nconst DOC = " + strconv.Quote(mdCommentsDoc) + ";\n"
+	out, err := exec.Command(node, "-e", pre+script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	got := string(out)
+	for _, bad := range []string{"REVIEW", "secret", "hid", "unclosed", "&lt;!--", "<!--"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%q is shown: %s", bad, got)
+		}
+	}
+	if !strings.Contains(got, "&lt;b&gt;x&lt;/b&gt;") || !strings.Contains(got, "after") {
+		t.Errorf("other raw HTML is not escaped text: %s", got)
+	}
+}
+
+func TestThePageMarkdownHidesCommentsAndEscapesOtherHTML(t *testing.T) {
+	t.Parallel()
+	body := strings.TrimSuffix(strings.TrimPrefix(pageMarkdownScript, "<script>"), "</script>")
+	mdCommentsCheck(t, `const md = {};
+globalThis.document = { getElementById: (id) => id === "src" ? { textContent: DOC } : md };
+`+body+`
+console.log(md.innerHTML);
+`)
+}
+
+func TestTheReadViewHidesCommentsAndEscapesOtherHTML(t *testing.T) {
+	t.Parallel()
+	src, err := os.ReadFile(filepath.Join("web", "read.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mdCommentsCheck(t, `globalThis.document = { body: null, getElementById: () => null };
+globalThis.DOMParser = class { parseFromString(s) { return { body: { innerHTML: s.replace("<!doctype html><body>", ""), querySelectorAll: () => [] } }; } };
+`+string(src)+`
+console.log(renderMarkdown(DOC, "id", "a.md"));
+`)
 }
 
 func TestHumanBaseAnswersTheSeenHostAndNothingBeforeOne(t *testing.T) {

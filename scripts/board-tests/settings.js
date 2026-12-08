@@ -682,7 +682,7 @@ async function readTabSizeSection(browser, base) {
 
 // ── the read tab's width and skin (u-reader-width-and-skins) ─────────────
 // The rendered page was a 52rem column on any window, so a four-column table wrapped every cell. Width is now
-// narrow / wide / full, a table may run past the column, and the page wears the board's skin with a picker of
+// narrow / wide / full, a table stays in the column and scrolls inside it, and the page wears the board's skin with a picker of
 // its own. RW_SHOTS=<dir> takes pictures, named by RW_PREFIX (before|after). RW_BEFORE=1 only takes them, since the
 // old page has none of the controls.
 async function readWidthSkinSection(browser, base) {
@@ -699,8 +699,8 @@ async function readWidthSkinSection(browser, base) {
   const cell = "the quick brown fox jumps over the lazy dog and then does it all again";
   const doc = ["# Wide table", "",
     "A paragraph of prose that stays a readable column wherever the window is, so the eye does not have to travel.", "",
-    "| name | owner | status | notes |", "| - | - | - | - |"]
-    .concat(Array.from({ length: 6 }, (_, i) => `| item ${i + 1} | owner ${i + 1} | ${cell} | ${cell} again ${i + 1} |`))
+    "| name | owner | status | notes | key |", "| - | - | - | - | - |"]
+    .concat(Array.from({ length: 6 }, (_, i) => `| item ${i + 1} | owner ${i + 1} | ${cell} | ${cell} again ${i + 1} | ${"k".repeat(120)} |`))
     .concat(["", "```", "const x = 1;", "```", "", "Another paragraph after the table."]).join("\n");
   const ctx = await landContext(browser);
   try {
@@ -719,9 +719,7 @@ async function readWidthSkinSection(browser, base) {
       const w = e => Math.round(e.getBoundingClientRect().width);
       const para = document.querySelector("#md p");
       const t = document.querySelector("#md table");
-      const row = t.querySelector("tbody tr");
-      return { para: w(para), table: w(t), cellH: Math.round(row.cells[2].getBoundingClientRect().height),
-        line: parseFloat(getComputedStyle(row.cells[2]).lineHeight),
+      return { para: w(para), table: w(t), scrolls: t.scrollWidth > t.clientWidth,
         skin: document.documentElement.getAttribute("data-skin"), width: document.documentElement.getAttribute("data-width"),
         bg: getComputedStyle(document.body).backgroundColor, sel: document.getElementById("skin") && document.getElementById("skin").value,
         opts: document.getElementById("skin") ? [...document.getElementById("skin").options].map(o => o.value) : [],
@@ -738,25 +736,26 @@ async function readWidthSkinSection(browser, base) {
     }
     const sets0 = mock.skinFor[""];
 
-    // 2558 wide. Narrow is the default and keeps the prose measure, and the table is let out of it.
+    // 2558 wide. Narrow is the default and keeps the prose measure, and the table keeps it too.
     await open(2558, 1000);
     await p.waitForFunction(() => document.getElementById("skin").options.length > 1, null, { timeout: slow(5000) });
     let r = await m();
     if (r.width !== "narrow" || r.pressed.join() !== "narrow") fail("the default width is " + JSON.stringify(r));
     if (r.para > 52 * 16 + 4) fail("narrow is wider than 52rem: " + r.para);
-    if (r.table < r.para + 200) fail("the table is held in the narrow column: " + JSON.stringify(r));
-    if (r.cellH > r.line * 1.5) fail("a table cell still wraps on a 2558px window: " + JSON.stringify(r));
+    if (r.table > r.para || !r.scrolls) fail("the table does not scroll inside the narrow column: " + JSON.stringify(r));
     if (r.page > r.win) fail("the page scrolls sideways: " + JSON.stringify(r));
-    const lefts = await p.evaluate(() => ["h1", "p", "pre"].map(s => Math.round(document.querySelector("#md " + s).getBoundingClientRect().left)));
-    if (new Set(lefts).size !== 1) fail("the heading, prose and code are not in one column: " + lefts.join());
+    const lefts = await p.evaluate(() => ["h1", "p", "table", "pre"].map(s => Math.round(document.querySelector("#md " + s).getBoundingClientRect().left)));
+    if (new Set(lefts).size !== 1) fail("the heading, prose, table and code are not in one column: " + lefts.join());
     if (shots) await p.screenshot({ path: path.join(shots, `${prefix}-wide.png`) });
 
     await p.click('#width button[data-width="wide"]');
     let r2 = await m();
     if (r2.width !== "wide" || r2.pressed.join() !== "wide" || r2.para <= r.para + 200) fail("wide did not widen the column: " + JSON.stringify(r2));
+    if (r2.table > r2.para) fail("the table is wider than the wide column: " + JSON.stringify(r2));
     await p.click('#width button[data-width="full"]');
     r2 = await m();
     if (r2.width !== "full" || r2.para < 2558 - 100) fail("full is not the whole window: " + JSON.stringify(r2));
+    if (r2.table > r2.para) fail("the table is wider than the full column: " + JSON.stringify(r2));
     if (shots) await p.screenshot({ path: path.join(shots, `${prefix}-full.png`) });
     if (r2.keys.join() !== "atrium.readwidth") fail("the width wrote these keys: " + r2.keys.join());
     await p.reload({ waitUntil: "domcontentloaded" });
@@ -796,7 +795,7 @@ async function readWidthSkinSection(browser, base) {
     await open(390, 844);
     r = await m();
     if (r.page > r.win) fail("the page scrolls sideways at 390px: " + JSON.stringify(r));
-    if (r.table > 390) fail("the table is wider than the phone: " + JSON.stringify(r));
+    if (r.table > r.para) fail("the table is wider than the text on a phone: " + JSON.stringify(r));
     if (shots) await p.screenshot({ path: path.join(shots, `${prefix}-phone.png`) });
     await p.click('#width button[data-width="full"]');
     await p.selectOption("#skin", "sandstone");

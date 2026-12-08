@@ -48,3 +48,17 @@ func TestToolsLineSaysToInstallOnThePathNotAToolsJSON(t *testing.T) {
 		t.Fatalf("toolsLine = %s", got)
 	}
 }
+
+func TestPathRecordFirstPutsTheRecordInFrontOnce(t *testing.T) {
+	if got := pathRecordFirst("\r\n", `C:\Windows;C:\bin`); got != `C:\Windows;C:\bin` {
+		t.Fatalf("an empty record changed PATH: %s", got)
+	}
+	record := `C:\tools\go\bin` + "\r\n\r\n  " + `C:\tools\node` + "  \r\n"
+	got := pathRecordFirst(record, `C:\Windows;c:\TOOLS\node;C:\bin`)
+	if want := `C:\tools\go\bin;C:\tools\node;C:\Windows;C:\bin`; got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+	if again := pathRecordFirst(record, got); again != got {
+		t.Fatalf("a second start grew PATH: %s", again)
+	}
+}

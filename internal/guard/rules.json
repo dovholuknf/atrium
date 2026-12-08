@@ -181,13 +181,6 @@
       "reason": "Do not use perl. Use bash (or the dedicated file/search/edit tools) instead."
     },
     {
-      "id": "no-python",
-      "check": "command",
-      "tools": ["shell"],
-      "params": {"names": ["python", "python3"]},
-      "reason": "Do not use python unless bash or PowerShell genuinely cannot solve the problem. Prefer bash, pwsh, or the dedicated file/search/edit tools. If python is actually required for this, say why and ask the user first."
-    },
-    {
       "id": "docker-env-prefix",
       "check": "env-prefix",
       "tools": ["shell"],

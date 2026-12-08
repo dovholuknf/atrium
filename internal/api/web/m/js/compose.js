@@ -183,7 +183,7 @@
       v.start().then(() => {
         if (mic.dataset.st !== "starting" || !v.active()) return;
         mic.dataset.st = "listening";
-        o.say("busy", "listening, release to " + (o.sends && o.sends() ? "send" : "add it") + ", slide off to cancel");
+        o.say("busy", "listening, release to " + "add it" + ", slide off to cancel");
       }, err => { if (mic.dataset.st === "starting") { mic.dataset.st = ""; o.say("refused", err.message); } });
     });
     const drop = () => {
@@ -290,7 +290,7 @@
       row.append(file[0], file[1]);
       row.classList.add("with-attach");
     }
-    const mic = window.atriumVoice ? el("button", "mc-mic") : null;
+    const mic = window.atriumVoice && !document.body.classList.contains("chat-embed") && !(opts.compact && !document.body.classList.contains("term-phone")) ? el("button", "mc-mic") : null;
     if (mic) {
       mic.type = "button";
       mic.setAttribute("aria-label", "hold to talk");
@@ -397,15 +397,12 @@
       commitComposition();
       submit();
     });
-    // HOLD TO TALK. Release appends the words and a newline to the box, and only send sends, unless the mic switch under
-    // experimental features is on, where release sends. Sliding off cancels.
-    const micSends = () => typeof flagOn === "function" && flagOn("micin");
-    if (mic) wireMic(mic, { id: cardId, say, live: () => cur === state, sends: micSends, add: text => {
+    // HOLD TO TALK. Release appends the words and a newline to the box, and only send sends. Sliding off cancels.
+    if (mic) wireMic(mic, { id: cardId, say, live: () => cur === state, add: text => {
       const pre = ta.value && !/\s$/.test(ta.value) ? "\n" : "";
       ta.value += pre + text + "\n";
       refresh();
       hint();
-      if (micSends()) { submit(); return; }
       say("sent", "added, read it and press send" + timed());
     } });
     // A tap while a word is still being composed ends the composition, so the box holds the final text.
@@ -939,4 +936,9 @@
     }
   }
   window.mCompose = { mount, unmount, insert, quote, attach, busy, holding, addComment, quoteAll, sendText, wireMic };
+  // The board's header mic, over this page in the chat view, hands its words here to land in the box like a held mic's.
+  window.addEventListener("message", e => {
+    if (e.source !== window.parent || e.origin !== location.origin || !e.data || typeof e.data.atriumDictate !== "string") return;
+    insert(e.data.atriumDictate + "\n");
+  });
 })();

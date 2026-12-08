@@ -217,6 +217,19 @@ func TestLeanSettingsStatusLineRunsABashScriptWithDashC(t *testing.T) {
 	}
 }
 
+func TestEveryClaudeRunnerTurnsIdleCompactionOff(t *testing.T) {
+	t.Parallel()
+	lean, err := leanSettings([]byte(leanTestSettings), "", nil, testHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{lean, stopHookSettings(""), stopHookSettings("C:/a/atrium.exe turn --event end")} {
+		if !strings.Contains(raw, `"idleCompaction":false`) {
+			t.Fatalf("idleCompaction off missing from %s", raw)
+		}
+	}
+}
+
 func TestLeanSettingsKeepsACardOutOfTheAgentView(t *testing.T) {
 	t.Parallel()
 	raw, err := leanSettings([]byte(leanTestSettings), "", nil, testHooks())

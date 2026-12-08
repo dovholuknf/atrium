@@ -48,7 +48,7 @@ if ($bad.Count) { $bad | ForEach-Object { Say "refusing: $_" }; Say 'nothing was
 # would hold runners the moved room never finds.
 $hosts = Get-CimInstance Win32_Process | Where-Object {
   $_.ExecutablePath -and ((Split-Path $_.ExecutablePath) -in $AtriumBinDir, $CtlBinDir) -and
-  ($_.CommandLine -match ' ptyhost( |$)')
+  ($_.CommandLine -match ' "?ptyhost"?( |$)')
 }
 foreach ($p in $hosts) {
   Invoke-Step "stop pty host pid $($p.ProcessId) ($($p.ExecutablePath))" {

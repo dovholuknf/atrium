@@ -81,18 +81,39 @@ function composeHide() {
   if (id && text) composeQueue(id, text).then(ok => { if (!ok) composeDrafts.set(id, text); });
 }
 
+// The card a queue is in flight for: a second click or Enter while a slow POST is out must not queue the text again.
+let composeSending = "";
+
 // Queues the text on the card. If the cycle has ended by now the room types it at once, which is what was wanted.
 async function composeSend() {
   const box = document.getElementById("t-ctxbox");
   const ta = document.getElementById("t-ctxbox-in");
   const id = box && box.dataset.card;
   const text = ta ? ta.value.replace(/\s+$/, "") : "";
+  if (composeSending) return;
   if (!id || !text) { composeClose(); return; }
-  // Left in the box on failure: losing what was typed is the one outcome this exists to prevent.
-  if (!(await composeQueue(id, text))) return;
+  composeSending = id;
+  // The box goes at the click and stays down for the cycle, so the text is never there to be queued twice.
+  composeDismissedFor = id;
   composeClose();
+  const ok = await composeQueue(id, text);
+  composeSending = "";
+  // Put back on failure: losing what was typed is the one outcome this exists to prevent.
+  if (!ok) { composeRestore(id, text); return; }
   toast("queued", "it is typed into the card when the new context is ready");
   if (typeof refresh === "function") refresh();
+}
+
+function composeRestore(id, text) {
+  const box = document.getElementById("t-ctxbox");
+  const ta = document.getElementById("t-ctxbox-in");
+  if (composeDismissedFor === id) composeDismissedFor = "";
+  if (!box || !ta || !termTask || termTask.id !== id || composeOpen()) { composeDrafts.set(id, text); return; }
+  composeWire();
+  box.dataset.card = id;
+  box.hidden = false;
+  ta.value = text;
+  ta.focus();
 }
 
 // Stops the cycle, which sends whatever is queued, then types the box's own text straight into the terminal.

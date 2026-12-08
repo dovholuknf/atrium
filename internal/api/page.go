@@ -31,7 +31,7 @@ const pageBoardDir = "_board/"
 var (
 	pageAttr = regexp.MustCompile(`(?i)(\s(?:href|src|action|poster)\s*=\s*["']?)/([^/"'][^"'\s>]*)`)
 	pageURL  = regexp.MustCompile(`(?i)(url\(\s*["']?)/([^/"')][^"')\s]*)`)
-	pageRoot = regexp.MustCompile(`^(css|js|vendor|m)/`)
+	pageRoot = regexp.MustCompile(`^(?:(css|js|vendor|m)/|readview\.js$|read\.css$)`)
 )
 
 // pageRewrite puts a page's root-relative links under the prefix: the board's own css, js and vendor under _board/,
