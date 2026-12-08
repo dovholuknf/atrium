@@ -291,6 +291,8 @@ type Server struct {
 	NewContext http.HandlerFunc
 	// Resume wakes a parked card. Supplied by the daemon. See daemon/park.go.
 	Resume http.HandlerFunc
+	// Park stops a card's process on the operator's say. Supplied by the daemon. See daemon/park.go.
+	Park http.HandlerFunc
 	// MoveIn ends a session joined from outside atrium and resumes it under atrium. See daemon/movein.go.
 	MoveIn http.HandlerFunc
 	// SendNote turns a card's note into one message and clears it. Owned by
@@ -1050,6 +1052,9 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /v1/tasks/{id}/new-context", s.NewContext)
 		if s.Resume != nil {
 			mux.HandleFunc("POST /v1/tasks/{id}/resume", s.Resume)
+		}
+		if s.Park != nil {
+			mux.HandleFunc("POST /v1/tasks/{id}/park", s.Park)
 		}
 		mux.HandleFunc("GET /v1/tasks/{id}/new-context", s.NewContext)
 		mux.HandleFunc("DELETE /v1/tasks/{id}/new-context", s.NewContext)

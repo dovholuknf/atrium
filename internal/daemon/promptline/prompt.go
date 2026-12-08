@@ -178,6 +178,10 @@ func PromptOf(content any) (Prompt, bool) {
 	if strings.HasPrefix(text, "[atrium] ") {
 		return Prompt{Text: text, Kind: PromptPeer}, true
 	}
+	// A woken card is typed its kept messages under the banner, and the page shows the human's words alone.
+	if rest, ok := strings.CutPrefix(text, hookBanner+":\n\n"); ok && strings.TrimSpace(rest) != "" {
+		text = strings.TrimSpace(rest)
+	}
 	return Prompt{Text: text, Kind: PromptOperator}, true
 }
 

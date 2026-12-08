@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -315,5 +316,41 @@ func TestReceiveRefusesANameOutsideTheAllowlist(t *testing.T) {
 	code, _ := mv(t, b, "receive", map[string]any{"cwd": cwd, "memory": []map[string]any{{"name": "../m.md", "data": "eA=="}}})
 	if code != http.StatusBadRequest {
 		t.Fatal("a memory name outside was accepted")
+	}
+}
+
+func TestAFreshMoveBundlesNoTranscriptAndSurvivesAnOversizeOne(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	a, _ := roomDaemon(t)
+	wt := t.TempDir()
+	gitRepo(t, wt)
+	old, _, err := a.st.Register(store.Observed{WireName: "old", Worktree: wt, Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.SetResumeID(old.ID, "conv1"); err != nil {
+		t.Fatal(err)
+	}
+	proj, err := api.ProjectDirFor(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jsonl := filepath.Join(proj, "conv1.jsonl")
+	if err := os.WriteFile(jsonl, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(jsonl, maxMoveBundle+1); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := mv(t, a, "bundle", map[string]any{"id": old.ID}); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("a full bundle of an oversize transcript answered %d", code)
+	}
+	if out := mvOK(t, a, "bundle", map[string]any{"id": old.ID, "fresh": true}); out["jsonl"] != nil {
+		t.Fatalf("a fresh bundle carries the transcript")
 	}
 }

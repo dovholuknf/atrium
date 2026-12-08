@@ -46,15 +46,15 @@ func (d *Daemon) moveGitPack(w http.ResponseWriter, _ *http.Request, in *moveAsk
 	origin, _ := moveGit(t.Worktree, gitexec.RemoteGetURL{Name: "origin"})
 	base := ""
 	if !in.Full {
-		for _, ref := range []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"} {
-			if out, err := moveGit(t.Worktree, gitexec.MergeBase{A: "HEAD", B: ref}); err == nil {
-				base = strings.TrimSpace(out)
-				break
-			}
-		}
+		base = moveBase(t.Worktree)
 	}
-	ans := map[string]any{"ok": true, "branch": branch, "tip": tip, "base": base, "origin": strings.TrimSpace(origin)}
+	ans := map[string]any{"ok": true, "branch": branch, "tip": tip, "base": base, "origin": strings.TrimSpace(origin), "hub_has": false}
 	if base == tip {
+		hublink.WriteJSONCode(w, http.StatusOK, ans)
+		return
+	}
+	if !in.NoHub && !in.Full && moveRemoteHas(t.Worktree, branch, tip) {
+		ans["hub_has"] = true
 		hublink.WriteJSONCode(w, http.StatusOK, ans)
 		return
 	}
@@ -80,11 +80,43 @@ func (d *Daemon) moveGitPack(w http.ResponseWriter, _ *http.Request, in *moveAsk
 		if errors.Is(err, errTooLarge) {
 			code = http.StatusRequestEntityTooLarge
 		}
-		small.WriteJSONErr(w, code, fmt.Errorf("git bundle: %w", err))
+		small.WriteJSONErr(w, code, fmt.Errorf("git bundle of %s: %w", branch, err))
 		return
 	}
 	ans["git"] = data
 	hublink.WriteJSONCode(w, http.StatusOK, ans)
+}
+
+// moveBase is the newest merge base of HEAD with the integration branch, read from every remote the worktree has, so a
+// clone with only a hub remote still finds it. "" when none is known.
+func moveBase(dir string) string {
+	out, _ := moveGit(dir, gitexec.RemoteList{})
+	base := ""
+	for _, remote := range strings.Fields(out) {
+		for _, name := range []string{"HEAD", "main", "master", "claude/main"} {
+			got, err := moveGit(dir, gitexec.MergeBase{A: "HEAD", B: "refs/remotes/" + remote + "/" + name})
+			got = strings.TrimSpace(got)
+			if err != nil || got == "" || got == base {
+				continue
+			}
+			if _, err := moveGit(dir, gitexec.IsAncestor{Commit: base, Of: got}); base == "" || err == nil {
+				base = got
+			}
+		}
+	}
+	return base
+}
+
+// moveRemoteHas is whether any remote of the worktree already has the branch at tip, asked of the remote itself.
+func moveRemoteHas(dir, branch, tip string) bool {
+	out, _ := moveGit(dir, gitexec.RemoteList{})
+	for _, remote := range strings.Fields(out) {
+		got, err := moveGit(dir, gitexec.LsRemote{Remote: remote, Refs: []string{"refs/heads/" + branch}})
+		if err == nil && strings.HasPrefix(strings.TrimSpace(got), tip) {
+			return true
+		}
+	}
+	return false
 }
 
 // moveWorktree is B's half: the branch lands in this room's clone of the repo and gets a worktree at this room's
@@ -92,7 +124,7 @@ func (d *Daemon) moveGitPack(w http.ResponseWriter, _ *http.Request, in *moveAsk
 func (d *Daemon) moveWorktree(w http.ResponseWriter, r *http.Request, in *moveAsk) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	path, created, branchCreated, status, err := d.ap.MoveWorktree(ctx, in.Repo, strings.TrimSpace(in.Branch), strings.TrimSpace(in.Base), in.Git)
+	path, created, branchCreated, status, err := d.ap.MoveWorktree(ctx, in.Repo, strings.TrimSpace(in.Branch), strings.TrimSpace(in.Base), in.Git, strings.TrimSpace(in.Tip), in.Hub)
 	if err != nil {
 		small.WriteJSONErr(w, status, err)
 		return

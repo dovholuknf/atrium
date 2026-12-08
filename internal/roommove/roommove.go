@@ -126,6 +126,29 @@ func (m moveTarget) step(name string, body map[string]any, out any) error {
 	return err
 }
 
+// streamJsonl carries a conversation from A to B a chunk at a time, so no request or answer holds more than one.
+func streamJsonl(a, b moveTarget, ask func(map[string]any) map[string]any, cwd, conv string, size int64) error {
+	for off := int64(0); ; {
+		var got struct {
+			Chunk []byte `json:"chunk"`
+			Eof   bool   `json:"eof"`
+		}
+		if err := a.step("jsonlread", ask(map[string]any{"offset": off}), &got); err != nil {
+			return err
+		}
+		off2 := off + int64(len(got.Chunk))
+		final := got.Eof || off2 >= size || len(got.Chunk) == 0
+		body := map[string]any{"cwd": cwd, "conv": conv, "offset": off, "chunk": got.Chunk, "final": final}
+		if err := b.step("jsonlwrite", body, nil); err != nil {
+			return err
+		}
+		if final {
+			return nil
+		}
+		off = off2
+	}
+}
+
 func moveRooms(r *Record) (a, b moveTarget) {
 	a = moveTarget{name: r.From, base: r.FromURL}
 	b = moveTarget{name: r.To, base: r.ToURL}
@@ -383,6 +406,7 @@ func Run(out io.Writer, card string, o Opts) error {
 		Tip     string `json:"tip"`
 		Origin  string `json:"origin"`
 		Git     []byte `json:"git"`
+		HubHas  bool   `json:"hub_has"`
 	}
 	if err := stopped(); err != nil {
 		return err
@@ -407,8 +431,15 @@ func Run(out io.Writer, card string, o Opts) error {
 			Created       bool   `json:"created"`
 			BranchCreated bool   `json:"branch_created"`
 		}
-		body := map[string]any{"repo": slug, "branch": pack.Branch, "base": pack.Base, "git": pack.Git}
+		body := map[string]any{"repo": slug, "branch": pack.Branch, "base": pack.Base, "git": pack.Git, "tip": pack.Tip, "hub": pack.HubHas}
 		code, err := b.do(http.MethodPost, "/v1/move/worktree", body, &wt)
+		if err != nil && code == http.StatusConflict && pack.HubHas {
+			say("%s cannot fetch the branch from a remote, bundling it", to)
+			if err = a.step("gitpack", ask(map[string]any{"no_hub": true}), &pack); err == nil {
+				body = map[string]any{"repo": slug, "branch": pack.Branch, "base": pack.Base, "git": pack.Git}
+				code, err = b.do(http.MethodPost, "/v1/move/worktree", body, &wt)
+			}
+		}
 		if err != nil && code == http.StatusConflict && pack.Base != "" {
 			say("%s cannot take a thin bundle, sending the whole branch", to)
 			if err = a.step("gitpack", ask(map[string]any{"full": true}), &pack); err == nil {
@@ -433,7 +464,7 @@ func Run(out io.Writer, card string, o Opts) error {
 	if err := stopped(); err != nil {
 		return err
 	}
-	if err := a.step("bundle", ask(nil), &bundle); err != nil {
+	if err := a.step("bundle", ask(map[string]any{"fresh": o.Fresh, "stream": true}), &bundle); err != nil {
 		return fail(err)
 	}
 	conv, _ := bundle["conversation"].(string)
@@ -442,6 +473,13 @@ func Run(out io.Writer, card string, o Opts) error {
 		conv = ""
 	}
 	bundle["cwd"] = rec.Cwd
+	if size, _ := bundle["jsonl_size"].(float64); size > 0 {
+		delete(bundle, "jsonl_size")
+		if err := streamJsonl(a, b, ask, rec.Cwd, conv, int64(size)); err != nil {
+			return fail(err)
+		}
+		say("streamed the conversation, %d bytes", int64(size))
+	}
 	var recv struct {
 		Wrote int `json:"wrote"`
 	}

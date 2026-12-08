@@ -778,6 +778,7 @@ func TestAnEndAtriumCausedSendsNoNotice(t *testing.T) {
 		{"asked by the operator", map[string]any{"cause": CauseAsked}, "asked to exit by the operator"},
 		{"room shutdown", map[string]any{"cause": CauseShutdown}, "the room shut down"},
 		{"idle park", map[string]any{"cause": CauseIdlePark}, "parked after sitting idle"},
+		{"hand park", map[string]any{"cause": CauseParked}, "parked by the operator"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -15,8 +15,23 @@ document.getElementById("gear").onclick = () => {
   // because the panes are cut up at runtime and this is the moment they are
   // all certain to exist. See `wireSelfSaving`.
   wireSelfSaving();
+  flagsAtOpen = flagsSnapshot();
   settingsDlg.showModal();
 };
+
+let flagsAtOpen = null;
+const flagsSnapshot = () => JSON.stringify([...new Set(FLAGS.concat(EMERGING_AREAS))].map(f => flagOn(f)));
+
+// The close event covers the button, Esc and a click outside. A close event that arrives after a reopen is not this close. A flag toggled back to where it started is no change.
+settingsDlg.addEventListener("close", async () => {
+  if (settingsDlg.open) return;
+  const was = flagsAtOpen;
+  flagsAtOpen = null;
+  if (was === null || was === flagsSnapshot()) return;
+  const go = await askUser({ title: "reload the board now?", bodyText: "Experimental features changed. They take hold on the next load.",
+    buttons: [{ label: "later", value: null }, { label: "reload", value: true, style: "go" }] });
+  if (go) location.reload();
+});
 
 function soundOptions(selected) {
   return Object.entries(SOUNDS)

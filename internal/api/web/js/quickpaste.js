@@ -87,6 +87,11 @@ function quickPasteRow(url) {
   const bad = problem || known.fetch_error;
   const rest = bad ? (known.fetch_error ? "the fetch failed: " + known.fetch_error : problem)
     : known.label || known.recogniser || "";
+  const live = kind && !bad ? quickPasteLive(known) : null;
+  if (live) {
+    return { kind: "card", seen: true, warn: false, card: quickPasteLiveRoom(live),
+      html: `<span class="qpkind">go to card</span>${termRow(live, false, false, null, true)}` };
+  }
   if (kind && !bad) {
     return { kind, seen: true, warn: false, card: rest,
       html: `<span class="qpkind">open ${esc(QUICKPASTE_KINDS[kind])}</span>${termRow(quickPasteCard(known, name), false, false, null, true)}` };
@@ -208,6 +213,20 @@ function liveCardFor(key, also) {
     (t.tags || []).some(g => tags.includes(String(g).toLowerCase()))) || null;
 }
 
+// The live card for what the bar read, asked the same way Enter asks it, so the chip and the key agree.
+function quickPasteLive(got) {
+  const gv = got.vars || {};
+  return liveCardFor(linkKeyOf(got) || quickPasteKnown.url,
+    pastedOpenKind(got) === "pr" ? "pr:" + gv.org + "/" + gv.repo + "#" + gv.num : "");
+}
+
+// The room the existing card lives on, the line under its name.
+function quickPasteLiveRoom(t) {
+  const sel = document.getElementById("l-room");
+  const here = sel && !sel.closest("[hidden]") ? sel.value : "";
+  return (t.room || "") + (t.room && here ? (t.room === here ? " \u00b7 this room" : " \u00b7 another room") : "");
+}
+
 // The key the room files a link under (internal/store/linkkey.go), for the kinds that name a topic or an issue, so
 // `/t/slug/4784/11` and `/t/4784` are one. "" for the rest, which the room keeps apart by its own claim.
 function linkKeyOf(got) {
@@ -253,6 +272,12 @@ async function quickPasteGo(url, edit, name) {
   if (ask) { repoNameAsk(url, ask); return; }
   closeSwitcher();
   const known = quickPasteKnown && quickPasteKnown.url === url ? quickPasteKnown.got : null;
+  const shown = !edit && known && !pastedRepoKind(known) ? quickPasteLive(known) : null;
+  if (shown) {
+    toast(known.title || url, "already open, here is its card");
+    await linkOpeningGoto(shown.id);
+    return;
+  }
   if (edit) {
     if (!await openLaunch(null, "", "", null, { url })) return;
     const read = await recogniseLink(known || undefined);

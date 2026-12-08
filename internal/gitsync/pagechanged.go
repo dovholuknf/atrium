@@ -45,7 +45,7 @@ func (s *Store) PageChangedSince(ctx context.Context, name, since, path string) 
 	if !ValidSHA(since) || !safePagePath(path) {
 		return none, false, refuse("that is not a sha and a path inside the repository")
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	out, err := s.git(ctx, dir, gitexec.RevParseVerify{Rev: ClaudeMainRef + "^{commit}", Quiet: true})
 	if err != nil {

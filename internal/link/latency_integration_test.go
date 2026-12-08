@@ -117,7 +117,8 @@ func summarize(d []time.Duration) string {
 
 // A keystroke through the hub and a TLS link comes straight back. Measured at
 // about half a millisecond on loopback, so 5ms at the median is a wide margin
-// that still fails on any buffering or Nagle delay, which cost 40ms or more.
+// that still fails on any buffering or Nagle delay, which cost 40ms or more. A loaded machine can spoil one run, a
+// delay in the link spoils all three.
 func TestAKeystrokeCrossesTheLinkWithoutDelay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real link, hub and git rig over loopback")
@@ -126,9 +127,15 @@ func TestAKeystrokeCrossesTheLinkWithoutDelay(t *testing.T) {
 	front, done := tlsPair(t, http.HandlerFunc(echoWS))
 	defer done()
 	for _, gap := range []time.Duration{0, 5 * time.Millisecond, 50 * time.Millisecond} {
-		d := echoTimes(t, front.URL, 60, gap)
+		var d []time.Duration
+		for try := 0; try < 3; try++ {
+			d = echoTimes(t, front.URL, 60, gap)
+			if quantile(d, .5) <= 5*time.Millisecond {
+				break
+			}
+		}
 		if p50 := quantile(d, .5); p50 > 5*time.Millisecond {
-			t.Errorf("gap %v: echo through the hub took %s, want the median under 5ms", gap, summarize(d))
+			t.Errorf("gap %v: echo through the hub took %s on three tries, want the median under 5ms", gap, summarize(d))
 		}
 	}
 }

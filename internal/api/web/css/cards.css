@@ -754,6 +754,17 @@
   .peek-status.ps-turn b { color: var(--teal); }
   .peek-status.ps-work b { color: var(--head); }
   .peek-status.ps-plain b { color: var(--dim); font-weight: 600; }
+  /* A paused card: a quiet banner across the top, and its last question as a grey quote above one resume button. */
+  .peek-pausedbar { display: flex; align-items: baseline; gap: 10px; margin: -14px -16px 10px; padding: 9px 16px; border-radius: var(--r-lg) var(--r-lg) 0 0;
+    background: var(--teal); color: var(--on-teal); }
+  .peek-pausedbar i { font: 700 15px/1 var(--sans); font-style: normal; letter-spacing: -.1em; }
+  .peek-pausedbar b { font: 800 var(--fs-lg, 18px)/1 var(--sans); letter-spacing: .12em; }
+  .peek-pausedbar span { margin-left: auto; font-size: var(--fs-sm); opacity: .95; }
+  .peek-pausedq { color: var(--dim); font-size: var(--fs-sm); }
+  .peek-pausedq i { display: block; margin: 2px 0 8px; overflow-wrap: anywhere; }
+  .peek-resume { display: block; width: 100%; padding: 7px 0; border: 0; border-radius: var(--r-md, 8px); cursor: pointer;
+    background: var(--teal); color: var(--on-teal); font: 700 var(--fs-md) var(--sans); letter-spacing: .05em; }
+  .peek-resume:hover { filter: brightness(1.08); }
   .peek-rage { font-size: var(--fs-xxs); color: var(--warn); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
   .peek-sech {
     font: var(--fs-xxs) var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin-bottom: 3px;

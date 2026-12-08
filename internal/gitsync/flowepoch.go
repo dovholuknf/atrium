@@ -46,7 +46,7 @@ func (s *Store) EpochPlan(ctx context.Context, name string) (EpochPlan, error) {
 	if dir == "" {
 		return p, refuse("the hub holds no repository %s", name)
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	return s.epochPlan(ctx, dir)
 }
@@ -100,7 +100,7 @@ func (s *Store) EpochMove(ctx context.Context, name string, n int64, branch, exp
 	l := s.h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
 	defer l.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 
 	plan, err := s.epochPlan(ctx, dir)

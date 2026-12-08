@@ -100,3 +100,14 @@ func TestControlOverHTTPSaysToolsChangedOnceToACallerThatNeverListed(t *testing.
 		t.Fatalf("second call: %s", again)
 	}
 }
+
+func TestDoneOverHTTPEndsTheProvedCardWhenTheRoomsEnvironmentNamesNone(t *testing.T) {
+	b := &stdioBoard{}
+	stdioAgainst(t, b, "room-a")
+	t.Setenv("ATRIUM_AGENT_NAME", "")
+	ctx := daemon.WithMCPCard(context.Background(), daemon.MCPCard{Agent: "sa2", Task: "c2", Room: "room-a"})
+	out, err := endReport(ctx, nil, map[string]any{"status": "done", "sha": "abc"})
+	if err != nil || !out.Recorded || b.reportedTo != "/v1/tasks/c2/report" {
+		t.Fatalf("done as sa2 over HTTP: %v %+v, reported to %q", err, out, b.reportedTo)
+	}
+}

@@ -174,6 +174,16 @@
   .term-list .card.tab.cold, .board .card.cold { opacity: .3; filter: grayscale(.65); }
   .term-list .card.tab.cold:hover { opacity: .8; filter: grayscale(.2); }
   .term-list .card.tab.cold::before, .board .card.cold::before { opacity: .25; }
+  /* A parked card with the park flag on: asleep. It keeps its own colour, faded, hatched, with a moon where the spinner
+     goes. The name and path have no background of their own, so the stripes show through. */
+  .term-list .card.tab.dormant { opacity: .72; filter: saturate(.7); transition: opacity .15s, filter .15s;
+    background-image: repeating-linear-gradient(135deg, rgba(var(--stroke-rgb), .30) 0 5px, transparent 5px 10px); }
+  .term-list .card.tab.dormant:hover { opacity: .95; filter: none; }
+  .dmark { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; font-style: normal; line-height: 1; }
+  .dmark::before { content: "\263E"; font-size: 20px; }
+  .dchip, .tgdorm { display: inline-flex; align-items: center; gap: 3px; opacity: 1; }
+  .dchip, .tgdorm { padding-top: 0; padding-bottom: 0; line-height: 1; }
+  .dchip::before { content: "\263E"; }
   /* The one row in this strip that is a real drag. `grab` rather than `move`, because the row is being picked
      up rather than pushed around. */
   .termbucket .card.tab { cursor: grab; }
@@ -327,6 +337,7 @@
   #switcher .swopen[data-kind="issue"] { --qpk: var(--path); }
   #switcher .swopen[data-kind="support"] { --qpk: var(--warn); }
   #switcher .swopen[data-kind="branch"] { --qpk: var(--blue); }
+  #switcher .swopen[data-kind="card"] { --qpk: var(--blue); }
   #switcher .qplabel { font-size: var(--fs-md); flex: 0 1 auto; min-width: 0; color: var(--head); font-weight: 600; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; }
   #switcher .qpdetail {

@@ -115,9 +115,9 @@ fail=0
 for skin in $skins; do
   grep "^$skin " "$work/pairs" | cut -d' ' -f2 | sort > "$work/this"
   missing=$(comm -23 "$work/reference" "$work/this")
-  # --on-danger and --wait-rgb are the variables a skin may set or leave: tokens.css gives each a default for dark
+  # --on-danger, --on-teal and --wait-rgb are the variables a skin may set or leave: tokens.css gives each a default for dark
   # skins and the light skins override it (--on-danger to white, --wait-rgb to an orange dark enough for paper).
-  extra=$(comm -13 "$work/reference" "$work/this" | grep -vx -e '--on-danger' -e '--wait-rgb' || true)
+  extra=$(comm -13 "$work/reference" "$work/this" | grep -vx -e '--on-danger' -e '--on-teal' -e '--wait-rgb' || true)
   if [ -n "$missing" ]; then
     echo "  $skin is MISSING: $(echo "$missing" | tr '\n' ' ')" >&2
     fail=1

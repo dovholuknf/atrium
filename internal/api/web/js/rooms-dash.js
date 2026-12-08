@@ -387,23 +387,19 @@ function loginCopy(d, room) {
 
 // roomAlertBadge is the room alert, f-room-cpu-alert: hot with no agents, an enabled runner not found, or a login to renew. The
 // growler carries the detail and the kill, so the badge only says which.
+function roomAlertItems(al, room) {
+  const out = [];
+  if (!al) return out;
+  if (al.hot_since) out.push({ kind: "hot", badge: "hot", text: `cpu at ${Math.round(al.cpu_pct)}% since ${hhmm(al.hot_since)} with no agents running` });
+  if (al.runners_missing && al.runners_missing.length) out.push({ kind: "runner", badge: "runner missing", text: "enabled runner not found: " + al.runners_missing.join(", ") });
+  if (al.logins_due && al.logins_due.length) out.push({ kind: "login", badge: "login needed", text: al.logins_due.map(d => loginDueWords(d, room)).join(". ") });
+  return out;
+}
 function roomAlertBadge(al, room) {
   if (!al) return "";
-  const what = [], tip = [];
-  if (al.hot_since) {
-    what.push("hot");
-    tip.push(`cpu at ${Math.round(al.cpu_pct)}% since ${hhmm(al.hot_since)} with no agents running`);
-  }
-  if (al.runners_missing && al.runners_missing.length) {
-    what.push("runner missing");
-    tip.push("enabled runner not found: " + al.runners_missing.join(", "));
-  }
-  if (al.logins_due && al.logins_due.length) {
-    what.push("login needed");
-    tip.push(al.logins_due.map(d => loginDueWords(d, room)).join(". "));
-  }
+  const items = roomAlertItems(al, room);
   const copies = (al.logins_due || []).map(d => loginCopy(d, room)).join("");
-  return what.length ? `<span class="chip bad rd-alert" data-tip="${esc(tip.join(". "))}">${what.join(", ")}</span>${copies}` : "";
+  return items.length ? `<span class="chip bad rd-alert" data-tip="${esc(items.map(i => i.text).join(". "))}">${items.map(i => i.badge).join(", ")}</span>${copies}` : "";
 }
 
 // roomTileHTML is one room as a tile.

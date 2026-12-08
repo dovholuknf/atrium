@@ -295,6 +295,57 @@ func (d *Daemon) handleResume(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
+// handlePark is `POST /v1/tasks/{id}/park`: the operator parks one card now. It runs the idle park's wind-down and mark
+// with no handoff and no clock. A card that is parked answers ok and does nothing. A busy one is refused, because the
+// wind-down would cut the work short.
+func (d *Daemon) handlePark(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	t, err := d.st.Get(id)
+	if err != nil {
+		small.WriteJSONErr(w, http.StatusNotFound, err)
+		return
+	}
+	if !small.IsParked(t) {
+		if why := d.parkRefusal(t); why != "" {
+			small.WriteJSONErr(w, http.StatusConflict, fmt.Errorf("%s cannot be parked: %s", t.DisplayTitle(), why))
+			return
+		}
+		if !d.windDownPark(t, map[string]any{"by": "operator"}, nil, store.CauseParked) {
+			small.WriteJSONErr(w, http.StatusConflict, fmt.Errorf("%s cannot be parked: it is already going down",
+				t.DisplayTitle()))
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"ok":true}`))
+}
+
+// parkRefusal is why a card may not be parked by hand now, or "". The idle park's own conditions, less the clock and
+// less the rule that only agent cards are subject: the operator chose this one.
+func (d *Daemon) parkRefusal(t *store.Task) string {
+	id := t.ID
+	switch {
+	case d.sup.get(id) == nil:
+		return "nothing is running"
+	case t.Throwaway || d.fixtureCards()[id] || d.Guests.Get(id) != nil:
+		return "it is a fixture or a lent session"
+	case !d.orchestratorMayPark(t):
+		return "it is the orchestrator and other cards are running"
+	case t.Status != store.StatusNeedsInput && t.Status != store.StatusDone:
+		return "it is working, wait for it to stop"
+	case d.Nctx.Holding(id) || d.FrozenForMove(id) || d.DeployHeld(id) || d.act.midTurn(id) || d.act.dialogOpen(id) ||
+		d.act.onSubagents(id):
+		return "it is in the middle of something"
+	}
+	if n, _ := d.act.backgroundWork(id); n > 0 {
+		return "it has background work running"
+	}
+	if perms, err := d.st.PendingForTask(id); err != nil || len(perms) > 0 {
+		return "it has a permission waiting"
+	}
+	return ""
+}
+
 // fromFamily is whether a say's sender is the target's launcher or one of the
 // target's own workers (work_item.launcher_id, so a report_to child counts too).
 // Such a sender is the one the parked card is waiting on or working for, so its

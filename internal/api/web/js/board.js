@@ -1096,6 +1096,18 @@ async function resumeParked(id) {
   refresh();
 }
 
+async function parkNow(id) {
+  try {
+    await api(`/v1/tasks/${encodeURIComponent(id)}/park`, { method: "POST" });
+    termMarkParking(id);
+    toast("parked", "nothing is running now. resume starts the same conversation again");
+  } catch (e) {
+    toast("could not park", e.message);
+    return;
+  }
+  refresh();
+}
+
 async function dismissNewContext(id) {
   try {
     await api(`/v1/tasks/${encodeURIComponent(id)}/new-context`, { method: "DELETE" });

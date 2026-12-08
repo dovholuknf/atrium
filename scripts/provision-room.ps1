@@ -2054,7 +2054,7 @@ function Build-Checkout {
     $codeId = (& go -C $checkout run ./tools/codeid 2>$null)
     $env:CGO_ENABLED = '0'; $env:GOOS = $os; $env:GOARCH = $goarch
     try {
-        $b = & go -C $checkout build -trimpath -ldflags "-s -w -X github.com/dovholuknf/atrium/internal/api.CodeID=$codeId-X github.com/dovholuknf/atrium/internal/cli.Version=$ver -X github.com/dovholuknf/atrium/internal/cli.Commit=$commit -X github.com/dovholuknf/atrium/internal/cli.Tree=$tree" -o $Binary ./cmd/atrium 2>&1
+        $b = & go -C $checkout build -trimpath -ldflags "-s -w -X github.com/dovholuknf/atrium/internal/api.CodeID=$codeId -X github.com/dovholuknf/atrium/internal/cli.Version=$ver -X github.com/dovholuknf/atrium/internal/cli.Commit=$commit -X github.com/dovholuknf/atrium/internal/cli.Tree=$tree" -o $Binary ./cmd/atrium 2>&1
         $bc = $LASTEXITCODE
     } finally {
         Remove-Item Env:CGO_ENABLED, Env:GOOS, Env:GOARCH -ErrorAction SilentlyContinue

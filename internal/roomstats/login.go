@@ -115,6 +115,22 @@ func parseClaude(b []byte) (Login, bool) {
 	return l, true
 }
 
+// hasRoomAuthToken is whether the room-auth file the launch passes on holds a claude token, as a yes or no. The line
+// is dropped as it is read, and roomstats may not import runnersetup.
+func (f LoginFiles) hasRoomAuthToken() bool {
+	raw, err := os.ReadFile(filepath.Join(f.Home, ".atrium", "room-auth", "env"))
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if ok && k == "CLAUDE_CODE_OAUTH_TOKEN" && v != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func (f LoginFiles) claude() Login {
 	dir := f.ClaudeDir
 	if dir == "" {
@@ -124,6 +140,9 @@ func (f LoginFiles) claude() Login {
 		if l, ok := parseClaude(b); ok {
 			return l
 		}
+	}
+	if f.hasRoomAuthToken() {
+		return Login{State: LoginIn, Renews: true}
 	}
 	// A custom config dir keeps its keychain item under a name this does not derive, so only the file speaks for it.
 	if f.GOOS != "darwin" || f.ClaudeDir != "" || f.Keychain == nil {

@@ -13,7 +13,7 @@ function Say($m) { $said.Add("$m") }
 
 $deployAst = [System.Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot\atrium-deploy.ps1", [ref]$null, [ref]$null)
 $commonAst = [System.Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot\live-common.ps1", [ref]$null, [ref]$null)
-foreach ($p in @(@($deployAst, 'Request-LocalRestartInto'), @($commonAst, 'Invoke-Step'), @($commonAst, 'Get-RoomLink'), @($commonAst, 'Get-RoomDayLog'), @($commonAst, 'Get-AtriumLogsDir'))) {
+foreach ($p in @(@($deployAst, 'Request-LocalRestartInto'), @($commonAst, 'Invoke-Step'), @($commonAst, 'Get-RoomLink'), @($commonAst, 'Test-RoomBackOnHub'), @($commonAst, 'Get-BinCommit'), @($commonAst, 'Get-RoomDayLog'), @($commonAst, 'Get-AtriumLogsDir'))) {
   $def = $p[0].FindAll({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $p[1] }, $true) |
     Select-Object -First 1
   . ([scriptblock]::Create($def.Extent.Text))
@@ -108,6 +108,16 @@ try {
   Add-Content $day 't INFO [link] attached to hub h as "claude-sg4"'
   Set-Content (Join-Path $AtriumLogs "room-claude-sg4-two-$(Get-Date -Format yyyy-MM-dd).log") 't INFO [link] hub h: refused'
   Check 'a fresh room start finds its attach line in its own day file' ((Get-RoomLink) -eq 'up')
+
+  $localRoomLink = ${function:Get-RoomLink}; $remote = @{}; $script:swapStart = (Get-Date).AddMinutes(-1)
+  $localCommit = '1111111aaaaaaa'; $commit = '2222222bbbbbbb'; $HubRooms = 'http://hub/rooms'
+  function Invoke-RestMethod { [pscustomobject]@{ rooms = @([pscustomobject]@{ name = 'sg4-control'; since = Get-Date; commit = '1111111aaaaaaa' }) } }
+  $deployAst.FindAll({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-RoomLink' }, $true) |
+    ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
+  $RoomName = 'sg4-control'
+  Check 'a local room built before HEAD is back when it runs the binary commit, not HEAD' ((Get-RoomLink) -eq 'up')
+  $bin1 = Join-Path $tmp 'v.cmd'; Set-Content $bin1 "@echo off`r`necho commit   3333333ccccccc (modified)"
+  Check 'Get-BinCommit reads the commit line of a binary' ((Get-BinCommit $bin1) -eq '3333333ccccccc')
 
   $deploy = Get-Content -Raw "$PSScriptRoot\atrium-deploy.ps1"
   Check 'claude-sg4 deploys by restart-into, and deploy-batch only for a service room' (

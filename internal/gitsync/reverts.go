@@ -35,7 +35,7 @@ func (s *Store) RevertScan(ctx context.Context, name string) ([]Revert, error) {
 	if err != nil || dir == "" {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	stamp := repoStamp(dir)
 	key := "reverts\x00" + dir + "\x00" + stamp

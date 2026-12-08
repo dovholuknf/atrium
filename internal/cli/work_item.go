@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -31,9 +30,9 @@ func roomHubCall(me string) link.HubCall {
 // resolveLaunchItem is the stdio server's: the id a launch is attached to, and a sentence for the caller when the item was
 // filed on the way. The department a `new:` is filed under is the launcher's own.
 func resolveLaunchItem(ctx context.Context, spec string, tags []string) (id, note string, err error) {
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	dept := link.DeptOfTags(append(append([]string{}, tags...), myTags(ctx, me)...))
-	id, filed, err := link.ResolveItem(ctx, roomHubCall(me), spec, dept, me, strings.TrimSpace(os.Getenv("ATRIUM_ROOM")))
+	id, filed, err := link.ResolveItem(ctx, roomHubCall(me), spec, dept, me, strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM")))
 	if err != nil {
 		return "", "", err
 	}

@@ -464,6 +464,8 @@
     /* The paste-a-link button is a keyboard feature's mouse twin (ctrl-alt-r). Collapsed on a phone it took the width
        the tab labels need, so it waits behind the chevron with the rest. */
     body:not(.hdr-open) #quickpaste-open { display: none; }
+    /* The header mic clipped the terminals label the same way, so it waits there too. */
+    body:not(.hdr-open) header .bar > .dict-dock { display: none; }
     #toastlog-open::before {
       content: ""; position: absolute; left: 4px; bottom: 6px; width: 9px; height: 9px; border-radius: 50%;
       background: var(--warn); box-shadow: 0 0 0 2px var(--bg-2); display: none;

@@ -8,7 +8,8 @@
 //
 //   BUCKET <name> <files>  a declared bucket the diff touched (nothing to run, it says why the rest was picked)
 //   GO <dir>            go test that package (./internal/store)
-//   TAGS <tag>          a test file in a changed package carries this build tag, so the Go run passes it
+//   TAGS <tag>          a test file in a changed package carries this build tag, so the Go run passes it (git
+//                       only with ATRIUM_TEST_GIT=1)
 //   GOFILES <a> <b>     a standalone Go file under scripts/ and its test, run as go test a b
 //   GOVET <file>        a standalone Go file under scripts/ with no test of its own
 //   GOBUILD ./...       go.mod or go.sum changed
@@ -402,7 +403,7 @@ function plan(files, opts) {
       if (/^internal\/(api|link)\//.test(rel) && !rel.endsWith("_test.go")) addNode("scripts/check-test-buckets.js", lintNote);
       if (!p.go.has(dir)) p.go.set(dir, rel + " changed" + (gbk ? ", bucket " + gbk.name : ", in no bucket"));
       for (const [t, f] of packageTags(path.posix.dirname(rel), root))
-        if (!p.tags.some(x => x.tag === t)) p.tags.push({ tag: t, why: f + " carries it" });
+        if (!(t === "git" && process.env.ATRIUM_TEST_GIT !== "1") && !p.tags.some(x => x.tag === t)) p.tags.push({ tag: t, why: f + " carries it" });
       continue;
     }
     for (const n of scriptsForFile(ix, rel)) { addNode(n.script, n.why); used = true; }

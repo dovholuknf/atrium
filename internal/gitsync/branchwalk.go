@@ -39,7 +39,7 @@ func (s *Store) BranchWalk(ctx context.Context, name, branch string) (BranchWalk
 	if dir == "" {
 		return out, refuse("the hub holds no repository %s", name)
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	list, err := s.git(ctx, dir, gitexec.ForEachRef{Format: "%(refname) %(objectname)",
 		Patterns: []string{"refs/heads/"}})

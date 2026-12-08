@@ -4,7 +4,6 @@ import (
 	"context"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 )
@@ -60,13 +59,13 @@ var neverServed = map[string]bool{"claude/main": true, "hub-main": true, "main":
 // DefaultBranches is the clone's own default branch names: where `origin/HEAD` points (what the forge calls its
 // default, `develop` or `trunk` as well as `main`), and `init.defaultBranch`, which is the name a clone with no origin
 // made its first branch. A name that cannot be read is simply missing, and neverServed still holds. It runs two
-// short git commands and is read on every fetch, like the live branches.
+// short git commands and is read on every fetch, like the live branches. They have the runner's bound and no shorter
+// one, because a name a slow git did not answer in time would be served.
 func DefaultBranches(g *Runner, gitDir string) []string {
 	if g == nil {
 		g = Default
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	ctx := context.Background()
 	var out []string
 	if ref, err := g.Git(ctx, gitDir, gitexec.SymbolicRef{Name: "refs/remotes/origin/HEAD"}); err == nil {
 		if b, ok := strings.CutPrefix(strings.TrimSpace(ref), "refs/remotes/origin/"); ok && b != "" {

@@ -618,6 +618,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	// the store's Log is fail-open and never blocks the link.
 	h.OnAttach = func(name, host, ver string) {
 		proxy.RecordAudit(name, "room-attached", host+" running "+ver)
+		rooms.attached(name)
 		// Off the attach path, because it is a request to the room that
 		// just arrived and the attach should not wait on it.
 		go proxy.PushInputLag(name)

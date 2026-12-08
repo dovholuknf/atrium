@@ -222,6 +222,10 @@
     const reps = got && got.replies || [];
     if (reps.length && U.ts(reps[reps.length - 1].at) > U.ts(mine.at)) return "";
     const st = mine.state || mine.kind;
+    if (got && ownArrived(mine, opsOf(got))) {
+      if (st === "queued") { try { window.dispatchEvent(new CustomEvent("m-delivered", { detail: { id: t.id } })); } catch (e) {} }
+      return "";
+    }
     return st === "pending" ? "sending" : st === "failed" ? "not sent" : st === "queued" ? "queued" : "sent";
   }
 
@@ -338,6 +342,12 @@
     return '<article class="reply mine prompt"' + dk + '>' + headerHTML("you", p.at, "", "", text, k) + body(text);
   }
   const sameText = (a, b) => String(a).trim().slice(0, 200) === String(b).trim().slice(0, 200);
+  const opsOf = got => (Array.isArray(got.prompts) ? got.prompts : []).filter(p => p && p.at && p.kind !== "peer" && p.kind !== "command");
+  // A queued say is typed once a woken session is ready, which can be minutes after it was sent.
+  function ownArrived(m, ops) {
+    const late = (m.state || m.kind) === "queued" ? Infinity : 60000;
+    return ops.some(p => { const d = U.ts(p.at) - U.ts(m.at); return sameText(p.text, m.text) && d >= -60000 && d <= late; });
+  }
 
   // ── older replies ──────────────────────────────────────────────────────
   // Per card: the pages read before the latest window, the room's cursor for the next one, and whether a read is in
@@ -389,10 +399,10 @@
     const list = got.replies || [];
     const prompts = Array.isArray(got.prompts) ? got.prompts.filter(p => p && p.at) : [];
     const since = list.length ? U.ts(list[0].at) : 0;
-    const ops = prompts.filter(p => p.kind !== "peer" && p.kind !== "command");
+    const ops = opsOf(got);
     // A local own row goes once the matching operator prompt has arrived, so nothing shows twice.
     const items = mergeOwn(t, list.map(r => ({ r, at: U.ts(r.at) })), since)
-      .filter(i => !i.mine || !ops.some(p => sameText(p.text, i.mine.text) && Math.abs(U.ts(p.at) - U.ts(i.mine.at)) <= 60000))
+      .filter(i => !i.mine || !ownArrived(i.mine, ops))
       .concat(prompts.filter(p => U.ts(p.at) >= since).map(p => ({ p, at: U.ts(p.at) })))
       .sort((a, b) => a.at - b.at);
     if (!items.length) return '<div class="replies">' + row + fallbackHTML(t) + "</div>";
@@ -584,9 +594,10 @@
   }
 
   // ── pull up at the very end to reload ────────────────────────────────────
-  // The same reload from the other end: a single finger dragged up far enough, from a thread already at its end or from the
-  // strip along its bottom edge. Only the thread listens, so the composer, the mic and attach never start one.
-  const PULLUP_AT = 80, PULLUP_EDGE = 24;
+  // The same reload from the other end, but never on release: a single finger that goes down on a thread already at
+  // its end and is dragged up far enough leaves a tap to reload button, which any scroll, a tap elsewhere or a few seconds
+  // take away. Only the thread listens, so the composer, the mic and attach never start one.
+  const PULLUP_AT = 80, PULLUP_TAP_MS = 4000;
   function pullUpInit() {
     const ind = q("m-pullup");
     if (!ind) return;
@@ -598,21 +609,28 @@
       ind.style.setProperty("--pu-y", String(Math.round(Math.min(d, PULLUP_AT + 20) * 0.5)));
       ind.classList.toggle("go", st === "go");
       ind.classList.toggle("busy", st === "busy");
-      label.textContent = st === "busy" ? "reloading" : st === "go" ? "release to reload" : "pull to reload";
+      ind.classList.toggle("tap", st === "tap");
+      ind.setAttribute("aria-hidden", st === "tap" ? "false" : "true");
+      label.textContent = st === "busy" ? "reloading" : st === "go" || st === "tap" ? "tap to reload" : "pull to reload";
     };
-    const hide = () => { ind.hidden = true; ind.classList.remove("go", "busy"); ind.style.removeProperty("--pull"); ind.style.removeProperty("--pu-y"); };
+    let armed = null;
+    const hide = () => {
+      if (armed) { clearTimeout(armed.timer); armed = null; }
+      ind.hidden = true; ind.classList.remove("go", "busy", "tap"); ind.setAttribute("aria-hidden", "true");
+      ind.style.removeProperty("--pull"); ind.style.removeProperty("--pu-y");
+    };
     let g = null;
     const reset = () => { g = null; hide(); };
     els.scroll.addEventListener("touchstart", e => {
       g = null;
       if (e.touches.length !== 1 || pullBlocked() || !els.recap.hidden || !els.menu.hidden || typing) return;
-      const t = e.touches[0], edge = t.clientY >= els.scroll.getBoundingClientRect().bottom - PULLUP_EDGE;
-      if (!edge && !atEnd()) return;
-      g = { x: t.clientX, y: t.clientY, d: 0, edge };
+      if (!atEnd()) return;
+      const t = e.touches[0];
+      g = { x: t.clientX, y: t.clientY, d: 0 };
     }, { passive: true });
     els.scroll.addEventListener("touchmove", e => {
       if (!g) return;
-      if (e.touches.length !== 1 || pullBlocked() || (!g.edge && !atEnd())) { reset(); return; }
+      if (e.touches.length !== 1 || pullBlocked() || !atEnd()) { reset(); return; }
       const t = e.touches[0], dy = g.y - t.clientY, dx = Math.abs(t.clientX - g.x);
       if (!g.d && dx > 10 && dx > dy) { reset(); return; }
       if (dy <= 0) { g.d = 0; hide(); return; }
@@ -621,10 +639,23 @@
       show(dy, dy >= PULLUP_AT ? "go" : "");
     }, { passive: false });
     els.scroll.addEventListener("touchend", () => {
-      const go = g && g.d >= PULLUP_AT && !pullBlocked();
-      if (go) { g = null; show(PULLUP_AT, "busy"); setTimeout(() => location.reload(), 120); } else reset();
+      if (!g || g.d < PULLUP_AT || pullBlocked()) { reset(); return; }
+      g = null;
+      show(PULLUP_AT, "tap");
+      armed = { top: els.scroll.scrollTop, timer: setTimeout(hide, PULLUP_TAP_MS) };
     });
     els.scroll.addEventListener("touchcancel", reset);
+    // A layout nudge of a pixel is not a scroll.
+    els.scroll.addEventListener("scroll", () => { if (armed && Math.abs(els.scroll.scrollTop - armed.top) > 2) hide(); }, { passive: true });
+    const elsewhere = e => { if (armed && !ind.contains(e.target)) hide(); };
+    document.addEventListener("touchstart", elsewhere, { capture: true, passive: true });
+    document.addEventListener("pointerdown", elsewhere, true);
+    ind.addEventListener("click", () => {
+      if (!armed || pullBlocked()) { hide(); return; }
+      clearTimeout(armed.timer); armed = null;
+      show(PULLUP_AT, "busy");
+      setTimeout(() => location.reload(), 120);
+    });
   }
 
   // `touching` follows touch events and a mouse or pen button, never a touch's pointer events: the browser cancels a touch's
@@ -816,6 +847,7 @@
     cache.set(id, got);
     if (!got.failed && !o.pages) { o.more = !!got.more; o.next = got.next_before || ""; o.failed = false; }
     paintReplies();
+    paintWorkingNow();
   }
 
   // One request per click or scroll to the top, never a loop: a read can cover a lot of transcript. A page with more

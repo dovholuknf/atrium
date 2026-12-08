@@ -14,9 +14,9 @@ import (
 
 // MoveWorktree is room B's half of carrying a card's branch on a move: the repo is found or cloned as POST /v1/new
 // does, the bundle is fetched into refs/heads/<branch> fast-forward only, and the worktree is made at this room's own
-// layout. With no bundle the branch is made at base, a commit origin has. A branch that already has a worktree here
+// layout. With fromRemote the branch is made at tip from what a remote of this clone has. With no bundle the branch is made at base, a commit origin has. A branch that already has a worktree here
 // answers that worktree. branchCreated says the branch was not here before, so an undo deletes it.
-func (s *Server) MoveWorktree(ctx context.Context, slug, branch, base string, bundle []byte) (path string, created, branchCreated bool, status int, err error) {
+func (s *Server) MoveWorktree(ctx context.Context, slug, branch, base string, bundle []byte, tip string, fromRemote bool) (path string, created, branchCreated bool, status int, err error) {
 	slug = strings.Trim(strings.TrimSpace(slug), "/")
 	if !rules.RepoSlug(slug) {
 		return "", false, false, http.StatusBadRequest, errors.New("repo is host/org/repo")
@@ -51,6 +51,22 @@ func (s *Server) MoveWorktree(ctx context.Context, slug, branch, base string, bu
 		}
 		if _, err := gitIn(ctx, repoPath, gitexec.Fetch{Remote: filepath.ToSlash(f.Name()), Quiet: true,
 			Refspecs: []string{"refs/heads/" + branch + ":refs/heads/" + branch}}); err != nil {
+			return "", false, false, http.StatusConflict, err
+		}
+	}
+	if fromRemote && len(bundle) == 0 {
+		remotes, _ := gitIn(ctx, repoPath, gitexec.RemoteList{})
+		for _, remote := range strings.Fields(remotes) {
+			_, _ = gitIn(ctx, repoPath, gitexec.Fetch{Remote: remote, Quiet: true, NoTags: true, Refspecs: []string{"refs/heads/" + branch}})
+		}
+		if _, err := gitIn(ctx, repoPath, gitexec.CatFileExists{Object: tip + "^{commit}"}); err != nil {
+			return "", false, false, http.StatusConflict, errors.New("no remote of this clone has " + tip)
+		}
+		if branchExists(ctx, repoPath, branch) {
+			if cur, err := gitIn(ctx, repoPath, gitexec.RevParse{Rev: "refs/heads/" + branch}); err != nil || strings.TrimSpace(cur) != tip {
+				return "", false, false, http.StatusConflict, errors.New("branch " + branch + " is here at another commit")
+			}
+		} else if _, err := gitIn(ctx, repoPath, gitexec.BranchCreate{Branch: branch, Start: tip}); err != nil {
 			return "", false, false, http.StatusConflict, err
 		}
 	}

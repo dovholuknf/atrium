@@ -1489,6 +1489,7 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	if v, ok := classicRendererDefault(h, launchEnv); ok {
 		atrium[classicRendererEnv] = v
 	}
+	d.roomAuthEnv(h, launchEnv, atrium)
 	env := withToolDirs(childEnvFrom(base, launchEnv, atrium), os.Getenv("PATH"))
 	// Before anything is spawned: a runner that cannot run a tool must not make
 	// a card that looks alive. See gitbash.go.
@@ -2281,4 +2282,21 @@ func shellJoin(parts []string) string {
 		out = append(out, p)
 	}
 	return strings.Join(out, " ")
+}
+
+// roomAuthEnv adds the sign-in scripts/room-auth.ps1 stored for this account to a launch of the runner it belongs
+// to, unless the harness's own env names it. It is the only way CLAUDE_CODE_OAUTH_TOKEN reaches a runner, because
+// childEnvFrom drops every CLAUDE_CODE_ variable the room inherited.
+func (d *Daemon) roomAuthEnv(h *store.Harness, launchEnv, atrium map[string]string) {
+	a := runnersetup.For(h)
+	home, err := os.UserHomeDir()
+	if a == nil || err != nil {
+		return
+	}
+	owner := map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "claude", "GEMINI_API_KEY": "gemini"}
+	for k, v := range runnersetup.RoomAuthEnv(home) {
+		if _, own := launchEnv[k]; !own && owner[k] == a.ID {
+			atrium[k] = v
+		}
+	}
 }
