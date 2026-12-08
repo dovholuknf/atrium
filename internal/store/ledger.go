@@ -809,6 +809,7 @@ const (
 	CauseAsked    = "asked"
 	CauseShutdown = "shutdown"
 	CauseIdlePark = "idle-park"
+	CauseParked   = "parked"
 	CauseShelved  = "shelved"
 	CauseKilled   = "terminated"
 )
@@ -823,6 +824,8 @@ func expectedEnd(payload map[string]any) (string, bool) {
 		return "the room shut down", true
 	case CauseIdlePark:
 		return "parked after sitting idle", true
+	case CauseParked:
+		return "parked by " + orKeep(by, "the operator"), true
 	case CauseShelved:
 		return "paused by " + orKeep(by, "the operator"), true
 	case CauseKilled:

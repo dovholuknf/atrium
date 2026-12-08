@@ -91,7 +91,7 @@ func (s *Store) BranchSHA(ctx context.Context, name, branch string) (string, boo
 	if err != nil || dir == "" {
 		return "", false, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	return s.tipOf(ctx, dir, branch)
 }
@@ -214,7 +214,7 @@ func (s *Store) Pushed(ctx context.Context, name, branch, head string) (Pushed, 
 	if dir == "" {
 		return Pushed{State: PushedNotPushed}, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	tip, ok, err := s.tipOf(ctx, dir, branch)
 	if err != nil {
@@ -283,7 +283,7 @@ func (s *Store) Reachable(ctx context.Context, name, branch, sha string) (bool, 
 	if err != nil || dir == "" {
 		return false, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	tip, ok, err := s.tipOf(ctx, dir, branch)
 	if err != nil || !ok {

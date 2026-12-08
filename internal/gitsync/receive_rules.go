@@ -461,7 +461,7 @@ func (h *Hub) DeleteBranch(ctx context.Context, repo, branch string, openMerge f
 			return "", refuse("%s has an open merge request. cancel it or let it end first", branch)
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	tip, ok, err := s.tipOf(ctx, dir, branch)
 	if err != nil {

@@ -15,6 +15,10 @@ type hubHooks struct {
 	ownerAskTotal time.Duration
 	// lockWait is how long a push waits for a repository's lock, defaultLockWait when zero.
 	lockWait time.Duration
+	// readBound is how long one read of the store may take, readBound when zero.
+	readBound time.Duration
+	// forgeWait bounds the route's forge refresh, forgeRefreshWait when zero.
+	forgeWait time.Duration
 	// inStoreWideLock, when set, runs inside the store-wide lock after the case check. Tests widen the window with it.
 	inStoreWideLock func()
 	// inNameCheck, when set, runs before each `git check-ref-format`. Tests use it to see whether the repository's
@@ -37,6 +41,20 @@ func (h *Hub) pushLimit() int64 {
 		return h.hk.maxPush
 	}
 	return defaultMaxPush
+}
+
+func (s *Store) readWithin() time.Duration {
+	if s.h.hk.readBound > 0 {
+		return s.h.hk.readBound
+	}
+	return readBound
+}
+
+func (s *Store) forgeRefreshWithin() time.Duration {
+	if s.h.hk.forgeWait > 0 {
+		return s.h.hk.forgeWait
+	}
+	return forgeRefreshWait
 }
 
 func (h *Hub) ownerAskLimit() time.Duration {

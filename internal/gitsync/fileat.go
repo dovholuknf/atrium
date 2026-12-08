@@ -26,7 +26,7 @@ func (s *Store) FileAt(ctx context.Context, name, sha, path string) (string, boo
 	if !ValidSHA(sha) || !safePagePath(path) || strings.HasPrefix(path, "-") {
 		return "", false, refuse("that is not a sha and a path inside the repository")
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	// ls-tree says a missing path with an empty answer, where cat-file says it with an error that looks like any other.
 	out, err := s.git(ctx, dir, gitexec.LsTree{NameOnly: true, Tree: sha, Paths: []string{path}})

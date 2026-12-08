@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-skin="linen">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atrium: rooms pill with an away room (interactive mock)</title>
+<!-- The board's real stylesheets. Only the rules marked NEW are new: the away row in the rooms popover and its button. -->
+<link rel="stylesheet" href="../internal/api/web/css/tokens.css">
+<link rel="stylesheet" href="../internal/api/web/css/chrome.css">
+<link rel="stylesheet" href="../internal/api/web/css/cards.css">
+<link rel="stylesheet" href="../internal/api/web/css/rows.css">
+<link rel="stylesheet" href="../internal/api/web/css/dialogs.css">
+<link rel="stylesheet" href="../internal/api/web/css/themes.css">
+<link rel="stylesheet" href="../internal/api/web/css/topnav.css">
+<link rel="stylesheet" href="../internal/api/web/css/phone.css">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: var(--bg-1); color: var(--body); font: var(--fs-base)/1.4 var(--sans); }
+  #frame { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #frame > header { flex: none; position: relative; }
+  main { flex: 1; min-height: 0; padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  main .card { cursor: default; }
+  /* MOCK ONLY: the popover is held open under the pill, where the board shows it on hover. */
+  #setuppop { position: absolute; top: 56px; right: 22px; }
+
+  /* NEW: an away room. Dimmed, labeled, and left out of every count above it. */
+  #setuppop .rm.away { opacity: .6; }
+  #setuppop .rm.away::before { background: var(--dim); }
+  #setuppop .rm .awaytag {
+    font: 600 var(--fs-xxs)/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; padding: 3px 7px;
+    border-radius: var(--r-pill); color: var(--dim); border: 1px solid var(--stroke-dim);
+  }
+  #setuppop .rm .backtag {
+    font: 600 var(--fs-xxs)/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; padding: 3px 7px;
+    border-radius: var(--r-pill); color: var(--chip-accent-text); background: rgba(var(--teal-rgb),.12);
+  }
+  #setuppop .rm .grow { flex: 1; min-width: var(--sp-4); }
+  #setuppop .rm .since { font-size: var(--fs-xs); color: var(--dim); }
+  #setuppop .rm.away button { opacity: 1; }
+
+  .mockbar { flex: none; z-index: 3000; position: relative; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 7px 14px; background: #1c1812; color: #e8dfc9; border-top: 2px solid var(--wait); font: var(--fs-sm)/1.2 var(--sans); }
+  .mockbar b { letter-spacing: .12em; color: var(--wait); font-size: var(--fs-xs); }
+  .mockbar button, .mockbar select { background: #2b251b; color: #e8dfc9; border: 1px solid #4a4130; padding: 3px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
+  .mockbar button.on { background: var(--wait); color: #fff; border-color: var(--wait); }
+  .mockbar .sp { flex: 1; }
+</style>
+</head>
+<body>
+<div id="frame">
+<header>
+  <div class="bar">
+    <h1 class="wordmark accent-text">Atrium</h1>
+    <nav><div class="tab">stack</div><div class="tab">board</div><div class="tab on">terminals<span class="count">4</span></div><div class="tab">queue</div><div class="tab">rooms</div></nav>
+    <div class="grow"></div>
+    <div class="rooms" id="rooms"><span class="dot"></span><span id="rooms-t"></span><span class="upn" id="rooms-u"></span></div>
+  </div>
+  <div class="rule"></div>
+</header>
+<main>
+  <div class="card"><div class="card-line"><span class="title">u-room-away</span><span class="chips"><span class="chip">working</span></span></div></div>
+  <div class="card"><div class="card-line"><span class="title">merge-queue-fix</span><span class="chips"><span class="chip">waiting</span></span></div></div>
+  <div class="card"><div class="card-line"><span class="title">weekly-roll-up</span><span class="chips"><span class="chip">idle</span></span></div></div>
+  <div class="card"><div class="card-line"><span class="title">docs-sweep</span><span class="chips"><span class="chip">done</span></span></div></div>
+</main>
+</div>
+<div id="setuppop"></div>
+<div id="tip"></div>
+
+<div class="mockbar">
+  <b>MOCK</b><span>state</span><span id="states"></span><span class="sp"></span>
+  <span>skin</span><select id="skin"></select>
+</div>
+
+<script>
+const SKINS = ["linen","paper","daylight","frost","graphite","oxide","moss","plum","ember","glacier","noir","vapor","sandstone","abyss","slate","dusk","fern","clay","cobalt","mint","website"];
+const HELP_AWAY = "An away room is left out of the count and of differ, and launches skip it. The mark clears by itself the moment the room reconnects.";
+const ok = n => `<div class="rm"><h5>${n}</h5><span class="ok">&#10003;</span></div>`;
+const bad = (n, issue) => `<div class="rm bad"><h5>${n}</h5></div><div class="it"><span class="k">build</span><span class="tx">${issue}</span><span></span></div>`;
+const away = (n, since) => `<div class="rm away"><h5>${n}</h5><span class="awaytag">away</span><span class="help" tabindex="0" data-tip="${HELP_AWAY}">?</span><span class="grow"></span><span class="since">since ${since}</span><button>not away</button></div>`;
+const back = n => `<div class="rm"><h5>${n}</h5><span class="backtag">back</span><span class="grow"></span><span class="ok">&#10003;</span></div>`;
+const markable = (n) => `<div class="rm"><h5>${n}</h5><span class="grow"></span><button>mark away</button><span class="ok">&#10003;</span></div>`;
+const hint = '<div class="hint">click a room to focus on it.</div>';
+const relblock = (d, t, what) => `<div class="relblock"><div class="relhead"><span class="tx">${d} of ${t} rooms differ: ${what}</span></div></div>`;
+const STATES = {
+  normal: { label: "normal", n: "6/6 rooms", differ: 2,
+    html: hint + relblock(2, 6, "2 other build") + ok("ap1") + ok("ap2") + bad("sg4", "runs commit 6306d417, hub 5dc63218") + bad("sg5", "runs commit 6306d417, hub 5dc63218") + markable("sgg") + ok("sgg-zrok") },
+  away: { label: "one room away", n: "5/5 rooms", differ: 2,
+    html: hint + relblock(2, 5, "2 other build") + ok("ap1") + ok("ap2") + bad("sg4", "runs commit 6306d417, hub 5dc63218") + bad("sg5", "runs commit 6306d417, hub 5dc63218") + ok("sgg-zrok") + away("sgg", "7 Dec") },
+  back: { label: "room back", n: "6/6 rooms", differ: 2,
+    html: hint + relblock(2, 6, "2 other build") + ok("ap1") + ok("ap2") + bad("sg4", "runs commit 6306d417, hub 5dc63218") + bad("sg5", "runs commit 6306d417, hub 5dc63218") + back("sgg") + ok("sgg-zrok") },
+};
+const bar = document.getElementById("states");
+function go(k) {
+  const s = STATES[k];
+  const t = document.getElementById("rooms-t");
+  t.textContent = s.n; t.dataset.n = s.n.replace(" rooms", "");
+  const u = document.getElementById("rooms-u");
+  u.innerHTML = s.differ ? `&middot; ${s.differ}<span class="w"> differ</span>` : "";
+  document.getElementById("rooms").classList.toggle("warn", s.differ > 0);
+  document.getElementById("setuppop").innerHTML = s.html;
+  [...bar.children].forEach(b => b.classList.toggle("on", b.dataset.k === k));
+}
+Object.keys(STATES).forEach(k => { const b = document.createElement("button"); b.textContent = STATES[k].label; b.dataset.k = k; b.onclick = () => go(k); bar.appendChild(b); });
+const sk = document.getElementById("skin");
+SKINS.forEach(s => sk.add(new Option(s, s)));
+sk.onchange = () => document.documentElement.dataset.skin = sk.value;
+const [st, skin] = decodeURIComponent(location.search.slice(1)).split(",");
+if (skin) { sk.value = skin; sk.onchange(); }
+go(STATES[st] ? st : "away");
+
+const tip = document.getElementById("tip");
+document.addEventListener("mouseover", e => {
+  const a = e.target.closest("[data-tip]");
+  if (!a) { tip.classList.remove("on"); return; }
+  tip.textContent = a.dataset.tip; tip.classList.add("on");
+  const r = a.getBoundingClientRect();
+  tip.style.maxWidth = "320px";
+  tip.style.left = Math.max(8, Math.min(r.left, innerWidth - 340)) + "px";
+  tip.style.top = r.bottom + 8 + "px";
+});
+</script>
+</body>
+</html>

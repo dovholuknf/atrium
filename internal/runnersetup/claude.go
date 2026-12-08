@@ -40,6 +40,10 @@ func claudeAuthCheck(env Env) Result {
 		r.State, r.Detail = OK, "a key is in the environment the runner starts with."
 		return r
 	}
+	if RoomAuthEnv(env.Home)["CLAUDE_CODE_OAUTH_TOKEN"] != "" {
+		r.State, r.Detail = OK, "a token is in the room-auth file the launch passes on."
+		return r
+	}
 	if exists(creds) {
 		r.State, r.Detail = OK, "signed in."
 		return r

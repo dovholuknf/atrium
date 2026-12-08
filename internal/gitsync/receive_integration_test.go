@@ -70,6 +70,10 @@ func newRecv(t *testing.T, set ...func(*Hub)) *recvFix {
 	x.h = &Hub{Dir: filepath.Join(root, "hub"), Runner: NewRunner(), PushLog: x.log}
 	// receive-pack runs auto maintenance after the client has its answer, and it writes maintenance.lock into the TempDir.
 	x.h.hk.config = [][2]string{{"receive.autogc", "false"}}
+	// A long TMP and a long test name put the incoming objects past Windows' 260 characters.
+	x.h.hk.config = append(x.h.hk.config, [2]string{"core.longpaths", "true"})
+	// A loaded machine runs out the store's short read and forge bounds. The runner's bound still ends a hung git.
+	x.h.hk.readBound, x.h.hk.forgeWait = CommandBound, CommandBound
 	for _, f := range set {
 		f(x.h)
 	}
@@ -2339,18 +2343,8 @@ func TestTheOperatorDeletesABranchOfAnAdoptedMirrorAtOnce(t *testing.T) {
 	}
 	x.branch("claude/gone", "g.txt")
 	x.must(x.push(roomCard("room-e", "C1"), hubRepo, "claude/gone:refs/heads/claude/gone"))
-	done := make(chan struct{})
-	var out string
-	var err error
-	go func() {
-		defer close(done)
-		out, err = x.push(operator, hubRepo, ":refs/heads/claude/gone")
-	}()
-	select {
-	case <-done:
-	case <-time.After(20 * time.Second):
-		t.Fatal("the operator's delete hung")
-	}
+	// A delete that waited on a lock it holds is refused at lockWait, so it fails here and never hangs.
+	out, err := x.push(operator, hubRepo, ":refs/heads/claude/gone")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

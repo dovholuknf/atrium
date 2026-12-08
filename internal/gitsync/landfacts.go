@@ -53,7 +53,7 @@ func (s *Store) LandFacts(ctx context.Context, name, branch, sha, workID string,
 	if err != nil || dir == "" {
 		return f, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.forgeBound()+readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.forgeBound()+s.readWithin())
 	defer cancel()
 	if branch != "" {
 		if why := CheckPushBranch(branch); why != "" {
@@ -426,7 +426,7 @@ func (s *Store) Contains(ctx context.Context, name, build, sha string) (contains
 	if err != nil || dir == "" || !ValidSHA(build) || !ValidSHA(sha) {
 		return false, false, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	if known, err = s.commitKnown(ctx, dir, build); err != nil || !known {
 		return false, false, err

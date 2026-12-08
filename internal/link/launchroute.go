@@ -159,7 +159,7 @@ func (p *Proxy) leavingOut(rooms []wire.Attached) []wire.Attached {
 	for _, a := range rooms {
 		leaving := false
 		for _, k := range known {
-			if wire.EqualFold(k.Name, a.Name) && k.State == "marked-for-deletion" {
+			if wire.EqualFold(k.Name, a.Name) && (k.State == "marked-for-deletion" || k.ExpectedOffline) {
 				leaving = true
 			}
 		}

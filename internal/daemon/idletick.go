@@ -290,16 +290,24 @@ func (d *Daemon) startIdleHandoff(t *store.Task, idle time.Duration) {
 // because the wind-down files a card `dead`, and that is the one thing a park
 // must not leave behind. Off the tick, since the wind-down takes seconds.
 func (d *Daemon) idlePark(t *store.Task, idle time.Duration, m *handoffMark) {
+	extra := map[string]any{"by": "idle", "idle_for": int64(idle / time.Second)}
+	log.Printf("[atrium] %s has been idle %s, parking it", t.DisplayTitle(), idle.Round(time.Minute))
+	d.windDownPark(t, extra, m, store.CauseIdlePark)
+}
+
+// windDownPark is the wind-down and the mark, for an idle park and for the operator's own. False when it did nothing:
+// no runner, or one already on its way down.
+func (d *Daemon) windDownPark(t *store.Task, extra map[string]any, m *handoffMark, cause string) bool {
 	r := d.sup.get(t.ID)
 	if r == nil {
-		return
+		return false
 	}
 	// One wind-down at a time: the next tick can come before this one is done.
 	if _, dup := d.idle.parking.LoadOrStore(t.ID, true); dup {
-		return
+		return false
 	}
 	was := t.Status
-	extra := map[string]any{"by": "idle", "idle_for": int64(idle / time.Second)}
+	idleSecs, _ := extra["idle_for"].(int64)
 	handoff := ""
 	if m != nil {
 		switch {
@@ -311,16 +319,19 @@ func (d *Daemon) idlePark(t *store.Task, idle time.Duration, m *handoffMark) {
 			extra["handoff_why"] = m.timeoutWhy
 		}
 	}
-	log.Printf("[atrium] %s has been idle %s, parking it", t.DisplayTitle(), idle.Round(time.Minute))
 	go func() {
 		id := t.ID
 		if handoff != "" {
-			val := handoff + "|" + strconv.FormatInt(int64(idle/time.Second), 10)
+			val := handoff + "|" + strconv.FormatInt(idleSecs, 10)
 			if err := d.st.SetSetting(store.SettingParkHandoffPrefix+id, val); err != nil {
 				log.Printf("[atrium] could not record the handoff for %s: %v", id, err)
 			}
 		}
-		r.noteCause(store.CauseIdlePark, "")
+		r.noteCause(cause, "")
+		// The runner's exit files the card dead, and that write must not read as activity.
+		if err := d.st.HoldActivity([]string{id}); err != nil {
+			log.Printf("[atrium] could not hold activity across the park of %s: %v", id, err)
+		}
 		d.hk.idleLeave(r, id, d.exitKeysFor(id), d.hk.windDownKeyGap)
 		deadline := time.Now().Add(d.hk.idleGoneWait)
 		for d.sup.Get(id) != nil && time.Now().Before(deadline) {
@@ -338,6 +349,7 @@ func (d *Daemon) idlePark(t *store.Task, idle time.Duration, m *handoffMark) {
 		d.idle.drop(id)
 		d.idle.parking.Delete(id)
 	}()
+	return true
 }
 
 // queueHandoffWake is called by unpark: a card that took a handoff before it was

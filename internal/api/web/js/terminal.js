@@ -162,7 +162,8 @@ function armRestart(why) {
     term.write("\r\n\x1b[38;5;244m[atrium] atrium is restarting" +
       (why ? ": " + why : "") + "\x1b[0m\r\n");
   }
-  termWait("atrium is restarting. reconnecting to " + waitName(termTask) + "…");
+  // An announcement landing after the socket is back must not raise a spinner nothing will clear.
+  if (!termSock || termSock.readyState !== 1) termWait("atrium is restarting. reconnecting to " + waitName(termTask) + "…");
 }
 
 // Whether a restart was announced recently enough to explain what just

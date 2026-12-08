@@ -52,6 +52,21 @@ func TestClaudeLoginFromFileAndConfigDir(t *testing.T) {
 	}
 }
 
+func TestClaudeLoginFromRoomAuthToken(t *testing.T) {
+	home := t.TempDir()
+	f := LoginFiles{Home: home, GOOS: "linux"}
+	write(t, filepath.Join(home, ".claude"), ".credentials.json", `{"claudeAiOauth":{}}`)
+	auth := filepath.Join(home, ".atrium", "room-auth")
+	write(t, auth, "env", "GEMINI_API_KEY="+fakeSecret+"\nCLAUDE_CODE_OAUTH_TOKEN=\n")
+	if l := f.ReadLogin("claude"); l.State != LoginOut {
+		t.Fatalf("no claude token in room-auth: %+v", l)
+	}
+	write(t, auth, "env", "CLAUDE_CODE_OAUTH_TOKEN="+fakeSecret+"\n")
+	if l := f.ReadLogin("claude"); l.State != LoginIn || !l.Renews || !l.ExpiresAt.IsZero() {
+		t.Fatalf("room-auth token: %+v", l)
+	}
+}
+
 func TestClaudeLoginFromKeychainOnlyOnMac(t *testing.T) {
 	item := []byte(claudeBody(time.Now().Add(time.Hour).UnixMilli(), ""))
 	keep := func() ([]byte, error) { return item, nil }

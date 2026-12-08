@@ -38,7 +38,7 @@ func (s *Store) ItemFacts(ctx context.Context, name, branch, sha string) (ItemFa
 	if err != nil || dir == "" {
 		return f, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	if sha == "" && branch != "" {
 		if why := CheckPushBranch(branch); why != "" {
@@ -81,7 +81,7 @@ func (s *Store) CoveredBy(ctx context.Context, name, base, sha string) (bool, er
 	if err != nil || dir == "" || !ValidSHA(base) || !ValidSHA(sha) {
 		return false, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	for _, c := range []string{base, sha} {
 		if known, err := s.commitKnown(ctx, dir, c); err != nil || !known {

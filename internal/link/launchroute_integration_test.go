@@ -333,6 +333,30 @@ func TestARoomMarkedForDeletionIsNotACandidate(t *testing.T) {
 	}
 }
 
+// An away room is skipped like one on its way out, so the other room on the machine takes the launch.
+func TestAnAwayRoomIsNotACandidate(t *testing.T) {
+	a := &fakeRoom{name: "claude-room-e", host: "room-e", dirs: []string{dotagents}}
+	b := &fakeRoom{name: "room-e-control", host: "room-e", dirs: []string{dotagents}}
+	front, done := rooms(t, "room-e", a, b)
+	defer done()
+	seen := time.Now()
+	front.Config.Handler.(*Proxy).SetInventory(&remembering{
+		rooms: []Known{
+			{Name: "claude-room-e", Attached: true, ExpectedOffline: true, FirstSeen: &seen, LastSeen: &seen},
+			{Name: "room-e-control", Attached: true, FirstSeen: &seen, LastSeen: &seen},
+		},
+		cards: map[string][]CardState{},
+	})
+
+	got := launch(t, front, inDir(dotagents))
+	if got.Code != http.StatusOK || got.By != "room-e-control" {
+		t.Fatalf("the launch landed on %q (%d %s), want room-e-control", got.By, got.Code, got.Error)
+	}
+	if a.probes.Load() != 0 {
+		t.Fatal("an away room was asked")
+	}
+}
+
 // A launch that names a room is placed exactly as before: no directory check,
 // whether or not the room has the directory.
 func TestALaunchThatNamesARoomIsNotChecked(t *testing.T) {

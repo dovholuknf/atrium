@@ -49,6 +49,41 @@ func TestAHaltedHubKeepsTheRoomsItKnew(t *testing.T) {
 	}
 }
 
+// AN AWAY MARK SURVIVES THE HEARTBEAT and clears on the next attach. The heartbeat asks `attaching` again every few
+// seconds, so a room marked away while still connected would lose the mark before it was ever shut down.
+func TestAnAwayMarkClearsOnTheNextAttachAndNotOnAHeartbeat(t *testing.T) {
+	store, err := hubstore.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	r, err := store.Add("sgg", hubstore.TransportDirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetExpectedOffline(r.ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	rooms := newHubRooms(store)
+	told := 0
+	rooms.changed = func() { told++ }
+
+	if err := rooms.attaching("sgg", "h", "v"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.Get(r.ID); got.ExpectedOfflineAt == nil {
+		t.Fatal("a heartbeat cleared the away mark")
+	}
+
+	rooms.attached("sgg")
+	if got, _ := store.Get(r.ID); got.ExpectedOfflineAt != nil {
+		t.Fatal("the next attach left the room away")
+	}
+	if told != 1 {
+		t.Fatalf("the boards were told %d times, want once", told)
+	}
+}
+
 func breakRoomTable(t *testing.T, path string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)

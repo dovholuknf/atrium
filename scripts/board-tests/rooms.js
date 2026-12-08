@@ -2483,6 +2483,21 @@ async function roomsReleaseSection(browser, base) {
 
     await p.evaluate(() => { document.querySelector("#setuppop .reldismiss").click(); });
     has("dismiss did not remember the version", await p.evaluate(() => localStorage.getItem("atrium.update.dismissed")) === "v1.8.0");
+    const red = await p.evaluate(() => {
+      releaseInfo = null;
+      hubRooms.forEach(r => { r.version = ""; });
+      const n = hubRooms[0].name;
+      roomStats[n] = { alert: { runners_missing: ["codex"], logins_due: [{ runner: "claude" }] } };
+      paintRooms();
+      const pill = document.getElementById("rooms"), pop = document.getElementById("setuppop");
+      return { red: pill.classList.contains("red"), sum: (pop.querySelector(".relblock") || { textContent: "" }).textContent.replace(/\s+/g, " ").trim(),
+        ks: [...pop.querySelectorAll(".k.red")].map(e => e.textContent), color: getComputedStyle(pill).color };
+    });
+    has("a room with a login or runner problem did not turn the chip red", red.red, red);
+    has("the popup does not list login and runner in red", red.ks.join() === "login,runner" || red.ks.join() === "runner,login", red);
+    has("the summary does not count them", /^1 of 2 rooms differ: 1 login needed, 1 runner missing/.test(red.sum) || /^1 of 2 rooms differ: 1 runner missing, 1 login needed/.test(red.sum), red);
+    await p.evaluate(() => { roomStats[hubRooms[0].name] = {}; paintRooms(); });
+    has("the chip stayed red with no problem", !(await p.evaluate(() => document.getElementById("rooms").classList.contains("red"))));
     await p.evaluate(() => localStorage.removeItem("atrium.update.dismissed"));
   } finally {
     mock.hubMode = wasHub;

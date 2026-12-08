@@ -49,7 +49,7 @@ func hubRoomsCmd(use, prefix string) *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&hub, "hub", "", "the hub's board address, when it is not the default")
-	c.AddCommand(roomAddCmd(prefix), roomApproveCmd(prefix), roomListCmd(prefix), roomTokenCmd(prefix), roomMarkCmd(prefix),
+	c.AddCommand(roomAddCmd(prefix), roomApproveCmd(prefix), roomListCmd(prefix), roomTokenCmd(prefix), roomMarkCmd(prefix), roomAwayCmd(prefix),
 		roomRemoveCmd(prefix), roomLogCmd(prefix), roomLegacyCmd(prefix), roomGitCmd(prefix),
 		roomSpecCmd(prefix), roomLockCmd(prefix), roomTransportsCmd(prefix), roomTransportCmd(prefix), roomRetireShareCmd(prefix))
 	return c
@@ -587,6 +587,47 @@ func roomMarkCmd(prefix string) *cobra.Command {
 	f.bind(c, prefix)
 	f.bindBoard(c, prefix)
 	c.Flags().BoolVar(&undo, "undo", false, "take the mark back off")
+	return c
+}
+
+// roomAwayCmd marks a room away on purpose, before its machine is shut down.
+func roomAwayCmd(prefix string) *cobra.Command {
+	var f hubStoreFlags
+	var undo bool
+	var note string
+	c := &cobra.Command{
+		Use:   "away <name>",
+		Short: "Mark a room away on purpose, or take the mark off",
+		Long: "An away room is left out of the board's room count and of its differ count, and launches skip it.\n" +
+			"The mark clears by itself the next time the room attaches to the hub.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			store, err := f.open()
+			if err != nil {
+				return err
+			}
+			defer store.Close()
+
+			r, err := store.ByName(args[0])
+			if err != nil {
+				return knownRooms(store, args[0], err)
+			}
+			if err := store.SetExpectedOffline(r.ID, !undo, note); err != nil {
+				return err
+			}
+			f.nudge()
+			if undo {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s is no longer away\n", r.Name)
+			} else {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s is away. the mark clears when it next attaches\n", r.Name)
+			}
+			return nil
+		},
+	}
+	f.bind(c, prefix)
+	f.bindBoard(c, prefix)
+	c.Flags().BoolVar(&undo, "undo", false, "take the mark off")
+	c.Flags().StringVar(&note, "note", "", "why it is away")
 	return c
 }
 

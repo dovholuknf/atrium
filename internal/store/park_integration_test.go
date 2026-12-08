@@ -118,3 +118,30 @@ func TestParkKeepsStatusAndWritesOneEvent(t *testing.T) {
 		t.Fatal("unparked twice")
 	}
 }
+
+func TestParkMarkAndHeldExitKeepLastActivity(t *testing.T) {
+	t.Parallel()
+	s, err := Open(t.TempDir() + "/atrium.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	task := parkCardFor(t, s)
+	if err := s.BackdateActivity(task.ID, 48*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.Get(task.ID)
+	if err := s.HoldActivity([]string{task.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetStatus(task.ID, StatusDead); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Park(task.ID, StatusDone, map[string]any{"by": "operator"}); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := s.Get(task.ID)
+	if !after.LastActivityAt.Equal(before.LastActivityAt) {
+		t.Fatalf("park moved last activity from %v to %v", before.LastActivityAt, after.LastActivityAt)
+	}
+}

@@ -380,6 +380,12 @@ function Get-BinLabel([string]$Path) {
   return $board
 }
 
+# Get-BinCommit is the commit a binary was stamped with, from its `version` output, or '' when it cannot say.
+function Get-BinCommit([string]$Path) {
+  try { foreach ($line in (& $Path version 2>$null)) { if ($line -match '^commit\s+([0-9a-f]{7,})') { return $Matches[1] } } } catch {}
+  return ''
+}
+
 # Save-Revert keeps one copy of the outgoing binary under its own identity, for going back. A file that cannot say
 # what it is gets unknown-<timestamp> and a warning, since a wrong name is worse than a plain one and a snapshot that
 # cannot be labelled must not fail the deploy.

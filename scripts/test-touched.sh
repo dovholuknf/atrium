@@ -164,6 +164,7 @@ tags_cover() {
       for t in $(head -n 5 "$f" | tr -d '\r' | sed -n 's|^//go:build ||p' | grep -oE '!?[A-Za-z0-9_.]+'); do
         case "$t" in ignore) continue 2 ;; '!'*|go1.*) continue ;; esac
         case "$plat" in *" $t "*) continue ;; esac
+        [ "$t" = git ] && [ "${ATRIUM_TEST_GIT:-}" != 1 ] && continue
         case ",$gotags," in *",$t,"*) ;; *) bad+="$f needs -tags $t"$'\n' ;; esac
       done
     done

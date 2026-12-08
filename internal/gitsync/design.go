@@ -24,7 +24,7 @@ func (s *Store) FindCommit(ctx context.Context, sha string) (name, full string, 
 	if err != nil {
 		return "", "", false
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	for _, e := range entries {
 		out, err := s.refsGit(ctx, e.Dir, gitexec.RevParseVerify{Rev: sha + "^{commit}", Quiet: true})
@@ -44,7 +44,7 @@ func (s *Store) CommitFiles(ctx context.Context, name, sha string) ([]string, er
 	if err != nil || dir == "" || !ValidSHA(sha) {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	out, err := s.git(ctx, dir, gitexec.DiffTree{NoCommitID: true, NameOnly: true, Recursive: true, Root: true, Z: true,
 		Commit: sha})
@@ -82,7 +82,7 @@ func (s *Store) LastTouch(ctx context.Context, name, base, path string) (string,
 	if err != nil || dir == "" || !ValidSHA(base) || !safeRepoPath(path) {
 		return base, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	out, err := s.refsGit(ctx, dir, gitexec.Log{MaxCount: 1, Format: "%H", All: true, AncestryPath: true,
 		Revs: []string{"^" + base}, Paths: []string{path}})
@@ -101,7 +101,7 @@ func (s *Store) TouchesSince(ctx context.Context, name, base, path string) (int,
 	if err != nil || dir == "" || !ValidSHA(base) || !safeRepoPath(path) {
 		return 0, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	out, err := s.refsGit(ctx, dir, gitexec.RevList{Count: true, All: true, AncestryPath: true,
 		Revs: []string{"^" + base}, Paths: []string{path}})

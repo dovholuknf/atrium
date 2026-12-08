@@ -589,6 +589,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	d.ap.Hold = d.HandleHold
 	d.ap.NewContext = d.HandleNewContext
 	d.ap.Resume = d.handleResume
+	d.ap.Park = d.handlePark
 	d.ap.MoveIn = d.handleMoveIn
 	d.ap.SendNote = d.handleSendNote
 	d.ap.SwitchModel = d.handleModel

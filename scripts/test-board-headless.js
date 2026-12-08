@@ -2701,6 +2701,56 @@ async function waitChipSection(browser, base) {
 }
 
 // The gate bar under a card's terminal: its open gate or ask, its link, and the queue's own actions, gone once answered.
+async function gearFlagReloadSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", e => errors.push(String(e)));
+  try {
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof flagSet === "function" && typeof askUser === "function", null, { timeout: slow(15000) });
+    await p.evaluate(() => document.getElementById("gear").onclick());
+    const labels = await p.evaluate(() => [...document.querySelectorAll("#settings .ac-block")]
+      .filter(b => b.querySelector("input[data-flag]")).map(b => [...b.querySelectorAll(":scope > .ac-grid > label:not(.ac-check)")]
+        .map(l => l.firstChild.textContent.trim())));
+    labels.forEach((l, i) => {
+      const want = l.slice().sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+      if (!l.length || l.join("|") !== want.join("|")) fail("flagReload: block " + i + " is not alphabetical: " + l.join(", "));
+    });
+    const asked = () => p.evaluate(() => document.getElementById("ask").open && document.getElementById("ask-title").textContent);
+    const flip = () => p.evaluate(() => flagSet("stack", !flagOn("stack")));
+
+    await p.evaluate(() => document.getElementById("settings").close());
+    if (await asked()) fail("flagReload: closing with no change asked.");
+
+    await p.evaluate(() => document.getElementById("gear").onclick());
+    await flip(); await flip();
+    await p.evaluate(() => document.getElementById("settings").close());
+    if (await asked()) fail("flagReload: a flag flipped back still asked.");
+
+    await p.evaluate(() => document.getElementById("gear").onclick());
+    await flip();
+    await p.click("#settings .dlg-head h2");
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => document.getElementById("ask").open, null, { timeout: slow(5000) });
+    const title = await asked();
+    if (title !== "reload the board now?") fail("flagReload: the ask is titled " + title);
+    const btns = await p.evaluate(() => [...document.querySelectorAll("#ask-actions button")].map(b => b.textContent));
+    if (btns.join() !== "later,reload") fail("flagReload: the ask's buttons are " + btns.join());
+    await p.click('#ask-actions button:has-text("later")');
+    if (await asked()) fail("flagReload: later left the ask up.");
+
+    await p.evaluate(() => { window.__same = 1; document.getElementById("gear").onclick(); });
+    await flip();
+    await p.evaluate(() => document.getElementById("settings").close());
+    await p.waitForFunction(() => document.getElementById("ask").open, null, { timeout: slow(5000) });
+    await Promise.all([p.waitForEvent("framenavigated"), p.click('#ask-actions button:has-text("reload")')]);
+    await p.waitForFunction(() => typeof flagSet === "function", null, { timeout: slow(15000) });
+    if (await p.evaluate(() => window.__same)) fail("flagReload: reload did not reload the board.");
+    if (errors.length) fail("flagReload: page errors: " + errors.join(" | "));
+  } finally { await ctx.close(); }
+}
+
 async function gateBarSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage();
@@ -7919,6 +7969,75 @@ async function phoneHeaderSection(browser, base) {
   }
   if (errors.length) fail("phoneHeader: the page threw: " + errors.join(" | "));
 }
+// ── away rooms: left out of the header count and of differ, and back in the moment the mark clears ───────
+async function awayRoomsSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  mock.landList = [];
+  mock.landPerms = [];
+  const errors = [];
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1760, height: 700 } });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#stack-list .stackrow", { timeout: slow(15000) });
+    const read = (away, attached) => p.evaluate(([away, attached]) => {
+      flagSet("roomoff", true);
+      const issue = { answering: true, issues: [{ kind: "hooks", text: "atrium claude hooks: missing" }] };
+      const seen = "2026-12-01T00:00:00Z";
+      hubIsHub = true;
+      hubRooms = [{ name: "ap1", setup: { answering: true, issues: [] } }, { name: "sg4", setup: issue }];
+      hubInventory = [
+        { name: "ap1", transport: "direct", attached: true, first_seen: seen },
+        { name: "sg4", transport: "direct", attached: true, first_seen: seen },
+        { name: "sgg", transport: "direct", attached, first_seen: seen, expected_offline: away },
+      ];
+      if (attached) hubRooms.push({ name: "sgg", setup: issue });
+      paintRooms();
+      return { n: document.getElementById("rooms-t").dataset.n, u: document.getElementById("rooms-u").textContent };
+    }, [away, attached]);
+    const want = (tag, got, n, u) => {
+      if (got.n !== n || got.u.replace(/\s+/g, " ").trim() !== u) fail("awayRooms: " + tag + " read " + JSON.stringify(got) + ", want " + n + " " + u);
+    };
+    want("normal", await read(false, true), "3/3", "· 2 differ");
+    want("away, still connected", await read(true, true), "2/2", "· 1 differ");
+    want("away, disconnected", await read(true, false), "2/2", "· 1 differ");
+    want("disconnected, not away", await read(false, false), "2/3", "· 2 differ");
+    want("back", await read(false, true), "3/3", "· 2 differ");
+    const note = "sgg off on purpose for about 6 weeks (from 2026-12-07)";
+    const pop = await p.evaluate(note => {
+      const r = hubInventory.find(x => x.name === "sgg");
+      r.expected_offline = true;
+      r.expected_offline_note = note;
+      paintRooms();
+      const el = document.querySelector("#setuppop .hint");
+      const tip = document.querySelector(".rm.away .help");
+      return { hint: el ? el.textContent.trim() : null, tip: tip ? tip.dataset.tip : null };
+    }, note);
+    if (pop.hint !== null) fail("awayRooms: popover top text read " + JSON.stringify(pop.hint));
+    await p.evaluate(() => { window.pickRoom = n => { window.__picked = n; }; window.__picked = null; });
+    const row = p.locator("#setuppop .rm[data-room=sg4]");
+    const look = await row.evaluate(e => ({ cursor: getComputedStyle(e).cursor, title: e.dataset.tip }));
+    if (look.cursor !== "pointer" || look.title !== "click to focus") fail("awayRooms: room row read " + JSON.stringify(look));
+    await p.evaluate(() => { document.getElementById("setuppop").hidden = false; });
+    await row.locator("h5").dispatchEvent("mouseup");
+    if (await p.evaluate(() => window.__picked) !== "sg4") fail("awayRooms: a click on a room row did not focus it");
+    await p.evaluate(() => {
+      window.__picked = null;
+      const h = document.querySelector("#setuppop .rm[data-room=sg4] h5");
+      const r = document.createRange(); r.selectNodeContents(h);
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    });
+    await row.locator("h5").dispatchEvent("mouseup");
+    if (await p.evaluate(() => window.__picked) !== null) fail("awayRooms: mouse-up with text selected focused the room");
+    if (!pop.tip || !pop.tip.includes(note) || !pop.tip.includes("left out of the count")) fail("awayRooms: the away ? tip read " + JSON.stringify(pop.tip));
+    await ctx.close();
+  } finally {
+    mock.tasksMode = was;
+  }
+  if (errors.length) fail("awayRooms: the page threw: " + errors.join(" | "));
+}
 // ── the desktop top nav: every tab whole or in the overflow menu, the chips give way first ───────
 // and its right edge is inside the nav, or when it sits in the `more` menu. The phone width keeps its scrolling nav.
 async function topNavSection(browser, base) {
@@ -8126,13 +8245,13 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
     await p.check('input[data-flag="walk"]');
     if (!(await p.evaluate(() => flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === true))) fail("emergingSwitch: the review switch did not store on");
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -18554,6 +18673,51 @@ async function mOwnMessagesSection(browser) {
   if (!bad) console.log("mOwnMessages ok");
 }
 
+// A say to a card with no session is kept and typed once the woken session is ready, a minute or more later.
+async function mQueuedSaySection(browser) {
+  const st = mServer({});
+  const c = mCard("qs-1", { alias: "woken", display_title: "woken", status: "done", seen: { turn_ended_at: mIso(20 * M_MIN) } });
+  st.tasks = [c];
+  st.replies["qs-1"] = { source: "transcript", replies: [{ at: mIso(30 * M_MIN), text: "Done earlier." }], prompts: [] };
+  await st.open();
+  try {
+    const vp = M_VIEWS[0];
+    const { ctx, p, errors } = await mPage(browser, st, vp, "");
+    const tag = "mQueuedSay: ";
+    const woke = "resumed: it had no session, so this say started its conversation again.";
+    await p.route("**/v1/tasks/qs-1/message", r => r.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ delivered: "queued", warning: woke }) }));
+    await p.waitForSelector("#m-seg-all", { timeout: slow(10000) });
+    await p.tap("#m-seg-all");
+    await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
+    await p.tap('#m-list .row[data-id="qs-1"]');
+    await p.waitForSelector("#m-compose textarea", { timeout: slow(5000) });
+    await p.waitForFunction(() => document.getElementById("m-live").classList.contains("on"), null, { timeout: slow(10000) });
+    await until(() => st.streams.length, 10000, "the event stream").catch(() => {});
+    await p.fill("#m-compose textarea", "are you still there?");
+    await p.evaluate(() => document.querySelector("#m-compose textarea").dispatchEvent(new Event("input", { bubbles: true })));
+    await p.tap("#m-compose .mc-send");
+    await p.waitForFunction(() => /resumed/.test(document.querySelector("#m-compose .mc-note").textContent), null, { timeout: slow(5000) });
+    const late = new Date(Date.now() + 90000).toISOString();
+    st.replies["qs-1"] = { source: "transcript", replies: [{ at: mIso(30 * M_MIN), text: "Done earlier." }],
+      prompts: [{ at: late, text: "are you still there?", truncated: false, kind: "operator" }] };
+    st.send("task", Object.assign({}, c, { row: 1, status: "running", output_at: late, activity: { what: "tool", tool: "Bash", seconds: 2 } }));
+    await p.waitForFunction(() => /running/.test(document.getElementById("m-working").textContent), null, { timeout: slow(5000) }).catch(() => {});
+    await p.waitForFunction(() => document.querySelectorAll("#m-replies .reply.mine").length === 1 && !/queued/.test(document.getElementById("m-working").textContent), null, { timeout: slow(5000) }).catch(() => {});
+    const s = await p.evaluate(() => ({
+      mine: Array.from(document.querySelectorAll("#m-replies .reply.mine")).map(e => e.querySelector(".own").textContent.trim()),
+      working: document.getElementById("m-working").textContent.trim(),
+      note: document.querySelector("#m-compose .mc-note").textContent.trim() }));
+    if (s.mine.length !== 1 || s.mine[0] !== "are you still there?") fail(tag + "the message does not show once: " + JSON.stringify(s.mine));
+    if (/queued/.test(s.working) || !/running/.test(s.working)) fail(tag + "the status line is not one state: " + s.working);
+    if (s.note) fail(tag + "the queued notice stayed after delivery: " + s.note);
+    await mShot(p, "queued-say-" + vp.width);
+    if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
+    await ctx.close();
+  } finally { await st.close(); }
+  if (!bad) console.log("mQueuedSay ok");
+}
+
 // Bubble text selects and copies, each bubble has copy and reply, and a reply is a markdown quote in the composer.
 // Phone layout, paper and the default dark skin. The thread is not redrawn under a selection.
 async function mBubblesSection(browser) {
@@ -19779,7 +19943,7 @@ async function mPullUpSection(browser) {
         await p.waitForTimeout(25); // wait: the pace of a finger drag
       }
     };
-    const pill = () => p.evaluate(() => { const e = document.getElementById("m-pullup"); return { shown: !e.hidden, go: e.classList.contains("go"), text: e.textContent }; });
+    const pill = () => p.evaluate(() => { const e = document.getElementById("m-pullup"); return { shown: !e.hidden, go: e.classList.contains("go"), tap: e.classList.contains("tap"), text: e.textContent }; });
     const kept = () => p.evaluate(() => window.__pullMarker === 1);
     const toEnd = () => p.evaluate(() => { const e = document.getElementById("m-card-scroll"); e.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 })); e.scrollTop = e.scrollHeight; });
     const box = () => p.evaluate(() => { const r = document.getElementById("m-card-scroll").getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
@@ -19821,18 +19985,27 @@ async function mPullUpSection(browser) {
     if (!(await kept()) || loads) fail(tag + "a pull up from mid-thread reloaded the page");
     const top1 = await p.evaluate(() => document.getElementById("m-card-scroll").scrollTop);
     if (top1 <= 300) fail(tag + "a drag up from mid-thread did not scroll the thread: " + top1);
-    // the bottom edge strip counts from mid-thread, and coming back down before letting go does not reload
+    // the bottom edge strip no longer starts one from mid-thread
     await p.evaluate(() => { const e = document.getElementById("m-card-scroll"); e.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })); e.scrollTop = 300; });
     await frames(p, 3);
     const edgeY = Math.round((await box()).bottom - 8);
     await touch("touchStart", 200, edgeY);
     await move(200, edgeY, 200, edgeY - 120, 10);
-    const edge = await pill();
-    if (!edge.shown || !edge.go || !/release to reload/.test(edge.text)) fail(tag + "a pull from the edge strip showed " + JSON.stringify(edge));
-    await move(200, edgeY - 120, 200, edgeY + 4, 10);
+    if ((await pill()).shown) fail(tag + "a pull from the bottom edge mid-thread showed the pill");
     await touch("touchEnd");
     await p.waitForTimeout(500); // wait: absence, a reload would land here
-    if (!(await kept()) || loads) fail(tag + "a pull taken back before letting go reloaded the page");
+    if (!(await kept()) || loads) fail(tag + "a pull from the bottom edge mid-thread reloaded the page");
+    // a fling from just above the end that carries the thread to its end shows nothing
+    await p.evaluate(() => { const e = document.getElementById("m-card-scroll"); e.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })); e.scrollTop = e.scrollHeight - e.clientHeight - 60; });
+    await frames(p, 3);
+    await touch("touchStart", 200, mid + 100);
+    await move(200, mid + 100, 200, mid - 200, 4);
+    await touch("touchEnd");
+    await p.waitForTimeout(700); // wait: absence, the momentum and a reload would land here
+    const fl = await p.evaluate(() => { const e = document.getElementById("m-card-scroll"); return e.scrollHeight - e.scrollTop - e.clientHeight; });
+    if (fl > 2) fail(tag + "the fling did not reach the end: " + fl);
+    if ((await pill()).shown) fail(tag + "a fling that reached the end showed the pill");
+    if (!(await kept()) || loads) fail(tag + "a fling that reached the end reloaded the page");
     // from the composer nothing happens
     const ta = await p.evaluate(() => { const r = document.querySelector("#m-compose textarea").getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
     await toEnd(); await frames(p, 3);
@@ -19843,16 +20016,38 @@ async function mPullUpSection(browser) {
     await p.waitForTimeout(500); // wait: absence, a reload would land here
     if (!(await kept()) || loads) fail(tag + "a drag up from the composer reloaded the page");
     await p.evaluate(() => { const t = document.querySelector("#m-compose textarea"); if (t) t.blur(); });
-    // at the end, past the threshold, the pill says release and letting go reloads
-    await toEnd(); await frames(p, 3);
-    await touch("touchStart", 200, mid);
-    await move(200, mid, 200, mid - 120, 10);
-    const go = await pill();
-    if (!go.shown || !go.go || !/release to reload/.test(go.text)) fail(tag + "a long pull at the end showed " + JSON.stringify(go));
-    await touch("touchEnd");
+    // at the end, past the threshold, letting go leaves a tap to reload button and no reload
+    const long = async () => {
+      await toEnd(); await frames(p, 3);
+      await touch("touchStart", 200, mid);
+      await move(200, mid, 200, mid - 120, 10);
+      const go = await pill();
+      if (!go.shown || !go.go || !/tap to reload/.test(go.text)) fail(tag + "a long pull at the end showed " + JSON.stringify(go));
+      await touch("touchEnd");
+      await p.waitForTimeout(500); // wait: absence, a reload would land here
+      const b = await pill();
+      if (!b.shown || !b.tap || !/tap to reload/.test(b.text)) fail(tag + "letting go of a long pull left " + JSON.stringify(b));
+      if (!(await kept()) || loads) fail(tag + "letting go of a long pull reloaded the page");
+    };
+    await long();
+    await mShot(p, "pullup-tap-412");
+    await touch("touchStart", 200, mid); await touch("touchEnd");
+    await frames(p, 3);
+    if ((await pill()).shown) fail(tag + "a tap elsewhere left the button");
+    await long();
+    await p.evaluate(() => { const e = document.getElementById("m-card-scroll"); e.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })); e.scrollTop -= 200; });
+    await frames(p, 3);
+    if ((await pill()).shown) fail(tag + "a scroll left the button");
+    await long();
+    await until(async () => !(await pill()).shown, 8000, "the button to go by itself").catch(() => fail(tag + "the button stayed past its time"));
+    if (!(await kept()) || loads) fail(tag + "the button going by itself reloaded the page");
+    // tapping the button reloads
+    await long();
+    const btn = await p.evaluate(() => { const r = document.getElementById("m-pullup").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; });
+    await p.touchscreen.tap(btn.x, btn.y);
     await until(async () => !(await kept().catch(() => false)), 5000, "the reload").catch(() => {});
     await p.waitForLoadState("domcontentloaded").catch(() => {});
-    if (await kept().catch(() => false)) fail(tag + "a long pull up at the end did not reload the page");
+    if (await kept().catch(() => false)) fail(tag + "tapping the button did not reload the page");
     if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
     await ctx.close();
   } finally { await st.close(); }
@@ -21281,6 +21476,49 @@ async function noResumeButtonSection(browser, base) {
     if (!got.rows.every(h => h.includes("onclick=\"attachTask('"))) fail("noResumeButton: a cold row click is not open/select");
     if (!got.rows.every(h => /right-click menu/.test(h))) fail("noResumeButton: the hover does not point at the right-click menu");
     if (!got.menu.includes("resume")) fail("noResumeButton: the right-click menu lost resume: " + got.menu);
+    if (got.menu.includes("restart") || got.menu.includes("look…")) fail("noResumeButton: a parked card's menu has restart or look: " + got.menu);
+    if (!got.menu.includes("settings")) fail("noResumeButton: a parked card's menu lost settings: " + got.menu);
+    const liveMenu = await p.evaluate(() => {
+      const t = { id: "lv", status: "needs-input", supervised: true, tags: ["origin:agent"], resume_id: "r1", worktree: "w", display_title: "lv" };
+      return termMenuItems(t.id, t).filter(Boolean).map(i => i.label);
+    });
+    if (!liveMenu.includes("restart") || !liveMenu.includes("look…")) fail("noResumeButton: a running card's menu lost restart or look: " + liveMenu);
+    const park = await p.evaluate(() => {
+      const base = { supervised: true, tags: ["origin:agent"], resume_id: "r1", worktree: "w", status: "needs-input" };
+      const live = Object.assign({ id: "lv", display_title: "lv" }, base);
+      const asleep = Object.assign({ id: "pk", display_title: "pk", parked_at: "2026-10-13T10:00:00Z" }, base, { supervised: false });
+      const labels = t => termMenuItems(t.id, t).filter(Boolean).map(i => i.label);
+      const off = { menu: labels(live), row: termRow(asleep, false, false) };
+      flagSet("park", true);
+      const on = { menu: labels(live), row: termRow(asleep, false, false), live: termRow(live, false, false), slot: termStateSlot(asleep),
+        head: termHeading("g", "g:g", 1, true, "g", "", false, [asleep], false) };
+      flagSet("park", false);
+      return { off, on };
+    });
+    if (park.off.menu.includes("park") || /dormant|dmark/.test(park.off.row)) fail("park: the park flag is off and the board still shows it: " + park.off.menu);
+    if (!park.on.menu.includes("park")) fail("park: the flag is on and the menu has no park: " + park.on.menu);
+    if (!/class="card tab[^"]*dormant/.test(park.on.row) || !park.on.row.includes("dchip")) fail("park: a parked row is not dormant ");
+    if (/dormant|dmark/.test(park.on.live) || !park.on.slot.includes("dmark")) fail("park: the dormant look is on the wrong rows");
+    if (!park.on.head.includes("tgdorm")) fail("park: a shut group does not count its dormant cards");
+    const look = await p.evaluate(() => {
+      const base = { supervised: false, tags: ["origin:agent"], resume_id: "r1", worktree: "w", status: "needs-input",
+        parked_at: "2026-10-13T10:00:00Z", display_title: "pk", id: "pk" };
+      flagSet("park", true);
+      const listed = termListed(base, new Set());
+      const host = document.createElement("div");
+      host.className = "term-list";
+      host.innerHTML = termRow(base, false, false) + `<span class="chip cache pie"></span>`;
+      document.body.appendChild(host);
+      const px = e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; };
+      const out = { listed, bg: getComputedStyle(host.querySelector(".title .tname")).backgroundColor,
+        moon: px(host.querySelector(".dmark")), pie: px(host.querySelector(".chip.cache.pie")) };
+      host.remove();
+      flagSet("park", false);
+      return out;
+    });
+    if (!look.listed) fail("park: a parked card is hidden from the terminal list with no chip on");
+    if (look.bg !== "rgba(0, 0, 0, 0)") fail("park: the title of a dormant row has a background: " + look.bg);
+    if (look.moon[0] < look.pie[0] || look.moon[1] < look.pie[1]) fail("park: the moon is smaller than the timer: " + JSON.stringify(look));
     if (errors.length) fail("noResumeButton: page errors: " + errors.join("; "));
     else console.log("noResumeButton ok");
   } finally { await ctx.close(); }
@@ -21426,6 +21664,9 @@ async function offCardActionsSection(browser, base) {
     p.on("pageerror", e => errors.push(String(e)));
     await p.goto(base + "/", { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => typeof peekActions === "function" && typeof termMenuItems === "function", null, { timeout: slow(15000) });
+    await p.route("**/v1/tasks/parkedLive", r => r.fulfill({ contentType: "application/json",
+      body: JSON.stringify({ id: "parkedLive", display_title: "parkedLive", status: "needs-input", supervised: false, pid: 100,
+        parked_at: "2026-10-13T10:00:00Z", resume_id: "x", worktree: "w", tags: ["origin:agent"] }) }));
     await p.route("**/v1/tasks/doneLive", r => r.fulfill({ contentType: "application/json",
       body: JSON.stringify({ id: "doneLive", display_title: "doneLive", status: "done", supervised: true, pid: 0, resume_id: "x" }) }));
     const got = await p.evaluate(async () => {
@@ -21456,6 +21697,12 @@ async function offCardActionsSection(browser, base) {
         await cardMenu({ target: card, preventDefault() {}, stopPropagation() {} }, "doneLive");
         card.remove();
         out.doneLive.cardMenu = (shown || []).filter(Boolean).map(i => i.label);
+        shown = null;
+        card.className = "card";
+        document.body.appendChild(card);
+        await cardMenu({ target: card, preventDefault() {}, stopPropagation() {} }, "parkedLive");
+        card.remove();
+        out.parkedLive = (shown || []).filter(Boolean).map(i => i.label);
       } finally { showMenu = was; }
       return out;
     });
@@ -21474,6 +21721,7 @@ async function offCardActionsSection(browser, base) {
     // A done report leaves a card with no launcher running in its terminal, and pause was its only way down.
     for (const w of ["pause", "restart", "new context"]) if (!has(got.doneLive.menu, w)) fail("offCardActions: a done card whose runner is still up lost " + w + ": " + JSON.stringify(got.doneLive.menu));
     for (const w of ["pause", "restart", "handoff / clear context"]) if (!has(got.doneLive.cardMenu, w)) fail("offCardActions: a done card whose runner is still up lost " + w + " from its card menu: " + JSON.stringify(got.doneLive.cardMenu));
+    if (has(got.parkedLive, "restart") || !has(got.parkedLive, "resume")) fail("offCardActions: a parked card's card menu offers restart or lost resume: " + JSON.stringify(got.parkedLive));
     for (const w of ["exit", "restart"]) if (!has(got.doneLive.popup, w)) fail("offCardActions: a done card whose runner is still up lost " + w + " from its popup: " + JSON.stringify(got.doneLive.popup));
     if (errors.length) fail("offCardActions: page errors: " + errors.join("; "));
     else console.log("offCardActions ok");
@@ -21500,7 +21748,9 @@ async function pausedDeadSection(browser, base) {
         dead: mk("dead", { status: "dead" }),
         closed: mk("closed", { status: "dead", tags: ["atrium:closed"] }),
         running: mk("running", { status: "running", supervised: true, pid: 9 }),
+        parking: mk("parking", { status: "dead" }),
       };
+      termMarkParking("parking");
       lastTasks = Object.values(cards);
       const out = { kinds: {}, listed: {}, listedOn: {}, status: {}, popup: {} };
       const on = new Set(["paused"]);
@@ -21514,12 +21764,59 @@ async function pausedDeadSection(browser, base) {
         const st = peekStatus(t);
         out.status[k] = st && st.word;
       }
+      const asked = mk("asked", { parked_at: "2026-10-13T10:00:00Z", pid: 9, seen: { open_questions: ["which one?"], answered: false } });
+      out.askedPaused = (peekStatus(asked) || {}).word;
+      const box = document.createElement("div");
+      box.innerHTML = peekBody(asked, null);
+      out.askedBody = { bar: (box.querySelector(".peek-pausedbar") || {}).textContent || "", needs: !!box.querySelector(".peek-sec.need"),
+        resume: (box.querySelector(".peek-resume") || {}).textContent || "", quote: (box.querySelector(".peek-pausedq i") || {}).textContent || "" };
+      const holder = document.createElement("div");
+      holder.className = "peek on";
+      holder.style.cssText = "position:fixed;left:20px;top:20px;width:420px;z-index:9999";
+      holder.innerHTML = `<div class="peek-body">${peekBody(asked, null)}</div>`;
+      document.body.appendChild(holder);
+      const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+      const rgb = s => (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const ratio = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
+      out.contrast = [];
+      const skinNames = [...new Set([...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules].map(r => (r.selectorText || "").match(/data-skin="([a-z0-9-]+)"/)).filter(Boolean).map(m => m[1]); } catch (e) { return []; } }))];
+      for (const sk of ["", ...skinNames]) {
+        if (sk) document.documentElement.dataset.skin = sk; else delete document.documentElement.dataset.skin;
+        const cs = (sel, prop) => getComputedStyle(holder.querySelector(sel))[prop];
+        const bg1 = getComputedStyle(document.documentElement).getPropertyValue("--bg1-rgb").split(",").map(Number);
+        out.contrast.push({ skin: sk || "default",
+          bar: ratio(rgb(cs(".peek-pausedbar", "color")), rgb(cs(".peek-pausedbar", "backgroundColor"))),
+          resume: ratio(rgb(cs(".peek-resume", "color")), rgb(cs(".peek-resume", "backgroundColor"))),
+          quote: ratio(rgb(cs(".peek-pausedq i", "color")), bg1) });
+      }
+      holder.remove();
       out.closedEnded = termEnded(cards.closed);
+      out.parkingEnded = termEnded(cards.parking);
       out.summary = termSummary(new Set(["paused", "dead"]), 7);
       out.label = cardStatusLabel(cards.parked);
       return out;
     });
     const has = (k, w) => got.popup[k].includes(w);
+    if (!/PAUSED/.test(got.askedBody.bar) || !/since Oct 13/.test(got.askedBody.bar) || got.askedBody.needs || !/resume to answer/.test(got.askedBody.resume) || got.askedBody.quote !== "which one?") fail("pausedDead: a paused card's hover is not the PAUSED banner, grey quote and resume button: " + JSON.stringify(got.askedBody));
+    if (got.contrast.length < 20) fail("pausedDead: the contrast check saw " + got.contrast.length + " skins, so it proves nothing");
+    if (process.env.PAUSEDBAR_SHOTS) {
+      for (const r of got.contrast) {
+        await p.evaluate(sk => {
+          if (sk === "default") delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = sk;
+          document.body.style.background = "var(--bg-2)";
+          const t = { id: "asked", display_title: "main:dotagents", status: "needs-input", supervised: false, pid: 9, parked_at: "2026-10-13T10:00:00Z",
+            seen: { open_questions: ["Should the installer overwrite an existing settings.json, or merge into it?"], answered: false } };
+          let h = document.getElementById("pb-shot");
+          if (!h) { h = document.createElement("div"); h.id = "pb-shot"; h.className = "peek on"; h.style.cssText = "position:fixed;left:20px;top:20px;width:420px;z-index:9999"; document.body.appendChild(h); }
+          h.innerHTML = `<div class="peek-body">${peekBody(t, null)}</div>`;
+        }, r.skin);
+        await p.locator("#pb-shot").screenshot({ path: process.env.PAUSEDBAR_SHOTS + "/paused-" + r.skin + ".png" });
+      }
+    }
+    for (const r of got.contrast) {
+      if (r.bar < 4.5 || r.resume < 4.5 || r.quote < 3) fail("pausedDead: the paused hover text is hard to read in skin " + r.skin + ": " + JSON.stringify(r));
+    }
+    if (got.askedPaused !== "paused") fail("pausedDead: a paused card with an open question reads '" + got.askedPaused + "' in the hover, want paused");
     for (const k of ["paused", "parked"]) {
       if (!has(k, "resume")) fail("pausedDead: the " + k + " card's popup has no resume row: " + JSON.stringify(got.popup[k]));
       if (has(k, "new agent here")) fail("pausedDead: the " + k + " card's popup offers new agent here: " + JSON.stringify(got.popup[k]));
@@ -21532,6 +21829,7 @@ async function pausedDeadSection(browser, base) {
     if (has("dead", "resume")) fail("pausedDead: a dead card's popup has a resume row: " + JSON.stringify(got.popup.dead));
     if (has("closed", "new agent here") || has("closed", "resume")) fail("pausedDead: a dead card with no folder offers a way back: " + JSON.stringify(got.popup.closed));
     if (!got.closedEnded) fail("pausedDead: a closed card is not in the ended group behind the dead chip");
+    if (got.kinds.parking !== "paused" || got.parkingEnded) fail("pausedDead: a card just parked, still filed dead, left the strip: kind '" + got.kinds.parking + "', ended " + got.parkingEnded);
     if (has("running", "resume") || has("running", "new agent here")) fail("pausedDead: a running card's popup offers resume or new agent here: " + JSON.stringify(got.popup.running));
     if (got.label !== "paused") fail("pausedDead: cardStatusLabel of a parked card is '" + got.label + "'");
     if (!got.summary.startsWith("7 shown")) fail("pausedDead: the header reads '" + got.summary + "', want '7 shown ...'");
@@ -24847,6 +25145,23 @@ async function quickPasteSection(browser, base) {
     if (await p.evaluate(() => !!document.querySelector(".card.linkopen"))) fail("quickPaste: edit left the failed card");
     await p.evaluate(() => document.getElementById("launch").close());
 
+    // a link whose card is already open says so in the bar: the chip goes to the card, the row is that card, Enter goes there
+    await p.evaluate(() => { lastTasks = [{ id: "sg4~live", status: "working", supervised: true, room: "beta",
+      display_title: "answer each connect", worktree: "/wt/zrok-12", tags: ["pr:openziti/zrok#12"] }]; });
+    await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach(d => d.close()); });
+    await p.evaluate(() => openQuickPaste("https://github.com/openziti/zrok/pull/12"));
+    await p.waitForFunction(() => /go to card/.test((document.getElementById("sw-open") || {}).textContent || ""), null, { timeout: slow(5000) })
+      .catch(async () => fail("quickPaste: the bar did not say go to card for a live card: " + await p.textContent("#sw-open")));
+    const liveRow = await p.textContent("#sw-open");
+    if (!/answer each connect/.test(liveRow) || !/beta/.test(liveRow) || /open PR/i.test(liveRow))
+      fail("quickPaste: the live card's row was " + liveRow);
+    st.calls = [];
+    await p.press("#sw-q", "Enter");
+    await frames(p, 4);
+    if (st.calls.some(c => c.indexOf("/v1/open") >= 0 || c.indexOf("/v1/launch") >= 0))
+      fail("quickPaste: enter on a live card still opened the link: " + st.calls.join(" | "));
+    await p.evaluate(() => { lastTasks = []; document.querySelectorAll("dialog[open]").forEach(d => d.close()); });
+
     // A PLAIN PASTE OF A LINK OPENS IT AT ONCE (u-005): no bar, no dialog, one /v1/open, and its card attached.
     // The acceptance link, github.com/openziti/desktop-edge-win/pull/1095.
     const paste = async (url, wait = true) => {
@@ -26530,7 +26845,7 @@ async function revealChipSection(browser, base) {
 // THE BRIDGE RUNS FROM A SHUT GROUP. The attached card sits in a group the operator left shut: the group stays shut, the
 // bridge is level with its heading and the heading wears the attached frame. Opening the group moves the bridge to the
 // card's row and shutting it again moves it back to the heading.
-async function groupBridgeSection(browser, base) {
+async function groupBridgeSectionAt(browser, base, dpr) {
   const was = mock.tasksMode;
   mock.tasksMode = "untagged";
   // The card has to wear its repo's colour: a plain card keeps a hairline frame while its group's heading wears the
@@ -26538,7 +26853,7 @@ async function groupBridgeSection(browser, base) {
   // serial run keeps what each one leaves.
   const colorsWas = mock.cardColorsMock;
   mock.cardColorsMock = { default: "", repos: Object.assign({}, colorsWas.repos, { "github/openziti/ziti": "teal-dusk" }) };
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: dpr });
   try {
     const p = await ctx.newPage();
     const errors = [];
@@ -26614,10 +26929,45 @@ async function groupBridgeSection(browser, base) {
       const b = [...document.querySelectorAll("#term-layout .tabbridge")].find(x => !x.hidden), br = b.getBoundingClientRect();
       const path = b.querySelector("svg path");
       const ys = path ? path.getAttribute("d").match(/[ML]([\d.]+),([\d.]+)/g).map(m => parseFloat(m.split(",")[1])) : [];
-      return { frame: getComputedStyle(h).borderTopColor, bridge: br.height, head: hr.height, funnel: b.classList.contains("funnel"), ys };
+      return { frame: getComputedStyle(h).borderLeftColor, bridge: br.height, head: hr.height, funnel: b.classList.contains("funnel"), ys };
     });
     if (fun.frame !== cardFrame) fail("groupBridge: the heading frame " + fun.frame + " is not the attached card's " + cardFrame);
     if (!fun.funnel || fun.bridge <= fun.head + 2) fail("groupBridge: the bridge is not a funnel " + JSON.stringify(fun));
+
+    // The heading's frame and the funnel's straight run are two paintings, and at a fractional device ratio they round
+    // apart. A column on each, every row of the join: no row may be frame on one side and fill or ground on the other.
+    {
+      const skins = ["", "abyss", "clay", "cobalt", "daylight", "dusk", "ember", "fern", "frost", "glacier", "graphite", "linen", "mint", "moss", "noir", "oxide", "paper", "plum", "sandstone", "slate", "vapor", "website"];
+      for (const [pad, skin] of skins.flatMap(k => [[0, k], [0.5, k]])) {
+        await p.evaluate(([pad, skin]) => {
+          if (skin) document.documentElement.setAttribute("data-skin", skin); else document.documentElement.removeAttribute("data-skin");
+          document.querySelector(".termscroll").style.paddingTop = pad + "px";
+        }, [pad, skin]);
+        await settle();
+        const jn = await p.evaluate(() => { const r = document.querySelector("#term-list .tgroup.carries").getBoundingClientRect(); return { x: r.right, top: r.top, bottom: r.bottom, run: r.right + 6 }; });
+        const png = await p.screenshot({ clip: { x: jn.x - 12, y: Math.floor(jn.top / 4) * 4 - 8, width: 40, height: Math.ceil(jn.bottom - jn.top) + 20 } });
+        if (shots) fs.writeFileSync(path.join(shots, "join-" + dpr + "-" + pad + (skin ? "-" + skin : "") + ".png"), png);
+        const rows = await p.evaluate(async ([b64, dpr, runX]) => {
+          const img = new Image();
+          img.src = "data:image/png;base64," + b64;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = img.width; c.height = img.height;
+          const g = c.getContext("2d");
+          g.drawImage(img, 0, 0);
+          const px = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3));
+          const bad = [];
+          for (let y = 0; y < img.height; y++) {
+            const sc = img.width / 40, a = px(Math.round(6 * sc), y), b = px(Math.round(runX * sc), y);
+            if (a.some((v, k) => Math.abs(v - b[k]) > 80)) bad.push(y);
+          }
+          return bad;
+        }, [png.toString("base64"), dpr, jn.run - (jn.x - 12)]);
+        if (rows.length) fail("groupBridge: at ratio " + dpr + " (offset " + pad + "px, skin " + (skin || "default") + ") the heading's frame and the bridge differ on rows " + rows);
+      }
+    }
+    await p.evaluate(() => { document.documentElement.removeAttribute("data-skin"); document.querySelector(".termscroll").style.paddingTop = ""; });
+    await settle();
     await shot("group-bridge-after");
     // Attaching again, which is what going to the card does, leaves it shut.
     await p.evaluate(() => revealCard("u-disc"));
@@ -26638,6 +26988,11 @@ async function groupBridgeSection(browser, base) {
     level(await read(), "head", "the heading, shut again");
     if (errors.length) fail("groupBridge: page errors: " + errors.join(" | "));
   } finally { mock.tasksMode = was; mock.cardColorsMock = colorsWas; await ctx.close(); }
+}
+
+// Each device ratio is its own page: a screenshot is only as sharp as the context it is taken in.
+async function groupBridgeSection(browser, base) {
+  for (const dpr of [1, 1.25, 1.5, 2]) await groupBridgeSectionAt(browser, base, dpr);
   if (!bad) console.log("groupBridge ok");
 }
 
@@ -30903,7 +31258,7 @@ async function main() {
       u001Audit: u001AuditSection,
       pasteStart: pasteStartSection, pasteDone: pasteDoneSection, pasteOldRoom: pasteOldRoomSection, pasteTwice: pasteTwiceSection, pasteBusyCursor: pasteBusyCursorSection, pasteClose: pasteCloseSection,
       growlQuestionShots: growlQuestionShotsSection, growlQuestionBody: growlQuestionBodySection, growlReplyGrow: growlReplyGrowSection, growlChoices: growlChoicesSection, replies: repliesSection, repliesOf: repliesOfSection, repliesShots: repliesShotsSection, growlStable: growlStableSection, growlOnIt: growlOnItSection, mGrowlQuestion: mGrowlQuestionSection, mOpenQ: mOpenQSection, mAnswerQ: mAnswerQSection,mChatThumbs: mChatThumbsSection, mCleanUpForeign: mCleanUpForeignSection,mGrowlStack: mGrowlStackSection,
-      discreteGroup: discreteGroupSection, groupingPerView: groupingPerViewSection, repoColors: repoColorsSection, workerCardColors: workerCardColorsSection, borderColourLag: borderColourLagSection, minionPredicate: minionPredicateSection, minionNeedsYou: minionNeedsYouSection, minionReadyQuiet: minionReadyQuietSection, termMinionHidden: termMinionHiddenSection, boardMinionHidden: boardMinionHiddenSection, stackMinionHidden: stackMinionHiddenSection, phoneMinionHidden: phoneMinionHiddenSection, parkedStays: parkedStaysSection, noResumeButton: noResumeButtonSection, terminalsOneLine: terminalsOneLineSection, controlsCompact: controlsCompactSection, offCardActions: offCardActionsSection, termHeaderSize: termHeaderSizeSection, popupFit: popupFitSection, peekLaunch: peekLaunchSection, mReload: mReloadSection, mReconnect: mReconnectSection, mActivityRead: mActivityReadSection, mReadRetry: mReadRetrySection, mWorking: mWorkingSection, mOwnMessages: mOwnMessagesSection, mBubbles: mBubblesSection, mRecapSheet: mRecapSheetSection,
+      discreteGroup: discreteGroupSection, groupingPerView: groupingPerViewSection, repoColors: repoColorsSection, workerCardColors: workerCardColorsSection, borderColourLag: borderColourLagSection, minionPredicate: minionPredicateSection, minionNeedsYou: minionNeedsYouSection, minionReadyQuiet: minionReadyQuietSection, termMinionHidden: termMinionHiddenSection, boardMinionHidden: boardMinionHiddenSection, stackMinionHidden: stackMinionHiddenSection, phoneMinionHidden: phoneMinionHiddenSection, parkedStays: parkedStaysSection, noResumeButton: noResumeButtonSection, terminalsOneLine: terminalsOneLineSection, controlsCompact: controlsCompactSection, offCardActions: offCardActionsSection, termHeaderSize: termHeaderSizeSection, popupFit: popupFitSection, peekLaunch: peekLaunchSection, mReload: mReloadSection, mReconnect: mReconnectSection, mActivityRead: mActivityReadSection, mReadRetry: mReadRetrySection, mWorking: mWorkingSection, mOwnMessages: mOwnMessagesSection, mQueuedSay: mQueuedSaySection, mBubbles: mBubblesSection, mRecapSheet: mRecapSheetSection,
       mHomeOrder: mHomeOrderSection, cardUrlWayOut: cardUrlWayOutSection, phoneBoot: phoneBootSection, sayEnter: sayEnterSection, sendArrow: sendArrowSection, mTables: mTablesSection, mMarkdown: mMarkdownSection, mHostile: mHostileSection, mBubbleLinks: mBubbleLinksSection, mPictures: mPicturesSection, soundPhone: soundPhoneSection, phoneBell: phoneBellSection, mBell: mBellSection,
       mHomeOrder: mHomeOrderSection, cardUrlWayOut: cardUrlWayOutSection, phoneBoot: phoneBootSection, sayEnter: sayEnterSection, sendArrow: sendArrowSection, mTables: mTablesSection, mMarkdown: mMarkdownSection, mHostile: mHostileSection, mBubbleLinks: mBubbleLinksSection, mPictures: mPicturesSection, phoneRedirect: phoneRedirectSection,
       mHomeOrder: mHomeOrderSection, cardUrlWayOut: cardUrlWayOutSection, phoneBoot: phoneBootSection, sayEnter: sayEnterSection, sendArrow: sendArrowSection, mTables: mTablesSection, mMarkdown: mMarkdownSection, mHostile: mHostileSection, mBubbleLinks: mBubbleLinksSection, mPictures: mPicturesSection, mHidden: mHiddenSection, soundPhone: soundPhoneSection, phoneBell: phoneBellSection, mBell: mBellSection,
@@ -30917,10 +31272,10 @@ async function main() {
       mPull: mPullSection, mPullUp: mPullUpSection, mNoSideways: mNoSidewaysSection, joinedLive: joinedLiveSection, termEnded: termEndedSection, joinedClick: joinedClickSection, joinedHeldTile: joinedHeldTileSection, heldStrip: heldStripSection,
       coverPoll: coverPollSection, coverSteps: coverStepsSection, termBox: termBoxSection, termRowBleed: termRowBleedSection,
       termDebug: termDebugSection, termDebugPerCard: termDebugPerCardSection, termLag: termLagSection, termHiddenRedraw: termHiddenRedrawSection, termLastRead: termLastReadSection, termFollowBottom: termFollowBottomSection, termSortStarted: termSortStartedSection, termActivityWorkingFirst: termActivityWorkingFirstSection, termGroupDropSort: termGroupDropSortSection,
-      childUnderParent: childUnderParentSection, topNav: topNavSection, headerFold: headerFoldSection, tabsOrder: tabsOrderSection, emergingSwitch: emergingSwitchSection,
+      childUnderParent: childUnderParentSection, awayRooms: awayRoomsSection, topNav: topNavSection, headerFold: headerFoldSection, tabsOrder: tabsOrderSection, emergingSwitch: emergingSwitchSection,
       groupMenus: groupMenusSection, mGroupMenus: mGroupMenusSection, docsPage: docsPageSection,
       u002: u002Section, childFold: childFoldSection, childFoldSticks: childFoldSticksSection, childRollupCount: childRollupCountSection, nineAgentCounts: nineAgentCountsSection, liveHome: liveHomeSection, toastsTop: toastsTopSection, heldLink: heldLinkSection, groupBridge: groupBridgeSection, collapsedBridge: collapsedBridgeSection, selectedFits: selectedFitsSection, selectedFitsLone: selectedFitsLoneSection, termBarNowrap: termBarNowrapSection, childFits: childFitsSection, revealFolds: revealFoldsSection, revealKeepsCollapse: revealKeepsCollapseSection, revealChip: revealChipSection,
-      quickPaste: quickPasteSection, changeReq: changeReqSection, mChangeReq: mChangeReqSection, trayHead: trayHeadSection, emptyGroups: emptyGroupsSection, oneTooltip: oneTooltipSection, switchPrewarm: switchPrewarmSection, attachAtOnce: attachAtOnceSection, termDeadCard: termDeadCardSection, deadCardId: deadCardIdSection, fileView: fileViewSection, fileBack: fileBackSection, artifacts: artifactsSection, fileLinkDrawer: fileLinkDrawerSection, keepAlive: keepAliveSection, keptFileLink: keptFileLinkSection, switchBackCost: switchBackCostSection, keepMemory: keepMemorySection, };
+      quickPaste: quickPasteSection, changeReq: changeReqSection, mChangeReq: mChangeReqSection, trayHead: trayHeadSection, emptyGroups: emptyGroupsSection, oneTooltip: oneTooltipSection, switchPrewarm: switchPrewarmSection, attachAtOnce: attachAtOnceSection, termDeadCard: termDeadCardSection, deadCardId: deadCardIdSection, fileView: fileViewSection, fileBack: fileBackSection, artifacts: artifactsSection, fileLinkDrawer: fileLinkDrawerSection, keepAlive: keepAliveSection, keptFileLink: keptFileLinkSection, switchBackCost: switchBackCostSection, keepMemory: keepMemorySection, gearFlagReload: gearFlagReloadSection, };
     try {
       const unknown = ONLY.split(",").filter(n => typeof only[n] !== "function");
       if (unknown.length) {
@@ -32686,6 +33041,7 @@ async function main() {
     await unit("termWear", () => termWearSection(browser, base));
     await unit("waitChip", () => waitChipSection(browser, base));
     await unit("gateBar", () => gateBarSection(browser, base));
+    await unit("gearFlagReload", () => gearFlagReloadSection(browser, base));
     await unit("waitChipOff", () => flagOffSection(browser, base, "waitchip"));
     await unit("gateBarOff", () => flagOffSection(browser, base, "gatebar"));
     await unit("clearKeepsPage", () => clearKeepsPageSection(browser, base));
@@ -33102,6 +33458,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("mActivityRead", () => mActivityReadSection(browser));
     await unit("mReadRetry", () => mReadRetrySection(browser));
     await unit("mOwnMessages", () => mOwnMessagesSection(browser));
+    await unit("mQueuedSay", () => mQueuedSaySection(browser));
     await unit("mBubbles", () => mBubblesSection(browser));
     await unit("mRecapSheet", () => mRecapSheetSection(browser));
     await unit("mHomeOrder", () => mHomeOrderSection(browser));
@@ -33196,6 +33553,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("termSortStarted", () => termSortStartedSection(browser, base));
     await unit("termActivityWorkingFirst", () => termActivityWorkingFirstSection(browser, base));
     await unit("termGroupDropSort", () => termGroupDropSortSection(browser, base));
+    await unit("awayRooms", () => awayRoomsSection(browser, base));
     await unit("topNav", () => topNavSection(browser, base));
     await unit("headerFold", () => headerFoldSection(browser, base));
     await unit("tabsOrder", () => tabsOrderSection(browser, base));

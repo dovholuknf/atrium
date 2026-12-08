@@ -333,7 +333,7 @@ func (s *Store) refreshForge(ctx context.Context, ref Ref, dir string) {
 		return
 	}
 	sort.Strings(branches)
-	run, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgeRefreshWait)
+	run, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.forgeRefreshWithin())
 	defer cancel()
 	_, err = s.forge.once(ctx, key, func() (string, error) {
 		helper := s.helper(ref)

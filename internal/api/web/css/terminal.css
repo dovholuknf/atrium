@@ -38,7 +38,7 @@
      that scrolls. The list itself does not scroll, so nothing can pass under the tray. */
   .term-list {
     flex: 0 0 var(--termw, 260px); display: flex; flex-direction: column;
-    min-height: 0; overflow: hidden; padding-top: 5px;
+    min-height: 0; overflow: hidden; padding-top: 8px;
     /* Its own surface, so the page's grid does not show through. `body::before` lays a 60px grid over the
        whole page at a third opacity, which is texture behind the board and a defect behind a list: it draws
        bands across the strip that line up with nothing in it. Wall to wall cards hid it. Group headings leave
@@ -61,11 +61,11 @@
   .term-head .matchcount:empty { display: none; }
   .term-head .seg { flex: none; flex-wrap: nowrap; }
   .term-head .seg button { padding: 4px 7px; }
-  .tl-headed .term-list { padding-top: 40px; }
+  .tl-headed .term-list { padding-top: 43px; }
   /* The attention queue puts its pill beside the box, so the box takes a row of its own under the pill and the title. */
   :root:not([data-off~="attention"]) .term-head { flex-wrap: wrap; }
   :root:not([data-off~="attention"]) .term-head .fq { order: 1; flex: 1 0 100%; }
-  :root:not([data-off~="attention"]) .tl-headed .term-list { padding-top: 74px; }
+  :root:not([data-off~="attention"]) .tl-headed .term-list { padding-top: 77px; }
   /* The rows. Side and bottom padding keep a card's focus ring from being clipped by this scroll box. */
   .termscroll {
     flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
@@ -997,14 +997,16 @@
      from it. Full width like a row, open toward the pane like the tab it is. */
   .term-list .tgroup.carries, .term-list .tgroup.carries:hover {
     --framew: 3px; --fc: var(--tabc, var(--head)); --fbg: var(--tabbg, var(--shell-0));
-    width: 100%; box-sizing: border-box; padding: 3px 6px 3px 2px;
+    width: 100%; box-sizing: border-box; padding: 1px 6px 1px 0;
     color: var(--fc); background: var(--fbg);
-    border: 1px solid var(--fc); border-right-color: transparent;
-    border-top-right-radius: 0; border-bottom-right-radius: 0;
-    box-shadow: inset 0 calc(var(--framew) - 1px) 0 var(--fc), inset 0 calc(1px - var(--framew)) 0 var(--fc),
-      inset calc(var(--framew) - 1px) 0 0 var(--fc);
+    border: var(--framew) solid var(--fc); border-right: 1px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    position: relative; z-index: 1;
   }
   /* As the attached row does: worn, bare and plain frame in `--head`, the bare and plain ones on the skin's card. */
+  /* The bridge paints the top and bottom of the frame across the heading too, so no two boxes meet at the join. */
+  .term-list .tgroup.carries.seamless { border-top-color: transparent; border-bottom-color: transparent; background: none; z-index: 46; }
   .term-list .tgroup.carries.worn, .term-list .tgroup.carries.bare, .term-list .tgroup.carries.plain {
     --fc: var(--head);
   }

@@ -191,10 +191,16 @@ prefLive([TERM_SHOW_KEY + "*"], () => { paintTermShow(); renderTermList(); repai
 //             Parking frees the process and the chip is what lists it.
 //   `dead`    pinned, with its runner gone. Behind the dead chip.
 //   ``        not a row of the list.
+// The room files a parked card `dead` for the moment between its runner exiting and `parked_at` being set, and a dead
+// card falls out of the strip into the ended group. A card just parked by hand stays a paused row through that gap.
+const termParking = new Map();
+function termMarkParking(id) { termParking.set(id, Date.now() + 30000); }
+function termParkingNow(t) { return !t.parked_at && (termParking.get(t.id) || 0) > Date.now(); }
+
 function termRowKind(t) {
   if (t.status === "paused") return "paused";
   if (t.supervised || termJoined(t)) return "live";
-  if (t.parked_at) return "paused";
+  if (t.parked_at || termParkingNow(t)) return "paused";
   if (t.pinned) return "dead";
   return "";
 }
@@ -299,7 +305,7 @@ function termKept(t, show) {
 function termListed(t, show) {
   if (cardHidden(t)) return false;
   const k = termRowKind(t);
-  return k === "live" || (k !== "" && (termKept(t, show) || (k === "paused" && show.has("paused")) ||
+  return k === "live" || dormantOn(t) || (k !== "" && (termKept(t, show) || (k === "paused" && show.has("paused")) ||
     (k === "dead" && show.has("dead"))));
 }
 
@@ -509,11 +515,29 @@ function placeOneBridge(bridge, card, side) {
   side = side || bridgeSides();
   const lay = side.lay;
   if (lay) lay.classList.add("bridged");
+  if (card) card.classList.remove("seamless");
   // Nothing attached, or the list is not beside the terminal to begin with.
   // In `off` the list floats OVER the pane, so there is no gutter to cross.
   if (!lay || !card || (termListMode === "off" && !side.chat) || !side.live || document.querySelector("#walk-drawer:not([hidden])")) { bridge.hidden = true; return; }
 
   const l = lay.getBoundingClientRect();
+  // A shut group's heading is moved and sized by less than a device pixel onto whole ones, so the frame it paints and the funnel drawn
+  // beside it round the same way, whatever the ratio or the scroll.
+  if (card.classList.contains("tgroup") || card.classList.contains("carries")) {
+    const dpr = window.devicePixelRatio || 1, was = Number(card.dataset.nudge) || 0;
+    // A transition on the heading would animate the height this sets and the one measured below.
+    card.style.transition = "none";
+    // Measured bare again only when what the height depends on changed, so the inline height is not rewritten every pass.
+    const key = [dpr, card.className, card.offsetWidth, getComputedStyle(card).paddingTop, card.textContent, document.fonts && document.fonts.status].join("|");
+    if (card.dataset.natkey !== key) {
+      card.style.height = card.style.minHeight = "";
+      card.dataset.nat = card.getBoundingClientRect().height; card.dataset.natkey = key;
+    }
+    const h0 = Number(card.dataset.nat), hs = Math.ceil(h0 * dpr - 0.02) / dpr, hv = Math.abs(hs - h0) > 0.02 ? hs + "px" : "";
+    if (card.style.height !== hv) card.style.height = card.style.minHeight = hv;
+    const top = card.getBoundingClientRect().top - was, to = Math.round(top * dpr) / dpr - top;
+    if (Math.abs(to - was) > 0.02) { card.style.top = to + "px"; card.dataset.nudge = to; }
+  }
   const c = card.getBoundingClientRect();
   const list = document.getElementById("term-list");
   // Clipped by the box the rows scroll in, not the whole list, so a card
@@ -543,34 +567,46 @@ function placeOneBridge(bridge, card, side) {
   // From just inside the card's right edge to the inside of the pane's left
   // border, so it overlaps both and no seam shows at either end.
   const pw = pane ? parseFloat(getComputedStyle(pane).borderLeftWidth) || 1 : 1;
-  const from = c.right - 2, to = p.left + pw;
+  const dpr = window.devicePixelRatio || 1;
+  const snap = v => Math.round(v * dpr) / dpr;
+  // The heading is painted inside the scroller, which sits on a whole device pixel of its own.
+  const snapIn = (v, origin) => (Math.round(origin * dpr) + Math.round((v - origin) * dpr)) / dpr;
+  const funnel = card.classList.contains("tgroup") || card.classList.contains("carries");
+  const hfrom = funnel ? snap(c.left) : 0, from = funnel ? snap(c.right - 2) : c.right - 2, to = p.left + pw;
   if (to <= from) { bridge.hidden = true; return; }
   // A row scrolled up past the pane's top has nothing to meet there.
   const ceil = pane ? Math.max(lr.top, p.top) : lr.top;
   if (c.bottom <= ceil + 2) { bridge.hidden = true; return; }
 
   bridge.hidden = false;
-  bridge.style.left = (from - l.left) + "px";
-  bridge.style.width = (to - from) + "px";
+  const whole = funnel && c.top >= lr.top && c.bottom <= lr.bottom;
+  if (funnel) card.classList.toggle("seamless", whole);
+  const start = whole ? hfrom : from;
+  bridge.style.left = (start - l.left) + "px";
+  bridge.style.width = (to - start) + "px";
   // A shut group's bridge is a funnel: the heading's height at the heading, FLARE taller each side where it meets the pane.
-  const funnel = card.classList.contains("tgroup") || card.classList.contains("carries");
-  const up = funnel ? Math.max(0, Math.min(FUNNEL_FLARE, c.top - ceil)) : 0;
-  const down = funnel ? Math.max(0, Math.min(FUNNEL_FLARE, lr.bottom - c.bottom)) : 0;
-  const top = Math.max(c.top - up, ceil), bottom = Math.min(c.bottom + down, lr.bottom);
+  // The heading's frame is whole device pixels, and so is the straight run drawn beside it, see `funnelrun`.
+  const ct = funnel ? snap(c.top) : c.top, cb = funnel ? snap(c.bottom) : c.bottom;
+  const up = funnel ? snap(Math.max(0, Math.min(FUNNEL_FLARE, ct - ceil))) : 0;
+  const down = funnel ? snap(Math.max(0, Math.min(FUNNEL_FLARE, lr.bottom - cb))) : 0;
+  const top = Math.max(ct - up, ceil), bottom = Math.min(cb + down, lr.bottom);
   bridge.style.top = (top - l.top) + "px";
   bridge.style.height = (bottom - top) + "px";
   bridge.classList.toggle("funnel", funnel);
   if (funnel) {
-    const w = to - from, h = bottom - top, bw = parseFloat(getComputedStyle(card).getPropertyValue("--framew")) || 1;
-    const x = w * 0.4, y0 = Math.max(0, up), y1 = h - Math.max(0, down), k = bw / 2;
-    bridge.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="overflow:visible"><polygon style="fill:var(--tabbg)" points="0,${y0} ${x},${y0} ${w},0 ${w},${h} ${x},${y1} 0,${y1}"/><path style="fill:none;stroke:var(--tabc);stroke-width:var(--tabw)" d="M0,${y0 + k} L${x},${y0 + k} L${w},${k} M0,${y1 - k} L${x},${y1 - k} L${w},${h - k}"/></svg>`;
+    const w = to - start, h = bottom - top, bw = parseFloat(getComputedStyle(card).getPropertyValue("--framew")) || 1;
+    const hw = from - start, x = hw + (to - from) * 0.4, y0 = Math.max(0, up), y1 = h - Math.max(0, down), sw0 = Math.max(1, Math.floor(bw * dpr + 1e-6)) / dpr, k = sw0 / 2;
+    // The straight run is drawn without antialiasing so its edges land on whole device pixels, as the heading's frame
+    // does, and only the flare is smoothed, from just inside the run.
+    const rx = x + 2, stk = "fill:var(--tabc)";
+    bridge.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polygon style="fill:var(--tabbg)" points="${x},${y0} ${w},0 ${w},${h} ${x},${y1}"/><path style="fill:none;stroke:var(--tabc);stroke-width:${sw0}" d="M${x - 2},${y0 + k} L${x},${y0 + k} L${w},${k} M${x - 2},${y1 - k} L${x},${y1 - k} L${w},${h - k}"/><g class="funnelrun" shape-rendering="crispEdges"><rect style="fill:var(--tabbg)" x="${whole ? 0 : hw}" y="${y0}" width="${whole ? rx : rx - hw}" height="${y1 - y0}"/><rect style="${stk}" x="0" y="${y0}" width="${rx}" height="${sw0}"/><rect style="${stk}" x="0" y="${y1 - sw0}" width="${rx}" height="${sw0}"/></g></svg>`;
   } else if (bridge.firstChild) bridge.textContent = "";
   // The colours are the card's, whatever theme it is wearing.
   const cs = getComputedStyle(card);
   // A skin's card is a gradient, which has no background colour to copy. Its row says what to use.
   const flat = /rgba\(.*,\s*0\)$|transparent/.test(cs.backgroundColor);
   bridge.style.setProperty("--tabbg", flat ? cs.getPropertyValue("--tabbg").trim() || cs.backgroundColor : cs.backgroundColor);
-  bridge.style.setProperty("--tabc", cs.borderTopColor);
+  bridge.style.setProperty("--tabc", funnel ? cs.borderLeftColor : cs.borderTopColor);
   // A worn row's frame is its border plus an inset line, and it says how
   // thick in `--framew`. The bridge's edge is that thick too, or the frame
   // steps down where it crosses.
@@ -788,9 +824,9 @@ function termMenuItems(id, t) {
   const over = ["done", "dead", "paused"].includes(t.status) && !t.supervised;
   const stopped = t.status === "paused";
   return [
-    // The one used nearly every time. Only where atrium owns the terminal, since it types the exit keys, or on a
-    // parked card, which restarts as a resume.
-    !over && (t.supervised || (cardState(t) !== "off" && t.parked_at && t.resume_id)) ? {
+    // The one used nearly every time. Only where atrium owns the terminal, since it types the exit keys. A parked
+    // card has no process to exit and restart would only do what resume does.
+    !over && !t.parked_at && t.supervised ? {
       label: "restart",
       help: "Types the runner's exit keys (claude: ctrl-d twice), waits for it to leave, then starts it again " +
         "on this card, resuming the same conversation with the same model, effort, arguments and settings. " +
@@ -809,7 +845,7 @@ function termMenuItems(id, t) {
       act: () => cannotResume(t) ? toast("cannot resume", cannotResume(t)) : resumePausedCard(id)
     } : t.parked_at ? {
       label: "resume",
-      help: "This card was parked after sitting idle, so nothing is running. Starting it again resumes the same " +
+      help: "This card is parked, so nothing is running. Starting it again resumes the same " +
         "conversation, and its prompt cache is probably cold, so the first turn runs on a full context.",
       act: () => resumeParked(id)
     } : t.worktree && canResume(t) && !cannotResume(t) ? {
@@ -832,7 +868,7 @@ function termMenuItems(id, t) {
     { sep: true },
     // Everything about what this card is, the context limit included (settings-spine.js).
     { label: "settings", act: () => openTask(id) },
-    typeof openLookFor === "function" ? {
+    typeof openLookFor === "function" && !t.parked_at ? {
       label: "look…",
       help: "Opens the look page on this card's theme and font, to change them for this card alone.",
       act: () => openLookFor(id)
@@ -841,6 +877,12 @@ function termMenuItems(id, t) {
     typeof naCloneItem === "function" ? naCloneItem(id, t) : null,
     // What the board calls paused. It stops the runner and the card keeps its place, hidden from this list unless
     // the paused filter is on. Resume starts it again.
+    t.supervised && !over && flagOn("park") ? {
+      label: "park",
+      help: "Stops this card's process now, so it uses no cpu and no memory. The card stays on the board, dormant, and " +
+        "resume starts the same conversation again. Its prompt cache will be cold, so the first turn reads a full context.",
+      act: () => oneAtATime("park:" + id, () => parkNow(id))
+    } : null,
     t.supervised && !over ? {
       label: "pause",
       help: "Pauses the agent so it can be resumed later. The card stays on the board, and is left out of this " +
@@ -1138,6 +1180,7 @@ function termRoomFit(root) {
 // THE ONE STATE SLOT, beside the runner mark: the spinner while it works, else the cache countdown pie while the cache is
 // warm and a refresh is coming, else the snowflake once the cache is cold.
 function termStateSlot(t) {
+  if (dormantOn(t)) return `<span class="tstate"><span class="dmark"></span></span>`;
   if (workingNow(t)) return `<span class="tstate"><i class="tkidspin"></i></span>`;
   const chip = typeof keepaliveChip === "function" ? keepaliveChip(t) : "";
   if (/class="chip keepalive cache[^"]*\bpie\b/.test(chip)) return `<span class="tstate">${chip}</span>`;
@@ -1189,14 +1232,17 @@ function termInheritedTheme(t) {
   return null;
 }
 
+// A parked card shows as asleep, and only with the park flag on. With it off a parked row fades as a cold one.
+function dormantOn(t) { return !!t.parked_at && flagOn("park"); }
+
 function termRowWear(t, inherit) {
   // A row drawn with no parent passed in still wears what its pane wears: `themeFor` tints a nested card from its launcher.
   const tint = themeSource(t) ? null : inherit ? termTintOf(inherit) : termInheritedTheme(t);
   const given = themeSource(t) || tint;
   const th = given || themeFor(t);
   const on = termTask && t.id === termTask.id;
-  const wear = tint ? ((termCold(t) ? termWearOn.exited : termWearOn.idle) ? wearOf(tint) || NO_WEAR : NO_WEAR)
-    : given ? termWear(t, on, termCold(t)) : on ? { cls: " plain", style: "" } : NO_WEAR;
+  const wear = tint ? ((termCold(t) && !dormantOn(t) ? termWearOn.exited : termWearOn.idle) ? wearOf(tint) || NO_WEAR : NO_WEAR)
+    : given ? termWear(t, on, termCold(t) && !dormantOn(t)) : on ? { cls: " plain", style: "" } : NO_WEAR;
   return { cls: wear.cls, vars: (given ? `--tabc:${th.cursor || th.foreground};` : "") + `--tabbg:${th.background}` +
     (tint ? `;--tabedge:${tint.cursor || tint.foreground}` : "") + (wear.style ? ";" + wear.style : "") };
 }
@@ -1239,6 +1285,7 @@ function termRow(t, deep, kid, inherit, plain) {
     ? `<span class="chip accent kept" aria-label="${keptWord}. the filter would hide it" data-tip="${
       keptWord === "opening" ? "being started again here, so the filter keeps it listed"
         : "open in the pane, so the filter keeps it listed"}">${keptWord}</span>` : "";
+  const dormantChip = `<span class="chip dchip" data-tip="parked: nothing is running, no cpu and no memory. resume picks the same conversation up">dormant</span>`;
   const allKids = termKids.get(t.id) || [];
   const shut = termKidTotal(t) > 0 && termKidsShut(t);
   // A fold hides every child, one that needs you included: the warn chip on the parent is the signal (`termKidsToggle`).
@@ -1252,7 +1299,7 @@ function termRow(t, deep, kid, inherit, plain) {
            // so the bucket keeps the shape you gave it, and it still answers
            // a click: there is nothing to attach to, so it offers to start
            // the session again where it was.
-           termCold(t) && !keptOpen ? " cold" : keptOpen ? " kept" : ""}${waitRowCls(t)}${!kid && !plain && termAgeOrder() ? " noreorder" : ""}${wear.cls}${newCardClass(t)}"
+           termCold(t) && !keptOpen ? " cold" : keptOpen ? " kept" : ""}${dormantOn(t) ? " dormant" : ""}${waitRowCls(t)}${!kid && !plain && termAgeOrder() ? " noreorder" : ""}${wear.cls}${newCardClass(t)}"
          data-id="${t.id}"${kid || plain ? "" : termAgeOrder() ? "" : ` draggable="true"`}
          data-tip="${esc(hover + (termCold(t) ? (t.parked_at ? "\nparked after sitting idle. resume it from the right-click menu"
            : "\nthis one has exited. resume it from the right-click menu") +
@@ -1281,7 +1328,7 @@ function termRow(t, deep, kid, inherit, plain) {
                 : ""
             }</span>
         </div>
-        ${termRowChips(t, keptChip)}${plain ? "" : termKidsToggle(t, termKidTotal(t), termKidTotal(t) - shown.length, shut)}
+        ${termRowChips(t, keptChip + (dormantOn(t) ? dormantChip : ""))}${plain ? "" : termKidsToggle(t, termKidTotal(t), termKidTotal(t) - shown.length, shut)}
       </div>${termHeldLine(t)}
     </div>${kids ?`<div class="tkids">${kids}</div>` : ""}`;
 }
@@ -1816,6 +1863,7 @@ function termHeading(name, path, count, folded, group, style, movable, rows, emp
   // It wears the attached row's colours, so the heading, the bridge and the pane frame are one colour.
   const wear = carries ? termRowWear(termTask) : null;
   const run = folded && rows ? termRunningIn(rows) : 0;
+  const asleep = folded && rows ? rows.filter(dormantOn).length : 0;
   if (wear) style = ` style="${(style || "").replace(/^ style="|"$/g, "")};${wear.vars}"`;
   return `<button class="tgroup${style ? " hued" : ""}${movable ? " movable" : ""}${carries ? " carries" + wear.cls : ""}"${style || ""}${
       movable ? ` draggable="true" data-ghead="${esc(group)}"` : ""}
@@ -1826,6 +1874,7 @@ function termHeading(name, path, count, folded, group, style, movable, rows, emp
       ><span class="tgname">${esc(name)}</span
       ><span class="tgcount">${shown}</span>${
       group && movable ? `<span class="tgadd" role="button" aria-label="new agent in ${esc(group)}" data-tip="new agent in ${esc(group)}" data-gnew="${esc(group)}">+</span>` : ""}${
+      asleep ? `<span class="chip tgdorm" data-tip="${asleep} dormant in here"><i class="dmark"></i>${asleep}</span>` : ""}${
       run ? `<span class="chip tkidrun" data-tip="${run} running"><i class="tkidspin"></i>${run}</span>` : ""}</button>`;
 }
 
@@ -2262,7 +2311,7 @@ const TERM_ENDED_MAX = 30;
 const termEndedMore = new Set();
 
 function termEnded(t) {
-  return !!t && !t.offline && !t.supervised && !t.pinned && !t.parked_at &&
+  return !!t && !t.offline && !t.supervised && !t.pinned && !t.parked_at && !termParkingNow(t) &&
     (t.status === "done" || t.status === "dead");
 }
 

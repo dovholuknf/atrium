@@ -55,8 +55,9 @@ Most take `-WhatIf`, `-Check` or a dry run by default.
   the struct that uses them.
 - **`test-touched.sh` is what a worker runs before handing back**: the Go packages, headless units and node tests
   its diff touched, each with the reason it was picked (`test-touched-plan.js` makes the plan,
-  `test-touched-selftest.js` checks it). A touched package runs with every build tag its test files carry, `git`
-  included, and the run fails when one of its test files needs a tag the run does not pass. The whole board suite is for after landing: `check-board.sh`,
+  `test-touched-selftest.js` checks it). A touched package runs with every build tag its test files carry except
+  `git`, which only `ATRIUM_TEST_GIT=1` adds (CI runs it in `test.sh full`), and the run fails when one of its test
+  files needs another tag the run does not pass. The whole board suite is for after landing: `check-board.sh`,
   `test-board-headless.js` and `test-board-sharded.js` refuse a full run without `FULL_SUITE=1`.
 - `check-board.sh` syntax-checks the board, which nothing else parses before a browser does. `check-powershell.ps1`
   checks every `.ps1` parses, Windows job only. The `test-*.ps1` files are tests of scripts and run on Windows only.
@@ -116,6 +117,7 @@ open PR is also refused, and nothing is pushed, while another open PR to main ha
 | `merge-check.ps1` / `new-worktree.ps1` / `setup-merge-worktree.ps1` | merging, and worktrees with their `CLAUDE.md` links |
 | `install-git-hooks.ps1` | the `post-merge` hook that runs `atrium merged`, never failing a merge |
 | `provision-room.ps1` / `room-*.ps1` | making a machine a room over ssh: toolchain, account, folders, gate, spec, start, check |
+| `room-auth.ps1` / `room-auth-rooms.json` | one claude token per room, written to its `~/.atrium/room-auth/env` over ssh stdin |
 | `live/` | sg4's own start, stop and deploy scripts. Its README is the rules |
 | `release.sh` / `cut-release.sh` / `publish-release.sh` / `package-*` | building and publishing a release |
 | `scrub-history.go` / `land-history.go` | rewriting messages and authors before a push to GitHub. Never pushes |

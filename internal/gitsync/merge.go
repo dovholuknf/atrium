@@ -189,7 +189,7 @@ func (s *Store) MergeLand(ctx context.Context, name string, n int64, base, candi
 	if adopted && (mirror.Checkout == "" || mirror.Branch != IntegrationBranch) {
 		return refuse("%s", mirrorLandSentence(name, "the queue has no checkout of it that follows claude/main"))
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	now, _, err := s.tipOf(ctx, dir, IntegrationBranch)
 	if err != nil {
@@ -258,7 +258,7 @@ func (s *Store) MergeDrop(ctx context.Context, name string, n int64) error {
 		return err
 	}
 	defer unlock()
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	_, err = s.git(ctx, dir, gitexec.DeleteRef{Ref: MergeRef(n)})
 	return err
@@ -282,7 +282,7 @@ func (s *Store) DeleteLanded(ctx context.Context, name, branch, sha string) (boo
 		return false, err
 	}
 	defer unlock()
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	tip, ok, err := s.tipOf(ctx, dir, branch)
 	if err != nil || !ok || !strings.HasPrefix(tip, sha) {
@@ -388,7 +388,7 @@ func (s *Store) MergeLandCut(ctx context.Context, name string, n int64, by LandA
 	if why := s.mirrorKeeps(dir, MainRef); why != "" {
 		return c, refuse("%s", why)
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	for branch, into := range map[string]*string{IntegrationBranch: &c.ClaudeBefore, "main": &c.MainBefore} {
 		tip, ok, err := s.tipOf(ctx, dir, branch)
@@ -451,7 +451,7 @@ func (s *Store) OnMain(ctx context.Context, name, sha string) (bool, error) {
 	if err != nil || dir == "" {
 		return false, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	return s.isAncestor(ctx, dir, sha, MainRef)
 }

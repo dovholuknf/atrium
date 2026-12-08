@@ -28,6 +28,7 @@ type stdioBoard struct {
 	// peersAsked is the queries /v1/peers/rooms got, and rooms what it answers.
 	peersAsked []string
 	rooms      []map[string]any
+	reportedTo string
 }
 
 // acrossAnswer is what the fake room says to an address: local when it names
@@ -100,7 +101,8 @@ func (b *stdioBoard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	case r.URL.Path == "/v1/tasks/c2":
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "c2", "wire_name": "sa2", "status": "working"})
-	case r.URL.Path == "/v1/tasks/c1/report":
+	case r.URL.Path == "/v1/tasks/c1/report" || r.URL.Path == "/v1/tasks/c2/report":
+		b.reportedTo = r.URL.Path
 		_ = json.NewDecoder(r.Body).Decode(&b.report)
 		_ = json.NewEncoder(w).Encode(map[string]any{"recorded": true, "status": "done", "launcher_told": true})
 	default:

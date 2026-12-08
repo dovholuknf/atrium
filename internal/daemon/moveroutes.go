@@ -35,6 +35,12 @@ import (
 // maxMoveBundle is the most one bundle carries, so a hub never streams an unbounded transcript.
 const maxMoveBundle = 64 << 20
 
+// maxMoveTranscript is the most a conversation may be, which travels in moveChunk pieces rather than in one body.
+const maxMoveTranscript = 1 << 30
+
+// moveChunk is one piece of a streamed conversation.
+const moveChunk = 8 << 20
+
 // maxMoveBody is what a route reads: a full bundle base64 encoded in JSON is 4/3 of it, plus room for the rest.
 const maxMoveBody = maxMoveBundle/3*4 + 1<<20
 
@@ -55,6 +61,7 @@ type moveBundle struct {
 	Conversation string     `json:"conversation"`
 	Cwd          string     `json:"cwd,omitempty"`
 	Jsonl        []byte     `json:"jsonl,omitempty"`
+	JsonlSize    int64      `json:"jsonl_size,omitempty"`
 	Memory       []moveFile `json:"memory,omitempty"`
 	Files        []moveFile `json:"files,omitempty"`
 }
@@ -66,6 +73,7 @@ type moveAsk struct {
 	Room      string   `json:"room"`
 	Lease     int      `json:"lease_seconds"`
 	Wip       bool     `json:"wip"`
+	Fresh     bool     `json:"fresh"`
 	MsgID     string   `json:"msg_id"`
 	MsgIDs    []string `json:"msg_ids"`
 	From      string   `json:"from"`
@@ -81,6 +89,14 @@ type moveAsk struct {
 	Branch    string   `json:"branch"`
 	Base      string   `json:"base"`
 	Full      bool     `json:"full"`
+	NoHub     bool     `json:"no_hub"`
+	Stream    bool     `json:"stream"`
+	Tip       string   `json:"tip"`
+	Hub       bool     `json:"hub"`
+	Offset    int64    `json:"offset"`
+	Final     bool     `json:"final"`
+	Chunk     []byte   `json:"chunk"`
+	Conv      string   `json:"conv"`
 	Git       []byte   `json:"git"`
 	rawBundle json.RawMessage
 }
@@ -92,7 +108,7 @@ func (d *Daemon) moveHandler() http.Handler {
 		"bundle": d.moveBundle, "park": d.movePark, "moved": d.moveMoved, "queue": d.moveQueue,
 		"ack": d.moveAck, "release": d.moveRelease, "undo": d.moveUndo,
 		"receive": d.moveReceive, "deliver": d.moveDeliver, "adopt": d.moveAdopt,
-		"gitpack": d.moveGitPack, "worktree": d.moveWorktree, "unworktree": d.moveUnworktree,
+		"gitpack": d.moveGitPack, "jsonlread": d.moveJsonlRead, "jsonlwrite": d.moveJsonlWrite, "worktree": d.moveWorktree, "unworktree": d.moveUnworktree,
 	}
 	for name, fn := range steps {
 		fn := fn
@@ -190,6 +206,16 @@ func moveGit(dir string, op gitexec.Op) (string, error) {
 	return string(out), nil
 }
 
+// moveStage stages everything but atrium's own files. Git refuses an exclude naming a path .gitignore covers, and
+// such a path is out already, so the add is retried without the last entry.
+func moveStage(dir string) error {
+	_, err := moveGit(dir, gitexec.AddAll{Exclude: moveExclude})
+	if err != nil {
+		_, err = moveGit(dir, gitexec.AddAll{Exclude: moveExclude[:len(moveExclude)-1]})
+	}
+	return err
+}
+
 // moveCheck is checks 1 and 2 of the design, run again after the freeze: the card is idle and its tree is clean.
 // With wip, a dirty tree is committed instead of refused.
 func (d *Daemon) moveCheck(w http.ResponseWriter, _ *http.Request, in *moveAsk) {
@@ -214,7 +240,7 @@ func (d *Daemon) moveCheck(w http.ResponseWriter, _ *http.Request, in *moveAsk) 
 				} else {
 					room := strings.TrimSpace(in.Room)
 					log.Printf("[atrium] move: the wip commit in %s runs none of the repository's hooks, the card's agent could have written them", t.Worktree)
-					if _, err := moveGit(t.Worktree, gitexec.AddAll{Exclude: moveExclude}); err != nil {
+					if err := moveStage(t.Worktree); err != nil {
 						fails = append(fails, "dirty: "+err.Error())
 					} else if _, err := moveGit(t.Worktree, gitexec.Commit{Message: "WIP: move to " + room}); err != nil {
 						fails = append(fails, "dirty: "+err.Error())
@@ -269,13 +295,13 @@ func readCapped(path string, budget *int64) ([]byte, error) {
 		return nil, fmt.Errorf("%s is not a file", filepath.Base(path))
 	}
 	if fi.Size() > *budget {
-		return nil, errTooLarge
+		return nil, fmt.Errorf("%w: %s is %d bytes, more than the %d a move carries in one piece", errTooLarge, filepath.Base(path), fi.Size(), *budget)
 	}
 	*budget -= fi.Size()
 	return os.ReadFile(path)
 }
 
-var errTooLarge = errors.New("transcript too large")
+var errTooLarge = errors.New("too large")
 
 // moveBundle reads the card's last conversation, its project memory and its atrium files. A card with no
 // transcript still answers, with the files, so a --fresh move works.
@@ -294,7 +320,15 @@ func (d *Daemon) moveBundle(w http.ResponseWriter, _ *http.Request, in *moveAsk)
 		small.WriteJSONErr(w, code, err)
 	}
 	proj, err := api.ProjectDirFor(t.Worktree)
-	if err == nil && b.Conversation != "" && moveConvName.MatchString(b.Conversation) {
+	if err == nil && !in.Fresh && in.Stream && b.Conversation != "" && moveConvName.MatchString(b.Conversation) {
+		if fi, serr := os.Stat(filepath.Join(proj, b.Conversation+".jsonl")); serr == nil && fi.Mode().IsRegular() {
+			if fi.Size() > maxMoveTranscript {
+				fail(fmt.Errorf("%w: the conversation %s.jsonl is %d bytes, more than the %d a move carries", errTooLarge, b.Conversation, fi.Size(), int64(maxMoveTranscript)))
+				return
+			}
+			b.JsonlSize = fi.Size()
+		}
+	} else if err == nil && !in.Fresh && b.Conversation != "" && moveConvName.MatchString(b.Conversation) {
 		data, rerr := readCapped(filepath.Join(proj, b.Conversation+".jsonl"), &budget)
 		switch {
 		case rerr == nil:
@@ -344,6 +378,86 @@ func (d *Daemon) moveBundle(w http.ResponseWriter, _ *http.Request, in *moveAsk)
 	}
 	sort.Slice(b.Files, func(i, j int) bool { return b.Files[i].Name < b.Files[j].Name })
 	hublink.WriteJSONCode(w, http.StatusOK, b)
+}
+
+// moveJsonlRead is A answering one piece of the conversation, so the hub never holds the whole of it.
+func (d *Daemon) moveJsonlRead(w http.ResponseWriter, _ *http.Request, in *moveAsk) {
+	t := d.moveCard(w, in)
+	if t == nil {
+		return
+	}
+	conv := d.ConversationOf(t)
+	proj, err := api.ProjectDirFor(t.Worktree)
+	if err != nil || !moveConvName.MatchString(conv) || in.Offset < 0 {
+		small.WriteJSONErr(w, http.StatusBadRequest, errors.New("there is no conversation to read"))
+		return
+	}
+	f, err := os.Open(filepath.Join(proj, conv+".jsonl"))
+	if err != nil {
+		small.WriteJSONErr(w, http.StatusNotFound, err)
+		return
+	}
+	defer f.Close()
+	buf := make([]byte, moveChunk)
+	n, err := f.ReadAt(buf, in.Offset)
+	if err != nil && !errors.Is(err, io.EOF) {
+		small.WriteJSONErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	hublink.WriteJSONCode(w, http.StatusOK, map[string]any{"ok": true, "chunk": buf[:n], "eof": errors.Is(err, io.EOF)})
+}
+
+// moveJsonlWrite is B taking one piece at its offset into a partial file, renamed to the conversation on the last.
+func (d *Daemon) moveJsonlWrite(w http.ResponseWriter, _ *http.Request, in *moveAsk) {
+	cwdDir := strings.TrimSpace(in.Cwd)
+	if fi, err := os.Stat(cwdDir); err != nil || !fi.IsDir() {
+		small.WriteJSONErr(w, http.StatusBadRequest, errors.New("cwd is not a folder here"))
+		return
+	}
+	if !moveConvName.MatchString(in.Conv) {
+		small.WriteJSONErr(w, http.StatusBadRequest, errors.New("that conversation name is not allowed"))
+		return
+	}
+	proj, err := api.ProjectDirFor(cwdDir)
+	if err != nil {
+		small.WriteJSONErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	part, err := safepath.Contained(proj, filepath.Join(proj, in.Conv+".jsonl.part"))
+	if err != nil {
+		small.WriteJSONErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		small.WriteJSONErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if in.Offset == 0 {
+		_ = os.Remove(part)
+	}
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		small.WriteJSONErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	fi, err := f.Stat()
+	if err == nil && fi.Size() != in.Offset {
+		err = fmt.Errorf("the partial conversation is %d bytes, not %d", fi.Size(), in.Offset)
+	}
+	if err == nil {
+		_, err = f.WriteAt(in.Chunk, in.Offset)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && in.Final {
+		err = os.Rename(part, strings.TrimSuffix(part, ".part"))
+	}
+	if err != nil {
+		small.WriteJSONErr(w, http.StatusConflict, err)
+		return
+	}
+	hublink.WriteJSONCode(w, http.StatusOK, map[string]any{"ok": true, "size": in.Offset + int64(len(in.Chunk))})
 }
 
 // movePark parks the old runner as an idle park does: it exits, and the card stays, frozen and resumable.

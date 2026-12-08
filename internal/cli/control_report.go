@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/link"
@@ -16,7 +15,7 @@ import (
 // The room checks the commit and the reason, so nothing is recorded for one it refuses.
 func endReport(ctx context.Context, _ *mcp.CallToolRequest, body map[string]any) (link.EndOutput, error) {
 	out := link.EndOutput{}
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	if me == "" {
 		return out, fmt.Errorf("this is for a session atrium launched. this one has no ATRIUM_AGENT_NAME, " +
 			"so there is no card to end")
@@ -44,7 +43,7 @@ func endReport(ctx context.Context, _ *mcp.CallToolRequest, body map[string]any)
 
 // gateSet is atrium_gate on the stdio server: the room's gate endpoint for this session's card.
 func gateSet(ctx context.Context, body map[string]string) (string, bool, error) {
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	if me == "" {
 		return "", false, fmt.Errorf("atrium_gate is for a session atrium knows. this one has no ATRIUM_AGENT_NAME")
 	}
@@ -63,7 +62,7 @@ func gateSet(ctx context.Context, body map[string]string) (string, bool, error) 
 
 // linkFor is atrium_link on the stdio server: the room's link endpoint for this session's card.
 func linkFor(ctx context.Context, p string) (string, error) {
-	me := strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME"))
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	if me == "" {
 		return "", fmt.Errorf("atrium_link is for a session atrium knows. this one has no ATRIUM_AGENT_NAME")
 	}

@@ -236,6 +236,9 @@ func (r *Runner) start(ctx context.Context, args []string, stdin []byte, maxOut 
 	if bound <= 0 {
 		bound = CommandBound
 	}
+	if dl, ok := ctx.Deadline(); ok && time.Until(dl) < bound {
+		bound = time.Until(dl).Round(time.Millisecond)
+	}
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	// Cancelled with the runner as well as with the caller.

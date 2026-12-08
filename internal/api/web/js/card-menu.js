@@ -906,8 +906,8 @@ async function cardMenu(e, id) {
     // The same conversation, a fresh process. Only where atrium owns the terminal, since it types the exit
     // keys. Shown and dimmed elsewhere, with the reason, like pause.
     // Left out where atrium cannot do it: a session it does not own has no terminal to type into, and a
-    // parked card restarts as a resume, which needs the conversation id.
-    !over && (t.supervised || (cardState(t) !== "off" && t.parked_at && t.resume_id)) ? {
+    // parked card has no process to exit, so restart would only do what resume does.
+    !over && !t.parked_at && t.supervised ? {
       label: "restart",
       help: (isLeanCard(t) ? "Comes back lean. " : "") + "Types the runner's exit keys (claude: ctrl-d twice), waits for it to leave, then starts it again " +
         "on this card, resuming the same conversation with the same model, effort, arguments and settings. " +

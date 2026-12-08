@@ -175,6 +175,9 @@ if (-not $NoBuild) {
   }
 }
 $commit = git -C $Repo rev-parse HEAD
+# -NoBuild copies the binary already on disk, which can predate HEAD, and a local room is waited on for ITS commit.
+$localCommit = $commit
+if ($NoBuild -and -not $WhatIf) { $stamped = Get-BinCommit $AtriumNew; if ($stamped) { $localCommit = $stamped } }
 $live = Get-LiveCommits
 $current = @($want | Where-Object { Test-OnCommit $live[$_] $commit })
 foreach ($n in $current) {
@@ -314,7 +317,8 @@ $script:swapStart = Get-Date
 $script:sshHosts = @{}
 function Get-RoomLink {
   if (-not $remote.Contains($RoomName) -and -not $selfSwap.Contains($RoomName)) { return & $localRoomLink }
-  if (Test-RoomBackOnHub $RoomName $script:swapStart $commit) { return 'up' }
+  $wantCommit = if ($selfSwap.Contains($RoomName)) { $localCommit } else { $commit }
+  if (Test-RoomBackOnHub $RoomName $script:swapStart $wantCommit) { return 'up' }
   return 'down'
 }
 function Show-RoomLog([string]$Name) {

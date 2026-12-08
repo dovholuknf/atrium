@@ -1,0 +1,12 @@
+{
+  "about": "Rooms scripts/room-auth.ps1 signs in. ssh is a Host alias from ~/.ssh/config (the user lives there), as scripts/live/live-common.ps1 RemoteStart and provision-room.ps1 take it, local is the machine the script runs on. No credential belongs here.",
+  "rooms": [
+    { "name": "sg4-control", "local": true },
+    { "name": "claude-sg4", "local": true },
+    { "name": "sg3", "ssh": "sg3" },
+    { "name": "m1mini", "ssh": "m1mini" },
+    { "name": "oldmini-vm", "ssh": "oldmini-vm" },
+    { "name": "sgg", "ssh": "sgg" },
+    { "name": "sgg-zrok", "ssh": "sgg" }
+  ]
+}

@@ -35,6 +35,17 @@ func newHubRooms(store *hubstore.Store) *hubRooms {
 	return k
 }
 
+// attached is link.Hub.OnAttach, once per attach and never on a heartbeat: it is what ends an away mark.
+func (k *hubRooms) attached(name string) {
+	r, err := k.store.ByName(name)
+	if err != nil {
+		return
+	}
+	if cleared, err := k.store.ClearExpectedOffline(r.ID); err == nil && cleared && k.changed != nil {
+		k.changed()
+	}
+}
+
 // attaching is link.Hub.Attaching: asked when a room attaches and again on every heartbeat.
 func (k *hubRooms) attaching(name, host, ver string) error {
 	r, err := k.store.ByName(name)
@@ -49,9 +60,6 @@ func (k *hubRooms) attaching(name, host, ver string) error {
 		// Last heard from is bookkeeping. A store that halts on writing it does not unmake the room.
 		if err := k.store.Seen(r.ID, host, ver); err != nil && !errors.Is(err, hubstore.ErrHalted) {
 			return err
-		}
-		if cleared, err := k.store.ClearExpectedOffline(r.ID); err == nil && cleared && k.changed != nil {
-			k.changed()
 		}
 		return nil
 	case errors.Is(err, hubstore.ErrHalted):

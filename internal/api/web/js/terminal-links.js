@@ -1773,6 +1773,8 @@ function connectTerm(taskID) {
 
     // Was open, and now is not. Ask who left.
     if (within && !(await daemonAnswers())) {
+      // Another path may have re-attached while the daemon was being asked.
+      if (termSock !== sock) return;
       if (!attachSaidGone) {
         attachSaidGone = true;
         term.write("\r\n\x1b[38;5;244m[atrium] atrium went away. reconnecting" +

@@ -148,6 +148,10 @@ function peekStatus(t) {
     ? ago(cardSecs(cardWaitSeconds(t))) : "";
   const since = () => waited() ? ", " + waited() : "";
   const waiting = typeof isWaiting === "function" && isWaiting(t);
+  // Nothing is running, so the header says paused even with a question open. The question stays in its own section.
+  if (typeof cardPaused === "function" && cardPaused(t)) {
+    return { cls: "ps-plain", word: "paused", why: "no agent running. it can be resumed" };
+  }
   if (t.status === "needs-permission" && waiting) {
     return { cls: "ps-ask", word: "needs you", why: "permission to go on" + since() };
   }
@@ -160,10 +164,6 @@ function peekStatus(t) {
       return { cls: "ps-ask", word: "needs you", why: (n ? n + (n === 1 ? " question" : " questions") : "a question") + since() };
     }
     return { cls: "ps-turn", word: "your move", why: "its turn ended, nothing asked" + since() };
-  }
-  // A parked or paused card has no agent running: it is paused, whatever status it kept. Never "ready".
-  if (typeof cardPaused === "function" && cardPaused(t)) {
-    return { cls: "ps-plain", word: "paused", why: "no agent running. it can be resumed" };
   }
   const label = typeof statusLabel === "function" ? statusLabel(t.status) : t.status;
   return label ? { cls: "ps-plain", word: label, why: "" } : null;
@@ -197,17 +197,23 @@ function peekRows(t) {
   if (t.offline) need.push(row("offline", "room " + (fn("roomOf", t.id) || t.room || "") + " is offline. cannot restore terminal"));
   if (fn("isOutOfContact", t)) need.push(row("no contact", "nothing heard from the session, and no process to ask. it may be working or may have ended"));
   // A needs-input card with nothing asked is the status line's "your move", not something it needs from you.
-  if (fn("isWaiting", t) && (t.status !== "needs-input" || peekHasQuestions(t))) {
+  const paused = !!fn("cardPaused", t);
+  if (!paused && fn("isWaiting", t) && (t.status !== "needs-input" || peekHasQuestions(t))) {
     need.push(row(fn("statusLabel", t.status), (t.status === "needs-permission" ? "frozen waiting to be answered for " : "asked for you ") +
       fn("ago", fn("cardSecs", fn("cardWaitSeconds", t)))));
   }
   const hasQs = s.answered === false && (qs.length || s.questions_unparsed);
   // The question line is the first of the open questions, so it is only drawn when there is no list to show.
-  if (t.ask && !hasQs) {
+  if (t.ask && !hasQs && !paused) {
     const more = (t.asks_open || 0) - 1;
     need.push(row(t.ask_peer ? "asked " + t.ask_peer : "question", t.ask + (more > 0 ? ` (+${more} more)` : "")));
   }
-  if (s.answered === false && qs.length && typeof peekQuestionsHtml === "function") {
+  if (paused) {
+    // Nothing is running, so the last question is a quote for context and the way to answer it is to resume.
+    const q = hasQs && qs[0] || t.ask || "";
+    need.push(`<div class="peek-pausedq">${q ? `<div class="peek-pq-h">its last question, unanswered:</div><i>${esc(q)}</i>` : ""}` +
+      `<button type="button" class="peek-resume" data-id="${esc(t.id)}">&#9654; ${q ? "resume to answer" : "resume"}</button></div>`);
+  } else if (s.answered === false && qs.length && typeof peekQuestionsHtml === "function") {
     need.push(peekQuestionsHtml(t));
   } else if (hasQs) {
     need.push(row("", qs.length ? qs.map((q, i) => (i + 1) + ". " + q).join("\n") : "its last turn asked questions atrium could not read"));
@@ -221,7 +227,8 @@ function peekRows(t) {
   const recap = t.recap || (t.status === "done" ? "finished without saying what it did" : "");
   // close_when_done cards close when done. A card that stays open says nothing.
   const needSum = (fn("isBlocker", t) || fn("isStuck", t)) ? "blocked or stuck" : peekHasQuestions(t) ? "a question" : "waiting on you";
-  return (need.length ? `<div class="peek-sec need" data-drawer="need" data-label="needs you" data-sum="${esc(needSum)}">${need.join("")}</div>` : "") +
+  return (need.length ? (paused ? `<div class="peek-sec">${need.join("")}</div>`
+    : `<div class="peek-sec need" data-drawer="need" data-label="needs you" data-sum="${esc(needSum)}">${need.join("")}</div>`) : "") +
     peekKidsHtml(kids) +
     (t.lifetime ? `<div class="peek-sec">${row("close when done", "yes")}</div>` : "") +
     peekIdHtml(t) +
@@ -364,14 +371,17 @@ function peekBody(t, v) {
   // The repo/worktree:branch address, what a terminals row said in its own tooltip. That tooltip gives way to this
   // (see peekOwnsTip), so what it said is here. Title on one line, address and status under it on one.
   const where = t && typeof terminalLabel === "function" ? terminalLabel(t) : "";
-  const cold = t && typeof termCold === "function" && termCold(t)
-    ? (cardPaused(t) ? "paused: nothing is running. resume it below or from the right-click menu"
-      : "this one has exited. start a new agent in its folder from below") : "";
+  const paused = !!t && cardPaused(t);
+  const cold = t && typeof termCold === "function" && termCold(t) && !paused
+    ? "this one has exited. start a new agent in its folder from below" : "";
+  const pausedAt = paused && t.parked_at ? new Date(t.parked_at) : null;
+  const banner = paused ? `<div class="peek-pausedbar"><i>&#10074;&#10074;</i><b>PAUSED</b>` +
+    (pausedAt && !isNaN(pausedAt) ? `<span>since ${esc(pausedAt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>` : "") + `</div>` : "";
   // A folded parent draws none of its children, so the warn chip on its row has to be explained here.
   const kidsWait = t && typeof termKidsShut === "function" && (termKids.get(t.id) || []).length && termKidsShut(t)
     ? termKidsCount(t.id, termOwesHuman) : 0;
-  const head = `<div class="peek-head"><span class="peek-title">${esc(title)}</span>` +
-    (st ? `<div class="peek-status ${st.cls}"><b>${esc(st.word)}</b>${st.why ? `<span>${esc(st.why)}</span>` : ""}</div>` : "") +
+  const head = banner + `<div class="peek-head"><span class="peek-title">${esc(title)}</span>` +
+    (st && !paused ? `<div class="peek-status ${st.cls}"><b>${esc(st.word)}</b>${st.why ? `<span>${esc(st.why)}</span>` : ""}</div>` : "") +
     (kidsWait ? `<div class="peek-status ps-ask peek-kidwait"><b>${kidsWait} ${kidsWait === 1 ? "card" : "cards"}</b><span>under this one ${
       kidsWait === 1 ? "needs" : "need"} you</span></div>` : "") +
     `<div class="peek-meta">` +
@@ -650,6 +660,14 @@ function peekRecap(box) {
 // (they type the runner's own exit keys), so they are only on a supervised card that has not finished. See
 // exitTermNow and restartCard in js/terminal-debug.js. Open attaches where it can and opens the card's settings
 // where it cannot.
+function peekResume(t) {
+  return cannotResume(t) ? toast("cannot resume", cannotResume(t)) : t.status === "paused" ? resumePausedCard(t.id) : resumeParked(t.id);
+}
+document.addEventListener("click", ev => {
+  const b = ev.target && ev.target.closest && ev.target.closest(".peek-resume");
+  const t = b && peekCard(b.dataset.id);
+  if (t) { closePeek(); peekResume(t); }
+});
 function peekActions(box, id) {
   const t = peekCard(id);
   if (!t) return;
@@ -669,8 +687,7 @@ function peekActions(box, id) {
   // conversation is the thing to pick up. A dead card whose folder is still there has "new agent here" and no resume,
   // since there is no conversation to go back to. `cardPaused`, js/cardrules.js.
   if (cardPaused(t)) {
-    add("resume", "start its agent again on the conversation it had", () =>
-      cannotResume(t) ? toast("cannot resume", cannotResume(t)) : t.status === "paused" ? resumePausedCard(id) : resumeParked(id));
+    add("resume", "start its agent again on the conversation it had", () => peekResume(t));
   } else if (cardState(t) === "off" && !t.supervised && t.worktree && !termClosedGone(t)) {
     add("new agent here", "start a fresh agent in this card's folder, on this card", () =>
       openLaunch(t.runner || null, "", t.worktree, id, null, "here"));

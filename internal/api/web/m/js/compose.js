@@ -310,6 +310,7 @@
       atts: [], uploading: 0, last: "", opts, files, cmts: [], hide: !opts.compact
     };
     cur = state;
+    state.say = (kind, text) => say(kind, text);
 
     const timed = () => {
       const t = window.atriumVoice.timing(), s = x => ((x || 0) / 1000).toFixed(1) + "s";
@@ -935,6 +936,11 @@
       return { ok: false, note: "not sent: " + (e && e.message ? e.message : e) };
     }
   }
+  // A queued note goes once card.js sees the message in the session.
+  window.addEventListener("m-delivered", e => {
+    const id = e.detail && e.detail.id, n = cur && cur.el.querySelector(".mc-note"), bare = x => window.mNet ? window.mNet.bareId(x) : String(x);
+    if (cur && id && bare(id) === bare(cur.id) && n && n.dataset.kind === "queued") cur.say("", "");
+  });
   window.mCompose = { mount, unmount, insert, quote, attach, busy, holding, addComment, quoteAll, sendText, wireMic };
   // The board's header mic, over this page in the chat view, hands its words here to land in the box like a held mic's.
   window.addEventListener("message", e => {

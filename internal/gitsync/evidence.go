@@ -77,7 +77,7 @@ func (s *Store) ItemEvidence(ctx context.Context, name, branch string, shas []st
 	if why := CheckPushBranch(branch); why != "" {
 		return ev, refuse("%s", why)
 	}
-	ctx, cancel := context.WithTimeout(ctx, readBound)
+	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 	stamp := repoStamp(dir)
 	key := "evidence\x00" + dir + "\x00" + branch + "\x00" + strings.Join(slices.Sorted(slices.Values(shas)), " ") + "\x00" + stamp

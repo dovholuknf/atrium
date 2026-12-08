@@ -78,3 +78,54 @@ func TestALaunchedRunnerDoesNotInheritTheRoomsDebugSwitches(t *testing.T) {
 		t.Error("an unrelated inherited variable was dropped")
 	}
 }
+
+// scripts/room-auth.ps1 stores the claude token in ~/.atrium/room-auth/env. The launch strips every inherited
+// CLAUDE_CODE_ variable, so the room itself has to pass the stored one on to a runner it launches, and only to claude.
+func TestALaunchedClaudeRunnerGetsTheStoredRoomAuthToken(t *testing.T) {
+	d := testDaemon(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("ATRIUM_TEST_ENV_DUMP", "1")
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "inherited")
+	dir := filepath.Join(home, ".atrium", "room-auth")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "env"), []byte("CLAUDE_CODE_OAUTH_TOKEN=probe-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bash := filepath.Join(t.TempDir(), "bash.exe")
+	if err := os.WriteFile(bash, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seenFor := func(id, cmd string) map[string]string {
+		if _, err := d.st.SaveHarness(store.Harness{
+			ID: id, Label: id, Enabled: true, LaunchMode: store.LaunchPTY,
+			Cmd: cmd, BinPath: os.Args[0], Args: []string{"-test.run=^TestHelperEnvDump$"}, Env: map[string]string{"CLAUDE_CODE_GIT_BASH_PATH": bash},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		cwd := t.TempDir()
+		_, _ = d.Launch(shared.LaunchRequest{Harness: id, Cwd: cwd, SpawnedBy: store.HumanLauncher})
+		var raw []byte
+		testwait.Eventually(t, 10*time.Second, "the runner to write its environment", func() bool {
+			b, err := os.ReadFile(filepath.Join(cwd, "env.txt"))
+			raw = b
+			return err == nil
+		})
+		seen := map[string]string{}
+		for _, kv := range strings.Split(string(raw), "\n") {
+			if i := strings.Index(kv, "="); i > 0 {
+				seen[kv[:i]] = kv[i+1:]
+			}
+		}
+		return seen
+	}
+	if got := seenFor("claude-probe", "claude")["CLAUDE_CODE_OAUTH_TOKEN"]; got != "probe-token" {
+		t.Fatalf("the claude runner has CLAUDE_CODE_OAUTH_TOKEN=%q, want the stored one", got)
+	}
+	if got, ok := seenFor("other-probe", "other")["CLAUDE_CODE_OAUTH_TOKEN"]; ok {
+		t.Fatalf("a runner that is not claude got CLAUDE_CODE_OAUTH_TOKEN=%q", got)
+	}
+}

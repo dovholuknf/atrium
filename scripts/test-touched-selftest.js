@@ -31,13 +31,20 @@ check("go: the package", [...p.go.keys()].join() === "./internal/store", [...p.g
 check("go: the package's tags", p.tags.map(t => t.tag).join() === "integration", p.tags);
 check("go: no units, no node", !p.units.size && !p.node.size, [units(p), nodes(p)]);
 
-// every tag a touched package's test files carry, git included, each once
+// every tag a touched package's test files carry, each once, git only with ATRIUM_TEST_GIT=1
 p = P(["internal/cli/hook_nopoll_integration_test.go", "internal/store/tasks.go"]);
 check("integration: tag once", p.tags.map(t => t.tag).join() === "integration", p.tags);
 check("integration: both packages", [...p.go.keys()].sort().join() === "./internal/cli,./internal/store", [...p.go.keys()]);
+const gitEnv = process.env.ATRIUM_TEST_GIT;
+delete process.env.ATRIUM_TEST_GIT;
 p = P(["internal/gitsync/mergerun.go"]);
-check("git: a git package passes git", p.tags.map(t => t.tag).sort().join() === "git,integration", p.tags);
+check("git: left out without ATRIUM_TEST_GIT", p.tags.map(t => t.tag).join() === "integration", p.tags);
+check("git: not in the actions", !actions(p).includes("TAGS git"), actions(p));
+process.env.ATRIUM_TEST_GIT = "1";
+p = P(["internal/gitsync/mergerun.go"]);
+check("git: a git package passes git with ATRIUM_TEST_GIT=1", p.tags.map(t => t.tag).sort().join() === "git,integration", p.tags);
 check("git: in the actions", actions(p).includes("TAGS git"), actions(p));
+if (gitEnv === undefined) delete process.env.ATRIUM_TEST_GIT; else process.env.ATRIUM_TEST_GIT = gitEnv;
 const { buildTags } = require("./test-touched-plan.js");
 check("buildTags: platforms and negations are not tags", buildTags("//go:build integration && git && !windows\n").join() === "integration,git");
 check("buildTags: darwin only", buildTags("//go:build darwin\n").length === 0);

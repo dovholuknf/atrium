@@ -126,8 +126,10 @@ function pickRoom(name) {
 
 // ── the header chip ─────────────────────────────────────────────────────────
 
-// roomExpected is a room an operator marked offline on purpose, and only while the switch is on and it is away.
-const roomExpected = r => flagOn("roomoff") && !!r.expected_offline && !r.attached;
+// roomExpected is a room an operator marked away, connected or not, and only while the switch is on.
+const roomExpected = r => flagOn("roomoff") && !!r.expected_offline;
+// roomAway is by name, for the lists that hold attached rooms.
+const roomAway = name => hubInventory.some(r => r.name === name && roomExpected(r));
 
 // paintRooms draws the counter, which is the one thing on this board that says
 // what you are looking at.
@@ -175,10 +177,9 @@ function paintRooms() {
   // NEITHER IS THE HUB'S OWN MACHINE. Off is a switch somebody threw, not a
   // room that went missing, so it must not sit in the denominator making the
   // counter read as though something needs looking at.
-  const expected = hubInventory.filter(roomExpected);
   const unexpected = hubInventory.filter(r => r.transport !== "local" && (r.first_seen || r.attached) && !r.attached &&
     !roomExpected(r) && !hubRooms.some(h => h.name === r.name));
-  const here = room ? (hubRooms.some(r => r.name === room) ? 1 : 0) : live;
+  const here = room ? (hubRooms.some(r => r.name === room) ? 1 : 0) : hubRooms.filter(r => !roomAway(r.name)).length;
 
   const label = document.getElementById("rooms-t");
   let hint;
@@ -191,9 +192,7 @@ function paintRooms() {
     const total = relTotal();
     label.textContent = `${here}/${total} room${total === 1 ? "" : "s"}`;
     label.dataset.n = `${here}/${total}`;
-    hint = "click a room to focus on it.";
-    if (expected.length) hint += " " + expected.map(r => r.name + " is offline (expected)" +
-      (r.expected_offline_note ? ": " + r.expected_offline_note : "")).join(". ") + ".";
+    hint = "";
   }
   el.classList.toggle("partial", flagOn("roomoff") && !room && unexpected.length > 0);
   // `down` belonged to the folded-in stream state and coloured the whole chip as
@@ -214,6 +213,7 @@ function paintRooms() {
   up.hidden = !differing;
   up.innerHTML = differing ? `&middot; ${differing}<span class="w"> differ</span>` : "";
   el.classList.toggle("warn", differing > 0);
+  el.classList.toggle("red", drift.some(d => d.issues.some(i => i.red)));
   // One popup on hover: the hint rides in the checklist rather than in a tooltip beside it.
   delete el.dataset.tip;
   paintSetupPop(drift, hint);
@@ -272,18 +272,19 @@ function relMark(ver) {
 }
 // relGone is the rooms the hub has seen and that are not attached now.
 const relGone = () => hubInventory.filter(r => r.transport !== "local" && (r.attached || r.first_seen) &&
-  !hubRooms.some(h => h.name === r.name)).sort((a, b) => a.name.localeCompare(b.name));
+  !roomExpected(r) && !hubRooms.some(h => h.name === r.name)).sort((a, b) => a.name.localeCompare(b.name));
 // relTotal is the one room count: the pill's denominator and the popup's "of N". The hub is not a room.
-const relTotal = () => Math.max(hubRooms.length, hubInventory.filter(r =>
-  r.transport !== "local" && (r.attached || r.first_seen)).length);
+const relTotal = () => Math.max(hubRooms.filter(r => !roomAway(r.name)).length, hubInventory.filter(r =>
+  r.transport !== "local" && (r.attached || r.first_seen) && !roomExpected(r)).length);
 // relBehindRooms is relBehind without the hub, which keeps its row but is not a room that differs.
-const relBehindRooms = () => relBehind().filter(r => !r.hub);
+const relBehindRooms = () => relBehind().filter(r => !r.hub && !roomAway(r.name));
 // relDiffering is the names that differ, the one set the pill and the menu's summary line both count.
 function relDiffering(drift, gone) {
   const behind = releaseInfo ? relBehindRooms().map(r => r.name) : [];
   return new Set([...behind, ...gone.map(r => r.name), ...drift.map(d => d.name)]);
 }
-const relKindLabel = { build: "other build", hooks: "hooks to fix", checklist: "setup to fix" };
+const relKindLabel = { build: "other build", hooks: "hooks to fix", checklist: "setup to fix", login: "login needed", runner: "runner missing", hot: "hot" };
+const relRedKinds = new Set(["login", "runner", "hot"]);
 function relBlock(drift, gone) {
   const behind = releaseInfo ? relBehindRooms().map(r => r.name) : [];
   const kinds = new Map();
@@ -292,7 +293,7 @@ function relBlock(drift, gone) {
   if (!differ.size) return "";
   const parts = [];
   if (behind.length) parts.push(`${behind.length} behind ${esc(releaseInfo.latest)} &middot; <a href="${esc(releaseInfo.url)}" target="_blank" rel="noopener">release</a>`);
-  for (const [k, v] of kinds) parts.push(`${v.size} ${esc(k === "hooks" && v.size === 1 ? "hook to fix" : relKindLabel[k] || k)}`);
+  for (const [k, v] of [...kinds].sort((a, b) => relRedKinds.has(b[0]) - relRedKinds.has(a[0]))) parts.push(`${v.size} ${esc(k === "hooks" && v.size === 1 ? "hook to fix" : relKindLabel[k] || k)}`);
   if (gone.length) parts.push(`${gone.length} not attached`);
   const total = relTotal();
   return `<div class="relblock"><div class="relhead"><span class="tx">${differ.size} of ${total} ${total === 1 ? "room" : "rooms"} differ: ${parts.join(", ")}</span>
@@ -302,9 +303,10 @@ function relItems(ver) {
   if (relState(ver) !== "behind" || relDismissed()) return "";
   return `<div class="it"><span class="k">release</span><span class="tx">runs ${esc(ver)}, latest ${esc(releaseInfo.latest)}</span><span></span></div>`;
 }
+const T = ' data-tip="click to focus"';
 function relRowHtml(name, ver, hub) {
   const bad = relState(ver) === "behind" && !relDismissed();
-  return `<div class="rm${bad ? " bad" : ""}"><h5>${esc(name)}</h5><span class="ver">${esc(ver)}</span>${relMark(ver)}</div>` + relItems(ver);
+  return `<div class="rm${bad ? " bad" : ""}"${hub ? "" : ` data-room="${esc(name)}"${T}`}><h5>${esc(name)}</h5><span class="ver">${esc(ver)}</span>${relMark(ver)}</div>` + relItems(ver);
 }
 function relLine() {
   if (!releaseInfo) return "";
@@ -317,28 +319,34 @@ function relLine() {
 
 function setupChecklistHtml(drift, hint) {
   const by = new Map(drift.map(d => [d.name, d.issues]));
-  const rooms = hubRooms.filter(r => r.setup && r.setup.answering).sort((a, b) => a.name.localeCompare(b.name));
+  const rooms = hubRooms.filter(r => r.setup && r.setup.answering && !roomAway(r.name)).sort((a, b) => a.name.localeCompare(b.name));
   const gone = relGone();
   const head = (hint ? `<div class="hint">${esc(hint)}</div>` : "") + relLine() + relBlock(drift, gone);
   const hubRow = releaseInfo && releaseInfo.hub ? relRowHtml("hub", releaseInfo.hub, true) : "";
-  if (!rooms.length && !gone.length) return head + hubRow + `<div class="rm"><span class="none">no room has answered yet</span></div>`;
+  const awayRows = hubInventory.filter(r => r.transport !== "local" && roomExpected(r)).sort((a, b) => a.name.localeCompare(b.name))
+    .map(r => `<div class="rm away"><h5>${esc(r.name)}</h5><span class="awaytag">away</span><span class="help" tabindex="0" data-tip="${esc(r.expected_offline_note ? r.expected_offline_note + ". " + AWAY_HELP : AWAY_HELP)}">?</span><span class="grow"></span>${r.expected_offline_at ? `<span class="since">since ${esc(shortTime(r.expected_offline_at))}</span>` : ""}<button class="awaybtn" data-room="${esc(r.name)}" data-on="0">not away</button></div>`).join("");
+  if (!rooms.length && !gone.length && !awayRows) return head + hubRow + `<div class="rm"><span class="none">no room has answered yet</span></div>`;
   const html = rooms.map(r => {
     const issues = (by.get(r.name) || []).slice().sort((a, b) => a.kind.localeCompare(b.kind) || a.text.localeCompare(b.text));
-    if (!issues.length) return releaseInfo && r.version ? relRowHtml(r.name, r.version) : `<div class="rm"><h5>${esc(r.name)}</h5><span class="ok">&#10003;</span></div>`;
-    return `<div class="rm bad"><h5>${esc(r.name)}</h5>${r.version && releaseInfo ? `<span class="ver">${esc(r.version)}</span>${relMark(r.version)}` : ""}</div>` + relItems(r.version) + issues.map(i => {
+    if (!issues.length) return releaseInfo && r.version ? relRowHtml(r.name, r.version) : `<div class="rm" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5>${awayBtn(r.name)}<span class="ok">&#10003;</span></div>`;
+    return `<div class="rm bad" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5>${r.version && releaseInfo ? `<span class="ver">${esc(r.version)}</span>${relMark(r.version)}` : ""}</div>` + relItems(r.version) + issues.map(i => {
       const id = i.kind === "hooks" ? (r.setup.hooks_unreadable ? "" : "hooks") : i.fix ? i.id : "";
       const fix = id ? ` <button class="setupfix" data-room="${esc(r.name)}" data-id="${esc(id)}">fix</button>` : "";
       const tail = id
         ? "<span></span>"
         : setupWhyNot(r, i) ? `<span class="why">${esc(setupWhyNot(r, i))}</span>` : "<span></span>";
       const text = i.kind === "hooks" ? i.text.replace(/^atrium claude hooks: /, "") : i.text;
-      return `<div class="it"><span class="k">${esc(i.kind)}</span><span class="tx">${esc(text)}${fix}</span>${tail}</div>`;
+      return `<div class="it"><span class="k${i.red ? " red" : ""}">${esc(i.kind)}</span><span class="tx">${esc(text)}${fix}</span>${tail}</div>`;
     }).join("");
   }).join("");
-  const off = gone.map(r => `<div class="rm bad"><h5>${esc(r.name)}</h5></div>` +
+  const off = gone.map(r => `<div class="rm bad" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5></div>` +
     `<div class="it"><span class="k">attached</span><span class="tx">not attached, last seen ${esc(shortTime(r.last_seen))}</span><span></span></div>`).join("");
-  return head + hubRow + html + off;
+  return head + hubRow + html + off + awayRows;
 }
+// awayBtn is the "mark away" control on a healthy row, only with the switch on and never on the hub's own machine.
+const awayBtn = name => flagOn("roomoff") && !(hubRooms.find(r => r.name === name) || {}).local
+  ? `<span class="grow"></span><button class="awaybtn" data-room="${esc(name)}" data-on="1">mark away</button>` : "";
+const AWAY_HELP = "An away room is left out of the count and of differ, and launches skip it. The mark clears by itself the moment the room reconnects.";
 
 function paintSetupPop(drift, hint) {
   const el = document.getElementById("rooms");
@@ -368,11 +376,18 @@ function paintSetupPop(drift, hint) {
     document.addEventListener("pointerdown", e => { if (!pop.contains(e.target) && !el.contains(e.target)) close(); });
     document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
     const fixOne = (room, id) => id === "hooks" ? fixRoomHooks(room) : fixRoomSetup(room, id);
+    pop.addEventListener("mouseup", e => {
+      const row = e.target.closest && e.target.closest(".rm[data-room]");
+      if (!row || e.target.closest("button, .help")) return;
+      if (String(window.getSelection()).trim()) return;
+      pickRoom(row.dataset.room);
+    });
     pop.addEventListener("click", e => {
       const t = e.target.closest && e.target.closest("button");
       if (!t) return;
       if (t.classList.contains("reldismiss")) { localStorage.setItem("atrium.update.dismissed", releaseInfo.latest); paintRooms(); }
       else if (t.classList.contains("relundo")) { localStorage.removeItem("atrium.update.dismissed"); paintRooms(); }
+      else if (t.classList.contains("awaybtn")) busyWhile(t, () => setRoomAway(t.dataset.room, t.dataset.on === "1"));
       else if (t.classList.contains("setupfix")) busyWhile(t, () => fixOne(t.dataset.room, t.dataset.id), "fixing…");
     });
   }
@@ -411,8 +426,10 @@ function roomsWithSetupIssues() {
   const hubCommit = ((hubRooms.find(r => r.local && r.commit) || {}).commit) || "";
   for (const r of hubRooms) {
     const s = r.setup;
-    if (!s || !s.answering) continue;
+    if (!s || !s.answering || roomAway(r.name)) continue;
     const issues = Array.isArray(s.issues) ? s.issues.slice() : [];
+    for (const i of roomAlertItems((roomStats[r.name] || {}).alert, r.name)) issues.push({ kind: i.kind, text: i.text, red: true });
+    if (r.attached && r.login_needed && !issues.some(i => i.kind === "login")) issues.push({ kind: "login", text: r.login_needed, red: true });
     const c = r.commit || s.commit || "";
     // The same prefix compare as atrium-deploy's Get-RoomSkew, so the pill and the deploy check agree.
     if (c && hubCommit && !c.startsWith(hubCommit.slice(0, 7))) {
@@ -490,8 +507,8 @@ function roomPickerRows() {
       onclick="pickRoom('${q}')">
         <span class="dot"></span>
         <strong>${name}</strong>
-        <span class="meta"${roomExpected(r) ? ` data-tip="${esc(r.expected_offline_note || "offline on purpose")}"` : ""}>${roomExpected(r)
-          ? "offline (expected)" : "disconnected"}${r.last_seen
+        <span class="meta"${roomExpected(r) ? ` data-tip="${esc(r.expected_offline_note || "away")}"` : ""}>${roomExpected(r)
+          ? "away" : "disconnected"}${r.last_seen
           ? " &middot; " + esc(shortTime(r.last_seen)) : ""}</span>
         <span class="roomx" aria-label="forget ${name}, removing this stale room from the hub" data-tip="forget ${name}, removing this stale room from the hub"
           onclick="event.stopPropagation();rejectRoom('${q}')">&times;</span></button>`);
@@ -1093,15 +1110,15 @@ function paintRoomFacts(r) {
   }
   const eo = document.getElementById("rc-eo");
   if (eo) {
-    eo.hidden = !(flagOn("roomoff") && !r.attached && r.transport !== "local");
+    eo.hidden = !(flagOn("roomoff") && r.transport !== "local");
     const expected = !!r.expected_offline;
     const note = document.getElementById("rc-eo-note");
     note.hidden = expected;
     note.value = "";
     const btn = document.getElementById("rc-eo-btn");
-    btn.textContent = expected ? "expect it back" : "offline on purpose";
+    btn.textContent = expected ? "not away" : "mark away";
     btn.className = expected ? "go" : "no";
-    if (expected && r.expected_offline_note) state.innerHTML += ` <b>Offline on purpose:</b> ${esc(r.expected_offline_note)}`;
+    if (expected && r.expected_offline_note) state.innerHTML += ` <b>Away:</b> ${esc(r.expected_offline_note)}`;
   }
 }
 
@@ -1196,6 +1213,19 @@ async function markFromCog() {
   if (!r) return;
   await markRoom(r.name, r.state !== "marked-for-deletion");
   await openRoomCog(roomCfgFor);
+}
+
+// setRoomAway is the popover's button: mark a room away, or take the mark off.
+async function setRoomAway(name, on) {
+  try {
+    const got = await plainFetch("/_hub/inventory/expect-offline", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, on, note: "" })
+    });
+    if (!got.ok) throw new Error(((await got.json().catch(() => ({}))).error) || "the hub refused that");
+  } catch (e) { tellText("rooms", e.message); return; }
+  hubRead = 0;
+  await loadHubRooms();
+  renderRooms();
 }
 
 // expectOfflineFromCog marks the room in its own pane as offline on purpose, or takes the mark off.
