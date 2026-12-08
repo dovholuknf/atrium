@@ -120,11 +120,6 @@ func (c *controlMCP) classNow() time.Time {
 
 // lookupClass finds the calling card on its room and reads its tags. found is
 // false when the board could not be asked or no card answers to that name.
-//
-// A WORKER is tagged SubagentTag and not DirectorTag. Everything else is full:
-// directors, the resident merger, and a session a human started, which carries no
-// tags at all.
-// A worker tagged ElevatedTag also gets the launch tools. See atrium_need.
 func (c *controlMCP) lookupClass(ctx context.Context, room, agent string) (class ctl.Class, found bool) {
 	ctx, cancel := context.WithTimeout(ctx, controlTimeout)
 	defer cancel()
@@ -138,31 +133,41 @@ func (c *controlMCP) lookupClass(ctx context.Context, room, agent string) (class
 	if best == nil {
 		return ctl.ClassFull, false
 	}
-	if hasTag(best.Tags, ElevatedTag) {
+	return ClassOfTags(best.Tags), true
+}
+
+// ClassOfTags is the class a card's tags give it, on the hub and in a room's `atrium control` alike.
+//
+// A WORKER is tagged SubagentTag and not DirectorTag. Everything else is full:
+// directors, the resident merger, and a session a human started, which carries no
+// tags at all.
+// A worker tagged ElevatedTag also gets the launch tools. See atrium_need.
+func ClassOfTags(tags []string) (class ctl.Class) {
+	if hasTag(tags, ElevatedTag) {
 		defer func() {
 			if class != ctl.ClassFull && class != ctl.ClassFullResident {
 				class |= ctl.Elevated
 			}
 		}()
 	}
-	if hasTag(best.Tags, ChatTag) {
-		return ctl.ClassChat, true
+	if hasTag(tags, ChatTag) {
+		return ctl.ClassChat
 	}
-	if hasTag(best.Tags, ItemTag) && hasTag(best.Tags, SubagentTag) && !hasTag(best.Tags, DirectorTag) {
-		return ctl.ClassWorkerItem, true
+	if hasTag(tags, ItemTag) && hasTag(tags, SubagentTag) && !hasTag(tags, DirectorTag) {
+		return ctl.ClassWorkerItem
 	}
-	if hasTag(best.Tags, ReviewTag) && !hasTag(best.Tags, DirectorTag) {
-		return ctl.ClassWorkerReview, true
+	if hasTag(tags, ReviewTag) && !hasTag(tags, DirectorTag) {
+		return ctl.ClassWorkerReview
 	}
-	resident := hasTag(best.Tags, ResidentTag) || hasTag(best.Tags, DirectorTag) || hasTag(best.Tags, "atrium:orchestrator")
-	if hasTag(best.Tags, SubagentTag) && !hasTag(best.Tags, DirectorTag) {
+	resident := hasTag(tags, ResidentTag) || hasTag(tags, DirectorTag) || hasTag(tags, "atrium:orchestrator")
+	if hasTag(tags, SubagentTag) && !hasTag(tags, DirectorTag) {
 		if resident {
-			return ctl.ClassWorkerResident, true
+			return ctl.ClassWorkerResident
 		}
-		return ctl.ClassWorker, true
+		return ctl.ClassWorker
 	}
 	if resident {
-		return ctl.ClassFullResident, true
+		return ctl.ClassFullResident
 	}
-	return ctl.ClassFull, true
+	return ctl.ClassFull
 }

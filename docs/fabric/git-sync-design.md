@@ -217,8 +217,8 @@ init -Check` answered by ssh.
 
 - When the hub's mirror moves (section 4.3).
 - When a room attaches, for every repo the hub has, with `init` false. A hub restart is a reattach, so it converges.
-- When asked: `atrium rooms git sync <room> [<name>] [--init]` on the hub, `POST /_hub/git/sync`, and the control
-  MCP tool `atrium_git_sync(room, name, init)` for @merge and the directors. `init` only ever comes from a person or a
+- When asked: `atrium rooms git sync <room> [<name>] [--init]` on the hub and `POST /_hub/git/sync`, for
+  @merge and the directors. `init` only ever comes from a person or a
   director asking, never from an attach.
 
 ## 7. The room side: serving its branches, and the hub collecting them
@@ -245,7 +245,7 @@ The hub collects with
 `git -C <bare> fetch --no-tags --prune <url> +refs/heads/claude/*:refs/rooms/<room>/claude/*`, then delivers
 (section 4.3). A collect happens:
 
-- when asked: `atrium rooms git collect <room>`, `POST /_hub/git/collect`, `atrium_git_collect(room)`
+- when asked: `atrium rooms git collect <room>`, `POST /_hub/git/collect`
 - when a room attaches, after its syncs
 - every five minutes per attached room. A fetch with nothing new is one round trip
 
@@ -319,9 +319,9 @@ The script stays in the repo until stage 2 lands, with its header pointing here.
 
 ## 13. The agent-facing surface
 
-An agent commits on `claude/<id>` and finishes. That is all. Directors and @merge get two MCP tools,
-`atrium_git_sync` and `atrium_git_collect`, which ask the hub to do what it would do on its own timers anyway. No
-tool takes a path, a url or a refspec, so no agent can point atrium's git at anything but the configured repos.
+An agent commits on `claude/<id>` and finishes. That is all. Directors and @merge get two verbs on the hub,
+`atrium rooms git sync` and `atrium rooms git collect`, which ask the hub to do what it would do on its own timers anyway. No
+verb takes a path, a url or a refspec, so no agent can point atrium's git at anything but the configured repos.
 
 ## 14. Tests
 

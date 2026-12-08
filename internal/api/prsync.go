@@ -16,7 +16,7 @@ import (
 // prSyncCommits bounds the commits an answer lists.
 const prSyncCommits = 50
 
-// POST /v1/tasks/{id}/pr-sync: atrium_git_sync for a card a pull request's link opened. The head comes through the
+// POST /v1/tasks/{id}/pr-sync: `atrium pr-sync` for a card a pull request's link opened. The head comes through the
 // card's forge, which on a room with a hub is the hub's store, so the room needs no forge login. A refusal is a 409.
 func (s *Server) prSync(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), makeWorktreeDeadline)
@@ -46,7 +46,7 @@ func (s *Server) syncPRCard(ctx context.Context, id string) (gitsync.PRSyncResul
 	}
 	if k.kind != linkPR || k.num <= 0 {
 		return res, errors.New("this card was not opened from a pull request's link, so there is no pull request " +
-			"to fetch. atrium_git_sync with a room syncs claude/main")
+			"to fetch. atrium rooms git sync <room> syncs claude/main")
 	}
 	if t.Worktree == "" {
 		return res, errors.New("this card has no worktree to bring up to date")

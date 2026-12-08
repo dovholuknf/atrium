@@ -111,6 +111,7 @@ func (s *Store) SweepLanded(ctx context.Context, name string) (SweepResult, erro
 	if err != nil || dir == "" {
 		return res, err
 	}
+	defer s.saveHeld()
 	text, err := s.git(ctx, dir, gitexec.ForEachRef{Format: "%(refname) %(objectname) %(committerdate:unix)",
 		Patterns: []string{headsPrefix + "claude/", stashPrefix}})
 	if err != nil {

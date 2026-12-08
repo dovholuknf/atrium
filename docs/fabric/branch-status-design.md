@@ -302,7 +302,7 @@ click. It does not refuse, since 20 of 41 are reports that need no pruning.
 | open | nothing. Someone is on it | no button. The card is a link |
 | orphaned, code | decide. **Land** it (relaunch a worker on the branch, or cherry-pick), **keep** it (pin so it leaves the list), or **delete** it knowing it is gone | open diff, land, keep, delete |
 | orphaned, docs | **Read** it and harvest the report, then **delete**. Or **keep** | read, keep, delete |
-| room-only | **Push** it to the hub first, then treat as orphaned. Never delete: the room holds the only copy | push to hub (asks the card on that room to `atrium_git_push`, as `atrium_git_url` already says) |
+| room-only | **Push** it to the hub first, then treat as orphaned. Never delete: the room holds the only copy | push to hub (asks the card on that room to `git push hub`, as `atrium_git_url` already says) |
 
 `keep` is a mark, not a status: a `branch_keep(repo, branch, note, at)` row in the hub store, so a kept branch drops out
 of `orphaned` into a `kept` chip and does not nag. A kept branch that later gains a commit loses its mark. Open

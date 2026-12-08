@@ -21,7 +21,7 @@ const MaxBytes = 64 << 10
 
 // Starter is what `atrium resources init` writes.
 const Starter = `<!-- atrium resources for this room. Names and commands only. Never a token, password or key. -->
-<!-- One "## <name>" heading per entry, then free prose. Agents read this through atrium_resources. -->
+<!-- One "## <name>" heading per entry, then free prose. Agents read this with atrium resources. -->
 <!-- Say what the entry is, how to reach it, what is installed and where, and what it is good for. -->
 <!-- Suggested working-directory rule: one directory per card, ~/work/<card alias>. -->
 

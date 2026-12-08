@@ -1,45 +1,25 @@
 package link
 
 import (
-	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/dovholuknf/atrium/internal/base/resources"
 	"github.com/dovholuknf/atrium/internal/capability"
 	"github.com/dovholuknf/atrium/internal/hubstore"
-	"github.com/dovholuknf/atrium/internal/link/ctl"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// atrium_resources, the control tool that lists the machines and environments an agent may use. See
+// `GET /_hub/resources`, which `atrium resources` prints: the machines and environments an agent may use. See
 // docs/fabric/f-003-resources-design.md.
 //
-// IN THE WORKER SET, since workers are the ones who need a build machine. Stage 1 reads `resources.md` from the
-// state dir of the machine the HUB runs on, and the rooms the hub knows. A room on another machine has its own
-// file there, which stage 2 fans out to. The file names hosts, identities and commands and never a credential.
-
-const resourcesToolDesc = "List the machines and environments you may use: build machines reachable by ssh, what is " +
-	"installed on them and where, OpenZiti networks and which identity to use, test servers. CALL THIS before you " +
-	"look for a machine on your own or ask for one.\n\n" +
-	"Answers `file`, the inventory the operator keeps by hand in resources.md (one `## <name>` entry each, free prose), " +
-	"and `rooms`, the machines running atrium that the hub knows, with their OS and arch and whether they are " +
-	"online, and where each toolchain (go, node, python, git, gh) is on an online room. A room is itself an entry.\n\n" +
-	"Each room's `linux` is how it reaches Linux, from its own probes: the ssh hosts that answer and whether they " +
-	"have docker, whether wslc is there, and whether docker answers (DOCKER_HOST or local). Use these before you " +
-	"ask anyone for Linux or docker.\n\n" +
-	"Each online room's `hardware` is what its own read-only probe found: CPU and cores, total and free RAM, each GPU " +
-	"with its VRAM and cuda, rocm or metal, and free disk under the card root. A field the probe could not read is " +
-	"left out. Place GPU work with atrium_launch `needs`, like gpu:cuda or vram>=12g.\n\n" +
-	"READ-ONLY. No agent writes the file: if you find something that belongs in it, tell your director. It names " +
-	"hosts and commands and never holds a credential. Where an entry names a working directory rule, build there, " +
-	"so two cards do not collide."
-
-type resourcesInput struct{}
+// A room asks it over its link (hubask.go), since workers are the ones who need a build machine. Stage 1 reads
+// `resources.md` from the state dir of the machine the HUB runs on, and the rooms the hub knows. A room on another
+// machine has its own file there, which stage 2 fans out to. The file names hosts, identities and commands and never a credential.
 
 type resourceRoom struct {
 	Name    string `json:"name"`
@@ -207,21 +187,31 @@ func writeLinux(b *strings.Builder, l *resourceLinux) {
 	}
 }
 
-func (c *controlMCP) resourcesHandler(ctx context.Context, req *mcp.CallToolRequest, in resourcesInput) (
-	*mcp.CallToolResult, resourcesOutput, error) {
-
-	out := resourcesOutput{Rooms: []resourceRoom{}}
-	var dir string
-	if c.resourcesDir != nil {
-		dir = c.resourcesDir()
+// serveResources is `GET /_hub/resources`.
+func (p *Proxy) serveResources(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
 	}
+	out, err := resourcesAnswer(p.resourcesStateDir(), p.roomsForResources())
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// resourcesAnswer is resources.md from dir and the rooms, with the text `atrium resources` prints.
+func resourcesAnswer(dir string, rooms []resourceRoom) (resourcesOutput, error) {
+	out := resourcesOutput{Rooms: []resourceRoom{}}
 	var note string
 	if dir == "" {
 		note = "this hub has no state dir to read resources.md from."
 	} else {
 		text, exists, cut, err := resources.Read(dir)
 		if err != nil {
-			return nil, out, fmt.Errorf("resources.md could not be read: %v", err)
+			return out, fmt.Errorf("resources.md could not be read: %v", err)
 		}
 		out.File, out.Exists = text, exists
 		switch {
@@ -231,8 +221,8 @@ func (c *controlMCP) resourcesHandler(ctx context.Context, req *mcp.CallToolRequ
 			note = "resources.md is longer than " + fmt.Sprint(resources.MaxBytes) + " bytes and was cut."
 		}
 	}
-	if c.rooms != nil {
-		out.Rooms = c.rooms()
+	if rooms != nil {
+		out.Rooms = rooms
 	}
 
 	var b strings.Builder
@@ -265,9 +255,5 @@ func (c *controlMCP) resourcesHandler(ctx context.Context, req *mcp.CallToolRequ
 		}
 	}
 	out.Text = b.String()
-	return nil, out, nil
-}
-
-func (c *controlMCP) registerResources(s *mcp.Server, class ctl.Class) {
-	addTool(s, class, &mcp.Tool{Name: "atrium_resources", Description: resourcesToolDesc}, c.resourcesHandler)
+	return out, nil
 }

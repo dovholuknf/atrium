@@ -65,7 +65,7 @@ func TestTheHubsCapabilityListIsSavedFromItsMachineOnlyAndRoomsMayRead(t *testin
 	if code := from(http.MethodGet, ""); code != http.StatusOK {
 		t.Errorf("a read from elsewhere answered %d", code)
 	}
-	for _, path := range []string{"/_hub/capabilities", "/_hub/capabilities?room=a", "/_hub/capability-list"} {
+	for _, path := range []string{"/_hub/capabilities", "/_hub/capabilities?room=a", "/_hub/capability-list", "/_hub/resources"} {
 		if !hubAskPath(path) {
 			t.Errorf("a room may not ask %s", path)
 		}

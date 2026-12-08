@@ -11,7 +11,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// atrium_backlog and atrium_reports on the stdio server. THE TOOLS ARE THE HUB'S (link.AddRoomBacklogTools): this file
+// atrium_backlog on the stdio server. THE TOOL IS THE HUB'S (link.AddRoomBacklogTools): this file
 // only says how this server reaches the hub's rows, which is this room's daemon, which asks the hub over its link
 // (POST /v1/hub/ask, internal/daemon/hubask.go). The hub stamps who asked from the link.
 
@@ -35,10 +35,6 @@ func addBacklogTools(ctx context.Context, s *mcp.Server) {
 	link.AddRoomItemTools(s, call, me, room)
 	// And atrium_publish, which every worker prompt names. See link/docs_mcp.go.
 	link.AddRoomPublishTool(s, call, me)
-	// And atrium_files and atrium_get, the hub file drop. See link/docs/files_mcp.go.
-	link.AddRoomDropTools(s, call)
-	// And atrium_worktrees, asked of this room. See link/worktrees_mcp.go.
-	link.AddRoomWorktreesTool(s, me, room, askFor)
 	// And atrium_merge, from the session's own worktree. See link/merge_mcp.go.
 	link.AddRoomMergeTool(s, link.MergeDoor{
 		Call: call,

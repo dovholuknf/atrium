@@ -14,7 +14,7 @@ import (
 // REPORT_TO: a launch that names who its reports go to. See
 // docs/backlog/runtime/r-014.md.
 //
-// A card's launcher is who `atrium_report` goes to, who hears the silent-stop
+// A card's launcher is who `atrium_done` goes to, who hears the silent-stop
 // notice and who owed-report tracking counts against. A card started from the
 // board or a script has none, so a PR review started by gwt reported to nobody.
 // `report_to` names one. The name is KEPT AS GIVEN beside the resolved card and

@@ -100,6 +100,15 @@ func backlogFiler() (by, room string) {
 	return strings.TrimSpace(os.Getenv("ATRIUM_AGENT_NAME")), strings.TrimSpace(os.Getenv("ATRIUM_ROOM"))
 }
 
+// reportsBy is the filer as name@room, as the hub stamps a report that comes over a room's link.
+func reportsBy() string {
+	by, room := backlogFiler()
+	if by == "" || room == "" {
+		return by
+	}
+	return by + "@" + room
+}
+
 // stdinBody reads the body from stdin when it was given as a dash.
 func stdinBody(cmd *cobra.Command, body string) (string, error) {
 	if body != "-" {
@@ -401,8 +410,7 @@ func reportsReadCmd(board *string) *cobra.Command {
 			if peek {
 				err = backlogCall(*board, http.MethodGet, path, nil, &r)
 			} else {
-				by, _ := backlogFiler()
-				err = backlogCall(*board, http.MethodPost, path, map[string]string{"do": "read", "by": by}, &r)
+				err = backlogCall(*board, http.MethodPost, path, map[string]string{"do": "read", "by": reportsBy()}, &r)
 			}
 			if err != nil {
 				return err
@@ -432,10 +440,10 @@ func reportsAddCmd(board *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			by, room := backlogFiler()
+			_, room := backlogFiler()
 			var r hubstore.DirectorReport
 			err = backlogCall(*board, http.MethodPost, "/_hub/reports", map[string]string{
-				"to": to, "subject": subject, "body": text, "by": by, "room": room,
+				"to": to, "subject": subject, "body": text, "by": reportsBy(), "room": room,
 			}, &r)
 			if err != nil {
 				return err

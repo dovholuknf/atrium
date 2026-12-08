@@ -38,7 +38,7 @@ type HubGit struct {
 
 	Mu sync.Mutex
 	// issued is the token each card was launched with, IN THE CLEAR, so the room can push for a card that asked it to
-	// (atrium_git_push) with the same token. This is the one place the room holds a usable token: the forwarder's
+	// (atrium_done) with the same token. This is the one place the room holds a usable token: the forwarder's
 	// table (gitsync.CardTokens) keeps only a hash. Memory only, and dropped with the card.
 	Issued    map[string]IssuedToken
 	Transport func() (http.RoundTripper, error)
@@ -318,7 +318,7 @@ func (d *Service) RevokeHubGit(card string, since time.Time) {
 }
 
 // restoreHubGit puts back the tokens cards were launched with, so a runner the pty host kept through a room restart can
-// still fetch. Only the hash is kept, so `issued` (the clear token atrium_git_push sends) is not restored: GitPush for
+// still fetch. Only the hash is kept, so `issued` (the clear token the room pushes with) is not restored: GitPush for
 // such a card is refused until it is relaunched. A token whose card is gone is dropped.
 func (d *Service) RestoreHubGit() {
 	ct, ok := d.HubGit.Cards.(*gitsync.CardTokens)
@@ -337,7 +337,7 @@ func (d *Service) RestoreHubGit() {
 	}
 }
 
-// GitPush is atrium_git_push: the push `git push hub <branch>` is, run by the room in the card's own directory
+// GitPush is the push `git push hub <branch>` is, run by the room in the card's own directory
 // with no shell, under the same rules. A plain branch only. The clone's hub remote has to push to this room's
 // forwarder after every rewrite (gitsync.PushToHub), the room's git.push has to be `hub`, and a card that runs
 // outside code is refused. The push uses the room's own token for the card, so a runner kept through a restart can ask for it.

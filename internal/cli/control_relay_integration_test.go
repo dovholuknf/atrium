@@ -161,21 +161,7 @@ func TestStdioSayAgainstAnOlderRoom(t *testing.T) {
 	}
 }
 
-// atrium_report on the stdio server files on the caller's own card.
-func TestStdioReportFilesOnTheCallersCard(t *testing.T) {
-	b := &stdioBoard{}
-	stdioAgainst(t, b, "room-a")
-
-	_, out, err := reportHandler(context.Background(), nil, ReportInput{Status: "done", Summary: "did it", SHA: "abc"})
-	if err != nil || !out.Recorded || out.LauncherTold != true {
-		t.Fatalf("report = %+v, %v", out, err)
-	}
-	if b.report["status"] != "done" || b.report["recap"] != "did it" || b.report["sha"] != "abc" {
-		t.Fatalf("the room got %+v", b.report)
-	}
-}
-
-// ITEM 68. The stdio atrium_task and atrium_exit take a card on another room,
+// ITEM 68. `atrium task` and the stdio atrium_exit take a card on another room,
 // asked of this room, which asks its hub. A bare name never goes that way.
 func TestStdioTaskAndExitReachAnotherRoom(t *testing.T) {
 	b := &stdioBoard{}

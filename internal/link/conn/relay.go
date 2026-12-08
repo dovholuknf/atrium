@@ -45,7 +45,7 @@ const (
 	RelaySay   = "say"
 	RelayPeers = "peers"
 	// RelayCard reads one card on another room, and RelayExit asks one to
-	// leave. What atrium_task and atrium_exit do across rooms. See item 68 in
+	// leave. What `atrium task` and atrium_exit do across rooms. See item 68 in
 	// docs/backlog-2.md.
 	RelayCard = "card"
 	RelayExit = "exit"
@@ -56,7 +56,7 @@ const (
 	// `room`. Not idempotent, so nothing is ever held for it. See control_relay_launch.go.
 	RelayLaunch = "launch"
 	// RelayHub asks the hub's own backlog or reports endpoint, for a room's atrium_backlog and
-	// atrium_reports. The hub answers it itself, with no other room in it. See hubask.go.
+	// `atrium reports`. The hub answers it itself, with no other room in it. See hubask.go.
 	RelayHub = "hub"
 	// RelayHand carries a hook of a session started by hand to the card another room holds for its conversation. With
 	// no room it finds that room. See hand.go in internal/link.

@@ -58,7 +58,7 @@ type Room struct {
 	// Git says this room takes git syncs, so it tells its hub in the hello. Set only when
 	// the room's handler serves /v1/git/sync. See git.go.
 	Git bool
-	// Tools is where each toolchain is on this room, sent in the hello for atrium_resources.
+	// Tools is where each toolchain is on this room, sent in the hello for `atrium resources`.
 	Tools map[string]string
 	// IdleCPU reads this machine's idle CPU percent for the beat to carry to the hub. Nil, or ok false, says
 	// nothing and the hub counts the room as unknown.
@@ -140,7 +140,7 @@ type Room struct {
 	// repeats it across reconnects.
 	taking taker
 	// restarting makes sure one restart is acted on at a time, so two
-	// restart_atrium asks in quick succession do not both spawn a detached
+	// atrium restart asks in quick succession do not both spawn a detached
 	// restarter racing to bind the same address. See restarter and the Restart
 	// case in attach.
 	restarting restarter

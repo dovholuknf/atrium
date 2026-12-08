@@ -39,7 +39,7 @@ const (
 
 	DefaultFileCap int64 = 32 << 20
 	// MaxFileCap is the most the operator can raise the cap to: the room takes a file of 32 MiB and no more, so a larger
-	// hub cap would store files that atrium_get cannot fetch.
+	// hub cap would store files that `atrium drop get` cannot fetch.
 	MaxFileCap             int64 = 32 << 20
 	DefaultFileTotalCap    int64 = 512 << 20
 	DefaultFilePerCardHour       = 30

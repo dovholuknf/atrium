@@ -15,8 +15,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// atrium_backlog and atrium_reports, the control tools over /_hub/backlog and /_hub/reports. Full class has both,
-// and `workerTools` names atrium_reports. Both go through the hub, so a director on any room reads and writes the same rows.
+// atrium_backlog, the control tool over /_hub/backlog, full class only. `atrium reports` is the shell side of
+// /_hub/reports. It goes through the hub, so a director on any room reads and writes the same rows.
 // The HTTP half, and who may write, is in backlog.go. The audit lines are written there, so these tools write none.
 
 const backlogToolDesc = "The backlog, kept on the hub, so a director on any room sees an item filed on any other. " +
@@ -62,32 +62,7 @@ type backlogOutput struct {
 	Lines []string               `json:"lines,omitempty"`
 }
 
-const reportsToolDesc = "Director reports, kept on the hub, so a report from a director on any room reaches the " +
-	"orchestrator and the director it is for. Use it instead of `notes/director-reports.md`.\n\n" +
-	"A report is append-only and is marked read once somebody has read it. `to` is the department it is for, " +
-	"or leave it out for the orchestrator.\n\n" +
-	"action is one of:\n" +
-	"- `add {subject, body?, to?}`: leave a report. Answers its id.\n" +
-	"- `list {to?, unread?, limit?}`: newest first, with bodies.\n" +
-	"- `read {id}`: mark one read."
-
-type reportsInput struct {
-	Action  string `json:"action" jsonschema:"add, list or read"`
-	ID      string `json:"id,omitempty" jsonschema:"the report id, for read"`
-	To      string `json:"to,omitempty" jsonschema:"the department the report is for. for add, or to narrow a list"`
-	Subject string `json:"subject,omitempty" jsonschema:"for add: one line"`
-	Body    string `json:"body,omitempty" jsonschema:"for add: the report"`
-	Unread  bool   `json:"unread,omitempty" jsonschema:"for list: only reports not yet read"`
-	Limit   int    `json:"limit,omitempty" jsonschema:"for list: at most this many. default 100"`
-}
-
-type reportsOutput struct {
-	Reports []hubstore.DirectorReport `json:"reports,omitempty"`
-	Report  *hubstore.DirectorReport  `json:"report,omitempty"`
-	Note    string                    `json:"note,omitempty"`
-}
-
-// backlogTools is the two tools over one way to reach the hub's endpoints. The hub's own control MCP asks its board
+// backlogTools is the tool over one way to reach the hub's endpoints. The hub's own control MCP asks its board
 // over loopback. A room's stdio control asks its room, which carries the call over the link (hubask.go).
 type backlogTools struct {
 	call func(ctx context.Context, method, path string, body, out any) error
@@ -101,7 +76,7 @@ func (b backlogTools) ask(ctx context.Context, method, path, _ string, body, out
 	return b.call(ctx, method, path, body, out)
 }
 
-// tools is the two tools asking this hub's own board.
+// tools is the tool asking this hub's own board.
 func (c *controlMCP) tools() backlogTools {
 	return backlogTools{
 		call: func(ctx context.Context, method, path string, body, out any) error {
@@ -114,11 +89,10 @@ func (c *controlMCP) tools() backlogTools {
 func (c *controlMCP) registerBacklog(s *mcp.Server, class ctl.Class) {
 	t := c.tools()
 	addTool(s, class, &mcp.Tool{Name: "atrium_backlog", Description: backlogToolDesc}, t.backlogHandler)
-	addTool(s, class, &mcp.Tool{Name: "atrium_reports", Description: reportsToolDesc}, t.reportsHandler)
 }
 
-// AddRoomBacklogTools puts atrium_backlog and atrium_reports on a room's stdio control server. call reaches the hub's
-// /_hub/backlog and /_hub/reports through the room, and by and room are the session's own handle and room name, which
+// AddRoomBacklogTools puts atrium_backlog on a room's stdio control server. call reaches the hub's
+// /_hub/backlog through the room, and by and room are the session's own handle and room name, which
 // the stdio server has no request headers to read. The hub stamps both again from the link, so they are only a label.
 func AddRoomBacklogTools(s *mcp.Server, call func(ctx context.Context, method, path string, body, out any) error,
 	by, room string) {
@@ -139,7 +113,6 @@ func AddRoomBacklogTools(s *mcp.Server, call func(ctx context.Context, method, p
 		},
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "atrium_backlog", Description: backlogToolDesc}, t.backlogHandler)
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_reports", Description: reportsToolDesc}, t.reportsHandler)
 }
 
 // backlogRoom is the room a call is from, for the row's filed_room. Empty when the caller is not one of atrium's sessions.
@@ -291,56 +264,6 @@ func (c backlogTools) backlogOne(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, out, nil
 	}
 	return nil, out, &ctl.RefusedError{Msg: fmt.Sprintf("action %q is not one of list, get, file, status, priority, edit, append", in.Action)}
-}
-
-func (c backlogTools) reportsHandler(ctx context.Context, req *mcp.CallToolRequest, in reportsInput) (
-	*mcp.CallToolResult, reportsOutput, error) {
-
-	var out reportsOutput
-	switch strings.TrimSpace(in.Action) {
-	case "add":
-		if strings.TrimSpace(in.Subject) == "" {
-			return nil, out, &ctl.RefusedError{Msg: "add needs subject"}
-		}
-		var r hubstore.DirectorReport
-		err := c.ask(ctx, http.MethodPost, "/_hub/reports", "", map[string]any{
-			"to": strings.TrimSpace(in.To), "subject": in.Subject, "body": in.Body,
-			"by": c.by(req), "room": c.room(req)}, &r)
-		if err != nil {
-			return nil, out, err
-		}
-		out.Report = &r
-		return nil, out, nil
-	case "list":
-		q := url.Values{}
-		if t := strings.TrimSpace(in.To); t != "" {
-			q.Set("to", t)
-		}
-		if in.Unread {
-			q.Set("unread", "1")
-		}
-		if in.Limit > 0 {
-			q.Set("limit", strconv.Itoa(in.Limit))
-		}
-		err := c.ask(ctx, http.MethodGet, "/_hub/reports?"+q.Encode(), "", nil, &out)
-		if err == nil && len(out.Reports) == 0 {
-			out.Note = "no reports match"
-		}
-		return nil, out, err
-	case "read":
-		if strings.TrimSpace(in.ID) == "" {
-			return nil, out, &ctl.RefusedError{Msg: "read needs id"}
-		}
-		var r hubstore.DirectorReport
-		err := c.ask(ctx, http.MethodPost, "/_hub/reports/"+url.PathEscape(strings.TrimSpace(in.ID)), "",
-			map[string]any{"do": "read", "by": c.by(req)}, &r)
-		if err != nil {
-			return nil, out, err
-		}
-		out.Report = &r
-		return nil, out, nil
-	}
-	return nil, out, &ctl.RefusedError{Msg: fmt.Sprintf("action %q is not one of add, list, read", in.Action)}
 }
 
 // ItemTagPrefix is what a launch tag starts with to name the backlog item the card works on: `item:f-new-thing`.

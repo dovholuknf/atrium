@@ -16,7 +16,7 @@ listener receives today.
 - `controlMCP.deliverAs` (`control_relay.go`) resolves a name on a room and posts `/v1/tasks/{id}/message` with a
   `from`, a `kind` and `wake`. A post whose answer was lost is `unconfirmed` and never sent again. The hub holds no
   message: a cross-room say the target cannot take is kept by the SENDER'S room.
-- `/_forge/ci` (`atrium_ci`) is a room asking the hub to poll GitHub. Nothing on the hub is told when a run ends.
+- `/_forge/ci` (`atrium ci`) is a room asking the hub to poll GitHub. Nothing on the hub is told when a run ends.
 - `hub_setting` holds hub-owned values such as the VAPID private key, which atrium mints and never returns.
 - `github.com/golang-jwt/jwt/v5` is already a direct dependency.
 

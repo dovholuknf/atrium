@@ -192,7 +192,7 @@ type SyncResult struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// PRSyncResult is a PR card's branch brought to its pull request's head (atrium_git_sync with no room). State is
+// PRSyncResult is a PR card's branch brought to its pull request's head (`atrium pr-sync`). State is
 // `current`, `fast-forward` or `reset` (the PR was force-pushed). Commits are the ones new to the branch, newest
 // first, and Dropped how many the branch had that the new head does not.
 type PRSyncResult struct {

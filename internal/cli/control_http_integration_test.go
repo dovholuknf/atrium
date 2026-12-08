@@ -65,6 +65,9 @@ func TestControlOverHTTPIsTheCardTheRoomProvedNotTheRoomsOwnEnvironment(t *testi
 			t.Fatalf("the caller is listed as its own peer: %+v", out.Peers)
 		}
 	}
+	if c := newStdioClass(daemon.WithMCPCard(ctx, daemon.MCPCard{Agent: "sa2"})); c.me != "sa2" {
+		t.Fatalf("the tool class is read for %q, not the proved card sa2", c.me)
+	}
 }
 
 func TestControlOverHTTPSaysToolsChangedOnceToACallerThatNeverListed(t *testing.T) {

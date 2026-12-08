@@ -27,7 +27,7 @@ you. [Run the agents as their own user](./accounts.md).
 ## Restarting
 
 A restart of the room ends every supervised session, then brings back what was open, each resuming its
-conversation. A session can restart atrium from inside atrium with the `restart_atrium` tool: other working agents
+conversation. A session can restart atrium from inside atrium with `atrium restart`: other working agents
 are parked first, and a detached restarter brings the room back as the same room.
 
 A hub restart costs no session anything, because the hub holds nothing.

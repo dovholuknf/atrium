@@ -12,7 +12,7 @@ import (
 // KEPT AS SETTINGS, one per worker, so a restart keeps every item and no event kind widens the
 // event table's CHECK. The same posture as the held-notice read marker (heldnotices.go). The
 // item's words are also held on the launcher's card as a notice, which is what
-// `atrium_task` with `notices` reads. Reading that notice closes nothing.
+// `atrium task --notices` reads. Reading that notice closes nothing.
 
 // OwedItem is one worker that owes an answer, and where it is kept.
 type OwedItem struct {

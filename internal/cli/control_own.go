@@ -2,116 +2,20 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
 )
 
-// atrium_port and atrium_own: what a card's agent starts, recorded on the card's inventory so closing the card stops
-// and frees it. The room does the work (internal/api/cardports.go). Item r-card-procs-ports.
-
-type PortInput struct {
-	Count int `json:"count,omitempty" jsonschema:"how many ports, 1 (the default) to 20"`
-}
-
-type PortOutput struct {
-	Ports []int  `json:"ports"`
-	Range string `json:"range"`
-}
-
-const portToolDesc = "Get free TCP ports for something you are about to start: a test controller, a dev server, a " +
-	"router. The room hands them out from its own range, skips ports Windows has reserved and ports another card " +
-	"holds, checks each with a bind, and records them on your card, so no other card is given them until yours is " +
-	"closed. Use these instead of picking a number yourself. Previews keep 50000-50999, as before. Bind them on " +
-	"127.0.0.1 unless you must listen wider."
-
-const ownToolDesc = "Record on your card something you started, so closing the card stops or frees it.\n\n" +
-	"- `proc`: `ref` is the pid of a long-running process you started in the background (a controller, a server, " +
-	"a watcher). The room reads its start time now, and closing the card stops it with every process it started, " +
-	"only while that pid is still the same process. Record it right after you start it.\n" +
-	"- `dir`: `ref` is an absolute path to a folder inside your worktree or the scratch folder.\n" +
-	"- `port`: `ref` is a port number you were given some other way.\n\n" +
-	"Not for builds, tests or anything you wait on. A process you start and do not record is not stopped when " +
-	"the card closes."
-
-type OwnInput struct {
-	Kind string `json:"kind" jsonschema:"proc, dir or port"`
-	Ref  string `json:"ref" jsonschema:"the pid, the absolute folder path, or the port number"`
-}
-
-const overlayToolDesc = "Run a throwaway ziti overlay of your own for a test, held on your card: closing the card " +
-	"stops it and deletes it, PKI and identities with it. Never the operator's network, never the board's share. " +
-	"Have as many as you need.\n\n" +
-	"- `up` {name}: a `ziti edge quickstart` (controller and router) on two of your card's ports. Answers the " +
-	"controller URL, the admin password file and the log. Waits up to two minutes for the controller.\n" +
-	"- `identity` {overlay, name, roles}: a Device identity, created and enrolled. Answers its .json file. Make " +
-	"services and policies yourself with the admin login, as `ziti edge login <controller> -u admin -p <password> " +
-	"--cli-identity <name>` keeps the operator's default login untouched.\n" +
-	"- `tunnel` {overlay, identity, mode, services}: `ziti tunnel host`, or `proxy` with a port per service from your " +
-	"card. `tun` needs admin or root and atrium never elevates: you get the command back, so stop and ask the operator to " +
-	"run it in an elevated shell, saying what it is for and how to stop it.\n" +
-	"- `down` {overlay}: stop its tunnelers and controller and delete its folder.\n\n" +
-	"`overlay` may be left out when the card has one."
-
-type OverlayInput struct {
-	Action   string   `json:"action" jsonschema:"up, identity, tunnel or down"`
-	Name     string   `json:"name,omitempty" jsonschema:"up: the overlay's name (default o1, o2...). identity: the identity's name"`
-	Overlay  string   `json:"overlay,omitempty" jsonschema:"which overlay, when the card has more than one"`
-	Identity string   `json:"identity,omitempty" jsonschema:"tunnel: the identity that runs it"`
-	Roles    []string `json:"roles,omitempty" jsonschema:"identity: role attributes for policies"`
-	Mode     string   `json:"mode,omitempty" jsonschema:"tunnel: host (default), proxy or tun"`
-	Services []string `json:"services,omitempty" jsonschema:"tunnel proxy: the services to listen for, one port each"`
-}
-
-const procStartToolDesc = "Start a long-running process for your card (a controller, a dev server, a watcher) and have " +
-	"the room own it. It runs in the background in a group of its own, its output goes to a log named for your card, " +
-	"and it is recorded on your card at once, so closing the card stops it with everything it started. A context " +
-	"cycle or a restart of your runner leaves it running. Answers its pid and its log. `cwd` defaults to your " +
-	"worktree and must be inside it or the scratch folder. Get its ports from atrium_port first. Not for builds or " +
-	"tests or anything you wait on: run those yourself."
-
-type ProcStartInput struct {
-	Argv []string `json:"argv" jsonschema:"the program and its arguments, one per element. no shell"`
-	Cwd  string   `json:"cwd,omitempty" jsonschema:"absolute folder to run in, inside your worktree. default your worktree"`
-	Name string   `json:"name,omitempty" jsonschema:"a short name, used in the log file's name"`
-}
-
-func procStartHandler(ctx context.Context, _ *mcp.CallToolRequest, in ProcStartInput) (*mcp.CallToolResult, map[string]any, error) {
-	out := map[string]any{}
-	if len(in.Argv) == 0 {
-		return nil, out, fmt.Errorf("say argv: the program and its arguments")
-	}
-	path, err := myCardPath(ctx, "/proc")
-	if err != nil {
-		return nil, out, err
-	}
-	err = askFor(ctx, 30*time.Second, http.MethodPost, path, in, &out)
-	return nil, out, err
-}
-
-func addOwnTools(s *mcp.Server) {
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_proc_start", Description: procStartToolDesc}, procStartHandler)
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_port", Description: portToolDesc}, portHandler)
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_own", Description: ownToolDesc}, ownHandler)
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_overlay", Description: overlayToolDesc}, overlayHandler)
-}
-
-func overlayHandler(ctx context.Context, _ *mcp.CallToolRequest, in OverlayInput) (*mcp.CallToolResult, map[string]any, error) {
-	out := map[string]any{}
-	if strings.TrimSpace(in.Action) == "" {
-		return nil, out, fmt.Errorf("say the action: up, identity, tunnel or down")
-	}
-	path, err := myCardPath(ctx, "/overlay")
-	if err != nil {
-		return nil, out, err
-	}
-	err = askFor(ctx, 3*time.Minute, http.MethodPost, path, in, &out)
-	return nil, out, err
-}
+// `atrium proc start`, `atrium port`, `atrium own` and `atrium overlay`: what a card's agent starts, recorded on the
+// card's inventory so closing the card stops and frees it. The room does the work (internal/api/cardports.go). Item
+// r-card-procs-ports.
 
 // myCardPath is a path under the calling session's own card, or an error for a session with no card.
 func myCardPath(ctx context.Context, tail string) (string, error) {
@@ -122,30 +26,104 @@ func myCardPath(ctx context.Context, tail string) (string, error) {
 	return "/v1/tasks/" + url.PathEscape(me) + tail, nil
 }
 
-func portHandler(ctx context.Context, _ *mcp.CallToolRequest, in PortInput) (*mcp.CallToolResult, PortOutput, error) {
-	out := PortOutput{}
-	path, err := myCardPath(ctx, "/ports")
+// cardAsk is one POST under the caller's own card, the answer printed as JSON.
+func cardAsk(cmd *cobra.Command, wait time.Duration, tail string, body any) error {
+	path, err := myCardPath(context.Background(), tail)
 	if err != nil {
-		return nil, out, err
+		return err
 	}
-	count := in.Count
-	if count == 0 {
-		count = 1
+	var out json.RawMessage
+	if err := askFor(context.Background(), wait, http.MethodPost, path, body, &out); err != nil {
+		return err
 	}
-	err = askFor(ctx, time.Minute, http.MethodPost, path, map[string]int{"count": count}, &out)
-	return nil, out, err
+	pretty, _ := json.MarshalIndent(out, "", "  ")
+	fmt.Fprintln(cmd.OutOrStdout(), string(pretty))
+	return nil
 }
 
-func ownHandler(ctx context.Context, _ *mcp.CallToolRequest, in OwnInput) (*mcp.CallToolResult, map[string]any, error) {
-	out := map[string]any{}
-	if strings.TrimSpace(in.Kind) == "" || strings.TrimSpace(in.Ref) == "" {
-		return nil, out, fmt.Errorf("say the kind (proc, dir or port) and the ref")
+func newProcCmd() *cobra.Command {
+	c := &cobra.Command{Use: "proc", Short: "Processes your card owns"}
+	var cwd, name string
+	start := &cobra.Command{
+		Use:   "start [--cwd <dir>] [--name <name>] -- <program> [args...]",
+		Short: "Start a long-running process the room owns for your card: a controller, a dev server, a watcher",
+		Long: "It runs in the background in a group of its own, its output goes to a log named for your card, and it is\n" +
+			"recorded on your card at once, so closing the card stops it with everything it started. A context cycle or\n" +
+			"a restart of your runner leaves it running. Answers its pid and its log. --cwd defaults to your worktree and\n" +
+			"must be inside it or the scratch folder. Get its ports from `atrium port` first. Not for builds or tests or\n" +
+			"anything you wait on: run those yourself.",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cardAsk(cmd, 30*time.Second, "/proc", map[string]any{"argv": args, "cwd": cwd, "name": name})
+		},
 	}
-	path, err := myCardPath(ctx, "/own")
-	if err != nil {
-		return nil, out, err
+	start.Flags().StringVar(&cwd, "cwd", "", "absolute folder to run in, inside your worktree")
+	start.Flags().StringVar(&name, "name", "", "a short name, used in the log file's name")
+	c.AddCommand(start)
+	return c
+}
+
+func newPortCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "port [count]",
+		Short: "Free TCP ports from the room's range, recorded on your card until it closes. 1 to 20, default 1",
+		Long: "Skips ports Windows has reserved and ports another card holds, and checks each with a bind. Use these\n" +
+			"instead of picking a number. Bind them on 127.0.0.1 unless you must listen wider.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			count := 1
+			if len(args) == 1 {
+				n, err := strconv.Atoi(args[0])
+				if err != nil {
+					return fmt.Errorf("%q is not a count", args[0])
+				}
+				count = n
+			}
+			return cardAsk(cmd, time.Minute, "/ports", map[string]int{"count": count})
+		},
 	}
-	err = askFor(ctx, 30*time.Second, http.MethodPost, path,
-		map[string]string{"kind": strings.TrimSpace(in.Kind), "ref": strings.TrimSpace(in.Ref)}, &out)
-	return nil, out, err
+}
+
+func newOwnCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "own <proc|dir|port> <ref>",
+		Short: "Record on your card something you started, so closing the card stops or frees it",
+		Long: "proc: the pid of a long-running process you started in the background. Closing the card stops it with\n" +
+			"everything it started, only while that pid is still the same process. Record it right after you start it.\n" +
+			"dir: an absolute folder inside your worktree or the scratch folder. port: a port you were given some other way.",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cardAsk(cmd, 30*time.Second, "/own", map[string]string{"kind": strings.TrimSpace(args[0]),
+				"ref": strings.TrimSpace(args[1])})
+		},
+	}
+}
+
+func newOverlayCmd() *cobra.Command {
+	var in struct {
+		Name, Overlay, Identity, Mode string
+		Roles, Services               []string
+	}
+	c := &cobra.Command{
+		Use:   "overlay <up|identity|tunnel|down>",
+		Short: "A throwaway ziti overlay of your own for a test, held on your card and deleted when it closes",
+		Long: "up --name: a ziti edge quickstart on two of your card's ports, answering the controller URL, the admin\n" +
+			"password file and the log. identity --name --role: a Device identity, created and enrolled. tunnel\n" +
+			"--identity --mode host|proxy|tun --service: proxy takes a port per service from your card, and tun needs\n" +
+			"an elevated shell, so it answers the command for the operator to run. down: stop it and delete its folder.\n" +
+			"--overlay may be left out when the card has one. Never the operator's network.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cardAsk(cmd, 3*time.Minute, "/overlay", map[string]any{"action": args[0], "name": in.Name,
+				"overlay": in.Overlay, "identity": in.Identity, "roles": in.Roles, "mode": in.Mode,
+				"services": in.Services})
+		},
+	}
+	c.Flags().StringVar(&in.Name, "name", "", "up: the overlay's name. identity: the identity's name")
+	c.Flags().StringVar(&in.Overlay, "overlay", "", "which overlay, when the card has more than one")
+	c.Flags().StringVar(&in.Identity, "identity", "", "tunnel: the identity that runs it")
+	c.Flags().StringArrayVar(&in.Roles, "role", nil, "identity: a role attribute, repeatable")
+	c.Flags().StringVar(&in.Mode, "mode", "", "tunnel: host (default), proxy or tun")
+	c.Flags().StringArrayVar(&in.Services, "service", nil, "tunnel proxy: a service to listen for, repeatable")
+	return c
 }

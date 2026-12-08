@@ -20,10 +20,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// The hub file drop's four tools: atrium_put, atrium_files, atrium_get and atrium_export. The store is
+// The hub file drop: `atrium drop put`, `ls`, `get` and `export`, relayed by a room. The store is
 // internal/hubstore/files.go, the board's half is files_api.go.
-//
-// IN THE WORKER SET, because workers hand files between rooms. `workerTools` names them.
 //
 // ── what each one touches ───────────────────────────────
 //
@@ -34,43 +32,13 @@ import (
 // X-Atrium-Agent name, and no input names a card.
 //
 // EVERY DROP FILE IS VISIBLE TO EVERY CARD AND TO THE BOARD. That header is one anything on loopback can set, so a
-// recipient list would look like access control and not be one. The tool text says so.
+// recipient list would look like access control and not be one. `atrium drop --help` says so.
 
 // dropTimeout bounds one transfer to or from a room. 32 MiB over a link can take longer than c.Client's eight seconds.
 const dropTimeout = 2 * time.Minute
 
 // dropHTTP carries a drop transfer. It has no timeout of its own, the context bounds the call.
 var dropHTTP = &http.Client{}
-
-const dropCaveats = "ANYTHING PUT HERE IS READABLE BY EVERY CARD AND BY ANYONE PAST THE BOARD'S PASSWORD. There is no " +
-	"recipient list, so a private file does not belong in the drop. Say in `note` who it is for. A file is kept 7 " +
-	"days unless `ttl_days` says up to 30, is at most 32 MiB, and can vanish sooner if the board deletes it. THE " +
-	"SECRET CHECKS ARE A SPEED BUMP AND NOT A GUARANTEE: a file named like a secret (`.env`, `*.pem`, `id_rsa`) or " +
-	"text holding a private key block, a token or an AWS key is refused, and a secret in a binary format, a " +
-	"screenshot or prose is not seen."
-
-const putToolDesc = "Leave a file on the hub for a card on another room, or for the board's Files page. Give `path` (a " +
-	"file in YOUR OWN card's directory, read on your room) or `content` (text, which needs a `name`). Answers " +
-	"`{name, size, expires}`. A name already taken gets a suffix, `usage-2.jsonl`, and the answer has the real " +
-	"one: tell the other card that name, and it fetches it with `atrium_get`. A put is not a message and wakes " +
-	"nobody.\n\n" + dropCaveats + " 30 puts an hour for your card."
-
-const filesToolDesc = "List the files in the hub's drop, newest first, with who put each one, from which room, and " +
-	"when it expires. `mine` lists only your card's puts. Answers `{files, usage: {bytes, cap}}`.\n\n" +
-	dropCaveats
-
-const getToolDesc = "Fetch a file from the hub's drop into YOUR OWN card's directory, and answer where it landed as " +
-	"`{path, rel, size}`. Without `dest` it lands in `.atrium/incoming/`, under a time stamp. `dest` is a path " +
-	"inside your own card (relative, no `..`), made if it is not there. A file already there is not replaced " +
-	"unless `replace` is true. You cannot write into another card or outside yours.\n\n" + dropCaveats
-
-const exportToolDesc = "Pull every online room's numbers into the hub's drop with one call, with no card needed on " +
-	"those rooms. `what` is `usage` (one session_usage row per line, counts, models, causes and prices, no prompt " +
-	"text) or `tasks` (each room's card list). `since` is an RFC 3339 time for usage, default 7 days ago. `rooms` " +
-	"names some rooms and defaults to every online one. Answers `{files: [{room, name, size}], skipped: [{room, " +
-	"why}]}`: a room that is offline or too old is skipped and the rest still land. Fetch each name with " +
-	"`atrium_get`. IT ANSWERS ROWS AND NEVER A RAW DATABASE. To hand over a file you have, use `atrium_put`.\n\n" +
-	dropCaveats
 
 type PutInput struct {
 	Path    string `json:"path,omitempty" jsonschema:"a file inside your own card's directory, read on your room. give this or content, not both"`
@@ -114,7 +82,7 @@ type FilesOutput struct {
 }
 
 type GetInput struct {
-	Name    string `json:"name" jsonschema:"the file's name in the drop, as atrium_files or atrium_put gave it"`
+	Name    string `json:"name" jsonschema:"the file's name in the drop, as atrium drop ls or put gave it"`
 	Dest    string `json:"dest,omitempty" jsonschema:"a path inside your own card to write it to. relative, no .. segments. default .atrium/incoming/"`
 	Replace bool   `json:"replace,omitempty" jsonschema:"replace a file already at dest"`
 }
@@ -145,17 +113,6 @@ type exportSkip struct {
 type ExportOutput struct {
 	Files   []exportedFile `json:"files"`
 	Skipped []exportSkip   `json:"skipped"`
-}
-
-func (c *MCP) RegisterFiles(s *mcp.Server, class ctl.Class) {
-	ctl.AddTool(s, class, &mcp.Tool{Name: "atrium_put", Description: putToolDesc},
-		ctl.Audited(c, "ctl-put", DescribePut, c.PutHandler))
-	// Not audited, as reads are not.
-	ctl.AddTool(s, class, &mcp.Tool{Name: "atrium_files", Description: filesToolDesc}, c.FilesHandler)
-	ctl.AddTool(s, class, &mcp.Tool{Name: "atrium_get", Description: getToolDesc},
-		ctl.Audited(c, "ctl-get", DescribeGet, c.GetHandler))
-	ctl.AddTool(s, class, &mcp.Tool{Name: "atrium_export", Description: exportToolDesc},
-		ctl.Audited(c, "ctl-export", DescribeExport, c.ExportHandler))
 }
 
 func DescribePut(req *mcp.CallToolRequest, in PutInput, out PutOutput) (string, string, bool) {
@@ -521,25 +478,16 @@ func (c *MCP) exportFetch(ctx context.Context, room, p string, limit int64) ([]b
 	return b, ""
 }
 
-// DropFilesPath and DropGetPath are relayed paths that are not HTTP endpoints of the hub: hubAsk answers them in
-// process, for a room's stdio server.
+// The drop paths are relayed paths that are not HTTP endpoints of the hub: hubAsk answers them in process, for
+// `atrium drop`.
 const (
-	DropFilesPath = "/_hub/drop/files"
-	DropGetPath   = "/_hub/drop/get"
+	DropFilesPath  = "/_hub/drop/files"
+	DropGetPath    = "/_hub/drop/get"
+	DropPutPath    = "/_hub/drop/put"
+	DropExportPath = "/_hub/drop/export"
 )
 
-// AddRoomDropTools is atrium_files and atrium_get on a room's stdio server, asked of the hub over the room's link.
-func AddRoomDropTools(s *mcp.Server, call func(ctx context.Context, method, path string, body, out any) error) {
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_files", Description: filesToolDesc},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in FilesInput) (*mcp.CallToolResult, FilesOutput, error) {
-			var out FilesOutput
-			err := call(ctx, http.MethodPost, DropFilesPath, in, &out)
-			return nil, out, err
-		})
-	mcp.AddTool(s, &mcp.Tool{Name: "atrium_get", Description: getToolDesc},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in GetInput) (*mcp.CallToolResult, GetOutput, error) {
-			var out GetOutput
-			err := call(ctx, http.MethodPost, DropGetPath, in, &out)
-			return nil, out, err
-		})
+// DropPath is whether a relayed path is one of the drop's.
+func DropPath(base string) bool {
+	return base == DropFilesPath || base == DropGetPath || base == DropPutPath || base == DropExportPath
 }

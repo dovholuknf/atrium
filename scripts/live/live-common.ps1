@@ -244,7 +244,7 @@ function Get-HostInJobLines($pf) {
   )
 }
 
-# Wait-HoldQuiet waits for every held card to end its turn, the way `atrium_deploy wait` does, up to -MaxSeconds.
+# Wait-HoldQuiet waits for every held card to end its turn, the way `atrium deploy wait` does, up to -MaxSeconds.
 # Names the cards still working while it waits. Returns $true when the room is quiet, $false when the bound ran out.
 function Wait-HoldQuiet([int]$MaxSeconds = 300) {
   $deadline = (Get-Date).AddSeconds($MaxSeconds)

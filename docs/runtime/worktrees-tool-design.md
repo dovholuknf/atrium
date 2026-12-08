@@ -1,4 +1,4 @@
-# atrium_worktrees: audit and remove worktrees in one call
+# atrium worktree audit: audit worktrees in one call
 
 On 2026-10-16 the errand minion audited about twelve worktrees for landed work in four PowerShell calls. Each call
 repeated `Set-Location`, printed fifty lines or more, and every later turn of that session read those lines again. A
@@ -21,8 +21,8 @@ is the cull's refusals and the close's freeing, applied to a worktree named by p
 
 ## The tool
 
-`atrium_worktrees`, on the hub's control MCP, deferred like the rest. Full set only: it is not in `workerTools`, so a
-worker never sees it. The description stays under 120 words, because ToolSearch sends it every time it is loaded.
+It is now `atrium worktree audit` on the caller's own room, with `--repo`, `--prefix` and `--path`, and remove is not
+built. It was first the `atrium_worktrees` control MCP tool sketched here, and the MCP tool is gone.
 
 ```
 atrium_worktrees {

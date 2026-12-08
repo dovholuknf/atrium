@@ -354,8 +354,8 @@ on `claude/main` and is not yet on `main`. Whether a build is deployed on a give
   `docs/how-atrium-works.md`. Landed 2026-09-03 (`da73670`), unique names on 2026-09-21 (`6d5df49`).
 
 - **Sessions reach atrium through one control MCP server on the hub.**
-  `/_hub/mcp` serves `atrium_status`, `atrium_peers`, `atrium_say`, `atrium_exit`, `atrium_close`,
-  `atrium_launch` and `restart_atrium`. `atrium_close merged` retires a merged, accepted worker and removes its worktree
+  `/_hub/mcp` serves `atrium_peers`, `atrium_say`, `atrium_exit`, `atrium_close`,
+  `atrium_launch`. `atrium_close merged` retires a merged, accepted worker and removes its worktree
   and branch (backlog-2 item 36). `atrium_say` carries the caller's identity. `atrium_launch` can write a `BRIEF.md`,
   set a terminal theme, and is capped at 10 concurrent agent-launched sessions. Loopback only. Docs:
   `docs/runtime/agent-messaging.md`, `docs/runtime/reload-design.md`. Landed 2026-09-18 (`d192062`, `85204e5`,
@@ -659,7 +659,7 @@ on `claude/main` and is not yet on `main`. Whether a build is deployed on a give
   can attach to. Docs: `docs/user-guide.md` pattern 0. Landed 2026-09-04 (`c248274`).
 
 - **A session restarts atrium from inside atrium.**
-  `restart_atrium` parks the other agents, spawns a detached restarter and comes back as the same room. It installs
+  `atrium restart` parks the other agents, spawns a detached restarter and comes back as the same room. It installs
   a staged binary on the way. Duplicate asks are dropped. Docs: `docs/runtime/reload-design.md`. Landed 2026-09-04
   (`3d89e69`, `82ba917`), room-side restart on 2026-09-18 (`c5ccfc3`), same-room restart on 2026-09-22
   (`5390365`).

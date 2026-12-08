@@ -12,7 +12,7 @@ import (
 
 var errBadCIAsk = errors.New("that is not a CI question")
 
-// HubCI is POST /v1/hub/ci: a CI question (atrium_ci) asked of the hub over the link. The room never runs a
+// HubCI is POST /v1/hub/ci: a CI question (`atrium ci`) asked of the hub over the link. The room never runs a
 // forge CLI, so a room with no hub answers noHub, and the hub's refusal is passed on as its own sentence.
 func HubCI(hub func() *forge.Remote, noHub error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

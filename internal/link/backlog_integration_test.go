@@ -169,8 +169,8 @@ func TestReportsFlowFromAnotherRoomToTheOrchestrator(t *testing.T) {
 	}
 }
 
-// The tools go through the hub's board, so a director's call on one room lands in rows another room reads.
-func TestBacklogAndReportsToolsReachTheHub(t *testing.T) {
+// The tool goes through the hub's board, so a director's call on one room lands in rows another room reads.
+func TestBacklogToolReachesTheHub(t *testing.T) {
 	x := newBacklogRig(t)
 	srv := httptest.NewServer(x.p)
 	t.Cleanup(srv.Close)
@@ -192,27 +192,12 @@ func TestBacklogAndReportsToolsReachTheHub(t *testing.T) {
 	if _, _, err := c.tools().backlogHandler(ctx, nil, backlogInput{Action: "get"}); err == nil {
 		t.Fatal("get without an id")
 	}
-	_, rout, err := c.tools().reportsHandler(ctx, nil, reportsInput{Action: "add", Subject: "hi", Body: "there"})
-	if err != nil || rout.Report == nil || rout.Report.ID != "rp_1" {
-		t.Fatalf("add: %+v %v", rout, err)
-	}
-	_, rout, err = c.tools().reportsHandler(ctx, nil, reportsInput{Action: "list", Unread: true})
-	if err != nil || len(rout.Reports) != 1 {
-		t.Fatalf("list: %+v %v", rout, err)
-	}
-	_, rout, err = c.tools().reportsHandler(ctx, nil, reportsInput{Action: "read", ID: "rp_1"})
-	if err != nil || rout.Report == nil || rout.Report.ReadAt == nil {
-		t.Fatalf("read: %+v %v", rout, err)
-	}
 }
 
-// The backlog is the full class's. Reports are filed by workers too, for the work ledger.
+// The backlog is the full class's.
 func TestBacklogToolsAreForTheFullClassOnly(t *testing.T) {
 	if inClass("atrium_backlog", ctl.ClassWorker) || !inClass("atrium_backlog", ctl.ClassFull) {
 		t.Errorf("atrium_backlog is in the wrong classes")
-	}
-	if !inClass("atrium_reports", ctl.ClassWorker) || !inClass("atrium_reports", ctl.ClassFull) {
-		t.Errorf("atrium_reports is in the wrong classes")
 	}
 }
 

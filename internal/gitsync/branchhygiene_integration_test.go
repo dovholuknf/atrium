@@ -133,6 +133,54 @@ func TestSweepAsksGitOncePerBranchUntilClaudeMainMoves(t *testing.T) {
 	}
 }
 
+// A HUB START AND A MERGE OF OTHER FILES ASK NO GIT PER OLD BRANCH. Each start swept 767 branches cold, and each
+// merge emptied the answers kept per claude/main sha.
+func TestSweepKeepsItsAnswersThroughARestartAndAMergeOfOtherFiles(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	if _, err := h.Store().SweepLanded(context.Background(), "github/o/r"); err != nil {
+		t.Fatal(err)
+	}
+	h2 := &Hub{Dir: h.Dir, StoreRoot: h.StoreRoot, Runner: NewRunner()}
+	sweep := func() int64 {
+		before := h2.runner().Spawned.Load()
+		res, err := h2.Store().SweepLanded(context.Background(), "github/o/r")
+		if err != nil || len(res.Unlanded) != 2 {
+			t.Fatalf("result = %+v, %v", res, err)
+		}
+		return h2.runner().Spawned.Load() - before
+	}
+	if n := sweep(); n != 2 {
+		t.Fatalf("a restarted hub's sweep ran %d git commands, want the listing and claude/main's sha", n)
+	}
+	main := strings.TrimSpace(gitOut(t, dir, "rev-parse", "refs/heads/claude/main"))
+	tmp := filepath.Join(t.TempDir(), "d")
+	if err := os.WriteFile(tmp, []byte("other\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	blob := strings.TrimSpace(gitOut(t, dir, "hash-object", "-w", tmp))
+	c := exec.Command("git", "mktree")
+	c.Dir = dir
+	c.Stdin = strings.NewReader(gitOut(t, dir, "ls-tree", main) + "100644 blob " + blob + "\td\n")
+	tree, err := c.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = exec.Command("git", "commit-tree", "-m", "d", "-p", main, strings.TrimSpace(string(tree)))
+	c.Dir = dir
+	c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+	moved, err := c.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitOut(t, dir, "update-ref", "refs/heads/claude/main", strings.TrimSpace(string(moved)))
+	if n := sweep(); n > 6 {
+		t.Fatalf("a merge of a file no branch touches cost %d git commands, want the move read once", n)
+	}
+	if n := sweep(); n != 1 {
+		t.Fatalf("a sweep with no ref moved ran %d git commands, want the one listing", n)
+	}
+}
+
 func TestSweepSkipsABranchPushedJustNow(t *testing.T) {
 	h, dir := hygieneRepo(t)
 	h.PushLog = seedPushes(t, map[string]time.Duration{"refs/heads/claude/sq": time.Hour})

@@ -94,7 +94,7 @@ func (c *CardTokens) RestoreHash(card, hash string) bool {
 	return true
 }
 
-// RoomToken is a token for the card that only this process holds: the room pushes with it for atrium_git_push, so the
+// RoomToken is a token for the card that only this process holds: the room pushes with it for atrium_done, so the
 // runner's own token is neither needed nor replaced. It is made fresh at each start and is never stored or given out.
 func (c *CardTokens) RoomToken(card string) (string, error) {
 	if !ValidCardID(card) {

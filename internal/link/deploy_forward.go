@@ -6,7 +6,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/dovholuknf/atrium/internal/gitsync"
-	"github.com/dovholuknf/atrium/internal/link/ctl"
 	"github.com/dovholuknf/atrium/internal/link/deploy"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
@@ -72,8 +71,4 @@ func (c *controlMCP) deployMCP() *deploy.MCP {
 		m.Settings = func() deploy.Settings { return c.settings() }
 	}
 	return m
-}
-
-func (c *controlMCP) registerDeploy(s *mcp.Server, class ctl.Class) {
-	c.deployMCP().RegisterDeploy(s, class)
 }

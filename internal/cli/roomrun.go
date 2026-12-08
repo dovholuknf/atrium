@@ -511,7 +511,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		Host:    hostname(),
 		// SAYS GIT in the hello, so the hub will ask this room to sync. See internal/gitsync.
 		Git: true,
-		// WHERE THIS ROOM'S TOOLCHAINS ARE, for atrium_resources.
+		// WHERE THIS ROOM'S TOOLCHAINS ARE, for `atrium resources`.
 		Tools: daemon.ToolLocations(),
 		// IDLE CPU rides on the heartbeat, so the hub can break a tie between rooms with the same session count.
 		IdleCPU: roomstats.NewIdleMeter().Idle,

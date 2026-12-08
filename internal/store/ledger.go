@@ -128,7 +128,7 @@ type WorkItem struct {
 func (w *WorkItem) Running() bool { return w.EndedGeneration < w.Generation }
 
 // WorkOutputs is where a `done` report says the work is. Stage 1 fills in the
-// commit `atrium_report` already takes. Branch and paths, and the checks on
+// commit `atrium_done` already takes. Branch and paths, and the checks on
 // each, are stage 3, and the shape is ready for them.
 type WorkOutputs struct {
 	Repo     string   `json:"repo,omitempty"`

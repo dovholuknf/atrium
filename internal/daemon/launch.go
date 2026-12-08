@@ -2052,7 +2052,7 @@ func withGitURLLine(text string) string {
 // resourcesLine is the one framing line every launched card carries, lean or not, so a worker finds the build
 // machines and environments without its prompt naming them. It names the tool and never what the file holds, so
 // the brief stays small and the answer is current when it is asked. See docs/fabric/f-003-resources-design.md.
-const resourcesLine = "`atrium_resources` lists the machines and environments you may use."
+const resourcesLine = "`atrium resources` lists the machines and environments you may use."
 
 // withResourcesLine appends resourcesLine to a brief or prompt, once.
 func withResourcesLine(text string) string {

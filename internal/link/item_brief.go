@@ -144,7 +144,7 @@ func stepLine(name string, s hubstore.WorkStepRow, facts []hubstore.WorkFact) st
 }
 
 // stepFactLine IS THE SEAM FOR L4, tested and reviewed facts, and the one place it plugs in. L4 records `test` and `review`
-// facts (atrium_record, review trailers) stamped with the sha they were about and a seen or reported source. Until then
+// facts (`atrium record`, review trailers) stamped with the sha they were about and a seen or reported source. Until then
 // this reads whatever facts of those kinds the hub holds, with only the columns every fact has, and says nothing for a
 // step with none. L4 replaces the body: how many commits ago, the dirty flag, the findings count.
 func stepFactLine(step string, facts []hubstore.WorkFact) string {

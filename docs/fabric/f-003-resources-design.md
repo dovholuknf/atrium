@@ -1,7 +1,8 @@
 # An inventory of what an agent may use (f-003)
 
-Status: built. Stage 1 is `atrium resources` and the `atrium_resources` tool (`internal/cli/resources.go`,
-`internal/link/resources_mcp.go`).
+Status: built. Stage 1 is `atrium resources` (`internal/cli/resources.go`), which reads the hub's
+`GET /_hub/resources` (`internal/link/resources_mcp.go`). It was the `atrium_resources` tool until the tools moved
+to the CLI.
 
 Origin: design, ACCEPTED by @rnd on 2026-09-30 (section 4). Written by @fabric. Not built. LOW. The item is
 `docs/backlog/fabric/f-003.md`.

@@ -61,13 +61,9 @@ func newControl() *cobra.Command {
 
 	c := &cobra.Command{
 		Use:   "control",
-		Short: "MCP server for restarting atrium and asking how it is.",
-		Long: "A stdio MCP server with two tools, `atrium_status` and `restart_atrium`.\n\n" +
-			"Exists because a session supervised by the daemon cannot restart the daemon: " +
-			"closing its pseudo terminal takes that session with it. This runs outside both, " +
-			"as a subprocess of a claude session or as an mcp-gateway backend.\n\n" +
-			"The restart is always scheduled a few seconds out, so the tool call returns and " +
-			"the turn ends before the session is taken down.",
+		Short: "MCP server with the peer tools, for a session that does not reach the hub.",
+		Long: "A stdio MCP server with the peer tools, for a session that does not reach the hub, run as a subprocess " +
+			"of a claude session or as an mcp-gateway backend. Restarting the room is `atrium restart`.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if restartNow {
 				// The detached half, in this binary so it is never a version behind.
@@ -114,39 +110,14 @@ func controlServer() *mcp.Server { return controlServerFor(context.Background())
 func controlServerFor(ctx context.Context) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "atrium-control", Version: "v0.0.0-dev"}, nil)
 	ctl.OpenOutputs(s)
-
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "atrium_status",
-		Description: "Is the atrium daemon running, which database is it on, and what is on the " +
-			"board. Answers without a daemon too, which is the case worth being able to see: it " +
-			"reports `running:false` and where the last one was rather than failing.",
-	}, statusHandler)
-
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "restart_atrium",
-		Description: "Wind the daemon down and bring it straight back on the same database.\n\n" +
-			"SCHEDULED, not immediate. Returns at once and the restart happens a few seconds " +
-			"later, because it will take down the session that asked for it: the daemon owns " +
-			"that session's terminal. Say what you are doing before you call this, and expect " +
-			"to be resumed rather than answered.\n\n" +
-			"Supervised sessions come back from their resume ids if they are fixtures. Anything " +
-			"else does not come back at all.\n\n" +
-			"OTHER AGENTS ARE PARKED FIRST. A restart closes every terminal atrium owns and " +
-			"kills the process in each, so any supervised session that is working is told what " +
-			"is coming and given time to stop. If some are still working when that runs out, " +
-			"NOTHING IS SCHEDULED and they are returned in `busy`: wait and call again, or pass " +
-			"`force`. Sessions atrium does not own are unaffected by a restart and are ignored.",
-	}, restartHandler)
+	s.AddReceivingMiddleware(classFilter(newStdioClass(ctx)))
 
 	// The other agents on this board: finding them, talking to them, starting
 	// one, and asking one to leave. See control_peers.go.
 	addPeerTools(s)
 	addGitTools(s)
-	addCITool(s)
-	addCapabilityTool(s)
 	addBacklogTools(ctx, s)
 	addCloseTool(s)
-	addOwnTools(s)
 	addNeedTool(s)
 	addRemindTool(s)
 
@@ -154,8 +125,6 @@ func controlServerFor(ctx context.Context) *mcp.Server {
 }
 
 // ── status ──────────────────────────────────────────────────────────────────
-
-type StatusInput struct{}
 
 type StatusOutput struct {
 	Running bool   `json:"running"`
@@ -174,9 +143,8 @@ type StatusOutput struct {
 	Note    string `json:"note,omitempty"`
 }
 
-func statusHandler(ctx context.Context, _ *mcp.CallToolRequest, _ StatusInput) (
-	*mcp.CallToolResult, StatusOutput, error) {
-
+// roomStatus is `atrium status`: this room's daemon, asked directly, so it answers with the hub down too.
+func roomStatus() StatusOutput {
 	out := StatusOutput{}
 	loc, err := readLocation()
 	if err != nil || strings.TrimSpace(loc.Board) == "" {
@@ -185,18 +153,17 @@ func statusHandler(ctx context.Context, _ *mcp.CallToolRequest, _ StatusInput) (
 			out.DB = db
 			out.Note = "no daemon is running. the last one was on " + db + "."
 		}
-		return nil, out, nil
+		return out
 	}
 	out.Board, out.DB, out.PID = loc.Board, loc.DB, loc.PID
 
-	// A recorded address is not a running daemon: the file survives a kill.
-	// The only way to know is to ask.
+	// A recorded address is not a running daemon: the file survives a kill, so ask.
 	client := &http.Client{Timeout: 3 * time.Second}
 	res, err := client.Get(loc.Board + "/v1/health")
 	if err != nil {
 		out.Note = "an address is recorded but nothing answers there. " +
 			"the daemon was probably killed rather than stopped."
-		return nil, out, nil
+		return out
 	}
 	defer res.Body.Close()
 	var health struct {
@@ -223,7 +190,7 @@ func statusHandler(ctx context.Context, _ *mcp.CallToolRequest, _ StatusInput) (
 			}
 		}
 	}
-	return nil, out, nil
+	return out
 }
 
 // ── restart ─────────────────────────────────────────────────────────────────
@@ -340,7 +307,7 @@ func restartHandler(ctx context.Context, _ *mcp.CallToolRequest, in RestartInput
 // runRestart is the detached half: wait, stop, wait for the port, start.
 //
 // Everything here is logged to stderr, which goes nowhere useful, and that is
-// accepted. The thing that reports whether this worked is `atrium_status`
+// accepted. The thing that reports whether this worked is `atrium status`
 // afterwards, because by definition whoever asked for it is gone.
 func runRestart(db, delay string) error {
 	wait := restartDelay
@@ -524,7 +491,7 @@ func swapStaged(exe string) error {
 	// file takes it.
 	//
 	// Without that, this had to be done by hand from a shell outside atrium,
-	// with the daemon stopped, which is exactly the chore `restart_atrium`
+	// with the daemon stopped, which is exactly the chore `atrium restart`
 	// exists to remove.
 	_ = os.Remove(aside) // last time's, now that nothing is running it
 	if err := os.Rename(exe, aside); err != nil && !os.IsNotExist(err) {

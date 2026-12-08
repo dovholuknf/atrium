@@ -657,7 +657,7 @@ func TestACardIsGivenNoURLForARoomsWorkInProgress(t *testing.T) {
 	if room == nil || room.URL != "" || room.Note != gitsync.NoRoomForCards {
 		t.Fatalf("a card's room source is %+v, want no URL and the note", room)
 	}
-	if strings.Contains(text, "git fetch") || !strings.Contains(text, "atrium_git_push") {
+	if strings.Contains(text, "git fetch") || !strings.Contains(text, "git push hub") {
 		t.Fatalf("the line is %q, want no fetch and the way on", text)
 	}
 	// A branch that is on both: the hub's URL is the one the line gives, and the room's ahead work is not.
@@ -671,7 +671,7 @@ func TestACardIsGivenNoURLForARoomsWorkInProgress(t *testing.T) {
 	if h := sourceOf(b, "hub"); h == nil || h.URL != base+"hub/github/o/r.git" {
 		t.Fatalf("the hub source is %+v", h)
 	}
-	if !strings.Contains(line, "git fetch "+base+"hub/github/o/r.git fix/live") || !strings.Contains(line, "atrium_git_push") {
+	if !strings.Contains(line, "git fetch "+base+"hub/github/o/r.git fix/live") || !strings.Contains(line, "git push hub") {
 		t.Fatalf("the line is %q", line)
 	}
 	// The operator is still given the room's pass-through.

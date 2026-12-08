@@ -242,10 +242,10 @@ type Server struct {
 	// RoomLaunch starts a session on another room, through the hub.
 	RoomLaunch http.HandlerFunc
 	// Report is a session on a card reporting to whoever launched it: the
-	// hub's `atrium_report`. Owned by the daemon, which owns the launcher's
+	// hub's `atrium_done` and `atrium_blocked`. Owned by the daemon, which owns the launcher's
 	// queue. See internal/daemon/finish.go.
 	Report http.HandlerFunc
-	// Stamp reads a card's own directory for the hub's `atrium_record`: the commit, the dirty flag and the branch, and keeps
+	// Stamp reads a card's own directory for the hub's `atrium record`: the commit, the dirty flag and the branch, and keeps
 	// the log. Owned by the daemon, which knows where the card is. See internal/daemon/record.go.
 	Stamp http.HandlerFunc
 	// RestartWake queues, reads or clears the prompt typed into a card once its
@@ -266,10 +266,10 @@ type Server struct {
 	// of the hub over the link, with the URLs on the link's base for the caller to put on the forwarder. Owned by
 	// the daemon, which holds the link. See internal/daemon/hubremote.go.
 	HubGitURL http.HandlerFunc
-	// HubCI is atrium_ci for a session here, `POST /v1/hub/ci`, asked of the hub over the link, which runs the forge CLI
+	// HubCI is `atrium ci` for a session here, `POST /v1/hub/ci`, asked of the hub over the link, which runs the forge CLI
 	// and answers the runs, logs and artifacts. Owned by the daemon. See internal/daemon/hubci.go.
 	HubCI http.HandlerFunc
-	// HubAsk is atrium_backlog and atrium_reports for a session here, `POST /v1/hub/ask`, asked of the hub over the
+	// HubAsk is atrium_backlog and `atrium reports` for a session here, `POST /v1/hub/ask`, asked of the hub over the
 	// link. Owned by the daemon. See internal/daemon/hubask.go.
 	HubAsk http.HandlerFunc
 	// RoomCaps and RoomCapsRun are `GET /v1/capabilities` and `POST /v1/capabilities/run`. Owned by the daemon.
@@ -340,14 +340,14 @@ type Server struct {
 	Homes      func() (any, error)
 	HomeRemove func(id string) (any, error)
 	HomeOpen   func(id string) (any, error)
-	// GitPush is atrium_git_push: the room pushes one plain branch from the card's own directory to the hub through
-	// its hub forwarder, under the same rules as `git push hub <branch>`. See internal/daemon/hubremote.go.
+	// GitPush is POST /v1/tasks/{id}/git-push: the room pushes one plain branch from the card's own directory to the
+	// hub through its hub forwarder, under the same rules as `git push hub <branch>`. See internal/daemon/hubremote.go.
 	GitPush func(ctx context.Context, taskID, branch string) (any, error)
 	// HoldCull keeps a worker: the merged-cull mark is dropped and nothing marks
 	// it again. A route of its own, and not a flag on cull, because a room that
 	// predates the hold would read `hold=true` as an ordinary cull and cull it.
 	HoldCull func(taskID, by string) error
-	// WorktreesAudit is POST /v1/worktrees/audit, atrium_worktrees: one line per worktree of a repository. Nil leaves the
+	// WorktreesAudit is POST /v1/worktrees/audit, `atrium worktree audit`: one line per worktree of a repository. Nil leaves the
 	// route off. See internal/daemon/worktrees.go.
 	WorktreesAudit func(w http.ResponseWriter, r *http.Request)
 	// Merged is the post-merge hook's request: mark the finished workers a merge
@@ -1288,7 +1288,7 @@ type view struct {
 	// HeldNotices is how many notices held on this card it has not read, and
 	// OldestHeldAt is when the oldest was held, RFC3339. Only a card that holds its
 	// notices carries them, and only while there are some. A read is an
-	// `atrium_task` with `notices` by the card itself. See internal/daemon/a2a.go.
+	// `atrium task --notices` by the card itself. See internal/daemon/a2a.go.
 	HeldNotices int `json:"held_notices,omitempty"`
 	// Owed is how many workers owe this card an answer (the row's `ðŸ“¬ N owed`), OwedSince when the
 	// oldest opened, and OwedNoLauncher that an item on this row is its own, with no launcher to
@@ -2382,7 +2382,7 @@ func (s *Server) noticesUnread(w http.ResponseWriter, r *http.Request) {
 }
 
 // noticesRead is a card saying it read the notices held on it, which is what an
-// `atrium_task` with `notices` by that card is. The count on its row drops and the
+// `atrium task --notices` by that card is. The count on its row drops and the
 // board hears it. The body carries `through`, the `at` of the newest notice it was handed,
 // and nothing newer than that is marked read.
 func (s *Server) noticesRead(w http.ResponseWriter, r *http.Request) {
@@ -2407,7 +2407,7 @@ func (s *Server) noticesRead(w http.ResponseWriter, r *http.Request) {
 }
 
 // owedDismiss is a launcher closing the owed item a worker left on its card, which is what
-// `atrium_task` with `dismiss` is. Only the card the item is kept on can close it: the body
+// `atrium task --dismiss` is. Only the card the item is kept on can close it: the body
 // names the worker, and an item kept elsewhere is left alone.
 func (s *Server) owedDismiss(w http.ResponseWriter, r *http.Request) {
 	t, err := s.st.Get(r.PathValue("id"))
@@ -2986,7 +2986,7 @@ func (s *Server) hubRemote(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"base": s.HubRemote()})
 }
 
-// gitPush is atrium_git_push. A refusal is a 409 carrying the sentence, git's own words included.
+// gitPush is POST /v1/tasks/{id}/git-push. A refusal is a 409 carrying the sentence, git's own words included.
 func (s *Server) gitPush(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Branch string `json:"branch"`

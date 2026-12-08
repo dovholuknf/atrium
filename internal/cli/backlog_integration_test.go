@@ -109,8 +109,11 @@ func TestBacklogEditAndAppend(t *testing.T) {
 }
 
 func TestReportsAddListAndRead(t *testing.T) {
+	t.Setenv("ATRIUM_AGENT_NAME", "dir-fabric")
+	t.Setenv("ATRIUM_ROOM", "room-a")
 	_, method, path, body, err := runBacklog(t, 201, `{"id":"r1"}`, "", "reports", "add", "--to", "fabric", "--subject", "hi", "--body", "b")
-	if err != nil || method != "POST" || path != "/_hub/reports" || !strings.Contains(body, `"subject":"hi"`) {
+	if err != nil || method != "POST" || path != "/_hub/reports" || !strings.Contains(body, `"subject":"hi"`) ||
+		!strings.Contains(body, `"by":"dir-fabric@room-a"`) || !strings.Contains(body, `"room":"room-a"`) {
 		t.Fatalf("%s %s %s %v", method, path, body, err)
 	}
 	out, _, path, _, err := runBacklog(t, 200, `{"reports":[{"id":"r1","to_dept":"fabric","subject":"hi","read_at":null}]}`, "",
@@ -119,11 +122,19 @@ func TestReportsAddListAndRead(t *testing.T) {
 		t.Fatalf("%q %q %v", out, path, err)
 	}
 	_, method, path, body, err = runBacklog(t, 200, `{"id":"r1","subject":"hi","body":"b"}`, "", "reports", "read", "r1")
-	if err != nil || method != "POST" || path != "/_hub/reports/r1" || !strings.Contains(body, `"do":"read"`) {
+	if err != nil || method != "POST" || path != "/_hub/reports/r1" || !strings.Contains(body, `"do":"read"`) ||
+		!strings.Contains(body, `"by":"dir-fabric@room-a"`) {
 		t.Fatalf("%s %s %s %v", method, path, body, err)
 	}
 	_, method, _, _, err = runBacklog(t, 200, `{"id":"r1","subject":"hi"}`, "", "reports", "read", "r1", "--peek")
 	if err != nil || method != "GET" {
 		t.Fatalf("peek used %s %v", method, err)
+	}
+}
+
+func TestResourcesPrintsTheHubsText(t *testing.T) {
+	out, method, path, _, err := runBacklog(t, 200, `{"text":"rooms:\n- room-d, online, windows/amd64 v1\n"}`, "", "resources")
+	if err != nil || method != "GET" || path != "/_hub/resources" || !strings.Contains(out, "- room-d, online") {
+		t.Fatalf("%s %s %q %v", method, path, out, err)
 	}
 }

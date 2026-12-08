@@ -10,7 +10,7 @@ Backlog item 32 (`docs/backlog-2.md`). Design first, as that item asks.
 A session sent an `atrium_say` to handle `atrium`, asking for a backlog card and a reply. It was told `queued`.
 Nothing came back. Afterwards nobody could say whether `atrium` reached the right card, whether the text was ever
 delivered, or whether a `/clear` erased it after delivery. The only trace was the receiving card's event log, which
-`atrium_task` shows for the last twenty entries and which says `prompted` without saying which say.
+`atrium task` shows for the last twenty entries and which says `prompted` without saying which say.
 
 The cause is not knowable from what exists. The gap is that a say leaves no record of its own.
 
@@ -182,13 +182,13 @@ refusal, because the exact handle is what was asked for, and the row now records
 **The sender.** `atrium_say` returns `id` (the say id), `via` and `state`, next to what it returns now. That is the
 handle to ask about later.
 
-**Either end, afterwards.** `atrium_task` gains `says` (bool). With it, the output carries `says`: the last twenty says
+**Either end, afterwards.** `atrium task` gains `says` (bool). With it, the output carries `says`: the last twenty says
 this card sent or received, newest first, each with id, direction (`sent`, `received`), the other end, `via`, `state`,
 `channel`, the three timestamps, `preview`, `reply_wanted`, `replied_at`, and `reset_kind` when a clear or compact
-followed delivery. It is a field on an existing tool rather than a new tool, since the model already asks `atrium_task`
+followed delivery. It is a field on an existing tool rather than a new tool, since the model already asks `atrium task`
 what a card is doing. The store call is `SaysFor(taskID, limit)` and the human API gets `GET /v1/tasks/{id}/says`.
 
-Anybody who can call `atrium_task` on a card can read its says. That is the same trust the peer bus already has: no
+Anybody who can call `atrium task` on a card can read its says. That is the same trust the peer bus already has: no
 auth, loopback, one operator. The preview is 200 characters, and this is stated rather than gated.
 
 ## A clear or a compact no longer drops a say silently
@@ -221,7 +221,7 @@ If two are open from one sender, one reply settles both, which is the honest rea
 ### What "owed" looks like
 
 `Task.RepliesOwed` (computed, not a column, like `AsksOpen`) is the count of unanswered, un-lapsed rows on the receiving
-card, counted for the whole list in one query. It rides the task JSON as `replies_owed`, and `atrium_task says` lists the
+card, counted for the whole list in one query. It rides the task JSON as `replies_owed`, and `atrium task --says` lists the
 rows with `reply_wanted` and no `replied_at`. A row is open until it is answered, until its receiver ends (`done` or
 `dead`, then `lapsed`), or until seven days pass (`lapsed`, by the sweep below).
 

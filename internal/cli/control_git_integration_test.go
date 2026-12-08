@@ -114,7 +114,7 @@ func callTool(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]
 	return out, ""
 }
 
-func TestStdioControlHasBothGitTools(t *testing.T) {
+func TestStdioControlHasGitURLAndNoPush(t *testing.T) {
 	cs := gitSession(t, &gitBoard{})
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -124,37 +124,8 @@ func TestStdioControlHasBothGitTools(t *testing.T) {
 	for _, tl := range res.Tools {
 		have[tl.Name] = true
 	}
-	for _, n := range []string{"atrium_git_push", "atrium_git_url", "atrium_ci"} {
-		if !have[n] {
-			t.Errorf("the stdio control has no %s", n)
-		}
-	}
-}
-
-func TestStdioGitPushPushesTheCallersOwnCardAndTakesOnlyABranch(t *testing.T) {
-	b := &gitBoard{}
-	cs := gitSession(t, b)
-	out, msg := callTool(t, cs, "atrium_git_push", map[string]any{"branch": " claude/x "})
-	if msg != "" || out["card"] != "c1" || out["branch"] != "claude/x" || !strings.Contains(out["report"].(string), "refs/heads/x") {
-		t.Fatalf("push = %v %q", out, msg)
-	}
-	// The room's refusal is the answer, in its words.
-	if _, msg = callTool(t, cs, "atrium_git_push", map[string]any{"branch": "refused/x"}); !strings.Contains(msg, "remote: atrium: no") {
-		t.Fatalf("a refusal: %q", msg)
-	}
-	// Nothing but a plain branch reaches the room.
-	for _, bad := range []string{"+x", "x:main", "--force", "refs/heads/x", ""} {
-		if _, msg = callTool(t, cs, "atrium_git_push", map[string]any{"branch": bad}); msg == "" {
-			t.Errorf("%q was pushed", bad)
-		}
-	}
-	if len(b.pushed) != 2 {
-		t.Fatalf("the room was asked to push %v", b.pushed)
-	}
-	// A session atrium did not launch has no card to push for.
-	t.Setenv("ATRIUM_AGENT_NAME", "")
-	if _, msg = callTool(t, cs, "atrium_git_push", map[string]any{"branch": "claude/x"}); !strings.Contains(msg, "ATRIUM_AGENT_NAME") {
-		t.Fatalf("no card: %q", msg)
+	if !have["atrium_git_url"] || have["atrium_git_push"] {
+		t.Errorf("the stdio control has %v, want atrium_git_url and no push", have)
 	}
 }
 
@@ -188,11 +159,8 @@ func TestStdioGitURLPutsTheHubsURLsOnThisRoomsForwarder(t *testing.T) {
 	}
 }
 
-func TestStdioGitToolsSayAnOlderRoomIsOlder(t *testing.T) {
+func TestStdioGitURLSaysAnOlderRoomIsOlder(t *testing.T) {
 	cs := gitSession(t, &gitBoard{old: true})
-	if _, msg := callTool(t, cs, "atrium_git_push", map[string]any{"branch": "claude/x"}); !strings.Contains(msg, "predates atrium_git_push") {
-		t.Fatalf("push: %q", msg)
-	}
 	if _, msg := callTool(t, cs, "atrium_git_url", map[string]any{"repo": "o/r"}); !strings.Contains(msg, "predates atrium_git_url") {
 		t.Fatalf("url: %q", msg)
 	}

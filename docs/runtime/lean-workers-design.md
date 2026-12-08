@@ -76,8 +76,8 @@ In front of the harness's own arguments, so the positional prompt stays last. Th
   `atrium-control` and `mercurius` plus the names in `mcp`. A default the config does not hold is left out. A name
   in `mcp` the config does not hold is refused, with the list it does hold.
 - `--disallowedTools <list>`: see `leanDisallowed`.
-- `--append-system-prompt <rules>`: report with `atrium_report`, never commit on `claude/main` or `main`, never
-  restart atrium or deploy unless the brief says to, one-line commit messages with no trailer, Go builds to
+- `--append-system-prompt <rules>`: end with `atrium_done` or `atrium_blocked`, never commit on `claude/main` or `main`,
+  never restart atrium or deploy unless the brief says to, one-line commit messages with no trailer, Go builds to
   `build.claude/`, do not edit CLAUDE.md files, ask with `atrium_say`.
 - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in the runner's environment.
 

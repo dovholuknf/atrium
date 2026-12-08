@@ -26,7 +26,7 @@ when nothing is running the file, and the tool has to answer before anything hap
 ```
   claude session                atrium control (mcp)         detached restarter        atrium daemon
   ┌────────────────┐            ┌───────────────────┐        ┌──────────────────┐      ┌──────────────┐
-  │ make build     │            │ restart_atrium    │        │ sleep 4s         │      │ :7778 board  │
+  │ make build     │            │ atrium restart    │        │ sleep 4s         │      │ :7778 board  │
   │ copy .next.exe │ ──tool──>  │ capture db path   │ spawn> │ atrium stop      │ ──>  │ winds down   │
   │ "say nothing"  │ <─"sched"─ │ spawn detached    │        │ wait for port    │      │ (10s grace)  │
   └────────────────┘            └───────────────────┘        │ swapStaged()     │      └──────────────┘
@@ -60,7 +60,7 @@ the installed copy.
 
 ### 2. Ask for the restart
 
-`restart_atrium` does four things and returns:
+`atrium restart` does four things and returns:
 
 - Reads the database path from the address file **while the daemon is still up**. `atrium stop` deletes that file
   on its way out, so reading it later finds nothing and the new daemon would open whatever database the detached
@@ -141,8 +141,8 @@ Vendored libraries keep caching, because they only change when they are re-vendo
 
 ## Checking it worked
 
-`atrium_status` from the same MCP server, after the fact. By definition whoever asked for the restart is gone, so
-the restarter's own logging goes nowhere useful and is not the record. `atrium_status` answers without a daemon
+`atrium status` from the room, after the fact. By definition whoever asked for the restart is gone, so
+the restarter's own logging goes nowhere useful and is not the record. `atrium status` answers without a daemon
 too, which is the case worth being able to see: `running: false` plus where the last one was, rather than a
 failure.
 

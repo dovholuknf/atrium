@@ -55,7 +55,7 @@ Rules for adding:
 - **a2a stage 1: no forced turns.** atrium is token-conservative. A silent stop tells the launcher, then the board,
   on the backoff 1m, 2m, 5m, 10m, 30m, 1h, 2h, 4h, 8h, 24h. A launcher never answers its workers' permissions.
 - **Seen tracking** replaces an orchestrator status log: atrium knows whether clint saw a turn and answered its
-  Open Questions. `atrium_task` on my own card says so.
+  Open Questions. `atrium task` on my own card says so.
 - **Hub-only deploys need no ask.** Room restarts still wait for workers to settle and are asked about.
 - **SDK comparisons use `main`,** never the latest release. It is a go-forward effort.
 - **Personas: the specialist agents live in `dotagents/personas/<id>/`,** runner neutral, with their memory in git.

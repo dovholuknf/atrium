@@ -10,12 +10,12 @@ import (
 
 // CI runs, jobs, logs and artifacts, read through the forge's CLI on the hub. Every call is read only. A room never
 // runs a forge CLI, so these are answered by the hub: see link/forgeroute.go (the route) and the control tool
-// `atrium_ci` (link/ci_door.go).
+// `atrium ci` (link/ci_door.go).
 
 // The hub's CI route, on the link's git kind next to the pull request ones.
 const HubCIPath = "/_forge/ci"
 
-// The CI actions, as `atrium_ci` and the route name them.
+// The CI actions, as `atrium ci` and the route name them.
 const (
 	CIRuns      = "runs"
 	CIRun       = "run"

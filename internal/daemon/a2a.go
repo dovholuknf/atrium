@@ -23,7 +23,7 @@ import (
 //
 //   - A card launched by another session (the `origin:agent` tag, lineage in
 //     `spawned_by`) owes that session a report every turn. A structured one
-//     through `atrium_report` or `atrium finish --status`, or any peer message
+//     through `atrium_done`, `atrium_blocked` or `atrium finish --status`, or any peer message
 //     to the launcher.
 //   - A turn that ends without one is a SILENT STOP. The launcher is told,
 //     once per prompt, and the board is told on a widening backoff until the
@@ -307,7 +307,7 @@ const HoldNoticesTag = "atrium:hold-notices"
 // context size or a session that ended, typed there, interrupts him, and on a
 // board of resident directors that report elsewhere every turn end is one. So
 // they go on the launcher's card, on the worker's work item and on the board's
-// bell, and `atrium_task` with `notices` reads them back in one call.
+// bell, and `atrium task --notices` reads them back in one call.
 func holdsNotices(launcher *store.Task) bool {
 	return launcher != nil && (small.HasTag(launcher.Tags, OrchestratorTag) || small.HasTag(launcher.Tags, HoldNoticesTag))
 }

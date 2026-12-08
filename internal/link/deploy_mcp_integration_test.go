@@ -198,9 +198,3 @@ func TestADeployThatEndedIsSettledOnTheNextLook(t *testing.T) {
 		t.Fatalf("status after the deploy: %+v %v", out, err)
 	}
 }
-
-func TestAWorkerDoesNotSeeTheDeployTool(t *testing.T) {
-	if inClass("atrium_deploy", ctl.ClassWorker) {
-		t.Fatal("atrium_deploy is in the worker set")
-	}
-}

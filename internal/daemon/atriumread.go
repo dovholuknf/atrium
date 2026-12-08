@@ -13,10 +13,12 @@ const decidedByAtriumRead = "atrium-read"
 const atriumReadReason = "a read-only atrium command, approved by atrium's built-in list"
 
 // atriumReadVerb is one read-only verb. subs, when set, are the sub-verbs it allows, with "" for none given.
-// denyFlags are the flags that make the verb write.
+// denyFlags are the flags that make the verb write. maxArgs, when set, is the most words it reads with, as alias is a
+// read with a card and a write with an alias after it.
 type atriumReadVerb struct {
 	subs      map[string]bool
 	denyFlags []string
+	maxArgs   int
 }
 
 var atriumReadVerbs = map[string]atriumReadVerb{
@@ -28,6 +30,12 @@ var atriumReadVerbs = map[string]atriumReadVerb{
 	"capabilities": {subs: map[string]bool{"": true, "list": true, "room": true, "which": true, "declared": true}, denyFlags: []string{"--set"}},
 	"ci":           {subs: map[string]bool{"runs": true, "run": true, "artifacts": true}},
 	"reports":      {subs: map[string]bool{"": true, "list": true, "read": true}},
+	"alias":        {denyFlags: []string{"--clear"}, maxArgs: 1},
+	"worktree":     {subs: map[string]bool{"list": true, "audit": true}},
+	"deploy":       {subs: map[string]bool{"status": true}},
+	"drop":         {subs: map[string]bool{"ls": true}},
+	"prompt":       {},
+	"flow":         {subs: map[string]bool{"roles": true, "items": true, "item": true, "mock-reviews": true, "checks": true, "epoch": true, "deploys": true}},
 }
 
 var atriumShellTools = map[string]bool{"Bash": true, "PowerShell": true}
@@ -44,16 +52,21 @@ func atriumReadOnly(tool, command string) bool {
 	if !ok {
 		return false
 	}
-	sub := ""
+	sub, n := "", 0
 	for _, w := range words[2:] {
 		for _, f := range verb.denyFlags {
 			if w == f || strings.HasPrefix(w, f+"=") {
 				return false
 			}
 		}
-		if sub == "" && !strings.HasPrefix(w, "-") {
-			sub = w
+		if !strings.HasPrefix(w, "-") {
+			if n++; sub == "" {
+				sub = w
+			}
 		}
+	}
+	if verb.maxArgs > 0 && n > verb.maxArgs {
+		return false
 	}
 	return verb.subs == nil || verb.subs[sub]
 }

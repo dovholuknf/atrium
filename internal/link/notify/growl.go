@@ -31,9 +31,9 @@ import (
 //   - `permission`, once a request has waited growl.perm_after (two minutes).
 //     An origin:agent card growls here too, because a blocked agent is frozen
 //     whoever launched it.
-//   - `question`, at once, for a turn that ended on Open Questions or an
-//     atrium_report with status `question`. Not for an origin:agent card.
-//   - `blocked`, at once, for an atrium_report with status `blocked`. Not for an
+//   - `question`, at once, for a turn that ended on Open Questions or a
+//     report with status `question`. Not for an origin:agent card.
+//   - `blocked`, at once, for an atrium_blocked. Not for an
 //     origin:agent card either: its launcher is told.
 //   - `halt`, from a room's own /v1/health, asked on the ticker.
 //   - `deploy-hold`, from a room's own /v1/hold, once a deploy hold has been

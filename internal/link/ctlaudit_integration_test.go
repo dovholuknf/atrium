@@ -108,19 +108,6 @@ func TestAuditedToolsWriteOneLineEach(t *testing.T) {
 				wakeInput{Text: "SECRET-WAKE-TEXT"})
 			return err
 		}},
-		{"alias", "ctl-alias", "by orch@beta (claimed): alias set to x on w1, ok", func(c *controlMCP) error {
-			_, _, err := audited(c, "ctl-alias", describeAlias, c.aliasHandler)(ctx, ctlReq("orch", "beta"),
-				aliasInput{Card: "sa36", Alias: "x"})
-			return err
-		}},
-		{"model", "ctl-model", "by orch@beta (claimed): model w1 to opus, ok", func(c *controlMCP) error {
-			_, out, err := audited(c, "ctl-model", describeModel, c.modelHandler)(ctx, ctlReq("orch", "beta"),
-				modelInput{Card: "sa36", Model: "opus"})
-			if err == nil && (!out.Typed || out.Model != "opus" || out.Was != "sonnet" || out.Delivered != "terminal") {
-				t.Errorf("model answer = %+v", out)
-			}
-			return err
-		}},
 		{"say wake", "ctl-wake-say", "by orch@beta (claimed): say with wake to sa36, ok", func(c *controlMCP) error {
 			_, _, err := audited(c, "ctl-wake-say", describeSay, c.sayHandler)(ctx, ctlReq("orch", "beta"),
 				sayInput{To: "sa36", Text: "SECRET-SAY-TEXT", Wake: true})
@@ -211,17 +198,14 @@ func TestAuditedBadCwdWritesARefusalLine(t *testing.T) {
 	}
 }
 
-func TestAuditedWritesNothingForReadsPlainSayAndReport(t *testing.T) {
+func TestAuditedWritesNothingForReadsAndPlainSay(t *testing.T) {
 	ctx := context.Background()
 	c, lines := ctlAuditHarness(t, ctlAuditTasks)
 	req := ctlReq("orch", "beta")
 
-	_, _, _ = audited(c, "ctl-alias", describeAlias, c.aliasHandler)(ctx, req, aliasInput{Card: "sa36"})
 	_, _, _ = audited(c, "ctl-wake-say", describeSay, c.sayHandler)(ctx, req, sayInput{To: "sa36", Text: "hello"})
-	// Report and the read tools are not wrapped in server() at all. Prove it there.
-	_, _, _ = c.reportHandler(ctx, req, reportInput{Status: "progress", Summary: "s"})
+	// The read tools are not wrapped in server() at all. Prove it there.
 	_, _, _ = c.peersHandler(ctx, req, peersInput{})
-	_, _, _ = c.statusHandler(ctx, req, statusInput{})
 	c.server(ctl.ClassFull)
 	if len(*lines) != 0 {
 		t.Fatalf("lines = %+v, want none", *lines)
@@ -318,8 +302,7 @@ func TestAuditDetailBoundsAndStripsCallerText(t *testing.T) {
 	req := ctlReq("orch", "beta")
 	for pname, v := range payloads {
 		cases := map[string]func() (string, string, bool){
-			"alias": func() (string, string, bool) { return describeAlias(req, aliasInput{Alias: v}, aliasOutput{}) },
-			"cull":  func() (string, string, bool) { return describeCull(req, cullInput{Card: "w1", Into: v}, cullOutput{}) },
+			"cull": func() (string, string, bool) { return describeCull(req, cullInput{Card: "w1", Into: v}, cullOutput{}) },
 			"launch": func() (string, string, bool) {
 				return describeLaunch(req, launchInput{Item: "f-test", Runner: v}, launchOutput{})
 			},

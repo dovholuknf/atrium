@@ -7,7 +7,7 @@
 #
 # -WhatIf prints every process it would stop and every file it would copy or rename, and changes nothing.
 #
-# The room is restarted by this script, not by restart_atrium, so it does not depend on the restarter inside the
+# The room is restarted by this script, not by atrium restart, so it does not depend on the restarter inside the
 # room that is being replaced. Input-lag logging is on for both unless -NoLagLog is passed.
 #
 # The room is stopped gracefully: each working card is asked to wrap up and is woken after. -Immediate skips that.

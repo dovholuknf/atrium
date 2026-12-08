@@ -33,7 +33,7 @@ passive: it does not start fixtures or open shares, so it is a place to look, ne
 | --- | --- |
 | `atrium join` / `atrium leave` | Put the session you are in on the board and gate it, or take it off, with no restart. |
 | `atrium launch` | Put a directory on the board and start a runner in it. For scripts that make worktrees. |
-| `atrium worktree new <name>` / `rm <name>` / `list` | Make branch `claude/<name>` off `claude/main` with a worktree, remove it and delete the branch when merged, or list the `claude/` worktrees. |
+| `atrium worktree new <name>` / `rm <name>` / `list` / `audit` | Make branch `claude/<name>` off `claude/main` with a worktree, remove it and delete the branch when merged, list the `claude/` worktrees, or ask this room which of a repo's worktrees could go. |
 | `atrium open <url>` | Fill the launch dialog from an issue or pull request URL. |
 | `atrium twig <name>` | From inside a worktree: a new branch and worktree off its HEAD, its uncommitted work carried, a card in it. |
 | `atrium hook install [--runner codex] [--watch-only] [--dry-run]` | Install Claude or Codex hooks. `--watch-only` leaves out the permission gate, and `--dry-run` writes nothing. |
@@ -43,9 +43,13 @@ passive: it does not start fixtures or open shares, so it is a place to look, ne
 | `atrium task [who]` | One card, named by handle, alias, `name@room` or id, or with none your own: `--events`, `--says`, `--notices` (an orchestrator's held notices, marked read), `--dismiss <worker>`, and a `seen` block for your last turn. |
 | `atrium exit <who>` | Ask a card's runner to leave, as `atrium_exit` does. `--force` for a card that is not yours. |
 | `atrium new-context <who>` | Cycle a card onto a fresh context, as the board's new-context does. |
+| `atrium alias [card [alias]]` | Read or set a card's alias, or with none your own. `--clear` removes it. |
+| `atrium model <card> <model>` | Switch a live claude session's model now, by typing `/model` when its line is clear. |
+| `atrium pr-sync` | On a pull request's card, bring its branch to the pull request's head, read through the hub. |
 | `atrium archive-workers` | Archive done worker cards that piled up. Never a director. `--dry-run` lists them. |
 | `atrium merged` | Tell the room a merge happened, so the covered workers are marked finished. Run by git's post-merge hook. |
-| `atrium control` | A stdio MCP server for sessions that do not reach the hub: `atrium_status`, `restart_atrium`, the peer tools (`atrium_peers`, `atrium_say`, `atrium_report`, `atrium_launch`, `atrium_exit`), `atrium_git_push` and `atrium_git_url`. |
+| `atrium control` | A stdio MCP server for sessions that do not reach the hub: the peer tools (`atrium_peers`, `atrium_say`, `atrium_done`, `atrium_blocked`, `atrium_launch`, `atrium_exit`) and `atrium_git_url`. |
+| `git push hub <branch>` | How a card pushes its branch to the hub: plain git with the card's token in its environment, under the hub's rules. Plain branch pushes only. |
 
 `atrium launch` takes `--cwd`, `--title`, `--tags`, `--prompt`, `--model`, and where the work came from: `--source`,
 `--external` and `--item-url`.
@@ -82,6 +86,7 @@ passive: it does not start fixtures or open shares, so it is a place to look, ne
 | `atrium usage backfill` | Write usage rows for turns the room did not record, from transcripts. |
 | `atrium requirements` | Parse an `atrium.requirements.yaml` and print it normalized, or refuse it with the key and line. |
 | `atrium rooms git` | Move code between the hub and its rooms: sync, collect, and which repositories. |
+| `atrium rooms transport <room> [<kind> <on/off>]` | Turn a room's ziti or zrok off or on now, or read each transport's state. On the hub's machine. |
 | `atrium rooms legacy` | Whether a ziti or zrok room without a certificate may still attach. |
 | `atrium room get` / `set` | Read or set a room setting, such as `git_root`, in a stopped room's database. |
 | `atrium backlog` | The hub's backlog: `list`, `show`, `file`, `status`, `priority`, from any room. |
@@ -89,7 +94,16 @@ passive: it does not start fixtures or open shares, so it is a place to look, ne
 | `atrium land-check <branch>` | Fetch a hub branch and print its commits ahead of `claude/main`, whether it merges without conflict, and the diffstat. Nothing is merged. Exit 0 clean, 1 conflict, 2 no such branch. |
 | `atrium reports` | Reports directors leave for each other on the hub: `list`, `read`, `add`, from any room. |
 | `atrium ci` | A repository's CI, read through the hub: `runs`, `run`, `log`, `artifacts`, `artifact`. A log is written to a file and its path printed. |
+| `atrium flow` | The merge flow on the hub: `roles`, `items`, `item`, `stage`, `mock-review`, `checks`, `check`, `epoch`, `deploys`, `deploy` and the rest. Roles, the repo, the mock stages and the epoch are written on the hub's machine only. |
 | `atrium resources init` | Write a starter `resources.md`, the inventory of machines agents may use. |
+| `atrium status` | Whether this room's daemon is running, which database it is on, and how many cards wait on you. Answers with the hub down. `--json` for the record. |
+| `atrium restart` | Wind this room down and bring it back on the same database, through the hub, after its working sessions wrap up. Returns at once. `--local` restarts this machine's daemon without the hub. |
+| `atrium restart-pty-host` | Restart this room's pty host and reopen its cards, with the room staying up. From a session it goes through the hub and returns at once. |
+| `atrium deploy` | Ask for a room deploy, or as the deploy owner hold the room, wait for it to go quiet, or call it off: `request`, `start`, `wait`, `cancel`, `status`. |
+| `atrium drop` | The hub's file drop, from a card: `put` a file from your card or `--content`, `ls`, `get` into your card, and `export` every room's usage rows or card list. Every drop file is readable by every card. |
+| `atrium record` | Record a test run against the item you work on: `--cmd`, `--result` pass or fail, `--log-file`. Pinned to the commit your directory is at now, and shown as reported. |
+| `atrium prompt [name]` | The hub's prompt library: with no name, each prompt's name and summary, with one, its text. `--version` for an older one. |
+| `atrium proc start -- <argv>` / `port [n]` / `own <kind> <ref>` / `overlay <action>` | What a card starts, held on the card so closing it stops and frees it: a long-running process, free ports from the room's range, a pid or folder you made, a throwaway ziti overlay. |
 
 `atrium run` flags include `--addr` for the board (loopback, default `127.0.0.1:7778`), `--link` for the room link
 (default `127.0.0.1:7779`), and `--link-advertise` for the address written into join strings. The hub's own

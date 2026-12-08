@@ -58,6 +58,7 @@ func (h *Hub) ExpireStashes(ctx context.Context) ([]ExpiredStash, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer h.Store().saveHeld()
 	var out []ExpiredStash
 	var errs []string
 	for _, e := range entries {

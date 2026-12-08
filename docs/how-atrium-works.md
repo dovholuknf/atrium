@@ -129,7 +129,7 @@ Every card has a durable message queue. A message reaches a session one of two w
 - **Carried by a hook**, on the session's next tool call (the permission hook) or at the end of its turn (the Stop
   hook).
 
-Agents use the hub's control MCP: `atrium_peers` to find handles, `atrium_say` to say something, `atrium_report` to
+Agents use the hub's control MCP: `atrium_peers` to find handles, `atrium_say` to say something, `atrium_done` to
 answer the card that launched them. `name@room` reaches a card on another room. The CLI has the same verbs
 (`atrium peers`, `atrium tell`, `atrium ask --peer`, `atrium answer`). The mechanics, limits and known gaps are in
 `docs/runtime/agent-messaging.md`.
@@ -175,7 +175,7 @@ later one. The hub refuses to start without its store. Running without durable s
 
 `atrium stop` winds a room down: event streams released first, supervised runners given ten seconds, every step
 logged. Killing the process is not the same thing. Without the pty host, closing a pseudo terminal ends the process
-attached to it, so a kill ends every supervised agent at once. A restart from the board or from `restart_atrium` is
+attached to it, so a kill ends every supervised agent at once. A restart from the board or from `atrium restart` is
 scheduled a few seconds out and parks busy agents first. A hub-only deploy goes through the hub restart gate, which
 waits until nobody is using a board and lets anyone at one pause it. `docs/runtime/reload-design.md`,
 `docs/fabric/hub-restart-gate.md`.
