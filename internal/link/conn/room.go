@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -215,7 +216,6 @@ func (r *Room) Run(ctx context.Context) error {
 
 	wait := r.T.Backoff
 	for ctx.Err() == nil {
-		since := time.Now()
 		err := r.attach(ctx)
 		if ctx.Err() != nil {
 			return nil
@@ -228,6 +228,9 @@ func (r *Room) Run(ctx context.Context) error {
 			wait = r.T.Backoff
 			continue
 		}
+		r.mu.Lock()
+		worked := r.up && time.Since(r.since) > r.T.Silence
+		r.mu.Unlock()
 		r.setDown(err)
 		// BACK TO THE FLOOR AFTER A LINK THAT ACTUALLY WORKED, and this matters
 		// more here than in most backoffs.
@@ -241,8 +244,9 @@ func (r *Room) Run(ctx context.Context) error {
 		// "Actually worked" is measured in time attached rather than in the
 		// absence of an error, because a link that is refused instantly and one
 		// that dies after an hour both return an error and only one of them is
-		// a reason to slow down.
-		if time.Since(since) > r.T.Silence {
+		// a reason to slow down. The time counts from the attach, not the dial: a dial that takes longer than Silence
+		// to fail is still a failure.
+		if worked {
 			wait = r.T.Backoff
 		}
 		if err != nil {
@@ -260,8 +264,12 @@ func (r *Room) Run(ctx context.Context) error {
 		// Doubling with a ceiling, the same shape the agent loop already uses.
 		// A hub that is down for an hour must not be dialled three thousand
 		// times, and one that comes back must be found within half a minute.
-		if wait *= 2; wait > r.T.BackoffMax {
-			wait = r.T.BackoffMax
+		ceiling := r.T.BackoffMax
+		if refusedForGood(err) {
+			ceiling = r.T.RefusedMax
+		}
+		if wait *= 2; wait > ceiling {
+			wait = ceiling
 		}
 	}
 	return nil
@@ -489,6 +497,12 @@ type climber interface {
 
 // errMovingUp is the room letting go of a fallback on purpose.
 var errMovingUp = errors.New("moving to a better transport")
+
+// refusedForGood is the hub saying it has no room by this name, matched on the text so an older hub counts too.
+func refusedForGood(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "the hub refused this room") &&
+		strings.Contains(err.Error(), "has no room called")
+}
 
 // probeNeed is how many good probes in a row move a room back up.
 const probeNeed = 2

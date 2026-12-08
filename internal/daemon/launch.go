@@ -1580,7 +1580,8 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 		// The terminal wrapper exits as soon as it has handed off, so reap it
 		// rather than leaving a zombie. The runner keeps running, which is also
 		// why atrium never learns its pid.
-		go func() { _ = cmd.Wait() }()
+		since := oslog.Started(cmd, "launch terminal")
+		go func() { _ = cmd.Wait(); oslog.Exited(cmd, "launch terminal", since) }()
 		via = argv[0]
 	}
 

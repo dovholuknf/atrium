@@ -58,6 +58,12 @@ const permissionEvent = "permission"
 // than the timeout into Claude Code's own prompt.
 const gateTimeout = 86400
 
+// foldedArg is the --event that runs the permission gate, the guard and tool-start as one claude PreToolUse hook.
+const foldedArg = "pre-tool-all"
+
+// guardArg is the --event of atrium's guard, which the folded hook runs too.
+const guardArg = "pre-tool-use"
+
 // dotfilesGateMarker names the script gate that predates atrium's own.
 const dotfilesGateMarker = "atrium-perm-hook"
 
@@ -455,15 +461,11 @@ func applyInstall(t Target, doc map[string]json.RawMessage, exe string, events [
 		if len(wanted) > 0 && !wanted[w.Event] {
 			continue
 		}
-		// An empty list means "everything atrium normally wants", and an
-		// optional hook is by definition not that. It is written only when
-		// named, so nobody installs a Stop hook by pressing install all.
+		// Install all never writes an optional hook such as Stop: it is written only when named.
 		if len(wanted) == 0 && w.Optional {
 			continue
 		}
-		// Both gates registered ask the human twice for every call. The script
-		// goes, and atrium's is then corrected like any other row. With only the
-		// script there, upsert rewrites it in place, keeping its timeout.
+		// Both gates registered ask the human twice for every call, so the script goes.
 		if twoGates(t, w, registeredCommands(doc)) {
 			if err := dropDotfilesGate(doc, w.Hook); err != nil {
 				return 0, err
@@ -482,7 +484,84 @@ func applyInstall(t Target, doc map[string]json.RawMessage, exe string, events [
 	if matched == 0 {
 		return 0, fmt.Errorf("no hook matches %v", events)
 	}
+	folded, err := foldPreToolUse(t, doc, exe)
+	if err != nil {
+		return 0, err
+	}
+	if folded {
+		changed++
+	}
 	return changed, nil
+}
+
+// foldPreToolUse puts claude's permission gate, tool-start and this binary's guard into one `hook --event
+// pre-tool-all`, so a tool call starts one hook process before it instead of three. It folds only when the gate and
+// tool-start are both this binary's exact commands under catch-all entries, since a narrower matcher runs on fewer
+// calls than the folded hook would. The gate's entry is kept, with its timeout and shell.
+func foldPreToolUse(t Target, doc map[string]json.RawMessage, exe string) (bool, error) {
+	if t.ID != Claude.ID {
+		return false, nil
+	}
+	const hook = "PreToolUse"
+	gate, start := HookCommandForTarget(t, exe, permissionEvent), HookCommandForTarget(t, exe, "tool-start")
+	all := hooksSection(doc)
+	var gateHM map[string]any
+	started := false
+	for _, entry := range all[hook] {
+		m, ok := entry.(map[string]any)
+		if !ok || !catchAll(m) {
+			continue
+		}
+		list, _ := m["hooks"].([]any)
+		for _, h := range list {
+			hm, ok := h.(map[string]any)
+			if !ok {
+				continue
+			}
+			switch s, _ := hm["command"].(string); s {
+			case gate:
+				gateHM = hm
+			case start:
+				started = true
+			}
+		}
+	}
+	if gateHM == nil || !started {
+		return false, nil
+	}
+	var kept []any
+	for _, entry := range all[hook] {
+		m, ok := entry.(map[string]any)
+		if !ok || !catchAll(m) {
+			kept = append(kept, entry)
+			continue
+		}
+		list, _ := m["hooks"].([]any)
+		var left []any
+		for _, h := range list {
+			hm, ok := h.(map[string]any)
+			s, _ := hm["command"].(string)
+			low := strings.ToLower(s)
+			if ok && (s == start || strings.Contains(low, " hook ") && hasEventArg(low, guardArg) && sameBinary(s, exe)) {
+				continue
+			}
+			left = append(left, h)
+		}
+		if len(left) == 0 {
+			continue
+		}
+		m["hooks"] = left
+		kept = append(kept, m)
+	}
+	gateHM["command"] = HookCommandForTarget(t, exe, foldedArg)
+	all[hook] = kept
+	return true, store(doc, all)
+}
+
+// catchAll reports whether a matcher entry runs on every tool.
+func catchAll(m map[string]any) bool {
+	matcher, _ := m["matcher"].(string)
+	return matcher == "" || matcher == "*"
 }
 
 // PreviewInstallTarget says what InstallOnlyTarget would change in the runner's file, one line per command added
@@ -557,19 +636,11 @@ func upsert(t Target, doc map[string]json.RawMessage, hook, exe, event string, t
 		}
 	}
 
-	// THE TARGET'S OWN SHAPE, not claude's.
-	//
-	// Both of these read `Claude` before there was anything a second runner
-	// spelled differently, and they agreed by accident for as long as the two
-	// sets held the same events with the same subcommands behind them. The
-	// moment one of them says `--runner codex`, or drops the quotes claude
-	// needs, the writer starts writing claude's line into codex's file and the
-	// matcher stops recognising what it just wrote.
+	// The target's own shape, not claude's, or codex's file gets claude's line and stops matching it.
 	want := HookCommandForTarget(t, exe, event)
 	entries := all[hook]
 
-	// An entry that already reports this event is corrected in place, so a
-	// matcher or timeout the operator set survives.
+	// Corrected in place, so a matcher or timeout the operator set survives.
 	for _, entry := range entries {
 		m, ok := entry.(map[string]any)
 		if !ok {
@@ -582,9 +653,12 @@ func upsert(t Target, doc map[string]json.RawMessage, hook, exe, event string, t
 				continue
 			}
 			if s, _ := hm["command"].(string); reportsEventFor(t, s, event) {
+				want := want
+				if t.ID == Claude.ID && hasEventArg(strings.ToLower(s), foldedArg) {
+					want = HookCommandForTarget(t, exe, foldedArg)
+				}
 				short := timeout > 0 && timeoutIn(hm) < float64(timeout)
-				// Already exactly right, timeout included. Rewriting it would
-				// produce another backup of a file nothing changed in.
+				// Already right: a rewrite would keep a backup of a file nothing changed in.
 				if s == want && !short && !shellWrong(t, hm) {
 					if kind, _ := hm["type"].(string); kind == "command" {
 						return false, nil
@@ -604,9 +678,7 @@ func upsert(t Target, doc map[string]json.RawMessage, hook, exe, event string, t
 		}
 	}
 
-	// Otherwise it joins the first catch-all entry, since claude code runs
-	// every command under a matching entry and the permission hook usually
-	// already lives there.
+	// Otherwise it joins the first catch-all entry, where the permission hook usually lives.
 	for _, entry := range entries {
 		m, ok := entry.(map[string]any)
 		if !ok {
@@ -782,23 +854,20 @@ func reportsEventFor(t Target, command, event string) bool {
 	if t.ID == Claude.ID && event == permissionEvent && isDotfilesGate(low) {
 		return true
 	}
+	if t.ID == Claude.ID && (event == permissionEvent || event == "tool-start") && hasEventArg(low, foldedArg) {
+		return true
+	}
 	if w.Sub == "session" {
-		// Ours when it runs the session subcommand, or when it is the script
-		// that subcommand replaced.
+		// Ours when it runs the session subcommand, or is the script that subcommand replaced.
 		named := strings.Contains(low, " session ") ||
 			strings.Contains(low, "atrium-session-hook")
 		return named && hasEventArg(low, w.Arg)
 	}
 	if w.Sub == "turn" {
 		// `end` is not a unique word: `session --event end` ends the same way.
-		// They live in different hook arrays, so nothing collides today, but
-		// that is the settings file's shape rather than a fact about the
-		// commands, and a misfiled entry would be rewritten into the wrong
-		// subcommand.
 		return strings.Contains(low, " turn ") && hasEventArg(low, w.Arg)
 	}
-	// Activity args are unique words, so the subcommand adds nothing and
-	// leaving it out keeps matching the old activity script.
+	// Activity args are unique words, and leaving the subcommand out keeps matching the old activity script.
 	return hasEventArg(low, w.Arg)
 }
 

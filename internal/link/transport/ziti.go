@@ -189,6 +189,10 @@ func (z *Ziti) Dial(ctx context.Context) (net.Conn, error) {
 	case r := <-ch:
 		if r.err != nil {
 			z.dialFailed(zc)
+			if strings.Contains(r.err.Error(), "error creating route") {
+				return nil, fmt.Errorf("could not dial the ziti service %q. nothing is bound to it, "+
+					"so the hub is down or not serving on ziti: %w", z.Service, r.err)
+			}
 			return nil, fmt.Errorf("could not dial the ziti service %q. "+
 				"does this identity have a dial policy for it: %w", z.Service, r.err)
 		}

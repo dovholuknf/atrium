@@ -4,6 +4,7 @@ package gitsync
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -178,6 +179,52 @@ func TestSweepKeepsItsAnswersThroughARestartAndAMergeOfOtherFiles(t *testing.T) 
 	}
 	if n := sweep(); n != 1 {
 		t.Fatalf("a sweep with no ref moved ran %d git commands, want the one listing", n)
+	}
+}
+
+// A CLAUDE/MAIN MOVE THAT TOUCHES EVERY BRANCH'S FILES ASKS A HANDFUL OF GIT, NOT SOME PER BRANCH. On a store of 767
+// old branches each move re-asked most of them, a merge-tree, a merge-base and a diff each.
+func TestSweepAsksAFewGitForAnyNumberOfBranches(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	main := strings.TrimSpace(gitOut(t, dir, "rev-parse", "refs/heads/claude/main"))
+	var fi strings.Builder
+	for i := 0; i < 60; i++ {
+		body := fmt.Sprintf("branch %d\n", i)
+		fmt.Fprintf(&fi, "commit refs/heads/claude/many%d\ncommitter t <t@t> 1577836800 +0000\ndata 1\nm\nfrom %s\n"+
+			"M 100644 inline b\ndata %d\n%s\n", i, main, len(body), body)
+	}
+	fmt.Fprintf(&fi, "commit refs/heads/claude/same\ncommitter t <t@t> 1577836800 +0000\ndata 1\nm\nfrom %s\n"+
+		"M 100644 inline b\ndata 6\nmoved\n\n", main)
+	c := exec.Command("git", "fast-import", "--quiet")
+	c.Dir, c.Stdin = dir, strings.NewReader(fi.String())
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	st := h.Store()
+	sweep := func() (int64, SweepResult) {
+		before := h.runner().Spawned.Load()
+		res, err := st.SweepLanded(context.Background(), "github/o/r")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.runner().Spawned.Load() - before, res
+	}
+	if n, res := sweep(); n > 12 || len(res.Unlanded) != 63 {
+		t.Fatalf("a cold sweep of 65 branches, two of them landed, ran %d git commands, want a handful: %+v", n, res)
+	}
+	c = exec.Command("git", "fast-import", "--quiet", "--force")
+	c.Dir = dir
+	c.Stdin = strings.NewReader(fmt.Sprintf("commit refs/heads/claude/main\ncommitter t <t@t> 1577836800 +0000\ndata 1\nm\n"+
+		"from %s\nM 100644 inline b\ndata 6\nmoved\n\n", main))
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	n, res := sweep()
+	if n > 14 {
+		t.Fatalf("a claude/main move over 63 branches ran %d git commands, want a handful", n)
+	}
+	if strings.Join(res.Deleted, " ") != "refs/heads/claude/same" || len(res.Unlanded) != 62 {
+		t.Fatalf("after the move: %+v", res)
 	}
 }
 

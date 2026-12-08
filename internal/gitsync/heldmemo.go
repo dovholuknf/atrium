@@ -129,7 +129,7 @@ func (s *Store) saveHeld() {
 }
 
 func writeHeld(path string, b []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), heldFile+".*")
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
@@ -225,7 +225,7 @@ func (s *Store) readMove(ctx context.Context, dir, from, to string) heldMove {
 			m.tips[t] = true
 		}
 	}
-	names, err := s.git(ctx, dir, gitexec.Diff{Revs: []string{from, to}, NameOnly: true, NoRenames: true})
+	names, err := s.gitc(ctx, dir, []string{"core.quotepath=off"}, gitexec.Diff{Revs: []string{from, to}, NameOnly: true, NoRenames: true})
 	if err != nil {
 		return heldMove{}
 	}
@@ -245,7 +245,7 @@ func (s *Store) tipPaths(ctx context.Context, dir, tip, at string) (known bool, 
 	if err != nil {
 		return exitCode(err) == 1, nil
 	}
-	out, err := s.git(ctx, dir, gitexec.Diff{Revs: []string{strings.TrimSpace(base), tip}, NameOnly: true, NoRenames: true})
+	out, err := s.gitc(ctx, dir, []string{"core.quotepath=off"}, gitexec.Diff{Revs: []string{strings.TrimSpace(base), tip}, NameOnly: true, NoRenames: true})
 	if err != nil {
 		return false, nil
 	}
@@ -255,4 +255,165 @@ func (s *Store) tipPaths(ctx context.Context, dir, tip, at string) (known bool, 
 		}
 	}
 	return true, paths
+}
+
+// heldAsk answers holdsAll for every tip of a pass in a few git whatever their number: the answers kept or carried
+// over a move first, then for the rest one rev-list, one log of their files and one merge-tree of them all. A tip it
+// could not answer is left to holdsAll.
+func (s *Store) heldAsk(ctx context.Context, dir string, tips []string) {
+	at, err := s.resolveTip(ctx, dir, ClaudeMainRef)
+	if err != nil || at == "" {
+		return
+	}
+	var need []string
+	seen := map[string]bool{}
+	for _, tip := range tips {
+		if seen[tip] || !safeRevArg(tip) {
+			continue
+		}
+		seen[tip] = true
+		key := dir + "\x00" + tip
+		a, ok := s.heldGet(key)
+		if ok && a.At == at {
+			continue
+		}
+		if ok && s.stillLacks(ctx, dir, tip, a, at) {
+			a.At = at
+			s.heldPut(key, a)
+			continue
+		}
+		need = append(need, tip)
+	}
+	if len(need) == 0 {
+		return
+	}
+	own, err := s.ownOf(ctx, dir, at, need)
+	if err != nil {
+		return
+	}
+	var shas []string
+	read := map[string]bool{}
+	for _, o := range own {
+		for _, c := range o.shas {
+			if !read[c] {
+				read[c] = true
+				shas = append(shas, c)
+			}
+		}
+	}
+	facts := map[string]commitFacts{}
+	for i := 0; i < len(shas); i += hashBatchSize {
+		if readMeta(ctx, s.h.runner(), dir, s.env(), shas[i:min(i+hashBatchSize, len(shas))], facts) != nil {
+			return
+		}
+	}
+	tree, err := s.git(ctx, dir, gitexec.RevParseVerify{Rev: at + "^{tree}", Quiet: true})
+	if err != nil {
+		return
+	}
+	var merge []string
+	var in strings.Builder
+	for _, tip := range need {
+		switch o := own[tip]; {
+		case o.inMain:
+			s.heldPut(dir+"\x00"+tip, heldAnswer{At: at, Held: true})
+		case !o.related:
+			s.heldPut(dir+"\x00"+tip, heldAnswer{At: at, Known: true})
+		default:
+			merge = append(merge, tip)
+			in.WriteString(at + " " + tip + "\n")
+		}
+	}
+	if len(merge) == 0 {
+		return
+	}
+	out, err := s.h.runner().GitCall(ctx, dir, Call{Env: s.env(), Stdin: []byte(in.String())}, gitexec.MergeTreeStdin{})
+	if err != nil {
+		return
+	}
+	f := strings.Split(out, "\x00")
+	i := 0
+	for _, tip := range merge {
+		if i+1 >= len(f) {
+			return
+		}
+		merged := f[i+1]
+		for i += 2; i < len(f) && f[i] != ""; i++ {
+		}
+		i++
+		var paths []string
+		have := map[string]bool{}
+		for _, c := range own[tip].shas {
+			for _, p := range facts[c].files {
+				if !have[p] {
+					have[p] = true
+					paths = append(paths, p)
+				}
+			}
+		}
+		s.heldPut(dir+"\x00"+tip, heldAnswer{At: at, Held: merged == strings.TrimSpace(tree), Known: true, Paths: paths})
+	}
+}
+
+// ownCommits is what a tip has that main does not: its non-merge commits, newest first.
+type ownCommits struct {
+	shas []string
+	// inMain is that main has the tip itself. related is that the tip shares any history with main.
+	inMain, related bool
+}
+
+// ownOf is ownCommits of every tip, from one rev-list of them all.
+func (s *Store) ownOf(ctx context.Context, dir, main string, tips []string) (map[string]ownCommits, error) {
+	var in strings.Builder
+	for _, t := range tips {
+		in.WriteString(t + "\n")
+	}
+	in.WriteString("^" + main + "\n")
+	out, err := s.h.runner().GitCall(ctx, dir, Call{Env: s.env(), Stdin: []byte(in.String())},
+		gitexec.RevList{Stdin: true, Parents: true})
+	if err != nil {
+		return nil, err
+	}
+	parents := map[string][]string{}
+	var order []string
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) > 0 {
+			parents[f[0]] = f[1:]
+			order = append(order, f[0])
+		}
+	}
+	res := make(map[string]ownCommits, len(tips))
+	for _, t := range tips {
+		if _, done := res[t]; done {
+			continue
+		}
+		if _, ok := parents[t]; !ok {
+			res[t] = ownCommits{inMain: true, related: true}
+			continue
+		}
+		var o ownCommits
+		reached := map[string]bool{}
+		for stack := []string{t}; len(stack) > 0; {
+			c := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if reached[c] {
+				continue
+			}
+			reached[c] = true
+			for _, p := range parents[c] {
+				if _, ok := parents[p]; ok {
+					stack = append(stack, p)
+				} else {
+					o.related = true
+				}
+			}
+		}
+		for _, c := range order {
+			if reached[c] && len(parents[c]) <= 1 {
+				o.shas = append(o.shas, c)
+			}
+		}
+		res[t] = o
+	}
+	return res, nil
 }

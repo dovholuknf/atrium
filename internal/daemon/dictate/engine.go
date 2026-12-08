@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 )
 
 // ErrOff is a room with no whisper-server or model set.
@@ -131,8 +132,9 @@ func (e *Engine) startLocked(bin, model string) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start whisper-server: %w", err)
 	}
+	since := oslog.Started(cmd, "dictate")
 	exited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
+	go func() { _ = cmd.Wait(); oslog.Exited(cmd, "dictate", since); close(exited) }()
 	e.cmd, e.tree, e.exited = cmd, startTree(cmd), exited
 	e.bin, e.model = bin, model
 	e.base = "http://127.0.0.1:" + strconv.Itoa(port)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"log"
 	"os/exec"
@@ -209,7 +210,7 @@ func (d *Daemon) readSource(ctx context.Context, s *store.Source) ([]store.Intak
 	// reason on the row, and a row is one line.
 	cmd.Stderr = &shared.LimitedWriter{W: &errOut, Left: 8 << 10}
 
-	err := cmd.Run()
+	err := oslog.Run(cmd, "sources")
 	if runCtx.Err() == context.DeadlineExceeded {
 		return nil, fmt.Errorf("took longer than %s and was stopped", sourceTimeout)
 	}

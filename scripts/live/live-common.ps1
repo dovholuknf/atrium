@@ -34,6 +34,13 @@ $HubInventory = 'http://127.0.0.1:7778/_hub/inventory'
 # the same hub, so "rooms >= 1" passed on 2026-09-29 17:05 while this room was being refused.
 $RoomName     = 'claude-sg4'
 $RoomLogs     = [IO.Path]::Combine($AtriumRoot, "$RoomName\logs")
+# The atrium dir's logs folder, where the hub, each room and the pty host write their day files. Same rule as
+# cardroot.StateDir: $WORKTREE_ROOT\hub when it is set.
+function Get-AtriumLogsDir {
+  if ($env:WORKTREE_ROOT) { return [IO.Path]::Combine($env:WORKTREE_ROOT.TrimEnd('\', '/'), 'hub\logs') }
+  'C:\Users\claude\.atrium\logs'
+}
+$AtriumLogs   = Get-AtriumLogsDir
 $RoomShutdown = 'http://127.0.0.1:7781/v1/shutdown'
 $RoomHealth   = 'http://127.0.0.1:7781/v1/health'
 # A request the room answers from its store. `/v1/health` and the hub's view of the room both answer while the store is
@@ -410,18 +417,38 @@ function Test-NewBuildStamped([string]$Path = $AtriumNew) {
   return $true
 }
 
-# Get-RoomLink reads what the room says about its own link, from the last [link] attach or failure line in room.err,
-# or in room.log when that was written later: a room that restarted into a new build logs there.
-# Returns 'up', 'down' or '' when it has said neither yet. The room has no endpoint for this: /v1/settings and
-# /v1/health answer from the room itself whether or not the hub has it.
+# Get-RoomLink reads what the room says about its own link, from the last [link] attach or failure line since the room
+# last started, in the newest of its day file, room.err and room.log: a build older than the day files logs to the
+# latter two. Returns 'up', 'down' or '' when it has said neither yet. The room has no endpoint for this: /v1/settings
+# and /v1/health answer from the room itself whether or not the hub has it.
 function Get-RoomLink {
-  $err = Get-ChildItem -LiteralPath (Join-Path $RoomLogs 'room.err'), (Join-Path $RoomLogs 'room.log') -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTimeUtc | Select-Object -Last 1 -ExpandProperty FullName
-  if (-not $err) { return '' }
-  $last = Select-String -Path $err -Pattern '\[link\] (attached to hub|hub \S+: )' | Select-Object -Last 1
-  if (-not $last) { return '' }
+  $log = @((Get-RoomDayLog), (Join-Path $RoomLogs 'room.err'), (Join-Path $RoomLogs 'room.log')) |
+    Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Get-Item | Sort-Object LastWriteTimeUtc |
+    Select-Object -Last 1 -ExpandProperty FullName
+  if (-not $log) { return '' }
+  $lines = @(Select-String -LiteralPath $log -Pattern '\[room\] start pid=|^=== \S+ start pid=|\[link\] (attached to hub|hub \S+: )')
+  $last = $lines | Where-Object { $_.Line -match '\[link\] ' } | Select-Object -Last 1
+  $start = $lines | Where-Object { $_.Line -match '\[room\] start pid=|^=== \S+ start pid=' } | Select-Object -Last 1
+  if (-not $last -or ($start -and $start.LineNumber -gt $last.LineNumber)) { return '' }
   if ($last.Line -match '\[link\] attached to hub') { return 'up' }
   return 'down'
+}
+
+# Get-RoomDayLog is the newest of the room's day files, room-<name>-YYYY-MM-DD[.N].log under $AtriumLogs, or $null.
+function Get-RoomDayLog {
+  Get-ChildItem -LiteralPath $AtriumLogs -Filter "room-$RoomName-*.log" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match "^room-$([regex]::Escape($RoomName))-\d{4}-\d{2}-\d{2}(\.\d+)?\.log$" } |
+    Sort-Object LastWriteTimeUtc | Select-Object -Last 1 -ExpandProperty FullName
+}
+
+# Show-RoomLogTail says the last 20 lines of the room's newest day file, then of room.err, which keeps a crash, and
+# room.log, where an older build logged.
+function Show-RoomLogTail {
+  foreach ($f in @((Get-RoomDayLog), (Join-Path $RoomLogs 'room.err'), (Join-Path $RoomLogs 'room.log'))) {
+    if (-not $f -or -not (Test-Path -LiteralPath $f)) { continue }
+    Say "  -- $f"
+    Get-Content -LiteralPath $f -Tail 20 | ForEach-Object { Say "  $_" }
+  }
 }
 
 # Get-HubRoom is this room's entry in the hub's own connection list, or $null.

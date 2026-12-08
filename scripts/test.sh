@@ -4,6 +4,7 @@
 #   bash scripts/test.sh                        unit tests, every package
 #   bash scripts/test.sh unit ./internal/store/ unit tests, one package
 #   bash scripts/test.sh all                    unit AND integration tests. CI runs this, and only CI
+#   bash scripts/test.sh tags integration,git   unit tests and the tests behind those build tags
 #
 # Anything after the mode goes to `go test` as given: packages, -run, -v, -json, -p, -timeout.
 #
@@ -29,8 +30,10 @@ case "$mode" in
   unit) tags=() ;;
   all) tags=(-tags integration) ;;
   full) tags=(-tags integration,git) ;;
+  tags) [ $# -ge 2 ] || { echo "usage: scripts/test.sh tags a,b [go test arguments]" >&2; exit 2; }
+    tags=(-tags "$2"); shift ;;
   -*|./*) mode=unit; tags=() ; set -- unit "$@" ;;
-  *) echo "usage: scripts/test.sh [unit|all] [go test arguments]" >&2; exit 2 ;;
+  *) echo "usage: scripts/test.sh [unit|all|full|tags a,b] [go test arguments]" >&2; exit 2 ;;
 esac
 shift
 
@@ -77,7 +80,7 @@ done
 # go test's own default is 10m PER PACKAGE, and gitsync alone takes longer than that.
 set -- ${timeout[@]+"${timeout[@]}"} "$@"
 budget=true
-[ "$mode" = all ] && budget=false
+[ "$mode" != unit ] && budget=false
 
 if [ "$wrap" = 0 ]; then
   go test -count=1 ${tags[@]+"${tags[@]}"} "$@" | tee "$raw"

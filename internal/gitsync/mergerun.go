@@ -30,6 +30,7 @@ import (
 //	GET  /v1/git/merge/status  ?n=, the last verdict of a run, from memory, for a hub that restarted mid-run
 //	POST /v1/git/merge/cancel  {n}, end that run and its whole process tree, sent by the hub when the request is cancelled
 //	POST /v1/git/merge/prune   {repo, branch, sha}, delete a landed local branch when it is safe to
+//	POST /v1/git/merge/prunes  {prunes: [{repo, branch, sha}]}, the same for each, answered in order
 //
 // THE MERGE REPOSITORY IS NOT A CARD AND NOT A CLONE A PERSON WORKS IN. One per repository under Dir, fetched from the
 // hub, detached at the candidate and cleaned of every untracked and ignored file before each run, its .git config and
@@ -121,6 +122,7 @@ func (m *MergeRunner) mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/git/merge/status", m.serveStatus)
 	mux.HandleFunc("POST /v1/git/merge/cancel", m.serveCancel)
 	mux.HandleFunc("POST /v1/git/merge/prune", m.servePrune)
+	mux.HandleFunc("POST /v1/git/merge/prunes", m.servePrunes)
 }
 
 func (m *MergeRunner) serveRun(w http.ResponseWriter, r *http.Request) {
@@ -539,6 +541,55 @@ func (m *MergeRunner) servePrune(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted, "kept": why})
 }
 
+// MergePrunes is several prunes in one request, so a room that attaches is asked once rather than once a branch.
+type MergePrunes struct {
+	Prunes []MergePrune `json:"prunes"`
+}
+
+// MergePrunesMax is the most prunes one request carries.
+const MergePrunesMax = 1000
+
+// MergePruneAnswer is how one prune of a MergePrunes went. Final says asking again can only answer the same.
+type MergePruneAnswer struct {
+	Deleted bool   `json:"deleted,omitempty"`
+	Kept    string `json:"kept,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Final   bool   `json:"final,omitempty"`
+}
+
+const (
+	pruneNoBranch = "no such branch here"
+	pruneNoClone  = "this room has no clone of "
+)
+
+func (m *MergeRunner) servePrunes(w http.ResponseWriter, r *http.Request) {
+	var ps MergePrunes
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&ps); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "could not read that: " + err.Error()})
+		return
+	}
+	if len(ps.Prunes) > MergePrunesMax {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("at most %d prunes at once", MergePrunesMax)})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"answers": m.PruneEach(r.Context(), ps.Prunes)})
+}
+
+// PruneEach prunes each in order and answers each.
+func (m *MergeRunner) PruneEach(ctx context.Context, ps []MergePrune) []MergePruneAnswer {
+	out := make([]MergePruneAnswer, len(ps))
+	for i, p := range ps {
+		deleted, why, err := m.Prune(ctx, p)
+		if err != nil {
+			out[i] = MergePruneAnswer{Error: err.Error()}
+			continue
+		}
+		out[i] = MergePruneAnswer{Deleted: deleted, Kept: why,
+			Final: deleted || why == pruneNoBranch || strings.HasPrefix(why, pruneNoClone)}
+	}
+	return out
+}
+
 // Prune deletes a landed branch from the room's clone when it is at sha and no worktree has it out. It answers why it
 // kept one, and an error only for a request it will not consider.
 func (m *MergeRunner) Prune(ctx context.Context, p MergePrune) (bool, string, error) {
@@ -560,13 +611,13 @@ func (m *MergeRunner) Prune(ctx context.Context, p MergePrune) (bool, string, er
 		return false, "this room has no git root", nil
 	}
 	if st, err := os.Stat(filepath.Join(clone, ".git")); err != nil || !st.IsDir() {
-		return false, "this room has no clone of " + p.Repo, nil
+		return false, pruneNoClone + p.Repo, nil
 	}
 	g := m.runner()
 	ref := headsPrefix + p.Branch
 	tip, err := g.Git(ctx, clone, gitexec.RevParseVerify{Rev: ref, Quiet: true})
 	if err != nil {
-		return false, "no such branch here", nil
+		return false, pruneNoBranch, nil
 	}
 	if strings.TrimSpace(tip) != p.SHA {
 		return false, "the branch here is at " + short(strings.TrimSpace(tip)) + ", not the landed " + short(p.SHA), nil

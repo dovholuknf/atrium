@@ -495,7 +495,7 @@ func (h *Hub) control(ctx context.Context, name string, hi hello, conn net.Conn,
 	}
 	if h.Attaching != nil {
 		if err := h.Attaching(name, hi.Host, hi.Version); err != nil {
-			log.Printf("[hub] refused %q: %v", name, err)
+			log.Printf("[hub] refused %q from %s: %v", name, conn.RemoteAddr(), err)
 			_ = writeJSON(conn, welcome{OK: false, Error: err.Error()})
 			conn.Close()
 			return

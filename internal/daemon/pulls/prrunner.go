@@ -18,6 +18,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/forge"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	prrender "github.com/dovholuknf/atrium/internal/base/prreview/render"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -197,7 +198,7 @@ func (r *PRRunner) runBounded(ctx context.Context, c prCmd) ([]byte, error) {
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &limitedWriter{w: &out, left: c.Limit + 1}
 	cmd.Stderr = &limitedWriter{w: &errOut, left: 8 << 10}
-	err := cmd.Run()
+	err := oslog.Run(cmd, "pulls")
 	label := c.Name
 	if len(c.Args) > 0 {
 		label += " " + c.Args[0]

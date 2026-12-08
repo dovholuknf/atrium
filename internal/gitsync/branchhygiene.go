@@ -126,23 +126,31 @@ func (s *Store) SweepLanded(ctx context.Context, name string) (SweepResult, erro
 			}
 		}
 	}
+	var old [][2]string
 	for _, line := range strings.Split(text, "\n") {
 		f := strings.Fields(line)
 		if len(f) != 3 || f[0] == ClaudeMainRef || !ValidSHA(f[1]) {
 			continue
 		}
-		ref, tip := f[0], f[1]
 		secs, err := strconv.ParseInt(f[2], 10, 64)
 		if err != nil {
 			continue
 		}
 		at := time.Unix(secs, 0)
-		if p := pushed[ref]; p.After(at) {
+		if p := pushed[f[0]]; p.After(at) {
 			at = p
 		}
-		if at.After(cut) {
-			continue
+		if !at.After(cut) {
+			old = append(old, [2]string{f[0], f[1]})
 		}
+	}
+	tips := make([]string, len(old))
+	for i, o := range old {
+		tips[i] = o[1]
+	}
+	s.heldAsk(ctx, dir, tips)
+	for _, o := range old {
+		ref, tip := o[0], o[1]
 		if !s.holdsAll(ctx, dir, tip, ClaudeMainRef) {
 			res.Unlanded = append(res.Unlanded, strings.TrimPrefix(ref, headsPrefix))
 			continue

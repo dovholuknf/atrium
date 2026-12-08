@@ -53,6 +53,7 @@ type atriumFlags struct {
 	open      bool
 	noOpen    bool
 	logDir    string
+	logLevel  string
 	// views are the roots board views are served from. See link/views.go.
 	views []string
 
@@ -99,6 +100,7 @@ func (f *atriumFlags) bind(c *cobra.Command, prefix string) {
 	c.Flags().StringSliceVar(&f.views, "board-views", nil,
 		"serve a board view at <name>.localhost for each live card whose worktree is under this directory and holds a board (repeatable)")
 	logDirFlag(c, &f.logDir)
+	logLevelFlag(c, &f.logLevel)
 	c.Flags().BoolVar(&f.open, "open", false, "print the address and nothing else")
 	c.Flags().StringVar(&f.buildDir, "builds", "",
 		"a directory of atrium_<os>_<arch> binaries to offer rooms that asked for upgrades")
@@ -145,10 +147,10 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	if err != nil {
 		return err
 	}
-	if err := redirectLogs(f.logDir, "hub", true); err != nil {
+	if err := redirectLogs(f.logDir, "hub"); err != nil {
 		return err
 	}
-	defer oslog.Setup(logsDir())()
+	defer oslog.Setup(logsDir(), "hub", f.logLevel)()
 	oslog.Event("hub", "start", os.Getpid(), "atrium run", "")
 	defer func() { oslog.Event("hub", "stop", os.Getpid(), "atrium run returned", "") }()
 	raisePriority()

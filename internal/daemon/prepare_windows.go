@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/small"
 )
 
@@ -71,7 +72,7 @@ Write-Output ` + fence
 	// console it would otherwise open is there to be looked at and cannot be
 	// used. See nowindow.Hide.
 	nowindow.Hide(cmd)
-	out, err := cmd.Output()
+	out, err := oslog.Output(cmd, "prepare", false)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("the prepare command did not finish in %s", prepareTimeout)

@@ -227,6 +227,7 @@ func opCases() []opCase {
 				"branch1": func(v string) Op { return MergeTree{Branch1: v, Branch2: "b"} },
 				"branch2": func(v string) Op { return MergeTree{Branch1: "a", Branch2: v} },
 			}},
+		{"merge-tree --stdin", MergeTreeStdin{}, "merge-tree --write-tree --name-only --no-messages --stdin", nil},
 		{"commit-tree", CommitTree{Tree: "t", Parents: []string{"p1", "p2"}, Message: "-m", NoGPGSign: true},
 			"commit-tree --no-gpg-sign t -p p1 -p p2 -m -m", map[string]func(string) Op{
 				"tree":   func(v string) Op { return CommitTree{Tree: v} },

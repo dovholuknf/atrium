@@ -77,10 +77,10 @@ var table = []row{
 	{1, "internal/base/cardproc", []string{"internal/base/nowindow"}},
 	{1, "internal/base/claudeconf", []string{"internal/base/mcprule", "internal/base/rolebin"}},
 	{1, "internal/base/detach", []string{"internal/base/nowindow"}},
-	{1, "internal/base/gitexec", []string{"internal/base/nowindow"}},
+	{1, "internal/base/gitexec", []string{"internal/base/nowindow", "internal/base/oslog"}},
 	{1, "internal/link/ctl", []string{"internal/link/wire"}},
 	{1, "internal/link/transport", []string{"internal/base/testwait", "internal/link/wire", "internal/zitictx"}},
-	{1, "internal/daemon/dictate", []string{"internal/base/nowindow"}},
+	{1, "internal/daemon/dictate", []string{"internal/base/nowindow", "internal/base/oslog"}},
 	{1, "internal/ptyhost", []string{"internal/base/detach", "internal/base/nowindow", "internal/base/oslog", "internal/base/rolebin"}},
 	{1, "internal/sshwizard", []string{
 		"internal/base/nowindow", "internal/base/remoteaccess", "internal/base/sshcfg", "internal/base/sshkey",
@@ -91,7 +91,7 @@ var table = []row{
 	{2, "internal/guard", []string{"internal/base/gitexec"}},
 	{2, "internal/deployready", []string{"internal/base/gitexec"}},
 	{2, "internal/gitsync", []string{
-		"internal/base/cardproc", "internal/base/claudeconf", "internal/base/gitexec", "internal/base/nowindow", "internal/base/safepath", "internal/base/testguard",
+		"internal/base/cardproc", "internal/base/claudeconf", "internal/base/gitexec", "internal/base/nowindow", "internal/base/oslog", "internal/base/safepath", "internal/base/testguard",
 		"internal/base/testwait",
 	}},
 	{2, "internal/daemon/screen", []string{"internal/store"}},
@@ -117,7 +117,7 @@ var table = []row{
 		"internal/base/seenhost", "internal/daemon/dictate", "internal/base/address", "internal/small",
 		"internal/base/cardcolors", "internal/base/cardproc", "internal/cardreview", "internal/base/cardroot", "internal/base/cardurl",
 		"internal/base/claudeconf", "internal/base/edge", "internal/base/forge", "internal/base/gitexec", "internal/gitsync", "internal/base/inputlag",
-		"internal/base/mcprule", "internal/base/nowindow", "internal/base/userenv", "internal/base/prreview/render", "internal/runnersetup",
+		"internal/base/mcprule", "internal/base/nowindow", "internal/base/oslog", "internal/base/userenv", "internal/base/prreview/render", "internal/runnersetup",
 		"internal/base/rules", "internal/base/safepath", "internal/base/scratch", "internal/base/setupcheck", "internal/base/shellpick", "internal/store",
 		"internal/base/testguard", "internal/base/webasset", "internal/wtfree",
 		"internal/zitijoin",
@@ -153,11 +153,11 @@ var table = []row{
 	{3, "internal/daemon/shared", []string{"internal/base/gitexec", "internal/daemon/screen", "internal/store"}},
 	{4, "internal/roomspec", []string{"internal/runnersetup"}},
 	{5, "internal/daemon/pulls", []string{
-		"internal/api", "internal/base/forge", "internal/base/gitexec", "internal/base/nowindow", "internal/base/prreview/render", "internal/base/safepath",
+		"internal/api", "internal/base/forge", "internal/base/gitexec", "internal/base/nowindow", "internal/base/oslog", "internal/base/prreview/render", "internal/base/safepath",
 		"internal/daemon/promptline", "internal/gitsync", "internal/small", "internal/store",
 	}},
 	{5, "internal/daemon/publish", []string{
-		"internal/api", "internal/base/docshare", "internal/base/edge", "internal/base/nowindow", "internal/base/safepath",
+		"internal/api", "internal/base/docshare", "internal/base/edge", "internal/base/nowindow", "internal/base/oslog", "internal/base/safepath",
 		"internal/store", "internal/zitictx",
 		"internal/link/transport",
 	}},
@@ -171,7 +171,7 @@ var table = []row{
 		"internal/api", "internal/base/cardroot", "internal/base/forge", "internal/base/gitexec", "internal/base/safepath", "internal/daemon/shared", "internal/gitsync", "internal/roomstats", "internal/small", "internal/store", "internal/wtfree",
 	}},
 	{5, "internal/daemon/cycle", []string{
-		"internal/api", "internal/base/cardroot", "internal/base/nowindow", "internal/base/rules", "internal/daemon/home", "internal/daemon/shared", "internal/small", "internal/store",
+		"internal/api", "internal/base/cardroot", "internal/base/nowindow", "internal/base/oslog", "internal/base/rules", "internal/daemon/home", "internal/daemon/shared", "internal/small", "internal/store",
 	}},
 	{5, "internal/daemon", []string{
 		"internal/capability",

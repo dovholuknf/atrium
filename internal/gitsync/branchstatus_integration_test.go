@@ -3,6 +3,7 @@
 package gitsync
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -223,5 +224,83 @@ func TestBranchesSnapshotRunsNoGitOnARequest(t *testing.T) {
 	}
 	if _, err := x.st.BranchesSnapshot("not a repo", BranchFilter{}); err == nil {
 		t.Fatal("a bad name was taken")
+	}
+}
+
+// A PASS READS ONLY WHAT MOVED: a pushed branch costs its own commits, a main move costs main's new commits and rule 3
+// for the orphans, a restart costs the refs, and a refresh with no ref moved costs no git. Each answers as a first pass.
+func TestBranchPassReadsOnlyWhatMoved(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: git subprocesses")
+	}
+	x := newBranchFix(t)
+	base := x.commit("base", map[string]string{"a.txt": "a\n", "changelog/a/2025-01-01-m.md": "m\n"})
+	x.branch("claude/main", base)
+	for i := 0; i < 20; i++ {
+		x.commit(fmt.Sprintf("main %d", i), map[string]string{fmt.Sprintf("m/%d.txt", i): "x\n"})
+	}
+	tip := x.git("rev-parse", "HEAD")
+	for i := 0; i < 12; i++ {
+		x.branch(fmt.Sprintf("claude/b%02d", i), tip)
+		x.commit(fmt.Sprintf("work %d", i), map[string]string{fmt.Sprintf("w/%d.txt", i): "x\n"})
+	}
+	x.git("push", "-q", "hub", "refs/heads/*:refs/heads/*")
+	const name = "github/o/r"
+	run := x.st.h.runner()
+	costs := func(what string, max int64, st *branchState) RepoBranches {
+		t.Helper()
+		before := run.Spawned.Load()
+		got := x.pass(st)
+		x.st.saveBranchState(name, st)
+		if n := run.Spawned.Load() - before; n > max {
+			t.Errorf("%s started %d git processes, want at most %d", what, n, max)
+		}
+		return got
+	}
+	same := func(what string, got RepoBranches) {
+		t.Helper()
+		want := x.pass(&branchState{})
+		gb, wb := byName(got), byName(want)
+		for n, w := range wb {
+			if g := gb[n]; g.Status != w.Status || g.Uncarried != w.Uncarried || g.How != w.How {
+				t.Errorf("%s: %s = %+v, a first pass says %+v", what, n, g, w)
+			}
+		}
+		if len(gb) != len(wb) {
+			t.Errorf("%s: %d branches, a first pass says %d", what, len(gb), len(wb))
+		}
+	}
+	st := &branchState{}
+	costs("the first pass", 60, st)
+
+	x.git("push", "-q", "hub", "claude/b00:refs/heads/claude/copy")
+	same("one branch pushed", costs("a pass after one branch pushed", 5, st))
+
+	x.git("switch", "-q", "claude/main")
+	x.git("cherry-pick", "claude/b03")
+	x.git("push", "-q", "hub", "claude/main")
+	got := costs("a pass after main moved", 10, st)
+	if g := byName(got)["claude/b03"]; g.Status != BranchLanded || g.How != HowPatchID {
+		t.Errorf("b03 after landing = %+v", g)
+	}
+	same("main moved", got)
+
+	restarted := &branchState{}
+	x.st.loadBranchState(name, restarted)
+	if restarted.mainTip == "" {
+		t.Fatal("the pass was not kept on the disk")
+	}
+	same("a restart", costs("a pass after a restart with nothing moved", 2, restarted))
+
+	e := &branchEntry{building: true}
+	x.st.buildBranches(name, e)
+	if e.err != nil || e.at.IsZero() {
+		t.Fatalf("build: %v", e.err)
+	}
+	before := run.Spawned.Load()
+	e.building = true
+	x.st.buildBranches(name, e)
+	if n := run.Spawned.Load() - before; n != 0 {
+		t.Errorf("a refresh with no ref moved started %d git processes", n)
 	}
 }

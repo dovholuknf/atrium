@@ -76,6 +76,12 @@ all" never sweeps it in, because it is the one hook whose answer changes what a 
 `PreToolUse` already runs the permission hook. Claude Code allows more than one command per hook, so the activity
 entry joins it rather than replacing it, and installing does not touch what is already there.
 
+When the gate and `tool-start` are both atrium's own commands under a catch-all entry, installing folds them, and an
+atrium guard (`--event pre-tool-use`) beside them, into one `atrium hook --event pre-tool-all`. It runs the three side
+by side in one process and answers what Claude Code made of three answers: deny over ask over allow. On Windows every
+hook costs a shell, a conhost and atrium, so a tool call drops from four atrium hooks to two. A gate under a narrower
+matcher is left as it is.
+
 **`tool-start` runs before every tool call in every session**, so it is written to be free: a one second timeout,
 one attempt, every failure ignored, nothing downstream reading its result. A session that never lands a single
 successful post behaves exactly as it did before. See `docs/runtime/activity-design.md`.

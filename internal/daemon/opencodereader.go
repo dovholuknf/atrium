@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -96,7 +97,7 @@ var opencodeExec = func(ctx context.Context, bin string, args []string, max int6
 	cmd.WaitDelay = waitDelay
 	prepareTree(cmd)
 	nowindow.Hide(cmd)
-	err := cmd.Run()
+	err := oslog.Run(cmd, "opencode reader")
 	reapTree(cmd)
 	w.mu.Lock()
 	defer w.mu.Unlock()

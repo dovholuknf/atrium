@@ -114,3 +114,35 @@ func TestGuardHookRewritesAVisibleWindow(t *testing.T) {
 		t.Fatalf("got %s", out)
 	}
 }
+
+func TestPreToolAnswerIsWhatClaudeMakesOfThreeHooks(t *testing.T) {
+	allow := []byte(`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"via atrium hub"}}`)
+	deny := guardOutput(guard.Decision{Action: "deny", Reason: "no"})
+	ask := guardOutput(guard.Decision{Action: "ask", Reason: "maybe"})
+	warn := hookWarning("PreToolUse", "", "atrium is down")
+	decided := func(b []byte) (string, string) {
+		var a struct {
+			System string `json:"systemMessage"`
+			guardAnswer
+		}
+		if err := json.Unmarshal(b, &a); err != nil {
+			t.Fatalf("not json: %q", b)
+		}
+		return a.Hook.Decision, a.System
+	}
+	if d, _ := decided(preToolAnswer(allow, deny, nil)); d != "deny" {
+		t.Fatalf("the guard's deny lost to the gate's allow: %s", d)
+	}
+	if d, _ := decided(preToolAnswer(allow, ask, nil)); d != "ask" {
+		t.Fatalf("ask lost to allow: %s", d)
+	}
+	if d, s := decided(preToolAnswer(allow, nil, warn)); d != "allow" || s != "atrium is down" {
+		t.Fatalf("the gate's answer with tool-start's warning: %s, %q", d, s)
+	}
+	if d, s := decided(preToolAnswer(warn, nil, hookWarning("PreToolUse", "", "other"))); d != "" || s != "atrium is down" {
+		t.Fatalf("two warnings: %s, %q", d, s)
+	}
+	if got := preToolAnswer(nil, nil, nil); got != nil {
+		t.Fatalf("three silent hooks said %q", got)
+	}
+}

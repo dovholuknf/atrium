@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -46,7 +47,7 @@ func runHelp(exe string) (string, error) {
 	// A .cmd shim's child keeps the output pipe after the shim is killed, and without this the read waits for it.
 	cmd.WaitDelay = 2 * time.Second
 	nowindow.Hide(cmd)
-	out, err := cmd.CombinedOutput()
+	out, err := oslog.Output(cmd, "autocompact", true)
 	return string(out), err
 }
 

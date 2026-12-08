@@ -116,3 +116,31 @@ func startupTime(exe string) time.Duration {
 	}
 	return best
 }
+
+// The folded PreToolUse hook fails open like the three it replaces, inside one budget rather than three.
+func TestPreToolAllFailsOpenFastAndSaysWhy(t *testing.T) {
+	closed := closedAddress(t)
+	t.Setenv("ATRIUM_PERM_GATE", "force")
+	t.Setenv("ATRIUM_AGENT_NAME", "tester")
+	t.Setenv("ATRIUM_GUARD", "")
+	in, _ := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash",
+		"tool_input": map[string]string{"command": "ls"}, "tool_use_id": "toolu_1", "session_id": "s1", "cwd": t.TempDir()})
+	start := time.Now()
+	out := preToolAll(closed, "", "", in)
+	if took := time.Since(start); took > hookBudget+300*time.Millisecond {
+		t.Fatalf("took %s, budget %s", took, hookBudget)
+	}
+	var said struct {
+		SystemMessage string         `json:"systemMessage"`
+		Specific      map[string]any `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out, &said); err != nil {
+		t.Fatalf("printed %q, want one json object", out)
+	}
+	if said.Specific["permissionDecision"] != nil {
+		t.Fatalf("decided something: %s", out)
+	}
+	if !strings.Contains(said.SystemMessage, closed) || !strings.Contains(said.SystemMessage, "ATRIUM_PERM_GATE=off") {
+		t.Fatalf("said %q, want it to name %s and the fix", said.SystemMessage, closed)
+	}
+}

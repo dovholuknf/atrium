@@ -16,6 +16,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/oslog"
 )
 
 const (
@@ -130,7 +131,7 @@ func toolVersion(path string) string {
 	cmd.Stdout, cmd.Stderr = &so, &se
 	nowindow.Hide(cmd)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C"}
-	_ = cmd.Run()
+	_ = oslog.Run(cmd, "setup file")
 	if v := dottedNumber.FindString(so.String()); v != "" {
 		return v
 	}

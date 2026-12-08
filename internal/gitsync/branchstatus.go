@@ -29,8 +29,8 @@ import (
 // a kind, `code` when an uncarried commit touches a path outside the docs list, `docs` otherwise (decision 5).
 //
 // ONE PASS PER REPOSITORY, NEVER ONE CALL PER BRANCH. Main's patch ids are hashed once and extended by the commits main
-// gained, each branch commit is hashed once however many branches hold it, and the commit to facts map is kept in
-// memory between passes (decision 1), so a pass after one push hashes a handful of commits. The answer is a snapshot
+// gained, each branch commit is hashed once however many branches hold it, and the commit to facts map is kept
+// between passes and across a restart (decision 1, branchdisk.go), so a pass after one push hashes a handful of commits. The answer is a snapshot
 // as the repos list is (viewcache.go): a GET never runs git, and a pass that fails leaves the last answer.
 
 // Branch statuses, as the API spells them. Open and room-only are not computed yet.
@@ -149,6 +149,14 @@ type branchState struct {
 	facts    map[string]commitFacts
 	sig      string
 	last     RepoBranches
+	// own is each branch tip's commits that mainTip does not hold, and added the changelog entries those commits add.
+	own   map[string][]string
+	added map[string][]string
+	// dirty is that a pass changed what is kept on disk, and run lets one pass at a time use the state.
+	dirty bool
+	run   sync.Mutex
+	// logged is the last failure said, so a failure that repeats is said once.
+	logged string
 }
 
 // branchPass measures every claude/* branch of the repository against claude/main.
@@ -164,20 +172,22 @@ func (s *Store) branchPass(ctx context.Context, name string, st *branchState) (R
 	}
 	ctx, cancel := context.WithTimeout(ctx, branchPassBound)
 	defer cancel()
-	out, err := s.git(ctx, dir, gitexec.RevParseVerify{Rev: ClaudeMainRef + "^{commit}", Quiet: true})
-	if err != nil {
-		if exitCode(err) == 1 {
-			res.Why = "the repository has no claude/main to measure against"
-			return res, nil
-		}
-		return res, err
-	}
-	m := strings.TrimSpace(out)
-	res.Main = BranchMain{SHA: m, Ref: strings.TrimPrefix(ClaudeMainRef, headsPrefix)}
 	all, err := s.heads(ctx, dir)
 	if err != nil {
 		return res, err
 	}
+	// Main and the branches come from one read of the refs, so a merge between two reads cannot mix two states.
+	m := ""
+	for _, h := range all {
+		if headsPrefix+h.name == ClaudeMainRef {
+			m = h.SHA
+		}
+	}
+	if m == "" {
+		res.Why = "the repository has no claude/main to measure against"
+		return res, nil
+	}
+	res.Main = BranchMain{SHA: m, Ref: strings.TrimPrefix(ClaudeMainRef, headsPrefix)}
 	var heads []head
 	var sig strings.Builder
 	sig.WriteString(m)
@@ -200,15 +210,19 @@ func (s *Store) branchPass(ctx context.Context, name string, st *branchState) (R
 
 	// What each branch has that main does not, and the facts of those commits, each read once.
 	own := make(map[string][]string, len(heads))
+	ownByTip := make(map[string][]string, len(heads))
 	seen := map[string]bool{}
 	var need []string
 	for _, h := range heads {
-		out, err := s.git(ctx, dir, gitexec.RevList{NoMerges: true, Revs: []string{h.SHA, "^" + m}})
-		if err != nil {
-			return res, err
+		shas, ok := st.own[h.SHA]
+		if !ok {
+			out, err := s.git(ctx, dir, gitexec.RevList{NoMerges: true, Revs: []string{h.SHA, "^" + m}})
+			if err != nil {
+				return res, err
+			}
+			shas = strings.Fields(out)
 		}
-		shas := strings.Fields(out)
-		own[h.name] = shas
+		own[h.name], ownByTip[h.SHA] = shas, shas
 		for _, c := range shas {
 			if _, ok := st.facts[c]; !ok && !seen[c] {
 				need = append(need, c)
@@ -231,6 +245,7 @@ func (s *Store) branchPass(ctx context.Context, name string, st *branchState) (R
 
 	owners := s.branchOwners(ctx, res.Repo)
 	var changelog map[string]bool
+	added := map[string][]string{}
 	for _, h := range heads {
 		b := BranchStatus{Repo: res.Repo, Name: h.name, HubSHA: h.SHA, Commits: len(own[h.name]), Files: []string{},
 			LastCommit: h.at.UTC().Format(time.RFC3339), Owner: owners[h.name]}
@@ -253,10 +268,21 @@ func (s *Store) branchPass(ctx context.Context, name string, st *branchState) (R
 					return res, err
 				}
 			}
-			if ok, err := s.addedOnMain(ctx, dir, h.SHA, m, changelog); err != nil {
-				return res, err
-			} else if ok {
-				how, left = weaker(how, HowChangelog), nil
+			entries, known := st.added[h.SHA]
+			if !known && len(changelog) > 0 {
+				if entries, err = s.addedEntries(ctx, dir, h.SHA, m); err != nil {
+					return res, err
+				}
+				known = true
+			}
+			if known {
+				added[h.SHA] = entries
+			}
+			for _, e := range entries {
+				if changelog[e] {
+					how, left = weaker(how, HowChangelog), nil
+					break
+				}
 			}
 		}
 		b.Uncarried = len(left)
@@ -278,7 +304,7 @@ func (s *Store) branchPass(ctx context.Context, name string, st *branchState) (R
 		res.Counts[b.Status]++
 		res.Branches = append(res.Branches, b)
 	}
-	st.facts, st.sig, st.last = facts, sig.String(), res
+	st.facts, st.sig, st.last, st.own, st.added, st.dirty = facts, sig.String(), res, ownByTip, added, true
 	log.Printf("[hub] branches %s: landed %d, open %d, orphaned %d, room-only %d, %d commits read, %s", logLine(res.Repo),
 		res.Counts[BranchLanded], res.Counts[BranchOpen], res.Counts[BranchOrphaned], res.Counts[BranchRoomOnly],
 		len(need), time.Since(started).Round(time.Millisecond))
@@ -320,8 +346,10 @@ func (s *Store) extendMain(ctx context.Context, dir, m string, st *branchState) 
 		return nil
 	}
 	spec := []string{m}
+	up := false
 	if st.mainTip != "" {
-		if up, err := s.isAncestor(ctx, dir, st.mainTip, m); err != nil {
+		var err error
+		if up, err = s.isAncestor(ctx, dir, st.mainTip, m); err != nil {
 			return err
 		} else if up {
 			spec = []string{m, "^" + st.mainTip}
@@ -336,9 +364,31 @@ func (s *Store) extendMain(ctx context.Context, dir, m string, st *branchState) 
 	if err != nil {
 		return err
 	}
-	got, err := readFacts(ctx, s.h.runner(), dir, s.env(), strings.Fields(out))
+	gained := strings.Fields(out)
+	got, err := readFacts(ctx, s.h.runner(), dir, s.env(), gained)
 	if err != nil {
 		return err
+	}
+	if !up {
+		st.own, st.added = nil, nil
+	} else if len(st.own) > 0 {
+		// What a tip has beyond the new main is what it had beyond the old one, less the commits main gained.
+		in := make(map[string]bool, len(gained))
+		for _, c := range gained {
+			in[c] = true
+		}
+		for tip, shas := range st.own {
+			kept := make([]string, 0, len(shas))
+			for _, c := range shas {
+				if !in[c] {
+					kept = append(kept, c)
+				}
+			}
+			if len(kept) != len(shas) {
+				delete(st.added, tip)
+			}
+			st.own[tip] = kept
+		}
 	}
 	for _, f := range got {
 		if f.pid != "" {
@@ -368,23 +418,21 @@ func (s *Store) changelogOnMain(ctx context.Context, dir, m string) (map[string]
 	return set, nil
 }
 
-// addedOnMain says whether the branch added a changelog entry that main has at the same path (rule 3).
-func (s *Store) addedOnMain(ctx context.Context, dir, tip, m string, onMain map[string]bool) (bool, error) {
-	if len(onMain) == 0 {
-		return false, nil
-	}
+// addedEntries is the changelog entries the branch added beyond main. Rule 3 is one of them at the same path on main.
+func (s *Store) addedEntries(ctx context.Context, dir, tip, m string) ([]string, error) {
 	out, err := s.git(ctx, dir, gitexec.Log{NoRenames: true, DiffFilter: "A", NameOnly: true, EmptyFormat: true,
 		Revs: []string{tip, "^" + m}, Paths: []string{"changelog"}})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	entries := []string{}
 	for _, l := range strings.Split(out, "\n") {
 		l = strings.TrimSpace(l)
-		if strings.Count(l, "/") == 2 && strings.HasSuffix(l, ".md") && onMain[l] {
-			return true, nil
+		if strings.Count(l, "/") == 2 && strings.HasSuffix(l, ".md") {
+			entries = append(entries, l)
 		}
 	}
-	return false, nil
+	return entries, nil
 }
 
 // branchOwners is who pushed each branch, by branch name.
@@ -419,18 +467,23 @@ type branchEntry struct {
 	asked    time.Time
 	building bool
 	again    bool
-	st       branchState
+	// print is the repository's ref files when the last pass started, and retry when a failed pass may run again with
+	// none moved.
+	print uint64
+	retry time.Time
 }
 
 type branchCache struct {
 	mu sync.Mutex
 	m  map[string]*branchEntry
+	// st outlives an entry nobody asks about, and is loaded from the disk once, so neither costs a read of main.
+	st map[string]*branchState
 }
 
 // BranchesSnapshot answers the statuses of the repository `name`, or of every repository the hub holds when it is
 // empty, from memory: it runs no git. The first ask for a repository starts its pass and answers `building` with no
 // branches. The answers are rebuilt on a push, an init and the view timer for as long as somebody keeps asking, and a
-// rebuild when nothing moved costs one `for-each-ref`.
+// rebuild when no ref file moved runs no git.
 func (s *Store) BranchesSnapshot(name string, f BranchFilter) (BranchesView, error) {
 	var names []string
 	if name != "" {
@@ -537,15 +590,39 @@ func (s *Store) refreshBranches() {
 
 func (s *Store) buildBranches(name string, e *branchEntry) {
 	c := &s.branches
+	st := s.branchStateOf(name)
 	for {
-		v, err := s.branchPass(context.Background(), name, &e.st)
+		p := s.branchPrint(name)
 		c.mu.Lock()
-		if err == nil {
-			e.val, e.at, e.err = v, time.Now(), nil
-		} else {
-			e.err = err
-			log.Printf("[hub] branches %s: %v", logLine(name), err)
+		run := e.print == 0 || p != e.print || e.err != nil && !time.Now().Before(e.retry)
+		c.mu.Unlock()
+		if run {
+			st.run.Lock()
+			v, err := s.branchPass(context.Background(), name, st)
+			if err == nil {
+				s.saveBranchState(name, st)
+			}
+			st.run.Unlock()
+			c.mu.Lock()
+			e.print = p
+			if err == nil {
+				e.val, e.at, e.err, st.logged = v, time.Now(), nil, ""
+			} else {
+				e.err, e.retry = err, time.Now().Add(mirrorRetry)
+				msg := err.Error()
+				if strings.Contains(msg, "dubious ownership") {
+					e.retry = time.Now().Add(time.Hour)
+					msg += ". The hub's git reads no global config, so a safe.directory there does not help: make the " +
+						"account the hub runs as the owner of that directory. Not tried again for an hour unless a ref moves"
+				}
+				if msg != st.logged {
+					st.logged = msg
+					log.Printf("[hub] branches %s: %s", logLine(name), msg)
+				}
+			}
+			c.mu.Unlock()
 		}
+		c.mu.Lock()
 		if e.again {
 			e.again = false
 			c.mu.Unlock()

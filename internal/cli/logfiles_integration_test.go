@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,7 @@ func TestRedirectLogsWritesTheLogFilesWhenStderrIsAPipe(t *testing.T) {
 	}()
 
 	dir := filepath.Join(t.TempDir(), "logs")
-	if err := redirectLogs(dir, "room", false); err != nil {
+	if err := redirectLogs(dir, "room"); err != nil {
 		t.Fatal(err)
 	}
 	log.Print("from the log package")
@@ -37,7 +38,7 @@ func TestRedirectLogsWritesTheLogFilesWhenStderrIsAPipe(t *testing.T) {
 	if !strings.Contains(string(got), "from the log package") {
 		t.Errorf("room.err is %q", got)
 	}
-	if out, _ := os.ReadFile(filepath.Join(dir, "room.out")); string(out) != "to stdout" {
+	if out, _ := os.ReadFile(filepath.Join(dir, "room.out")); !strings.HasSuffix(string(out), " start pid="+strconv.Itoa(os.Getpid())+"\nto stdout") {
 		t.Errorf("room.out is %q", out)
 	}
 }
@@ -53,10 +54,26 @@ func TestRedirectLogsLeavesAFileStderrAlone(t *testing.T) {
 	defer func() { os.Stderr = oldErr }()
 
 	dir := filepath.Join(t.TempDir(), "logs")
-	if err := redirectLogs(dir, "room", false); err != nil {
+	if err := redirectLogs(dir, "room"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("a stderr that was already a file was redirected anyway")
+	}
+}
+
+func TestTheLogFlagsAnOlderLaunchPassesAreStillAccepted(t *testing.T) {
+	for _, c := range [][]string{
+		{"run", "--log-dir", "d", "--log-level", "warn"},
+		{"room", "--log-dir", "d", "--log-level", "debug", "--detach"},
+		{"ptyhost", "--state-dir", "s", "--log", "s/ptyhost.log", "--build", "b", "--log-level", "info"},
+	} {
+		cmd, rest, err := newRoot().Find(c)
+		if err != nil || cmd.Name() != c[0] {
+			t.Fatalf("%v: %v", c, err)
+		}
+		if err := cmd.ParseFlags(rest); err != nil || !cmd.Flags().Changed("log-level") {
+			t.Errorf("%v: %v", c, err)
+		}
 	}
 }
