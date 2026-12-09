@@ -96,7 +96,9 @@ func TestLinkAnswersOneLinkPerPathInOneCall(t *testing.T) {
 	t.Cleanup(seenhost.Reset)
 	asks := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asks++
+		if r.URL.Path == "/v1/tasks" {
+			asks++
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"tasks": []map[string]any{
 			{"id": "w1", "wire_name": "worker", "status": "running"},
 		}})
@@ -128,5 +130,28 @@ func TestLinkAnswersOneLinkPerPathInOneCall(t *testing.T) {
 	}
 	if asks != 1 {
 		t.Fatalf("the card was looked up %d times, want once", asks)
+	}
+}
+
+func TestLinkNamesTheCardWhenTheRoomHasNameLinksOn(t *testing.T) {
+	seenhost.Reset()
+	t.Cleanup(seenhost.Reset)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/settings" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"name_links": true})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"tasks": []map[string]any{
+			{"id": "w1", "wire_name": "sg3/worker", "status": "running"},
+		}})
+	}))
+	defer srv.Close()
+	c := &controlMCP{board: srv.URL, client: srv.Client()}
+	_, out, err := c.linkHandler(context.Background(), ctlReq("sg3/worker", "room-d"), linkInput{Path: "a.html"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := srv.URL + "/room/room-d/worker/files/a.html"; out.URL != want {
+		t.Fatalf("url = %q, want %q", out.URL, want)
 	}
 }

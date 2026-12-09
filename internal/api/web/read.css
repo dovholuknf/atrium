@@ -29,3 +29,21 @@
 .md blockquote { margin-top: 1em; margin-bottom: 1em; padding: 0 1em; border-left: 3px solid var(--stroke-dim); color: var(--dim); }
 .md table { border-collapse: collapse; } .md th, .md td { border: 1px solid var(--stroke-dim); padding: 4px 10px; }
 .md img { max-width: 100%; }
+/* Print: black on white, no chrome, and a table that fits the page. The screen skin's colours never reach paper. */
+@media print {
+  :root, :root[data-width] { --read-w: 100%; }
+  html, body, :root.plain body { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
+  body { font-size: 11pt; }
+  body::before, header, .sharebox, .cut, .zoom, #skin, #share-err, .mock, [class*="mock-bar"] { display: none !important; }
+  .md { padding: 0; color: #000; }
+  .md > * { max-width: 100%; }
+  .md, .md * { color: #000 !important; background: none !important; }
+  .md a { text-decoration: underline; }
+  .md h1, .md h2, .md h3, .md h4 { break-after: avoid; }
+  .md h1, .md h2 { border-bottom-color: #888; }
+  .md pre { white-space: pre-wrap; overflow: visible; border: 1px solid #bbb; }
+  .md table, .md > table { display: table; width: 100%; max-width: 100%; margin-left: 0; table-layout: auto; overflow: visible; font-size: 8.5pt; }
+  .md th, .md td { padding: 2px 5px; border-color: #888; overflow-wrap: anywhere; word-break: break-word; }
+  .md thead { display: table-header-group; }
+  .md tr, .md img, .md pre { break-inside: avoid; }
+}

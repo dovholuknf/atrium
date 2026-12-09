@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/cardurl"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 )
 
@@ -26,10 +27,14 @@ func (s *Server) getLink(w http.ResponseWriter, r *http.Request) {
 		prError(w, http.StatusConflict, "no_hub", "this room has no hub, so there is no board link to give", nil)
 		return
 	}
+	card := t.ID
+	if n := cardurl.Name(t.WireName, t.Alias); n != "" && s.nameLinks() {
+		card = n
+	}
 	segs := strings.Split(p, "/")
 	for i, g := range segs {
 		segs[i] = url.PathEscape(g)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"url": seenhost.Base("http://"+r.Host) + "/room/" + url.PathEscape(s.Room) +
-		"/" + url.PathEscape(t.ID) + "/files/" + strings.Join(segs, "/")})
+		"/" + url.PathEscape(card) + "/files/" + strings.Join(segs, "/")})
 }

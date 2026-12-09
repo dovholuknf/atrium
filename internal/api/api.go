@@ -33,9 +33,11 @@ import (
 // Server serves the human-facing API.
 type Server struct {
 	// hk is the seams a test sets on one server. See serverhooks.go.
-	hk  serverHooks
-	st  *store.Store
-	bus *bus
+	hk serverHooks
+	st *store.Store
+	// fileWatches are the fsnotify watchers of the live previews now open.
+	fileWatches fileWatches
+	bus         *bus
 	// pend coalesces PublishTask per card.
 	pend taskPending
 	// sweep holds the last sweep of the inventory. See sweep.go.

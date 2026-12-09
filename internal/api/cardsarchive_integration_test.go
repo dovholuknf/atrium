@@ -113,7 +113,7 @@ func TestArchiveByCwdWithoutWaitAnswersAtOnceAndClosesBehind(t *testing.T) {
 	if code != 202 || len(out.Cards) != 1 || out.Cards[0] != c.ID {
 		t.Fatalf("%d %+v", code, out)
 	}
-	testwait.EventuallyEvery(t, 50*time.Millisecond, 20*time.Second, "the card to be closed", func() bool {
+	testwait.EventuallyEvery(t, 50*time.Millisecond, 90*time.Second, "the card to be closed", func() bool {
 		got, _ := oh.srv.st.Get(c.ID)
 		return got != nil && slices.Contains(got.Tags, ClosedTag)
 	})

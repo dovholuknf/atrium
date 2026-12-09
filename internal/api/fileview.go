@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -76,6 +77,10 @@ func (s *Server) viewFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, safepath.ErrOutside)
 		return
 	}
+	if r.URL.Query().Get("watch") == "1" {
+		s.serveFileWatch(w, r, filepath.Clean(real))
+		return
+	}
 	fi, err := os.Stat(real)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, errors.New("no such file"))
@@ -109,6 +114,7 @@ func (s *Server) viewFile(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", ct)
 	h.Set("Content-Disposition", `inline; filename="`+safepath.SafeName(path.Base(filepath.ToSlash(real)))+`"`)
 	h.Set("Cache-Control", "no-store")
+	h.Set("ETag", fmt.Sprintf(`"%x-%x"`, fi.ModTime().UnixNano(), fi.Size()))
 	if rel, ok := realRelative(task.Worktree, real); ok {
 		h.Set(RealPathHeader, url.PathEscape(rel))
 	}

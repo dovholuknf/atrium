@@ -176,6 +176,8 @@ function dictTestCard() {
   return typeof lastTasks !== "undefined" && lastTasks[0] ? lastTasks[0].id : "";
 }
 
+const DICT_COPY_IC = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3.5V9A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
+
 function dictShow(state, html, ms) {
   if (dictTesting()) {
     const tmp = document.createElement("div");
@@ -376,7 +378,7 @@ function dictCancel() {
 // and no key dismisses it.
 function dictKeep(text, why, copied) {
   dictShow("kept", '<div class="dict-kh"><span class="dict-title"></span><button type="button" class="x" aria-label="dismiss">&#10005;</button></div>' +
-    '<div class="dict-words"></div><div class="dict-ka"><button type="button" class="copy">Copy to clipboard</button></div>');
+    '<div class="dict-words"></div><div class="dict-ka"><button type="button" class="copy">'+DICT_COPY_IC+'Copy to clipboard</button></div>');
   const pill = dictDock.querySelector(".dict-pill");
   pill.querySelector(".dict-title").textContent = copied ? why : why + ":";
   pill.querySelector(".dict-words").textContent = text;
@@ -421,7 +423,7 @@ async function dictFinish(linesOnly) {
   dictState = "transcribing";
   dictMarkPaint();
   const card = dictCard, gen = dictGen, lk = dictLock, clip = dictClip = { cancelled: false, copy: false };
-  dictShow("transcribing", 'transcribing <span class="hint">' + dictCancelHint() + '</span><button type="button" class="copy">Copy instead</button>');
+  dictShow("transcribing", 'transcribing <span class="hint">' + dictCancelHint() + '</span><button type="button" class="copy">'+DICT_COPY_IC+'Copy instead</button>');
   const copyBtn = dictDock && dictDock.querySelector(".dict-pill .copy");
   if (copyBtn) copyBtn.onclick = () => {
     clip.cancelled = clip.copy = true;

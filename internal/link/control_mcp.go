@@ -250,6 +250,7 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 	addTool(s, class, &mcp.Tool{Name: "atrium_blocked", Description: blockedDesc}, end.Blocked)
 	addTool(s, class, &mcp.Tool{Name: "atrium_link", Description: linkToolDesc}, c.linkHandler)
 	addTool(s, class, &mcp.Tool{Name: "atrium_gate", Description: gateToolDesc}, c.gateHandler)
+	addTool(s, class, &mcp.Tool{Name: "atrium_ask", Description: askToolDesc}, c.askHandler)
 
 	addTool(s, class, &mcp.Tool{
 		Name: "atrium_launch",
@@ -512,6 +513,7 @@ func (c *controlMCP) waitsOnOf(ctx context.Context, room string, t ctlCard) []wa
 	if err := c.Ask(ctx, http.MethodGet, "/v1/tasks/"+t.ID+"/asks", room, nil, &body); err != nil {
 		return nil
 	}
+	id = c.linkName(ctx, room, id, t.Wire, t.Alias)
 	link := fmt.Sprintf("%s/room/%s/%s", seenhost.Base(c.board), url.PathEscape(cardRoom), url.PathEscape(id))
 	var out []waitsOn
 	for _, a := range body.Asks {
@@ -573,9 +575,13 @@ func (c *controlMCP) peersHandler(ctx context.Context, req *mcp.CallToolRequest,
 	if in.Rooms && room != "" {
 		elsewhere, quiet := c.peersElsewhere(ctx, room, in.All)
 		for _, p := range elsewhere {
+			_, raw := wire.SplitTag(p.Card)
+			handle, _, _ := strings.Cut(p.Handle, "@")
+			alias, _, _ := strings.Cut(p.Alias, "@")
 			out.Peers = append(out.Peers, peer{
 				Handle: p.Handle, Room: p.Room, Alias: p.Alias, Card: p.Card, Title: p.Title,
 				Status: p.Status, Doing: p.Doing, Where: p.Where, Waiting: p.Waiting, Owned: p.Owned,
+				WaitsOn: c.waitsOnOf(ctx, p.Room, ctlCard{ID: raw, Status: p.Status, Wire: handle, Alias: alias}),
 			})
 		}
 		if len(quiet) > 0 {
@@ -948,7 +954,7 @@ const OriginTag = ctl.OriginTag
 // atrium_blocked. The same text as daemon.LaunchEndingLine, which a test keeps equal.
 const reportLine = "Before you end your turn, tell your launcher either:\n" +
 	"- atrium_done <sha or artifact> [one line] when the work is finished\n" +
-	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need.\n" +
+	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need. When it waits on the human, set human=true so the board shows a real question, or call atrium_ask to ask the human and carry on.\n" +
 	"Then stop. Say nothing more.\n" +
 	"Run tests and builds in the foreground, with a longer command timeout if needed. If a command must run in the background, wait for it in the same turn. Never end a turn while a command you started is still running.\n" +
 	"A link for the human is ALWAYS a board link from atrium_link, never 127.0.0.1, localhost, a port, file:// or a new server. A mock is static files in your card with relative paths. Render it headless through that link and read the PNG before you report it. atrium_done, atrium_blocked and atrium_say refuse anything else.\n" +
@@ -971,7 +977,7 @@ const ItemOwnerTag = "atrium:item-owner:"
 // equal. No launcher is named in it.
 const itemReportLine = "Before you end your turn, call either:\n" +
 	"- atrium_done <sha or artifact> [one line] when the work is finished\n" +
-	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need.\n" +
+	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need. When it waits on the human, set human=true so the board shows a real question, or call atrium_ask to ask the human and carry on.\n" +
 	"Then stop. Say nothing more.\n" +
 	"Run tests and builds in the foreground, with a longer command timeout if needed. If a command must run in the background, wait for it in the same turn. Never end a turn while a command you started is still running.\n" +
 	"A link for the human is ALWAYS a board link from atrium_link, never 127.0.0.1, localhost, a port, file:// or a new server. A mock is static files in your card with relative paths. Render it headless through that link and read the PNG before you report it. atrium_done, atrium_blocked and atrium_say refuse anything else.\n" +

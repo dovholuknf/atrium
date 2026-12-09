@@ -120,7 +120,28 @@ func (d *Daemon) handleMoveIn(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("[atrium] move in %s: ended in %s, quiet after %s, resuming", t.DisplayTitle(),
 		ended.Round(time.Millisecond), time.Since(began).Round(time.Millisecond))
+	if r.URL.Query().Get("resume") == "0" {
+		d.endedOutside(w, t)
+		return
+	}
 	m.resume(w, r)
+}
+
+// endedOutside files a card whose outside session was ended and not resumed, pinned so the list keeps it to resume later.
+func (d *Daemon) endedOutside(w http.ResponseWriter, t *store.Task) {
+	if cur, err := d.st.Get(t.ID); err == nil && cur.Status != store.StatusPaused && cur.Status != store.StatusDone {
+		if err := d.st.SetStatus(t.ID, endedAs(cur)); err != nil {
+			small.WriteJSONErr(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+	if err := d.st.SetPinned(t.ID, true); err != nil {
+		small.WriteJSONErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	d.Publish(t.ID)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"ended":true}`))
 }
 
 // moveInQuiet waits for the ended process to be gone and its hooks to stop reaching the room, so the resumed session

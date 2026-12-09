@@ -1141,7 +1141,13 @@ body:has(.dict-mic:active, .dict-dock[data-st="listening"], .dict-dock[data-st="
 .dict-pill .dict-title { margin: 0; padding: 0; border: 0; font-style: normal; }
 .dict-pill .dict-words { font-weight: 400; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; user-select: text; }
 .dict-pill .dict-ka { display: flex; justify-content: flex-end; }
-.dict-pill .copy { flex: none; cursor: pointer; }
+.dict-pill .copy { flex: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin: 0;
+  padding: 1px 9px; font: inherit; font-weight: 500; line-height: 1.35; color: var(--teal);
+  background: rgba(var(--teal-rgb),.12); border: 1px solid rgba(var(--teal-rgb),.4); border-radius: 999px;
+  transition: background .12s, border-color .12s; }
+.dict-pill > .copy { margin: 0 -6px 0 2px; }
+.dict-pill .copy:hover { background: rgba(var(--teal-rgb),.24); border-color: var(--teal); }
+.dict-pill .copy svg { width: 1em; height: 1em; flex: none; }
 .dict-locked { opacity: .6; cursor: not-allowed; }
 .xterm.dict-locked { opacity: .85; }
 .dict-mark { position: fixed; z-index: 60; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;

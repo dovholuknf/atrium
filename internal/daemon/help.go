@@ -97,12 +97,19 @@ func (d *Daemon) handleHelp(w http.ResponseWriter, r *http.Request) {
 // handleSetGate is a gate set through the hub's atrium_gate: an ask on the card that stops it and names the verb.
 func (d *Daemon) handleSetGate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Text  string `json:"text"`
-		Verb  string `json:"verb"`
-		Stage string `json:"stage"`
+		Text     string `json:"text"`
+		Verb     string `json:"verb"`
+		Stage    string `json:"stage"`
+		Ask      bool   `json:"ask"`
+		Peer     string `json:"peer"`
+		Continue bool   `json:"continue"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
 		small.WriteJSONErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if in.Ask {
+		d.help(w, HelpRequest{TaskID: r.PathValue("id"), Ask: in.Text, Blocked: !in.Continue, Peer: in.Peer})
 		return
 	}
 	verb := strings.ToLower(strings.TrimSpace(in.Verb))

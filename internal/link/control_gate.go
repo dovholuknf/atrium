@@ -105,3 +105,72 @@ func AddRoomGateTool(s *mcp.Server, set func(ctx context.Context, body map[strin
 		return nil, gateOutput{Recorded: recorded, Card: id, Verb: verb, Stage: stage}, nil
 	})
 }
+
+const askToolDesc = "Put a question on your card for the human, the same as the `atrium ask` command. It shows on the " +
+	"board as an open question and the card reads as waiting. Use it when you need the human's yes, answer or " +
+	"decision and have no verb for a gate. Say what you need in `text`. `continue` true means you carry on working " +
+	"and want the answer when someone has one, so the card is not filed as stopped. `peer` routes it to another " +
+	"session's handle instead of the human. It does not end your work: end with atrium_done or atrium_blocked."
+
+type askInput struct {
+	Text     string `json:"text" jsonschema:"the question, in your own words"`
+	Continue bool   `json:"continue,omitempty" jsonschema:"true when you carry on working and want the answer when someone has one"`
+	Peer     string `json:"peer,omitempty" jsonschema:"a session's handle to ask instead of the human"`
+}
+
+type askOutput struct {
+	Recorded bool   `json:"recorded"`
+	Card     string `json:"card"`
+}
+
+func askBody(in askInput) (map[string]any, error) {
+	text := strings.TrimSpace(in.Text)
+	if text == "" {
+		return nil, fmt.Errorf("say what you need in text")
+	}
+	return map[string]any{"ask": true, "text": text, "continue": in.Continue, "peer": strings.TrimSpace(in.Peer)}, nil
+}
+
+func (c *controlMCP) askHandler(ctx context.Context, req *mcp.CallToolRequest, in askInput) (
+	*mcp.CallToolResult, askOutput, error) {
+
+	out := askOutput{}
+	body, err := askBody(in)
+	if err != nil {
+		return nil, out, err
+	}
+	me := ctl.AgentOf(req)
+	if me == "" {
+		return nil, out, fmt.Errorf("atrium_ask is for a session atrium knows. this call did not say which one it is")
+	}
+	room := ctl.RoomOf(req)
+	id, _, err := c.ResolvePeer(ctx, room, me)
+	if err != nil {
+		return nil, out, err
+	}
+	var res struct {
+		Recorded bool `json:"recorded"`
+	}
+	if err := c.Ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/gate", room, body, &res); err != nil {
+		return nil, out, err
+	}
+	out.Recorded, out.Card = res.Recorded, id
+	return nil, out, nil
+}
+
+// AddRoomAskTool puts atrium_ask on a room's stdio control server. Set posts the ask for the caller's card.
+func AddRoomAskTool(s *mcp.Server, set func(ctx context.Context, body map[string]any) (string, bool, error)) {
+	mcp.AddTool(s, &mcp.Tool{Name: "atrium_ask", Description: askToolDesc}, func(ctx context.Context,
+		_ *mcp.CallToolRequest, in askInput) (*mcp.CallToolResult, askOutput, error) {
+
+		body, err := askBody(in)
+		if err != nil {
+			return nil, askOutput{}, err
+		}
+		id, recorded, err := set(ctx, body)
+		if err != nil {
+			return nil, askOutput{}, err
+		}
+		return nil, askOutput{Recorded: recorded, Card: id}, nil
+	})
+}

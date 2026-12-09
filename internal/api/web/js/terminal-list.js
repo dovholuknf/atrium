@@ -266,30 +266,41 @@ async function joinedClick(id) {
   let t;
   try { t = await api(`/v1/tasks/${id}`); }
   catch (e) { toast("could not open it", e.message); return; }
+  const on = flagOn("takeover");
   const pick = await askUser({
     title: t.display_title,
-    body: "This session runs in a terminal atrium does not hold, so it cannot be attached.<br><br>" +
+    body: "This session runs in a terminal atrium does not hold, so it cannot be attached.<br><br>" + (!on ?
       "<b>end it</b> and <b>take it over</b> are off: ending needs that terminal, and resuming here while it is " +
-      "still running there would run the conversation twice.",
+      "still running there would run the conversation twice." :
+      "<b>end it</b> stops that session and keeps its card to resume later. <b>take it over</b> stops it and " +
+      "resumes the same conversation here, in a terminal atrium holds. Anything typed in the other terminal is lost."),
     buttons: [
       { label: "cancel", value: null },
-      { label: "end it", value: "end", disabled: "atrium holds no terminal to ask it to exit" },
-      { label: "take it over", value: "take", disabled: "it cannot be ended from here, so it cannot be resumed here yet" },
+      on ? { label: "end it", value: "end" } : { label: "end it", value: "end", disabled: "atrium holds no terminal to ask it to exit" },
+      on ? { label: "take it over", value: "take" } : { label: "take it over", value: "take", disabled: "it cannot be ended from here, so it cannot be resumed here yet" },
       { label: "details", value: "details" },
       { label: "message it", value: "say", style: "go" }
     ]
   });
   if (pick === "details") { openTask(id); return; }
+  if (pick === "end" || pick === "take") {
+    try { await api(`/v1/tasks/${id}/move-in` + (pick === "end" ? "?resume=0" : ""), { method: "POST" }); }
+    catch (e) { toast(pick === "end" ? "not ended" : "not taken over", e.message); return; }
+    if (pick === "take") attachTask(id); else toast("ended", t.display_title);
+    return;
+  }
   if (pick !== "say") return;
   const text = await askUser({ title: "message " + t.display_title, input: true,
     body: "It is queued and reaches the session on its next tool call. " +
       "A session sitting idle makes none, so it waits until someone types into that other terminal.",
     buttons: [{ label: "cancel", value: null }, { label: "send", value: true, style: "go" }] });
   if (!text || !String(text).trim()) return;
+  let r;
   try {
-    await api(`/v1/tasks/${id}/message`, { method: "POST", headers: { "Content-Type": "application/json" },
+    r = await api(`/v1/tasks/${id}/message`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: String(text).trim(), when: "done" }) });
   } catch (e) { toast("not sent", e.message); return; }
+  if (on && r && r.delivered === "undeliverable") { toast("not delivered", r.warning || "nothing can carry it to that session"); return; }
   toast("sent", t.display_title);
 }
 
@@ -1383,10 +1394,15 @@ function termChildInfo(t, pool) {
   const hidden = direct.filter(c => !shownIds.has(c.id));
   const waiting = collectKids(t.id, termOwesHuman, visible);
   const paused = hidden.filter(cardPaused).length;
-  return { total: termKidsCount(t.id, () => true, every), shown: shown.length, hidden: hidden.length, paused, dead: hidden.length - paused,
-    running: termKidsCount(t.id, workingNow, visible), waiting,
-    // What the popup lists, one per line: the cards that need you at any depth first, then the shown direct children.
-    list: waiting.concat(shown.filter(c => !waiting.includes(c))) };
+  const all = collectKids(t.id, () => true, every);
+  const bucket = c => cardPaused(c) ? "paused" : termOwesHuman(c) ? "need" : workingNow(c) ? "working" : cardLive(c) || c.supervised ? "move" : "ended";
+  const by = { need: [], working: [], move: [], paused: [], ended: [] };
+  all.forEach(c => by[bucket(c)].push(c));
+  by.ended.sort((a, b) => cardIdleSeconds(a) - cardIdleSeconds(b));
+  return { total: all.length, shown: shown.length, hidden: hidden.length, paused, dead: hidden.length - paused,
+    running: termKidsCount(t.id, workingNow, visible), waiting, by,
+    // What the popup lists: who needs you, who is working, whose move it is, then the last few that ended.
+    list: typeof flagOn === "function" && flagOn("kids") ? by.need.concat(by.working, by.move, by.ended.slice(0, 3)) : waiting.concat(shown.filter(c => !waiting.includes(c))) };
 }
 // The cards under `id`, at any depth, that satisfy `pred`.
 function collectKids(id, pred, kids) {
@@ -1462,9 +1478,9 @@ function waitsOf(t) {
   const n = mine ? Math.max(1, Number(t.asks_open) || 1) : 0;
   const verb = mine && t.ask_verb ? String(t.ask_verb).toLowerCase() : "";
   const acts = verb ? [{ verb, text: t.ask }] : [];
-  const asks = mine ? (verb ? [] : [t.ask]).concat(n > 1 ? [`+${n - 1} more`] : []) : [];
-  const q = qs.length + unread + (mine ? n - acts.length : 0);
-  if (!q && !acts.length) return null;
+  const asks = mine ? [t.ask].concat(n > 1 ? [`+${n - 1} more`] : []) : [];
+  const q = qs.length + unread + (mine ? n : 0);
+  if (!q) return null;
   const lines = qs.concat(unread ? ["questions atrium could not read"] : [], asks);
   const tip = [
     q ? q + " question" + (q > 1 ? "s" : "") + ":\n" + lines.map((x, i) => "  " + (i + 1) + ". " + x).join("\n") : "",
@@ -1486,6 +1502,15 @@ function waitOpen(id) {
   Object.assign(yqView, { key: a.key, ask: a, mode: "term", at: Date.now(), qi: 0, drop: false, page: 0, sent: null, listed: false });
   attachTask(id);
   yqPaintAsk(true);
+}
+
+// The ? for a live row whose card has an open atrium ask or gate, which the last turn's questions do not cover. Off with the wait chip, which says it.
+function askMark(t) {
+  if (flagOn("waitchip") || termCold(t) || typeof gbAsk !== "function") return "";
+  const a = gbAsk(t);
+  if (!a) return "";
+  const tip = a.verb.toLowerCase() + ": " + a.why;
+  return `<span class="chip warn questions" aria-label="${esc("waiting on you. " + tip)}" data-tip="${esc(tip)}">?</span>`;
 }
 
 function waitChip(t) {
@@ -1527,7 +1552,7 @@ function termRowChips(t, lead) {
   const landed = t.landed_kept
     ? `<span class="chip warn" aria-label="${esc(t.landed_kept)}" data-tip="${esc(t.landed_kept)}">landed</span>` : "";
   const wk = typeof walkChip === "function" ? walkChip(t) : "";
-  const inner = (lead || "") + minion + wk + termLeftoverChip(t) + stuck + newCardChip(t) + lim + ncx + seenChips(t, true, !termCold(t) || (typeof yqAttn === "function" && yqAttn())) + held + waitChip(t) + room + popped + joined + landed;
+  const inner = (lead || "") + minion + wk + termLeftoverChip(t) + stuck + newCardChip(t) + lim + ncx + seenChips(t, true, (typeof yqAttn === "function" && yqAttn()) || (flagOn("waitchip") && !termCold(t))) + held + askMark(t) + waitChip(t) + room + popped + joined + landed;
   return inner ? `<div class="chips">${inner}</div>` : "";
 }
 

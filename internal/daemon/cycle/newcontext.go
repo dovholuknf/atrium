@@ -1631,6 +1631,7 @@ type NewContextHooks struct {
 	NcTiming       NcTimings
 	WrapTiming     WrapTimings
 	WrapJoinMargin time.Duration
+	RunnerSurvives func(taskID string) bool
 	AtriumBinary   func() string
 }
 

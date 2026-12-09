@@ -304,12 +304,14 @@ function swRemember(id) {
   } catch (e) {}
 }
 
-// Live before dead, the best match when something is typed, then most recently active first, the same order the
-// session list uses. Most recently switched to, then waiting on a human, only break exact ties.
+// With something typed a name match first, then live or recent before archived, newest first, the score only breaking
+// ties, and no cap on the dead. Otherwise live before dead, then
+// most recently active first, the same order the session list uses. Most recently switched to, then waiting on a human, only break exact ties.
 function switcherRows() {
   const recent = swRecent();
   const here = swHere();
   const scored = [];
+  const terms = swQuery.toLowerCase().split(/\s+/).filter(Boolean);
   // A card with nothing running is listed only once something is typed, unless a failure killed it: that one is
   // somewhere to go back to.
   const known = new Set(swTasks.map(t => bareId(t.id)));
@@ -319,21 +321,27 @@ function switcherRows() {
     const s = swScore(t, swQuery);
     if (s < 0) return;
     const r = recent.indexOf(t.id);
-    scored.push({ t, s, r: r < 0 ? recent.length + 1 : r, real: !swQuery || swReal(t, swQuery), dead: !t.supervised });
+    const name = (String(t.display_title || t.title || "") + " " + String(terminalLabel(t) || "")).toLowerCase();
+    const old = !t.supervised && t.status !== "paused" && cardIdleSeconds(t, Date.now()) > 86400;
+    scored.push({ t, s, r: r < 0 ? recent.length + 1 : r, real: !swQuery || swReal(t, swQuery), dead: !t.supervised,
+      named: terms.every(term => name.includes(term)), old });
   });
   // A real match anywhere means the subsequence-only ones are not wanted. With no real match they are all there is.
   if (scored.some(x => x.real)) for (let i = scored.length - 1; i >= 0; i--) if (!scored[i].real) scored.splice(i, 1);
   scored.sort((a, b) => {
-    if (a.dead !== b.dead) return a.dead ? 1 : -1;
-    if (swQuery && b.s !== a.s) return b.s - a.s;
+    if (swQuery && a.named !== b.named) return a.named ? -1 : 1;
+    if (swQuery && a.old !== b.old) return a.old ? 1 : -1;
+    if (!swQuery && a.dead !== b.dead) return a.dead ? 1 : -1;
     const act = cardActivityCmp(a.t, b.t);
     if (act) return act;
+    if (swQuery && b.s !== a.s) return b.s - a.s;
     if (a.r !== b.r) return a.r - b.r;
     return (isWaiting(b.t) ? 1 : 0) - (isWaiting(a.t) ? 1 : 0);
   });
   // Where you already are, last. It is still listed, because a switcher that
   // hides a session makes you wonder whether it is gone.
   scored.sort((a, b) => (a.t.id === here ? 1 : 0) - (b.t.id === here ? 1 : 0));
+  if (swQuery) return scored.map(x => x.t);
   const live = scored.filter(x => !x.dead).length;
   return scored.slice(0, live + SWITCH_DEAD_KEEP).map(x => x.t);
 }

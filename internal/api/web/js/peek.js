@@ -329,14 +329,16 @@ document.addEventListener("click", ev => {
   if (b) peekScratchList(b, "");
 });
 
-// THE CHILDREN SECTION: what the badges on the card's row mean. It is SHUT by default and its heading is the summary,
-// `children  40 · 3 need you · 1 running · 8 paused · 28 dead`, a part left out when it is zero. Open, it is one child per
-// line, the ones that need you first, each a link that opens its card with a short status word at the right. Children the
-// filters hide are counted in the summary and not listed. A card with no children has no section. `info` is `termChildInfo`.
+// THE CHILDREN SECTION: who is working, who is waiting on you, who finished. It is SHUT by default and its heading is the
+// summary, `children  42 · 2 waiting · 1 working · 6 idle · 1 paused · 32 terminated`, every part a count of the same cards the
+// total counts at any depth, a part left out when it is zero. Open, a bar shows the split at a glance, then the groups
+// waiting, working and idle, each child a link that opens its card, then the last three terminated. The paused and the
+// older terminated are one muted line of counts. A card with no children has no section. `info` is `termChildInfo`.
+const PEEK_KID_GROUPS = [["need", "waiting"], ["working", "working"], ["move", "idle"], ["ended", "terminated"]];
 function peekKidsSummary(info) {
-  const dead = info.hidden - info.paused;
-  return [info.total, info.waiting.length && info.waiting.length + " need you", info.running && info.running + " running",
-    info.paused && info.paused + " paused", dead && dead + " dead"].filter(Boolean).join(" · ");
+  const n = k => (info.by[k] || []).length;
+  return [info.total, n("need") && n("need") + " waiting", n("working") && n("working") + " working",
+    n("move") && n("move") + " idle", n("paused") && n("paused") + " paused", n("ended") && n("ended") + " terminated"].filter(Boolean).join(" · ");
 }
 // A child's title, with where it lives added when another child in the list has the same one.
 function peekKidName(c, list) {
@@ -345,14 +347,47 @@ function peekKidName(c, list) {
   const who = c.wire_name && typeof localWire === "function" ? localWire(c.wire_name) : (typeof roomOf === "function" && roomOf(c.id)) || c.room || "";
   return who && title.indexOf("(" + who + ")") < 0 ? title + " (" + who + ")" : title;
 }
-function peekKidsHtml(info) {
+function peekKidWord(c, key) {
+  const secs = (f) => typeof ago === "function" && typeof cardSecs === "function" ? " " + ago(cardSecs(f(c))) : "";
+  if (key === "need") return "waiting" + (typeof cardWaitSeconds === "function" ? secs(cardWaitSeconds) : "");
+  if (key === "ended") {
+    const st = typeof peekStatus === "function" ? peekStatus(c) : null;
+    return "terminated" + (typeof cardIdleSeconds === "function" ? secs(cardIdleSeconds) + " ago" : "");
+  }
+  return key === "move" ? "idle" : "working";
+}
+function peekKidsHtmlGrouped(info) {
+  const row = (c, key) => `<div class="peek-kidrow ${key}"><button type="button" class="peek-kid link" data-id="${esc(c.id)}" data-tip="open its card" onclick="peekOpenKid(this.dataset.id)">${
+    esc(peekKidName(c, info.list))}</button><span class="peek-kidst">${esc(peekKidWord(c, key))}</span></div>`;
+  const bar = ["need", "working", "move", "paused", "ended"].filter(k => info.by[k].length)
+    .map(k => [k, `${info.by[k].length} ${k === "need" ? "waiting" : k === "move" ? "idle" : k}`])
+    .map(([k, tip]) => `<i class="k-${k}" style="flex-grow:${info.by[k].length}" data-tip="${tip}" aria-label="${tip}"></i>`).join("");
+  const groups = PEEK_KID_GROUPS.map(([k, name]) => {
+    const rows = info.list.filter(c => info.by[k].includes(c));
+    return rows.length ? `<div class="peek-kidgrp ${k}"><span>${name}</span><b>${info.by[k].length}</b></div>` + rows.map(c => row(c, k)).join("") : "";
+  }).join("");
+  const older = info.by.ended.filter(c => !info.list.includes(c)).length, pz = info.by.paused.length;
+  const left = [pz && pz + " paused", older && older + " more terminated"].filter(Boolean).join(" · ");
+  const more = left ? `<div class="peek-kidmore">${esc(left)}</div>` : "";
+  return `<div class="peek-sec kids" data-drawer="kids" data-label="children" data-sum="${esc(peekKidsSummary(info))}"><div class="peek-kidbar">${bar}</div>${groups}${more}</div>`;
+}
+function peekKidsSummaryPlain(info) {
+  const dead = info.hidden - info.paused;
+  return [info.total, info.waiting.length && info.waiting.length + " need you", info.running && info.running + " running",
+    info.paused && info.paused + " paused", dead && dead + " dead"].filter(Boolean).join(" · ");
+}
+function peekKidsHtmlPlain(info) {
   if (!info) return "";
   const lines = info.list.map(c => {
     const st = typeof peekStatus === "function" ? peekStatus(c) : null;
     return `<div class="peek-kidrow"><button type="button" class="peek-kid link" data-id="${esc(c.id)}" data-tip="open its card" onclick="peekOpenKid(this.dataset.id)">${
       esc(peekKidName(c, info.list))}</button>${st ? `<span class="peek-kidst ${esc(st.cls)}">${esc(st.word)}</span>` : ""}</div>`;
   }).join("");
-  return `<div class="peek-sec kids" data-drawer="kids" data-label="children" data-sum="${esc(peekKidsSummary(info))}">${lines}</div>`;
+  return `<div class="peek-sec kids" data-drawer="kids" data-label="children" data-sum="${esc(peekKidsSummaryPlain(info))}">${lines}</div>`;
+}
+function peekKidsHtml(info) {
+  if (!info) return "";
+  return typeof flagOn === "function" && flagOn("kids") ? peekKidsHtmlGrouped(info) : peekKidsHtmlPlain(info);
 }
 // A child named in the section opens its card: attached where it has a terminal, its settings where it has not.
 function peekOpenKid(id) {

@@ -768,7 +768,11 @@ function walkLinkOf(url) {
   if (!sameBoardOrigin(u) && !(shown && /^https?:$/.test(u.protocol))) return null;
   return { id: q.get("card"), dir: q.get("walk") };
 }
+// `<card>` is an id, or `<name>@<room>` which the handle route resolves, so a link names the card the way its address does.
 async function walkLinkOpen(id, dir) {
+  if (/@/.test(id)) {
+    try { id = (await api("/v1/tasks/" + encodeURIComponent(id))).id; } catch (e) { toast("could not open that card", e.message); return; }
+  }
   if (!termTask || !sameCard(termTask.id, id)) await landOnAlert(id, "", "");
   if (termTask && sameCard(termTask.id, id)) walkDirOpen(dir);
 }

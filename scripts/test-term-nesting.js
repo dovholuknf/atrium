@@ -92,7 +92,7 @@ const foldKey = page.slice(foldKeyAt, page.indexOf("\n", foldKeyAt));
 // `let` between two of them and comes along with the one above it.
 const names = ["shortLabel", "termPathOf", "termPlaceOf", "termExtraName", "termRowName",
   "termNoteDuplicates", "termTree", "workingNow", "termStateSlot", "termRunningIn", "termHeldAge", "termHeldTip", "termHeldChip",
-  "termRoomChip", "waitsOf", "waitRowCls", "waitChip", "termRowChips", "termCold", "termHeldLine", "termLeftoverChip", "termJoined", "dormantOn", "termRowWear", "termKidTotal", "termKidsShut", "termRow", "termKidsKey", "termKidsCount", "termKidsToggle",
+  "termRoomChip", "waitsOf", "waitRowCls", "waitChip", "askMark", "termRowChips", "termCold", "termHeldLine", "termLeftoverChip", "termJoined", "dormantOn", "termRowWear", "termKidTotal", "termKidsShut", "termRow", "termKidsKey", "termKidsCount", "termKidsToggle",
   "termHeading", "termHoldsOn", "termNodeRows", "termFolded", "termNodeHTML", "termCount", "termRowsCount", "termGroupsHTML",
   "termFlatGroupsHTML", "termAgeOrder"];
 // Whatever sits between two functions comes along with the one above it, so

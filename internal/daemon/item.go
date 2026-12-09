@@ -60,7 +60,7 @@ func workOfTags(tags []string) string {
 // link.itemReportLine by a test in internal/link.
 const ItemEndingLine = "Before you end your turn, call either:\n" +
 	"- atrium_done <sha or artifact> [one line] when the work is finished\n" +
-	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need.\n" +
+	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need. When it waits on the human, set human=true so the board shows a real question, or call atrium_ask to ask the human and carry on.\n" +
 	"Then stop. Say nothing more.\n" +
 	"Run tests and builds in the foreground, with a longer command timeout if needed. If a command must run in the background, wait for it in the same turn. Never end a turn while a command you started is still running.\n" +
 	"A link for the human is ALWAYS a board link from atrium_link, never 127.0.0.1, localhost, a port, file:// or a new server. A mock is static files in your card with relative paths. Render it headless through that link and read the PNG before you report it. atrium_done, atrium_blocked and atrium_say refuse anything else.\n" +

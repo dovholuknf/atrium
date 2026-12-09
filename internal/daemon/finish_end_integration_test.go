@@ -244,3 +244,42 @@ func TestDoneIsRefusedWhenTheHubRejectsThePush(t *testing.T) {
 		t.Fatalf("a refused ending told the launcher: %d", n)
 	}
 }
+
+func TestABlockedEndingMarkedHumanOpensAnAsk(t *testing.T) {
+	d := testDaemon(t)
+	_, worker := launchedPair(t, d)
+	rec, _ := finishWith(t, d, FinishRequest{Agent: "worker", Status: ReportBlocked, Ask: "need a yes to ship", Human: true, Ended: true})
+	if rec.Code != 200 {
+		t.Fatalf("code %d, body %s", rec.Code, rec.Body)
+	}
+	open, _ := d.st.OpenAsks(worker.ID)
+	if len(open) != 1 || open[0].Text != "need a yes to ship" {
+		t.Fatalf("open asks %+v", open)
+	}
+}
+
+func TestABlockedEndingNotMarkedHumanOpensNoAsk(t *testing.T) {
+	d := testDaemon(t)
+	_, worker := launchedPair(t, d)
+	finishWith(t, d, FinishRequest{Agent: "worker", Status: ReportBlocked, Ask: "waiting on the human", Ended: true})
+	if open, _ := d.st.OpenAsks(worker.ID); len(open) != 0 {
+		t.Fatalf("open asks %+v", open)
+	}
+}
+
+func TestTheGateEndpointTakesAPlainAskAndOpensIt(t *testing.T) {
+	d := testDaemon(t)
+	_, worker := launchedPair(t, d)
+	req := httptest.NewRequest(http.MethodPost, "/v1/tasks/"+worker.ID+"/gate",
+		strings.NewReader(`{"ask":true,"text":"which db should I use"}`))
+	req.SetPathValue("id", worker.ID)
+	rec := httptest.NewRecorder()
+	d.handleSetGate(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("code %d, body %s", rec.Code, rec.Body)
+	}
+	open, _ := d.st.OpenAsks(worker.ID)
+	if len(open) != 1 || open[0].Text != "which db should I use" || open[0].Verb != "" {
+		t.Fatalf("open asks %+v", open)
+	}
+}

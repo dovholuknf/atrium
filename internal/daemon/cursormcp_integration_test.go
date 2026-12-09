@@ -126,3 +126,15 @@ func TestCopilotHooksAreWiredIntoTheRowsCopilotHome(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexLaunchWiresTheTurnEndHook(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	if ok, err := ensureCodexHooks(home, filepath.Join(home, "bin", "atrium.exe")); err != nil || !ok {
+		t.Fatalf("wire: %v, %v", ok, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(home, "hooks.json"))
+	if err != nil || !strings.Contains(string(raw), `"Stop"`) {
+		t.Fatalf("no Stop hook, so a codex card never leaves working: %s, %v", raw, err)
+	}
+}

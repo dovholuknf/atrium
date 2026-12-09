@@ -2602,7 +2602,7 @@ async function waitChipSection(browser, base) {
     });
 
     const chipRows = ["wc-plain", "wc-green", "wc-nord", "wc-both"];
-    const says = { "wc-plain": "? 1", "wc-green": "? 1", "wc-nord": "? 2 | approve", "wc-both": "? 4 | approve" };
+    const says = { "wc-plain": "? 1", "wc-green": "? 1", "wc-nord": "? 3 | approve", "wc-both": "? 5 | approve" };
     if (chipRows.some(id => !r[id])) fail("a row with an open ask to you has no waiting chip: " + JSON.stringify(r));
     else {
       for (const id of chipRows) {
@@ -2920,6 +2920,57 @@ async function flagOffSection(browser, base, flag) {
     if (await seen()) fail("flagOff " + flag + ": the piece is drawn with the switch off");
     if (!(await p.evaluate(flag => FLAGS_DEFAULT_OFF.includes(flag), flag))) fail("flagOff " + flag + ": the switch is not off by default");
     if (errors.length) fail("flagOff " + flag + ": page errors: " + errors.join(" | "));
+  } finally {
+    mock.tasksMode = was;
+    await ctx.close();
+  }
+}
+
+// With the waiting-on-you chip off, a live row still carries the ? chip for the questions its last turn left open.
+async function questionsChipSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", e => errors.push(String(e)));
+  await p.addInitScript(() => localStorage.setItem("atrium.skipconfirm", JSON.stringify({ "width-floor": true })));
+  const was = mock.tasksMode;
+  try {
+    mock.wornTasks = [Object.assign({}, T1, { id: "qc-ask", display_title: "row qc-ask", supervised: true, pinned: true, worktree: "/tmp/qc/qc-ask",
+      seen: { answered: false, open_questions: ["land it?"], questions_at: "2026-11-24T12:00:00Z" } })];
+    mock.tasksMode = "worn";
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => lastTasks.some(t => t.id === "qc-ask"), null, { timeout: slow(15000) });
+    await p.click('.tab[data-view="terms"]');
+    const has = flag => p.evaluate(async flag => {
+      flagSet("waitchip", flag);
+      await renderTermList();
+      await new Promise(r => requestAnimationFrame(() => r()));
+      return !!document.querySelector('#term-list .card[data-id="qc-ask"] .chip.questions');
+    }, flag);
+    if (!(await has(false))) fail("questionsChip: a live row with open questions has no ? chip while the wait chip is off");
+    if (await has(true)) fail("questionsChip: the ? chip is drawn beside the wait chip, which says the same");
+    await p.evaluate(() => { const t = lastTasks.find(x => x.id === "qc-ask"); delete t.seen; t.ask = "land it?"; t.ask_verb = "approve"; t.ask_at = "2026-11-24T12:00:00Z"; t.asks_open = 1; });
+    if (!(await has(false))) fail("questionsChip: a live row with an open atrium ask has no ? chip while the wait chip is off");
+    if (await has(true)) fail("questionsChip: an open ask draws the ? chip beside the wait chip");
+    const gate = async (on, verb) => {
+      mock.wornTasks = [Object.assign({}, T1, { id: "qc-gate", display_title: "row qc-gate", supervised: true, pinned: true, worktree: "/tmp/qc/qc-gate",
+        ask: verb ? "try it" : "", ask_verb: verb, ask_at: verb ? "2026-11-24T12:00:00Z" : "", asks_open: verb ? 1 : 0 })];
+      await p.evaluate(() => { localStorage.setItem("atrium.flags", JSON.stringify({ waitchip: false })); });
+      await p.goto(base, { waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => lastTasks.some(t => t.id === "qc-gate"), null, { timeout: slow(15000) });
+      await p.click('.tab[data-view="terms"]');
+      return p.evaluate(async on => {
+        flagSet("waitchip", on);
+        await renderTermList();
+        await new Promise(r => requestAnimationFrame(() => r()));
+        return !!document.querySelector('#term-list .card[data-id="qc-gate"] ' + (on ? ".wchip .wq" : ".chip.questions"));
+      }, on);
+    };
+    if (!(await gate(true, "try"))) fail("questionsChip: a row with an open gate has no ? with the wait chip on");
+    if (await gate(true, "")) fail("questionsChip: an answered gate still draws the ? with the wait chip on");
+    if (!(await gate(false, "try"))) fail("questionsChip: a row with an open gate has no ? chip with the wait chip off");
+    if (await gate(false, "")) fail("questionsChip: an answered gate still draws the ? chip");
+    if (errors.length) fail("questionsChip: page errors: " + errors.join(" | "));
   } finally {
     mock.tasksMode = was;
     await ctx.close();
@@ -6313,6 +6364,13 @@ async function readerRawSection(browser, base) {
       src: document.getElementById("raw-md").textContent }));
     if (/Narrow|Download|A\+/.test(mdSel.sel) || !/return 1/.test(mdSel.sel)) fail("Ctrl-A on markdown selected " + JSON.stringify(mdSel.sel.slice(0, 200)));
     if (!mdSel.raw || mdSel.src !== "Source") fail("markdown lost Raw or the Source toggle: " + JSON.stringify(mdSel));
+    const titles = await p.evaluate(() => {
+      const t = [document.title];
+      window.dispatchEvent(new Event("beforeprint")); t.push(document.title);
+      window.dispatchEvent(new Event("afterprint")); t.push(document.title);
+      return t;
+    });
+    if (titles[1] !== "plan.md" || titles[0] !== titles[2] || !/atrium/.test(titles[0])) fail("print title: " + JSON.stringify(titles));
     await p.close();
     p = await open();
     await p.goto(base + "/read.html#land-live/img%2Fp.png", { waitUntil: "domcontentloaded" });
@@ -8246,13 +8304,13 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park miclock") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
     await p.check('input[data-flag="walk"]');
     if (!(await p.evaluate(() => flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === true))) fail("emergingSwitch: the review switch did not store on");
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park miclock") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -12096,7 +12154,7 @@ async function peekKidsSection(browser, base) {
   try {
     await p.goto(base, { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => typeof peekKidsHtml === "function" && typeof peekRows === "function", null, { timeout: slow(15000) });
-    await p.evaluate(() => localStorage.removeItem("atrium.peekDrawers"));
+    await p.evaluate(() => { localStorage.removeItem("atrium.peekDrawers"); localStorage.setItem("atrium.flags", JSON.stringify({ kids: true })); });
     // PEEKKIDS_SHOTS=<dir>: pictures of the peek's two sections as the real stylesheet draws them, for a review.
     if (process.env.PEEKKIDS_SHOTS) {
       for (const [name, kids] of [["many", 40], ["one", 1]]) {
@@ -12106,7 +12164,7 @@ async function peekKidsSection(browser, base) {
             mk("w" + i, t, { status: "needs-permission", waiting_since: new Date(Date.now() - 60000).toISOString() }));
           const idle = total > 1 ? [mk("r1", "worker one", { status: "idle" }), mk("r2", "same title", { status: "idle", wire_name: "box/beta" })] : [mk("r1", "only child")];
           const list = wait.concat(idle);
-          window.termChildInfo = () => ({ total, shown: list.length, hidden: total - list.length, paused: total > 1 ? 8 : 0, running: total > 1 ? 1 : 0, waiting: wait, list });
+          window.termChildInfo = () => ({ total, by: { need: wait, working: [], move: idle, paused: new Array(total > 1 ? 8 : 0).fill(idle[0]), ended: new Array(total > 1 ? total - 13 : 0).fill(idle[0]) }, list });
           const root = document.createElement("div");
           root.id = "shot-root";
           root.className = "peek on";
@@ -12127,14 +12185,15 @@ async function peekKidsSection(browser, base) {
       const kid = (id, title, o) => Object.assign({ id, title, display_title: title, status: "idle" }, o || {});
       const ask = kid("k1", "needs one", { status: "needs-permission", waiting_since: new Date(Date.now() - 60000).toISOString() });
       const dup1 = kid("k2", "same title", { wire_name: "box/alpha" }), dup2 = kid("k3", "same title", { wire_name: "box/beta" });
-      const info = { total: 40, shown: 3, hidden: 37, paused: 8, running: 1, waiting: [ask], list: [ask, dup1, dup2] };
+      const by = { need: [ask], working: [], move: [dup1, dup2], paused: new Array(8).fill(kid("p", "p")), ended: new Array(29).fill(kid("e", "e")) };
+      const info = { total: 40, by, list: [ask, dup1, dup2] };
       const box = document.createElement("div");
       box.innerHTML = peekKidsHtml(info);
       document.body.appendChild(box);
       peekDrawers(box);
       const d = box.querySelector(".peek-drawer");
       const one = document.createElement("div");
-      one.innerHTML = peekKidsHtml({ total: 1, shown: 1, hidden: 0, paused: 0, running: 0, waiting: [], list: [dup1] });
+      one.innerHTML = peekKidsHtml({ total: 1, by: { need: [], working: [], move: [dup1], paused: [], ended: [] }, list: [dup1] });
       const q = document.createElement("div");
       q.innerHTML = peekRows({ id: "q1", status: "needs-input", waiting_since: new Date(Date.now() - 60000).toISOString(),
         seen: { answered: false, open_questions: ["which way?"] } });
@@ -12156,12 +12215,12 @@ async function peekKidsSection(browser, base) {
       return r;
     });
     if (!got.shut) fail("peekKids: the children drawer is open by default.");
-    if (got.label !== "children" || got.sum !== "40 · 1 need you · 1 running · 8 paused · 29 dead" || !got.sumShown)
+    if (got.label !== "children" || got.sum !== "40 · 1 waiting · 2 idle · 8 paused · 29 terminated" || !got.sumShown)
       fail("peekKids: the shut heading is not the summary: " + JSON.stringify([got.label, got.sum, got.sumShown]));
-    if (got.rows.length !== 3 || got.rows[0].id !== "k1" || got.rows[0].st !== "needs you") fail("peekKids: the needs-you child is not first with its word: " + JSON.stringify(got.rows));
+    if (got.rows.length !== 3 || got.rows[0].id !== "k1" || !/^waiting/.test(got.rows[0].st)) fail("peekKids: the needs-you child is not first with its word: " + JSON.stringify(got.rows));
     if (got.rows[1].name !== "same title (alpha)" || got.rows[2].name !== "same title (beta)") fail("peekKids: duplicate titles are not told apart: " + JSON.stringify(got.rows));
     if (got.keyRows) fail("peekKids: the children are key/value rows.");
-    if (got.oneSum !== "1" || got.oneRows !== 1) fail("peekKids: a card with one child: " + JSON.stringify([got.oneSum, got.oneRows]));
+    if (got.oneSum !== "1 · 1 idle" || got.oneRows !== 1) fail("peekKids: a card with one child: " + JSON.stringify([got.oneSum, got.oneRows]));
     if (got.none !== "") fail("peekKids: a card with no children draws a section.");
     if (!got.openAfterClick) fail("peekKids: a click did not open the children drawer.");
     if (/open questions/i.test(got.needText) || got.needLabels.includes("open questions")) fail("peekKids: the questions still carry an 'open questions' label: " + got.needText);
@@ -33045,6 +33104,7 @@ async function main() {
     await unit("gearFlagReload", () => gearFlagReloadSection(browser, base));
     await unit("waitChipOff", () => flagOffSection(browser, base, "waitchip"));
     await unit("gateBarOff", () => flagOffSection(browser, base, "gatebar"));
+    await unit("questionsChip", () => questionsChipSection(browser, base));
     await unit("clearKeepsPage", () => clearKeepsPageSection(browser, base));
     await unit("clearMark", () => clearMarkSection(browser, base));
     await unit("clearLine", () => clearLineSection(browser, base));
@@ -33362,6 +33422,7 @@ async function main() {
     await unit("roomsSetup", bu("roomsSetup"));
     await unit("roomsRelease", bu("roomsRelease"));
     await unit("readTabSize", bu("readTabSize"));
+    await unit("previewLive", bu("previewLive"));
     await unit("readWidthSkin", bu("readWidthSkin"));
     await unit("discreteGroup", () => discreteGroupSection(browser, base));
     await unit("groupingPerView", () => groupingPerViewSection(browser, base));

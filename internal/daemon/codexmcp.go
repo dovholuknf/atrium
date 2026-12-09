@@ -71,7 +71,13 @@ func withCodexHookTrust(args, own []string) []string {
 // whether they are all there. A hook naming another room's atrium binary counts as there: two rooms on one machine
 // share ~/.codex, and either binary reports to the room its card's ATRIUM_LOCATION names.
 func ensureCodexHooks(codexHome, exe string) (bool, error) {
-	return ensureHooks(claudeconf.CodexAt(codexHome), exe)
+	t := claudeconf.CodexAt(codexHome)
+	// Codex has no idle screen atrium can read, so without Stop a codex card reads working for good.
+	t.Wanted = slices.Clone(t.Wanted)
+	for i := range t.Wanted {
+		t.Wanted[i].Optional = false
+	}
+	return ensureHooks(t, exe)
 }
 
 // ensureHooks writes atrium's non-optional hooks for t where one is missing, and reports whether they are all there.

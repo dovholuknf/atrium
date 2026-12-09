@@ -167,9 +167,9 @@ func runnerArgsWith(h *store.Harness, resume, rawPrompt string, o launchOptions)
 			}
 		}
 		if !carries {
-			return nil, "", fmt.Errorf("%s resumes with %s, which never uses the id this card "+
-				"recorded, so it would pick up whichever conversation that runner saw last. "+
-				"put {resume} where the id goes", h.Label, shellJoin(h.ResumeArgs))
+			return nil, "", fmt.Errorf("%s's resume arguments never use the card's id: open the runners page and put "+
+				"{resume} where the id goes. %s would pick up whichever conversation that runner saw last",
+				h.Label, shellJoin(h.ResumeArgs))
 		}
 		args = make([]string, 0, len(h.ResumeArgs))
 		for _, a := range h.ResumeArgs {
@@ -2084,7 +2084,7 @@ func briefPrompt(prompt string) string { return BriefPrompt(briefFileName, promp
 // with, kept equal by a test in internal/link.
 const LaunchEndingLine = "Before you end your turn, tell your launcher either:\n" +
 	"- atrium_done <sha or artifact> [one line] when the work is finished\n" +
-	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need.\n" +
+	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need. When it waits on the human, set human=true so the board shows a real question, or call atrium_ask to ask the human and carry on.\n" +
 	"Then stop. Say nothing more.\n" +
 	"Run tests and builds in the foreground, with a longer command timeout if needed. If a command must run in the background, wait for it in the same turn. Never end a turn while a command you started is still running.\n" +
 	"A link for the human is ALWAYS a board link from atrium_link, never 127.0.0.1, localhost, a port, file:// or a new server. A mock is static files in your card with relative paths. Render it headless through that link and read the PNG before you report it. atrium_done, atrium_blocked and atrium_say refuse anything else.\n" +

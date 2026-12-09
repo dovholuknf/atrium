@@ -185,13 +185,13 @@ function lift(name) {
 const COMBO_TABLE = /^const COMBO_NAMES = \{[\s\S]*?^\};/m.exec(html);
 const FORGE_TABLE = /^const FORGE_HOST_LABELS = \{.*\};/m.exec(html);
 const src = [COMBO_TABLE ? COMBO_TABLE[0] : "", FORGE_TABLE ? FORGE_TABLE[0] : "", lift("forgeHostLabel"), lift("comboOf"), lift("comboName"),
-  lift("swSubseq"), lift("swFuzzy"), lift("isCardHomePath"), lift("terminalLabel"), lift("swScore")];
+  lift("swSubseq"), lift("swFuzzy"), lift("isCardHomePath"), lift("terminalLabel"), lift("swScore"), lift("swReal"), lift("switcherRows")];
 if (src.some(s => !s)) {
   fail("comboOf, comboName, swSubseq, terminalLabel or swScore could not be lifted out of the " +
     "page, so what they actually do went unchecked. They are top-level functions on purpose.");
 } else {
   const run = new Function(src.join("\n") +
-    "\nreturn { comboOf, comboName, swSubseq, swScore };")();
+    "\nreturn { comboOf, comboName, swSubseq, swScore, swReal, switcherRows };")();
   const key = (code, mods) => Object.assign({ code }, mods || {});
   const says = (got, want, why) => { if (got !== want) fail(why + " got `" + got + "`, wanted `" + want + "`"); };
 
@@ -256,6 +256,26 @@ if (src.some(s => !s)) {
   }
   if (run.swScore(named, "atsw") < 0) {
     fail("an abbreviation like `atsw` no longer finds `atrium:switcher`.");
+  }
+  // A done card named for the query is listed and first, among many live cards that only sit under a path of that name.
+  const rowsOf = (query, tasks, gone) => new Function("swQuery", "swTasks", "swGone", "swRecent", "swHere", "bareId",
+    "cardActivityCmp", "isWaiting", "SWITCH_DEAD_KEEP", "swScore", "swReal", "terminalLabel", "cardIdleSeconds",
+    "return (" + lift("switcherRows").replace(/^function switcherRows/, "function") + ")();")(
+    query, tasks, gone, () => [], () => "", (id) => id, () => 0, () => false, 20, run.swScore, run.swReal, (t) => t.alias || "",
+    (t) => t.idle || 0);
+  const crowd = Array.from({ length: 60 }, (_, i) => ({ id: "l" + i, supervised: true, display_title: "w" + i,
+    worktree: "D:/worktrees/github/x/w" + i, tags: [] }));
+  const audit = { id: "done1", supervised: false, display_title: "github-audit", worktree: "D:/x/audit", tags: [] };
+  const found = rowsOf("github", crowd, [audit]);
+  if (found[0] !== audit) {
+    fail("a done card whose name matches the query is cut or ranked under live cards that match only on the path.");
+  }
+  const olds = Array.from({ length: 12 }, (_, i) => ({ id: "o" + i, supervised: false, status: "done", idle: 9e6,
+    display_title: "audit-" + i, worktree: "D:/x/o" + i, tags: [] }));
+  const live = { id: "gh", supervised: true, status: "needs-input", idle: 5, display_title: "GitHub audit: issues",
+    alias: "github-audit", worktree: "D:/x/gh", tags: [] };
+  if (rowsOf("audit", [live], olds)[0] !== live) {
+    fail("an archived card with a prefix match outranks a live card with a whole-word name match.");
   }
   // Nothing typed scores everything the same, which is what leaves the recents
   // order in charge of the list you see first.

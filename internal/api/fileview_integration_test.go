@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func viewReq(id, p string) *http.Request {
@@ -173,5 +174,42 @@ func TestAViewServesAPDFAsAPDF(t *testing.T) {
 	}
 	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("a PDF may be sniffed")
+	}
+}
+
+// A preview polls the view route and redraws when the answer's ETag moves, so a rewrite of the same size inside one
+// second, which Last-Modified cannot tell apart, must still move it.
+func TestAViewETagMovesWhenTheFileIsRewritten(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: a real server with git worktrees and a database")
+	}
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	file := filepath.Join(work, "live.md")
+	etag := func() string {
+		w := httptest.NewRecorder()
+		s.viewFile(w, viewReq(task.ID, "live.md"))
+		if w.Code != http.StatusOK {
+			t.Fatalf("answered %d: %s", w.Code, w.Body.String())
+		}
+		return w.Header().Get("ETag")
+	}
+	if err := os.WriteFile(file, []byte("# one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first := etag()
+	if first == "" {
+		t.Fatal("the view route sends no ETag")
+	}
+	if err := os.WriteFile(file, []byte("# two"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(37 * time.Millisecond)
+	if err := os.Chtimes(file, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if etag() == first {
+		t.Error("the ETag did not move when the file was rewritten at the same size")
 	}
 }

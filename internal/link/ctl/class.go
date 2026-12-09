@@ -17,6 +17,8 @@ var WorkerTools = map[string]bool{
 	"atrium_link": true,
 	// How a worker says what it waits on the human for. See control_gate.go.
 	"atrium_gate": true,
+	// How a worker puts a real question on the board, as `atrium ask` does. See control_gate.go.
+	"atrium_ask": true,
 	// A card asks the hub to bring something back to it later. See control_remind.go.
 	"atrium_remind": true,
 	// A card with no shell says its handoff is written. Only `atrium control` serves it. See readyHandler.

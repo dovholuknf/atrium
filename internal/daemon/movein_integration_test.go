@@ -250,3 +250,20 @@ func TestMoveInThatCannotEndTheProcessLeavesTheRequestHeld(t *testing.T) {
 		t.Fatal("resumed a card whose outside session still runs")
 	}
 }
+
+func TestMoveInEndOnlyEndsPinsAndDoesNotResume(t *testing.T) {
+	d := testDaemon(t)
+	card, _, f := joinedHeld(t, d, 4242)
+	w := httptest.NewRecorder()
+	d.ap.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/tasks/"+card.ID+"/move-in?resume=0", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("end only answered %d: %s", w.Code, w.Body.String())
+	}
+	if len(f.stopped) != 1 || f.resumed != 0 {
+		t.Fatalf("stopped %v resumed %d, want one stop and no resume", f.stopped, f.resumed)
+	}
+	got, _ := d.st.Get(card.ID)
+	if !got.Pinned || got.Status != store.StatusDone {
+		t.Fatalf("card pinned=%v status=%s, want pinned and done so the list keeps it", got.Pinned, got.Status)
+	}
+}
