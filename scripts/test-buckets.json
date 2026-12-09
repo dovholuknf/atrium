@@ -312,7 +312,7 @@
       "file": "scripts/board-tests/settings.js",
       "page": "settings, themes and skins, providers, preferences",
       "units": [
-        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "boardStalls", "dropdownsInstant", "dictBoop", "prefsEverywhere", "alias", "parent"
+        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "boardStalls", "dropdownsInstant", "dictBoop", "dictKeepsWords", "dictLock", "dictLockBlocked", "dictLockShots", "prefsEverywhere", "alias", "parent"
       ],
       "sources": [
         "internal/api/web/js/alias.js",

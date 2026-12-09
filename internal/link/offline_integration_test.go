@@ -415,3 +415,46 @@ func TestForgettingAStaleRoomCullsItAndRefusesAnAttachedOne(t *testing.T) {
 		}
 	}
 }
+
+// A ROOM MARKED AWAY SAYS SO, WITH WHO MARKED IT AND WHEN, instead of "not answering".
+func TestActingOnAnAwayRoomSaysAwayAndWho(t *testing.T) {
+	seen := time.Now().Add(-time.Hour)
+	at := time.Date(2026, 12, 8, 9, 30, 0, 0, time.UTC)
+	stock := &remembering{
+		rooms: []Known{{Name: "athens", FirstSeen: &seen, LastSeen: &seen, ExpectedOffline: true,
+			ExpectedOfflineBy: "clint", ExpectedOfflineAt: &at, ExpectedOfflineNote: "laptop shut"}},
+		cards: map[string][]CardState{"athens": {card("c1", "work", "running")}},
+	}
+	front, _, done := pair(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer done()
+	front.Config.Handler.(*Proxy).SetInventory(stock)
+
+	req, _ := http.NewRequest(http.MethodPatch, front.URL+"/v1/tasks/athens~c1", nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	for _, want := range []string{"athens is away", "by clint", "2026-12-08 09:30 UTC", "laptop shut"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("no %q in %s", want, raw)
+		}
+	}
+	if strings.Contains(string(raw), "not answering") {
+		t.Fatalf("an away room was called not answering: %s", raw)
+	}
+}
+
+// The peers warning lists away rooms so a launcher picks another.
+func TestPeersWarningListsAwayRooms(t *testing.T) {
+	seen := time.Now().Add(-time.Hour)
+	p := NewProxy(NewHub(Timings{}), nil, "", nil)
+	p.SetInventory(&remembering{rooms: []Known{
+		{Name: "athens", LastSeen: &seen, ExpectedOffline: true, ExpectedOfflineBy: "clint"},
+		{Name: "sparta", LastSeen: &seen}}})
+	got := p.awayWords("home")
+	if !strings.Contains(got, "away: athens marked away by clint") || strings.Contains(got, "sparta") {
+		t.Fatalf("away words: %q", got)
+	}
+}

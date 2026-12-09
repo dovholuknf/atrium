@@ -64,3 +64,17 @@ func TestResourcesAnswerListsRoomsToolsAndLinux(t *testing.T) {
 		t.Fatalf("a field is missing: %s", b)
 	}
 }
+
+func TestResourcesAnswerKeepsAwayOfflineAndStarvedApart(t *testing.T) {
+	out, err := resourcesAnswer("", []resourceRoom{
+		{Name: "a", Away: "marked away by clint"}, {Name: "b"}, {Name: "c", Online: true, Starved: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"- a, AWAY, marked away by clint. pick another room", "- b, offline (not attached",
+		"- c, attached but not answering"} {
+		if !strings.Contains(out.Text, want) {
+			t.Fatalf("text has no %q:\n%s", want, out.Text)
+		}
+	}
+}

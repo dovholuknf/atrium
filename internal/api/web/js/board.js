@@ -1069,7 +1069,7 @@ function newContextChip(t) {
   // What the operator queued while atrium was typing waits on the card until the cycle ends. The way out ("let me
   // type") is on the terminal's own bar and in the compose box. See js/compose.js.
   const q = Number(n.queued) || 0;
-  const queued = q ? `<span class="chip" data-tip="typed into the card when the new context ends"
+  const queued = q ? `<span class="chip nq" data-tip="typed into the card when the new context ends"
     >${q} message${q === 1 ? "" : "s"} queued</span>` : "";
   return `<span class="chip cycle" data-tip="${esc("context cycle, step " + n.n + " of " + n.of + ": " + n.label +
     (n.reason ? " (" + n.reason + ")" : ""))}"

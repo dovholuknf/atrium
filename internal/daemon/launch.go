@@ -128,6 +128,8 @@ type launchOptions struct {
 	GitDir string
 	// ControlMCP is the atrium binary a codex launch runs as its atrium-control MCP server, "" for none.
 	ControlMCP string
+	// Statusline is the atrium binary a codex launch runs as its statusline provider, "" for none.
+	Statusline string
 	// HookTrust says atrium's hooks are in a codex launch's CODEX_HOME, so codex is told to run them unreviewed.
 	HookTrust bool
 	// CursorPlugin is the folder of the plugin that gives a cursor launch atrium-control, "" for none.
@@ -208,6 +210,9 @@ func runnerArgsWith(h *store.Harness, resume, rawPrompt string, o launchOptions)
 	}
 	if o.ControlMCP != "" && isCodex(h) {
 		args = withCodexControlMCP(args, o.Args, o.ControlMCP)
+	}
+	if o.Statusline != "" && isCodex(h) {
+		args = withCodexStatusline(args, o.Args, o.Statusline)
 	}
 	if o.HookTrust && isCodex(h) {
 		args = withCodexHookTrust(args, o.Args)
@@ -1143,6 +1148,9 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	if isCodex(h) {
 		opts.GitDir = outsideGitDir(cwd)
 		opts.ControlMCP = d.hk.AtriumBinary()
+		if v, _ := d.st.Setting(api.SettingCodexStatusline); strings.TrimSpace(v) == "on" {
+			opts.Statusline = d.hk.AtriumBinary()
+		}
 		trust := []string{cwd}
 		if opts.GitDir != "" {
 			trust = append(trust, filepath.Dir(opts.GitDir))

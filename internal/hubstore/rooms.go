@@ -72,6 +72,7 @@ type Room struct {
 	// ExpectedOfflineAt is when an operator said this room is offline on purpose. It clears when the room reconnects.
 	ExpectedOfflineAt   *time.Time `json:"expected_offline_at,omitempty"`
 	ExpectedOfflineNote string     `json:"expected_offline_note,omitempty"`
+	ExpectedOfflineBy   string     `json:"expected_offline_by,omitempty"`
 }
 
 // EverConnected reports whether this room has ever dialled in.
@@ -332,7 +333,7 @@ func (s *Store) Enrolled(name string) (bool, error) {
 }
 
 const roomCols = `SELECT id, name, self_name, transport, state, created_at,
-	first_seen_at, last_seen_at, version, cleared_at, pending, expected_offline_at, expected_offline_note`
+	first_seen_at, last_seen_at, version, cleared_at, pending, expected_offline_at, expected_offline_note, expected_offline_by`
 
 func (s *Store) one(where string, args ...any) (*Room, error) {
 	var r *Room
@@ -358,7 +359,7 @@ func scanRoom(sc scanner) (*Room, error) {
 	var created, first, last, cleared, expected string
 	var pending int
 	if err := sc.Scan(&r.ID, &r.Name, &r.SelfName, &r.Transport, &r.State,
-		&created, &first, &last, &r.Version, &cleared, &pending, &expected, &r.ExpectedOfflineNote); err != nil {
+		&created, &first, &last, &r.Version, &cleared, &pending, &expected, &r.ExpectedOfflineNote, &r.ExpectedOfflineBy); err != nil {
 		return nil, err
 	}
 	if pending == 1 {
@@ -433,19 +434,24 @@ func (s *Store) Mark(id string, marked bool) error {
 
 // SetExpectedOffline marks a room as offline on purpose, with an optional note, or takes the mark off.
 func (s *Store) SetExpectedOffline(id string, on bool, note string) error {
+	return s.SetExpectedOfflineBy(id, on, note, "")
+}
+
+// SetExpectedOfflineBy is SetExpectedOffline that also records who put the mark on.
+func (s *Store) SetExpectedOfflineBy(id string, on bool, note, by string) error {
 	at := ""
 	if on {
 		at = ts(s.now())
 	} else {
-		note = ""
+		note, by = "", ""
 	}
 	r, err := s.Get(id)
 	if err != nil {
 		return err
 	}
 	if err := s.guard(func() error {
-		_, err := s.db.Exec(`UPDATE room SET expected_offline_at = ?, expected_offline_note = ? WHERE id = ?`,
-			at, strings.TrimSpace(note), id)
+		_, err := s.db.Exec(`UPDATE room SET expected_offline_at = ?, expected_offline_note = ?, expected_offline_by = ? WHERE id = ?`,
+			at, strings.TrimSpace(note), strings.TrimSpace(by), id)
 		return err
 	}); err != nil {
 		return err
@@ -463,7 +469,7 @@ func (s *Store) ClearExpectedOffline(id string) (bool, error) {
 	cleared := false
 	err := s.guard(func() error {
 		res, err := s.db.Exec(
-			`UPDATE room SET expected_offline_at = '', expected_offline_note = '' WHERE id = ? AND expected_offline_at != ''`, id)
+			`UPDATE room SET expected_offline_at = '', expected_offline_note = '', expected_offline_by = '' WHERE id = ? AND expected_offline_at != ''`, id)
 		if err != nil {
 			return err
 		}

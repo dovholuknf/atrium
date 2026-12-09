@@ -99,7 +99,7 @@ func TestSayDuringCaptureIsHeldAndDeliveredAfterTheWake(t *testing.T) {
 	}
 }
 
-func TestWakeTurnTakesThePanelOffAndKeepsSaysHeld(t *testing.T) {
+func TestWakeTurnEndsTheCycleAndReleasesSays(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real ptys, processes and timers")
 	}
@@ -128,23 +128,16 @@ func TestWakeTurnTakesThePanelOffAndKeepsSaysHeld(t *testing.T) {
 	}
 
 	d.act.set(id, ActivityThinking, "")
-	until(t, "the panel to go", func() bool {
-		v, _ := d.NewContextFor(id).(map[string]any)
-		return v != nil && v["landed"] == true
-	})
-	v, _ := d.NewContextFor(id).(map[string]any)
-	if v["held"] != false || v["step"] != cycle.NewContextWake || v["queued"] != 1 {
-		t.Fatalf("the landed chip lost its step or its queued count, or still holds the panel: %v", v)
-	}
+	until(t, "the cycle to end", func() bool { return d.NewContextFor(id) == nil })
 	if d.Nctx.TypingHeld(id) {
 		t.Fatal("board keys still refused once the wake's turn began")
 	}
-	if !d.HoldingMessages(id) || strings.Contains(f.written(), heldSay) {
-		t.Fatal("says released inside the turn that reads the handoff")
+	if msgs, _ := d.takeMessages(id, "permission"); len(msgs) != 1 {
+		t.Fatal("a hook did not carry the held say once the wake's turn began")
 	}
-
-	ncTurnEnds(d, id)
-	until(t, "the hold to end", func() bool { return !d.HoldingMessages(id) })
+	if v, _ := d.NewContextFor(id).(map[string]any); v != nil {
+		t.Fatalf("the chip is back: %v", v)
+	}
 }
 
 func TestSayDuringClearIsHeldAndTellIsQueued(t *testing.T) {
@@ -437,7 +430,7 @@ func TestSayDuringTheHandoffWriteDoesNotFailTheCall(t *testing.T) {
 	}
 }
 
-func TestComposeBoxTextWaitsForTheHandoffRead(t *testing.T) {
+func TestComposeBoxTextWaitsForTheWakeToStartATurn(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real ptys, processes and timers")
 	}
@@ -472,17 +465,8 @@ func TestComposeBoxTextWaitsForTheHandoffRead(t *testing.T) {
 	if strings.Contains(f.written(), line) {
 		t.Fatalf("the compose box's text was typed while the handoff was read: %q", f.written())
 	}
-	if msgs, _ := d.takeMessages(id, "permission"); len(msgs) != 0 {
-		t.Fatal("a hook carried the compose box's text into the handoff read")
-	}
-	if !d.HoldingMessages(id) {
-		t.Fatal("released while the handoff was read")
-	}
-
-	ncTurnEnds(d, id)
-	until(t, "the compose box's text", func() bool { return strings.Contains(f.written(), line) })
-	got := f.written()
-	if strings.Index(got, line) < strings.Index(got, ncWakeMark) {
-		t.Fatalf("the compose box's text went ahead of the wake prompt: %q", got)
+	until(t, "the cycle to end", func() bool { return !d.HoldingMessages(id) })
+	if msgs, _ := d.takeMessages(id, "permission"); len(msgs) != 1 {
+		t.Fatal("a hook did not carry the compose box's text once the wake's turn began")
 	}
 }

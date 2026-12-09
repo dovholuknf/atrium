@@ -59,3 +59,28 @@ func TestTelemetryWithNoAddressFilePostsNowhere(t *testing.T) {
 		t.Fatalf("posted to %v, want %v", urls, want)
 	}
 }
+
+func TestRenderCodexMapsCodexState(t *testing.T) {
+	state := `{"account":{"rate_limits":[{"limit_id":"codex","primary_limit":{"used_percent":12.5,"resets_at":1794870000},` +
+		`"secondary_limit":{"used_percent":40,"resets_at":null}}]},"thread":{"id":"t1","workspace":{"cwd":"/x"},` +
+		`"usage":{"context":{"context_window_size":200000,"used_tokens":50000,"used_percentage":25}}}}`
+	var posted []byte
+	home := t.TempDir()
+	t.Setenv("ATRIUM_PERM_GATE", "")
+	t.Setenv("ATRIUM_HUB_URL", "http://room.invalid")
+	got := RenderCodex([]byte(state), home, time.Unix(1794860000, 0), func(_ string, b []byte) { posted = b })
+	for _, want := range []string{"5h 12%", "wk 40%", "ctx 50000/200000"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("bar %q lacks %q", got, want)
+		}
+	}
+	if strings.Contains(got, "\x1b") {
+		t.Fatalf("bar has color codes: %q", got)
+	}
+	if !strings.Contains(string(posted), `"context_pct":25`) || !strings.Contains(string(posted), `"session_id":"t1"`) {
+		t.Fatalf("post %s", posted)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "usage-log.jsonl")); err == nil {
+		t.Fatal("a codex bar wrote claude's usage log")
+	}
+}

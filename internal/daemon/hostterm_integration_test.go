@@ -515,6 +515,10 @@ func TestStartupWaitsForTheHostSoNoRunnerLandsInProcess(t *testing.T) {
 		t.Fatalf("the runner reopened after the wait is not in the host: %+v", r)
 	}
 	_ = r.tm().Kill()
+	// The shell holds its working directory until it is gone, and the temp dir cannot be removed under it on Windows.
+	if !testwait.PollEvery(20*time.Millisecond, 20*time.Second, func() bool { return d.sup.get(task.ID) == nil }) {
+		t.Fatal("the killed runner never left the supervisor")
+	}
 }
 
 func TestARunnerThatLandsInProcessWithTheSettingOnIsSaidOnItsCard(t *testing.T) {

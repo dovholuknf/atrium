@@ -412,6 +412,10 @@ type NewContext struct {
 	// landed is set once the wake has started a turn: the board draws nothing and types freely, and messages stay
 	// held until that turn ends.
 	Landed bool
+	// restarting is set while the room restarts the session for an expired login, so the empty slot is not
+	// read as the terminal closing. expired is the reason the run ends when the login cannot be refreshed.
+	Restarting bool
+	Expired    string
 }
 
 type NewContexts struct {
@@ -517,6 +521,39 @@ func (n *NewContexts) Kick(taskID string) {
 	case cur.Kick <- struct{}{}:
 	default:
 	}
+}
+
+// Restarting holds a run at its ack wait across a restart of the session. Letting go asks for the prompt again.
+func (n *NewContexts) Restarting(taskID string, on bool) bool {
+	n.Mu.Lock()
+	cur := n.By[taskID]
+	ok := cur != nil && cur.Step == NewContextLimit && !cur.Acked
+	if ok {
+		cur.Restarting = on
+		if !on {
+			cur.Prompted, cur.Armed, cur.LastPrompt = 0, false, time.Time{}
+		}
+	}
+	n.Mu.Unlock()
+	if ok && !on {
+		n.Kick(taskID)
+	}
+	return ok
+}
+
+// Expire ends the card's run at its ack wait with a reason. It reports whether there was one.
+func (n *NewContexts) Expire(taskID, reason string) bool {
+	n.Mu.Lock()
+	cur := n.By[taskID]
+	ok := cur != nil && cur.Step == NewContextLimit && !cur.Acked
+	if ok {
+		cur.Expired = reason
+	}
+	n.Mu.Unlock()
+	if ok {
+		n.Kick(taskID)
+	}
+	return ok
 }
 
 // ack marks the card's run acked, when it is waiting on the limit step. It reports
@@ -1090,7 +1127,10 @@ func (d *Service) CycleAwaitAck(taskID string, gen uint64) error {
 		if cur == nil || cur.Gen != gen {
 			return ErrNewContextGone
 		}
-		if d.Sup.Get(taskID) == nil {
+		if cur.Expired != "" {
+			return errors.New(cur.Expired)
+		}
+		if d.Sup.Get(taskID) == nil && !cur.Restarting {
 			return errors.New("the terminal closed")
 		}
 		if cur.Acked {
@@ -1246,8 +1286,8 @@ func (d *Service) NcCapture(taskID string, gen uint64, file string) (string, err
 	return "", nil
 }
 
-// NcAwaitWakeRead holds the cycle, and so what it holds, until the turn the wake started has ended (u-053): a line
-// released as soon as the wake is typed lands in the turn that reads the handoff.
+// NcAwaitWakeRead holds the cycle, and so what it holds, until the wake has started a turn: a line released as soon as
+// the wake is typed is merged into the wake prompt. After that a hook carries it mid-turn, so a long turn never holds it.
 func (d *Service) NcAwaitWakeRead(taskID string, gen uint64, turns int) error {
 	err := d.NcWait(taskID, gen, d.Hk.NcTiming.CaptureBegin, "the wake to start a turn",
 		func() (bool, error) { return d.Act.TurnsBegun(taskID) > turns, nil })
@@ -1257,17 +1297,7 @@ func (d *Service) NcAwaitWakeRead(taskID string, gen uint64, turns int) error {
 	if d.Nctx.Land(taskID, gen) {
 		d.Publish(taskID)
 	}
-	quiet := time.Time{}
-	return d.NcWait(taskID, gen, d.Hk.NcTiming.CaptureEnd, "the handoff read to end", func() (bool, error) {
-		if d.Act.MidTurn(taskID) || d.Act.OnSubagents(taskID) || d.CardRunning(taskID) {
-			quiet = time.Time{}
-			return false, nil
-		}
-		if quiet.IsZero() {
-			quiet = time.Now()
-		}
-		return time.Since(quiet) >= d.Hk.NcTiming.TurnSettle, nil
-	})
+	return nil
 }
 
 // cardRunning is whether the card's own status says a turn is going (r-022). The

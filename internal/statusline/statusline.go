@@ -90,6 +90,12 @@ var (
 
 // Render is the line for the payload in. spawn starts the detached post, so a room that is down never slows the draw.
 func Render(in []byte, home string, now time.Time, spawn func(url string, body []byte)) string {
+	return render(in, home, now, spawn, true)
+}
+
+// render is Render, where claude says whether this is Claude Code's own bar: it logs usage under ~/.claude and reads
+// that settings file's compact window, neither of which a codex card has.
+func render(in []byte, home string, now time.Time, spawn func(url string, body []byte), claude bool) string {
 	var p payload
 	parsed := unmarshal(in, &p)
 	key := keyStrip.ReplaceAllString(str(p.SessionID), "")
@@ -101,10 +107,15 @@ func Render(in []byte, home string, now time.Time, spawn func(url string, body [
 	fhText, wkText := numText(p.RateLimits.FiveHour.UsedPercentage), numText(p.RateLimits.SevenDay.UsedPercentage)
 
 	if parsed && key != "" {
-		logUsage(home, key, &p, fhText, wkText, now)
+		if claude {
+			logUsage(home, key, &p, fhText, wkText, now)
+		}
 		postTelemetry(home, key, &p, now, spawn)
 	}
-	ctxLimit := readCtxLimit(home, key, cwd, now)
+	ctxLimit := int64(-1)
+	if claude {
+		ctxLimit = readCtxLimit(home, key, cwd, now)
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "\x1b[32m%s\x1b[0m ", cwd)

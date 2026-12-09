@@ -19,7 +19,7 @@ const DICT_SHIFT = "atrium.dictate.shift";
 const DICT_ARM_MS = 200;
 const dictShiftsDown = new Set();
 let dictShift = false, dictState = "", dictCard = "", dictWhere = "", dictBox = null, dictArm = 0, dictTick = 0, dictAt = 0, dictDock = null, dictPillTimer = 0;
-let dictGen = 0, dictWaitMs = 200000;
+let dictGen = 0, dictWaitMs = 200000, dictClip = null, dictLock = null, dictLast = null, dictMark = null, dictMarkTimer = 0, dictLockMaxMs = 20000, dictNote = "", dictNoteUntil = 0;
 
 function dictKey() {
   try { return localStorage.getItem(DICT_KEY) || "right-ctrl"; } catch (e) { return "right-ctrl"; }
@@ -218,16 +218,92 @@ function dictTarget() {
   return "";
 }
 
+// With the "mic lock" switch on: the focused text target, else the last one that had the focus, else none. The target
+// is locked from the press until the words land.
+function dictRemember() {
+  const el = document.activeElement;
+  if (dictField()) dictLast = { kind: "field", el };
+  else if (typeof term !== "undefined" && term && term.element && el && term.element.contains(el)) dictLast = { kind: "terminal", el: term.element };
+  else if (el && el === document.getElementById("chat-frame")) dictLast = { kind: "chat", el };
+}
+
+function dictLockTarget() {
+  const now = dictTarget();
+  if (now) return now === "field" ? { kind: "field", el: dictField() } : now === "terminal" ? { kind: "terminal", el: term.element } :
+    { kind: "chat", el: document.getElementById("chat-frame") };
+  const l = dictLast;
+  if (!l || !l.el.isConnected || !l.el.getClientRects().length) return { kind: "none", el: null };
+  if (l.kind === "terminal" && (document.getElementById("terms").hidden || !termTask)) return { kind: "none", el: null };
+  if (l.kind === "chat" && (document.getElementById("chat").hidden || !chatId)) return { kind: "none", el: null };
+  return l;
+}
+
+function dictMarkPaint() {
+  const lk = dictLock;
+  if (!lk || !lk.el) { if (dictMark) dictMark.hidden = true; return; }
+  if (!dictMark) {
+    dictMark = document.createElement("div");
+    dictMark.className = "dict-mark";
+    dictMark.setAttribute("role", "status");
+    document.body.appendChild(dictMark);
+  }
+  const listening = dictState === "listening";
+  const noting = Date.now() < dictNoteUntil;
+  dictMark.classList.toggle("note", noting);
+  const s = Math.floor((Date.now() - dictAt) / 1000);
+  dictMark.dataset.st = listening ? "listening" : "transcribing";
+  dictMark.innerHTML = listening ? '<span class="dot"></span>' : '<span class="spin"></span>';
+  dictMark.appendChild(document.createTextNode(noting ? dictNote : listening ? "listening 0:" + String(s).padStart(2, "0") : "transcribing"));
+  dictMark.hidden = false;
+  const r = lk.el.getBoundingClientRect(), w = dictMark.offsetWidth, h = dictMark.offsetHeight;
+  let x = lk.kind === "field" ? r.right - w : r.right - w - 8;
+  let y = lk.kind === "field" ? r.bottom + 4 : r.bottom - h - 8;
+  if (lk.kind === "field" && y + h > innerHeight) y = r.top - h - 4;
+  dictMark.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + "px";
+  dictMark.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + "px";
+}
+
+function dictLockOn(t) {
+  dictLockOff();
+  if (t.kind === "none") return;
+  dictLock = t;
+  t.el.classList.add("dict-locked");
+  dictMarkPaint();
+  dictMarkTimer = setInterval(dictMarkPaint, 250);
+}
+
+function dictLockOff() {
+  clearInterval(dictMarkTimer);
+  if (dictLock && dictLock.el) dictLock.el.classList.remove("dict-locked");
+  dictLock = null;
+  if (dictMark) dictMark.hidden = true;
+}
+
+// Typing, pasting, dropping and cutting into the locked target do nothing until the words land. The keys that run the
+// dictation itself, and Esc, still work.
+function dictLockBlock(e) {
+  if (!dictLock || !dictLock.el || !dictLock.el.contains(e.target)) return;
+  if (e.type === "keydown" && (e.code === dictCode() || e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "Escape")) return;
+  if (e.type === "keydown" && dictCode() === "ControlRight" && dictState === "transcribing") return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  dictNote = "locked until the words land, Esc cancels";
+  dictNoteUntil = Date.now() + 2500;
+  dictMarkPaint();
+}
+for (const ev of ["keydown", "keypress", "beforeinput", "paste", "drop", "cut"]) document.addEventListener(ev, dictLockBlock, true);
+document.addEventListener("focusin", dictRemember, true);
+
 // Ctrl+Esc opens the Windows Start menu, so with right Ctrl as the key every other key cancels instead.
 function dictCancelHint() {
-  return dictCode() === "ControlRight" ? "any other key to cancel" : "Esc to cancel";
+  return dictCode() === "ControlRight" ? "any other key cancels" : "Esc cancels";
 }
 
 function dictListening() {
   const s = Math.floor((Date.now() - dictAt) / 1000);
   dictShow("listening", '<span class="dot"></span><span class="lvl"><i></i><i></i><i></i><i></i></span> listening 0:' +
-    String(s).padStart(2, "0") + ' into the ' + (dictWhere === "chat" ? "chat box" : dictWhere === "field" ? "text box" : dictWhere === "clipboard" ? "clipboard" : "terminal") + ' <span class="hint">' +
-    (dictWhere === "clipboard" ? "release to copy, " + dictCancelHint() : "release to send, hold " + dictShiftName() + " to add lines only, " + dictCancelHint()) + '</span>');
+    String(s).padStart(2, "0") + ': <span class="hint">' +
+    (dictWhere === "clipboard" || dictWhere === "none" ? "release to copy, " + dictCancelHint() : "release to send, hold " + dictShiftName() + " to add lines, " + dictCancelHint()) + '</span>');
 }
 
 function dictBegin() {
@@ -242,19 +318,23 @@ function dictBegin() {
     return;
   }
   const testing = dictTesting();
-  dictWhere = dictTarget() || "clipboard";
-  if ((testing || dictWhere === "field" || dictWhere === "clipboard") && !dictTestCard()) { dictText("error", "no card to transcribe on", 3000); return; }
+  const lockOn = !testing && flagOn("miclock");
+  const lockT = lockOn ? dictLockTarget() : null;
+  dictWhere = lockT ? lockT.kind : dictTarget() || "clipboard";
+  if ((testing || dictWhere === "field" || dictWhere === "clipboard" || dictWhere === "none") && !dictTestCard()) { dictText("error", "no card to transcribe on", 3000); return; }
   dictState = "listening";
   const gen = ++dictGen;
   delete dictDock.dataset.denied;
-  dictBox = dictWhere === "field" ? dictField() : null;
-  dictCard = testing || dictBox || dictWhere === "clipboard" ? dictTestCard() : dictWhere === "chat" ? chatId : termTask.id;
+  dictBox = dictWhere === "field" ? (lockT ? lockT.el : dictField()) : null;
+  dictCard = testing || dictBox || dictWhere === "clipboard" || dictWhere === "none" ? dictTestCard() : dictWhere === "chat" ? chatId : termTask.id;
   dictAt = Date.now();
+  if (lockT && lockT.kind !== "none") dictLockOn(lockT);
   dictListening();
   dictTick = setInterval(dictListening, 500);
   window.atriumVoice.ready(dictCard).then(off => {
     if (!off || dictState !== "listening" || gen !== dictGen) return;
     dictReset();
+    dictLockOff();
     window.atriumVoice.cancel();
     if (dictTesting()) { dictText("error", off); return; }
     dictShow("refused", '<span class="why"></span><button type="button" class="x" aria-label="dismiss">&#10005;</button>');
@@ -265,6 +345,7 @@ function dictBegin() {
   window.atriumVoice.start().catch(err => {
     if (dictState !== "listening" || gen !== dictGen) return;
     dictReset();
+    dictLockOff();
     if (err && err.name === "NotAllowedError") dictDock.dataset.denied = "1";
     dictText("error", err.message, 6000);
   });
@@ -277,10 +358,37 @@ function dictReset() {
 
 function dictCancel() {
   if (!dictState) return;
+  if (dictState === "transcribing" && dictClip) {
+    dictClip.cancelled = true;
+    dictReset();
+    dictLockOff();
+    dictShow("", "");
+    return;
+  }
   dictGen++;
   dictReset();
+  dictLockOff();
   window.atriumVoice.cancel();
   dictShow("", "");
+}
+
+// Words that were not put anywhere stay in a pill until the person copies or dismisses them. Nothing is copied unasked,
+// and no key dismisses it.
+function dictKeep(text, why, copied) {
+  dictShow("kept", '<div class="dict-kh"><span class="dict-title"></span><button type="button" class="x" aria-label="dismiss">&#10005;</button></div>' +
+    '<div class="dict-words"></div><div class="dict-ka"><button type="button" class="copy">Copy to clipboard</button></div>');
+  const pill = dictDock.querySelector(".dict-pill");
+  pill.querySelector(".dict-title").textContent = copied ? why : why + ":";
+  pill.querySelector(".dict-words").textContent = text;
+  if (copied) pill.querySelector(".dict-ka").hidden = true;
+  pill.querySelector(".x").onclick = () => dictShow("", "");
+  pill.querySelector(".copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      pill.querySelector(".dict-title").textContent = "the clipboard refused the words, so select them here:";
+      return;
+    }
+    dictKeep(text, "copied to clipboard", true);
+  };
 }
 
 // What the page's test box says about a clip: the words, whether the type-don't-send key was held, whether the send
@@ -311,21 +419,41 @@ async function dictFinish(linesOnly) {
   if (dictState !== "listening") return;
   dictReset();
   dictState = "transcribing";
-  dictShow("transcribing", 'transcribing <span class="hint">' + dictCancelHint() + '</span>');
-  const card = dictCard, gen = dictGen;
+  dictMarkPaint();
+  const card = dictCard, gen = dictGen, lk = dictLock, clip = dictClip = { cancelled: false, copy: false };
+  dictShow("transcribing", 'transcribing <span class="hint">' + dictCancelHint() + '</span><button type="button" class="copy">Copy instead</button>');
+  const copyBtn = dictDock && dictDock.querySelector(".dict-pill .copy");
+  if (copyBtn) copyBtn.onclick = () => {
+    clip.cancelled = clip.copy = true;
+    dictReset();
+    dictLockOff();
+    dictShow("transcribing", 'transcribing <span class="hint">the words will be copied</span>');
+  };
+  let text = "";
+  const cap = setTimeout(() => { if (lk && dictLock === lk) dictLockOff(); }, dictLockMaxMs);
   try {
-    const text = await Promise.race([window.atriumVoice.stop(card), new Promise((_, no) =>
+    text = await Promise.race([window.atriumVoice.stop(card), new Promise((_, no) =>
       setTimeout(() => no(new Error("the transcription took too long, so nothing was typed")), dictWaitMs))]);
-    if (gen !== dictGen) return;
-    dictState = "";
+    if (dictClip === clip) { dictClip = null; if (dictState === "transcribing") dictState = ""; }
+    if (dictLock === lk) dictLockOff();
+    if (clip.cancelled) {
+      if (text && !dictTesting()) {
+        if (clip.copy) {
+          let ok = true;
+          try { await navigator.clipboard.writeText(text); } catch (e) { ok = false; }
+          if (ok) { dictKeep(text, "copied to clipboard", true); return; }
+        }
+        dictKeep(text, "pasting was cancelled, so the words were not sent");
+      } else if (clip.copy) dictShow("", "");
+      return;
+    }
     if (!text) { dictShow("", ""); if (dictTesting()) dictTestShow("", linesOnly, false); return; }
     if (dictTesting()) { dictTestShow(text, linesOnly, true); dictShow("", ""); return; }
     if (dictWhere === "field") {
       const box = dictBox;
       dictBox = null;
       if (!box.isConnected) {
-        try { await navigator.clipboard.writeText(text); } catch (e) {}
-        dictText("error", "the text box closed, so the words are on the clipboard", 5000);
+        dictKeep(text, "the text box closed");
         return;
       }
       box.focus();
@@ -334,6 +462,14 @@ async function dictFinish(linesOnly) {
         box.dispatchEvent(new Event("input", { bubbles: true }));
       }
       dictShow("", "");
+      return;
+    }
+    if (dictWhere === "none") {
+      const sendWord = dictSendWord();
+      const cut = sendWord ? text.replace(new RegExp("[\\s,.;:!?-]*\\b" + sendWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+        "[\\s.,!?]*$", "i"), "") : text;
+      if (cut) dictKeep(cut, "no text field focused");
+      else dictShow("", "");
       return;
     }
     if (dictWhere === "clipboard") {
@@ -354,8 +490,7 @@ async function dictFinish(linesOnly) {
     if (dictWhere === "chat") {
       const f = document.getElementById("chat-frame");
       if (!f || chatId !== card) {
-        try { await navigator.clipboard.writeText(text); } catch (e) {}
-        dictText("error", "the conversation changed, so the words are on the clipboard", 5000);
+        dictKeep(text, "the conversation changed");
         return;
       }
       f.contentWindow.postMessage({ atriumDictate: text }, location.origin);
@@ -363,8 +498,7 @@ async function dictFinish(linesOnly) {
       return;
     }
     if (!termTask || termTask.id !== card) {
-      try { await navigator.clipboard.writeText(text); } catch (e) {}
-      dictText("error", "the terminal changed, so the words are on the clipboard", 5000);
+      dictKeep(text, "the terminal changed");
       return;
     }
     const sendWord = dictSendWord();
@@ -372,13 +506,22 @@ async function dictFinish(linesOnly) {
       "[\\s.,!?]*$", "i"), "") : text;
     const send = !linesOnly || cut !== text;
     const bracketed = (term && term.modes && term.modes.bracketedPasteMode) || !!termCaps.bracketed_paste;
-    if (cut) sendPasteText(cut + (send ? "" : bracketed ? "\n" : " "));
-    if (send) dictEnter(card, Date.now() + 3000);
+    try {
+      if (cut) sendPasteText(cut + (send ? "" : bracketed ? "\n" : " "));
+      if (send) dictEnter(card, Date.now() + 3000);
+    } catch (e) {
+      dictKeep(text, "sending failed");
+      return;
+    }
     dictShow("", "");
   } catch (err) {
-    if (gen !== dictGen) return;
-    dictState = "";
+    if (dictClip === clip) { dictClip = null; if (dictState === "transcribing") dictState = ""; }
+    if (dictLock === lk) dictLockOff();
+    if (clip.cancelled || gen !== dictGen) return;
     dictText("error", "dictation: " + err.message, 6000);
+  } finally {
+    clearTimeout(cap);
+    if (lk && dictLock === lk) dictLockOff();
   }
 }
 

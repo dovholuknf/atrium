@@ -40,6 +40,12 @@ func TestRoomsAwayMarksUndoesAndRefusesAnUnknownRoom(t *testing.T) {
 	if err != nil || !strings.Contains(out, "sgg is away") || !marked() {
 		t.Fatalf("away: %v %s marked=%v", err, out, marked())
 	}
+	s, _ := hubstore.Open(db)
+	got, _ := s.Get(r.ID)
+	s.Close()
+	if got.ExpectedOfflineBy == "" || got.ExpectedOfflineNote != "laptop shut" {
+		t.Fatalf("who and why were not kept: %+v", got)
+	}
 	out, err = runRooms(t, "away", "sgg", "--undo", "--atrium-db", db)
 	if err != nil || !strings.Contains(out, "no longer away") || marked() {
 		t.Fatalf("undo: %v %s marked=%v", err, out, marked())

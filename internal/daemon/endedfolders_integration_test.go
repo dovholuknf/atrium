@@ -694,3 +694,32 @@ func TestTheAuditCountsACardHomesWorktreeAsAtriums(t *testing.T) {
 		t.Fatalf("judged %+v", j)
 	}
 }
+
+func TestAScratchCardThatClosesWhenDoneKeepsTheFileItsReportNames(t *testing.T) {
+	t.Parallel()
+	d, _ := homeRoom(t)
+	row, dd, err := d.MakeHome(store.CardHomeScratch, "report", "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := dirCard(t, d, "report", dd.Work)
+	if err := d.st.CardHomeCard(row.Path, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.st.SetLifetime(task.ID, store.LifetimeWork); err != nil {
+		t.Fatal(err)
+	}
+	report := filepath.Join(dd.Work, "REPORT.md")
+	if err := os.WriteFile(report, []byte("the findings"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	endCard(t, d, task.ID, store.StatusDone)
+	d.closeWhenDone(task.ID)
+	if err := d.st.BackdateActivity(task.ID, WokenGuard+time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	d.sweepEndedFolders(context.Background())
+	if got, err := os.ReadFile(report); err != nil || string(got) != "the findings" {
+		t.Fatalf("the report did not outlive the close: %q, %v", got, err)
+	}
+}

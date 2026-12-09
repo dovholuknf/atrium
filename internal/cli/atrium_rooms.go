@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
@@ -590,6 +591,13 @@ func roomMarkCmd(prefix string) *cobra.Command {
 	return c
 }
 
+func osUser() string {
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		return u.Username
+	}
+	return "the operator"
+}
+
 // roomAwayCmd marks a room away on purpose, before its machine is shut down.
 func roomAwayCmd(prefix string) *cobra.Command {
 	var f hubStoreFlags
@@ -612,7 +620,7 @@ func roomAwayCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return knownRooms(store, args[0], err)
 			}
-			if err := store.SetExpectedOffline(r.ID, !undo, note); err != nil {
+			if err := store.SetExpectedOfflineBy(r.ID, !undo, note, osUser()); err != nil {
 				return err
 			}
 			f.nudge()

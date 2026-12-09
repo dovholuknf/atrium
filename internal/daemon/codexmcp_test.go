@@ -109,3 +109,16 @@ func TestGatedCursorLaunchLetsTheBoardApprove(t *testing.T) {
 		}
 	}
 }
+
+func TestWithCodexStatuslineNamesTheProviderAndKeepsAnOwn(t *testing.T) {
+	got := strings.Join(withCodexStatusline(nil, nil, "/bin/atrium"), " ")
+	for _, want := range []string{"mcp_servers.atrium-statusline.args=['statusline','--codex']", "tui.status_line_provider={server='atrium-statusline',tool='statusline'}"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("args %q lack %q", got, want)
+		}
+	}
+	own := []string{"-c", "tui.status_line_provider='x'"}
+	if args := withCodexStatusline(nil, own, "/bin/atrium"); len(args) != 0 {
+		t.Fatalf("a launch's own provider was overridden: %v", args)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/daemon/screen"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"github.com/dovholuknf/atrium/internal/small"
+	"github.com/dovholuknf/atrium/internal/store"
 )
 
 // A room whose claude login is revoked. See docs/changes/bug-room-auth-revoked-silent.md.
@@ -75,6 +76,12 @@ type loginState struct {
 	// verdicts is, per runner, the last output stamp that was rendered and what it said, so a quiet screen is
 	// not rendered again on every tick.
 	verdicts map[string]loginVerdict
+	// expired and restarting belong to loginexpired.go. The last three are what a test swaps.
+	expired    map[string]expiredMemo
+	restarting map[string]bool
+	credsPath  string
+	restart    func(taskID string) (*store.Task, error)
+	signedOut  func() bool
 }
 
 type loginVerdict struct {
@@ -113,13 +120,17 @@ func (d *Daemon) LoginNeededReason() string {
 
 // launchNeedsLogin refuses a claude launch while the flag is up. A runner that is not claude has its own login.
 func (d *Daemon) launchNeedsLogin(req shared.LaunchRequest) error {
-	if d.loginNeeded() == nil {
+	flagged, out := d.loginNeeded() != nil, d.claudeSignedOut()
+	if !flagged && !out {
 		return nil
 	}
 	// A harness is claude by its id or by the command it runs, which is how a renamed one still counts.
 	h, err := d.st.Harness(req.Harness)
 	if err != nil || !(strings.EqualFold(h.ID, "claude") || strings.Contains(strings.ToLower(h.Cmd), "claude")) {
 		return nil
+	}
+	if !flagged {
+		return small.ErrString(d.RoomWord() + ": " + notSignedInSay)
 	}
 	return small.ErrString(d.RoomWord() + ": " + loginNeededSay)
 }

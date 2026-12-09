@@ -69,8 +69,8 @@ A failed `clear` or `wake` leaves the failed chip with its reason, as today. Run
 failed after `/clear` was typed resumes at the wake alone, so a cleared session is never asked to write a new
 handoff over the one it is about to need.
 
-**Held messages** (`holdingMessages`) are unchanged: from the claim until the turn the wake started has ended,
-nothing is typed into the card and no hook carries a message (brief: keep it). The cycle's own typing does not ask.
+**Held messages** (`holdingMessages`) are unchanged: from the claim until the wake has started a turn,
+nothing is typed into the card and no hook carries a message. The cycle ends there, so a long turn holds nothing. The cycle's own typing does not ask.
 The operator's words are not held, except what the board's compose box queues with `after_new_context` (u-053).
 
 ## The ack, `atrium ready` (plan 6, 8)

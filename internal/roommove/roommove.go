@@ -388,15 +388,19 @@ func Run(out io.Writer, card string, o Opts) error {
 	if err := stopped(); err != nil {
 		return err
 	}
+	fresh := o.Fresh
 	if !o.NoCapture {
 		var cap struct {
 			File    string `json:"file"`
 			Skipped string `json:"skipped"`
+			Exists  bool   `json:"exists"`
 		}
 		if err := a.step("capture", ask(nil), &cap); err != nil {
 			return fail(err)
 		}
 		say("handoff %s %s", cap.File, cap.Skipped)
+		// A written handoff is the new context's read-me, so the old conversation is not resumed under it.
+		fresh = fresh || cap.Skipped == "" || cap.Exists
 	}
 
 	var pack struct {
@@ -464,11 +468,11 @@ func Run(out io.Writer, card string, o Opts) error {
 	if err := stopped(); err != nil {
 		return err
 	}
-	if err := a.step("bundle", ask(map[string]any{"fresh": o.Fresh, "stream": true}), &bundle); err != nil {
+	if err := a.step("bundle", ask(map[string]any{"fresh": fresh, "stream": true}), &bundle); err != nil {
 		return fail(err)
 	}
 	conv, _ := bundle["conversation"].(string)
-	if o.Fresh {
+	if fresh {
 		delete(bundle, "jsonl")
 		conv = ""
 	}

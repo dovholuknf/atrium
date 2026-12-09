@@ -220,6 +220,7 @@ func globalAutoView(s *Server) map[string]any {
 	out["cruft_nightly"] = s.cruftNightly()
 	out["guard_card_root"] = s.guardCardRoot()
 	out["mcp_http"] = s.mcpHTTP()
+	out["codex_statusline"] = s.codexStatusline()
 	out["open_external_anywhere"] = s.openExternalAnywhere()
 	// When the weekly limit resets, for the usage tab's "this week" range. See usageweek.go.
 	out["usage_week_reset"] = s.usageWeekReset()
@@ -406,6 +407,7 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		CruftNightly    *bool `json:"cruft_nightly"`
 		GuardCardRoot   *bool `json:"guard_card_root"`
 		MCPHTTP         *bool `json:"mcp_http"`
+		CodexStatusline *bool `json:"codex_statusline"`
 		// The removed open externally's switch, still stored. See SettingOpenExternalAnywhere.
 		OpenExternalAnywhere *bool `json:"open_external_anywhere"`
 		// When the weekly limit resets: weekday, time and time zone. One per board. See usageweek.go.
@@ -1172,6 +1174,17 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if body.CodexStatusline != nil {
+		v := "off"
+		if *body.CodexStatusline {
+			v = "on"
+		}
+		if err := s.st.SetSetting(SettingCodexStatusline, v); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+
 	if body.OpenExternalAnywhere != nil {
 		v := "off"
 		if *body.OpenExternalAnywhere {
@@ -1224,6 +1237,14 @@ const SettingMCPHTTP = "mcp_http"
 
 func (s *Server) mcpHTTP() bool {
 	v, err := s.st.Setting(SettingMCPHTTP)
+	return err == nil && strings.TrimSpace(v) == "on"
+}
+
+// SettingCodexStatusline is experimental, so unset is off. A codex launch gets atrium's statusline provider when on.
+const SettingCodexStatusline = "codex_statusline"
+
+func (s *Server) codexStatusline() bool {
+	v, err := s.st.Setting(SettingCodexStatusline)
 	return err == nil && strings.TrimSpace(v) == "on"
 }
 
