@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"log"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -145,6 +146,9 @@ func (d *Daemon) closeWhenDone(taskID string) {
 		return
 	}
 	if row, ok := d.HomeOf(taskID); !ok || row.Kind != store.CardHomeScratch {
+		return
+	} else if files, why := homeLooseFiles(filepath.FromSlash(row.Path)); len(files) > 0 || why != "" {
+		// A closed card's home goes with its files, so a card that made some is left done for the operator to close.
 		return
 	}
 	d.ap.CloseWhenDone(context.Background(), taskID)

@@ -14,6 +14,7 @@ import (
 // a runner hook only for the exit rule: a status line that fails draws nothing, so every error is a shorter line.
 func newStatusline() *cobra.Command {
 	var postURL, postBody string
+	var codex bool
 	c := &cobra.Command{
 		Use:   "statusline",
 		Short: "Print the Claude Code status line. Run by Claude Code, not by hand.",
@@ -29,6 +30,11 @@ func newStatusline() *cobra.Command {
 				statusline.Post(postURL, postBody)
 				return nil
 			}
+			if codex {
+				home, _ := os.UserHomeDir()
+				statusline.ServeCodex(cmd.InOrStdin(), cmd.OutOrStdout(), home, spawnPost)
+				return nil
+			}
 			in, _ := io.ReadAll(cmd.InOrStdin())
 			home, _ := os.UserHomeDir()
 			fmt.Fprint(cmd.OutOrStdout(), statusline.Render(in, home, time.Now(), spawnPost))
@@ -37,6 +43,7 @@ func newStatusline() *cobra.Command {
 	}
 	c.Flags().StringVar(&postURL, "post-url", "", "the detached post, not for hands")
 	c.Flags().StringVar(&postBody, "post-body", "", "the detached post, not for hands")
+	c.Flags().BoolVar(&codex, "codex", false, "serve Codex's statusline provider protocol on stdio")
 	_ = c.Flags().MarkHidden("post-url")
 	_ = c.Flags().MarkHidden("post-body")
 	return c

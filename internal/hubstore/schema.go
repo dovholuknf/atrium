@@ -1335,6 +1335,12 @@ var migrations = []struct {
 			`ALTER TABLE room ADD COLUMN expected_offline_note TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		name: "0045_room_expected_offline_by",
+		stmts: []string{
+			`ALTER TABLE room ADD COLUMN expected_offline_by TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 func (s *Store) migrate() error {

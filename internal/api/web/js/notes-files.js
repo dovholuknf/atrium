@@ -1229,6 +1229,8 @@ function fillMachineFields(s) {
   if (guardRoot) guardRoot.checked = s.guard_card_root === true;
   const mcpHTTP = document.getElementById("s-mcphttp");
   if (mcpHTTP) mcpHTTP.checked = s.mcp_http === true;
+  const codexSL = document.getElementById("s-codexsl");
+  if (codexSL) codexSL.checked = s.codex_statusline === true;
   fillIdlePark(s);
   // What an empty box comes out as. A search of the daemon's own PATH, so it
   // is not something the person reading the box could work out from here.
@@ -1932,6 +1934,20 @@ async function saveMcpHTTP() {
   }
   afterMachineSave();
   toast("saved", el.checked ? "cards started from now on get atrium-control over HTTP" : "cards started from now on get a control process again");
+}
+
+// Whether a codex card gets atrium's status line from this room, on or off for this room.
+async function saveCodexStatusline() {
+  const el = document.getElementById("s-codexsl");
+  if (!el) return;
+  try {
+    pastePrefs = await api("/v1/settings", { method: "POST", body: JSON.stringify({ codex_statusline: !!el.checked }) });
+  } catch (e) {
+    toast("that did not save", e.message);
+    return;
+  }
+  afterMachineSave();
+  toast("saved", el.checked ? "codex cards started from now on get atrium's status line" : "codex cards started from now on keep codex's own");
 }
 
 // The idle park timer is seconds on the wire and minutes in the box. `idle_park_after_now` is what is in force,

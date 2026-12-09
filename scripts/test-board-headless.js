@@ -7769,7 +7769,7 @@ async function cycleChipSection(browser, base) {
   try {
     landCard("a~land-cycle", { supervised: true,
       display_title: "minion: orchestrator errand with a very long name", cwd: "C:/Users/claude/git/atrium-minion:claude/job17-18",
-      new_context: { step: "limit", n: 1, of: 3, label: "waiting for the limit ack" } });
+      new_context: { step: "limit", n: 1, of: 3, label: "waiting for the limit ack", queued: 1 } });
     mock.landList = [mock.LAND["a~land-cycle"]];
     mock.landPerms = [];
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -7790,12 +7790,13 @@ async function cycleChipSection(browser, base) {
         return c.left < t.right - 0.5 && c.right > t.left + 0.5 && c.top < t.bottom - 0.5 && c.bottom > t.top + 0.5;
       }).map(e => e.className);
       return { inside: c.left >= k.left - 0.5 && c.right <= k.right + 0.5, over,
-        cut: chip.scrollWidth > chip.clientWidth + 1, ellipsis: getComputedStyle(chip).textOverflow,
+        width: c.width, cut: chip.scrollWidth > chip.clientWidth + 1, ellipsis: getComputedStyle(chip).textOverflow,
         tip: chip.getAttribute("data-tip") };
     });
-    if (!m.inside) fail("cycleChip: the chip runs past the card");
+    if (!m.inside) fail("cycleChip: the chip runs past the card " + JSON.stringify(m));
     if (m.over.length) fail("cycleChip: the chip is drawn over " + m.over.join(", "));
     if (m.ellipsis !== "ellipsis") fail("cycleChip: a long chip does not ellipsize");
+    if (m.width < 70) fail("cycleChip: the chip shrank to " + Math.round(m.width) + "px, no readable label");
     if (!/step 1 of 3/.test(m.tip || "")) fail("cycleChip: the full text is not in data-tip: " + m.tip);
     if (shots) {
       fs.mkdirSync(shots, { recursive: true });
@@ -8245,13 +8246,13 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park miclock") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
     await p.check('input[data-flag="walk"]');
     if (!(await p.evaluate(() => flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === true))) fail("emergingSwitch: the review switch did not store on");
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park miclock") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -33438,6 +33439,10 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("popupFit", () => popupFitSection(browser, base));
     await unit("dropdownsInstant", bu("dropdownsInstant"));
     await unit("dictBoop", bu("dictBoop"));
+    await unit("dictKeepsWords", bu("dictKeepsWords"));
+    await unit("dictLock", bu("dictLock"));
+    await unit("dictLockBlocked", bu("dictLockBlocked"));
+    await unit("dictLockShots", bu("dictLockShots"));
     await unit("helpTip", bu("helpTip"));
     await unit("helpRoomPane", bu("helpRoomPane"));
     await unit("helpGearBoard", bu("helpGearBoard"));

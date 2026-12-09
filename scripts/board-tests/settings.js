@@ -1,6 +1,6 @@
 // settings: settings, themes and skins, providers, preferences.
 //
-// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, settingsLabelsOneLine, boardStalls.
+// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, dictKeepsWords, dictLock, dictLockBlocked, dictLockShots, settingsLabelsOneLine, boardStalls.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/settings.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -1106,6 +1106,247 @@ async function dictBoopSection(browser, base) {
   if (!bad) console.log("dictBoop ok");
 }
 
+async function dictKeepsWordsSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.atriumVoice && typeof dictFinish === "function", null, { timeout: slow(15000) });
+    const got = await p.evaluate(async () => {
+      localStorage.setItem("atrium.dictate.key", "right-ctrl");
+      const copied = [];
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => { copied.push(t); } }, configurable: true });
+      const box = document.createElement("input");
+      box.type = "text";
+      document.body.appendChild(box);
+      box.focus();
+      let release;
+      window.atriumVoice.stop = () => new Promise(r => { release = r; });
+      dictTesting = () => false;
+      dictState = "listening";
+      dictWhere = "field";
+      dictBox = box;
+      dictCard = "c";
+      const done = dictFinish(false);
+      document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA", key: "a", bubbles: true, cancelable: true }));
+      const stateAfterKey = dictState;
+      release("hello there");
+      await done;
+      const pill = dictDock.querySelector(".dict-pill");
+      const shown = { st: dictDock.dataset.st, text: pill.textContent, hasCopy: !!pill.querySelector(".copy"), copiedBefore: copied.length, value: box.value };
+      document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyB", key: "b", bubbles: true, cancelable: true }));
+      const stillThere = dictDock.dataset.st === "kept";
+      pill.querySelector(".copy").click();
+      await new Promise(r => setTimeout(r, 50)); // wait: the copy click settles before the pill is read
+      return { stateAfterKey, shown, stillThere, copied, after: dictDock.querySelector(".dict-pill").textContent };
+    });
+    if (got.stateAfterKey !== "") fail("dictKeepsWords: a key during transcribing left state " + got.stateAfterKey);
+    if (got.shown.value !== "") fail("dictKeepsWords: a cancelled paste still typed into the box: " + JSON.stringify(got.shown.value));
+    if (got.shown.st !== "kept" || !got.shown.text.includes("hello there") || !got.shown.hasCopy) fail("dictKeepsWords: the words were not offered: " + JSON.stringify(got.shown));
+    if (got.shown.copiedBefore !== 0) fail("dictKeepsWords: the words were copied without a click");
+    if (!got.stillThere) fail("dictKeepsWords: a key dismissed the prompt");
+    if (got.copied.join() !== "hello there") fail("dictKeepsWords: the button copied " + JSON.stringify(got.copied));
+    if (!got.after.includes("copied to clipboard")) fail("dictKeepsWords: after the copy the pill said " + JSON.stringify(got.after));
+    const viaButton = await p.evaluate(async () => {
+      const copied = [];
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => { copied.push(t); } }, configurable: true });
+      const box = document.createElement("input");
+      box.type = "text";
+      document.body.appendChild(box);
+      let release;
+      window.atriumVoice.stop = () => new Promise(r => { release = r; });
+      dictState = "listening";
+      dictWhere = "field";
+      dictBox = box;
+      const done = dictFinish(false);
+      const btn = dictDock.querySelector(".dict-pill .copy");
+      const had = !!btn;
+      if (btn) btn.click();
+      release("second clip");
+      await done;
+      return { had, copied, st: dictDock.dataset.st, text: dictDock.querySelector(".dict-pill").textContent, value: box.value };
+    });
+    if (!viaButton.had) fail("dictKeepsWords: the transcribing pill had no Copy instead button");
+    if (viaButton.copied.join() !== "second clip" || viaButton.st !== "kept" || viaButton.value !== "") fail("dictKeepsWords: Copy instead gave " + JSON.stringify(viaButton));
+  } finally {
+    await ctx.close();
+  }
+  if (!bad) console.log("dictKeepsWords ok");
+}
+
+async function dictLockSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.addInitScript(() => localStorage.setItem("atrium.flags", JSON.stringify({ miclock: true })));
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.atriumVoice && typeof dictFinish === "function", null, { timeout: slow(15000) });
+    await p.evaluate(() => {
+      localStorage.setItem("atrium.dictate.key", "space");
+      window.atriumVoice.blocked = () => "";
+      window.atriumVoice.ready = async () => "";
+      window.atriumVoice.start = async () => {};
+      window.atriumVoice.cancel = () => {};
+      dictTesting = () => false;
+      dictTestCard = () => "c";
+      const box = document.createElement("input");
+      box.id = "lockbox";
+      box.type = "text";
+      box.style.cssText = "position:fixed;left:40px;top:300px;width:300px;z-index:5";
+      document.body.appendChild(box);
+      window.atriumVoice.stop = () => new Promise(r => { window.__release = r; });
+    });
+    await p.focus("#lockbox");
+    await p.evaluate(() => { dictBegin(); });
+    const during = await p.evaluate(() => ({ where: dictWhere, cls: document.getElementById("lockbox").classList.contains("dict-locked"),
+      mark: !!dictMark && !dictMark.hidden, markText: dictMark ? dictMark.textContent : "" }));
+    await p.keyboard.type("abc");
+    await p.evaluate(() => { dictFinish(false); });
+    await p.keyboard.type("def");
+    const mid = await p.evaluate(() => ({ value: document.getElementById("lockbox").value, markText: dictMark.textContent }));
+    await p.evaluate(() => window.__release("words"));
+    await p.waitForFunction(() => !dictLock, null, { timeout: slow(5000) });
+    await p.keyboard.type("x");
+    const after = await p.evaluate(() => ({ value: document.getElementById("lockbox").value, markHidden: dictMark.hidden, cls: document.getElementById("lockbox").classList.contains("dict-locked") }));
+    if (during.where !== "field" || !during.cls || !during.mark || !/listening/.test(during.markText)) fail("dictLock: a press on a focused box did not lock and mark it: " + JSON.stringify(during));
+    if (mid.value !== "" || !/locked until the words land/.test(mid.markText)) fail("dictLock: typing got into the locked box or the marker did not say transcribing: " + JSON.stringify(mid));
+    if (!after.value.includes("words") || !after.value.endsWith("x") || after.value.includes("abc") || after.value.includes("def") || !after.markHidden || after.cls) fail("dictLock: after the words landed: " + JSON.stringify(after));
+    const last = await p.evaluate(() => {
+      document.getElementById("lockbox").focus();
+      dictRemember();
+      document.activeElement.blur();
+      dictBegin();
+      const r = { where: dictWhere, box: dictBox && dictBox.id };
+      dictCancel();
+      return r;
+    });
+    if (last.where !== "field" || last.box !== "lockbox") fail("dictLock: with nothing focused the last box was not the target: " + JSON.stringify(last));
+    const none = await p.evaluate(async () => {
+      dictLast = null;
+      document.activeElement.blur();
+      dictBegin();
+      const where = dictWhere;
+      const done = dictFinish(false);
+      window.__release("some words");
+      await done;
+      const pill = dictDock.querySelector(".dict-pill");
+      return { where, st: dictDock.dataset.st, text: pill.textContent, copy: !!pill.querySelector(".copy"), wide: dictDock.querySelector(".dict-words").getBoundingClientRect().width };
+    });
+    if (none.where !== "none" || none.st !== "kept" || !/no text field focused/.test(none.text) || !/some words/.test(none.text) || !none.copy) fail("dictLock: with no target there was no bubble: " + JSON.stringify(none));
+    if (none.wide < 150) fail("dictLock: the kept words are " + none.wide + "px wide, the column collapsed");
+  } finally {
+    await ctx.close();
+  }
+  if (!bad) console.log("dictLock ok");
+}
+
+async function dictLockBlockedSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.addInitScript(() => localStorage.setItem("atrium.flags", JSON.stringify({ miclock: true })));
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.atriumVoice && typeof dictFinish === "function", null, { timeout: slow(15000) });
+    await p.evaluate(() => {
+      localStorage.setItem("atrium.dictate.key", "space");
+      window.atriumVoice.blocked = () => "";
+      window.atriumVoice.ready = async () => "";
+      window.atriumVoice.start = async () => {};
+      window.atriumVoice.cancel = () => {};
+      window.atriumVoice.stop = () => new Promise(r => { window.__release = r; });
+      dictTesting = () => false;
+      dictTestCard = () => "c";
+      dictLockMaxMs = 400;
+      const box = document.createElement("input");
+      box.id = "lockbox";
+      box.type = "text";
+      box.style.cssText = "position:fixed;left:40px;top:300px;width:300px;z-index:5";
+      document.body.appendChild(box);
+      box.focus();
+      dictBegin();
+      dictFinish(false);
+    });
+    const blocked = await p.evaluate(() => {
+      const ev = new Event("paste", { bubbles: true, cancelable: true });
+      document.getElementById("lockbox").dispatchEvent(ev);
+      return { prevented: ev.defaultPrevented, mark: dictMark.textContent };
+    });
+    if (!blocked.prevented || !/locked until the words land, Esc cancels/.test(blocked.mark)) fail("dictLockBlocked: a blocked paste did not say why at once: " + JSON.stringify(blocked));
+    await p.waitForFunction(() => !dictLock, null, { timeout: slow(5000) }).catch(() => fail("dictLockBlocked: the lock was still held long after the cap"));
+    await p.keyboard.type("ok");
+    const typed = await p.evaluate(() => document.getElementById("lockbox").value);
+    if (typed !== "ok") fail("dictLockBlocked: after the cap the box still did not take typing: " + JSON.stringify(typed));
+    await p.evaluate(() => { dictLockMaxMs = 20000; document.getElementById("lockbox").focus(); dictBegin(); dictFinish(false); });
+    await p.keyboard.press("Escape");
+    const esc = await p.evaluate(() => ({ lock: !!dictLock, st: dictState }));
+    if (esc.lock || esc.st) fail("dictLockBlocked: Esc did not release the lock: " + JSON.stringify(esc));
+  } finally {
+    await ctx.close();
+  }
+  if (!bad) console.log("dictLockBlocked ok");
+}
+
+async function dictLockShotsSection(browser, base) {
+  const dir = process.env.DICTLOCK_SHOTS;
+  if (!dir) return;
+  const path = require("path");
+  const fs = require("fs");
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.addInitScript(() => localStorage.setItem("atrium.flags", JSON.stringify({ miclock: true })));
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.atriumVoice && typeof dictFinish === "function" && typeof applySkin === "function", null, { timeout: slow(15000) });
+    const skins = await p.evaluate(() => {
+      const names = [...document.querySelectorAll("#s-skin option")].map(o => o.value);
+      return names.length ? names : ["harbour", "abyss", "clay", "cobalt", "daylight", "dusk", "ember", "fern", "frost", "glacier", "graphite", "linen", "mint", "moss", "noir", "oxide", "paper", "plum", "sandstone", "slate", "vapor", "website"];
+    });
+    await p.evaluate(() => {
+      dictTesting = () => false;
+      const box = document.createElement("input");
+      box.id = "lockbox"; box.type = "text"; box.value = "refactor the retry loop and";
+      box.style.cssText = "position:fixed;left:40px;top:150px;width:360px;z-index:5";
+      const tm = document.createElement("div");
+      tm.id = "fakeTerm"; tm.className = "xterm";
+      tm.style.cssText = "position:fixed;left:460px;top:150px;width:420px;height:200px;z-index:5;background:var(--bg-2);border:1px solid var(--stroke-dim);color:var(--head);font:12px monospace;padding:8px;box-sizing:border-box";
+      tm.textContent = "$ claude  > fix the flaky test";
+      document.body.append(box, tm);
+    });
+    const names = ["field listening", "field transcribing", "terminal transcribing", "no target bubble", "blocked key flash"];
+    const files = [];
+    for (const skin of skins) {
+      await p.evaluate(s => { applySkin(s); getComputedStyle(document.body).color; }, skin);
+      await settleStyle(p);
+      for (let i = 0; i < names.length; i++) {
+        await p.evaluate(i => {
+          dictLockOff(); dictReset(); dictShow("", "");
+          const field = document.getElementById("lockbox"), tm = document.getElementById("fakeTerm");
+          dictAt = Date.now() - 5000;
+          const tr = 'transcribing <span class="hint">any other key cancels</span><button type="button" class="copy">Copy instead</button>';
+          if (i === 0) { dictState = "listening"; dictWhere = "field"; dictLockOn({ kind: "field", el: field }); dictListening(); }
+          if (i === 1) { dictState = "transcribing"; dictWhere = "field"; dictLockOn({ kind: "field", el: field }); dictShow("transcribing", tr); }
+          if (i === 2) { dictState = "transcribing"; dictWhere = "terminal"; dictLockOn({ kind: "terminal", el: tm }); dictShow("transcribing", tr); }
+          if (i === 4) { dictState = "transcribing"; dictWhere = "field"; dictLockOn({ kind: "field", el: field }); dictNote = "locked until the words land, Esc cancels"; dictNoteUntil = Date.now() + 60000; }
+          if (i === 3) { dictState = ""; dictKeep("Please look at the failing retry test and tell me why it only fails on the second run, then fix it.", "no text field focused"); }
+          dictMarkPaint();
+        }, i);
+        await p.waitForTimeout(80); // wait: a paint before the screenshot
+        const file = path.join(dir, skin + "-" + i + ".png");
+        await p.screenshot({ path: file, clip: { x: 0, y: 0, width: 1400, height: 380 } });
+        files.push({ skin, label: names[i], file });
+      }
+    }
+    const cells = files.map(f => '<figure style="margin:0"><img style="width:700px;display:block" src="data:image/png;base64,' + fs.readFileSync(f.file).toString("base64") + '"><figcaption>' + f.skin + " / " + f.label + "</figcaption></figure>").join("");
+    const sheet = await ctx.newPage();
+    await sheet.setViewportSize({ width: 3530, height: 600 });
+    await sheet.setContent('<body style="margin:0;background:#222;color:#ddd;font:14px sans-serif"><div style="display:grid;grid-template-columns:repeat(5,700px);gap:6px;padding:6px">' + cells + "</div></body>");
+    await sheet.waitForTimeout(800); // wait: a paint before the screenshot
+    await sheet.screenshot({ path: path.join(dir, "contact-sheet.png"), fullPage: true });
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function dropdownsInstantSection(browser, base) {
   const wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
   mock.hubMode = true;
@@ -1642,12 +1883,16 @@ const units = [
   { name: "themePicker", run: ({ browser, base }) => themePickerSection(browser, base) },
   { name: "themePickerShots", run: ({ browser, base }) => themePickerShotsSection(browser, base) },
   { name: "dictBoop", run: ({ browser, base }) => dictBoopSection(browser, base) },
+  { name: "dictKeepsWords", run: ({ browser, base }) => dictKeepsWordsSection(browser, base) },
+  { name: "dictLock", run: ({ browser, base }) => dictLockSection(browser, base) },
+  { name: "dictLockBlocked", run: ({ browser, base }) => dictLockBlockedSection(browser, base) },
+  { name: "dictLockShots", run: ({ browser, base }) => dictLockShotsSection(browser, base) },
   { name: "dropdownsInstant", run: ({ browser, base }) => dropdownsInstantSection(browser, base) },
   { name: "settingsLabelsOneLine", run: ({ browser, base }) => settingsLabelsOneLineSection(browser, base) },
   { name: "themeLook", run: ({ browser, base }) => themeLookSection(browser, base) },
   { name: "boardStalls", run: ({ browser, base }) => boardStallsSection(browser, base) },
 ];
-const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
+const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, dictKeepsWords: dictKeepsWordsSection, dictLock: dictLockSection, dictLockBlocked: dictLockBlockedSection, dictLockShots: dictLockShotsSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

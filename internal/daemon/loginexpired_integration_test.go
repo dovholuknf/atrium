@@ -1,0 +1,113 @@
+//go:build integration
+
+package daemon
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dovholuknf/atrium/internal/daemon/cycle"
+	"github.com/dovholuknf/atrium/internal/daemon/shared"
+	"github.com/dovholuknf/atrium/internal/store"
+)
+
+const expiredFrame = "\x1b[H\x1b[2J> hello\r\n  Login reached its time limit · Please run /login\r\n" + frameRule + "\r\n❯ \r\n" + frameRule + "\r\n"
+
+func credsAt(t *testing.T, mod time.Time) string {
+	t.Helper()
+	p := filepath.ToSlash(filepath.Join(t.TempDir(), ".credentials.json"))
+	if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, mod, mod); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func limitCycle(t *testing.T, d *Daemon, id string) uint64 {
+	t.Helper()
+	gen, ok := d.Nctx.Claim(id, &cycle.NewContext{Step: cycle.NewContextLimit, Since: time.Now(), Kick: make(chan struct{}, 1),
+		Prompted: 1, Armed: true})
+	if !ok {
+		t.Fatal("could not claim a cycle")
+	}
+	return gen
+}
+
+func TestAnExpiredLoginWithNewerCredentialsRestartsTheSessionAndSaysItAgain(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	task, _ := runningCard(t, d, expiredFrame, time.Minute)
+	d.login.credsPath = credsAt(t, time.Now())
+	if err := d.st.AppendEvent(task.ID, store.EventPrompted, map[string]any{"text": "do the thing", "from": "orchestrator"}); err != nil {
+		t.Fatal(err)
+	}
+	limitCycle(t, d, task.ID)
+	called := make(chan string, 1)
+	var heldDuring bool
+	d.login.restart = func(id string) (*store.Task, error) {
+		heldDuring = d.Nctx.Get(id).Restarting
+		called <- id
+		return nil, nil
+	}
+
+	d.watchExpiredLogin()
+	select {
+	case id := <-called:
+		if id != task.ID {
+			t.Fatalf("restarted %s", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the session was not restarted")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for d.Wake.Get(task.ID) == nil && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond) // wait: polled under the 5s deadline above
+	}
+	w := d.Wake.Get(task.ID)
+	if w == nil || w.Text != "do the thing" {
+		t.Fatalf("wake %+v, wanted the pending prompt said again", w)
+	}
+	nc := d.Nctx.Get(task.ID)
+	if !heldDuring || nc == nil || nc.Restarting || nc.Prompted != 0 || nc.Step != cycle.NewContextLimit {
+		t.Fatalf("cycle held=%v now %+v, wanted held across the restart and asking again after it", heldDuring, nc)
+	}
+}
+
+func TestAnExpiredLoginWithOldCredentialsShowsTheChipAndEndsTheCycle(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	task, run := runningCard(t, d, expiredFrame, time.Minute)
+	d.login.credsPath = credsAt(t, run.started.Add(-time.Hour))
+	d.login.restart = func(string) (*store.Task, error) {
+		t.Error("restarted on credentials that are not newer")
+		return nil, nil
+	}
+	limitCycle(t, d, task.ID)
+
+	d.watchExpiredLogin()
+	e := d.launchStuck(task, time.Now())
+	if e == nil || e.Source != NoticeLoginExpired || !strings.Contains(e.Text, "login expired") {
+		t.Fatalf("escalation %+v, wanted login expired", e)
+	}
+	if nc := d.Nctx.Get(task.ID); nc == nil || !strings.Contains(nc.Expired, "/login") {
+		t.Fatalf("cycle %+v, wanted it ended with the login reason", nc)
+	}
+}
+
+func TestALaunchOnARoomWithNoLoginIsRefused(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	d.login.signedOut = func() bool { return true }
+	err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"})
+	if err == nil || !strings.Contains(err.Error(), "not signed in") {
+		t.Fatalf("launch answered %v, wanted not signed in", err)
+	}
+	if err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "no-such-runner"}); err != nil {
+		t.Fatalf("a harness that is not claude was refused: %v", err)
+	}
+}

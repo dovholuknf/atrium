@@ -76,6 +76,8 @@ type controlMCP struct {
 	// audit records an operational event, e.g. a launch refused by the cap. Nil
 	// on a hub that keeps no log, and best effort: it never blocks a launch.
 	audit func(room, kind, detail string)
+	// away words the rooms marked away, other than the named one. Nil when the hub keeps no record.
+	away func(besides string) string
 	// calls is the durable log of tool calls. Nil drops every line.
 	calls *calllog.Log
 

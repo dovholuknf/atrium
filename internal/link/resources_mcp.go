@@ -22,8 +22,11 @@ import (
 // machine has its own file there, which stage 2 fans out to. The file names hosts, identities and commands and never a credential.
 
 type resourceRoom struct {
-	Name    string `json:"name"`
-	Online  bool   `json:"online"`
+	Name   string `json:"name"`
+	Online bool   `json:"online"`
+	// Away is the operator's mark, with who and when in AwayBy. A starved room is attached but its data link is not.
+	Away    string `json:"away,omitempty"`
+	Starved bool   `json:"starved,omitempty"`
 	OS      string `json:"os,omitempty"`
 	Arch    string `json:"arch,omitempty"`
 	Host    string `json:"host,omitempty"`
@@ -82,7 +85,10 @@ func (p *Proxy) roomsForResources() []resourceRoom {
 	if stock := p.inventory(); stock != nil {
 		if known, err := stock.Known(); err == nil {
 			for _, k := range known {
-				r := resourceRoom{Name: k.Name, Online: k.Attached, Host: k.Host}
+				r := resourceRoom{Name: k.Name, Online: k.Attached, Host: k.Host, Starved: k.Starved}
+				if k.ExpectedOffline && !k.Attached {
+					r.Away = k.awayWords()
+				}
 				if k.LastSeen != nil && !k.Attached {
 					r.Seen = k.LastSeen.UTC().Format(time.RFC3339)
 				}
@@ -234,8 +240,13 @@ func resourcesAnswer(dir string, rooms []resourceRoom) (resourcesOutput, error) 
 	}
 	b.WriteString("rooms:\n")
 	for _, r := range out.Rooms {
-		state := "offline"
-		if r.Online {
+		state := "offline (not attached, and the hub cannot tell whether its machine is up)"
+		switch {
+		case r.Away != "":
+			state = "AWAY, " + r.Away + ". pick another room"
+		case r.Online && r.Starved:
+			state = "attached but not answering"
+		case r.Online:
 			state = "online"
 		}
 		fmt.Fprintf(&b, "- %s, %s, %s/%s %s\n", r.Name, state, r.OS, r.Arch, r.Version)

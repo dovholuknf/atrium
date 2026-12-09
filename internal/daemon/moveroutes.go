@@ -708,6 +708,18 @@ func (d *Daemon) moveDeliver(w http.ResponseWriter, r *http.Request, in *moveAsk
 	if from == "" {
 		from = "atrium"
 	}
+	if run := d.sup.Get(t.ID); run != nil && !d.keptRunnerReady(t.ID, run, time.Now()) {
+		// A runner that has not said SessionStart loses what is typed, so the note waits for it as a woken card's does.
+		if _, err := d.st.QueueCaused(t.ID, in.Text, from, "", "", in.WaitTurn); err != nil {
+			_ = d.st.ForgetMove(in.MsgID)
+			small.WriteJSONErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		d.Publish(t.ID)
+		d.injectKept(t.ID)
+		hublink.WriteJSONCode(w, http.StatusOK, map[string]any{"acked": true, "msg_id": in.MsgID})
+		return
+	}
 	when := WhenImmediate
 	if in.WaitTurn {
 		when = WhenDone

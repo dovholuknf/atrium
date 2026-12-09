@@ -70,6 +70,8 @@ var (
 	keptSettle = cycle.WakeSettle
 	// keptGiveUp is how long a woken card may be unready before its launcher is told.
 	keptGiveUp = 3 * time.Minute
+	// keptConfirm is how long a typed turn has to start before its Enter is pressed again.
+	keptConfirm = 8 * time.Second
 )
 
 // injectKept hands a card that is waking what it holds, as ONE submitted turn, once its runner can take input. A
@@ -132,8 +134,13 @@ func (d *Daemon) deliverKept(taskID string) {
 				if err := d.markDelivered(taskID, "terminal", ids); err != nil {
 					log.Printf("[atrium] typed what is kept into %s but could not mark it delivered: %v", taskID, err)
 				}
+				how := "typed and sent when the resumed session was ready"
+				if !d.confirmSubmit(taskID, run) {
+					how = "typed, not sent: the session did not start a turn after Enter"
+					log.Printf("[atrium] %s: what is kept was typed but no turn started", taskID)
+				}
 				for _, m := range msgs {
-					d.notePeerTyped(taskID, m.FromPeer, m.Text, "", "typed and sent when the resumed session was ready")
+					d.notePeerTyped(taskID, m.FromPeer, m.Text, "", how)
 				}
 				return
 			}
@@ -146,6 +153,24 @@ func (d *Daemon) deliverKept(taskID string) {
 		}
 		time.Sleep(d.hk.keptTick)
 	}
+}
+
+// confirmSubmit waits for the turn a typed delivery should start, presses Enter once more when none does, and reports
+// whether one started. A Claude Code that was not ready loses the first Enter and leaves the words in its input line.
+func (d *Daemon) confirmSubmit(taskID string, run Runner) bool {
+	for try := 0; try < 2; try++ {
+		deadline := time.Now().Add(d.hk.keptConfirm)
+		for time.Now().Before(deadline) {
+			if t, err := d.st.Get(taskID); err == nil && d.tookTurn(t, run.Started()) {
+				return true
+			}
+			time.Sleep(d.hk.keptTick)
+		}
+		if try == 0 {
+			_ = run.WriteOperatorInput([]byte("\r"))
+		}
+	}
+	return false
 }
 
 // keptUndelivered tells the launcher that a woken card never took what it holds. The rows stay pending, so the hooks of
@@ -266,10 +291,10 @@ func (d *Daemon) stopEarlier(taskID string) {
 
 // keptHooks are the seams of waking a kept card.
 type keptHooks struct {
-	keptTick, keptSettle, keptGiveUp time.Duration
-	settleWindow                     time.Duration
+	keptTick, keptSettle, keptGiveUp, keptConfirm time.Duration
+	settleWindow                                  time.Duration
 }
 
 func defaultKeptHooks() keptHooks {
-	return keptHooks{keptTick: keptTick, keptSettle: keptSettle, keptGiveUp: keptGiveUp, settleWindow: settleWindow}
+	return keptHooks{keptTick: keptTick, keptSettle: keptSettle, keptGiveUp: keptGiveUp, keptConfirm: keptConfirm, settleWindow: settleWindow}
 }

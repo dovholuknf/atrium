@@ -84,6 +84,14 @@ func (c *controlMCP) Relay(ctx context.Context, from string, req wire.RelayReque
 		if len(quiet) > 0 {
 			ans.Warning = "not answering: " + strings.Join(quiet, ", ")
 		}
+		if c.away != nil {
+			if w := c.away(from); w != "" {
+				if ans.Warning != "" {
+					ans.Warning += ". "
+				}
+				ans.Warning += w
+			}
+		}
 		return ans
 	}
 	return RelayAnswer{Code: http.StatusBadRequest, Error: fmt.Sprintf("this hub does not know the relay op %q", req.Op)}

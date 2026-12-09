@@ -2136,6 +2136,8 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="board" onchange="flagSet(this.dataset.flag, this.checked)"> show board tab</label>
           <label>ci loop <span class="help" tabindex="0" data-tip="The ci loop tab: what the push loop may do per project, its queue, a dry run of a request and every refusal. Sample data for now.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="ciloop" onchange="flagSet(this.dataset.flag, this.checked)"> show ci loop tab</label>
+          <label>codex status line <span class="help" tabindex="0" data-tip="A codex card shows atrium's status line and posts its 5h, weekly and context percents to this room. Needs the Custom status line feature in codex 0.174 or later. Applies to cards launched or resumed after it is switched on. Saved on this room.">?</span></label>
+          <label class="ac-check"><input id="s-codexsl" type="checkbox" data-saves="saveCodexStatusline"> give codex cards atrium's status line</label>
           <label>gate bar <span class="help" tabindex="0" data-tip="The bar under a card's terminal that shows its open gate or ask with the queue's buttons.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="gatebar" onchange="flagSet(this.dataset.flag, this.checked)"> bar under the terminal</label>
           <label>history <span class="help" tabindex="0" data-tip="The history tab.">?</span></label>
@@ -2146,6 +2148,8 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="items" onchange="flagSet(this.dataset.flag, this.checked)"> show items tab</label>
           <label>keep to the card folder <span class="help" tabindex="0" data-tip="With the guard on, a card may not write or make a folder in the card root outside its own folder, so nothing is left behind when it closes. Applies to cards started after it is switched on. Saved on this room.">?</span></label>
           <label class="ac-check"><input id="s-guardroot" type="checkbox" data-saves="saveGuardRoot"> refuse writes outside the card's folder</label>
+          <label>mic lock <span class="help" tabindex="0" data-tip="While you dictate, the text box or terminal the words are going to is locked and marked, so typing cannot disturb them. With nothing to type into, a bubble offers the words with a Copy to clipboard button.">?</span></label>
+          <label class="ac-check"><input type="checkbox" data-flag="miclock" onchange="flagSet(this.dataset.flag, this.checked)"> lock and mark the target while dictating</label>
           <label>park <span class="help" tabindex="0" data-tip="A park item in a terminal row's right-click menu, which stops the card's process now so it uses no cpu and no memory. A parked card stays on the board and shows as asleep: faded and hatched, with a moon and a dormant chip. Resume starts the same conversation again.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="park" onchange="flagSet(this.dataset.flag, this.checked)"> use park and the asleep look</label>
           <label>pulls <span class="help" tabindex="0" data-tip="The pulls tab.">?</span></label>

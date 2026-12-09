@@ -35,6 +35,28 @@ func withCodexControlMCP(args, own []string, exe string) []string {
 		"-c", codexControlKey+".default_tools_approval_mode='approve'")
 }
 
+const codexStatuslineKey = "mcp_servers.atrium-statusline"
+
+// withCodexStatusline names atrium's statusline provider for one codex launch as `-c` overrides, so nothing is written
+// to config.toml and switching the setting off is the whole uninstall. A launch that names a provider keeps its own.
+func withCodexStatusline(args, own []string, exe string) []string {
+	exe = filepath.ToSlash(exe)
+	if strings.Contains(exe, "'") {
+		return args
+	}
+	for _, a := range append(append([]string{}, args...), own...) {
+		if strings.Contains(a, "status_line_provider") || strings.Contains(a, codexStatuslineKey) {
+			return args
+		}
+	}
+	return append(append([]string{}, args...),
+		"-c", codexStatuslineKey+".command='"+exe+"'",
+		"-c", codexStatuslineKey+".args=['statusline','--codex']",
+		"-c", codexStatuslineKey+".env_vars=['"+strings.Join(codexControlEnv, "','")+"']",
+		"-c", "features.tui_extensions_statusline=true",
+		"-c", "tui.status_line_provider={server='atrium-statusline',tool='statusline'}")
+}
+
 const codexHookTrustFlag = "--dangerously-bypass-hook-trust"
 
 // withCodexHookTrust lets codex run atrium's hooks, which it otherwise skips until a human has reviewed them once.

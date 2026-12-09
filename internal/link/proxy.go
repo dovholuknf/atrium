@@ -1180,9 +1180,15 @@ func (p *Proxy) oops(w http.ResponseWriter, r *http.Request, err error) {
 			room, _ = p.roomFor(r)
 		}
 		if room != "" && !p.hub.Has(room) {
-			msg = "the room " + room + " is not answering, so nothing on it can be " +
-				"opened or changed. what is shown of it is what it last said. it will " +
-				"work again when that machine is back."
+			if k, ok := p.awayRoom(room); ok {
+				msg = "the room " + room + " is away: " + k.awayWords() + ". nothing on it can be opened or " +
+					"changed, and what is shown of it is what it last said. it works again once that machine " +
+					"is back and its room attaches."
+			} else {
+				msg = "the room " + room + " is not answering, so nothing on it can be " +
+					"opened or changed. what is shown of it is what it last said. it will " +
+					"work again when that machine is back."
+			}
 		}
 	}
 	// A dropped terminal or event stream is noise at this level: the client
@@ -1244,8 +1250,11 @@ type Known struct {
 	// ExpectedOffline is an operator's word that this room is off on purpose. Cleared when it reconnects.
 	ExpectedOffline     bool   `json:"expected_offline,omitempty"`
 	ExpectedOfflineNote string `json:"expected_offline_note,omitempty"`
-	Host                string `json:"host,omitempty"`
-	Version             string `json:"version,omitempty"`
+	// ExpectedOfflineBy and ExpectedOfflineAt say who marked the room away and when.
+	ExpectedOfflineBy string     `json:"expected_offline_by,omitempty"`
+	ExpectedOfflineAt *time.Time `json:"expected_offline_at,omitempty"`
+	Host              string     `json:"host,omitempty"`
+	Version           string     `json:"version,omitempty"`
 	// Cards is how many this room was last holding, from the cache. Only worth
 	// showing when the room is not attached, and worth saying is a memory.
 	Cards int `json:"cards"`
@@ -1604,6 +1613,7 @@ func (p *Proxy) SetControl(boardAddr string) {
 	c := newControl(loopbackBase(boardAddr), p.hub, p.RecordAudit)
 	// Read at each launch rather than copied, so a PUT to /_hub/launch-caps
 	// takes effect on the next launch, and SetLaunchCaps may come later.
+	c.away = p.awayWords
 	c.capFor = func(room string) int { return p.launchCaps().For(room) }
 	// Read at each launch too, so SetDeps may come later. See deps.go.
 	c.gate = p.launchGate
@@ -1863,4 +1873,59 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// awayRoom is the known room of that name when it is marked away.
+func (p *Proxy) awayRoom(name string) (Known, bool) {
+	stock := p.inventory()
+	if stock == nil {
+		return Known{}, false
+	}
+	known, err := stock.Known()
+	if err != nil {
+		return Known{}, false
+	}
+	for _, k := range known {
+		if wire.EqualFold(k.Name, name) && k.ExpectedOffline {
+			return k, true
+		}
+	}
+	return Known{}, false
+}
+
+// awayWords is who marked a room away, when, and why.
+func (k Known) awayWords() string {
+	s := "marked away"
+	if k.ExpectedOfflineBy != "" {
+		s += " by " + k.ExpectedOfflineBy
+	}
+	if k.ExpectedOfflineAt != nil {
+		s += " at " + k.ExpectedOfflineAt.UTC().Format("2006-01-02 15:04 UTC")
+	}
+	if k.ExpectedOfflineNote != "" {
+		s += " (" + k.ExpectedOfflineNote + ")"
+	}
+	return s
+}
+
+// awayWords lists the rooms marked away and not attached, other than `besides`, for a launcher to pick another.
+func (p *Proxy) awayWords(besides string) string {
+	stock := p.inventory()
+	if stock == nil {
+		return ""
+	}
+	known, err := stock.Known()
+	if err != nil {
+		return ""
+	}
+	var out []string
+	for _, k := range known {
+		if k.ExpectedOffline && !k.Attached && !wire.EqualFold(k.Name, besides) {
+			out = append(out, k.Name+" "+k.awayWords())
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "away: " + strings.Join(out, "; ")
 }

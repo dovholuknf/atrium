@@ -233,6 +233,9 @@ func (d *Daemon) launchStuck(t *store.Task, now time.Time) *Escalation {
 			Minutes: int(now.Sub(since) / time.Minute), Text: text,
 		}
 	}
+	if line := d.expiredLine(t.ID, run); line != "" {
+		return mkEsc(NoticeLoginExpired, PromptLogin, run.started, fmt.Sprintf("%s: login expired, run /login here", who))
+	}
 	if d.tookTurn(t, run.started) {
 		// A permission atrium holds, and a dialog a Notification raised, are
 		// already on the card in their own words.

@@ -236,6 +236,8 @@ func (d *Daemon) reap(ctx context.Context, every time.Duration) {
 		}
 		// A revoked claude login shown on any screen. See loginneeded.go.
 		d.watchLoginNeeded(time.Now())
+		// A session whose login timed out: restarted when the credentials are newer. See loginexpired.go.
+		d.watchExpiredLogin()
 		// Every Claude card's context size, and the launcher's one notice
 		// when a worker passes the threshold. See contextsize.go.
 		if err := d.watchContext(); err != nil {

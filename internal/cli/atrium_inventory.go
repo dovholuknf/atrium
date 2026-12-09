@@ -59,6 +59,7 @@ func (i inventory) Known() ([]link.Known, error) {
 			State: r.State, FirstSeen: r.FirstSeen, LastSeen: r.LastSeen,
 			Version: r.Version, ClearedAt: r.ClearedAt,
 			ExpectedOffline: r.ExpectedOfflineAt != nil, ExpectedOfflineNote: r.ExpectedOfflineNote,
+			ExpectedOfflineBy: r.ExpectedOfflineBy, ExpectedOfflineAt: r.ExpectedOfflineAt,
 		}
 		if a, ok := live[fold(r.Name)]; ok {
 			k.Attached = true
@@ -122,7 +123,7 @@ func (i inventory) ExpectOffline(name string, on bool, note string) error {
 	if err != nil {
 		return knownRooms(i.store, name, err)
 	}
-	return i.store.SetExpectedOffline(r.ID, on, note)
+	return i.store.SetExpectedOfflineBy(r.ID, on, note, "the board")
 }
 
 // ForgetRoom drops a room's durable record.
