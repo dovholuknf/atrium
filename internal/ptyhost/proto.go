@@ -100,6 +100,8 @@ type PtyInfo struct {
 	OutOffset int64  `json:"out_offset"`
 	// Mem is the bytes the runner and what it started hold, from its job, cgroup or process group. `list` only.
 	Mem int64 `json:"mem,omitempty"`
+	// CPU is the CPU time that tree has used in all, in nanoseconds, 0 when unknown. `list` only.
+	CPU int64 `json:"cpu,omitempty"`
 }
 
 // Reply answers a Request, matched by Seq. Only the fields of the verb are set.

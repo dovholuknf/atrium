@@ -204,7 +204,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, errors.New("cannot read that"))
 			return
 		}
-		pageMarkdown(w, b, prefix, filepath.Base(real), s.previewLive(r))
+		pageMarkdown(w, b, prefix, filepath.Base(real), task.ID, filepath.ToSlash(want), s.previewLive(r))
 		return
 	}
 	if prefix != "" && (ext == ".html" || ext == ".htm" || ext == ".css") && fi.Size() <= 16<<20 {

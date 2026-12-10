@@ -436,6 +436,7 @@ func (c *client) handle(q *Request) {
 			p.mu.Unlock()
 			if !info.Exited {
 				info.Mem = p.tree.mem()
+				info.CPU = p.tree.cpu()
 			}
 			list = append(list, info)
 		}

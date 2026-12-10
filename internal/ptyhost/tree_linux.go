@@ -98,3 +98,54 @@ func groupMem(pgid int) int64 {
 	}
 	return pages * int64(os.Getpagesize())
 }
+
+// treeCPU is the scope's cpu.stat usage while pid is still in it, else the user and system time of every process whose
+// group is pid, in nanoseconds. 0 when it cannot be read.
+func treeCPU(pid int, unit string) int64 {
+	if unit != "" {
+		if b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup"); err == nil {
+			for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+				p, ok := strings.CutPrefix(line, "0::")
+				if !ok || filepath.Base(p) != unit {
+					continue
+				}
+				if v, err := os.ReadFile(filepath.Join("/sys/fs/cgroup", p, "cpu.stat")); err == nil {
+					for _, l := range strings.Split(string(v), "\n") {
+						if us, ok := strings.CutPrefix(l, "usage_usec "); ok {
+							if n, err := strconv.ParseInt(strings.TrimSpace(us), 10, 64); err == nil {
+								return n * 1000
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		return 0
+	}
+	var ticks int64
+	for _, e := range ents {
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		i := strings.LastIndexByte(string(b), ')')
+		if i < 0 {
+			continue
+		}
+		// After the name: state, ppid, pgrp, ... utime and stime are the 12th and 13th fields from here.
+		f := strings.Fields(string(b[i+1:]))
+		if len(f) < 13 || f[2] != strconv.Itoa(pid) {
+			continue
+		}
+		u, _ := strconv.ParseInt(f[11], 10, 64)
+		s, _ := strconv.ParseInt(f[12], 10, 64)
+		ticks += u + s
+	}
+	return ticks * 10_000_000
+}

@@ -142,6 +142,7 @@ type Input struct {
 		Content      string `json:"content"`
 		NewString    string `json:"new_string"`
 		SubagentType string `json:"subagent_type"`
+		Background   bool   `json:"run_in_background"`
 	} `json:"tool_input"`
 	// LastAssistantMessage is the Stop payload's reply text, read only when
 	// ToolName is "reply". See ReplyTool.

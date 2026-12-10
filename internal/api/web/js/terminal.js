@@ -1586,10 +1586,12 @@ function hideCleanCopy() {
 }
 
 // The operator's rule: a clean copy drops only the `claude ❯` prompt, Claude Code's gutters (the `▎` quote bar, `⎿`, `●`)
-// and each line's edge spaces. Every other character and every line feed stays, so a `# ` comment in a copied command
-// block is still a comment and a `- ` list is still a list.
+// and each line's trailing spaces and the leading spaces every line shares. Every other character and every line feed
+// stays, so a `# ` comment in a copied command block is still a comment and a nested indent (an ssh config) survives.
 function ccDerender(sel) {
-  return String(sel).replace(/[^\r\n]+/g, line => line.trim().replace(/^(claude\s*)?❯\s*/, "").replace(/^(?:▎\s*)+|^[⎿●]\s*/, ""));
+  const bare = String(sel).replace(/[^\r\n]+/g, line => line.trimEnd().replace(/^\s*(claude\s*)?❯\s*/, "").replace(/^\s*(?:(?:▎\s*)+|[⎿●]\s*)/, ""));
+  const shared = Math.min(...(bare.match(/^[ \t]*(?=\S)/gm) || [""]).map(s => s.length));
+  return shared ? bare.replace(new RegExp("^[ \\t]{" + shared + "}", "gm"), "") : bare;
 }
 
 // Called once a selection has settled (the mouseup that ends a press, ctrl-a). The button shows at once.
@@ -1615,7 +1617,7 @@ function showCleanCopyButton(mine, textNow, asShown) {
   btn.className = "cc-btn";
   btn.textContent = asShown ? "copy as shown" : "copy clean";
   btn.dataset.tip = asShown ? "copy exactly what the terminal shows: its gutters, indent and line breaks"
-    : "copy without the claude prompt and the spaces at the start and end of each line";
+    : "copy without the claude prompt, the indent every line shares and the spaces at the end of each line";
   btn.setAttribute("aria-label", btn.textContent);
   // The press must not clear the selection or take the terminal's focus before the click lands.
   btn.addEventListener("mousedown", e => e.preventDefault());

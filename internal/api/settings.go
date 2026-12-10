@@ -77,6 +77,8 @@ func globalAutoView(s *Server) map[string]any {
 		store.SettingEscalateHeldAfter: "escalate_held_after",
 		// How many minutes one turn may run before its card is flagged. Empty is 45.
 		store.SettingEscalateTurnAfter: "escalate_turn_after",
+		// Minutes one tool call may run with its card's processes idle before it is flagged. Empty is 15.
+		store.SettingEscalateIdleToolAfter: "escalate_idle_tool_after",
 		// Not a timer, but read the same way and for the same reason: empty is
 		// a value here, and it means the open button is off.
 		SettingEditor: "editor_command",
@@ -222,6 +224,7 @@ func globalAutoView(s *Server) map[string]any {
 	out["mcp_http"] = s.mcpHTTP()
 	out["codex_statusline"] = s.codexStatusline()
 	out["name_links"] = s.nameLinks()
+	out["stuck_in_tool"] = s.stuckInTool()
 	out["open_external_anywhere"] = s.openExternalAnywhere()
 	// When the weekly limit resets, for the usage tab's "this week" range. See usageweek.go.
 	out["usage_week_reset"] = s.usageWeekReset()
@@ -306,6 +309,8 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		EscalateHeldAfter *string `json:"escalate_held_after"`
 		// Minutes one turn may run before its card is flagged `long-turn`.
 		EscalateTurnAfter *string `json:"escalate_turn_after"`
+		// Minutes one tool call may run with idle processes before its card is flagged `stuck-in-tool`.
+		EscalateIdleToolAfter *string `json:"escalate_idle_tool_after"`
 		// The command that opens a file, on the machine atrium is on. A
 		// pointer for the same reason as the timers: not mentioning it and
 		// clearing it are different requests, and clearing it is how the open
@@ -410,6 +415,7 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		MCPHTTP         *bool `json:"mcp_http"`
 		CodexStatusline *bool `json:"codex_statusline"`
 		NameLinks       *bool `json:"name_links"`
+		StuckInTool     *bool `json:"stuck_in_tool"`
 		// The removed open externally's switch, still stored. See SettingOpenExternalAnywhere.
 		OpenExternalAnywhere *bool `json:"open_external_anywhere"`
 		// When the weekly limit resets: weekday, time and time zone. One per board. See usageweek.go.
@@ -618,6 +624,17 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.st.SetSetting(store.SettingEscalateHeldAfter, v); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+	if body.EscalateIdleToolAfter != nil {
+		v := strings.TrimSpace(*body.EscalateIdleToolAfter)
+		if n, err := strconv.Atoi(v); v != "" && (err != nil || n <= 0) {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("escalate_idle_tool_after is a number of minutes, or empty for 15"))
+			return
+		}
+		if err := s.st.SetSetting(store.SettingEscalateIdleToolAfter, v); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -1187,6 +1204,17 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if body.StuckInTool != nil {
+		v := "off"
+		if *body.StuckInTool {
+			v = "on"
+		}
+		if err := s.st.SetSetting(SettingStuckInTool, v); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+
 	if body.NameLinks != nil {
 		v := "off"
 		if *body.NameLinks {
@@ -1266,6 +1294,15 @@ const SettingNameLinks = "name_links"
 
 func (s *Server) nameLinks() bool {
 	v, err := s.st.Setting(SettingNameLinks)
+	return err == nil && strings.TrimSpace(v) == "on"
+}
+
+// SettingStuckInTool is experimental, so unset is off. A card whose tool call has run long with its processes idle is
+// flagged. See internal/daemon/toolstuck.go.
+const SettingStuckInTool = "stuck_in_tool"
+
+func (s *Server) stuckInTool() bool {
+	v, err := s.st.Setting(SettingStuckInTool)
 	return err == nil && strings.TrimSpace(v) == "on"
 }
 

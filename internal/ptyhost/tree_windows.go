@@ -202,3 +202,22 @@ func (t *tree) mem() int64 {
 	}
 	return sum
 }
+
+// cpu is the CPU time the job's processes have used, dead ones included, in nanoseconds. 0 when it cannot be read.
+func (t *tree) cpu() int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.job == 0 {
+		return 0
+	}
+	var acct struct {
+		user, kernel, periodUser, periodKernel int64
+		faults, total, active, terminated      uint32
+	}
+	const jobObjectBasicAccountingInformation = 1
+	if err := windows.QueryInformationJobObject(t.job, jobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&acct)), uint32(unsafe.Sizeof(acct)), nil); err != nil {
+		return 0
+	}
+	return (acct.user + acct.kernel) * 100
+}

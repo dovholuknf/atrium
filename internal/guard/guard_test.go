@@ -210,6 +210,26 @@ Co-Authored-By: someone"`, want: "no-coauthor"},
 	{tool: "Write", path: `D:/proj/.env.local`, content: "A=1", want: "no-env-files"},
 	{tool: "Edit", path: `D:/proj/prod.env`, newStr: "A=1", want: "no-env-files"},
 	{tool: "Write", path: `D:/proj/default.env`, content: "a \u2014 b", want: "no-em-dash"},
+	// long waits
+	{tool: "PowerShell", cmd: `Wait-Process -Id 38276 -Timeout 590 -ErrorAction SilentlyContinue`, want: "long-wait"},
+	{tool: "PowerShell", cmd: `Wait-Process -Id 38276`, want: "long-wait", note: "no timeout"},
+	{tool: "PowerShell", cmd: `Wait-Process -Id 38276 -Timeout 30`, want: ""},
+	{tool: "PowerShell", cmd: `Start-Sleep -Seconds 300`, want: "long-wait"},
+	{tool: "PowerShell", cmd: `Start-Sleep 120`, want: "long-wait"},
+	{tool: "PowerShell", cmd: `Start-Sleep -Milliseconds 90000`, want: "long-wait"},
+	{tool: "PowerShell", cmd: `Start-Sleep -Seconds 5`, want: ""},
+	{tool: "PowerShell", cmd: `Start-Sleep -Milliseconds 500`, want: ""},
+	{tool: "Bash", cmd: `sleep 600`, want: "long-wait"},
+	{tool: "Bash", cmd: `sleep 2m`, want: "long-wait"},
+	{tool: "Bash", cmd: `sleep 5`, want: ""},
+	{tool: "Bash", cmd: `./gradlew build & wait $!`, want: "long-wait"},
+	{tool: "Bash", cmd: `wait 1234`, want: "long-wait"},
+	{tool: "Bash", cmd: `tail --pid=1234 -f /dev/null`, want: "long-wait"},
+	{tool: "Bash", cmd: `timeout 600 tail --pid=1234 -f /dev/null`, want: "long-wait"},
+	{tool: "Bash", cmd: `while kill -0 1234; do sleep 5; done`, want: "long-wait"},
+	{tool: "PowerShell", cmd: `while (Get-Process -Id 1234) { Start-Sleep 5 }`, want: "long-wait"},
+	{tool: "Bash", cmd: `echo wait for it`, want: ""},
+	{tool: "Bash", cmd: `grep -r "sleep 600" .`, want: ""},
 	// tools nothing applies to
 	{tool: "Read", path: `D:/proj/.env`, want: ""},
 	{tool: "Grep", want: ""},
@@ -225,6 +245,22 @@ func TestRules(t *testing.T) {
 		if d.Rule != c.want {
 			t.Errorf("%s %q%s: want rule %q, got %q (%s)", c.tool, c.cmd, c.path, c.want, d.Rule, d.Reason)
 		}
+	}
+}
+
+func TestLongWaitExemptsBackground(t *testing.T) {
+	rules, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Input{ToolName: "PowerShell"}
+	in.ToolInput.Command = `Wait-Process -Id 38276 -Timeout 590`
+	if d := rules.Evaluate(in, env0); d.Rule != "long-wait" {
+		t.Fatalf("foreground: got %q", d.Rule)
+	}
+	in.ToolInput.Background = true
+	if d := rules.Evaluate(in, env0); d.Rule == "long-wait" {
+		t.Fatal("a background call is exempt")
 	}
 }
 

@@ -35,8 +35,8 @@ let readImages = [];
 function viewURL(id, path) {
   if (SHARE) {
     const imgs = SHARE.images || {};
-    if (Object.prototype.hasOwnProperty.call(imgs, path)) return "/f/" + imgs[path];
-    return path === SHARE.path ? "/doc.md" : "";
+    if (Object.prototype.hasOwnProperty.call(imgs, path)) return "f/" + imgs[path];
+    return path === SHARE.path ? "doc.md" : "";
   }
   return "/v1/tasks/" + encodeURIComponent(id) + "/files/view?path=" + encodeURIComponent(path);
 }
@@ -393,9 +393,10 @@ function readMain() {
         // The sanitised string, and the only innerHTML on this page.
         md.innerHTML = renderMarkdown(body, id, path);
         rawMain(body);
-        if (!SHARE) shareMain(id, path);
+        if (!SHARE) shareMain(id, path, () => readImages);
       } else if (isHTML(path) && !SHARE) {
         htmlMain(body);
+        shareMain(id, path, () => []);
       } else {
         // textContent, never innerHTML.
         text.textContent = body;
@@ -405,81 +406,6 @@ function readMain() {
       text.className = "oops";
       text.textContent = "Could not read it: " + e.message;
     });
-}
-
-// SHARE PUBLICLY. One click makes a snapshot of this document and the images just drawn, and shows the address.
-function shareExpiry(iso) {
-  const ms = Date.parse(iso) - Date.now();
-  if (!(ms > 0)) return "expired";
-  const days = Math.floor(ms / 86400000);
-  if (days >= 1) return "expires in " + days + (days === 1 ? " day" : " days");
-  const hours = Math.max(1, Math.floor(ms / 3600000));
-  return "expires in " + hours + (hours === 1 ? " hour" : " hours");
-}
-
-function shareMain(id, path) {
-  const btn = document.getElementById("share-doc");
-  const box = document.getElementById("share-box");
-  const err = document.getElementById("share-err");
-  if (!btn || !box) return;
-  const base = "/v1/tasks/" + encodeURIComponent(id) + "/docshare";
-  let sharing = false;
-  const fail = (msg) => { err.hidden = !msg; err.textContent = msg || ""; };
-  const show = (s) => {
-    document.getElementById("share-url").value = s.address;
-    document.getElementById("share-note").textContent = "public, anyone with this link, " + shareExpiry(s.expires_at);
-    box.hidden = false;
-    btn.textContent = "Shared";
-    btn.disabled = false;
-    fail("");
-  };
-  const reasonOf = async (r) => {
-    let m = "";
-    try { m = (await r.text()).trim(); } catch (e) {}
-    try { const j = JSON.parse(m); if (j && j.error) m = j.error; } catch (e) {}
-    return m || r.statusText || "it did not work";
-  };
-  btn.hidden = false;
-  btn.onclick = async () => {
-    if (!box.hidden) { box.hidden = true; return; }
-    if (sharing) return;
-    if (btn.textContent === "Shared") { box.hidden = false; return; }
-    sharing = true;
-    btn.disabled = true;
-    fail("");
-    try {
-      const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: path, images: readImages.slice() }) });
-      if (!r.ok) throw new Error(await reasonOf(r));
-      show(await r.json());
-    } catch (e) {
-      btn.disabled = false;
-      fail("Could not share it: " + e.message);
-    } finally {
-      sharing = false;
-    }
-  };
-  document.getElementById("share-copy").onclick = () => {
-    const inp = document.getElementById("share-url");
-    const done = () => { document.getElementById("share-copy").textContent = "Copied"; };
-    inp.select();
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, () => {});
-  };
-  document.getElementById("share-stop").onclick = async () => {
-    try {
-      const r = await fetch(base + "?path=" + encodeURIComponent(path), { method: "DELETE" });
-      if (!r.ok && r.status !== 404) throw new Error(await reasonOf(r));
-      box.hidden = true;
-      btn.textContent = "Share publicly";
-      document.getElementById("share-copy").textContent = "Copy";
-      fail("");
-    } catch (e) {
-      fail("Could not stop it: " + e.message);
-    }
-  };
-  fetch(base + "?path=" + encodeURIComponent(path)).then(r => r.ok ? r.json() : null).then(s => {
-    if (s && s.address) { show(s); box.hidden = true; }
-  }).catch(() => {});
 }
 
 // LIVE PREVIEW, behind the `previewlive` switch. The room holding the file watches it and pushes its signature down one

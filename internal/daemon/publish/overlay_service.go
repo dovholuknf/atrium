@@ -1,6 +1,8 @@
 package publish
 
 import (
+	"context"
+	"encoding/json"
 	"sync"
 
 	"github.com/dovholuknf/atrium/internal/api"
@@ -26,7 +28,9 @@ type Service struct {
 	Nats   map[OverlayKind]*Native
 	NatsMu sync.Mutex
 	Guests GuestShares
-	Docs   DocShares
+	Prev   previewHolder
+	// Hub asks the hub over the room link. Nil when this atrium is not a room.
+	Hub func(ctx context.Context, method, path string, body json.RawMessage) (int, json.RawMessage, string)
 }
 
 // Config is what the root hands the service.
@@ -36,10 +40,11 @@ type Config struct {
 	Opts    func() Options
 	Sup     interface{ Has(id string) bool }
 	Publish func(id string)
+	Hub     func(ctx context.Context, method, path string, body json.RawMessage) (int, json.RawMessage, string)
 }
 
 func New(c Config) *Service {
-	d := &Service{st: c.St, ap: c.Ap, opts: c.Opts, sup: c.Sup, publish: c.Publish, Nats: map[OverlayKind]*Native{}}
+	d := &Service{st: c.St, ap: c.Ap, opts: c.Opts, sup: c.Sup, publish: c.Publish, Hub: c.Hub, Nats: map[OverlayKind]*Native{}}
 	d.Guard = NewGuard(c.St, d.PublicShareRunning)
 	return d
 }

@@ -1,6 +1,12 @@
 {
   "rules": [
     {
+      "id": "long-wait",
+      "check": "long-wait",
+      "tools": ["shell"],
+      "reason": "Do not block a foreground call for more than 60 seconds on another process or a flat sleep ({name}). Run the long work in the background (run_in_background true) and judge it by its exit code and log. A daemon (Gradle, Kotlin, a dev server) never exits, so waiting on its pid never returns."
+    },
+    {
       "id": "drive-root",
       "check": "drive-root",
       "tools": ["shell", "Write", "Edit", "NotebookEdit"],

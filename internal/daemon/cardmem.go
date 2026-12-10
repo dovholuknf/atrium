@@ -32,17 +32,20 @@ func (d *Daemon) cardMemLoop(ctx context.Context) {
 // sampleCardMem reads the host's list and republishes a card whose memory moved enough to show.
 func (d *Daemon) sampleCardMem() {
 	by := map[string]int64{}
+	cpu := map[string]int64{}
 	if d.st.PtyHostOn() {
 		if cl, _, err := d.hostClient(false, false); err == nil {
 			if list, err := cl.List(); err == nil {
 				for _, p := range list {
 					if !p.Exited {
 						by[p.ID] += p.Mem
+						cpu[p.ID] += p.CPU
 					}
 				}
 			}
 		}
 	}
+	d.cpu.record(time.Now(), cpu)
 	d.cmem.mu.Lock()
 	old := d.cmem.by
 	d.cmem.by = by

@@ -2843,7 +2843,7 @@ async function gateBarSection(browser, base) {
     await p.evaluate(() => {
       gbSent.clear();
       const t = lastTasks.find(x => x.id === "gb-nord");
-      t.prompted_at = "2026-11-24T12:05:00Z";
+      t.human_at = "2026-11-24T12:05:00Z";
       gbPaint();
     });
     if (!(await bar()).hidden) fail("gateBar: the bar stays after the gate was answered.");
@@ -2870,7 +2870,7 @@ async function gateBarSection(browser, base) {
       const shot = async (id, name) => {
         await p.evaluate(id => {
           gbSent.clear();
-          lastTasks.forEach(t => { delete t.prompted_at; });
+          lastTasks.forEach(t => { delete t.human_at; });
           document.querySelectorAll(".toast, .toasts > *").forEach(x => x.remove());
           return attachTask(id);
         }, id);
@@ -6404,12 +6404,18 @@ async function docShareSection(browser, base) {
     await ctx.route("**/files/view?*", route => route.fulfill({ status: 200,
       contentType: /\.png/.test(route.request().url()) ? "image/png" : "text/plain; charset=utf-8",
       body: /\.png/.test(route.request().url()) ? png : doc }));
+    await ctx.addInitScript(() => { if (!sessionStorage.getItem("noflag")) localStorage.setItem("atrium.flags", JSON.stringify({ previews: true })); });
+    let ready = true;
+    const view = (id, days) => ({ id, address: "https://atrium-abc234.share.zrok.io/p/" + id + "/", path: "docs/plan.md", ended: false,
+      where: "shared through the hub", expires_at: new Date(Date.now() + days * 86400000 + 3600000).toISOString() });
+    await ctx.route("**/v1/tasks/land-live/docshare/setup", route => route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ ready, where: "shared through the hub" }) }));
     await ctx.route("**/v1/tasks/land-live/docshare*", async route => {
       const req = route.request();
+      if (/docshare\/setup/.test(req.url())) return route.fallback();
       if (req.method() === "POST") {
         posted = JSON.parse(req.postData() || "{}");
-        shared = { id: "s1", address: "https://atrium-abc234.share.zrok.io/", path: posted.path,
-          expires_at: new Date(Date.now() + 7 * 86400000 + 3600000).toISOString() };
+        shared = view("s1", 7);
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(shared) });
       }
       if (req.method() === "DELETE") {
@@ -6425,34 +6431,83 @@ async function docShareSection(browser, base) {
     reader.on("pageerror", e => errors.push(String(e)));
     await reader.goto(base + "/read.html#land-live/docs%2Fplan.md", { waitUntil: "domcontentloaded" });
     await reader.waitForSelector("#md h1", { timeout: slow(8000) });
-    await reader.waitForFunction(() => !document.getElementById("share-doc").hidden, null, { timeout: slow(3000), polling: 10 });
-    if (await reader.textContent("#share-doc") !== "Share publicly") fail("the share button said " + await reader.textContent("#share-doc"));
-    if (!await reader.$eval("#share-box", e => e.hidden)) fail("the share box was open before a click");
+    await reader.waitForFunction(() => /Share publicly/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(3000), polling: 10 });
+    const inHeader = await reader.evaluate(() => !!document.querySelector("header #share-grp"));
+    if (!inHeader) fail("the share group is not in the sticky header");
     const readerTags = await reader.evaluate(() => [...document.querySelectorAll("#md *")].map(e => e.tagName).join(","));
-    await reader.click("#share-doc");
-    await reader.waitForSelector("#share-box:not([hidden])", { timeout: slow(3000) });
+    await reader.click("#share-grp button");
+    await reader.waitForFunction(() => /Copy public link/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(3000), polling: 10 });
     if (!posted || posted.path !== "docs/plan.md") fail("the share posted " + JSON.stringify(posted));
     if (JSON.stringify(posted.images) !== JSON.stringify(["docs/img/a.png", "docs/img/b.png"])) fail("the images sent were " + JSON.stringify(posted && posted.images));
-    if (await reader.inputValue("#share-url") !== "https://atrium-abc234.share.zrok.io/") fail("the box showed " + await reader.inputValue("#share-url"));
-    const note = await reader.textContent("#share-note");
-    if (!/public, anyone with this link, expires in 7 days/.test(note)) fail("the note said " + note);
-    if (await reader.textContent("#share-doc") !== "Shared") fail("the button did not read Shared");
+    const note = await reader.textContent("#share-grp");
+    if (!/expires in 7 days/.test(note) || !/shared through the hub/.test(note)) fail("the group said " + note);
     await shot(reader, "reader-shared");
-    await reader.click("#share-copy");
-    await reader.click("#share-stop");
-    await reader.waitForSelector("#share-box[hidden]", { timeout: slow(3000), state: "attached" });
+    if (!await reader.$("#share-grp .help")) fail("the shared header has no ? bubble");
+    await reader.hover("#share-grp .help");
+    if (!/Update copies the page/.test(await reader.textContent(".sharetip"))) fail("the header bubble did not open");
+    await reader.setViewportSize({ width: 390, height: 800 });
+    await reader.waitForFunction(() => document.getElementById("share-grp").classList.contains("stack"), null, { timeout: slow(3000), polling: 10 });
+    const phone = await reader.evaluate(() => ({ over: document.documentElement.scrollWidth > innerWidth, grp: document.getElementById("share-grp").getBoundingClientRect().right }));
+    if (phone.over || phone.grp > 390) fail("the phone header overflows sideways: " + JSON.stringify(phone) + await reader.evaluate(() => [...document.querySelectorAll("header *")].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.tagName + "." + e.className + ":" + Math.round(e.getBoundingClientRect().right)).join(" ")));
+    const rows = await reader.evaluate(() => { const w = document.getElementById("where").getBoundingClientRect(), g = document.getElementById("share-grp").getBoundingClientRect();
+      return { name: [w.top, w.bottom], grp: [g.top, g.bottom], beside: g.top < w.bottom && w.top < g.bottom }; });
+    if (!rows.beside) fail("the phone share group is not on the file name's row: " + JSON.stringify(rows));
+    await shot(reader, "reader-shared-phone");
+    await reader.setViewportSize({ width: 1400, height: 900 });
+    await reader.click("#share-grp button:has-text('Stop')");
+    await reader.waitForFunction(() => /Share publicly/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(3000), polling: 10 });
     if (!deleted || !/docshare\?path=docs%2Fplan\.md$/.test(deleted)) fail("stop sent " + deleted);
-    if (await reader.textContent("#share-doc") !== "Share publicly") fail("the button did not go back after stop");
 
-    shared = { id: "s2", address: "https://atrium-old222.share.zrok.io/", path: "docs/plan.md",
-      expires_at: new Date(Date.now() + 3 * 86400000 + 3600000).toISOString() };
+    shared = view("s2", 3);
     const again = await ctx.newPage();
     await again.goto(base + "/read.html#land-live/docs%2Fplan.md", { waitUntil: "domcontentloaded" });
-    await again.waitForFunction(() => document.getElementById("share-doc").textContent === "Shared", null, { timeout: slow(5000), polling: 10 });
-    if (!await again.$eval("#share-box", e => e.hidden)) fail("an already shared document opened its box on load");
-    await again.click("#share-doc");
-    if (!/expires in 3 days/.test(await again.textContent("#share-note"))) fail("the existing share's note said " + await again.textContent("#share-note"));
+    await again.waitForFunction(() => /expires in 3 days/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(5000), polling: 10 });
     await again.close();
+
+    const off = await ctx.newPage();
+    await off.goto(base + "/read.html#land-live/docs%2Fplan.md", { waitUntil: "domcontentloaded" });
+    await off.evaluate(() => { sessionStorage.setItem("noflag", "1"); localStorage.removeItem("atrium.flags"); });
+    await off.reload({ waitUntil: "domcontentloaded" });
+    await off.waitForSelector("#md h1", { timeout: slow(8000) });
+    if (await off.evaluate(() => document.getElementById("share-grp").children.length)) fail("the page header shows Share publicly with share previews off");
+    await off.close();
+
+    ready = false;
+    shared = null;
+    const bare = await ctx.newPage();
+    await bare.goto(base + "/read.html#land-live/docs%2Fplan.md", { waitUntil: "domcontentloaded" });
+    await bare.waitForFunction(() => /Share publicly/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(5000), polling: 10 });
+    await bare.close();
+
+    await ctx.route("**/v1/previews/**", route => route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ set: false, on: false, state: "off", envs: [{ dir: "", label: "this machine, m1 (~/.zrok2)", ok: true }], providers: ["google", "github"], pages: [], checks: [] }) }));
+    const form = await ctx.newPage();
+    await form.setViewportSize({ width: 1440, height: 900 });
+    await form.goto(base, { waitUntil: "domcontentloaded" });
+    await form.waitForFunction(() => typeof pvOpen === "function" && typeof showSettingsPane === "function", null, { timeout: slow(15000) });
+    await form.evaluate(async () => { document.getElementById("gear").click(); showSettingsPane("accessing atrium"); await pvLoad(); pvOpen(); });
+    await form.waitForSelector(".ac-add .help[data-actip]", { timeout: slow(5000) });
+    const permHelp = form.locator('.ac-add label:has-text("permissions") .help');
+    await permHelp.hover();
+    const bub = await form.evaluate(() => {
+      const t = document.getElementById("tip").getBoundingClientRect(), b = document.querySelector(".ac-add").getBoundingClientRect();
+      return { left: t.left, blockRight: b.right, text: document.getElementById("tip").textContent };
+    });
+    if (bub.left < bub.blockRight) fail("the form bubble opens over the form: " + JSON.stringify(bub));
+    if (!/account whose email you allow/.test(bub.text)) fail("the permissions bubble copy is short: " + bub.text);
+    await form.setViewportSize({ width: 390, height: 800 });
+    await form.evaluate(() => { document.getElementById("tip").classList.remove("on"); });
+    const narrow = await form.evaluate(() => {
+      const i = document.getElementById("ac-f-pv-name").getBoundingClientRect();
+      return { w: i.width, over: document.documentElement.scrollWidth > innerWidth };
+    });
+    if (narrow.w < 250 || narrow.over) fail("the phone form fields are narrow or overflow: " + JSON.stringify(narrow));
+    await form.locator('.ac-add label:has-text("permissions") .help').hover();
+    const dock = await form.evaluate(() => { const t = document.getElementById("tip").getBoundingClientRect(); return { l: t.left, r: innerWidth - t.right }; });
+    if (dock.l < 10 || dock.r < 10) fail("the phone bubble runs off an edge: " + JSON.stringify(dock));
+    await form.waitForFunction(() => getComputedStyle(document.getElementById("tip")).opacity === "1", null, { timeout: slow(3000), polling: 10 });
+    await shot(form, "form-phone");
+    await form.close();
 
     const map = { path: "docs/plan.md", images: { "docs/img/a.png": 0 } };
     const shareHtml = fs.readFileSync(path.join(WEB_ROOT, "share.html"), "utf8")
@@ -6461,6 +6516,7 @@ async function docShareSection(browser, base) {
     const page = await ctx.newPage();
     page.on("pageerror", e => errors.push(String(e)));
     page.on("request", r => { if (/\/v1\//.test(r.url())) v1.push(r.url()); });
+    await ctx.route("**/p/_/**", route => route.continue({ url: route.request().url().replace("/p/_/", "/") }));
     await ctx.route("**/shared-doc", route => route.fulfill({ status: 200, contentType: "text/html", body: shareHtml }));
     await ctx.route("**/doc.md", route => route.fulfill({ status: 200, contentType: "text/plain", body: doc }));
     await ctx.route("**/f/0", route => route.fulfill({ status: 200, contentType: "image/png", body: png }));
@@ -6472,11 +6528,11 @@ async function docShareSection(browser, base) {
       text: document.getElementById("md").textContent,
       other: (() => { const a = [...document.querySelectorAll("#md a")].find(x => x.textContent === "other"); return a ? { href: a.getAttribute("href"), title: a.title } : null; })(),
       site: (() => { const a = [...document.querySelectorAll("#md a")].find(x => x.textContent === "site"); return a ? a.getAttribute("href") : null; })(),
-      button: !!document.getElementById("share-doc"),
+      button: !!document.getElementById("share-grp"),
       where: document.getElementById("where").textContent,
       tags: [...document.querySelectorAll("#md *")].map(e => e.tagName).join(",")
     }));
-    if (JSON.stringify(r.imgs) !== JSON.stringify(["/f/0"])) fail("a shared page's images were " + JSON.stringify(r.imgs));
+    if (JSON.stringify(r.imgs) !== JSON.stringify(["f/0"])) fail("a shared page's images were " + JSON.stringify(r.imgs));
     if (!/\[image not shared: b\]/.test(r.text)) fail("an image outside the snapshot was not a placeholder: " + r.text);
     if (!r.other || r.other.href !== null || r.other.title !== "not shared") fail("a link outside the snapshot was " + JSON.stringify(r.other));
     if (r.site !== "https://example.org/") fail("an https link was lost: " + r.site);
@@ -8304,13 +8360,13 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
     await p.check('input[data-flag="walk"]');
     if (!(await p.evaluate(() => flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === true))) fail("emergingSwitch: the review switch did not store on");
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -10203,7 +10259,7 @@ async function cleanCopySection(browser, base) {
     const hwant = "# 4. List the worktrees. Only main should remain.\ngit worktree list";
     if (!ps.btn || lf(pc[pc.length - 1]) !== hwant) fail("cleanCopy: a commented command block copied clean as " + JSON.stringify(pc[pc.length - 1]) + ", not " + JSON.stringify(hwant));
 
-    // 4a. Only the claude prompt and each line's edge spaces go, and every other character and every line feed stays.
+    // 4a. Only the claude prompt, the shared indent and trailing spaces go, and every other character and every line feed stays.
     const dr = await p.evaluate(() => ({
       hash: ccDerender("  # 4. List the worktrees.  "),
       lines: ccDerender("  $a = 1\n\n  # 2. next\n  - item\n    indented\n"),
@@ -10213,14 +10269,16 @@ async function cleanCopySection(browser, base) {
       box: ccDerender("╭────────╮\n│ output │\n╰────────╯"),
       quote: ccDerender("  ▎ On the twelfth day\n  ▎\n  ▎ ▎ my true love"),
       gutter: ccDerender("● Bash(git status)\n  ⎿  On branch main\n  - item"),
+      nested: ccDerender("  Host a\n    HostName b\n    User c\n\n  Host d\n    Port 22  "),
     }));
+    if (dr.nested !== "Host a\n  HostName b\n  User c\n\nHost d\n  Port 22") fail("cleanCopy: a nested block lost its relative indent: " + JSON.stringify(dr.nested));
     if (dr.hash !== "# 4. List the worktrees.") fail("cleanCopy: a # comment copied clean as " + JSON.stringify(dr.hash));
-    if (dr.lines !== "$a = 1\n\n# 2. next\n- item\nindented\n") fail("cleanCopy: a multi-line block copied clean as " + JSON.stringify(dr.lines));
+    if (dr.lines !== "$a = 1\n\n# 2. next\n- item\n  indented\n") fail("cleanCopy: a multi-line block copied clean as " + JSON.stringify(dr.lines));
     if (dr.crlf !== "a\r\nb") fail("cleanCopy: CRLF lines copied clean as " + JSON.stringify(dr.crlf));
     if (dr.prompt !== "git status" || dr.bare !== "ls -la") fail("cleanCopy: the prompt was not stripped: " + JSON.stringify([dr.prompt, dr.bare]));
     if (dr.box !== "╭────────╮\n│ output │\n╰────────╯") fail("cleanCopy: a box copied clean as " + JSON.stringify(dr.box));
     if (dr.quote !== "On the twelfth day\n\nmy true love") fail("cleanCopy: a quoted block kept its bar: " + JSON.stringify(dr.quote));
-    if (dr.gutter !== "Bash(git status)\nOn branch main\n- item") fail("cleanCopy: Claude Code's gutters copied clean as " + JSON.stringify(dr.gutter));
+    if (dr.gutter !== "Bash(git status)\nOn branch main\n  - item") fail("cleanCopy: Claude Code's gutters copied clean as " + JSON.stringify(dr.gutter));
 
     // 4a2. A wide emoji takes two cells, so the 1 after it is not drawn inside it.
     await select("🎄1 What\r\n", [0, 0]);
@@ -18296,8 +18354,8 @@ async function pasteTwiceSection(browser, base) {
       const vis = () => { const el = document.getElementById("t-pasting"); return !!(el && !el.hidden); };
       const wait = ms => new Promise(r => setTimeout(r, ms)); // wait: poll step and settle inside the page
       const lines = [];
-      const info = console.info;
-      console.info = (...a) => { lines.push(a.join(" ")); };
+      const debug = console.debug;
+      console.debug = (...a) => { lines.push(a.join(" ")); };
       const sentIds = async n => {
         while (window.__sent.filter(x => x.id).length < n) await wait(10);
         return window.__sent.filter(x => x.id).map(x => x.id);
@@ -18316,7 +18374,7 @@ async function pasteTwiceSection(browser, base) {
       out.upAfter = vis();
       out.ended = ids.filter(id => lines.some(l => l.includes(id + " ") && /cleared/.test(l)));
       out.ids = ids.length;
-      console.info = info;
+      console.debug = debug;
       answer(out);
     }, null, 20000);
     if (got.ids !== 3) fail("pasteTwice: three pastes did not all leave: " + JSON.stringify(got));
@@ -21788,6 +21846,74 @@ async function offCardActionsSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
+// A HOVERED ROW LOOKS LIKE THE UNHOVERED ONE. The pointer on a card or a stack row changes its fill, its opacity or its lift
+// for nobody: a row that washed out under the pointer read as see-through. The peek popover is the row's one hover.
+async function termRowHoverSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  landCard("land-rh-run", { supervised: true, status: "running", auto_approve: true, worktree: "/g/rh-wt", tags: ["proj-x"] });
+  landCard("land-rh-wait", { supervised: true, status: "needs-input", worktree: "/g/rh2-wt", tags: ["proj-x"] });
+  mock.landList = [mock.LAND["land-rh-run"], mock.LAND["land-rh-wait"]];
+  mock.landPerms = [];
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#stack-list .stackrow", { timeout: slow(15000) });
+    const look = sel => p.evaluate(s => {
+      const el = document.querySelector(s);
+      if (!el) return null;
+      const c = getComputedStyle(el);
+      return { opacity: c.opacity, filter: c.filter, transform: c.transform, backgroundColor: c.backgroundColor, backgroundImage: c.backgroundImage,
+        boxShadow: c.boxShadow };
+    }, sel);
+    const rows = [["stack", '#stack-list .stackrow[data-id="land-rh-wait"]'], ["stack-auto", '#stack-list .stackrow[data-id="land-rh-wait"]']];
+    await p.evaluate(() => switchView("terms"));
+    await p.waitForSelector('#term-list .card[data-id="land-rh-run"]', { timeout: slow(10000) });
+    rows.push(["terms", '#term-list .card[data-id="land-rh-run"]']);
+    for (const skin of ["", "linen", "harbour"]) {
+      await p.evaluate(sk => { if (sk) applySkin(sk); }, skin);
+      for (const [name, sel] of rows) {
+        if (name.startsWith("stack")) { await p.evaluate(() => switchView("stack")); await p.waitForSelector(sel); await p.evaluate(([s, on]) => document.querySelector(s).classList.toggle("autoon", on), [sel, name === "stack-auto"]); }
+        else { await p.evaluate(() => switchView("terms")); await p.waitForSelector(sel); }
+        await p.mouse.move(0, 0);
+        await settleStyle(p);
+        const rest = await look(sel);
+        if (!rest) { fail("termRowHover: no " + name + " row for " + sel); continue; }
+        await p.locator(sel).hover();
+        await settleStyle(p);
+        const over = await look(sel);
+        if (process.env.HOVER_SHOTS) {
+          fs.mkdirSync(process.env.HOVER_SHOTS, { recursive: true });
+          await p.locator(sel).screenshot({ path: path.join(process.env.HOVER_SHOTS, name + "-" + (skin || "default") + "-" + "wait" + "-hover.png") });
+          await p.mouse.move(0, 0);
+          await settleStyle(p);
+          await p.locator(sel).screenshot({ path: path.join(process.env.HOVER_SHOTS, name + "-" + (skin || "default") + "-" + "wait" + "-rest.png") });
+        }
+        if (JSON.stringify(rest) !== JSON.stringify(over)) fail("termRowHover: a hovered " + name + " row changes (" + (skin || "default") + "): " + JSON.stringify({ rest, over }));
+      }
+    }
+    // The popover is the row's hover, and it must open clear of the row: over it, even translucent, the row reads washed out.
+    await p.evaluate(() => switchView("terms"));
+    const trow = '#term-list .card[data-id="land-rh-run"]';
+    await p.waitForSelector(trow);
+    await p.locator(trow).hover();
+    await p.waitForSelector(".peek.on", { timeout: slow(5000) }).catch(() => fail("termRowHover: no popover opened on hover"));
+    await settleStyle(p);
+    const hit = await p.evaluate(s => {
+      const a = document.querySelector(s).getBoundingClientRect(), b = document.querySelector(".peek.on").getBoundingClientRect();
+      return { row: [a.top, a.bottom], pop: [b.top, b.bottom], overlap: a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right };
+    }, trow);
+    if (process.env.HOVER_SHOTS) await p.screenshot({ path: path.join(process.env.HOVER_SHOTS, "terms-popover.png"), clip: { x: 0, y: 0, width: 900, height: 600 } });
+    const pop = await p.evaluate(() => { const c = getComputedStyle(document.querySelector(".peek.on .peek-body")); return { bg: c.backgroundImage + c.backgroundColor, blur: c.backdropFilter }; });
+    if (hit.overlap && (pop.blur !== "none" || !/rgb\(\d+, \d+, \d+\)$/.test(pop.bg))) fail("termRowHover: the hover popover is see-through over the row it is for: " + JSON.stringify({ hit, pop }));
+    if (errors.length) fail("termRowHover: page errors: " + errors.join("; "));
+    else console.log("termRowHover ok");
+  } finally { await ctx.close(); mock.tasksMode = was; }
+}
+
 // PAUSED IS NOT DEAD. A paused card (stopped, or parked with no process) can be resumed: its popup has a resume row and no
 // `new agent here`. A dead card whose folder is still there has `new agent here` and no resume row. A parked card reads
 // paused, never ready, and the paused chip is what lists it. The Terminals header counts what is shown.
@@ -21834,9 +21960,10 @@ async function pausedDeadSection(browser, base) {
       holder.className = "peek on";
       holder.style.cssText = "position:fixed;left:20px;top:20px;width:420px;z-index:9999";
       holder.innerHTML = `<div class="peek-body">${peekBody(asked, null)}</div>`;
+      holder.insertAdjacentHTML("afterbegin", "<style>.peek *{transition:none!important}</style>");
       document.body.appendChild(holder);
       const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
-      const rgb = s => (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const rgb = s => (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number).map(v => /^color\(/.test(s) ? v * 255 : v);
       const ratio = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
       out.contrast = [];
       const skinNames = [...new Set([...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules].map(r => (r.selectorText || "").match(/data-skin="([a-z0-9-]+)"/)).filter(Boolean).map(m => m[1]); } catch (e) { return []; } }))];
@@ -21848,6 +21975,16 @@ async function pausedDeadSection(browser, base) {
           bar: ratio(rgb(cs(".peek-pausedbar", "color")), rgb(cs(".peek-pausedbar", "backgroundColor"))),
           resume: ratio(rgb(cs(".peek-resume", "color")), rgb(cs(".peek-resume", "backgroundColor"))),
           quote: ratio(rgb(cs(".peek-pausedq i", "color")), bg1) });
+        holder.classList.add("hued");
+        let worst = 99;
+        for (let h = 0; h < 360; h += 10) {
+          holder.style.setProperty("--ghue", String(h));
+          worst = Math.min(worst, ratio(rgb(cs(".peek-pausedbar", "color")), rgb(cs(".peek-pausedbar", "backgroundColor"))),
+            ratio(rgb(cs(".peek-resume", "color")), rgb(cs(".peek-resume", "backgroundColor"))));
+        }
+        out.contrast[out.contrast.length - 1].hued = worst;
+        holder.classList.remove("hued");
+        holder.style.removeProperty("--ghue");
       }
       holder.remove();
       out.closedEnded = termEnded(cards.closed);
@@ -21869,12 +22006,13 @@ async function pausedDeadSection(browser, base) {
           let h = document.getElementById("pb-shot");
           if (!h) { h = document.createElement("div"); h.id = "pb-shot"; h.className = "peek on"; h.style.cssText = "position:fixed;left:20px;top:20px;width:420px;z-index:9999"; document.body.appendChild(h); }
           h.innerHTML = `<div class="peek-body">${peekBody(t, null)}</div>`;
+          h.classList.add("hued"); h.style.setProperty("--ghue", "350");
         }, r.skin);
         await p.locator("#pb-shot").screenshot({ path: process.env.PAUSEDBAR_SHOTS + "/paused-" + r.skin + ".png" });
       }
     }
     for (const r of got.contrast) {
-      if (r.bar < 4.5 || r.resume < 4.5 || r.quote < 3) fail("pausedDead: the paused hover text is hard to read in skin " + r.skin + ": " + JSON.stringify(r));
+      if (r.bar < 4.5 || r.resume < 4.5 || r.quote < 3 || r.hued < 4.5) fail("pausedDead: the paused hover text is hard to read in skin " + r.skin + ": " + JSON.stringify(r));
     }
     if (got.askedPaused !== "paused") fail("pausedDead: a paused card with an open question reads '" + got.askedPaused + "' in the hover, want paused");
     for (const k of ["paused", "parked"]) {
@@ -25738,7 +25876,7 @@ async function termNeedsYouSection(browser, base) {
         card("blocked", { status: "needs-input", recap: "needs: a token", reported_at: now }),
         card("shipped", { status: "done", supervised: false, report_sha: "4f2dc4f0b1", recap: "built it", reported_at: older, spawned_by: "@human" }),
         card("gated", { status: "needs-input", ask: "approve the mock", ask_at: new Date(Date.now() - 600000).toISOString(), ask_verb: "approve", ask_stage: "design" }),
-        card("gatedAnswered", { status: "needs-input", ask: "which one", ask_at: hour, ask_verb: "answer", prompted_at: now })
+        card("gatedAnswered", { status: "needs-input", ask: "which one", ask_at: hour, ask_verb: "answer", human_at: now })
       ];
       boardCards = async () => window.__cards;
       lastTasks = window.__cards;
@@ -25953,7 +26091,7 @@ async function yqTourFixesSection(browser, base) {
     if (!pane.ok || pane.box || !/go test/.test(pane.text)) fail("yqTourFixes: the permission pane is wrong: " + JSON.stringify(pane));
 
     await p.evaluate(() => { yqOpenAsk(yqAsks(lastTasks).find(x => x.key === "card:mark")); });
-    await p.evaluate(() => { window.__cards = window.__cards.map(c => c.id === "mark" ? Object.assign({}, c, { prompted_at: new Date(Date.now() + 1000).toISOString() }) : c); lastTasks = window.__cards; yqPaint(); });
+    await p.evaluate(() => { window.__cards = window.__cards.map(c => c.id === "mark" ? Object.assign({}, c, { human_at: new Date(Date.now() + 1000).toISOString() }) : c); lastTasks = window.__cards; yqPaint(); });
     if (await p.evaluate(() => yqView.key !== "" || !document.getElementById("yq-ask").textContent.includes("Pick an ask"))) fail("yqTourFixes: the pane stayed on an ask that left the list");
 
     await p.evaluate(() => { yqOpenAsk(yqAsks(lastTasks).find(x => x.key === "card:try")); yqView.mode = "term"; yqView.at = Date.now(); termTask = lastTasks.find(c => c.id === "try"); switchView("terms"); renderHeldStrip(); yqPaintAsk(true); });
@@ -33217,6 +33355,7 @@ async function main() {
     await unit("phoneKeyLit", () => phoneKeyLitSection(browser, base));
     await unit("shiftMenu", () => shiftMenuSection(browser, base));
     await unit("termMenu", () => termMenuSection(browser, base));
+    await unit("termRowHover", () => termRowHoverSection(browser, base));
     await unit("closeOneDialog", () => closeOneDialogSection(browser, base));
     await unit("notifyCommand", () => notifyCommandSection(browser, base));
     await unit("presence", () => presenceSection(browser, base));

@@ -186,6 +186,7 @@ type Daemon struct {
 	ph hostLink
 	// cmem is each card's memory, read from the pty host. See cardmem.go.
 	cmem cardMem
+	cpu  cardCPU
 	// stopRunners is set by a stop that was asked to end every runner, host-held ones included (`atrium stop
 	// --runners`). Unset, a stop leaves the runners the pty host holds up. See stopSupervised.
 	stopRunners atomic.Bool
@@ -641,6 +642,8 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	d.ap.StopDocShare = d.StopDocShare
 	d.ap.StopDocShareFor = d.StopDocShareFor
 	d.ap.DocShares = d.DocShares
+	d.ap.DocShareSetup = d.DocShareSetup
+	d.ap.Previews = d.PreviewsAdmin()
 	d.ap.AuthConfig = func() any { return d.AuthView() }
 	d.ap.SaveAuth = d.SaveAuthBody
 	d.ap.Rooms = d.Rooms
@@ -1719,7 +1722,7 @@ func (d *Daemon) initServices() {
 		},
 	})
 	d.Service = publish.New(publish.Config{
-		St: d.st, Ap: d.ap, Sup: d.sup, Publish: func(id string) { d.Publish(id) },
+		St: d.st, Ap: d.ap, Sup: d.sup, Publish: func(id string) { d.Publish(id) }, Hub: d.hublinkService.HubCall,
 		Opts: func() publish.Options {
 			return publish.Options{HumanAddr: d.opts.HumanAddr, Room: d.opts.Room, DBPath: d.opts.DBPath}
 		},

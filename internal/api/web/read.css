@@ -34,7 +34,7 @@
   :root, :root[data-width] { --read-w: 100%; }
   html, body, :root.plain body { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
   body { font-size: 11pt; }
-  body::before, header, .sharebox, .cut, .zoom, #skin, #share-err, .mock, [class*="mock-bar"] { display: none !important; }
+  body::before, header, .sharebox, .cut, .zoom, #skin, .mock, [class*="mock-bar"] { display: none !important; }
   .md { padding: 0; color: #000; }
   .md > * { max-width: 100%; }
   .md, .md * { color: #000 !important; background: none !important; }

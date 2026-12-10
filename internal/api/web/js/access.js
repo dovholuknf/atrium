@@ -30,7 +30,7 @@ const acEsc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function accessRefresh(msg) {
-  try { accessUI.state = await accessApi.load(); accessUI.msg = msg || ""; }
+  try { accessUI.state = await accessApi.load(); accessUI.msg = msg || ""; await pvLoad(); }
   catch (e) { accessUI.msg = "could not read the list: " + e.message; }
   paintAccess();
 }
@@ -63,6 +63,7 @@ const AC_SVG = {
 };
 
 function accessIcon(kind, mode) {
+  if (kind === "previews") return PV_ICO();
   const logo = kind === "ziti" ? zitiLogo() : kind === "zrok" ? zrokLogo() : AC_SVG.addr;
   const badge = kind === "zrok" && mode ? `<i class="ac-badge">${mode === "public" ? AC_SVG.globe : AC_SVG.lock}</i>` : "";
   return `<span class="ac-ico" data-kind="${kind}">${logo}${badge}</span>`;
@@ -72,11 +73,12 @@ function accessMenu() {
   const items = [["ziti", "", "OpenZiti", "Join a network, upload a .jwt or import a cert"],
     ["zrok", "private", "zrok private", "Closed, only accounts you grant"],
     ["zrok", "public", "zrok public", "A reserved URL behind your sign-in"],
+    ...(flagOn("previews") ? [["previews", "", ...pvMenuItem().slice(1)]] : []),
     ["address", "", "My own address", "Your interface, hostname or proxy"]];
   const off = accessUI.readOnly ? [] : accessUI.transports.filter(t => t.switchable && !t.on);
   return `<div class="ac-menu"><button class="go" aria-haspopup="menu" aria-expanded="${!!accessUI.menu}"
       onclick="accessToggleMenu()">Access Atrium <b>+</b></button><span class="hintline" id="ac-msg">${acEsc(accessUI.msg)}</span>${accessUI.menu ? `<div class="ac-drop" role="menu">${
-    items.map(([k, m, t, s]) => `<button role="menuitem" data-tip="${acEsc(s)}" onclick="accessStartAdd('${k}','${m}')">` +
+    items.map(([k, m, t, s]) => `<button role="menuitem" data-tip="${acEsc(s)}" onclick="${k === "previews" ? "pvOpen()" : `accessStartAdd('${k}','${m}')`}">` +
       `${accessIcon(k, m)}<span class="ac-opt">${t}<small>${acEsc(s)}</small></span></button>`).join("")
   }${off.map(t => `<button role="menuitem" data-tip="Bind it on the hub now" onclick="accessTurnOn('${acEsc(t.name)}')">` +
       `${accessIcon(t.name.includes("zrok") ? "zrok" : "ziti", "")}<span class="ac-opt">${acEsc(t.label || t.name)}<small>Off now, bind it on the hub</small></span></button>`).join("")
@@ -222,6 +224,7 @@ function accessRead(id, input) {
 function accessForm() {
   const kind = accessUI.adding, f = accessUI.form;
   if (!kind) return "";
+  if (kind === "previews") return pvForm();
   let rows = accessRow("name", "name", `<input id="ac-f-name" placeholder="phone, office, lab">`) +
     accessRow("serves", "serves", accessSelect("serves", "serves", f.serves || "both",
       [["both", "the board and the room link"], ["board", "the board"], ["link", "the room link"]]));
@@ -277,7 +280,7 @@ function paintAccess() {
   accessUI.fresh = false;
   const s = accessUI.state;
   const on = accessUI.transports.filter(t => t.on || t.state !== "off");
-  const list = on.map(accessTransport).join("") + (s.entries || []).map(accessEntry).join("") ||
+  const list = on.map(accessTransport).join("") + (s.entries || []).map(accessEntry).join("") + (flagOn("previews") ? pvCard() : "") ||
     `<div class="ac-empty">Nothing yet. Atrium works with no overlay at all, on this machine.</div>`;
   const wait = (s.waiting || []).length ? `<h4 class="ac-sec">Rooms waiting for approval</h4>` +
     s.waiting.map(r => `<div class="ac-row"><span class="grow"><span class="ac-name">${acEsc(r.name)}</span>
@@ -291,7 +294,8 @@ function paintAccess() {
     const el = document.getElementById(id);
     if (el) { if (el.type === "checkbox") el.checked = typed[id]; else el.value = typed[id]; }
   }
-  if (accessUI.adding) accessRegate();
+  if (accessUI.adding === "previews") pvShowChecks();
+  else if (accessUI.adding) accessRegate();
   clearTimeout(accessUI.poll);
   if ((s.entries || []).some(e => e.state === "signing in")) accessUI.poll = setTimeout(() => accessRefresh(accessUI.msg), 3000);
 }

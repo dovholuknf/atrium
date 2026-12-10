@@ -1769,7 +1769,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <div class="field">
       <label class="check">
         <input type="checkbox" id="s-cleancopy" checked onchange="setCleanCopy(this.checked)">
-        <span>clean copy by default <span class="help" tabindex="0" onclick="event.preventDefault()" data-tip="ctrl-c and copy on select give the selection without the claude prompt and the spaces at the start and end of each line. The button by the selection then copies it as shown. Off, every copy is as shown. Kept in this browser only.">?</span></span>
+        <span>clean copy by default <span class="help" tabindex="0" onclick="event.preventDefault()" data-tip="ctrl-c and copy on select give the selection without the claude prompt, the indent every line shares and the spaces at the end of each line. The button by the selection then copies it as shown. Off, every copy is as shown. Kept in this browser only.">?</span></span>
       </label>
     </div>
     <div class="field">
@@ -2172,10 +2172,14 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="headsup" onchange="flagSet(this.dataset.flag, this.checked)"> use the restart heads-up</label>
           <label>review <span class="help" tabindex="0" data-tip="Walking an agent's changes: the walk ready chip on a done card and its toast, Review the changes in the card menu, the review drawer beside the terminal, the review view in the chat tab, and a pull's walk page.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="walk" onchange="flagSet(this.dataset.flag, this.checked)"> use the review</label>
+          <label>share previews <span class="help" tabindex="0" data-tip="Share one markdown or html page with anyone through a zrok share: the Share publicly button in a page header, and Share previews with anyone under settings, accessing atrium. Off hides both. Kept in this browser only.">?</span></label>
+          <label class="ac-check"><input type="checkbox" data-flag="previews" onchange="flagSet(this.dataset.flag, this.checked)"> use share previews</label>
           <label>stack <span class="help" tabindex="0" data-tip="The stack tab.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="stack" onchange="flagSet(this.dataset.flag, this.checked)"> show stack tab</label>
           <label>stalls</label>
           <label class="ac-check"><input type="checkbox" data-flag="stalls" onchange="flagSet(this.dataset.flag, this.checked)"> record board stalls to the room log</label>
+          <label>stuck in a tool call <span class="help" tabindex="0" data-tip="A card whose tool call has run 15 minutes or more while its processes used almost no CPU is flagged stuck, and its launcher is told. Saved on this room.">?</span></label>
+          <label class="ac-check"><input id="s-stuckintool" type="checkbox" data-saves="saveStuckInTool"> flag a tool call that waits on nothing</label>
           <label>waiting-on-you chip <span class="help" tabindex="0" data-tip="A chip on a terminal row with the questions and approvals that card has waiting on you. Click it to open them.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="waitchip" onchange="flagSet(this.dataset.flag, this.checked)"> chip on terminal rows</label>
         </div>
@@ -3796,6 +3800,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/phone-bell.js"></script>
 <script src="/js/settings.js"></script>
 <script src="/js/overlays.js"></script>
+<script src="/js/previews.js"></script>
 <script src="/js/access.js"></script>
 <script src="/js/files-rules.js"></script>
 <script src="/js/notes-files.js"></script>

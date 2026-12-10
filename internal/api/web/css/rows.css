@@ -19,7 +19,7 @@
     transition: background .14s;
   }
   .row:last-child { border-bottom: none; }
-  .row:hover { background: rgba(var(--chip-rgb),.4); }
+  .row:not(.stackrow):hover { background: rgba(var(--chip-rgb),.4); }
   .wait {
     font: 700 var(--fs-2xl)/1 var(--mono); color: var(--warn); min-width: 62px; text-align: right;
   }
@@ -76,7 +76,6 @@
   .row.line .asker { flex: none; max-width: 150px; }
   /* The stack: one row per card, the same facts the board shows. */
   .stackrow { cursor: pointer; align-items: center; }
-  .stackrow:hover { background: var(--lift); }
   .stackrow.attn { border-left: 3px solid var(--warn); }
   .stackrow .wait {
     flex: none; min-width: 78px; font-family: var(--mono); color: var(--warn);

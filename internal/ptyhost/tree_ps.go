@@ -32,3 +32,6 @@ func treeMem(pid int, _ string) int64 {
 	}
 	return kb * 1024
 }
+
+// treeCPU is not read here: 0 says unknown, and a caller never calls a card quiet on it.
+func treeCPU(int, string) int64 { return 0 }

@@ -22,6 +22,10 @@ const SettingGlobalAuto = "global_auto"
 // flagged `long-turn` and its launcher told once. Empty is 45.
 const SettingEscalateTurnAfter = "escalate_turn_after"
 
+// SettingEscalateIdleToolAfter is how many minutes one tool call may run with its card's processes idle before the
+// card is flagged `stuck-in-tool`. Empty is 15.
+const SettingEscalateIdleToolAfter = "escalate_idle_tool_after"
+
 // SettingSweepDead is how long a dead card stays on the board before it is
 // ARCHIVED, in seconds. `off` means never, and unset means the default.
 //

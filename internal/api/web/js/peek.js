@@ -851,6 +851,9 @@ function openPeek(id, anchor, mode) {
   peekMode = mode || "menu";
   el.dataset.id = id;
   el.classList.toggle("pinned", peekMode === "menu");
+  const hue = anchor ? getComputedStyle(anchor).getPropertyValue("--ghue").trim() : "";
+  el.classList.toggle("hued", !!hue);
+  if (hue) el.style.setProperty("--ghue", hue); else el.style.removeProperty("--ghue");
   const box = el.querySelector(".peek-body");
   // Measured where the pointer was when it opened, and again from the same
   // point when the numbers land and it grows.

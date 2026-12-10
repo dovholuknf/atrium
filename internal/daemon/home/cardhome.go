@@ -385,11 +385,21 @@ func AddHomeWorktree(clone string, dd HomeDirs, branch, base, slug string, env [
 		return branch, "", WrapGit("add the worktree", err)
 	}
 	if fromDefault && Unborn(clone) {
-		_, err = shared.GitIn(clone, gitexec.WorktreeAdd{Path: dd.Work, NewBranch: branch, Orphan: true})
-		return branch, "", WrapGit("add the worktree", err)
+		base = shared.DefaultCullInto
 	}
-	if base, err = freshHubBase(clone, base, env); err != nil {
-		return "", "", err
+	fresh, ferr := freshHubBase(clone, base, env)
+	if ferr != nil && !(fromDefault && Unborn(clone)) {
+		return "", "", ferr
+	}
+	if ferr == nil {
+		base = fresh
+	}
+	if !RefExists(clone, base) {
+		if Unborn(clone) {
+			_, err = shared.GitIn(clone, gitexec.WorktreeAdd{Path: dd.Work, NewBranch: branch, Orphan: true})
+			return branch, "", WrapGit("add the worktree", err)
+		}
+		return "", "", fmt.Errorf("branch %s does not exist in this repo: pick another base for the card, or fetch %s into the clone first", base, base)
 	}
 	_, err = shared.GitIn(clone, gitexec.WorktreeAdd{Path: dd.Work, NewBranch: branch, Commitish: base})
 	return branch, base, WrapGit("add the worktree", err)
@@ -517,6 +527,17 @@ func WrapGit(what string, err error) error {
 		return nil
 	}
 	return fmt.Errorf("could not %s: %v", what, err)
+}
+
+// RefExists says rev names a commit in the clone.
+func RefExists(clone, rev string) bool {
+	_, err := shared.GitIn(clone, gitexec.RevParseVerify{Rev: rev + "^{commit}", Quiet: true})
+	return err == nil
+}
+
+// HeadUnborn says the clone's default branch has no commit, whatever other branches exist.
+func HeadUnborn(clone string) bool {
+	return !RefExists(clone, "HEAD")
 }
 
 // Unborn says a clone has no commit yet, as a fresh `git init` has none: there is no base to branch from.
