@@ -73,7 +73,7 @@ type ZrokPreviewBinder struct{ Extra []string }
 func (z ZrokPreviewBinder) root(env string) (env_core.Root, error) {
 	for _, e := range PreviewEnvs(z.Extra...) {
 		if e.Dir == env {
-			root, err := transport.LoadZrokRoot(env)
+			root, err := transport.LoadZrokRoot(e.Dir)
 			if err != nil {
 				return nil, fmt.Errorf("could not read the zrok environment: %w", err)
 			}
