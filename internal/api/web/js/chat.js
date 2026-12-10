@@ -154,6 +154,7 @@ function chatView(on) {
     layout.style.setProperty("--termw", clampTermW(termListW) + "px");
     list.classList.add("in-chat");
     chatSelect(chatId);
+    chatBarPlace();
     renderTermList();
   } else {
     list.classList.remove("in-chat");
@@ -162,11 +163,28 @@ function chatView(on) {
     document.getElementById("term-rail").after(list);
     list.after(grip);
     chatBridges(document.getElementById("term-layout"));
+    chatBarPlace();
     chatShow();
     // Rows were marked for the chat; the terminals tab draws its own.
     renderTermList();
   }
 }
+
+// The terminals' filter bar, lent to this view above the list and the pane while `chatbar` is on, and put back first in
+// the terminals view when it is not. The one element, so its buttons and its saved state are the terminals tab's own.
+function chatBarPlace() {
+  const bar = document.getElementById("fd-terms"), chat = document.getElementById("chat"), terms = document.getElementById("terms");
+  if (!bar || !chat || !terms) return;
+  const here = chatLent && flagOn("chatbar");
+  if (here && bar.parentNode !== chat) {
+    chat.prepend(bar);
+    fdFitInline("terms", true);
+  } else if (!here && bar.parentNode !== terms) {
+    terms.prepend(bar);
+    fdFitInline("terms", true);
+  }
+}
+window.addEventListener("emerging", chatBarPlace);
 
 function chatToTerminal() { if (chatId) attachTask(chatId); }
 

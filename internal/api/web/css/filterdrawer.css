@@ -98,7 +98,7 @@
      own background, the summary at the left and a chevron after it. Opening it pushes the content below down. It bleeds
      out of `main`'s padding to reach the edges. The terminals tab keeps the overlay look above, so none of this applies there. */
   .fdrawer.fstrip { margin: -20px -26px 12px; z-index: auto; }
-  #terms > .fdrawer.fstrip { margin: -20px -26px 8px; z-index: 45; }
+  #terms > .fdrawer.fstrip, #chat > .fdrawer.fstrip { margin: -20px -26px 8px; z-index: 45; }
   .fstrip .fline {
     min-height: 34px; padding: 2px var(--row-x); gap: var(--sp-3);
     background: rgb(var(--bg1-rgb)); border: 0; border-bottom: 1px solid var(--stroke-dim); border-radius: 0;
@@ -132,7 +132,7 @@
   /* The terminals tab keeps the overlay: the strip is one row in flow and the panel hangs over the terminal's top rows,
      so the terminal keeps its row count (no fit, no resize to the pty) and stays anchored at the bottom. */
   @media (max-width: 520px) {
-    .fdrawer.fstrip, #terms > .fdrawer.fstrip { margin: -14px -12px 8px; }
+    .fdrawer.fstrip, #terms > .fdrawer.fstrip, #chat > .fdrawer.fstrip { margin: -14px -12px 8px; }
     .fstrip .fline { min-height: 44px; padding: 2px 12px; }
     .fstrip .fsum { max-width: 60%; }
     .fstrip .filtersbtn { min-height: 40px; min-width: 44px; }

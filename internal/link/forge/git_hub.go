@@ -47,6 +47,15 @@ type GitSettings interface {
 	SetGitCreateOnPush(on bool) error
 }
 
+// OperatorPushSettings is the operator's push token, which hubstore.Store has too.
+type OperatorPushSettings interface {
+	OperatorPushOn() (bool, error)
+	SetOperatorPushOn(on bool) error
+	OperatorPushHasToken() (bool, error)
+	NewOperatorPushToken() (string, error)
+	RevokeOperatorPushToken() error
+}
+
 // StashRetentionSettings is the retention of a close's stash, which hubstore.Store has too. GitSettings does not ask for
 // it so a stand-in that predates it still serves the rest.
 type StashRetentionSettings interface {
@@ -169,6 +178,9 @@ func (p *Service) ServeGit(w http.ResponseWriter, r *http.Request, sub string) {
 		return
 	case "git/settings":
 		p.serveGitSettings(w, r, fail)
+		return
+	case "git/operator-push":
+		p.serveOperatorPush(w, r, fail)
 		return
 	case "git/release":
 		p.serveGitRelease(w, r, g, fail)
@@ -398,4 +410,67 @@ func branchesRepo(q string) (repo string, local bool, err error) {
 		return "", true, nil
 	}
 	return "", false, err
+}
+
+// serveOperatorPush answers GET and PUT /_hub/git/operator-push: {"on": false, "has_token": false}. A PUT takes
+// {"on": bool}, {"new_token": true}, which answers the token once, or {"revoke": true}. FOR THE MACHINE THE HUB RUNS ON.
+func (p *Service) serveOperatorPush(w http.ResponseWriter, r *http.Request, fail func(int, string)) {
+	p.mu.Lock()
+	st := p.gitSettings
+	p.mu.Unlock()
+	op, ok := st.(OperatorPushSettings)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	out := map[string]any{}
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPut:
+		var in struct {
+			On       *bool `json:"on"`
+			NewToken bool  `json:"new_token"`
+			Revoke   bool  `json:"revoke"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
+			fail(http.StatusBadRequest, "could not read that: "+err.Error())
+			return
+		}
+		if in.On == nil && !in.NewToken && !in.Revoke {
+			fail(http.StatusBadRequest, "say on, new_token or revoke")
+			return
+		}
+		var err error
+		switch {
+		case in.On != nil:
+			err = op.SetOperatorPushOn(*in.On)
+		case in.NewToken:
+			var tok string
+			if tok, err = op.NewOperatorPushToken(); err == nil {
+				out["token"] = tok
+			}
+		default:
+			err = op.RevokeOperatorPushToken()
+		}
+		if err != nil {
+			fail(http.StatusInternalServerError, "could not save that: "+err.Error())
+			return
+		}
+		p.RecordAudit("", "operator-push-set", "")
+	default:
+		fail(http.StatusMethodNotAllowed, "that has to be a GET or a PUT")
+		return
+	}
+	on, err := op.OperatorPushOn()
+	if err == nil {
+		var has bool
+		if has, err = op.OperatorPushHasToken(); err == nil {
+			out["on"], out["has_token"] = on, has
+		}
+	}
+	if err != nil {
+		fail(http.StatusInternalServerError, "could not read the settings: "+err.Error())
+		return
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }

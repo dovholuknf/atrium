@@ -53,7 +53,12 @@ func (s *Server) hookStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, rep)
+	// CardGuard says this room puts atrium's subagent guard in every claude card's launch settings, which a room
+	// too old to say does not. The hub reports a room without it (internal/link/setupwatch.go).
+	writeJSON(w, http.StatusOK, struct {
+		*claudeconf.HookReport
+		CardGuard bool `json:"card_guard"`
+	}{rep, claudeconf.HookExe("") != ""})
 }
 
 // installHooks writes hooks and reports where the old file went.

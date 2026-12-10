@@ -631,6 +631,13 @@ func leanSettings(user []byte, stopHook string, agents []string, hk *hooks) (str
 			"hooks":   []any{map[string]any{"type": "command", "command": cmd}},
 		})
 	}
+	// Plain Claude subagents, refused on every card whatever the user's settings hold. See guardhook.go.
+	if hk.subagentsHookCommand != nil {
+		if cmd := hk.subagentsHookCommand(user); cmd != "" {
+			pre, _ := hooks["PreToolUse"].([]any)
+			hooks["PreToolUse"] = append(pre, subagentsHookEntry(cmd))
+		}
+	}
 	// The time line, one per prompt, in place of the operator's own prompt hooks that were dropped above.
 	if hk.nowHookCommand != nil {
 		if cmd := hk.nowHookCommand(); cmd != "" {
@@ -764,6 +771,7 @@ type leanHooks struct {
 	noPollHookCommand     func() string
 	nowHookCommand        func() string
 	stopHookCommand       func() string
+	subagentsHookCommand  func(user []byte) string
 }
 
 func defaultLeanHooks() leanHooks {
@@ -775,5 +783,6 @@ func defaultLeanHooks() leanHooks {
 		noPollHookCommand:     noPollHookCommand,
 		nowHookCommand:        nowHookCommand,
 		stopHookCommand:       stopHookCommand,
+		subagentsHookCommand:  subagentsHookCommand,
 	}
 }

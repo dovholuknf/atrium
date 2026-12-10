@@ -46,6 +46,34 @@ func TestGuardHookOffByDefault(t *testing.T) {
 	}
 }
 
+// The subagents hook every card launches with runs the subagent rule alone, with ATRIUM_GUARD unset.
+func TestSubagentsHookRunsWithTheGuardOff(t *testing.T) {
+	env := guardFakeEnv{vars: map[string]string{}}
+	for _, c := range []struct {
+		tool  string
+		input map[string]any
+		want  string
+	}{
+		{"Agent", map[string]any{"subagent_type": "general-purpose"}, "deny"},
+		{"Task", map[string]any{}, "deny"},
+		{"Agent", map[string]any{"subagent_type": "Explore"}, "deny"},
+		{"Agent", map[string]any{"subagent_type": "Plan"}, "deny"},
+		{"Agent", map[string]any{"subagent_type": "web-fetch"}, ""},
+		{"Bash", map[string]any{"command": "git -C /x status"}, ""},
+	} {
+		if got := guardDecision(t, subagentsHook(guardCall(c.tool, c.input), env)); got != c.want {
+			t.Errorf("%s %v: %q, want %q", c.tool, c.input, got, c.want)
+		}
+	}
+	env.vars["ATRIUM_ONLY_SUBAGENTS"] = "0"
+	if out := subagentsHook(guardCall("Agent", map[string]any{"subagent_type": "general-purpose"}), env); out != nil {
+		t.Fatalf("ATRIUM_ONLY_SUBAGENTS=0, the lean_agents lift, still refused: %s", out)
+	}
+	if out := subagentsHook([]byte("not json"), env); out != nil {
+		t.Fatalf("a bad payload printed %s", out)
+	}
+}
+
 func TestGuardHookBuiltin(t *testing.T) {
 	env := guardFakeEnv{vars: map[string]string{"ATRIUM_GUARD": "on"}}
 	for _, c := range []struct {

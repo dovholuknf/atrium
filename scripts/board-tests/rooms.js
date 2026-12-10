@@ -1545,6 +1545,7 @@ async function roomsDashSection(browser, base) {
     // The board's own refresh keeps polling beside it, so a fetch is laid at the
     // dashboard's door only when the dashboard is on its stack, and anything to
     // the hub's endpoints counts whoever asked.
+    const reqsBefore = reqs.length;
     await p.evaluate(() => {
       window.__rdFetches = [];
       const was = window.fetch;
@@ -1559,7 +1560,7 @@ async function roomsDashSection(browser, base) {
     });
     await fakeTick(p, 4300);
     const dashFetches = await p.evaluate(() => window.__rdFetches);
-    const hubReqs = reqs.filter(r => / \/_hub\//.test(r));
+    const hubReqs = reqs.slice(reqsBefore).filter(r => / \/_hub\//.test(r));
     if (dashFetches.length || hubReqs.length) {
       fail("the open rooms menu made requests while it repainted: " + dashFetches.concat(hubReqs).join(" | "));
     }

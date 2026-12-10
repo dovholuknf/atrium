@@ -491,6 +491,22 @@ func TestPRRunnerBudgetStopsAndRetryRaisesOnce(t *testing.T) {
 	}
 }
 
+func TestPRRunnerZeroBudgetHasNoLimit(t *testing.T) {
+	t.Parallel()
+	f := newPRFix(t)
+	if _, err := f.st.SavePRRecipe(store.PRRecipe{Name: "default", Harness: "claude", Panel: store.DefaultPRPanel,
+		VerifyAt: "med", Critics: "[]", WalkerBrief: "x", BudgetUSD: 0, TurnsCap: 12}); err != nil {
+		t.Fatal(err)
+	}
+	p := f.run(t)
+	if p.State != store.PRReady || p.CostUSD < 0.17 {
+		t.Fatalf("%s %q cost %.3f", p.State, p.RunError, p.CostUSD)
+	}
+	if rv := readReview(t, p); rv.BudgetFailed || rv.BudgetUSD != 0 {
+		t.Fatalf("review.json: %+v", rv)
+	}
+}
+
 func TestPRRunnerAbortMidStepLeavesAborted(t *testing.T) {
 	t.Parallel()
 	f := newPRFix(t)

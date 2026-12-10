@@ -1,13 +1,17 @@
 package daemon
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -136,7 +140,8 @@ func landedNames(branch, into string) []string {
 }
 
 // landedInto says whether every commit of branch is on `into`: by ancestry, or by patch id (subjects alone are not
-// enough to delete on). dir is any checkout or git dir of the repository.
+// enough to delete on). A branch that never carried a commit past where it was created is not landed, though it is an
+// ancestor of its base. dir is any checkout or git dir of the repository.
 func landedInto(dir, branch, into string) (bool, error) {
 	refs, err := readRefs(dir, landedNames(branch, into)...)
 	if err != nil {
@@ -162,6 +167,9 @@ func landedWith(dir, branch, into string, have map[string]string) (bool, string,
 	if tip == "" {
 		return false, "", fmt.Errorf("branch %s is not there", branch)
 	}
+	if neverCarried(dir, branch) {
+		return false, "", nil
+	}
 	for _, ref := range refs {
 		ok, err := isAncestor(dir, head, ref)
 		if err != nil {
@@ -186,6 +194,44 @@ func landedWith(dir, branch, into string, have map[string]string) (bool, string,
 		}
 	}
 	return false, "", nil
+}
+
+// neverCarried says whether branch is still at or behind the commit it was created at, so nothing on it is its own.
+func neverCarried(dir, branch string) bool {
+	start := branchStart(dir, branch)
+	if start == "" {
+		return false
+	}
+	ok, err := isAncestor(dir, "refs/heads/"+branch, start)
+	return err == nil && ok
+}
+
+// branchStart is the commit branch was created at, from the first line of its reflog, or "" when git kept no record of
+// the creation. A branch created from its own copy on a remote brought that copy's work with it, so it has no start.
+func branchStart(dir, branch string) string {
+	p, err := gitIn(dir, gitexec.RevParseGitPath{Path: "logs/refs/heads/" + branch})
+	if err != nil || p == "" {
+		return ""
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	line, _ := bufio.NewReader(f).ReadString('\n')
+	fields, msg, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "\t")
+	from, created := strings.CutPrefix(msg, "branch: Created from ")
+	words := strings.Fields(fields)
+	if !ok || !created || len(words) < 2 {
+		return ""
+	}
+	if _, rest, remote := strings.Cut(from, "/"); remote && rest == branch {
+		return ""
+	}
+	return words[1]
 }
 
 func gitsyncLanded(ctx context.Context, run *gitsync.Runner, dir, ref, tip string) (bool, error) {
@@ -281,7 +327,7 @@ func (d *Daemon) landedOne(t *store.Task, grace time.Duration, now time.Time) {
 	}
 	plan, err := inspectCull(t.Worktree, DefaultCullInto)
 	if err != nil || !plan.merged {
-		if err == nil && now.Sub(idleSince) >= grace {
+		if err == nil && now.Sub(idleSince) >= grace && !neverCarried(t.Worktree, plan.branch) {
 			d.keepLanded(t, "not pruned: "+plan.branch+" has commits not on "+DefaultCullInto)
 		} else {
 			d.landedSet(t.ID, "")

@@ -79,11 +79,22 @@ func askSet(ctx context.Context, body map[string]any) (string, bool, error) {
 	return id, res.Recorded, nil
 }
 
-// linkFor is atrium_link on the stdio server: the room's link endpoint for this session's card.
-func linkFor(ctx context.Context, p string) (string, error) {
+// linkFor is atrium_link on the stdio server: the room's link endpoint for this session's card, or for the card named.
+func linkFor(ctx context.Context, p, cardName string) (string, error) {
 	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	if me == "" {
 		return "", fmt.Errorf("atrium_link is for a session atrium knows. this one has no ATRIUM_AGENT_NAME")
+	}
+	query := "path=" + url.QueryEscape(p)
+	if cardName != "" {
+		if i := strings.LastIndex(cardName, "@"); i > 0 {
+			if r := cardName[i+1:]; !strings.EqualFold(r, strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM"))) {
+				return "", fmt.Errorf("%s is on room %s, and this session links only its own room's cards. "+
+					"ask your launcher for that link", cardName, r)
+			}
+			cardName = cardName[:i]
+		}
+		me, query = cardName, "card=1"
 	}
 	id, _, err := resolvePeer(ctx, me)
 	if err != nil {
@@ -92,7 +103,7 @@ func linkFor(ctx context.Context, p string) (string, error) {
 	var res struct {
 		URL string `json:"url"`
 	}
-	if err := ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id)+"/link?path="+url.QueryEscape(p), nil, &res); err != nil {
+	if err := ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id)+"/link?"+query, nil, &res); err != nil {
 		return "", err
 	}
 	return res.URL, nil

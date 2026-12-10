@@ -51,7 +51,8 @@ func TestTheWalkLineNamesTheCardInItsFilesLinkOnlyWhenNameLinksIsOn(t *testing.T
 	d.opts.HumanAddr = "127.0.0.1:7781"
 	d.opts.Room = "r1"
 	task := &store.Task{ID: "c1", WireName: "r1/worker"}
-	if got := d.walkLinkLine(task); !strings.Contains(got, "/room/r1/c1/files/") || !strings.Contains(got, "/#card=c1&walk=") {
+	if got := d.walkLinkLine(task); !strings.Contains(got, "/room/r1/c1/files/") || !strings.Contains(got, "/#card=c1&walk=") ||
+		!strings.Contains(got, "atrium_link with card") {
 		t.Fatalf("off: %q", got)
 	}
 	if err := d.st.SetSetting(api.SettingNameLinks, "on"); err != nil {

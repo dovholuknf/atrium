@@ -1235,6 +1235,7 @@ function fillMachineFields(s) {
   if (stuckInTool) stuckInTool.checked = s.stuck_in_tool === true;
   const nameLinks = document.getElementById("s-namelinks");
   if (nameLinks) nameLinks.checked = s.name_links === true;
+  fillOperatorPush();
   fillIdlePark(s);
   // What an empty box comes out as. A search of the daemon's own PATH, so it
   // is not something the person reading the box could work out from here.
@@ -1980,6 +1981,58 @@ async function saveNameLinks() {
   }
   afterMachineSave();
   toast("saved", el.checked ? "links from now on name the card" : "links from now on carry the card's id");
+}
+
+// Operator pushes to the hub: the switch, a token made once, and its revoke. They live on the hub, not on this room.
+async function operatorPushCall(body) {
+  const r = await fetch("/_hub/git/operator-push", body ? { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("the hub answered " + r.status));
+  return j;
+}
+
+async function fillOperatorPush() {
+  const on = document.getElementById("s-operatorpush"), row = document.getElementById("s-operatorpush-tok");
+  if (!on || !row) return;
+  try {
+    const j = await operatorPushCall();
+    on.checked = j.on === true;
+    row.querySelector("[data-revoke]").hidden = !j.has_token;
+  } catch (e) {
+    on.disabled = true;
+    row.hidden = true;
+  }
+}
+
+async function saveOperatorPush() {
+  const el = document.getElementById("s-operatorpush");
+  try {
+    await operatorPushCall({ on: !!el.checked });
+  } catch (e) {
+    toast("that did not save", e.message);
+    return;
+  }
+  toast("saved", el.checked ? "git push hub works with your push token" : "your push token is refused");
+}
+
+async function newOperatorPushToken() {
+  try {
+    const j = await operatorPushCall({ new_token: true });
+    document.getElementById("s-operatorpush-out").textContent =
+      "printf 'protocol=http\\nhost=<the hub remote host:port>\\nusername=operator\\npassword=" + j.token + "\\n' | git credential approve";
+    document.getElementById("s-operatorpush-out").hidden = false;
+    toast("push token made", "shown once. run the command under it");
+  } catch (e) {
+    toast("that did not save", e.message);
+  }
+  fillOperatorPush();
+}
+
+async function revokeOperatorPushToken() {
+  try { await operatorPushCall({ revoke: true }); } catch (e) { toast("that did not save", e.message); return; }
+  document.getElementById("s-operatorpush-out").hidden = true;
+  toast("revoked", "the push token no longer works");
+  fillOperatorPush();
 }
 
 // The idle park timer is seconds on the wire and minutes in the box. `idle_park_after_now` is what is in force,

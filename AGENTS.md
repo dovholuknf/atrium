@@ -24,7 +24,7 @@ terminals. A card outlives its process, state lives on disk, and storage failure
 ## Rules
 
 - Never edit a shipped migration. A hook never fails a session. Never reorder the permission chain. Files leave
-  a card only to the card, an atrium path or an `open_paths` folder.
+  a card only to that card's own folder or an `open_paths` folder.
 - Never edit `CHANGELOG.md` or `docs/backlog.md`. The weekly roll-up card owns `CHANGELOG.md`, and the backlog is on
   the hub.
 - Before handing back, run `bash scripts/test-touched.sh` and nothing else.

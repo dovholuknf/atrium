@@ -10,13 +10,6 @@ func (d *Daemon) handleLoginStatus(w http.ResponseWriter, r *http.Request) {
 	if h, err := d.st.Harness(exe); err == nil && h != nil {
 		exe = h.Exe()
 	}
-	it := d.preflightOne(r.Context(), "claude", append([]string{exe}, preflightRunners["claude"]...), exe)
-	state := "out"
-	switch {
-	case it.OK:
-		state = "in"
-	case it.Error == "not found" || it.Error == "timeout":
-		state = "unknown"
-	}
+	state := d.claudeLoginState(exe)
 	writeJSONBody(w, map[string]string{"state": state})
 }

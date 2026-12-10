@@ -13,6 +13,7 @@ package cardurl
 import (
 	"html"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -74,6 +75,16 @@ func Name(wire, alias string) string {
 		return h
 	}
 	return strings.TrimPrefix(alias, "@")
+}
+
+// Terminal is where a human opens a card's terminal: `<board>/<room>/terminal/<handle>`. A card with no room or no wire
+// name gets the id form `#term=`, which keeps working for every link already sent.
+func Terminal(board, room, wire, id string) string {
+	handle := wire[strings.LastIndex(wire, "/")+1:]
+	if room == "" || handle == "" {
+		return board + "/#term=" + url.PathEscape(id)
+	}
+	return board + "/" + url.PathEscape(room) + "/terminal/" + url.PathEscape(handle)
 }
 
 // NotFound is the page for a card address of the wrong shape.

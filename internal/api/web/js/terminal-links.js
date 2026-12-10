@@ -1390,6 +1390,7 @@ function paintTermKind() {
   const shell = document.getElementById("t-kind-shell");
   if (agent) agent.classList.toggle("on", termKind !== "shell");
   if (shell) shell.classList.toggle("on", termKind === "shell");
+  if (typeof paneChatPaint === "function") paneChatPaint();
 }
 
 // Switch the pane between the runner's terminal and the card's shell.

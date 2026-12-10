@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -36,8 +36,9 @@ func manyCards(t *testing.T, n int) (*Server, []*store.Task) {
 	return New(st), tasks
 }
 
-// A row holding one absolute path sends the path and one token per folder above its file. It must be answered in
-// well under the 250 ms it took on a room with 35 cards, where every token resolved every open root again.
+// A row holding one absolute path sends the path and one token per folder above its file. It took 250 ms on a room
+// with 35 cards, where every token resolved every open root again. The work is counted rather than timed, so a loaded
+// merge room cannot fail it: one ask for the open roots a probe, each root resolved once, none again while fresh.
 func TestAProbeIsFastOnARoomWithManyCards(t *testing.T) {
 	s, tasks := manyCards(t, 40)
 	p := tasks[5].Worktree + "/internal/api/x.go"
@@ -47,24 +48,28 @@ func TestAProbeIsFastOnARoomWithManyCards(t *testing.T) {
 			toks = append(toks, p[:i])
 		}
 	}
+	// Every card's folder in open_paths, so the probe has as many roots to resolve as a room has cards.
+	var open []string
+	for _, task := range tasks {
+		open = append(open, task.Worktree)
+	}
+	if err := s.st.SetSetting(SettingOpenPaths, strings.Join(open, ";")); err != nil {
+		t.Fatal(err)
+	}
 	want := len(probed(t, s, tasks[5].ID, toks))
 	if want < 2 {
 		t.Fatalf("only %d of %d tokens came back", want, len(toks))
 	}
-
-	// The fastest run inside a few seconds, so a stalled merge room (52ms best of 50 once, 1ms idle) does not stand in for
-	// the 250ms regression, which stays over 50ms on every run.
-	per := time.Hour
-	for end := time.Now().Add(5 * time.Second); per > 50*time.Millisecond && time.Now().Before(end); {
-		at := time.Now()
-		if got := probed(t, s, tasks[5].ID, toks); len(got) != want {
-			t.Fatalf("%d tokens came back, then %d", want, len(got))
-		}
-		if d := time.Since(at); d < per {
-			per = d
-		}
+	roots := len(open)
+	if s.rootMemo.calls != 1 || s.rootMemo.resolved > roots {
+		t.Fatalf("a probe of %d tokens asked for the open roots %d times and resolved %d roots of %d",
+			len(toks), s.rootMemo.calls, s.rootMemo.resolved, roots)
 	}
-	if per > 50*time.Millisecond {
-		t.Fatalf("a probe of %d tokens took %v with 40 cards, want under 50ms", len(toks), per)
+	first := s.rootMemo.resolved
+	if got := probed(t, s, tasks[5].ID, toks); len(got) != want {
+		t.Fatalf("%d tokens came back, then %d", want, len(got))
+	}
+	if s.rootMemo.calls != 2 || s.rootMemo.resolved != first {
+		t.Fatalf("a second probe asked %d times in all and resolved %d roots again", s.rootMemo.calls, s.rootMemo.resolved-first)
 	}
 }

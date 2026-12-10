@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -319,14 +320,29 @@ func (d *Service) ResolveRepo(ctx context.Context, repo string) (string, error) 
 	return dest, nil
 }
 
-// OriginRef is the forge repo a clone's origin names. A card home's work/ is under the card root, so its path says no
-// `host/owner/repo` and the room's git reading keeps only the clone's folder name. The board keys repo colours on this.
+// OriginRef is the forge repo a clone's origin, else its hub remote, names. A card home's work/ is under the card root,
+// so its path says no `host/owner/repo` and the room's git reading keeps only the clone's folder name. The board keys
+// repo colours on this.
 func OriginRef(clone string) (gitsync.Ref, bool) {
-	out, err := shared.GitIn(clone, gitexec.RemoteGetURL{Name: "origin"})
+	if out, err := shared.GitIn(clone, gitexec.RemoteGetURL{Name: "origin"}); err == nil {
+		if ref, err := gitsync.ParseURL(strings.TrimSpace(out)); err == nil {
+			return ref, true
+		}
+	}
+	// A clone made from the hub has only a hub remote, `http://<room>/git/hub/<host>/<owner>/<repo>.git`.
+	out, err := shared.GitIn(clone, gitexec.RemoteGetURL{Name: "hub"})
 	if err != nil {
 		return gitsync.Ref{}, false
 	}
-	ref, err := gitsync.ParseURL(strings.TrimSpace(out))
+	u, err := url.Parse(strings.TrimSpace(out))
+	if err != nil {
+		return gitsync.Ref{}, false
+	}
+	_, rest, ok := strings.Cut(u.Path, gitsync.StorePrefix)
+	if !ok {
+		return gitsync.Ref{}, false
+	}
+	ref, err := gitsync.ParseName(strings.TrimSuffix(strings.Trim(rest, "/"), ".git"))
 	return ref, err == nil
 }
 
@@ -361,6 +377,7 @@ var BranchOK = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 
 // addHomeWorktree puts `<home>/work` on a branch of the clone, made from base when the branch is new. Argv, never a shell.
 func AddHomeWorktree(clone string, dd HomeDirs, branch, base, slug string, env []string) (usedBranch, usedBase string, err error) {
+	named := strings.TrimSpace(branch) != ""
 	if branch = strings.TrimSpace(branch); branch == "" {
 		branch = "claude/" + slug
 	}
@@ -377,7 +394,11 @@ func AddHomeWorktree(clone string, dd HomeDirs, branch, base, slug string, env [
 	if !BranchOK.MatchString(base) || strings.Contains(base, "..") {
 		return "", "", fmt.Errorf("%q is not a start atrium will branch from", base)
 	}
-	if _, err := shared.GitIn(clone, gitexec.RevParseVerify{Rev: "refs/heads/" + branch, Quiet: true}); err == nil {
+	if named && !localBranch(clone, branch) && fetchHubBranch(clone, branch, env) {
+		_, err = shared.GitIn(clone, gitexec.WorktreeAdd{Path: dd.Work, NewBranch: branch, Commitish: "hub/" + branch})
+		return branch, "", WrapGit("add the worktree", err)
+	}
+	if localBranch(clone, branch) {
 		if at := BranchHeldAt(clone, branch); at != "" {
 			return "", "", fmt.Errorf("branch %s is already checked out at %s: pick another branch, or open that card", branch, at)
 		}
@@ -408,11 +429,13 @@ func AddHomeWorktree(clone string, dd HomeDirs, branch, base, slug string, env [
 // freshHubBase is the hub's claude/main, fetched now, for a clone that has a hub remote, because the clone's own
 // claude/main can be weeks behind. A fetch that fails refuses the launch rather than branching from stale code.
 func freshHubBase(clone, base string, env []string) (string, error) {
-	if base != shared.DefaultCullInto {
+	if !hasHubRemote(clone) {
 		return base, nil
 	}
-	remotes, err := shared.GitIn(clone, gitexec.RemoteList{})
-	if err != nil || !slices.Contains(strings.Fields(remotes), "hub") {
+	if base != shared.DefaultCullInto {
+		if !localBranch(clone, base) && fetchHubBranch(clone, base, env) {
+			return "hub/" + base, nil
+		}
 		return base, nil
 	}
 	const tip = "hub/" + shared.DefaultCullInto
@@ -421,6 +444,27 @@ func freshHubBase(clone, base string, env []string) (string, error) {
 		return "", fmt.Errorf("the hub's %s could not be fetched, so this launch would start from a stale one: %v", shared.DefaultCullInto, err)
 	}
 	return tip, nil
+}
+
+func hasHubRemote(clone string) bool {
+	remotes, err := shared.GitIn(clone, gitexec.RemoteList{})
+	return err == nil && slices.Contains(strings.Fields(remotes), "hub")
+}
+
+func localBranch(clone, branch string) bool {
+	_, err := shared.GitIn(clone, gitexec.RevParseVerify{Rev: "refs/heads/" + branch, Quiet: true})
+	return err == nil
+}
+
+// fetchHubBranch fetches the hub's branch into hub/<branch> and says whether the hub had it, so a launch on a branch
+// the room's clone lacks starts from the hub's instead of failing.
+func fetchHubBranch(clone, branch string, env []string) bool {
+	if !hasHubRemote(clone) {
+		return false
+	}
+	spec := "+refs/heads/" + branch + ":refs/remotes/hub/" + branch
+	_, err := shared.GitWith(gitexec.Opts{Dir: clone, Env: env}, gitexec.Fetch{Remote: "hub", Refspecs: []string{spec}, NoTags: true, Quiet: true})
+	return err == nil && RefExists(clone, "refs/remotes/hub/"+branch)
 }
 
 // BranchState is what a launch on a branch of a clone would meet, for the launch dialog to warn before it launches.

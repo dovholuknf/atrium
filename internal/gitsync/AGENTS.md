@@ -35,6 +35,9 @@ header of the file you are in, not only the package comment.
 - **The room's forwarder DELETES any card header the client sent and Sets its own.** A client must not choose its card.
   The card token authorizes the forwarder route and nothing else, and is never forwarded to the hub. Tokens live in
   the store, so a runner kept through a room restart keeps a good one.
+- **The operator pushes with a token the hub checks.** The forwarder takes git's basic auth (user `operator`) when
+  there is no card token and sends it as `X-Atrium-Operator-Token`. Only the hub's hash (`git.operator_push_hash`,
+  behind the `git.operator_push` switch) makes a push the operator's, never a header the room set.
 - **The token header is scoped to the forwarder's URL** with `http.<url>.extraHeader`. Never a bare
   `http.extraHeader`, which goes to every remote.
 - **What a room serves is its own configuration** (`ServedHide`). Protocol v0 only, so a want that is not an advertised

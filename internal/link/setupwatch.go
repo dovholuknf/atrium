@@ -154,6 +154,7 @@ func (p *Proxy) readSetup(ctx context.Context, room string) *wire.RoomSetup {
 		Missing    int    `json:"missing"`
 		Unreadable string `json:"unreadable"`
 		TwoGates   bool   `json:"two_gates"`
+		CardGuard  bool   `json:"card_guard"`
 		Hooks      []struct {
 			Stale bool `json:"stale"`
 		} `json:"hooks"`
@@ -185,6 +186,7 @@ func (p *Proxy) readSetup(ctx context.Context, room string) *wire.RoomSetup {
 	f.Answering = true
 	f.HooksMissing, f.HooksUnreadable = hooks.Missing, hooks.Unreadable
 	f.HooksTwoGates = hooks.TwoGates
+	f.NoCardGuard = !hooks.CardGuard
 	for _, h := range hooks.Hooks {
 		if h.Stale {
 			f.HooksStale++
@@ -243,6 +245,10 @@ func (p *Proxy) setupIssues(ctx context.Context, f *wire.RoomSetup) []wire.Setup
 			}
 			issues = append(issues, wire.SetupIssue{Kind: "hooks", Text: text})
 		}
+	}
+	if f.NoCardGuard {
+		issues = append(issues, wire.SetupIssue{Kind: "hooks",
+			Text: "cards here run without atrium's guard, so plain Claude subagents are not refused. update this room's atrium"})
 	}
 	for _, c := range f.Checklist {
 		c.Kind = "checklist"

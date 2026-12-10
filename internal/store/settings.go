@@ -270,6 +270,21 @@ func (s *Store) GlobalAutoUntil() (bool, *time.Time) {
 	return true, &deadline
 }
 
+// SetHubAutoLease records that the hub's board-wide switch is on until the lease ends, zero clearing it.
+// Memory only: a hub that goes quiet stops renewing and the room asks again.
+func (s *Store) SetHubAutoLease(until time.Time) {
+	if until.IsZero() {
+		s.hubAutoUntil.Store(0)
+		return
+	}
+	s.hubAutoUntil.Store(until.UnixNano())
+}
+
+// HubAutoLeased reports whether the hub's board-wide switch lease is still running.
+func (s *Store) HubAutoLeased() bool {
+	return s.now().UnixNano() < s.hubAutoUntil.Load()
+}
+
 // SetGlobalAuto turns it on or off with no deadline.
 func (s *Store) SetGlobalAuto(on bool) error {
 	return s.SetGlobalAutoUntil(on, nil)

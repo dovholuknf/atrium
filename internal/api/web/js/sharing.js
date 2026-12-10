@@ -1020,7 +1020,93 @@ function stopBody(f, t) {
     `onclick="copyAliasHandle(this,'',this.dataset.copy)">${copyIcon()}</button></div>`;
 }
 
-async function cleanUpNow(id, t, asked) {
+async function cleanUpTrashNow(id, t, asked) {
+  let pv;
+  try { pv = await api(`/v1/tasks/${encodeURIComponent(id)}/close`); }
+  catch (e) { toast("could not read what cleaning up frees", e.message); return; }
+  const title = (t && t.display_title) || id;
+  // A folder atrium did not make (a gwt worktree) stays unless the stop question's tick asks for it too.
+  const f = pv.foreign;
+  const answers = {};
+  let adopt = false;
+  if (!asked) {
+    // ONE TICK AT MOST. A folder atrium made offers to skip the trash. His own worktree stays where it is and offers
+    // to go to the trash too. His main checkout and a folder atrium may not remove offer nothing.
+    const own = !f || (f.tangent && !f.why);
+    const theirs = !own && !f.main && !f.why;
+    const ok = await askUser({
+      plain: true,
+      title: `Terminate ${title}?`,
+      body: own
+        ? `Ends the session and the card, and moves them to the trash for ${TRASH_DAYS} days. The card's menu ` +
+          `restores it.<div class="field"><label class="check"><input type="checkbox" id="ask-skip-trash">` +
+          `<span>delete it now instead (cannot be undone)</span></label></div>`
+        : theirs
+          ? `Ends the session and the card. Its files stay.<div class="field"><label class="check">` +
+            `<input type="checkbox" id="ask-adopt"><span>also move worktree <b>${esc(f.path)}</b>` +
+            (f.branch ? ` and branch <b>${esc(f.branch)}</b>` : "") + ` to the trash</span></label></div>`
+          : "Ends the session and the card. " + stopBody(f, t),
+      buttons: [{ label: "cancel", value: null }, { label: own ? "move to the trash" : "terminate", value: true, style: "danger" }]
+    });
+    if (!ok) return;
+    const skipTrash = own && document.getElementById("ask-skip-trash").checked;
+    if (!skipTrash) { await trashCard(id, title, theirs && document.getElementById("ask-adopt").checked); return; }
+    adopt = !!(f && !f.why && f.tangent);
+    if (adopt && (f.dirty || f.unpushed)) {
+      // Enter takes the LAST button, so keep is it: a tick is not reason enough to lose work.
+      const buttons = [{ label: "cancel", value: null }, { label: "delete it", value: "delete", style: "no" }];
+      if (pv.can_stash) buttons.push({ label: "stash to the hub", value: "stash" });
+      buttons.push({ label: "keep it", value: "keep", style: "go" });
+      const ans = await askUser({
+        title: `${f.branch || "this folder"} has work found nowhere else`,
+        body: `${f.dirty} changed files and ${f.unpushed} commits are only in this folder.`,
+        buttons
+      });
+      if (ans === null) return;
+      if (ans === "keep") adopt = false; else answers.adopt = ans;
+    }
+  }
+  if (asked) { await trashCard(id, title, false); return; }
+  for (const a of pv.asks || []) {
+    if (skippedConfirms()[CLEANUP_ASK_KEY]) { answers[String(a.seq)] = "delete"; continue; }
+    // Enter takes the LAST button, so delete is not it: stash is, or keep when the room cannot stash.
+    const buttons = [{ label: "cancel", value: null }, { label: "delete it", value: "delete", style: "no" }];
+    buttons.push(pv.can_stash ? { label: "stash to the hub", value: "stash" } : { label: "keep it", value: "keep" });
+    const ans = await askUser({
+      title: "work only this folder has",
+      body: `<b>${esc(a.path)}</b> on <b>${esc(a.branch || "no branch")}</b>: ` +
+        `${a.dirty} changed files, ${a.unpushed} commits on no remote and not on the hub.<br><br>` +
+        (pv.can_stash ? `<b>stash</b> pushes it to the hub as stash/&lt;card&gt;/&lt;branch&gt;, then removes it. ` :
+          `This room cannot stash to the hub, so <b>keep</b> leaves it on disk. `) +
+        `<b>delete</b> removes it, and the work is gone.`,
+      buttons,
+      rememberKey: CLEANUP_ASK_KEY,
+      rememberLabel: "never show me this again, just delete"
+    });
+    if (ans === null) return;
+    // askUser stored the tick on any answer but a cancel. Only a delete may leave it standing.
+    if (ans !== "delete") skipConfirm(CLEANUP_ASK_KEY, false);
+    answers[String(a.seq)] = ans;
+  }
+  try {
+    const out = await api(`/v1/tasks/${encodeURIComponent(id)}/close`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, answers, adopt })
+    });
+    const said = [];
+    (out.stashes || []).forEach(s => said.push("stashed " + s.branch + (s.expires ? ", on the hub until " + s.expires : "")));
+    if (out.left) said.push(out.left + " left on the card");
+    (out.warnings || []).forEach(w => said.push(w));
+    if (out.session_error) toastWhy("could not terminate " + title, out.session_error, out.log);
+    else if (closeNotDone(out)) toast("not cleaned up yet: " + title, said.join(". "));
+    else toast((out.items || []).length ? "cleaned up " + title : "terminated " + title, said.join(". "));
+  } catch (e) {
+    toast("could not clean up", e.message);
+  }
+  refresh();
+}
+
+async function cleanUpOldNow(id, t, asked) {
   let pv;
   try { pv = await api(`/v1/tasks/${encodeURIComponent(id)}/close`); }
   catch (e) { toast("could not read what cleaning up frees", e.message); return; }
@@ -1090,6 +1176,42 @@ async function cleanUpNow(id, t, asked) {
     else toast((out.items || []).length ? "cleaned up " + title : "terminated " + title, said.join(". "));
   } catch (e) {
     toast("could not clean up", e.message);
+  }
+  refresh();
+}
+
+// The trash is behind the "trash" experimental flag: off is the terminate that deletes, unchanged.
+function cleanUpNow(id, t, asked) { return flagOn("trash") ? cleanUpTrashNow(id, t, asked) : cleanUpOldNow(id, t, asked); }
+
+const TRASH_DAYS = 7;
+
+async function trashCard(id, title, adopt) {
+  try {
+    const out = await api(`/v1/tasks/${encodeURIComponent(id)}/close`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, trash: true, adopt, trashed_by: "user" })
+    });
+    if (out.session_error) toastWhy("could not terminate " + title, out.session_error, out.log);
+    else {
+      const el = toast("moved " + title + " to the trash", `Kept ${TRASH_DAYS} days.`);
+      const a = document.createElement("a");
+      a.textContent = " undo";
+      a.href = "#";
+      a.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); restoreCard(id, title); });
+      if (el) el.querySelector(".what").appendChild(a);
+    }
+  } catch (e) {
+    toast("could not move it to the trash", e.message);
+  }
+  refresh();
+}
+
+async function restoreCard(id, title) {
+  try {
+    await api(`/v1/tasks/${encodeURIComponent(id)}/restore`, { method: "POST" });
+    toast("restored " + title, "It is paused. Resume it from the terminals tab.");
+  } catch (e) {
+    toast("could not restore it", e.message);
   }
   refresh();
 }

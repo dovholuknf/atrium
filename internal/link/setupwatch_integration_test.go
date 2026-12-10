@@ -24,7 +24,7 @@ func setupRoom(missing, stale int, build string) http.Handler {
 			}
 			hooks += `{"stale":true}`
 		}
-		_, _ = w.Write([]byte(`{"missing":` + itoa(missing) + `,"hooks":[` + hooks + `]}`))
+		_, _ = w.Write([]byte(`{"missing":` + itoa(missing) + `,"card_guard":true,"hooks":[` + hooks + `]}`))
 	})
 	mux.HandleFunc("/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"ok":true,"build":"` + build + `","go":"go1.99"}`))
@@ -91,7 +91,7 @@ func TestTwoGatesIsNamedAsItsOwnIssue(t *testing.T) {
 	b := newBench(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/hooks", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"missing":1,"two_gates":true,"hooks":[]}`))
+		_, _ = w.Write([]byte(`{"missing":1,"two_gates":true,"card_guard":true,"hooks":[]}`))
 	})
 	mux.HandleFunc("/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"ok":true,"build":"","go":"go1.99"}`))
@@ -104,6 +104,24 @@ func TestTwoGatesIsNamedAsItsOwnIssue(t *testing.T) {
 	}
 	if !strings.Contains(s.Issues[0].Text, "two permission gates") || strings.Contains(s.Issues[0].Text, "missing") {
 		t.Fatalf("the issue is not the two-gates text: %q", s.Issues[0].Text)
+	}
+}
+
+// A room too old to put the subagent guard in its cards' launch settings does not say card_guard, and is named for it.
+func TestARoomWithoutTheCardGuardIsNamed(t *testing.T) {
+	b := newBench(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/hooks", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"missing":0,"hooks":[]}`))
+	})
+	mux.HandleFunc("/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true,"build":"","go":"go1.99"}`))
+	})
+	b.attach("old", mux)
+	sweep(b)
+	s := setupOf(t, b, "old")
+	if s == nil || !s.NoCardGuard || len(s.Issues) != 1 || !strings.Contains(s.Issues[0].Text, "without atrium's guard") {
+		t.Fatalf("old's setup = %+v", s)
 	}
 }
 

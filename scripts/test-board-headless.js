@@ -2537,6 +2537,59 @@ async function walkLinkFreshSection(browser, base) {
   }
 }
 
+// A walk link always opens the walk or says why not: the flag stored off, another board address, a card another room
+// holds, a Windows folder, and a folder the room cannot walk.
+async function walkLinkAlwaysSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  landCard("land-live", { supervised: true, created_at: "2026-09-19T12:00:00Z" });
+  landCard("land-sg4~far", { supervised: true, created_at: "2026-09-19T12:00:00Z" });
+  mock.landList = [mock.LAND["land-live"], mock.LAND["land-sg4~far"]];
+  mock.landPerms = [];
+  const ctx = await landContext(browser);
+  await ctx.addInitScript(() => { localStorage.setItem("atrium.view", "terms"); localStorage.setItem("atrium.term", "land-live"); });
+  const win = "C:\\work\\zrok pr\\checkout";
+  const cases = [
+    { name: "flag stored off", hash: "#card=land-live&walk=%2Ftmp%2Fwalked", dir: "/tmp/walked", off: true },
+    { name: "other board origin", hash: "#card=land-live&walk=%2Ftmp%2Fwalked", dir: "/tmp/walked", origin: "http://atrium.ziti" },
+    { name: "remote-room card", hash: "#card=land-sg4~far&walk=%2Ftmp%2Fwalked", dir: "/tmp/walked", card: "land-sg4~far" },
+    { name: "windows path", hash: "#card=land-live&walk=" + encodeURIComponent(win), dir: win },
+    { name: "bad path", hash: "#card=land-live&walk=%2Fnope", dir: "/nope", bad: true }
+  ];
+  try {
+    for (const c of cases) {
+      const p = await ctx.newPage();
+      await p.route("**/v1/tasks/*/diff*", route => c.bad
+        ? route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "no such folder" }) })
+        : route.fallback());
+      if (c.off) await p.addInitScript(() => localStorage.setItem("atrium.flags", JSON.stringify({ walk: false })));
+      const ask = async () => p.evaluate(() => ({ hash: location.hash })).catch(() => ({}));
+      if (c.origin) {
+        await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+        await p.waitForFunction(() => typeof walkLinkOf === "function", null, { timeout: slow(15000) });
+        const got = await p.evaluate(([o, h]) => walkLinkOf(o + "/" + h), [c.origin, c.hash]);
+        if (!got || got.dir !== c.dir) fail("walkLink " + c.name + ": walkLinkOf answered " + JSON.stringify(got));
+        await p.evaluate(([o, h]) => openAtriumLink(o + "/" + h), [c.origin, c.hash]);
+      } else {
+        await p.goto(base + "/" + c.hash, { waitUntil: "domcontentloaded" });
+      }
+      if (c.bad) {
+        await p.waitForFunction(() => /could not open that walk/.test(document.body.innerText), null, { timeout: slow(15000) })
+          .catch(async () => fail("walkLink " + c.name + ": no toast, " + JSON.stringify(await ask())));
+      } else {
+        await p.waitForFunction(([d, id]) => typeof dock !== "undefined" && dock.open && walkTenant.dir === d &&
+          termTask && termTask.id === id, [c.dir, c.card || "land-live"], { timeout: slow(15000) })
+          .catch(async () => fail("walkLink " + c.name + ": the walk did not open, " + JSON.stringify(await ask())));
+      }
+      await p.close();
+    }
+  } finally {
+    await ctx.close();
+    mock.landList = []; mock.landPerms = [];
+    mock.tasksMode = was;
+  }
+}
+
 // The waiting-on-you chip on a terminal row: an ask or gate put to the operator draws it in the row's top line, in
 // the skin's wait colours on a plain row and in the row's own theme where the row wears one.
 async function waitChipSection(browser, base) {
@@ -8360,13 +8413,14 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews") fail("emergingSwitch: the review is not off and the rest on by default: " + JSON.stringify(flags));
+    if (!flags.walk || !flags.box || !flags.chatBox || flags.off !== "queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat") fail("emergingSwitch: the review is not on with the rest by default: " + JSON.stringify(flags));
+    await p.uncheck('input[data-flag="walk"]');
+    if (!(await p.evaluate(() => !flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === false))) fail("emergingSwitch: the review switch did not store off");
     await p.check('input[data-flag="walk"]');
-    if (!(await p.evaluate(() => flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === true))) fail("emergingSwitch: the review switch did not store on");
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -8886,7 +8940,7 @@ async function termBarOneLineSection(browser, base) {
         const b = document.querySelector("#term-pane .term-bar");
         const kids = [...b.children].filter(k => k.getClientRects().length && getComputedStyle(k).visibility !== "hidden");
         const mids = kids.map(k => { const r = k.getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
-        const words = [...b.querySelectorAll("button")].map(x => x.textContent.trim());
+        const words = [...b.querySelectorAll("button")].filter(x => x.getClientRects().length).map(x => x.textContent.trim());
         return { spread: Math.max(...mids) - Math.min(...mids), over: b.scrollWidth > b.clientWidth + 1,
           room: !!b.querySelector(".chip.room"), words: words.filter(w => w === "exit" || w === "chat"),
           clip: !!document.getElementById("t-attach"), copyIn: !!b.querySelector(".tname > #t-copy"),
@@ -16378,6 +16432,7 @@ async function termMenuSection(browser, base) {
   const errors = [];
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctx.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem("atrium.flags") || "null") || { walk: true, queue: true, waitchip: true, gatebar: true }; f.trash = true; localStorage.setItem("atrium.flags", JSON.stringify(f)); } catch (e) {} });
     const patches = [], closes = [];
     let asks = [];
     let freed = [{ seq: 1, kind: "worktree", ref: "/w/x", action: "free", bytes: 1 }];
@@ -16431,7 +16486,7 @@ async function termMenuSection(browser, base) {
 
     // a running card: the whole menu, in order.
     let m = await openMenu("land-tm-run");
-    const want = ["restart", "new context", "walk this card's changes", "---", "settings", "look…", "---", "duplicate agent", "pause", "terminate and clean up"];
+    const want = ["restart", "new context", "walk this card's changes", "---", "settings", "look…", "---", "duplicate agent", "pause", "terminate"];
     if (JSON.stringify(m.labels) !== JSON.stringify(want)) fail("termMenu: a running card's menu is " + JSON.stringify(m.labels));
     // settings has no (?) in the interview's table, so it is the only item allowed without one.
     if (m.noHelp.some(l => l !== "settings")) fail("termMenu: items without their (?): " + JSON.stringify(m.noHelp));
@@ -16466,145 +16521,119 @@ async function termMenuSection(browser, base) {
     await p.evaluate(() => toggleTermShow("paused"));
     if (await listed()) fail("termMenu: the paused chip off did not hide the stopped card again.");
 
-    // terminate and clean up, nothing at risk: no question, one close with confirm.
+    // terminate goes to the trash: one dialog, one tick (delete it now instead), one close with trash.
+    const toasted = () => p.evaluate(() => [...document.querySelectorAll("#toasts .toast:not(.leaving) b")].map(b => b.textContent));
+    const dismiss = async () => {
+      await p.locator("dialog[open] button", { hasText: "cancel" }).click();
+      await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
+    };
+    const buttons = () => p.evaluate(() => [...document.querySelectorAll("#ask-actions button")].map(b => b.textContent.trim()).join());
     asks = [];
+    foreign = undefined;
     await openMenu("land-tm-run");
-    await pick("terminate and clean up");
+    await pick("terminate");
+    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) }).catch(() => fail("termMenu: terminate did not ask."));
+    if (!/Terminate land tm-run\?/.test(await dialogUp().first().textContent()) || await buttons() !== "cancel,move to the trash") fail("termMenu: the trash dialog buttons are " + await buttons());
+    if (await p.locator("#ask-body input[type=checkbox]").count() !== 1 || !/delete it now instead \(cannot be undone\)/.test(await p.locator("#ask-body").textContent())) fail("termMenu: the trash dialog is not one tick.");
+    if (await p.evaluate(() => document.querySelector("#ask-actions button:last-child").className) !== "danger") fail("termMenu: move to the trash is not the danger button.");
+    if (process.env.SHOTS_DIR) {
+      await settleStyle(p);
+      await p.locator("dialog#ask").screenshot({ path: path.join(process.env.SHOTS_DIR, "terminate-trash.png") });
+    }
+    await dismiss();
+    if (closes.length) fail("termMenu: cancelling still closed the card: " + JSON.stringify(closes));
+    await openMenu("land-tm-run");
+    await pick("terminate");
+    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
+    await p.locator("dialog[open] button", { hasText: "move to the trash" }).click();
     await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
-    if (await dialogUp().count()) fail("termMenu: clean up asked with nothing at risk.");
-    if (closes.length !== 1 || closes[0].confirm !== true) fail("termMenu: clean up did not close once: " + JSON.stringify(closes));
+    if (closes.length !== 1 || closes[0].confirm !== true || closes[0].trash !== true || closes[0].adopt !== false) fail("termMenu: the trash close posted " + JSON.stringify(closes));
     closes.length = 0;
-
-    // A FOLDER ATRIUM DID NOT CREATE: the preview names it as foreign. The menu says it stays, offers a tick to delete it
-    // too, and stops the session only on "stop". CLOSE_SHOT=<dir> writes the picture.
-    freed = [];
-    // Nothing to free and nothing to offer: clean up never asks the plain "Its files stay." question first.
-    for (const fo of [undefined, { path: "D:/worktrees/tangents/drafts", tangent: true, why: "another open card works in it", dirty: 0, unpushed: 0 },
-      { path: "/g/notes", why: "it is not a git worktree", dirty: 0, unpushed: 0 },
+    await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast:not(.leaving) b")].some(b => /^moved .* to the trash$/.test(b.textContent)), null, { timeout: slow(5000) })
+      .catch(() => fail("termMenu: the trash did not say moved."));
+    // The tick skips the trash: the old close, with its question for work nowhere else.
+    freed = [{ seq: 1, kind: "worktree", ref: "/w/x", action: "free", bytes: 1 }];
+    await openMenu("land-tm-run");
+    await pick("terminate");
+    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
+    await p.locator("#ask-skip-trash").check();
+    await p.locator("dialog[open] button", { hasText: "move to the trash" }).click();
+    await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
+    if (closes.length !== 1 || closes[0].confirm !== true || closes[0].trash || closes[0].adopt !== false) fail("termMenu: the skip-the-trash close posted " + JSON.stringify(closes));
+    closes.length = 0;
+    // His main checkout, or a folder atrium may not remove: no tick at all.
+    for (const fo of [{ path: "/g/notes", why: "it is not a git worktree", dirty: 0, unpushed: 0 },
       { path: "/g/repo", repo: "/g", main: true, why: "it is the repository's main checkout", dirty: 0, unpushed: 0 }]) {
       foreign = fo;
       await openMenu("land-tm-run");
-      await pick("terminate and clean up");
+      await pick("terminate");
+      await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
+      if (await p.locator("#ask-body input[type=checkbox]").count() || await buttons() !== "cancel,terminate") fail("termMenu: a folder atrium leaves alone offered a tick: " + JSON.stringify(fo));
+      await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
       await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
-      if (await dialogUp().count()) fail("termMenu: clean up asked 'Its files stay.' for " + JSON.stringify(fo) + ": " + await dialogUp().first().textContent());
-      if (closes.length !== 1 || closes[0].confirm !== true || closes[0].adopt !== false) fail("termMenu: clean up with nothing to offer did not close once: " + JSON.stringify(closes));
+      if (closes.length !== 1 || closes[0].trash !== true || closes[0].adopt !== false) fail("termMenu: terminate posted " + JSON.stringify(closes));
       closes.length = 0;
-      if (await dialogUp().count()) {
-        await p.locator("dialog[open] button", { hasText: "cancel" }).click();
-        await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {});
-      }
-      await frames(p, 2);
+      await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
     }
+    // HIS OWN WORKTREE: it stays, one tick moves it to the trash too, and there is no skip-the-trash tick.
     foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", dirty: 0, unpushed: 0 };
     await openMenu("land-tm-run");
-    await pick("terminate and clean up");
-    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) })
-      .catch(() => fail("termMenu: a clean up that frees nothing did not say so."));
+    await pick("terminate");
+    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
     const fw = await dialogUp().first().textContent();
-    if (!/Terminate land tm-run\?/.test(fw) || !(await p.evaluate(() => document.querySelector("#ask .dlg-eyebrow").hidden)) || !/Its files stay\./.test(fw) || !/Also delete worktree \/g\/gwt-wt and branch feat\/x/.test(fw)) {
+    if (!/Its files stay\./.test(fw) || !/also move worktree \/g\/gwt-wt and branch feat\/x to the trash/.test(fw) || await p.locator("#ask-body input[type=checkbox]").count() !== 1 || await p.locator("#ask-skip-trash").count() || await buttons() !== "cancel,terminate") {
       fail("termMenu: the foreign worktree wording is " + JSON.stringify(fw));
     }
-    const fb = await p.evaluate(() => [...document.querySelectorAll("#ask-actions button")].map(b => b.textContent.trim()).join());
-    if (fb !== "cancel,terminate") fail("termMenu: the foreign worktree buttons are " + fb);
-    if (process.env.CLOSE_SHOT) await p.locator("dialog#ask").screenshot({ path: process.env.CLOSE_SHOT + "/board-" + (process.env.CLOSE_SHOT_TAG || "after") + ".png" });
-    await p.locator("dialog[open] button", { hasText: "cancel" }).click();
-    await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
-    if (closes.length) fail("termMenu: cancelling the foreign worktree dialog still closed it: " + JSON.stringify(closes));
-    // A TANGENT'S FOLDER is deleted by clean up, named in the question, with no tick, and the answer is the danger one.
-    foreign = { path: "D:/worktrees/tangents/random-work", tangent: true, dirty: 0, unpushed: 0 };
-    await openMenu("land-tm-run");
-    await pick("terminate and clean up");
-    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
-    const tw = await dialogUp().first().textContent();
-    if (!/Deletes D:\/worktrees\/tangents\/random-work and everything in it\./.test(tw) || /Its files stay/.test(tw) || await p.locator("#ask-adopt").count()) {
-      fail("termMenu: the tangent wording is " + JSON.stringify(tw));
-    }
-    if (await p.evaluate(() => document.querySelector("#ask-actions button:last-child").className) !== "danger") fail("termMenu: clean up's terminate is not the danger button.");
-    if (process.env.SHOTS_DIR) {
-      await settleStyle(p);
-      await p.locator("dialog#ask").screenshot({ path: path.join(process.env.SHOTS_DIR, "terminate-cleanup-tangent.png") });
-    }
+    await p.locator("#ask-adopt").check();
     await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
     await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
-    if (closes.length !== 1 || closes[0].adopt !== true) fail("termMenu: clean up of a tangent did not ask for its folder: " + JSON.stringify(closes));
+    if (closes.length !== 1 || closes[0].trash !== true || closes[0].adopt !== true) fail("termMenu: the ticked terminate posted " + JSON.stringify(closes));
     closes.length = 0;
     await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
     foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", why: "it is a gwt worktree", dirty: 0, unpushed: 0 };
     await openMenu("land-tm-run");
-    await pick("terminate and clean up");
+    await pick("terminate");
     await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
     const cmdText = "git -C /g/repo worktree remove /g/gwt-wt\ngit -C /g/repo branch -d feat/x";
     if (await p.locator("#ask-body code").count() !== 1 || await p.locator("#ask-body code").textContent() !== cmdText) fail("termMenu: the delete-it-yourself commands are not one block: " + await p.locator("#ask-body").innerHTML());
-    await p.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: t => { window.__copied = t; return Promise.resolve(); } } }); });
-    await p.locator("#ask-body .copybit").click();
-    if (await p.evaluate(() => window.__copied) !== cmdText) fail("termMenu: the copy button did not copy both commands: " + await p.evaluate(() => window.__copied));
-    await p.locator("dialog[open] button", { hasText: "cancel" }).click();
-    await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
-    foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", dirty: 0, unpushed: 0 };
-    await openMenu("land-tm-run");
-    await pick("terminate and clean up");
-    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
-    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
-    await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
-    await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast:not(.leaving) b")].some(b => /^terminated /.test(b.textContent)), null, { timeout: slow(5000) }).catch(() => {});
-    if (closes.length !== 1 || closes[0].confirm !== true || closes[0].adopt !== false) fail("termMenu: terminate did not close once: " + JSON.stringify(closes));
-    if (await dialogUp().count()) fail("termMenu: the foreign worktree dialog stayed up after terminate.");
-    const toasted = () => p.evaluate(() => [...document.querySelectorAll("#toasts .toast:not(.leaving) b")].map(b => b.textContent));
-    if (!(await toasted()).some(x => /^terminated /.test(x))) fail("termMenu: a terminate that stopped the session did not say terminated: " + JSON.stringify(await toasted()));
-    // A session that did not stop is not called terminated: the toast names the failure (u-015).
+    await dismiss();
+    // A session that did not stop is not called moved: the toast names the failure (u-015).
+    foreign = undefined;
     closeReply = { closed: true, items: [], warnings: ["the session did not stop: access is denied"], session_error: "access is denied" };
+    await p.evaluate(() => document.querySelectorAll("#toasts .toast").forEach(e => e.remove()));
     await openMenu("land-tm-run");
-    await pick("terminate and clean up");
+    await pick("terminate");
     await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
-    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
+    await p.locator("dialog[open] button", { hasText: "move to the trash" }).click();
     await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast:not(.leaving) b")].some(b => /^could not terminate /.test(b.textContent)),
       null, { timeout: slow(5000) }).catch(() => fail("termMenu: a session that did not stop was not toasted as could not terminate."));
     closeReply = { closed: true, items: [] };
     closes.length = 0;
-    // The tick on a folder holding work found nowhere else asks keep, stash or delete, keep last so Enter keeps it.
-    foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", dirty: 3, unpushed: 2 };
-    await openMenu("land-tm-run");
-    await pick("terminate and clean up");
-    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
-    await p.locator("#ask-adopt").check();
-    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
-    await p.waitForFunction(() => /feat\/x has work found nowhere else/.test((document.getElementById("ask-title") || {}).textContent || ""),
-      null, { timeout: slow(5000) }).catch(() => fail("termMenu: the tick on a folder with work did not ask."));
-    const wb = await p.evaluate(() => [...document.querySelectorAll("#ask-actions button")].map(b => b.textContent.trim()).join());
-    if (wb !== "cancel,delete it,stash to the hub,keep it") fail("termMenu: the folder's work buttons are " + wb);
-    const wt = await p.locator("#ask-body").textContent();
-    if (!/3 changed files and 2 commits are only in this folder\./.test(wt)) fail("termMenu: the folder's work wording is " + JSON.stringify(wt));
-    await p.locator("dialog[open] button", { hasText: "delete it" }).click();
-    await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
-    if (closes.length !== 1 || closes[0].adopt !== true || closes[0].answers.adopt !== "delete") fail("termMenu: the ticked delete posted " + JSON.stringify(closes));
-    closes.length = 0;
-    foreign = undefined;
-    freed = [{ seq: 1, kind: "worktree", ref: "/w/x", action: "free", bytes: 1 }];
-
-    // work nowhere else: asks, with the tick. Cancel changes nothing.
+    // Skipping the trash on work nowhere else asks, with the never-show-me tick.
     asks = [{ seq: 4, path: "/w/x", branch: "claude/x", dirty: 3, unpushed: 1 }];
     await openMenu("land-tm-run");
-    await pick("terminate and clean up");
-    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) })
-      .catch(() => fail("termMenu: clean up did not ask about work nowhere else."));
-    if (!/never show me this again/.test(await dialogUp().first().textContent())) fail("termMenu: the question has no never-show-me tick.");
-    await p.locator("dialog[open] button", { hasText: "cancel" }).click();
-    await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
-    if (closes.length) fail("termMenu: cancelling still closed the card: " + JSON.stringify(closes));
-    // delete with the tick: answered, and the next one does not ask.
-    await openMenu("land-tm-run");
-    await pick("terminate and clean up");
+    await pick("terminate");
     await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
-    await p.locator("#ask-remember-on").check();
-    await p.locator("dialog[open] button", { hasText: "delete it" }).click();
-    await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
-    if (closes.length !== 1 || closes[0].answers["4"] !== "delete") fail("termMenu: delete did not close with delete: " + JSON.stringify(closes));
-    closes.length = 0;
-    await openMenu("land-tm-run");
-    await pick("terminate and clean up");
-    await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
-    if (await dialogUp().count()) fail("termMenu: it asked again after never show me this again.");
-    if (closes.length !== 1 || closes[0].answers["4"] !== "delete") fail("termMenu: the ticked clean up did not delete: " + JSON.stringify(closes));
+    await p.locator("#ask-skip-trash").check();
+    await p.locator("dialog[open] button", { hasText: "move to the trash" }).click();
+    await p.waitForFunction(() => /never show me this again/.test((document.getElementById("ask") || {}).textContent || ""), null, { timeout: slow(5000) })
+      .catch(() => fail("termMenu: clean up did not ask about work nowhere else."));
+    await dismiss();
+    if (closes.length) fail("termMenu: cancelling still closed the card: " + JSON.stringify(closes));
+    // THE TRASH VIEW: what, how, by whom, when, days left, with undo and delete now per card.
+    const gone = [];
+    await ctx.route("**/v1/trash", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ days: 7,
+      items: [{ card: "t1", title: "land tm-run", at: new Date(Date.now() - 86400000).toISOString(), expires: new Date(Date.now() + 5.5 * 86400000).toISOString(),
+        who: "agent:orchestrator", how: "terminate", worktree: "/w/x", branch: "claude/x", bytes: 5242880 }] }) }));
+    await ctx.route("**/v1/trash/*/delete", route => { gone.push(route.request().url()); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+    await p.evaluate(() => { openTrash(); });
+    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) }).catch(() => fail("termMenu: the trash did not open."));
+    const tr = await p.locator("#ask-body").textContent();
+    if (!/land tm-run/.test(tr) || !/\/w\/x/.test(tr) || !/claude\/x/.test(tr) || !/5 MB/.test(tr) || !/terminate by agent orchestrator/.test(tr) || !/Empties in 6 days/.test(tr)) fail("termMenu: the trash row reads " + JSON.stringify(tr));
+    if (await p.locator("#ask-body button[data-act]").count() !== 2) fail("termMenu: the trash row has no undo and delete now.");
+    await p.locator('#ask-body button[data-act="delete"]').click();
+    await until(() => gone.length >= 1, 5000, "delete now").catch(() => fail("termMenu: delete now did not post."));
+    await p.locator("#ask-actions button", { hasText: "close" }).click();
   } finally {
     mock.tasksMode = was;
   }
@@ -16627,6 +16656,7 @@ async function closeOneDialogSection(browser, base) {
   };
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctx.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem("atrium.flags") || "null") || { walk: true, queue: true, waitchip: true, gatebar: true }; f.trash = true; localStorage.setItem("atrium.flags", JSON.stringify(f)); } catch (e) {} });
     const posts = [];
     let asks = [], release = null, answer = null, canStash = true;
     const preview = () => ({ card: "land-co-a", disk_bytes: 480 * 1048576, can_stash: canStash,
@@ -16761,6 +16791,8 @@ async function closeOneDialogSection(browser, base) {
     // THE TERMINALS MENU'S CLEAN UP asks with buttons, and Enter takes the last one: that is stash, never delete
     posts.length = 0;
     await p.evaluate(() => { skipConfirm(CLEANUP_ASK_KEY, false); cleanUpCard("land-co-a", { display_title: "openziti/ziti-console #967" }); });
+    await p.locator("#ask-skip-trash").check();
+    await p.locator("dialog[open] button", { hasText: "move to the trash" }).click();
     await p.waitForFunction(() => document.getElementById("ask").open && /work only this folder has/.test(document.getElementById("ask-title").textContent), null, { timeout: slow(5000) })
       .catch(() => fail("closeStash: the clean up question did not open"));
     const cu = await p.evaluate(() => [...document.querySelectorAll("#ask-actions button")].map(b => b.textContent).join());
@@ -23221,8 +23253,8 @@ async function mTablesSection(browser) {
 
 // ── markdown in a reply: every construct, and a hostile reply ────────────
 const M_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-async function mReplyPage(browser, st, vp, id) {
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+async function mReplyPage(browser, st, vp, id, mouse) {
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: !mouse, isMobile: !mouse, deviceScaleFactor: 2 });
   const remote = [];
   await ctx.route(url => !/^http:\/\/127\.0\.0\.1[:/]/.test(url.href), r => { remote.push(r.request().url()); return r.abort(); });
   const p = await ctx.newPage();
@@ -23230,9 +23262,9 @@ async function mReplyPage(browser, st, vp, id) {
   p.on("pageerror", e => errors.push(String(e) + (process.env.BOOT_STACK ? " " + e.stack : "")));
   await p.goto(st.url + "/m/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#m-seg-all", { timeout: slow(10000) });
-  await p.tap("#m-seg-all");
+  await p[mouse ? "click" : "tap"]("#m-seg-all");
   await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
-  await p.tap('#m-list .row[data-id="' + id + '"]');
+  await p[mouse ? "click" : "tap"]('#m-list .row[data-id="' + id + '"]');
   await p.waitForSelector("#m-replies .md", { timeout: slow(5000) });
   return { ctx, p, errors, remote };
 }
@@ -23302,6 +23334,33 @@ async function mMarkdownSection(browser) {
         if (wd.c.join() !== "D:/Work/Card/shot.png,d:/work/CARD/notes/plan.md") fail(tag + "drive controls are " + wd.c.join());
         if (!/E:\/other\/x\.png/.test(wd.t) || !/C:\\Windows\\win\.ini/.test(wd.t)) fail(tag + "paths on another drive are not shown as text");
       } finally { await w.ctx.close(); }
+    }
+    {
+      const tag = "mMarkdown mouse: ";
+      const { ctx, p } = await mReplyPage(browser, st, { width: 900, height: 900 }, "md-1", true);
+      await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: st.url });
+      const copied = async (sel, how) => {
+        await p.evaluate(() => { getSelection().removeAllRanges(); return navigator.clipboard.writeText(""); });
+        await p.waitForFunction(q => { const r = document.querySelector(q).getBoundingClientRect(), k = r.x + "," + r.y;
+          const same = window.__still === k; window.__still = k; return same && r.x >= 0 && r.right <= innerWidth; }, sel, { timeout: slow(5000), polling: "raf" });
+        const box = await (await p.$(sel)).boundingBox();
+        if (how === "drag") {
+          await p.mouse.move(box.x + 12, box.y + box.height / 2);
+          await p.mouse.down();
+          await p.mouse.move(box.x + box.width - 12, box.y + box.height / 2, { steps: 6 });
+          await p.mouse.up();
+        } else await p.click(sel, { clickCount: 3 });
+        await p.keyboard.press("ControlOrMeta+c");
+        return p.evaluate(() => navigator.clipboard.readText());
+      };
+      const codeText = await copied("#m-replies p code", "drag");
+      if (!/nline/.test(codeText)) fail(tag + "an inline code chip did not copy: " + JSON.stringify(codeText));
+      const chipText = await copied("#m-replies .md-file", "drag");
+      if (!/Flyer|plan\.md|card/.test(chipText)) fail(tag + "a file chip's text did not copy: " + JSON.stringify(chipText));
+      if (await p.evaluate(() => window.mViewer.isOpen())) fail(tag + "selecting a file chip opened the file");
+      const blockText = await copied("#m-replies pre.code code", "triple");
+      if (!/const a = /.test(blockText)) fail(tag + "a fenced block did not copy: " + JSON.stringify(blockText));
+      await ctx.close();
     }
   } finally { await st.close(); }
   if (!bad) console.log("mMarkdown ok");
@@ -31432,7 +31491,7 @@ async function main() {
       groupRemove: groupRemoveSection, worn: wornSection, 
       toastStays: toastStaysSection, groupColor: groupColorSection,
       groupDrag: groupDragSection, tooltip: tooltipSection, backtickPathLinks: backtickPathLinksSection, fileMenu: fileMenuSection, fileMenuHTML: fileMenuHTMLSection, htmlTab: htmlTabSection, markdownTab: markdownTabSection, readerRaw: readerRawSection, docShare: docShareSection, termLinkLate: termLinkLateSection, termLinkFirstHover: termLinkFirstHoverSection, fileLinksView: fileLinksViewSection, termProbeStorm: termProbeStormSection, termFitHeight: termFitHeightSection,popoutTagFlip: popoutTagFlipSection, alertKinds: alertKindsSection, mPrefsEverywhere: (b) => mPrefsEverywhereSection(b), idleRate: idleRateSection, foldStill: foldStillSection, laneFold: laneFoldSection,
-      untaggedSort: untaggedSortSection, newCard: newCardSection, reselect: reselectSection, walkLinkFresh: walkLinkFreshSection, walkTour: walkTourSection, clearKeepsPage: clearKeepsPageSection, clearMark: clearMarkSection, clearLine: clearLineSection,
+      untaggedSort: untaggedSortSection, newCard: newCardSection, reselect: reselectSection, walkLinkFresh: walkLinkFreshSection, walkLinkAlways: walkLinkAlwaysSection, walkTour: walkTourSection, clearKeepsPage: clearKeepsPageSection, clearMark: clearMarkSection, clearLine: clearLineSection,
       resumeSpinner: resumeSpinnerSection, relaunchAttach: relaunchAttachSection, toastsTop: toastsTopSection, sayWhen: sayWhenSection, cardSave: cardSaveSection, pasteSpinner: pasteSpinnerSection,
       pasteBig: pasteBigSection, termDragNotTyped: termDragNotTypedSection, pasteLands: pasteLandsSection, pasteEmpty: pasteEmptySection, pasteBusy: pasteBusySection, typing: typingSection, askAgain: askAgainSection, copySelect: copySelectSection, termFindSpeaker: termFindSpeakerSection, termFindTyping: termFindTypingSection, cleanCopy: cleanCopySection, cleanCopyDefault: cleanCopyDefaultSection, cleanCopyGesture: cleanCopyGestureSection, composePasteDefault: composePasteDefaultSection, cleanCopyTwo: cleanCopyTwoSection, busyGuard: busyGuardSection, keepalive: keepaliveSection, coldHandoff: coldHandoffSection, idlePark: idleParkSection, sshBadge: sshBadgeSection, 
       stuck: stuckSection, blockerMark: blockerMarkSection, carryLink: carryLinkSection, crossedPane: crossedPaneSection, termHeldKeys: termHeldKeysSection,
@@ -33366,6 +33425,7 @@ async function main() {
     await unit("usageHistory", bu("usageHistory"));
     await unit("reselect", () => reselectSection(browser, base));
     await unit("walkLinkFresh", () => walkLinkFreshSection(browser, base));
+    await unit("walkLinkAlways", () => walkLinkAlwaysSection(browser, base));
     await unit("walkTour", () => walkTourSection(browser, base));
     // ── over a terminal the toasts hang from the top right ─────────────────
     await unit("toastsTop", () => toastsTopSection(browser, base));
@@ -33396,6 +33456,8 @@ async function main() {
     await unit("cleanCopyGesture", () => cleanCopyGestureSection(browser, base));
     await unit("cleanCopyTwo", () => cleanCopyTwoSection(browser, base));
     await unit("chatTab", bu("chatTab"));
+    await unit("chatBar", bu("chatBar"));
+    await unit("paneChat", bu("paneChat"));
     await unit("chatBridge", bu("chatBridge"));
     await unit("chatColours", bu("chatColours"));
     await unit("chatDarkCard", bu("chatDarkCard"));
@@ -34161,6 +34223,7 @@ async function mPage(browser, state, vp, skin) {
   state.skin = skin || "";
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   if (skin) await ctx.addInitScript(s => { try { localStorage.setItem("atrium.skin", s); } catch (e) {} }, skin);
+  if (state.flags) await ctx.addInitScript(f => { try { localStorage.setItem("atrium.flags", JSON.stringify(f)); } catch (e) {} }, state.flags);
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", e => errors.push(String(e)));
@@ -36590,6 +36653,7 @@ async function mCleanUpForeignSection(browser) {
   const tag = "mCleanUpForeign: ";
   const st = mServer({});
   st.tasks = [mCard("gwt-1", { display_title: "gwt card", supervised: true, status: "running", worktree: "/g/gwt-wt", branch: "feat/x" })];
+  st.flags = { trash: true };
   await st.open();
   try {
     const { ctx, p, errors } = await mPage(browser, st, { width: 412, height: 892 }, "");
@@ -36605,25 +36669,25 @@ async function mCleanUpForeignSection(browser) {
     await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
     const menu = async () => {
       await p.evaluate(() => window.mResume.open("gwt-1"));
-      await p.locator("#m-rmenu .rmenu-item", { hasText: "terminate and clean up" }).tap();
+      await p.locator("#m-rmenu .rmenu-item", { hasText: "terminate" }).tap();
       await p.waitForFunction(() => /Its files stay/.test((document.getElementById("m-rmenu") || {}).textContent || ""), null, { timeout: slow(5000) });
     };
     await menu();
     const say = await p.$eval("#m-rmenu", e => ({ hidden: e.hidden, text: e.textContent, btns: [...e.querySelectorAll("button")].map(b => b.textContent.trim()).join() }));
     if (say.hidden) fail(tag + "the question is not showing");
-    if (!/Stop gwt card\?/.test(say.text) || !/Its files stay\./.test(say.text) ||
-      !/Also delete worktree \/g\/gwt-wt and branch feat\/x/.test(say.text)) fail(tag + "the wording is " + JSON.stringify(say.text));
-    if (say.btns !== "stop,cancel") fail(tag + "the buttons are " + say.btns);
+    if (!/Terminate gwt card\?/.test(say.text) || !/Its files stay\./.test(say.text) ||
+      !/also move worktree \/g\/gwt-wt and branch feat\/x to the trash/.test(say.text)) fail(tag + "the wording is " + JSON.stringify(say.text));
+    if (say.btns !== "terminate,cancel") fail(tag + "the buttons are " + say.btns);
     if (process.env.CLOSE_SHOT) await p.screenshot({ path: process.env.CLOSE_SHOT + "/phone-" + (process.env.CLOSE_SHOT_TAG || "after") + ".png" });
     await p.tap("#m-rmenu .rmenu-x");
     if (closes.length) fail(tag + "cancel still closed the card");
     await menu();
     await p.tap('#m-rmenu [data-ans="go"]');
     await until(() => closes.length, 5000, "the terminate").catch(() => {});
-    if (closes.length !== 1 || closes[0].confirm !== true || closes[0].adopt !== false) fail(tag + "terminate posted " + JSON.stringify(closes));
+    if (closes.length !== 1 || closes[0].confirm !== true || closes[0].trash !== true || closes[0].adopt !== false) fail(tag + "terminate posted " + JSON.stringify(closes));
     await p.waitForFunction(() => document.getElementById("m-rmenu").hidden, null, { timeout: slow(5000) });
     await menu();
-    await p.tap("#m-rmenu .rmenu-adopt");
+    await p.tap("#m-rmenu .rmenu-tickbox");
     await p.tap('#m-rmenu [data-ans="go"]');
     await until(() => closes.length > 1, 5000, "the ticked terminate").catch(() => {});
     if (closes.length !== 2 || closes[1].adopt !== true) fail(tag + "the tick did not ask to delete the folder: " + JSON.stringify(closes));

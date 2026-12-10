@@ -20,22 +20,23 @@ import (
 // or a worktree is refused, since a twig that answered an old worktree would have dropped the edits it was asked to
 // carry.
 
-// twigSource is the top of the worktree a twig starts from and its HEAD. It must sit under an atrium path or an
-// open_paths folder, since its files are read.
-func (s *Server) twigSource(ctx context.Context, dir string) (top, head string, status int, err error) {
+// twigSource is the top of the worktree a twig starts from and its HEAD. It must sit in the folder of the card that
+// asked or under an open_paths folder, since its files are read. The card is the one cardToken proves, never a name the
+// body gives.
+func (s *Server) twigSource(ctx context.Context, dir, cardToken string) (top, head string, status int, err error) {
 	if !filepath.IsAbs(filepath.FromSlash(dir)) {
 		return "", "", http.StatusBadRequest, errors.New("twig is the absolute path of the worktree to start from")
 	}
-	real := ""
-	for _, root := range s.openRoots() {
-		if r, rerr := safepath.Contained(root, filepath.FromSlash(dir)); rerr == nil {
-			real = r
-			break
+	card := ""
+	if id, ok := s.cardOfToken(cardToken); ok {
+		if t, gerr := s.st.Get(id); gerr == nil {
+			card = filepath.FromSlash(t.Worktree)
 		}
 	}
-	if real == "" {
+	real, err := s.ContainedOrOpen(card, filepath.FromSlash(dir))
+	if err != nil {
 		return "", "", http.StatusForbidden, errors.New(filepath.ToSlash(dir) +
-			" is not under an atrium path or an open_paths folder, so it cannot be twigged from")
+			" is not in your own card's folder or an open_paths folder, so it cannot be twigged from")
 	}
 	out, err := gitIn(ctx, real, gitexec.RevParseShowToplevel{})
 	if err != nil {
@@ -147,4 +148,11 @@ func copyUntracked(from, to string) error {
 		return err
 	}
 	return os.WriteFile(safepath.NoNUL(to), b, info.Mode().Perm())
+}
+
+func (s *Server) cardOfToken(tok string) (string, bool) {
+	if tok = strings.TrimSpace(tok); tok == "" || s.CardOfToken == nil {
+		return "", false
+	}
+	return s.CardOfToken(tok)
 }

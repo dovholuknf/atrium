@@ -27,6 +27,8 @@ const HubRemotePrefix = StorePrefix
 //     X-Atrium-Card-Branch and X-Atrium-Card-Kin. A copy of either (or of the token
 //     header) that the client sent is DELETED first and the forwarder's own is Set, never Added: the hub reads the
 //     card from these and a client must not choose it.
+//   - With no card token it takes git's basic auth, the user `operator` and a push token, and sends the token to the
+//     hub in X-Atrium-Operator-Token. The hub checks it, never the room.
 //   - It does not touch git's bytes, in either direction. The hub's pre-receive reads the ref commands from the
 //     body, and the hub's refusals (`remote: atrium: ...`, `ERR atrium: ...`) reach git as they are.
 //   - With the room's push setting at `none` it refuses receive-pack, GET and POST.
@@ -44,6 +46,9 @@ type HubForwarder struct {
 	// cards that launcher launched on that branch. An empty branch sends nothing.
 	Kin func(card string) (branch string, kin []string)
 }
+
+// noCredentialWhy is what a request with neither a card token nor the operator's push token is told.
+const noCredentialWhy = "this room's hub remote answers a card with its atrium token, or the operator with a push token. run git from a card the room launched, or make a push token in Settings > Experimental features and give it to git as the password for the user operator"
 
 // ServeHTTP implements http.Handler.
 func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,11 +87,17 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.Auth != nil {
 		card, _ = h.Auth.Check(strings.TrimSpace(r.Header.Get(HeaderCardToken)))
 	}
+	var operatorToken string
 	if card == "" {
-		h.refuse(w, tail, service, "this room's hub remote answers a card with its atrium token, and this request has none that is good. run git from a card the room launched, or have the operator push")
-		return
+		if user, pass, ok := r.BasicAuth(); ok && user == "operator" && pass != "" {
+			operatorToken = pass
+		} else {
+			w.Header().Set("WWW-Authenticate", `Basic realm="atrium hub"`)
+			http.Error(w, "atrium: "+noCredentialWhy, http.StatusUnauthorized)
+			return
+		}
 	}
-	if service == "git-receive-pack" && (h.Push == nil || h.Push() != "hub") {
+	if card != "" && service == "git-receive-pack" && (h.Push == nil || h.Push() != "hub") {
 		h.refuse(w, tail, service, "this room does not let cards push to the hub (git.push is none)")
 		return
 	}
@@ -100,7 +111,7 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chain := []string{card}
-	if h.Chain != nil {
+	if h.Chain != nil && card != "" {
 		if c := h.Chain(card); len(c) > 0 && c[0] == card && len(c) <= MaxChain {
 			chain = c
 		}
@@ -108,7 +119,7 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	var launchBranch string
 	var kin []string
-	if h.Kin != nil {
+	if h.Kin != nil && card != "" {
 		launchBranch, kin = h.Kin(card)
 	}
 
@@ -128,6 +139,12 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			pr.Out.Header.Del(HeaderLaunchBranch)
 			pr.Out.Header.Del(HeaderKin)
 			pr.Out.Header.Del(HeaderCardToken)
+			pr.Out.Header.Del(HeaderOperatorToken)
+			pr.Out.Header.Del("Authorization")
+			if operatorToken != "" {
+				pr.Out.Header.Set(HeaderOperatorToken, operatorToken)
+				return
+			}
 			pr.Out.Header.Set(HeaderCard, card)
 			pr.Out.Header.Set(HeaderChain, strings.Join(chain, ","))
 			if launchBranch != "" && len(kin) > 0 {

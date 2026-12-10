@@ -513,8 +513,7 @@ func (c *controlMCP) waitsOnOf(ctx context.Context, room string, t ctlCard) []wa
 	if err := c.Ask(ctx, http.MethodGet, "/v1/tasks/"+t.ID+"/asks", room, nil, &body); err != nil {
 		return nil
 	}
-	id = c.linkName(ctx, room, id, t.Wire, t.Alias)
-	link := fmt.Sprintf("%s/room/%s/%s", seenhost.Base(c.board), url.PathEscape(cardRoom), url.PathEscape(id))
+	link := TerminalURL(seenhost.Base(c.board), cardRoom, t.Wire, id)
 	var out []waitsOn
 	for _, a := range body.Asks {
 		w := waitsOn{Kind: "ask", Text: a.Text, Peer: a.Peer, Link: link}

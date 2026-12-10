@@ -140,7 +140,7 @@ func (s *Server) newWork(w http.ResponseWriter, r *http.Request) {
 	}
 	opts := branchOpts{fetch: true, from: strings.TrimSpace(in.From)}
 	if strings.TrimSpace(in.Twig) != "" {
-		src, head, status, err := s.twigSource(ctx, strings.TrimSpace(in.Twig))
+		src, head, status, err := s.twigSource(ctx, strings.TrimSpace(in.Twig), r.Header.Get(gitsync.HeaderCardToken))
 		if err != nil {
 			openFail(w, status, "twig", "bad_twig", err.Error())
 			return

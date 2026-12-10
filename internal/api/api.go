@@ -370,6 +370,8 @@ type Server struct {
 	// for a wedged session or one running an old binary. Supplied by the daemon,
 	// which owns the terminal and process spawning.
 	RestartRunner func(taskID string) (*store.Task, error)
+	// CardOfToken is the card a git token of the room's forwarder belongs to, so a request can prove which card sent it.
+	CardOfToken func(token string) (string, bool)
 	// Unshelve starts it again from where the conversation left off. Returns
 	// whether it started, and why not when it did not, so the board can say so.
 	Unshelve func(taskID string) (bool, string, error)
@@ -799,6 +801,9 @@ func (s *Server) Handler() http.Handler {
 	// Closing a card frees its inventory. See close.go.
 	mux.HandleFunc("GET /v1/tasks/{id}/close", s.getClose)
 	mux.HandleFunc("POST /v1/tasks/{id}/close", s.postClose)
+	mux.HandleFunc("POST /v1/tasks/{id}/restore", s.postRestore)
+	mux.HandleFunc("GET /v1/trash", s.getTrash)
+	mux.HandleFunc("POST /v1/trash/{id}/delete", s.postTrashDelete)
 	mux.HandleFunc("POST /v1/tasks/{id}/item-ended", s.postItemEnded)
 	mux.HandleFunc("POST /v1/tasks/{id}/cleanup-offer", s.postCleanupOffer)
 	// Closing every card in a worktree, the call gwt makes before it removes one. See cardsarchive.go.
@@ -864,6 +869,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/waiting", s.waiting)
 	mux.HandleFunc("GET /v1/permissions", s.listPermissions)
 	mux.HandleFunc("POST /v1/permissions/{id}/decide", s.decidePermission)
+	mux.HandleFunc("POST /v1/hub-auto", s.hubAutoLease)
 	mux.HandleFunc("GET /v1/permissions/history", s.permissionHistory)
 	mux.HandleFunc("GET /v1/rules", s.listRules)
 	mux.HandleFunc("POST /v1/rules", s.addRule)
@@ -2524,6 +2530,24 @@ func (s *Server) listPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"permissions": s.namePermissions(perms)})
+}
+
+// hubAutoLease is the hub telling the room its board-wide switch is on for the next few seconds, so the room
+// decides at once instead of parking the ask for the hub to answer. Zero seconds ends it.
+func (s *Server) hubAutoLease(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Seconds int `json:"seconds"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Seconds < 0 || body.Seconds > 300 {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("seconds must be 0 to 300"))
+		return
+	}
+	if body.Seconds == 0 {
+		s.st.SetHubAutoLease(time.Time{})
+	} else {
+		s.st.SetHubAutoLease(time.Now().Add(time.Duration(body.Seconds) * time.Second))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) decidePermission(w http.ResponseWriter, r *http.Request) {

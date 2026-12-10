@@ -195,6 +195,11 @@ var noAgentViewSettings = map[string]any{
 // stopHookSettings is the `--settings` value every claude launch gets: the agent view keys,
 // and one Stop hook when command is not empty.
 func stopHookSettings(command string) string {
+	return launchHookSettings(command, "")
+}
+
+// launchHookSettings is stopHookSettings with the subagents PreToolUse hook too when guardCmd is not empty.
+func launchHookSettings(command, guardCmd string) string {
 	doc := map[string]any{}
 	for k, v := range noAgentViewSettings {
 		doc[k] = v
@@ -202,13 +207,18 @@ func stopHookSettings(command string) string {
 	for k, v := range claudeconf.RunnerSettings {
 		doc[k] = v
 	}
+	hooks := map[string]any{}
 	if command != "" {
-		doc["hooks"] = map[string]any{
-			"Stop": []any{map[string]any{
-				"matcher": "",
-				"hooks":   []any{map[string]any{"type": "command", "command": command}},
-			}},
-		}
+		hooks["Stop"] = []any{map[string]any{
+			"matcher": "",
+			"hooks":   []any{map[string]any{"type": "command", "command": command}},
+		}}
+	}
+	if guardCmd != "" {
+		hooks["PreToolUse"] = []any{subagentsHookEntry(guardCmd)}
+	}
+	if len(hooks) > 0 {
+		doc["hooks"] = hooks
 	}
 	raw, _ := json.Marshal(doc)
 	return string(raw)
@@ -222,10 +232,15 @@ func stopHookSettings(command string) string {
 //
 // In front of the rest, so it can never land after the positional prompt.
 func withStopHook(h *store.Harness, args []string, stopCmd string) []string {
+	return withLaunchHooks(h, args, stopCmd, "")
+}
+
+// withLaunchHooks is withStopHook with the subagents hook guardCmd as well, which every claude card gets.
+func withLaunchHooks(h *store.Harness, args []string, stopCmd, guardCmd string) []string {
 	if !shared.IsClaude(h) {
 		return args
 	}
-	return append([]string{"--settings", stopHookSettings(stopCmd)}, args...)
+	return append([]string{"--settings", launchHookSettings(stopCmd, guardCmd)}, args...)
 }
 
 // â”€â”€ telling the launcher â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

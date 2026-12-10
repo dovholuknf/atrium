@@ -13,6 +13,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/cardurl"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"github.com/dovholuknf/atrium/internal/link/ctl"
+	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
 const linkToolDesc = "The link the human opens for a file in YOUR OWN card, such as a mock at " +
@@ -21,9 +22,12 @@ const linkToolDesc = "The link the human opens for a file in YOUR OWN card, such
 	"each: it answers `links`, one `{path, url}` or `{path, error}` per path in the order given. A link for the " +
 	"human is never 127.0.0.1, localhost, a port or file://, and " +
 	"atrium_done, atrium_blocked and atrium_say refuse them. Before you report it, render the url headless and read " +
-	"the PNG: styled, no 4xx, no page error."
+	"the PNG: styled, no 4xx, no page error.\n\n" +
+	"To link a CARD, give `card` instead: its id, handle or `handle@room`. Answers `{url}`, the card's readable " +
+	"link `<board>/<room>/terminal/<handle>`. Never hand the human `#card=<id>`, which the turn hook refuses."
 
 type linkInput struct {
+	Card  string   `json:"card,omitempty" jsonschema:"a card to link instead of a file: its id, handle or handle@room"`
 	Path  string   `json:"path,omitempty" jsonschema:"a file in your own card, relative, no .. segments"`
 	Paths []string `json:"paths,omitempty" jsonschema:"many files in your own card, one link each in this order, in one call"`
 }
@@ -42,6 +46,10 @@ type linkLine struct {
 func (c *controlMCP) linkHandler(ctx context.Context, req *mcp.CallToolRequest, in linkInput) (
 	*mcp.CallToolResult, linkOutput, error) {
 
+	if strings.TrimSpace(in.Card) != "" {
+		u, err := c.cardLink(ctx, ctl.RoomOf(req), in.Card)
+		return nil, linkOutput{URL: u}, err
+	}
 	if len(in.Paths) == 0 {
 		if _, err := cardPath(in.Path); err != nil {
 			return nil, linkOutput{}, err
@@ -71,6 +79,18 @@ func (c *controlMCP) linkHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		out.Links = append(out.Links, linkLine{Path: raw, URL: base + escapeSegs(p)})
 	}
 	return nil, out, nil
+}
+
+// cardLink is a card's readable link, found the way atrium_say finds a card.
+func (c *controlMCP) cardLink(ctx context.Context, room, who string) (string, error) {
+	scope, id, handle, err := c.ResolveCard(ctx, room, strings.TrimSpace(who))
+	if err != nil {
+		return "", err
+	}
+	if r, bare := wire.SplitTag(id); r != "" {
+		scope, id = r, bare
+	}
+	return TerminalURL(seenhost.Base(c.board), scope, handle, id), nil
 }
 
 // linkName is what a card is linked by: its handle or alias when the room has name_links on, else its id.

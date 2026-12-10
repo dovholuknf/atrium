@@ -254,7 +254,7 @@ func TestTheForwarderRouteIsOnTheAgentListenerAndTheTokenOpensNothingElse(t *tes
 	if code != 200 || !strings.Contains(body, "not attached to a hub") {
 		t.Fatalf("the forwarder route with a token: %d %q", code, body)
 	}
-	if code, body := do("/git/hub/github/o/r.git/info/refs?service=git-upload-pack", false); code != 200 || !strings.Contains(body, "atrium token") {
+	if code, body := do("/git/hub/github/o/r.git/info/refs?service=git-upload-pack", false); code != 401 || !strings.Contains(body, "atrium token") {
 		t.Fatalf("the forwarder route with none: %d %q", code, body)
 	}
 	// The token is not a credential for anything else on the agent listener.

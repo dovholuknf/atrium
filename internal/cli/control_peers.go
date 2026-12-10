@@ -878,7 +878,7 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 		if ask(ctx, http.MethodGet, "/v1/human-base", nil, &seen) == nil && seen.Base != "" {
 			base = seen.Base
 		}
-		out.Watch = seenhost.Loopback(base) + "/#term=" + url.PathEscape(t.ID)
+		out.Watch = link.TerminalURL(seenhost.Loopback(base), strings.TrimSpace(cardEnv(ctx, "ATRIUM_ROOM")), t.Wire, t.ID)
 	}
 	out.Note = "started. its permission requests go to the human on their board, so it will " +
 		"stop at the first gated command unless somebody is watching."

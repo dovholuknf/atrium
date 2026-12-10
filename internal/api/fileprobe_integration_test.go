@@ -241,7 +241,7 @@ func viewCode(s *Server, id, p string) int {
 	return w.Code
 }
 
-func TestAPathOutsideTheCardOpensOnlyUnderAnOpenRoot(t *testing.T) {
+func TestAPathOutsideTheCardOpensOnlyUnderAnOpenPathsFolder(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with a database")
 	}
@@ -273,12 +273,10 @@ func TestAPathOutsideTheCardOpensOnlyUnderAnOpenRoot(t *testing.T) {
 	inAllowed := writeIn(t, allowed, "listed.md")
 	inNowhere := writeIn(t, nowhere, "secret.md")
 
-	for _, p := range []string{inCard, inOther, inCards} {
-		if c := viewCode(s, task.ID, p); c != http.StatusOK {
-			t.Errorf("%s answered %d, want 200", p, c)
-		}
+	if c := viewCode(s, task.ID, inCard); c != http.StatusOK {
+		t.Errorf("%s answered %d, want 200", inCard, c)
 	}
-	for _, p := range []string{inAllowed, inNowhere} {
+	for _, p := range []string{inOther, inCards, inAllowed, inNowhere} {
 		if c := viewCode(s, task.ID, p); c != http.StatusForbidden {
 			t.Errorf("%s answered %d before it was allowed, want 403", p, c)
 		}
@@ -298,8 +296,8 @@ func TestAPathOutsideTheCardOpensOnlyUnderAnOpenRoot(t *testing.T) {
 	if h := got[inCard]; h.Rel != "in.md" || h.Outside {
 		t.Errorf("the card's own file came back as %+v", h)
 	}
-	if h := got[inOther]; !h.Outside || h.Rel != filepath.ToSlash(inOther) {
-		t.Errorf("another card's file came back as %+v", h)
+	if h, ok := got[inOther]; ok {
+		t.Errorf("another card's file was found as %+v", h)
 	}
 	if h := got[inAllowed]; !h.Outside || h.Size != 5 {
 		t.Errorf("an allowlisted file came back as %+v", h)

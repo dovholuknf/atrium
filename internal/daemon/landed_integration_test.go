@@ -178,3 +178,90 @@ func TestTheSweepNeverTouchesACardTheOperatorStarted(t *testing.T) {
 		t.Errorf("the worktree was touched: %v", err)
 	}
 }
+
+// branchFromClaudeMain is a worktree on a new branch made from claude/main the way a launch makes one, so its reflog
+// records where it was created.
+func branchFromClaudeMain(t *testing.T, r cullRepo, name string) string {
+	t.Helper()
+	wt := r.main + "-" + strings.ReplaceAll(name, "/", "-")
+	cullGit(t, r.main, "worktree", "add", "-q", "-b", name, wt, "claude/main")
+	return wt
+}
+
+func commitIn(t *testing.T, wt, file string) {
+	t.Helper()
+	if err := os.WriteFile(wt+"/"+file, []byte(file+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cullGit(t, wt, "add", file)
+	cullGit(t, wt, "commit", "-q", "-m", file)
+}
+
+func TestAFreshBranchFromClaudeMainIsNotLanded(t *testing.T) {
+	t.Parallel()
+	r := newCullRepo(t, false)
+	branchFromClaudeMain(t, r, "claude/fresh")
+
+	got, err := landedInto(r.main, "claude/fresh", DefaultCullInto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got {
+		t.Error("a branch with no commit of its own reads as landed on claude/main")
+	}
+}
+
+func TestABranchMergedIntoClaudeMainIsLanded(t *testing.T) {
+	t.Parallel()
+	r := newCullRepo(t, false)
+	wt := branchFromClaudeMain(t, r, "claude/merged")
+	commitIn(t, wt, "merged.txt")
+	cullGit(t, r.main, "switch", "-q", "claude/main")
+	cullGit(t, r.main, "merge", "-q", "--no-ff", "-m", "merge", "claude/merged")
+
+	got, err := landedInto(r.main, "claude/merged", DefaultCullInto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got {
+		t.Error("a branch merged into claude/main does not read as landed")
+	}
+}
+
+func TestABranchSquashMergedIntoClaudeMainIsLandedByPatchID(t *testing.T) {
+	t.Parallel()
+	r := newCullRepo(t, false)
+	wt := branchFromClaudeMain(t, r, "claude/squashed")
+	commitIn(t, wt, "squashed.txt")
+	cullGit(t, r.main, "switch", "-q", "claude/main")
+	cullGit(t, r.main, "merge", "-q", "--squash", "claude/squashed")
+	cullGit(t, r.main, "commit", "-q", "-m", "squashed")
+
+	got, err := landedInto(r.main, "claude/squashed", DefaultCullInto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got {
+		t.Error("a branch squash-merged into claude/main does not read as landed")
+	}
+}
+
+func TestTheSweepLeavesAFreshWorkerAloneAndSaysNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	t.Parallel()
+	d := testDaemon(t)
+	r := newCullRepo(t, false)
+	wt := branchFromClaudeMain(t, r, "claude/fresh")
+	task := idleLanded(t, d, cullRepo{main: r.main, wt: wt, branch: "claude/fresh"})
+
+	d.landedPass(time.Hour, time.Now().Add(2*time.Hour))
+
+	if _, err := os.Stat(wt); err != nil {
+		t.Errorf("the worktree was touched: %v", err)
+	}
+	if why := d.landedKeptFor(task.ID); why != nil {
+		t.Errorf("landed_kept = %v, want nothing for a branch with no commit of its own", why)
+	}
+}

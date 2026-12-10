@@ -440,7 +440,7 @@ async function launchLinkSection(browser, base) {
     await p.evaluate(() => window.__consumer({}));
     lands = await p.evaluate(() => window.__lands);
     if (lands.length !== 1) fail("launchLink: a foreign or empty launch landed " + JSON.stringify(lands));
-    // A room's walk link clicked in that card's terminal on the hub board opens the walk here, not a tab on the room.
+    // A room's walk link clicked in that card's terminal on the hub board opens the walk here, not a tab on the room. Another card's is this board's too, so it never opens a tab.
     const walked = await p.evaluate(() => {
       const got = { walks: [], tabs: [] };
       window.walkDirOpen = d => got.walks.push(d);
@@ -451,7 +451,7 @@ async function launchLinkSection(browser, base) {
       termTask = null;
       return got;
     });
-    if (walked.walks.join() !== "/w/x" || walked.tabs.join() !== "http://127.0.0.1:1/#card=c2&walk=/w/y") fail("launchLink: walk links " + JSON.stringify(walked));
+    if (walked.walks.join() !== "/w/x" || walked.tabs.length !== 0) fail("launchLink: walk links " + JSON.stringify(walked));
     // A loopback link to this board opens on this origin, atrium.ziti opens where it says, a board hash navigates in place.
     const rew = await p.evaluate(() => {
       const got = { tabs: [] };

@@ -54,10 +54,10 @@ document.documentElement.toggleAttribute("data-emerging", emergingOn());
 emergingTabs();
 prefLive(EMERGING_KEY, emergingApply);
 
-// Per-browser on/off switches for finished parts of the board, and the review (walk), which is off until it is finished.
+// Per-browser on/off switches for finished parts of the board.
 const FLAGS = ["walk", "queue", "chat", "usage", "chatter", "pathlinks", "mic", "popout", "lastread", "artifacts", "answers",
-  "replies", "seen", "switcher", "paste", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "kids", "takeover", "previews"];
-const FLAGS_DEFAULT_OFF = ["walk", "queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "kids", "takeover", "previews"];
+  "replies", "seen", "switcher", "paste", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "kids", "takeover", "previews", "trash", "chatbar", "panechat"];
+const FLAGS_DEFAULT_OFF = ["queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "kids", "takeover", "previews", "trash", "chatbar", "panechat"];
 const FLAG_VIEWS = { queue: "queue", chat: "chat", usage: "usage", chatter: "chatter" };
 
 function flagsRead() {
