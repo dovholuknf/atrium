@@ -219,6 +219,9 @@ func turnEnded(hubURL, event, name, runner string) string {
 	if out := replyGuard(in, guard.OSEnv{}); out != keepGoing {
 		return out
 	}
+	if out := cardLinkGuard(in); out != keepGoing {
+		return out
+	}
 
 	cwd := in.CWD
 	if cwd == "" {

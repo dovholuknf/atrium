@@ -260,7 +260,7 @@ pre.screen { margin: 0; font: 12px/1.4 var(--mono); color: var(--head); overflow
 .md .md-img { display: inline-block; max-width: 100%; margin: 2px 0; padding: 0; border: 1px solid var(--stroke-dim); border-radius: 10px; background: var(--bg-2); color: var(--dim); font-size: 12px; cursor: zoom-in; overflow: hidden; vertical-align: top; }
 .md .md-img .md-img-note { display: block; padding: 24px 12px; }
 .md .md-img img { display: block; max-width: 100%; max-height: 220px; }
-.md .md-file { min-height: 32px; padding: 0 10px; border: 1px solid var(--stroke-dim); border-radius: 8px; background: var(--bg-2); color: var(--teal); font: inherit; font-size: .92em; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+.md .md-file { display: inline-block; padding: 6px 10px; user-select: text; -webkit-user-select: text; border: 1px solid var(--stroke-dim); border-radius: 8px; background: var(--bg-2); color: var(--teal); font: inherit; font-size: .92em; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
 .md .md-gone { padding: 0; border: 0; background: none; font: inherit; color: var(--dim); font-style: italic; }
 .md-lightbox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .86); }
 .md-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }

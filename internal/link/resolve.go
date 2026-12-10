@@ -2,11 +2,11 @@ package link
 
 import (
 	"fmt"
-	"net/url"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/cardurl"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -24,14 +24,9 @@ import (
 // match and one done match wins, and anything else is ambiguous. A script is
 // told both rather than reaching whichever room answered first.
 
-// TerminalURL is where a human opens a card's terminal: `<board>/<room>/terminal/<handle>`. A card with no room or no
-// wire name gets the id form `#term=`, which keeps working for every link already sent.
+// TerminalURL is where a human opens a card's terminal. See cardurl.Terminal.
 func TerminalURL(board, room, wire, id string) string {
-	handle := wire[strings.LastIndex(wire, "/")+1:]
-	if room == "" || handle == "" {
-		return board + "/#term=" + url.PathEscape(id)
-	}
-	return board + "/" + url.PathEscape(room) + "/terminal/" + url.PathEscape(handle)
+	return cardurl.Terminal(board, room, wire, id)
 }
 
 // candidate is one card that answers to a name, and its room.

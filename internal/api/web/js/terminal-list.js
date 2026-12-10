@@ -181,6 +181,7 @@ function paintTermShow() {
       "off: a parent's subagents are folded under it, with a count. a count and a ! chip say what needs you. on: parents start open", "subagents") +
     fdChip("minions", on.has("minions"), "toggleTermShow('minions')",
       "off: the throwaway sessions an item launched are left out of every list, here, on the board and in the stack. one that needs you still shows. on: they are listed", "minions") +
+    (flagOn("trash") ? `<button onclick="openTrash()" data-v="trash" data-tip="cards you terminated, kept for a few days. undo or delete them for good">trash <i class="pillcount"></i></button>` : "") +
     emptyGroupsChip("terms");
 }
 prefLive([TERM_SHOW_KEY + "*"], () => { paintTermShow(); renderTermList(); repaintMinionViews(); });
@@ -336,7 +337,7 @@ function termSortHTML() {
   return `<button class="${sortByActivity || termSortStarted ? "" : "on"}" onclick="setTermSort(false)"
         data-tip="alphabetical by name">name</button>
       <button class="${sortByActivity ? "on" : ""}" onclick="setTermSort(true)"
-        data-tip="working sessions first, then anything waiting on you, then newest activity"
+        data-tip="working sessions first, then newest activity, waiting on you breaks a tie"
         >activity</button>
       <button class="${termSortStarted ? "on" : ""}" onclick="setTermSortMode('started')"
         data-tip="newest card first, by when it was started">started</button>`;
@@ -908,10 +909,14 @@ function termMenuItems(id, t) {
       act: () => togglePin(id, false)
     } : null,
     {
-      label: "terminate and clean up", danger: true,
-      help: "Stops the agent and removes the folder and branch it was working in, here and on the hub, when atrium " +
-        "created them. A folder it did not create stays, and it says so first. It asks about changes that exist " +
-        "nowhere else.",
+      label: flagOn("trash") ? "terminate" : "terminate and clean up", danger: true,
+      help: flagOn("trash")
+        ? "Stops the agent and moves the card to the trash for 7 days, where it can be restored. A tick in the " +
+          "dialog deletes the folder and branch it was working in now instead, here and on the hub, when atrium " +
+          "created them. It asks about changes that exist nowhere else."
+        : "Stops the agent and removes the folder and branch it was working in, here and on the hub, when atrium " +
+          "created them. A folder it did not create stays, and it says so first. It asks about changes that exist " +
+          "nowhere else.",
       act: () => cleanUpCard(id, t),
       sub: [{
         label: "and don't clean up",
@@ -2071,13 +2076,15 @@ function termOrder(tasks) {
     const began = t => Date.parse(t.created_at) || 0;
     tasks.sort((a, b) => began(b) - began(a) || (a.id || "").localeCompare(b.id || ""));
   } else if (sortByActivity) {
-    // Working outranks waiting, which outranks idle: a long silent build is still working.
+    // Working first, then the latest stamp as an instant (rooms differ in offset), waiting only breaks a tie.
+    const at = t => Date.parse(t.last_activity_at || t.created_at || "") || 0;
     tasks.sort((a, b) => {
       const act = (workingNow(b) ? 1 : 0) - (workingNow(a) ? 1 : 0);
       if (act) return act;
+      const recent = at(b) - at(a);
+      if (recent) return recent;
       const w = (isWaiting(b) ? 1 : 0) - (isWaiting(a) ? 1 : 0);
-      if (w) return w;
-      return cardActivityCmp(a, b) || cardTieBreak(a, b);
+      return w || cardTieBreak(a, b);
     });
   } else {
     // The name the row leads with, display_title before the address.
@@ -2172,7 +2179,7 @@ async function renderTermList() {
   // WHICH ROWS THE LIST CAN HOLD AT ALL is `termRowKind`: live ones always, a stopped card or a pinned row whose runner
   // is gone only while its chip is on, a closed card (`atrium:closed`) like any other. The attached one stays whatever is off, so turning a chip off never pulls the pane out from under you.
   const show = termShow();
-  const pool = all.filter(t => !t.offline);
+  const pool = all.filter(t => !t.offline && !(t.tags || []).some(g => g.startsWith("atrium:trashed:")));
   const tasks = pool.filter(t => termListed(t, show));
   // The badge counts what is actually attachable, since it is a count of live terminals rather than of rows. Over the
   // whole pool, whatever the chips say: the nav badge is a fact about the board, not about how this screen reads it.

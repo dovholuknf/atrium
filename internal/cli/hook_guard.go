@@ -45,14 +45,19 @@ var guardBlockedWhenBroken = map[string]bool{
 
 // guardHook is the bytes to print for a PreToolUse payload, or nil to print
 // nothing and let the call through.
-func guardHook(stdin []byte, env guard.Env) (out []byte) {
+func guardHook(stdin []byte, env guard.Env) []byte {
+	return guardRuleHook(stdin, env, "")
+}
+
+// guardRuleHook is guardHook, or with only set the rule of that id alone, which runs whatever ATRIUM_GUARD says.
+func guardRuleHook(stdin []byte, env guard.Env, only string) (out []byte) {
 	defer func() {
 		if p := recover(); p != nil {
 			out = guardOutput(guard.Decision{Action: "deny",
 				Reason: fmt.Sprintf("atrium's guard failed on this call (%v), so it is refused. Rephrase it, or have the user run it.", p)})
 		}
 	}()
-	if !guardOn(env.Getenv("ATRIUM_GUARD")) {
+	if only == "" && !guardOn(env.Getenv("ATRIUM_GUARD")) {
 		return nil
 	}
 	var in guard.Input
@@ -73,6 +78,16 @@ func guardHook(stdin []byte, env guard.Env) (out []byte) {
 		return guardOutput(guard.Decision{Action: "deny",
 			Reason: fmt.Sprintf("atrium's guard rules in %s do not load (%v), so this is refused. "+
 				"Fix that file with Write or Edit, or unset %s to use the built-in rules.", path, err, guardRulesEnv)})
+	}
+	if only != "" {
+		one := *rules
+		one.List = nil
+		for _, r := range rules.List {
+			if r.ID == only {
+				one.List = append(one.List, r)
+			}
+		}
+		rules = &one
 	}
 	d := rules.Evaluate(in, env)
 	if d.Command != "" {

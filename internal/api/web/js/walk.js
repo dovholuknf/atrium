@@ -105,9 +105,9 @@ function toggleWalk() {
   else dockOpen();
 }
 
-async function dockOpen() {
+async function dockOpen(link) {
   const drawer = document.getElementById("walk-drawer");
-  if (!drawer || !dock.tenant || !termTask || (typeof flagOn === "function" && !flagOn("walk"))) return;
+  if (!drawer || !dock.tenant || !termTask || (!link && typeof flagOn === "function" && !flagOn("walk"))) return;
   dock.open = true;
   dock.want = dock.taskId;
   const done = typeof cardRows !== "undefined" && cardRows.get(dock.taskId);
@@ -200,6 +200,7 @@ async function dockLoad() {
       dock.retryTimer = setTimeout(() => { dock.retryAt = 0; if (gen === dock.gen) dockResync(); }, dock.retryWait);
     }
     dock.error = (e && e.message) || "the walk could not be read";
+    if (dock.linkDir && t === walkTenant && t.dir === dock.linkDir) { dock.linkDir = ""; toast("could not open that walk", dock.error); }
     if (!dock.items.length) dockPaint();
     return;
   }
@@ -754,27 +755,32 @@ function walkDirOpen(dir) {
   const btn = document.getElementById("t-walk");
   dock.tenant = walkTenant; dock.taskId = termTask.id; if (btn) btn.hidden = false;
   walkTenant.dir = dir; walkTenant.mode = ""; dock.items = []; dock.cur = ""; dock.error = "";
-  dockClose(); dockOpen();
+  dock.linkDir = dir;
+  dockClose(); dockOpen(true);
 }
-// `<board>/#card=<card>&walk=<folder>`, the link an agent prints for a handoff: { id, dir }, or null.
+// `<board>/#card=<card>&walk=<folder>`, the link an agent prints for a handoff: { id, dir }, or null. Any http(s) origin
+// is taken: it is this board that opens it, whichever address the link was written with.
 function walkLinkOf(url) {
-  if (typeof flagOn === "function" && !flagOn("walk")) return null;
   let u;
   try { u = new URL(url); } catch (e) { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
   const q = new URLSearchParams(u.hash.slice(1));
   if (!q.get("card") || !q.get("walk")) return null;
-  // Another board's host (a room's link shown on the hub) is taken only for the card whose terminal is open here.
-  const shown = typeof termTask !== "undefined" && termTask && sameCard(termTask.id, q.get("card"));
-  if (!sameBoardOrigin(u) && !(shown && /^https?:$/.test(u.protocol))) return null;
   return { id: q.get("card"), dir: q.get("walk") };
 }
 // `<card>` is an id, or `<name>@<room>` which the handle route resolves, so a link names the card the way its address does.
+// Every way this can fail ends in a toast that says why, and the flag does not gate a link that was asked for.
 async function walkLinkOpen(id, dir) {
-  if (/@/.test(id)) {
-    try { id = (await api("/v1/tasks/" + encodeURIComponent(id))).id; } catch (e) { toast("could not open that card", e.message); return; }
+  try {
+    if (/@/.test(id)) {
+      try { id = (await api("/v1/tasks/" + encodeURIComponent(id))).id; } catch (e) { toast("could not open that walk", "no card " + id + ": " + e.message); return; }
+    }
+    if (!termTask || !sameCard(termTask.id, id)) await landOnAlert(id, "", "");
+    if (termTask && sameCard(termTask.id, id)) walkDirOpen(dir);
+    else toast("could not open that walk", "card " + id + " is not on this board or has no terminal to walk in");
+  } catch (e) {
+    toast("could not open that walk", (e && e.message) || String(e));
   }
-  if (!termTask || !sameCard(termTask.id, id)) await landOnAlert(id, "", "");
-  if (termTask && sameCard(termTask.id, id)) walkDirOpen(dir);
 }
 
 // The hub branch under a right click in the card's terminal, or "".

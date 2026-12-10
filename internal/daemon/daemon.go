@@ -507,6 +507,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	}
 	st.OnRelayHeld = d.KickRelays
 	d.ap.BoardDir = opts.BoardDir
+	d.ap.CardOfToken = func(tok string) (string, bool) { return d.HubGit.Cards.Check(tok) }
 	d.ap.StateDir = filepath.Dir(opts.DBPath)
 	d.ap.Decide = d.decide
 	d.ap.DecideBy = d.decideBy
@@ -1105,7 +1106,7 @@ func (d *Daemon) onPermRequest(req PermissionRequest) (string, *AutoDecision, er
 		}
 	}
 	// Global auto has its own decider so the audit distinguishes board-wide approval from a session choice.
-	if global := d.st.GlobalAuto(); task.AutoOn(at) || global {
+	if global := d.st.GlobalAuto() || d.st.HubAutoLeased(); task.AutoOn(at) || global {
 		by, reason := "auto", autoReason
 		if global && !task.AutoOn(at) {
 			by, reason = "global-auto", globalAutoReason
@@ -1417,7 +1418,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 			d.sweepThrowaways()
 			// What the inventory lists that no live card holds, once the cards above are back. It marks what is
 			// gone and lists the rest for the board. Nothing is removed. See api/sweep.go.
+			d.ap.EmptyTrash(ctx)
 			d.ap.Sweep(ctx)
+			d.ap.EmptyTrashEvery(ctx, time.Hour)
 		}()
 		// Sessions that were lent out when the last daemon went down. A
 		// restart is not the operator withdrawing a link, so the address comes
@@ -1781,7 +1784,11 @@ func (d *Daemon) initServices() {
 			VisibleLauncher: func(ctx context.Context, w *store.Task, byID, byName, byDir, dir string) *store.Task {
 				return d.visibleLauncher(ctx, w, byID, byName, byDir, dir)
 			},
-			LandedInto:      func(dir, branch, into string) (bool, error) { return landedInto(dir, branch, into) },
+			LandedInto: func(dir, branch, into string) (bool, error) {
+				// An ended card's home may go when its branch holds nothing of its own, though that is not landed.
+				ok, err := landedInto(dir, branch, into)
+				return ok || neverCarried(dir, branch), err
+			},
 			RecordHubBranch: func(card, branch, hubRepo string) { d.recordHubBranch(card, branch, hubRepo) },
 			PreflightLook:   func(cmd string) (string, error) { return d.hk.preflightLook(cmd) },
 			PreflightRun: func(ctx context.Context, exe string, args []string, out io.Writer) error {

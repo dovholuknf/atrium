@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -82,6 +83,9 @@ type loginState struct {
 	credsPath  string
 	restart    func(taskID string) (*store.Task, error)
 	signedOut  func() bool
+	// probe runs the runner's sign-in check, and signedInAt is when it last said in. A test swaps probe.
+	probe      func(exe string) string
+	signedInAt time.Time
 }
 
 type loginVerdict struct {
@@ -118,15 +122,69 @@ func (d *Daemon) LoginNeededReason() string {
 	return ""
 }
 
-// launchNeedsLogin refuses a claude launch while the flag is up. A runner that is not claude has its own login.
+// signedInFor is how long a probe that said in is trusted. A probe that said out is never kept, so the next launch asks.
+const signedInFor = 10 * time.Minute
+
+// launchNeedsLogin refuses a claude launch while the flag is up, or while the runner's own check says it is signed
+// out. A runner that is not claude has its own login.
 func (d *Daemon) launchNeedsLogin(req shared.LaunchRequest) error {
+	if err := d.launchNeedsLoginFlagged(req); err != nil {
+		return err
+	}
+	h, err := d.st.Harness(req.Harness)
+	if err != nil || !claudeHarness(h) {
+		return nil
+	}
+	exe := h.Exe()
+	d.login.mu.Lock()
+	fresh := !d.login.signedInAt.IsZero() && time.Since(d.login.signedInAt) < signedInFor
+	probe := d.login.probe
+	d.login.mu.Unlock()
+	if fresh {
+		return nil
+	}
+	if probe == nil {
+		probe = d.claudeLoginState
+	}
+	switch probe(exe) {
+	case "in":
+		d.login.mu.Lock()
+		d.login.signedInAt = time.Now()
+		d.login.mu.Unlock()
+	case "out":
+		return small.ErrString(d.RoomWord() + ": runner " + h.ID + " is not signed in. run `" + exe +
+			" auth login` as the user the room runs as, then launch again")
+	}
+	return nil
+}
+
+// claudeHarness is a harness that is claude by its id or by the command it runs, which is how a renamed one still counts.
+func claudeHarness(h *store.Harness) bool {
+	return strings.EqualFold(h.ID, "claude") || strings.Contains(strings.ToLower(h.Cmd), "claude")
+}
+
+// claudeLoginState is preflight's claude check, as in, out or unknown.
+func (d *Daemon) claudeLoginState(exe string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	it := d.preflightOne(ctx, "claude", append([]string{exe}, preflightRunners["claude"]...), exe)
+	switch {
+	case it.OK:
+		return "in"
+	case it.Error == "not found" || it.Error == "timeout":
+		return "unknown"
+	}
+	return "out"
+}
+
+// launchNeedsLoginFlagged is the flag and the credentials file.
+func (d *Daemon) launchNeedsLoginFlagged(req shared.LaunchRequest) error {
 	flagged, out := d.loginNeeded() != nil, d.claudeSignedOut()
 	if !flagged && !out {
 		return nil
 	}
-	// A harness is claude by its id or by the command it runs, which is how a renamed one still counts.
 	h, err := d.st.Harness(req.Harness)
-	if err != nil || !(strings.EqualFold(h.ID, "claude") || strings.Contains(strings.ToLower(h.Cmd), "claude")) {
+	if err != nil || !claudeHarness(h) {
 		return nil
 	}
 	if !flagged {

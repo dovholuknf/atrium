@@ -226,7 +226,9 @@ func (d *Daemon) walkLinkLine(t *store.Task) string {
 		"service or a new server. Call atrium_link with the path of the file in your card and send the url it answers: " +
 		board + "/room/" + d.opts.Room + "/" + card + "/files/<path of the html file, relative to your working directory, no work/ prefix>\n" +
 		"When you finish changes someone should read or sign, print the walk link on its own line: " +
-		board + "/#card=" + walkCard + "&walk=<absolute path of the checkout, forward slashes, spaces as %20>"
+		board + "/#card=" + walkCard + "&walk=<absolute path of the checkout in your own card's folder, forward slashes, spaces as %20>\n" +
+		"To link a card, call atrium_link with card set to its id or handle@room and send the url it answers. " +
+		"Never send #card= without &walk=."
 }
 
 func (d *Daemon) onSession(in SessionEvent) error {

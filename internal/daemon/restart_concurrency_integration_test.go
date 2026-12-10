@@ -4,6 +4,7 @@ package daemon
 
 import (
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -194,6 +195,30 @@ func TestRestartRunnerLandsOnTheSameCard(t *testing.T) {
 	}
 	if d.sup.get(taskID) == nil {
 		t.Fatal("the card has no runner after a restart")
+	}
+	_ = d.StopRunner(taskID)
+}
+
+func TestARestartSendsAFirstPromptTheAgentNeverTookAgain(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	d, _, cancel, errCh := startDaemon(t)
+	defer func() {
+		cancel()
+		<-errCh
+	}()
+
+	taskID := launchSlow(t, d)
+	first := "read BRIEF.md and begin"
+	d.sup.get(taskID).owedPrompt.Store(&first)
+
+	if _, err := d.RestartRunner(taskID); err != nil {
+		t.Fatalf("restart failed: %v", err)
+	}
+	p := d.sup.get(taskID).owedPrompt.Load()
+	if p == nil || !strings.Contains(*p, first) {
+		t.Fatalf("the restarted runner owes %v, wanted %q", p, first)
 	}
 	_ = d.StopRunner(taskID)
 }

@@ -23,6 +23,9 @@ const (
 	// cards that launcher launched on that branch, nearest first. See kin in receive_rules.go.
 	HeaderLaunchBranch = "X-Atrium-Card-Branch"
 	HeaderKin          = "X-Atrium-Card-Kin"
+	// HeaderOperatorToken carries the operator's push token, from the password of git's basic auth. The hub checks it
+	// against its hash and nothing in the room's say-so makes anybody the operator.
+	HeaderOperatorToken = "X-Atrium-Operator-Token"
 )
 
 // MaxChain is how many ids a chain may hold, the card included.
@@ -101,7 +104,7 @@ func ValidCardID(s string) bool {
 
 // pusherFrom reads the pusher off a request, or says why there is none. The headers are read from a
 // room caller only. The returned reason is a sentence for the user.
-func pusherFrom(r *http.Request, c Caller) (Pusher, string) {
+func pusherFrom(r *http.Request, c Caller, operator func(token string) (bool, string)) (Pusher, string) {
 	switch c.Kind {
 	case CallerOperator:
 		return Pusher{Operator: true}, ""
@@ -116,6 +119,15 @@ func pusherFrom(r *http.Request, c Caller) (Pusher, string) {
 			return Pusher{}, "the request names its card more than once, which only a forwarder that adds to the card headers does. it has to set them"
 		}
 		card := strings.TrimSpace(r.Header.Get(HeaderCard))
+		if tok := r.Header.Get(HeaderOperatorToken); tok != "" && card == "" {
+			if operator == nil {
+				return Pusher{}, "this hub does not take pushes from the operator with a token"
+			}
+			if ok, why := operator(tok); !ok {
+				return Pusher{}, why
+			}
+			return Pusher{Operator: true}, ""
+		}
 		if card == "" {
 			return Pusher{}, "a push has to come from a card, and this one named none. push from a card with a token"
 		}

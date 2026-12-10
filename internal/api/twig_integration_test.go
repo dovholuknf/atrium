@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/dovholuknf/atrium/internal/store"
 )
 
 // A TWIG STARTS AT THE WORKTREE'S LOCAL HEAD, not origin's, and carries its tracked changes unstaged and its untracked
@@ -17,6 +19,10 @@ func TestTwigBranchesOffLocalHeadAndCarriesUncommittedWork(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 	src := out["worktree"].(string)
+	asker, _, err := nh.srv.st.Register(store.Observed{WireName: "asker", Worktree: src, Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	write := func(dir, rel, body string) {
 		t.Helper()
 		p := filepath.Join(filepath.FromSlash(dir), filepath.FromSlash(rel))
@@ -36,7 +42,7 @@ func TestTwigBranchesOffLocalHeadAndCarriesUncommittedWork(t *testing.T) {
 	write(src, "newdir/deep/file.txt", "deep\n")
 
 	n := len(nh.launched)
-	code, out = nh.newWork(t, map[string]any{"name": "tangent", "twig": src})
+	code, out = nh.newWork(t, map[string]any{"name": "tangent", "twig": src, "spawned_by_id": asker.ID})
 	if code != 201 || out["patch"] != nil || out["carry_error"] != nil || len(nh.launched) != n+1 {
 		t.Fatalf("%d %v", code, out)
 	}
@@ -58,9 +64,39 @@ func TestTwigBranchesOffLocalHeadAndCarriesUncommittedWork(t *testing.T) {
 	}
 
 	for _, name := range []string{"tangent", "src", "main"} {
-		code, out = nh.newWork(t, map[string]any{"name": name, "twig": src})
+		code, out = nh.newWork(t, map[string]any{"name": name, "twig": src, "spawned_by_id": asker.ID})
 		if code != 409 || len(nh.launched) != n+1 {
 			t.Errorf("a twig named %s: %d %v", name, code, out)
 		}
+	}
+}
+
+// A TWIG STARTS ONLY FROM THE ASKING CARD'S OWN WORKTREE or an open_paths folder: another card's worktree, a card with
+// no id and a path outside everything are refused.
+func TestTwigRefusesAWorktreeThatIsNotTheAskersOrOpen(t *testing.T) {
+	nh := newNewWorkHarness(t)
+	_, out := nh.newWork(t, map[string]any{"name": "src"})
+	src := out["worktree"].(string)
+	_, out = nh.newWork(t, map[string]any{"name": "mine"})
+	mine := out["worktree"].(string)
+	asker, _, err := nh.srv.st.Register(store.Observed{WireName: "asker", Worktree: mine, Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := len(nh.launched)
+	for name, id := range map[string]string{"another card's worktree": asker.ID, "no asking card": ""} {
+		code, out := nh.newWork(t, map[string]any{"name": "tangent", "twig": src, "spawned_by_id": id})
+		if code != 403 || len(nh.launched) != n {
+			t.Errorf("%s: %d %v", name, code, out)
+		}
+	}
+	if code, out := nh.newWork(t, map[string]any{"name": "tangent", "twig": src, "spawned_by_id": asker.ID, "claim_only": true}); code != 403 {
+		t.Errorf("a claimed card with no token: %d %v", code, out)
+	}
+	if err := nh.srv.st.SetSetting(SettingOpenPaths, src); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := nh.newWork(t, map[string]any{"name": "tangent", "twig": src, "spawned_by_id": asker.ID}); code != 201 {
+		t.Errorf("an open_paths folder: %d %v", code, out)
 	}
 }

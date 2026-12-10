@@ -826,8 +826,8 @@ func (st *Store) SavePRRecipe(r PRRecipe) (*PRRecipe, error) {
 	default:
 		return nil, errors.New("verify_at is high, med, low or none")
 	}
-	if r.BudgetUSD <= 0 {
-		return nil, errors.New("the budget has to be above zero")
+	if r.BudgetUSD < 0 {
+		return nil, errors.New("the budget is 0 for none, or above zero")
 	}
 	if r.TurnsCap < 1 {
 		return nil, errors.New("turns_cap has to be at least 1")

@@ -174,3 +174,28 @@ func TestGlobalAutoSurvivesAReopen(t *testing.T) {
 		t.Fatal("global auto was forgotten across a restart")
 	}
 }
+
+// The hub's board-wide switch reaches the room as a lease, so the room decides inside its own chain at once rather
+// than parking the ask for the hub to answer seconds later.
+func TestHubAutoLeaseDecidesAtOnceAndLapses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	d, _, cancel, _ := startDaemon(t)
+	defer cancel()
+	plainTask(t, d, "lease-1")
+
+	d.st.SetHubAutoLease(time.Now().Add(time.Minute))
+	start := time.Now()
+	_, auto := ask(t, d, "lease-1", "Bash", "go build ./...")
+	if auto == nil || auto.Decision != "approve" {
+		t.Fatalf("a leased hub switch left the ask for a human: %+v", auto)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatalf("decided after %s, wanted at once", time.Since(start))
+	}
+	d.st.SetHubAutoLease(time.Time{})
+	if _, auto := ask(t, d, "lease-1", "Bash", "go vet ./..."); auto != nil {
+		t.Fatal("an ended lease still approved")
+	}
+}

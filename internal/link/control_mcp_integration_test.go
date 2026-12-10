@@ -879,7 +879,7 @@ func TestPeersNameWhatANeedsInputCardWaitsOn(t *testing.T) {
 	}
 	w := by["waiter"].WaitsOn
 	if len(w) != 2 || w[0].Kind != "ask" || w[1].Kind != "gate" || w[0].Text != "which list" ||
-		w[0].Link != srv.URL+"/room/r1/c1" {
+		w[0].Link != srv.URL+"/r1/terminal/waiter" {
 		t.Errorf("waiter waits on %+v", w)
 	}
 	if len(by["stalled"].WaitsOn) != 0 || len(by["busy"].WaitsOn) != 0 {
@@ -917,7 +917,7 @@ func TestTwoRepoLaunchesNameTheirOwnBriefPaths(t *testing.T) {
 	}
 }
 
-func TestAnAskLinkNamesTheCardWhenTheRoomHasNameLinksOn(t *testing.T) {
+func TestAnAskLinkIsTheCardsTerminalLink(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -937,7 +937,7 @@ func TestAnAskLinkNamesTheCardWhenTheRoomHasNameLinksOn(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 	_, out, err := c.peersHandler(context.Background(), ctlReq("me", "r1"), peersInput{})
 	if err != nil || len(out.Peers) != 1 || len(out.Peers[0].WaitsOn) != 1 ||
-		out.Peers[0].WaitsOn[0].Link != srv.URL+"/room/r1/waiter" {
+		out.Peers[0].WaitsOn[0].Link != srv.URL+"/r1/terminal/waiter" {
 		t.Fatalf("peers = %+v, err = %v", out.Peers, err)
 	}
 }

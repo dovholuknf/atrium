@@ -624,6 +624,8 @@ type Store struct {
 	haltCause error
 	// closed is set by Close. See ErrClosed.
 	closed atomic.Bool
+	// hubAutoUntil is the hub's board-wide switch lease as unix nanos, memory only so a silent hub lapses it.
+	hubAutoUntil atomic.Int64
 	// inflight is the calls running an operation. Close waits for it to reach zero so no connection outlives it.
 	inflight atomic.Int64
 	memo     readMemo

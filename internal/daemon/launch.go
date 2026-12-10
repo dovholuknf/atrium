@@ -1250,7 +1250,7 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 			stop = d.hk.stopHookCommand()
 		}
 		if !lean {
-			return withStopHook(h, a, stop), nil
+			return withLaunchHooks(h, a, stop, d.hk.subagentsHookCommand(d.hk.readUserSettings())), nil
 		}
 		return leanArgs(a, d.hk.readUserSettings(), stop, leanMCP, kit, gateway, os.ReadFile, &d.hk)
 	}

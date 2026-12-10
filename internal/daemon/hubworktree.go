@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/gitsync"
@@ -25,12 +26,16 @@ import (
 // A `hub` that is not an atrium forwarder (its path is not /git/hub/) is left alone.
 //
 // Best effort: a failure logs and never fails the launch.
+//
+// scopeHubRemoteBound bounds the whole pass: it runs inside a launch and only touches local config.
+const scopeHubRemoteBound = time.Minute
+
 func (d *Daemon) scopeHubRemote(cwd string) {
 	agent := d.AgentAddr()
 	if cwd == "" || agent == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), gitsync.CommandBound)
+	ctx, cancel := context.WithTimeout(context.Background(), scopeHubRemoteBound)
 	defer cancel()
 	g := gitsync.Default
 	fail := func(err error) {

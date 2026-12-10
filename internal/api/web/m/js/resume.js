@@ -121,9 +121,16 @@
         help: "Pauses the agent so it can be resumed later. The card is left out of the list unless the paused filter is on.",
         act: () => patch(id, { status: "paused" }).then(done)
       } : null,
+      flagOn("trash") && (t.tags || []).some(g => g.startsWith("atrium:trashed:")) ? {
+        label: "restore from the trash",
+        help: "Takes the card out of the trash, paused. Its folder and branch were never touched.",
+        act: () => post(id, "restore").then(done)
+      } : null,
       {
-        label: "terminate and clean up", danger: true,
-        help: "Stops the agent and removes the folder and branch it was working in, when atrium created them. A folder it did not create stays, and it says so first. It asks about changes that exist nowhere else.",
+        label: flagOn("trash") ? "terminate" : "terminate and clean up", danger: true,
+        help: flagOn("trash")
+          ? "Stops the agent and moves the card to the trash for 7 days. A tick in the dialog deletes the folder and branch it was working in now instead. It asks about changes that exist nowhere else."
+          : "Stops the agent and removes the folder and branch it was working in, when atrium created them. A folder it did not create stays, and it says so first. It asks about changes that exist nowhere else.",
         act: () => cleanUp(id, t),
         both: true,
         pick: [{ label: "and don't clean up",
@@ -133,8 +140,46 @@
     ].filter(Boolean).filter((it, i, all) => !it.sep || (i > 0 && i < all.length - 1 && !all[i - 1].sep));
   }
 
+  // Terminate: to the trash. One tick at most. A folder atrium made offers to skip the trash, his own worktree offers to
+  // go to the trash too, and his main checkout or a folder atrium may not remove offers nothing.
+  async function cleanUpTrash(id, t) {
+    let pv;
+    try { pv = await window.mNet.api("/v1/tasks/" + encodeURIComponent(id) + "/close"); }
+    catch (e) { openSheet(id, "could not read what cleaning up frees: " + e.message); return; }
+    const f = pv.foreign;
+    const own = !f || (f.tangent && !f.why);
+    const theirs = !own && !f.main && !f.why;
+    const box = sheet.querySelector(".rmenu-box");
+    box.innerHTML = '<p class="rmenu-name"></p><p class="rmenu-ask" style="white-space: pre-line"></p>' +
+      (own || theirs ? '<label class="rmenu-tick"><input type="checkbox" class="rmenu-tickbox"> <span></span></label>' : "") +
+      '<button type="button" class="rmenu-go rmenu-danger" data-ans="go"></button>' +
+      '<button type="button" class="rmenu-x" data-close="1">cancel</button>';
+    box.querySelector(".rmenu-name").textContent = "Terminate " + window.mUtil.cardName(t).main + "?";
+    let said = own ? "Ends the session and the card, and moves them to the trash for 7 days. The card's menu restores it."
+      : "Ends the session and the card. Its files stay.";
+    if (f && !own && !theirs && !f.main && f.repo) {
+      said += " Atrium does not offer to delete it: " + f.why + ". To delete it yourself:\n" +
+        "git -C " + f.repo + " worktree remove " + f.path + (f.branch ? "\ngit -C " + f.repo + " branch -d " + f.branch : "");
+    }
+    box.querySelector(".rmenu-ask").textContent = said;
+    if (own) box.querySelector(".rmenu-tick span").textContent = "delete it now instead (cannot be undone)";
+    if (theirs) box.querySelector(".rmenu-tick span").textContent = "also move worktree " + f.path + (f.branch ? " and branch " + f.branch : "") + " to the trash";
+    box.querySelector("[data-ans]").textContent = own ? "move to the trash" : "terminate";
+    box.querySelector("[data-ans]").onclick = async () => {
+      const tick = box.querySelector(".rmenu-tickbox");
+      if (own && tick.checked) { cleanUpOld(id, t); return; }
+      let out;
+      try { out = await post(id, "close", { confirm: true, trash: true, adopt: !!(theirs && tick.checked) }); }
+      catch (e) { openSheet(id, "could not move it to the trash: " + e.message); return; }
+      if (out && out.session_error) { openSheet(id, "could not terminate: " + out.session_error); return; }
+      close();
+      window.mNet.refresh();
+    };
+    reveal(id);
+  }
+
   // Terminate and clean up, with the one question. `asks` are folders holding work that exists nowhere else.
-  async function cleanUp(id, t) {
+  async function cleanUpOld(id, t) {
     let pv;
     try { pv = await window.mNet.api("/v1/tasks/" + encodeURIComponent(id) + "/close"); }
     catch (e) { openSheet(id, "could not read what cleaning up frees: " + e.message); return; }
@@ -205,6 +250,9 @@
       if (ans === "keep") finishCleanUp(id, {}, false); else finishCleanUp(id, { adopt: ans }, true);
     });
   }
+
+  // The trash is behind the "trash" experimental flag: off is the terminate that deletes, unchanged.
+  function cleanUp(id, t) { return flagOn("trash") ? cleanUpTrash(id, t) : cleanUpOld(id, t); }
 
   // The menu closed itself when the item was tapped, so the question has to bring the sheet back up.
   function reveal(id) {

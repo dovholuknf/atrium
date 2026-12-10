@@ -168,7 +168,7 @@ func resolveRoots(raw []string) []string {
 			continue
 		}
 		abs, err := filepath.Abs(p)
-		if err != nil {
+		if err != nil || !filepath.IsAbs(filepath.FromSlash(p)) {
 			continue
 		}
 		// `Contained(p, p)` is the cheapest way to get the resolved form

@@ -67,8 +67,10 @@ type RoomSetup struct {
 	// HooksUnreadable is the parse error when settings.json cannot be read. Nothing is written then, so no fix.
 	HooksUnreadable string `json:"hooks_unreadable,omitempty"`
 	// HooksTwoGates is true when the dotfiles gate and atrium's own are both registered. It is one of HooksMissing.
-	HooksTwoGates bool   `json:"hooks_two_gates,omitempty"`
-	Build         string `json:"build,omitempty"`
+	HooksTwoGates bool `json:"hooks_two_gates,omitempty"`
+	// NoCardGuard is a room that does not say its claude cards launch with atrium's subagent guard.
+	NoCardGuard bool   `json:"no_card_guard,omitempty"`
+	Build       string `json:"build,omitempty"`
 	// Code is the room's code fingerprint and Commit the commit it was built from. Both are empty on an old room.
 	Code    string   `json:"code,omitempty"`
 	Commit  string   `json:"commit,omitempty"`

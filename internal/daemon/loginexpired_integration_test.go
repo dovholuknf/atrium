@@ -111,3 +111,30 @@ func TestALaunchOnARoomWithNoLoginIsRefused(t *testing.T) {
 		t.Fatalf("a harness that is not claude was refused: %v", err)
 	}
 }
+
+func TestALaunchIsRefusedWhenTheRunnerProbeSaysSignedOutAndAsksAgainEveryTime(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	var asked int
+	state := "out"
+	d.login.probe = func(string) string { asked++; return state }
+	for i := 0; i < 2; i++ {
+		err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"})
+		if err == nil || !strings.Contains(err.Error(), "runner claude is not signed in") ||
+			!strings.Contains(err.Error(), "claude auth login") || !strings.Contains(err.Error(), d.RoomWord()) {
+			t.Fatalf("launch answered %v, wanted the room, the runner and the command", err)
+		}
+	}
+	if asked != 2 {
+		t.Fatalf("probed %d times, a signed out answer must not be cached", asked)
+	}
+	state = "in"
+	for i := 0; i < 3; i++ {
+		if err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"}); err != nil {
+			t.Fatalf("signed in launch refused: %v", err)
+		}
+	}
+	if asked != 3 {
+		t.Fatalf("probed %d times, a signed in answer must be cached", asked)
+	}
+}

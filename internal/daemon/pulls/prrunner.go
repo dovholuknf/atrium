@@ -425,7 +425,7 @@ func (pr *prRun) step(name string, fn func() error) error {
 	}
 	if name != "fetch" {
 		pr.mu.Lock()
-		over := pr.spent >= pr.cap
+		over := pr.cap > 0 && pr.spent >= pr.cap
 		spent, cap := pr.spent, pr.cap
 		pr.mu.Unlock()
 		if over {

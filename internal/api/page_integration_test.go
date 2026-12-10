@@ -405,6 +405,20 @@ func TestTheRoomLinkNamesTheCardOnlyWhenNameLinksIsOn(t *testing.T) {
 	}
 }
 
+func TestTheRoomLinkAnswersTheCardsTerminalLinkForCard(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	s.Room = "r1"
+	task := cardIn(t, st, work)
+	r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/link?card=1", nil)
+	r.SetPathValue("id", task.ID)
+	w := httptest.NewRecorder()
+	s.getLink(w, r)
+	if got := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(got, "/r1/terminal/"+task.WireName+`"`) {
+		t.Fatalf("%d %s", w.Code, got)
+	}
+}
+
 // THE .MD PAGE CARRIES SHARE PUBLICLY, the snapshot page does not, and the share is asked of the page's own origin by the
 // card's id, which the hub places on the room holding it.
 func TestTheMarkdownPageHasSharePubliclyAndTheSnapshotPageDoesNot(t *testing.T) {

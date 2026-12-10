@@ -125,12 +125,18 @@ type closePreview struct {
 	Foreign *closeForeign `json:"foreign,omitempty"`
 	// keepAll ends the card and frees nothing, for a close asked to leave the folder and branches alone.
 	keepAll bool
+	trash   bool
+	by      string
 }
 
 type closeRequest struct {
 	Confirm bool `json:"confirm"`
 	// Keep ends the card and frees nothing: the folder, the branch and any hub branch stay.
 	Keep bool `json:"keep,omitempty"`
+	// Trash is a keep close that also puts the card in the trash (trash.go), where it can be restored.
+	Trash bool `json:"trash,omitempty"`
+	// TrashedBy is who asked for the trash: user, or agent:<name>. Empty is user. Only read with Trash.
+	TrashedBy string `json:"trashed_by,omitempty"`
 	// Answers is keep, stash or delete by the worktree row's seq.
 	Answers map[string]string `json:"answers"`
 	// Adopt removes the card's folder atrium did not make as well, answered under the key "adopt" when it asks.
@@ -231,7 +237,7 @@ func (s *Server) closeFlow(w http.ResponseWriter, r *http.Request, t *store.Task
 			ans := in.Answers["adopt"]
 			switch {
 			case f == nil || f.Why != "" || ans == CloseKeep:
-			case (f.Dirty > 0 || f.Unpushed > 0) && ans == "":
+			case (f.Dirty > 0 || f.Unpushed > 0) && ans == "" && !in.Trash:
 				writeJSON(w, http.StatusConflict, map[string]any{"code": "needs_answer",
 					"error": "say keep, stash or delete for " + f.Path})
 				return
@@ -266,7 +272,7 @@ func (s *Server) closeFlow(w http.ResponseWriter, r *http.Request, t *store.Task
 	}
 	var missing []string
 	for _, a := range pv.Asks {
-		if in.Keep {
+		if in.Keep || in.Trash {
 			break
 		}
 		ans := in.Answers[strconv.Itoa(a.Seq)]
@@ -288,7 +294,9 @@ func (s *Server) closeFlow(w http.ResponseWriter, r *http.Request, t *store.Task
 			"preview": pv})
 		return
 	}
-	pv.keepAll = in.Keep
+	pv.keepAll = in.Keep || in.Trash
+	pv.trash = in.Trash
+	pv.by = in.TrashedBy
 	steps := s.newCloseSteps(strings.TrimSpace(in.Progress), t.ID)
 	writeJSON(w, http.StatusOK, s.closeCard(t, pv, in.Answers, orphan, steps))
 }
@@ -835,6 +843,10 @@ func (s *Server) closeCard(t *store.Task, pv *closePreview, answers map[string]s
 	kept := withoutCleanupTags(now)
 	if !slices.Contains(kept, ClosedTag) {
 		kept = append(kept, ClosedTag)
+	}
+	if pv.trash {
+		kept = append(withoutTrashTag(kept), TrashTagPrefix+time.Now().UTC().Format("2006-01-02"))
+		s.recordTrashed(t, pv)
 	}
 	if err := s.st.SetTags(t.ID, kept); err != nil {
 		warn("the closed mark did not go on: %v", err)

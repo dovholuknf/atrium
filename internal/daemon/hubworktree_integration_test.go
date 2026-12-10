@@ -3,25 +3,92 @@
 package daemon
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/testdiag"
 )
+
+// hubWtGitBound is how long one git of these tests may run. A local git is well under a second.
+const hubWtGitBound = time.Minute
 
 func hubWtGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	c := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
-	out, err := c.CombinedOutput()
+	out, err := hubWtGitRun(dir, hubWtGitBound, nil, args...)
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
-	return strings.TrimSpace(string(out))
+	return out
+}
+
+// hubWtGitRun is one bounded git. WaitDelay ends the wait even when a grandchild still holds the output pipes.
+func hubWtGitRun(dir string, bound time.Duration, stdin *os.File, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), bound)
+	defer cancel()
+	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t",
+		"GIT_TERMINAL_PROMPT=0")
+	if stdin != nil {
+		c.Stdin = stdin
+	}
+	c.WaitDelay = 5 * time.Second
+	nowindow.Hide(c)
+	var out bytes.Buffer
+	c.Stdout, c.Stderr = &out, &out
+	err := c.Run()
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return strings.TrimSpace(out.String()), err
+}
+
+// watchHang dumps every goroutine to testdiag's file if t is still running after `after`, so a hang on a runner
+// leaves its stack behind even when the package timeout kills the binary.
+func watchHang(t *testing.T, after time.Duration) {
+	var mu sync.Mutex
+	done := false
+	tm := time.AfterFunc(after, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !done {
+			testdiag.Dump(t, "still running after "+after.String())
+		}
+	})
+	t.Cleanup(func() {
+		tm.Stop()
+		mu.Lock()
+		done = true
+		mu.Unlock()
+	})
+}
+
+func TestHubWtGitIsBounded(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	start := time.Now()
+	// hash-object --stdin reads until EOF, and the pipe is never closed: a git that would wait forever.
+	if _, err := hubWtGitRun(t.TempDir(), time.Second, r, "hash-object", "--stdin"); err == nil {
+		t.Fatal("a git that never ends answered no error")
+	}
+	if took := time.Since(start); took > 20*time.Second {
+		t.Fatalf("a hung git held the test %v", took)
+	}
 }
 
 func TestScopeHubRemoteIsWorktreeOnly(t *testing.T) {
+	watchHang(t, 2*time.Minute)
 	main := t.TempDir()
 	hubWtGit(t, main, "init", "-q", "-b", "main")
 	hubWtGit(t, main, "commit", "-q", "--allow-empty", "-m", "x")
@@ -45,6 +112,7 @@ func TestScopeHubRemoteIsWorktreeOnly(t *testing.T) {
 }
 
 func TestScopeHubRemoteIgnoresPlainDirInsideCheckout(t *testing.T) {
+	watchHang(t, 2*time.Minute)
 	main := t.TempDir()
 	hubWtGit(t, main, "init", "-q", "-b", "main")
 	other := "http://127.0.0.1:7787/git/hub/github/o/r.git"
@@ -66,6 +134,7 @@ func TestScopeHubRemoteIgnoresPlainDirInsideCheckout(t *testing.T) {
 }
 
 func TestScopeHubRemoteNoOps(t *testing.T) {
+	watchHang(t, 2*time.Minute)
 	d := &Daemon{hk: *testHooks()}
 	d.initServices()
 	d.HubGit.Agent = "127.0.0.1:7777"
@@ -82,6 +151,7 @@ func TestScopeHubRemoteNoOps(t *testing.T) {
 }
 
 func TestScopeHubRemoteLeavesOneUrlPerWorktree(t *testing.T) {
+	watchHang(t, 2*time.Minute)
 	main := t.TempDir()
 	hubWtGit(t, main, "init", "-q", "-b", "main")
 	hubWtGit(t, main, "commit", "-q", "--allow-empty", "-m", "x")
@@ -108,6 +178,7 @@ func TestScopeHubRemoteLeavesOneUrlPerWorktree(t *testing.T) {
 }
 
 func TestScopeHubRemoteRepairsDoubleUrl(t *testing.T) {
+	watchHang(t, 2*time.Minute)
 	main := t.TempDir()
 	hubWtGit(t, main, "init", "-q", "-b", "main")
 	hubWtGit(t, main, "commit", "-q", "--allow-empty", "-m", "x")
@@ -138,6 +209,7 @@ func TestScopeHubRemoteRepairsDoubleUrl(t *testing.T) {
 }
 
 func TestScopeHubRemoteWorktreeAddedAfterTheMove(t *testing.T) {
+	watchHang(t, 2*time.Minute)
 	main := t.TempDir()
 	hubWtGit(t, main, "init", "-q", "-b", "main")
 	hubWtGit(t, main, "commit", "-q", "--allow-empty", "-m", "x")

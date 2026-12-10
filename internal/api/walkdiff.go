@@ -89,7 +89,14 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	if _, err := gitIn(ctx, dir, gitexec.RevParseShowToplevel{}); err != nil {
+	top, err := gitIn(ctx, dir, gitexec.RevParseShowToplevel{})
+	if err == nil {
+		// A card inside a bigger repo would otherwise diff every sibling folder, so the top must be the card's or open.
+		if _, _, cerr := containedOrOpen(task.Worktree, filepath.FromSlash(strings.TrimSpace(top)), s.openRoots); cerr != nil {
+			err = errors.New("repo top is outside the card")
+		}
+	}
+	if err != nil {
 		if inner := walkOnlyRepo(dir); inner != "" && r.URL.Query().Get("dir") == "" {
 			dir = inner
 		} else {

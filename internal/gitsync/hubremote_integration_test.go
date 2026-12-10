@@ -45,7 +45,14 @@ type remoteFix struct {
 
 func newRemote(t *testing.T) *remoteFix {
 	t.Helper()
-	x := newRecv(t)
+	x := newRecv(t, func(h *Hub) {
+		h.OperatorPush = func(tok string) (bool, string) {
+			if tok == "atp_good" {
+				return true, ""
+			}
+			return false, "that operator push token is not good"
+		}
+	})
 	f := &remoteFix{recvFix: x, rt: &hubRT{x: x}, cards: &CardTokens{}, push: "hub"}
 	hr := &HubForwarder{
 		Auth:      f.cards,
@@ -119,12 +126,12 @@ func TestAProcessWithNoCardTokenIsRefusedByTheForwarderBeforeTheHub(t *testing.T
 	f.branch("fix/x", "x.txt")
 	git(t, f.work, "remote", "add", "hub", f.repoURL(hubRepo))
 	base := f.rt.count()
-	out, err := f.git([]string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, f.work, "push", "hub", "fix/x")
+	out, err := f.git([]string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}, f.work, "push", "hub", "fix/x")
 	if err == nil {
 		t.Fatalf("a push with no token worked:\n%s", out)
 	}
-	if !strings.Contains(out, "atrium: this room's hub remote answers a card with its atrium token") {
-		t.Fatalf("not the forwarder's own sentence:\n%s", out)
+	if !strings.Contains(out, "could not read Username") {
+		t.Fatalf("git was not asked for a username:\n%s", out)
 	}
 	if f.rt.count() != base {
 		t.Fatal("a request with no token reached the hub")
@@ -133,8 +140,8 @@ func TestAProcessWithNoCardTokenIsRefusedByTheForwarderBeforeTheHub(t *testing.T
 		t.Fatal("the branch landed")
 	}
 	// A fetch with no token is refused the same way.
-	if out, err := f.git([]string{"GIT_CONFIG_GLOBAL=/dev/null"}, f.work, "ls-remote", "hub"); err == nil ||
-		!strings.Contains(out, "atrium token") {
+	if out, err := f.git([]string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"}, f.work, "ls-remote", "hub"); err == nil ||
+		!strings.Contains(out, "could not read Username") {
 		t.Fatalf("ls-remote: %v\n%s", err, out)
 	}
 	if f.rt.count() != base {
@@ -162,8 +169,8 @@ func TestAWrongRevokedOrOtherCardsTokenIsRefused(t *testing.T) {
 		"garbage", "C1.", ".", "C1.zz",
 	}
 	for _, b := range bad {
-		env := append(PushEnv(f.base, b, 0), "GIT_CONFIG_GLOBAL=/dev/null")
-		if out, err := f.git(env, f.work, "ls-remote", "hub"); err == nil || !strings.Contains(out, "atrium token") {
+		env := append(PushEnv(f.base, b, 0), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0")
+		if out, err := f.git(env, f.work, "ls-remote", "hub"); err == nil || !strings.Contains(out, "could not read Username") {
 			t.Errorf("token %q was accepted: %v\n%s", b, err, out)
 		}
 	}
@@ -401,5 +408,38 @@ func TestTwoCardHeadersFromAClientBecomeTheForwardersOneEach(t *testing.T) {
 	}
 	if v := h.Values(HeaderChain); len(v) != 1 || v[0] != "C1" {
 		t.Fatalf("%s: %q", HeaderChain, v)
+	}
+}
+
+func TestTheOperatorPushesMainWithAPushTokenAndACardStillCannot(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: git subprocesses and a real smart-HTTP rig")
+	}
+	t.Parallel()
+	f := newRemote(t)
+	f.seedMain(hubRepo)
+	sha := f.branch("fix/x", "x.txt")
+	env := []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}
+	as := func(tok string) string {
+		return strings.Replace(f.repoURL(hubRepo), "http://", "http://operator:"+tok+"@", 1)
+	}
+	if out, err := f.git(env, f.work, "push", as("atp_bad"), "fix/x:refs/heads/main"); err == nil ||
+		!strings.Contains(out, "that operator push token is not good") {
+		t.Fatalf("a bad token: %v\n%s", err, out)
+	}
+	out, err := f.git(env, f.work, "push", as("atp_good"), "fix/x:refs/heads/main")
+	f.must(out, err)
+	if got := f.refOn(hubRepo, "refs/heads/main"); got != sha {
+		t.Fatalf("main is %q on the hub, want %q", got, sha)
+	}
+	for _, h := range f.rt.hdrs {
+		if h.Get("Authorization") != "" {
+			t.Fatalf("the basic auth went to the hub: %v", h)
+		}
+	}
+	other := f.branchOff("fix/y", "refs/heads/fix/x", "y.txt")
+	if out, err := f.git(f.cardEnv("C1"), f.work, "push", f.repoURL(hubRepo), other+":refs/heads/main"); err == nil ||
+		!strings.Contains(out, "only the operator moves main") {
+		t.Fatalf("a card moved main: %v\n%s", err, out)
 	}
 }

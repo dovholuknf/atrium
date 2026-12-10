@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -68,7 +70,21 @@ func (nh *newWorkHarness) newWork(t *testing.T, body map[string]any) (int, map[s
 	if body["repo"] == nil {
 		body["repo"] = "github.com/o/r"
 	}
-	rec := post(t, nh.h, "/v1/new", body)
+	claimOnly := body["claim_only"] != nil
+	delete(body, "claim_only")
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/v1/new", strings.NewReader(string(raw)))
+	if id, _ := body["spawned_by_id"].(string); id != "" && !claimOnly {
+		nh.srv.CardOfToken = func(tok string) (string, bool) {
+			return strings.TrimPrefix(tok, "tok-"), strings.HasPrefix(tok, "tok-")
+		}
+		req.Header.Set(gitsync.HeaderCardToken, "tok-"+id)
+	}
+	rec := httptest.NewRecorder()
+	nh.h.ServeHTTP(rec, req)
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out

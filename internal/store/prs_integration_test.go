@@ -43,7 +43,7 @@ func TestTheDefaultRecipeIsSeededOnceAndStaysDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Harness != "claude" || r.Match != "" || r.BudgetUSD <= 0 || r.WalkerBrief != DefaultWalkerBrief {
+	if r.Harness != "claude" || r.Match != "" || r.BudgetUSD != 0 || r.WalkerBrief != DefaultWalkerBrief {
 		t.Fatalf("seed is wrong: %+v", r)
 	}
 	if panel, err := r.Reviewers(); err != nil || len(panel) != 4 {
@@ -306,7 +306,7 @@ func TestSavePRRecipeRefusals(t *testing.T) {
 		"bad glob":    func(r *PRRecipe) { r.Panel = `[{"agent":"a","when":["["]}]` },
 		"bad critics": func(r *PRRecipe) { r.Critics = "{" },
 		"bad verify":  func(r *PRRecipe) { r.VerifyAt = "sometimes" },
-		"no budget":   func(r *PRRecipe) { r.BudgetUSD = 0 },
+		"neg budget":  func(r *PRRecipe) { r.BudgetUSD = -1 },
 		"no turns":    func(r *PRRecipe) { r.TurnsCap = 0 },
 	}
 	for name, f := range mut {

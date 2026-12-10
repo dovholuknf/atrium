@@ -107,6 +107,7 @@ const decidedKeep = 10 * time.Minute
 type feedSub struct {
 	ch    <-chan wire.Event
 	leave func()
+	stop  chan struct{}
 }
 
 // AutoApprover enforces the hub-wide auto-approve flag on the permission relay.
@@ -195,6 +196,7 @@ func (a *AutoApprover) evaluate(ctx context.Context) {
 		return
 	}
 	a.watch(until)
+	a.lease(ctx, a.rooms())
 	// THE TURN-ON SWEEP, the first of the three moments a full sweep runs.
 	// Anything already pending was raised before this was listening.
 	a.sweepAll(ctx)
@@ -216,9 +218,10 @@ func (a *AutoApprover) watch(until *time.Time) {
 		return
 	}
 	events, leave := a.Subscribe("")
-	s := &feedSub{ch: events, leave: leave}
+	s := &feedSub{ch: events, leave: leave, stop: make(chan struct{})}
 	a.watching = s
 	go a.listen(s)
+	go a.renew(s.stop)
 }
 
 // unwatch leaves the event feed. The pumps stop with the last subscriber, so
@@ -233,7 +236,9 @@ func (a *AutoApprover) unwatch() {
 	}
 	a.mu.Unlock()
 	if s != nil {
+		close(s.stop)
 		s.leave()
+		a.pushLease(context.Background(), a.rooms(), 0)
 	}
 }
 
@@ -255,6 +260,7 @@ func (a *AutoApprover) listen(s *feedSub) {
 	dropped := a.watching == s
 	if dropped {
 		a.watching = nil
+		close(s.stop)
 	}
 	a.mu.Unlock()
 	if dropped {
@@ -295,7 +301,70 @@ func (a *AutoApprover) SweepRoomIfOn(ctx context.Context, room string) {
 	if on, _ := a.state(); !on {
 		return
 	}
+	a.lease(ctx, []string{room})
 	a.sweepRoom(ctx, room)
+}
+
+// leaseFor is how long a room trusts the hub's switch without hearing again, and leaseEvery how often it is told.
+const (
+	leaseFor   = 60
+	leaseEvery = 20 * time.Second
+)
+
+func (a *AutoApprover) rooms() []string {
+	var out []string
+	for _, r := range a.Rooms() {
+		out = append(out, r.Name)
+	}
+	return out
+}
+
+// lease tells rooms the switch is on, so each decides inside its own chain at once. The sweep and the event path
+// stay as the backstop for a room too old to know the lease. Only the merged view is covered by the hub's switch.
+func (a *AutoApprover) lease(ctx context.Context, rooms []string) { a.pushLease(ctx, rooms, leaseFor) }
+
+// pushLease posts the lease seconds to each room, zero ending it. Best effort: an unreachable room lapses alone.
+func (a *AutoApprover) pushLease(ctx context.Context, rooms []string, seconds int) {
+	if seconds > 0 && a.Merged != nil && !a.Merged() {
+		return
+	}
+	payload, _ := json.Marshal(map[string]int{"seconds": seconds})
+	var wg sync.WaitGroup
+	for _, room := range rooms {
+		wg.Add(1)
+		go func(room string) {
+			defer wg.Done()
+			rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(rctx, http.MethodPost,
+				"http://"+a.HostFor(room)+"/v1/hub-auto", bytes.NewReader(payload))
+			if err != nil {
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			res, err := a.RoomClient(room).Do(req)
+			if err != nil {
+				return
+			}
+			defer res.Body.Close()
+			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+		}(room)
+	}
+	wg.Wait()
+}
+
+// renew keeps the lease alive while the switch is on, and stops with the watch.
+func (a *AutoApprover) renew(stop <-chan struct{}) {
+	t := time.NewTicker(leaseEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+			a.lease(context.Background(), a.rooms())
+		}
+	}
 }
 
 // sweepRoom approves every pending request one room is holding.

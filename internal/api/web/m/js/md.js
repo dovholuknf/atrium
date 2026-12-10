@@ -91,7 +91,7 @@
       return '<button type="button" class="md-img" data-card="' + id + '" data-path="' + a + '" aria-label="' + esc(label || base(path)) +
         '"><span class="md-img-note">' + esc(label || base(path)) + "</span></button>";
     }
-    return '<button type="button" class="md-file" data-card="' + id + '" data-path="' + a + '">' + esc(label || base(path)) + "</button>";
+    return '<span role="button" class="md-file" data-card="' + id + '" data-path="' + a + '">' + esc(label || base(path)) + "</span>";
   }
 
   function inline(text, ctx) {
@@ -380,9 +380,12 @@
     else fallback();
   }
 
+  // A file chip is a span with no tabindex because a drag cannot select the text of a button or a focusable element. A drag
+  // that selects chip text still ends in a click, which must not open the file.
+  const picked = t => { const s = getSelection(); return !!s && !s.isCollapsed && s.rangeCount > 0 && s.getRangeAt(0).intersectsNode(t); };
   document.addEventListener("click", e => {
     const t = e.target.closest && e.target.closest(".md-img, .md-file, .code-copy");
-    if (!t) return;
+    if (!t || (t.classList.contains("md-file") && picked(t))) return;
     if (t.classList.contains("code-copy")) copy(t);
     else if (t.classList.contains("md-file")) { if (window.mViewer) window.mViewer.open(t.dataset.card, t.dataset.path); else saveFile(t); }
     else if (t.dataset.state === "ready") { const i = t.querySelector("img"); if (i) enlarge(i.src, i.alt); }

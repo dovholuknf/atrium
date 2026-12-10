@@ -348,7 +348,7 @@ func (rc *Receiver) advertisePush(w http.ResponseWriter, r *http.Request, ref Re
 		http.Error(w, "this hub keeps no push log, so it takes no pushes", http.StatusServiceUnavailable)
 		return
 	}
-	if _, why := pusherFrom(r, c); why != "" {
+	if _, why := pusherFrom(r, c, rc.h.OperatorPush); why != "" {
 		adv(why)
 		return
 	}
@@ -528,7 +528,7 @@ func (rc *Receiver) push(w http.ResponseWriter, r *http.Request, ref Ref, exe st
 		refuseAll(req.Why)
 		return
 	}
-	who, why := pusherFrom(r, c)
+	who, why := pusherFrom(r, c, rc.h.OperatorPush)
 	if why != "" {
 		refuseAll(why)
 		return

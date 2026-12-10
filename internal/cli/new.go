@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/roommove"
 )
 
@@ -152,6 +154,9 @@ func startNew(repo, name string, o newOpts) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if tok := cardGitToken(); tok != "" {
+		req.Header.Set(gitsync.HeaderCardToken, tok)
+	}
 	if strings.TrimSpace(o.room) != "" {
 		req.Header.Set("X-Atrium-Room", strings.TrimSpace(o.room))
 	}
@@ -219,4 +224,16 @@ func printNew(board string, n newWorkReply) {
 	row("carry failed", n.CarryError)
 	row("board", strings.TrimRight(board, "/")+"/#term="+url.QueryEscape(n.Card))
 	w.Flush()
+}
+
+// cardGitToken is the card's own token for the room's forwarder, which the room put in its git environment, "" outside
+// a card. The room reads which card is asking from it.
+func cardGitToken() string {
+	prefix := gitsync.HeaderCardToken + ": "
+	for i := 0; i < 64; i++ {
+		if v := os.Getenv("GIT_CONFIG_VALUE_" + strconv.Itoa(i)); strings.HasPrefix(v, prefix) {
+			return strings.TrimPrefix(v, prefix)
+		}
+	}
+	return ""
 }

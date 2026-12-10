@@ -2635,6 +2635,13 @@ var migrations = []struct {
 			`ALTER TABLE card_home ADD COLUMN layout TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		// A PR review has no spend limit unless the human sets one, and 0 is none. A recipe at the old 3.0 default gets 0.
+		name: "0128_pr_recipe_no_budget",
+		stmts: []string{
+			`UPDATE pr_recipe SET budget_usd = 0 WHERE budget_usd = 3.0`,
+		},
+	},
 }
 
 // migratePausedStatus widens task.status's CHECK to accept 'paused' and renames the stored value.

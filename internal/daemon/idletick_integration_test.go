@@ -77,6 +77,7 @@ func TestIdleParkRule(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real ptys, processes and timers")
 	}
+	watchHang(t, 2*time.Minute)
 	cases := []struct {
 		name   string
 		status string

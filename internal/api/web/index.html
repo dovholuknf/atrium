@@ -487,6 +487,13 @@ Exports honor whatever filter is applied.">?</span>
           </span>
           <a id="t-walk-pr" target="_blank" rel="noopener" hidden data-tip="open the pull request on GitHub, in a new tab"></a>
           <span class="grow"></span>
+          <!-- This card's pane as its chat or as its terminal. Looks as `t-kind` does. See js/pane-chat.js. -->
+          <span class="termkind" id="t-paneview" hidden>
+            <button id="t-paneview-chat" onclick="paneChatSet(true)"
+              data-tip="this card's conversation, in place of its terminal">chat</button>
+            <button id="t-paneview-term" onclick="paneChatSet(false)"
+              data-tip="this card's terminal">terminal</button>
+          </span>
           <!-- Chat, attach and exit live under the cog (`termSettings`). -->
           <button onclick="sendSignal('int')"
             data-tip="ctrl-c copies when text is selected, so send an interrupt explicitly">ctrl-c</button>
@@ -725,6 +732,7 @@ Exports honor whatever filter is applied.">?</span>
               data-tip="drag to resize" onpointerdown="walkGripDown(event)"></button>
           </aside>
           <div id="t-screen"></div>
+          <div class="pane-chat" id="t-chat" hidden></div>
           <!-- Find, over the terminal rather than above it. A bar that took a
                row would change the terminal's box, and xterm measures itself in
                characters: opening find would reflow the grid and repaint every
@@ -2136,6 +2144,8 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="board" onchange="flagSet(this.dataset.flag, this.checked)"> show board tab</label>
           <label>card links by name <span class="help" tabindex="0" data-tip="The file links atrium hands out, in the session start text and from atrium_link, name the room and the card, as /room/&lt;room&gt;/&lt;card name&gt;/files/..., not its id. Links with an id keep working. Applies to cards started or resumed after it is switched on. Saved on this room.">?</span></label>
           <label class="ac-check"><input id="s-namelinks" type="checkbox" data-saves="saveNameLinks"> link cards by name, not id</label>
+          <label>chat filters <span class="help" tabindex="0" data-tip="The chat tab gets the terminals tab's show, sort by and group bar, with the same buttons and the same saved state.">?</span></label>
+          <label class="ac-check"><input type="checkbox" data-flag="chatbar" onchange="flagSet(this.dataset.flag, this.checked)"> filter bar on the chat tab</label>
           <label>children list <span class="help" tabindex="0" data-tip="The children section of a card's hover: a split bar, then the children grouped as waiting, working, idle and terminated, with the last three terminated.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="kids" onchange="flagSet(this.dataset.flag, this.checked)"> group the children by state</label>
           <label>ci loop <span class="help" tabindex="0" data-tip="The ci loop tab: what the push loop may do per project, its queue, a dry run of a request and every refusal. Sample data for now.">?</span></label>
@@ -2158,6 +2168,13 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="previewlive" onchange="flagSet(this.dataset.flag, this.checked)"> refresh previews when the file changes</label>
           <label>mic lock <span class="help" tabindex="0" data-tip="While you dictate, the text box or terminal the words are going to is locked and marked, so typing cannot disturb them. With nothing to type into, a bubble offers the words with a Copy to clipboard button.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="miclock" onchange="flagSet(this.dataset.flag, this.checked)"> lock and mark the target while dictating</label>
+          <label>operator pushes <span class="help" tabindex="0" data-tip="Lets you push to the hub, main included, from your own shell with a token you make here. The hub keeps only its hash. Cards keep their own tokens and still cannot move main. Saved on the hub.">?</span></label>
+          <div class="ac-check"><label><input id="s-operatorpush" type="checkbox" data-saves="saveOperatorPush"> let me push to the hub with a token</label>
+            <span id="s-operatorpush-tok"><button type="button" onclick="newOperatorPushToken()">make a push token</button>
+              <button type="button" data-revoke hidden onclick="revokeOperatorPushToken()">revoke it</button></span>
+            <code id="s-operatorpush-out" hidden></code></div>
+          <label>pane chat toggle <span class="help" tabindex="0" data-tip="A chat and terminal toggle in each terminal pane's header. It flips that one card's pane between its terminal and its chat view, and remembers the choice per card.">?</span></label>
+          <label class="ac-check"><input type="checkbox" data-flag="panechat" onchange="flagSet(this.dataset.flag, this.checked)"> chat or terminal in each pane</label>
           <label>park <span class="help" tabindex="0" data-tip="A park item in a terminal row's right-click menu, which stops the card's process now so it uses no cpu and no memory. A parked card stays on the board and shows as asleep: faded and hatched, with a moon and a dormant chip. Resume starts the same conversation again.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="park" onchange="flagSet(this.dataset.flag, this.checked)"> use park and the asleep look</label>
           <label>pulls <span class="help" tabindex="0" data-tip="The pulls tab.">?</span></label>
@@ -2180,6 +2197,8 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input type="checkbox" data-flag="stalls" onchange="flagSet(this.dataset.flag, this.checked)"> record board stalls to the room log</label>
           <label>stuck in a tool call <span class="help" tabindex="0" data-tip="A card whose tool call has run 15 minutes or more while its processes used almost no CPU is flagged stuck, and its launcher is told. Saved on this room.">?</span></label>
           <label class="ac-check"><input id="s-stuckintool" type="checkbox" data-saves="saveStuckInTool"> flag a tool call that waits on nothing</label>
+          <label>trash <span class="help" tabindex="0" data-tip="Terminate moves the card to a trash for 7 days instead of deleting its folder and branch. A trash chip on the terminals tab lists what is there, with undo and delete now, and a toast offers undo. Off is the terminate that deletes.">?</span></label>
+          <label class="ac-check"><input type="checkbox" data-flag="trash" onchange="flagSet(this.dataset.flag, this.checked)"> terminate moves to the trash</label>
           <label>waiting-on-you chip <span class="help" tabindex="0" data-tip="A chip on a terminal row with the questions and approvals that card has waiting on you. Click it to open them.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="waitchip" onchange="flagSet(this.dataset.flag, this.checked)"> chip on terminal rows</label>
         </div>
@@ -2379,10 +2398,10 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 
     <div class="field">
       <label class="eyebrow" for="s-openpaths">folders a terminal link may open outside its card
-        <span class="help" tabindex="0" data-tip="One per line. A path in a terminal opens when it is in the card, in a folder atrium already knows (the card root, every card's directory, the repository clones and the worktree root), or under one of these. Everything else is refused.">?</span></label>
+        <span class="help" tabindex="0" data-tip="One absolute path per line, and a relative one is ignored. A path in a terminal opens when it is in the card or under one of these. Everything else is refused, another card's folder included.">?</span></label>
       <div class="picker">
         <textarea id="s-openpaths" spellcheck="false" rows="3" data-saves="saveOpenPaths"
-          placeholder="one absolute directory per line. empty means only atrium's own folders"
+          placeholder="one absolute directory per line. empty means only the card's own folder"
           ></textarea>
       </div>
     </div>
@@ -3762,6 +3781,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/audit.js"></script>
 <script src="/js/chatter.js"></script>
 <script src="/js/chat.js"></script>
+<script src="/js/pane-chat.js"></script>
 <script src="/js/review.js"></script>
 <script src="/js/hubrepos.js"></script>
 <script src="/js/backlog.js"></script>
@@ -3782,6 +3802,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/card-menu.js"></script>
 <script src="/js/roommove.js"></script>
 <script src="/js/sharing.js"></script>
+<script src="/js/trash.js"></script>
 <script src="/js/stack.js"></script>
 <script src="/js/logs-rules.js"></script>
 <script src="/js/notify.js"></script>

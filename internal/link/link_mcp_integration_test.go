@@ -155,3 +155,24 @@ func TestLinkNamesTheCardWhenTheRoomHasNameLinksOn(t *testing.T) {
 		t.Fatalf("url = %q, want %q", out.URL, want)
 	}
 }
+
+func TestLinkAnswersACardsReadableLinkByIdHandleOrHandleAtRoom(t *testing.T) {
+	seenhost.Reset()
+	t.Cleanup(seenhost.Reset)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"tasks": []map[string]any{
+			{"id": "w1", "wire_name": "sg3/worker", "status": "running"},
+		}})
+	}))
+	defer srv.Close()
+	c := &controlMCP{board: srv.URL, client: srv.Client()}
+	for _, who := range []string{"w1", "worker", "sg3/worker"} {
+		_, out, err := c.linkHandler(context.Background(), ctlReq("boss", "room-d"), linkInput{Card: who})
+		if want := srv.URL + "/room-d/terminal/worker"; err != nil || out.URL != want {
+			t.Fatalf("%s: url = %q, err = %v, want %q", who, out.URL, err, want)
+		}
+	}
+	if _, _, err := c.linkHandler(context.Background(), ctlReq("boss", "room-d"), linkInput{Card: "nobody"}); err == nil {
+		t.Fatal("a card nobody holds got a link")
+	}
+}

@@ -398,6 +398,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	// The push log is the hub database's git_push table (migration 0008). gitHub.Cards is set when the proxy
 	// exists. A push is refused when there is no log, so the log is set before the handler is.
 	gitHub.PushLog = store
+	gitHub.OperatorPush = store.CheckOperatorPush
 	gitHub.CreateOnPush = func() bool {
 		on, _ := store.GitCreateOnPush()
 		return on

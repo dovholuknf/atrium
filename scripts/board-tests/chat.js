@@ -1,6 +1,6 @@
 // chat: the chat tab and the chatter tab.
 //
-// Units: chatColours, chatter, chatterTab, chatTab, chatBridge, chatDarkCard, chatPaste, chatKeep, chatCap, chatFast, chatReview.
+// Units: chatBar, paneChat, chatColours, chatter, chatterTab, chatTab, chatBridge, chatDarkCard, chatPaste, chatKeep, chatCap, chatFast, chatReview.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/chat.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -815,6 +815,104 @@ async function chatColoursSection(browser, base) {
   }
 }
 
+// The chat tab's filter bar (flag chatbar): the terminals tab's own bar element, lent to the chat tab. CHAT_SHOTS names a directory
+// for the pictures.
+async function chatBarSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  const tag = "chatBar: ";
+  const { ctx, p, errors } = await chatOpen(browser, base, {});
+  const shot = async name => {
+    if (!process.env.CHAT_SHOTS) return;
+    fs.mkdirSync(process.env.CHAT_SHOTS, { recursive: true });
+    await settleStyle(p);
+    await p.screenshot({ path: path.join(process.env.CHAT_SHOTS, name + ".png") });
+  };
+  try {
+    await p.evaluate(() => flagSet("chatbar", false));
+    await p.click('.tab[data-view="chat"]');
+    await p.waitForSelector("#chat:not([hidden]) #chat-layout > #term-list .card.tab[data-id]", { timeout: slow(10000) });
+    if (await p.evaluate(() => document.getElementById("fd-terms").parentNode.id) !== "terms") fail(tag + "the bar is on the chat tab with the flag off.");
+    await shot("chatbar-off");
+    await p.evaluate(() => flagSet("chatbar", true));
+    await p.waitForSelector("#chat > #fd-terms .fline", { state: "visible", timeout: slow(5000) });
+    if (await p.evaluate(() => !document.getElementById("fd-terms").classList.contains("inline"))) await p.click("#chat #fd-terms .fsum");
+    await p.waitForSelector("#chat #term-sort button", { state: "visible", timeout: slow(5000) });
+    const labels = await p.evaluate(() => [...document.querySelectorAll("#fd-terms .barlabel")].map(e => e.textContent));
+    if (labels.join(",") !== "show,sort by,group,label") fail(tag + "the bar's rows are " + labels.join(",") + ".");
+    await shot("chatbar-on");
+    const key = await p.evaluate(() => localStorage.getItem("atrium.termSort"));
+    await p.click("#chat #term-sort button:not(.on)");
+    await p.waitForFunction(k => localStorage.getItem("atrium.termSort") !== k, key, { timeout: slow(5000) });
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => !document.getElementById("fd-terms").classList.contains("open"), null, { timeout: slow(5000) });
+    await p.click('.tab[data-view="terms"]');
+    await p.waitForSelector("#terms > #fd-terms", { timeout: slow(5000) });
+    const on = await p.evaluate(() => [...document.querySelectorAll("#term-sort button.on")].map(b => b.textContent.trim()).join(","));
+    const saved = await p.evaluate(() => localStorage.getItem("atrium.termSort"));
+    if (saved === key || !on) fail(tag + "a sort chosen on the chat tab is not the terminals tab's: " + JSON.stringify({ key, saved, on }));
+  } finally {
+    await ctx.close();
+    mock.tasksMode = was;
+  }
+  if (errors.length) fail(tag + "the page threw: " + errors.join(" | "));
+}
+
+// The pane's chat|terminal toggle (flag panechat), per card. CHAT_SHOTS names a directory for the pictures.
+async function paneChatSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  const tag = "paneChat: ";
+  const { ctx, p, errors } = await chatOpen(browser, base, {});
+  const shot = async name => {
+    if (!process.env.CHAT_SHOTS) return;
+    fs.mkdirSync(process.env.CHAT_SHOTS, { recursive: true });
+    await settleStyle(p);
+    await p.screenshot({ path: path.join(process.env.CHAT_SHOTS, name + ".png") });
+  };
+  const attach = async id => {
+    await p.click('#term-list .card.tab[data-id="' + id + '"]');
+    await p.waitForFunction(i => termTask && termTask.id === i, id, { timeout: slow(10000) });
+  };
+  try {
+    await p.evaluate(() => flagSet("panechat", false));
+    await p.click('.tab[data-view="terms"]');
+    await p.waitForSelector("#term-list .card.tab[data-id]", { timeout: slow(10000) });
+    await attach("chat-a");
+    if (await p.evaluate(() => { const e = document.getElementById("t-paneview"); return e.hidden || getComputedStyle(e).display === "none"; }) !== true) fail(tag + "the toggle shows with the flag off.");
+    await shot("panechat-off");
+    await p.evaluate(() => flagSet("panechat", true));
+    await p.waitForSelector("#t-paneview:not([hidden])", { timeout: slow(5000) });
+    const same = await p.evaluate(() => {
+      const a = getComputedStyle(document.getElementById("t-paneview-chat")), b = getComputedStyle(document.getElementById("t-kind-agent"));
+      return a.borderRadius === b.borderRadius && a.fontSize === b.fontSize && a.padding === b.padding;
+    });
+    if (!same) fail(tag + "the toggle is not drawn as the agent and shell pair is.");
+    const order = await p.evaluate(() => {
+      const v = document.getElementById("t-paneview"), c = document.querySelector('.term-bar [onclick="sendSignal(\'int\')"]');
+      return !!(v.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    if (!order) fail(tag + "the toggle is not among the top-right controls, before ctrl-c.");
+    if (await p.evaluate(() => document.getElementById("t-chat").hidden) !== true) fail(tag + "the pane starts in chat mode.");
+    await shot("panechat-terminal");
+    await p.click("#t-paneview-chat");
+    await p.waitForSelector('#t-chat:not([hidden]) iframe[data-card="chat-a"]', { timeout: slow(5000) });
+    if (await p.evaluate(() => getComputedStyle(document.getElementById("t-screen")).visibility) !== "hidden") fail(tag + "the terminal still shows under the chat.");
+    await shot("panechat-chat");
+    await attach("chat-b");
+    if (await p.evaluate(() => document.getElementById("t-chat").hidden) !== true) fail(tag + "chat mode followed the pane to another card.");
+    await attach("chat-a");
+    await p.waitForSelector('#t-chat:not([hidden]) iframe[data-card="chat-a"]', { timeout: slow(5000) });
+    await p.click("#t-paneview-term");
+    await p.waitForFunction(() => document.getElementById("t-chat").hidden, null, { timeout: slow(5000) });
+    if (await p.evaluate(() => getComputedStyle(document.getElementById("t-screen")).visibility) === "hidden") fail(tag + "the terminal stays hidden after the toggle goes back.");
+  } finally {
+    await ctx.close();
+    mock.tasksMode = was;
+  }
+  if (errors.length) fail(tag + "the page threw: " + errors.join(" | "));
+}
+
 const units = [
   { name: "chatColours", run: ({ browser, base }) => chatColoursSection(browser, base) },
   { name: "chatReview", run: ({ browser, base }) => chatReviewSection(browser, base) },
@@ -828,8 +926,10 @@ const units = [
   { name: "chatter", run: ({ browser, base }) => chatterSection(browser, base) },
   { name: "chatterTab", run: ({ browser, base }) => chatterTabSection(browser, base) },
   { name: "chatTab", run: ({ browser, base }) => chatTabSection(browser, base) },
+  { name: "chatBar", run: ({ browser, base }) => chatBarSection(browser, base) },
+  { name: "paneChat", run: ({ browser, base }) => paneChatSection(browser, base) },
 ];
-const sections = { chatColours: chatColoursSection, chatReview: chatReviewSection, ...(process.env.CHAT_MEASURE ? { chatMeasure: chatMeasureSection } : {}), chatKeep: chatKeepSection, chatCap: chatCapSection, chatFast: chatFastSection, chatBridge: chatBridgeSection, chatDarkCard: chatDarkCardSection, chatPaste: chatPasteSection, chatter: chatterSection, chatterTab: chatterTabSection, chatTab: chatTabSection };
+const sections = { chatColours: chatColoursSection, chatReview: chatReviewSection, ...(process.env.CHAT_MEASURE ? { chatMeasure: chatMeasureSection } : {}), chatKeep: chatKeepSection, chatCap: chatCapSection, chatFast: chatFastSection, chatBridge: chatBridgeSection, chatDarkCard: chatDarkCardSection, chatPaste: chatPasteSection, chatter: chatterSection, chatterTab: chatterTabSection, chatTab: chatTabSection, chatBar: chatBarSection, paneChat: paneChatSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

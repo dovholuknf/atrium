@@ -77,12 +77,13 @@ func (c *controlMCP) gateHandler(ctx context.Context, req *mcp.CallToolRequest, 
 	return nil, out, nil
 }
 
-// AddRoomLinkTool puts atrium_link on a room's stdio control server. Build answers the url for a file in the caller's card.
-func AddRoomLinkTool(s *mcp.Server, build func(ctx context.Context, path string) (string, error)) {
+// AddRoomLinkTool puts atrium_link on a room's stdio control server. Build answers the url for a file in the caller's
+// card, or for the card named by card when it is set.
+func AddRoomLinkTool(s *mcp.Server, build func(ctx context.Context, path, card string) (string, error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: "atrium_link", Description: linkToolDesc}, func(ctx context.Context,
 		_ *mcp.CallToolRequest, in linkInput) (*mcp.CallToolResult, linkOutput, error) {
 
-		u, err := build(ctx, in.Path)
+		u, err := build(ctx, in.Path, strings.TrimSpace(in.Card))
 		if err != nil {
 			return nil, linkOutput{}, err
 		}

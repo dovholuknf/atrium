@@ -266,7 +266,7 @@ func TestWalkDiffOfAFolderHoldingOneRepositoryWalksIt(t *testing.T) {
 	}
 }
 
-// AN AGENT'S LINK WALKS THE WORKTREE IT HANDED OFF, another card's, and never a folder outside atrium's paths.
+// A WALK LINK ON A CARD WALKS ONLY THAT CARD'S WORKTREE, a folder in open_paths, and never another card's worktree.
 func TestWalkDiffOfAHandedOffWorktree(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -279,14 +279,20 @@ func TestWalkDiffOfAHandedOffWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if code, _, body := walkDiffQuery(t, s, task.ID, "?dir="+url.QueryEscape(filepath.ToSlash(other))); code != http.StatusForbidden {
+		t.Errorf("another card's worktree through this card: %d %s", code, body)
+	}
+	if err := st.SetSetting(SettingOpenPaths, filepath.ToSlash(other)); err != nil {
+		t.Fatal(err)
+	}
 	code, out, body := walkDiffQuery(t, s, task.ID, "?dir="+url.QueryEscape(filepath.ToSlash(other)))
 	if code != http.StatusOK || out.Mode != "unstaged" || out.Branch != "pr-tests" || !strings.Contains(out.Diff, "b/test.sh") {
-		t.Errorf("the handed-off worktree: %d %s", code, body)
+		t.Errorf("an open_paths worktree: %d %s", code, body)
 	}
 	outside := t.TempDir()
 	walkRepo(t, outside, "elsewhere")
 	if code, _, body := walkDiffQuery(t, s, task.ID, "?dir="+url.QueryEscape(filepath.ToSlash(outside))); code != http.StatusForbidden {
-		t.Errorf("a folder outside atrium's paths: %d %s", code, body)
+		t.Errorf("a folder outside everything: %d %s", code, body)
 	}
 }
 

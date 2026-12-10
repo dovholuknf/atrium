@@ -125,10 +125,10 @@ for (const on of [true, false, "started"]) {
       `${forwards} one way, ${backwards} the other. The strip reshuffles between two ` +
       `polls that said the same thing, under a cursor already on its way to a tab.`);
   }
-  // `started` is newest first, so the oldest-first expectation is for the other two.
-  if (on !== "started" && forwards !== TIED_ORDER) {
-    fail(`the strip sorted ${what} came out ${forwards}, expected ${TIED_ORDER}: ` +
-      `oldest first, then by id.`);
+  // `started` and `activity` are newest first, so the oldest-first expectation is for name only.
+  const want = on === false ? TIED_ORDER : "cbda";
+  if (on !== "started" && forwards !== want) {
+    fail(`the strip sorted ${what} came out ${forwards}, expected ${want}.`);
   }
   try {
     strip([...tied(arrived), { id: "", created_at: "" }]);
@@ -174,8 +174,8 @@ mode.on = true;
 const pinned = tied(arrived);
 pinned.find(t => t.id === "c").pinned = true;
 const withPin = strip(pinned.slice()).map(t => t.id).join("");
-if (withPin !== "cabd") {
-  fail(`pinning moved more than the pinned row: ${withPin}, expected cabd. The pin ` +
+if (withPin !== "cbda") {
+  fail(`pinning moved more than the pinned row: ${withPin}, expected cbda. The pin ` +
     `pass is meant to lift one row and leave the order underneath it alone.`);
 }
 
@@ -207,6 +207,33 @@ if (actOrder !== "work,wait,idle") {
   fail(`by activity ranked ${actOrder}, expected work,wait,idle: a session working ` +
     `now sits on top, then one waiting on you, then the idle rest. A high idle_seconds ` +
     `on the working card must not sink it.`);
+}
+
+// THE SCREENSHOT: dormant cards from yesterday with open asks sat above cards active minutes ago. Recency decides, as
+// instants across offsets, and waiting only breaks a tie. A just-launched card with no activity ranks by created_at.
+{
+  const ago = s => new Date(Date.now() - s * 1000).toISOString();
+  const day = [
+    { id: "dormant1", created_at: ago(90000), last_activity_at: ago(86400), status: "needs-input" },
+    { id: "dormant2", created_at: ago(95000), last_activity_at: ago(87000), status: "needs-input" },
+    { id: "idle", created_at: ago(90000), last_activity_at: ago(3600) },
+    { id: "fresh", created_at: ago(120) },
+    { id: "busy", created_at: ago(200000), last_activity_at: ago(500000), working: true }
+  ];
+  for (const list of [day, day.slice().reverse()]) {
+    const got = strip(list.slice()).map(t => t.id).join(",");
+    if (got !== "busy,fresh,idle,dormant1,dormant2") {
+      fail(`by activity ranked ${got}, expected busy,fresh,idle,dormant1,dormant2: working, then newest, not waiting.`);
+    }
+  }
+  const same = ago(600);
+  const tie = [{ id: "a", last_activity_at: same }, { id: "b", last_activity_at: same, status: "needs-input" }];
+  if (strip(tie.slice()).map(t => t.id).join("") !== "ba") fail("waiting did not break a tie on equal activity");
+  const zones = [
+    { id: "east", last_activity_at: "2026-11-23T21:37:00-05:00" },
+    { id: "utc", last_activity_at: "2026-11-24T02:35:00Z" }
+  ];
+  if (strip(zones.slice()).map(t => t.id).join("") !== "eastutc") fail("activity compared offsets as text, not instants");
 }
 
 if (bad) {

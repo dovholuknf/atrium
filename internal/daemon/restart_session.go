@@ -134,7 +134,12 @@ func (d *Daemon) RestartRunner(taskID string) (*store.Task, error) {
 	// Ask it to exit the way its harness says to, and wait for the slot to clear.
 	// Nothing is closed or killed on the way: a runner that will not leave is left
 	// running and the refusal says so, because a restart is not a terminate.
-	d.sup.get(taskID).noteCause(store.CauseAsked, "a restart")
+	run := d.sup.get(taskID)
+	var owed string
+	if p := run.owedPrompt.Load(); p != nil && !d.tookTurn(t, run.started) {
+		owed = *p
+	}
+	run.noteCause(store.CauseAsked, "a restart")
 	if err := d.askExit(taskID, d.hk.restartAskGrace); err != nil {
 		return nil, err
 	}
@@ -157,11 +162,20 @@ func (d *Daemon) RestartRunner(taskID string) (*store.Task, error) {
 	// gone, so a session whose history was cleared starts fresh in the right
 	// place rather than dying on a stale resume.
 	req := d.reopenRequest(fresh)
+	// A first prompt the agent never took is sent again, whether or not a conversation was recorded.
+	if owed != "" && req.Resume == "" {
+		req.Prompt = owed
+	}
 	// launchLocked, not Launch: this call already holds the launch lock for this
 	// card and resume, and Launch would try to take it again.
 	started, err := d.launchLocked(req)
 	if err != nil {
 		return nil, fmt.Errorf("could not start %s again: %w", fresh.DisplayTitle(), err)
+	}
+	if owed != "" && req.Resume != "" {
+		if _, _, err := d.QueueWake(taskID, owed, loginRestartBy); err != nil {
+			log.Printf("[atrium] could not queue the first prompt of %s again: %v", fresh.DisplayTitle(), err)
+		}
 	}
 	log.Printf("[atrium] %s restarted", fresh.DisplayTitle())
 	return started, nil

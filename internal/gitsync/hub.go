@@ -69,6 +69,8 @@ type Hub struct {
 	// IsOrchestrator says whether a card holds the orchestrator role, which may delete a branch already merged into
 	// main or claude/main whoever pushed it. Nil is nobody.
 	IsOrchestrator func(room, card string) bool
+	// OperatorPush says whether a token is the operator's, with a sentence when it is not. Nil refuses every token.
+	OperatorPush func(token string) (bool, string)
 	// CreateOnPush says whether a card's first push of a repository the hub lacks may make it: the
 	// `git.create_on_push` setting. Nil is off. Read on every push.
 	CreateOnPush func() bool
