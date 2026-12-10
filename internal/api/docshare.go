@@ -7,12 +7,12 @@ import (
 	"strings"
 )
 
-// DocShareRequest is what the reader sends to share one document: its path in the card, the images it just drew, and
-// how long the link should live.
+// DocShareRequest is what the reader sends to share one file: its path in the card, the images it just drew, and
+// whether to copy it again to a link it already has.
 type DocShareRequest struct {
-	Path    string   `json:"path"`
-	Images  []string `json:"images"`
-	TTLDays int      `json:"ttl_days"`
+	Path   string   `json:"path"`
+	Images []string `json:"images"`
+	Update bool     `json:"update"`
 }
 
 // DocShareError is a refusal with the status it should be answered with.

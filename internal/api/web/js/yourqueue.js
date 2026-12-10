@@ -117,6 +117,11 @@ function yqBlockedNeed(t) {
   return m ? m[1].trim() : "";
 }
 
+// Only the operator answers an ask: a nudge from atrium or a peer's prompt stamps prompted_at and answers nothing.
+function yqAskHandled(t) {
+  return yqMs(t.human_at) > yqMs(t.ask_at);
+}
+
 function yqCardAsk(t, tasks) {
   const title = t.display_title || t.title || t.id;
   const base = { key: "card:" + t.id, card: t, title };
@@ -126,7 +131,7 @@ function yqCardAsk(t, tasks) {
   if (typeof isStuck === "function" && isStuck(t)) {
     return Object.assign(base, { verb: "UNBLOCK", stuck: true, since: t.escalation.since, why: t.escalation.text || "stuck" });
   }
-  if (t.ask_verb && t.ask && !t.ask_peer && !(yqMs(t.prompted_at) > yqMs(t.ask_at))) {
+  if (t.ask_verb && t.ask && !t.ask_peer && !yqAskHandled(t)) {
     const verb = String(t.ask_verb).toUpperCase();
     return Object.assign(base, { verb, stage: t.ask_stage || "", gate: true, stuck: verb === "UNBLOCK", since: t.ask_at, why: t.ask,
       pages: verb === "APPROVE" || verb === "TRY" ? yqPages(t) : [] });
@@ -918,7 +923,7 @@ function gbCard() {
 
 // The ask the queue would open for this card's gate, or for its open ask when it set no gate.
 function gbAsk(t) {
-  if (!t || !t.ask || t.ask_peer || yqMs(t.prompted_at) > yqMs(t.ask_at)) return null;
+  if (!t || !t.ask || t.ask_peer || yqAskHandled(t)) return null;
   if (gbSent.has(t.id) && gbSent.get(t.id) === t.ask_at) return null;
   const v = String(t.ask_verb || "").toUpperCase();
   const verb = GB_VERBS[v] ? v : "ANSWER";

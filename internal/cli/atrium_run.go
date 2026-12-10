@@ -732,6 +732,9 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	}}
 	proxy.SetHubAccess(access)
 	go access.StartAll()
+	previews := newHubPreviews(keys.Dir, proxy)
+	proxy.SetHubPreviews(previews)
+	previews.run(ctx)
 
 	// A room attaching is synced and collected, off the attach path. The timers stop and the
 	// git children are cancelled within ten seconds of the hub stopping.

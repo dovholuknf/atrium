@@ -44,6 +44,7 @@ func init() {
 		"file-name":              checkFileName,
 		"outside-home":           checkOutsideHome,
 		"visible-window":         checkVisibleWindow,
+		"long-wait":              checkLongWait,
 	}
 }
 

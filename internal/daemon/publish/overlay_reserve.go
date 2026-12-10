@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	httptransport "github.com/go-openapi/runtime/client"
+	"github.com/openziti/zrok/v2/environment/env_core"
 	"github.com/openziti/zrok/v2/rest_client_zrok/share"
 	zroksdk "github.com/openziti/zrok/v2/sdk/golang/sdk"
 )
@@ -44,12 +45,16 @@ func (d *Service) ReserveZrokName(namespace, name string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("a reservation needs a name")
 	}
-	namespace = strings.TrimSpace(namespace)
-
 	root, err := d.ZrokRoot()
 	if err != nil {
 		return "", fmt.Errorf("could not read the zrok environment: %w", err)
 	}
+	return ReserveZrokNameOn(root, namespace, name)
+}
+
+// ReserveZrokNameOn is ReserveZrokName against an environment the caller loaded.
+func ReserveZrokNameOn(root env_core.Root, namespace, name string) (string, error) {
+	namespace = strings.TrimSpace(namespace)
 	if !root.IsEnabled() {
 		return "", fmt.Errorf("this machine is not enabled with zrok yet, so there is no account to reserve a name on")
 	}
@@ -110,12 +115,16 @@ func (d *Service) ReleaseZrokName(namespace, name string) error {
 	if name == "" {
 		return nil
 	}
-	namespace = strings.TrimSpace(namespace)
-
 	root, err := d.ZrokRoot()
 	if err != nil {
 		return fmt.Errorf("could not read the zrok environment: %w", err)
 	}
+	return ReleaseZrokNameOn(root, namespace, name)
+}
+
+// ReleaseZrokNameOn is ReleaseZrokName against an environment the caller loaded.
+func ReleaseZrokNameOn(root env_core.Root, namespace, name string) error {
+	namespace = strings.TrimSpace(namespace)
 	if !root.IsEnabled() {
 		// Nothing to release against. Not an error for the same reason as
 		// above: the name is not on an account this machine can reach.

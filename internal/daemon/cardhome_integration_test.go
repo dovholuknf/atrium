@@ -746,3 +746,29 @@ func TestALaunchWithNoBaseFetchesThroughItsOwnForwarderWhenTheSharedConfigNamesA
 		t.Fatalf("started from %s, the hub's claude/main is %s", got, tip)
 	}
 }
+
+func TestALaunchOnAMissingBaseSaysWhichBranchAndWhatToDo(t *testing.T) {
+	t.Parallel()
+	d, _ := homeRoom(t)
+	repo := homeRepo(t)
+	req := shared.LaunchRequest{Repo: repo, Title: "Fix The Thing", Base: "claude/mian"}
+	_, _, err := d.LaunchHome(store.CardHomeWorktree, &req)
+	if err == nil || !strings.Contains(err.Error(), "branch claude/mian does not exist") || strings.Contains(err.Error(), "fatal") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestALaunchOnAnEmptyRepoWithAnExplicitBaseStartsAnOrphanCard(t *testing.T) {
+	t.Parallel()
+	d, _ := homeRoom(t)
+	repo := filepath.Join(t.TempDir(), "empty")
+	cullGit(t, filepath.Dir(repo), "init", "-q", "-b", "main", repo)
+	req := shared.LaunchRequest{Repo: repo, Title: "First", Base: "main"}
+	_, dd, err := d.LaunchHome(store.CardHomeWorktree, &req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cullGit(t, dd.Work, "symbolic-ref", "--short", "HEAD"); got != "claude/first" {
+		t.Fatalf("branch %q", got)
+	}
+}

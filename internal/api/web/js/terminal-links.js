@@ -2485,7 +2485,7 @@ function pasteVia(how) {
 }
 
 function pasteLog(g, step, extra) {
-  if (g) console.info(`[atrium paste] ${g.id} +${Math.round(performance.now() - g.t0)}ms ${step}${extra ? " " + extra : ""}`);
+  if (g) console.debug(`[atrium paste] ${g.id} +${Math.round(performance.now() - g.t0)}ms ${step}${extra ? " " + extra : ""}`);
 }
 
 // `{"t":"in-done","id":...}`: the room's pty write returned. Logged, and not what ends the bar.

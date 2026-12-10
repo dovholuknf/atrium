@@ -1231,6 +1231,8 @@ function fillMachineFields(s) {
   if (mcpHTTP) mcpHTTP.checked = s.mcp_http === true;
   const codexSL = document.getElementById("s-codexsl");
   if (codexSL) codexSL.checked = s.codex_statusline === true;
+  const stuckInTool = document.getElementById("s-stuckintool");
+  if (stuckInTool) stuckInTool.checked = s.stuck_in_tool === true;
   const nameLinks = document.getElementById("s-namelinks");
   if (nameLinks) nameLinks.checked = s.name_links === true;
   fillIdlePark(s);
@@ -1950,6 +1952,20 @@ async function saveCodexStatusline() {
   }
   afterMachineSave();
   toast("saved", el.checked ? "codex cards started from now on get atrium's status line" : "codex cards started from now on keep codex's own");
+}
+
+// Whether a card stuck in a tool call with idle processes is flagged, on or off for this room.
+async function saveStuckInTool() {
+  const el = document.getElementById("s-stuckintool");
+  if (!el) return;
+  try {
+    pastePrefs = await api("/v1/settings", { method: "POST", body: JSON.stringify({ stuck_in_tool: !!el.checked }) });
+  } catch (e) {
+    toast("that did not save", e.message);
+    return;
+  }
+  afterMachineSave();
+  toast("saved", el.checked ? "a tool call that waits on nothing is flagged" : "a long tool call is flagged only by its time");
 }
 
 // Whether the links atrium hands out name the card, on or off for this room.

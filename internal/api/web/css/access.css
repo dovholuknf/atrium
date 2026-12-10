@@ -26,12 +26,6 @@
   .ac-grid ::placeholder { color: var(--dimmest); }
   .ac-title { display: flex; align-items: center; gap: 8px; }
   .ac-add .help { cursor: help; margin-left: 4px; vertical-align: middle; }
-  .ac-add .help:hover::after, .ac-add .help:focus::after {
-    content: attr(data-actip); position: absolute; left: 22px; top: -4px; z-index: 20; width: 300px;
-    padding: 9px 11px; border-radius: var(--r-md); border: 1px solid var(--stroke);
-    background: var(--bg-2); color: var(--head); font: var(--fs-sm)/1.5 var(--sans); text-align: left;
-    opacity: 1; visibility: visible; box-shadow: 0 8px 24px rgba(0,0,0,.45);
-  }
   .ac-menu { position: relative; display: inline-block; margin-bottom: 14px; }
   .ac-menu > button { font-weight: 600; padding: 10px 18px; display: inline-flex; align-items: center; gap: 8px; }
   .ac-menu > button b { font-size: 1.15em; line-height: 1; }
@@ -125,3 +119,12 @@
   .s-grid a { color: var(--teal); font-size: var(--fs-sm); }  .ac-row .ac-edit { flex: 1 0 100%; margin-top: 4px; }
   .ac-opt { display: grid; gap: 2px; }
   .ac-opt small { color: var(--dim); font: 400 var(--fs-sm)/1.3 var(--sans); }
+.pv-list .ac-row { margin-left: 24px; border-style: dashed; }
+.pv-list .pv-url { font: var(--fs-sm) var(--mono); color: var(--body); }
+.pv-ico { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--stroke-dim);
+  color: var(--dim); font: 600 11px var(--mono); background: rgba(var(--chip-rgb),.5); }
+.ac-row.gone { opacity: .72; }
+.pv-list .pv-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+#ac-checks > div { margin: 3px 0; }
+.pv-wrap { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .ac-add .ac-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 4px 0; } .ac-add .ac-grid > label { margin-top: 8px; } }

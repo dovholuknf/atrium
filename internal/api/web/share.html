@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shared document</title>
-<link rel="stylesheet" href="/css/tokens.css">
-<link rel="stylesheet" href="/css/themes.css">
-<link rel="stylesheet" href="/read.css">
+<link rel="stylesheet" href="/p/_/css/tokens.css">
+<link rel="stylesheet" href="/p/_/css/themes.css">
+<link rel="stylesheet" href="/p/_/read.css">
 <!--
   A DOCUMENT SHARED PUBLICLY. The same page as read.html with no board chrome, served by a share that answers a
-  fixed list of paths (internal/daemon/docshare.go). `data-share` is the snapshot's path and image map, filled in by
+  fixed list of paths (internal/daemon/publish/previews_serve.go). `data-share` is the snapshot's path and image map, filled in by
   the server. The page makes no request to /v1, so nothing in it can name a card.
 -->
 <meta http-equiv="Content-Security-Policy"
@@ -57,9 +57,9 @@
   </span></header>
 <pre id="text"></pre>
 <article id="md" class="md" hidden></article>
-<script src="/vendor/marked.js"></script>
-<script src="/vendor/purify.js"></script>
-<script src="/read.js"></script>
-<script src="/readview.js"></script>
+<script src="/p/_/vendor/marked.js"></script>
+<script src="/p/_/vendor/purify.js"></script>
+<script src="/p/_/read.js"></script>
+<script src="/p/_/readview.js"></script>
 </body>
 </html>

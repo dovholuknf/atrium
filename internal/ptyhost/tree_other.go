@@ -23,3 +23,5 @@ func (t *tree) kill() {
 }
 
 func (t *tree) mem() int64 { return treeMem(t.pid, t.unit) }
+
+func (t *tree) cpu() int64 { return treeCPU(t.pid, t.unit) }

@@ -728,8 +728,7 @@
   }
   .peek-body {
     padding: 14px 16px 11px; border-radius: var(--r-lg);
-    background: linear-gradient(180deg, rgba(var(--bg1-rgb),.94), rgba(var(--bg1-rgb),.88));
-    -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+    background: rgb(var(--bg1-rgb));
     border: 1px solid rgba(var(--stroke-rgb),.5);
     box-shadow: var(--shadow-pop), inset 0 1px 0 rgba(255,255,255,.04);
     color: var(--body); font: var(--fs-sm)/1.4 var(--sans); cursor: default; text-align: left;
@@ -765,6 +764,10 @@
   .peek-resume { display: block; width: 100%; padding: 7px 0; border: 0; border-radius: var(--r-md, 8px); cursor: pointer;
     background: var(--teal); color: var(--on-teal); font: 700 var(--fs-md) var(--sans); letter-spacing: .05em; }
   .peek-resume:hover { filter: brightness(1.08); }
+  /* The card's own hue, light where `--on-teal` is dark and dark where it is white, so the text on it stays readable in every skin. */
+  .peek.hued .peek-pausedbar, .peek.hued .peek-resume {
+    background: hsl(from var(--on-teal) var(--ghue) 70% calc(92% - l * .68%));
+  }
   .peek-rage { font-size: var(--fs-xxs); color: var(--warn); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
   .peek-sech {
     font: var(--fs-xxs) var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin-bottom: 3px;

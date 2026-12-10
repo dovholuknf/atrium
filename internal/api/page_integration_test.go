@@ -404,3 +404,32 @@ func TestTheRoomLinkNamesTheCardOnlyWhenNameLinksIsOn(t *testing.T) {
 		t.Fatalf("on: %s", got)
 	}
 }
+
+// THE .MD PAGE CARRIES SHARE PUBLICLY, the snapshot page does not, and the share is asked of the page's own origin by the
+// card's id, which the hub places on the room holding it.
+func TestTheMarkdownPageHasSharePubliclyAndTheSnapshotPageDoesNot(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi\n\n![p](img/a.png)"), 0o644)
+	w := pageVia(s, task.ID, "n.md")
+	for _, want := range []string{`id="share-grp"`, `data-source="page"`, `data-card="` + task.ID + `"`, `data-path="n.md"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "connect-src 'self'") {
+		t.Errorf("csp = %q", csp)
+	}
+	snap, err := web.ReadFile("web/share.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(snap), "share-grp") {
+		t.Error("the snapshot page has the share button")
+	}
+	rv := pageVia(s, task.ID, "_board/readview.js").Body.String()
+	if !strings.Contains(rv, `"/v1/tasks/" + encodeURIComponent(id) + "/docshare"`) {
+		t.Error("the share is not asked of the origin's root by the card id")
+	}
+}

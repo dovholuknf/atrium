@@ -91,6 +91,7 @@ that leads in.
 | `bash.go` | the Bash tool's commands through `mvdan.cc/sh`, falling back to the tokenizer |
 | `pwsh.go` | the PowerShell tool's tokenizer. Not a parser: enough to tell commands from arguments |
 | `env.go` | `Env` and `OSEnv`, the machine behind an interface |
+| `longwait.go` | `long-wait`: a foreground wait or sleep over 60 s, off for `run_in_background` |
 | `windows.go` | `visible-window`: a command that would open a window on the desktop, and its fix |
 | `*_integration_test.go` | behind the `integration` build tag. Real git, kept off the operator's git config by `internal/testguard` |
 

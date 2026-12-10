@@ -628,7 +628,7 @@ func deliveredWord(reach string) string {
 // Escalation is a worker the board should hear about, served on the card. The
 // board rings each time Count goes up.
 type Escalation struct {
-	// Source is `silent-stop`, `long-tool`, `long-turn`, `launch-idle`,
+	// Source is `silent-stop`, `long-tool`, `stuck-in-tool`, `long-turn`, `launch-idle`,
 	// `launch-prompt` or `terminal-menu`.
 	Source string `json:"source"`
 	// Prompt names which prompt a launch-prompt or terminal-menu is stuck at:
@@ -744,7 +744,9 @@ func (d *Daemon) watchWorkers(now time.Time) error {
 			// A LONG TURN IS SHOWN ON EVERY CARD, the operator's own included. Only a
 			// card with a launcher has somebody to tell.
 			if x = d.launchStuck(t, now); x == nil {
-				x = d.longTurn(t, now)
+				if x = d.toolStuck(t, now); x == nil {
+					x = d.longTurn(t, now)
+				}
 			}
 		}
 		// A blocked item that was alerted for keeps the card's stuck flag while it stays blocked.
@@ -812,6 +814,11 @@ func (d *Daemon) stuckNow(t *store.Task, now time.Time) *Escalation {
 			Source: NoticeSilentStop, Since: since, Count: escalationStep(now.Sub(since)), Minutes: mins,
 			Text: fmt.Sprintf("%s is STUCK: it stopped without reporting, %d minutes", who, mins),
 		}
+	}
+	if x := d.toolStuck(t, now); x != nil {
+		d.notifyLauncher(t, x.Source, x.Since.UTC().Format(time.RFC3339Nano), fmt.Sprintf(
+			"%s. card %s (%s)", x.Text, t.ID, t.WireName))
+		return x
 	}
 	if t.Status == store.StatusRunning {
 		if tool, started, ok := d.act.toolSince(t.ID); ok && now.Sub(started) >= LongToolAfter {

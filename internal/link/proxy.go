@@ -62,6 +62,8 @@ type Proxy struct {
 	authSave func([]byte) error
 	// access is the Accessing Atrium screen's list of ways in, nil on a hub that keeps none. See hubaccess.go.
 	access HubAccess
+	// previews is the hub's own share of published pages. See previews.go.
+	previews HubPreviews
 	// remind is atrium_remind's endpoint and loop, nil on a hub that never turned it on. See remind.go.
 	remind *Reminders
 	// handlers are what serveHubAPI dispatches through. See hubroutes.go.
@@ -762,7 +764,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if p.hubAuth(w, r) || p.hubAccess(w, r) {
+	if p.hubAuth(w, r) || p.hubAccess(w, r) || p.hubPreviewsBoard(w, r) {
 		return
 	}
 	room, named := p.roomFor(r)
@@ -1720,6 +1722,10 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if sub == "ci-hook" || sub == "ci-hook/routes" {
 		p.hubRoutes().CIHook(w, r, sub)
+		return
+	}
+	if sub == "previews" || strings.HasPrefix(sub, "previews/") {
+		p.servePreviews(w, r, strings.Trim(strings.TrimPrefix(sub, "previews"), "/"))
 		return
 	}
 	if sub == "remind" {

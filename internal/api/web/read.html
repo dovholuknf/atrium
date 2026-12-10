@@ -85,7 +85,7 @@
   .oops.binary { color: var(--dim); font: var(--fs-base)/1.6 var(--sans); white-space: normal; text-align: center; padding: 48px 18px; }
   .oops.binary b { color: var(--head); font-family: var(--mono); font-weight: 500; }
   /* In the board's drawer: the drawer's bar names the file and holds the buttons, so this page is only the file. */
-  :root.embed header, :root.embed .sharebox { display: none; }
+  :root.embed header { display: none; }
   :root.embed, :root.embed body { overflow-y: auto; }
   /* The drawer's frame has no chrome.css, so its bar was the browser's. It takes the card's thumb and track. */
   :root.embed { scrollbar-width: thin; scrollbar-color: var(--term-thumb, var(--stroke-dim)) var(--bg-1); }
@@ -110,26 +110,34 @@
     background-image: linear-gradient(45deg, var(--lift) 25%, transparent 25%, transparent 75%, var(--lift) 75%),
       linear-gradient(45deg, var(--lift) 25%, transparent 25%, transparent 75%, var(--lift) 75%);
   }
-  .sharebtn, .sharebox button {
+  .sharebtn {
     height: 24px; padding: 0 10px; border: 1px solid var(--stroke-dim); background: var(--chip);
     color: var(--label); border-radius: var(--r-sm); font: var(--fs-base) var(--sans); cursor: pointer;
   }
   a.sharebtn { display: inline-grid; place-items: center; text-decoration: none; box-sizing: border-box; }
   a.sharebtn[hidden] { display: none; }
-  .sharebtn:hover, .sharebox button:hover { background: var(--lift); color: var(--head); }
+  .sharebtn:hover { background: var(--lift); color: var(--head); }
   .sharebtn:disabled { opacity: .6; cursor: default; }
-  .sharebox {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 18px;
-    border-bottom: 1px solid var(--stroke-dim); background: var(--shell-0); color: var(--dim); font-size: var(--fs-sm);
-  }
-  .sharebox input {
-    flex: 1 1 18rem; min-width: 0; height: 24px; padding: 0 8px; border: 1px solid var(--stroke-dim);
-    background: var(--chip); color: var(--head); border-radius: var(--r-sm); font: var(--fs-sm) var(--mono);
-  }
+  .sharegrp { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; }
+  .sharegrp:empty { display: none; }
+  .sharegrp .go { background: var(--chip-accent); border-color: var(--chip-accent-stroke); color: var(--chip-accent-text); }
+  .sharenote { color: var(--dim); font-size: var(--fs-sm); }
+  .sharenote.bad { color: var(--warn); }
+  .sharegrp .help { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex: none;
+    box-sizing: border-box; border: 1px solid var(--stroke); border-radius: 50%; color: var(--label); cursor: help;
+    font: 600 var(--fs-xxs)/1 var(--sans); }
+  .sharegrp .help:hover, .sharegrp .help:focus { border-color: var(--teal); color: var(--chip-accent-text); outline: none; }
+  .nowrap { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .sharegrp.stack { flex: 1 0 100%; order: 10; flex-wrap: wrap; white-space: normal; }
+  .sharegrp.stack .nowrap { white-space: normal; min-width: 0; }
+  @media (max-width: 700px) { .sharegrp.stack { flex: 1 1 calc(100% - 130px); order: 0; min-width: 0; } }
+  .sharetip { position: fixed; z-index: 5; padding: 10px 12px; border: 1px solid var(--stroke); border-radius: var(--r-md);
+    background: var(--shell-0); color: var(--body); font: var(--fs-sm)/1.5 var(--sans); box-shadow: var(--shadow-pop); }
+  .sharetip[hidden] { display: none; }
 </style>
 </head>
 <body>
-<header><code id="where">reading…</code><span class="by" id="what"></span>
+<header><code id="where">reading…</code><span class="sharegrp" id="share-grp"></span><span class="by" id="what"></span>
   <span class="zoom" title="Text size for every read tab. Ctrl+= bigger, Ctrl+- smaller, Ctrl+0 reset.">
     <button id="zoom-down" type="button" aria-label="smaller text">A&minus;</button>
     <span class="val" id="zoom-val"></span>
@@ -144,15 +152,7 @@
   <button id="raw-md" type="button" class="sharebtn" hidden>Source</button>
   <a id="raw" class="sharebtn" target="_blank" rel="noopener" data-tip="the file as plain text, in a new tab" hidden>Raw</a>
   <a id="download" class="sharebtn" hidden>Download</a>
-  <button id="share-doc" type="button" class="sharebtn" hidden>Share publicly</button>
   <button id="html-mode" type="button" class="sharebtn" hidden>Show it rendered</button></header>
-<div id="share-box" class="sharebox" hidden>
-  <input id="share-url" type="text" readonly aria-label="public address">
-  <button id="share-copy" type="button">Copy</button>
-  <span id="share-note"></span>
-  <button id="share-stop" type="button">Stop</button>
-</div>
-<div id="share-err" class="oops" hidden></div>
 <div id="cut" class="cut" hidden></div>
 <pre id="text"></pre>
 <article id="md" class="md" hidden></article>
@@ -160,7 +160,7 @@
 <iframe id="pdf" class="pdf" title="the PDF" hidden></iframe>
 <script src="/vendor/marked.js"></script>
 <script src="/vendor/purify.js"></script>
-<script src="/read.js"></script>
 <script src="/readview.js"></script>
+<script src="/read.js"></script>
 </body>
 </html>

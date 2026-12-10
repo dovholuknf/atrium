@@ -51,6 +51,9 @@ func hubAskPath(p string) bool {
 	if base == "/_hub/merge" || strings.HasPrefix(base, "/_hub/merge/") {
 		return mergeAskPath(strings.TrimPrefix(base, "/_hub/merge"))
 	}
+	if base == "/_hub/previews/status" || base == "/_hub/previews/pages" || base == "/_hub/previews/pages/stop" {
+		return true
+	}
 	for _, root := range []string{"/_hub/backlog", "/_hub/reports", "/_hub/items", "/_hub/flow"} {
 		if base == root || strings.HasPrefix(base, root+"/") {
 			return true
@@ -129,7 +132,8 @@ func (c *controlMCP) hubAsk(ctx context.Context, from string, req wire.RelayRequ
 		// `room` is only a field of a new row, and the endpoints refuse a field they do not know.
 		if base, _, _ := strings.Cut(req.Path, "?"); base == "/_hub/backlog" || base == "/_hub/reports" ||
 			base == "/_hub/items/sync" || base == "/_hub/items/tasks/sync" || base == hubSubsPath || base == "/_hub/remind" || base == "/_hub/cruft" ||
-			base == "/_hub/merge" || base == "/_hub/merge/report" || base == "/_hub/flow/deploys" {
+			base == "/_hub/merge" || base == "/_hub/merge/report" || base == "/_hub/flow/deploys" ||
+			base == "/_hub/previews/pages" || base == "/_hub/previews/pages/stop" {
 			m["room"] = from
 		} else if base == "/_hub/items" || (strings.HasPrefix(base, "/_hub/items/") && strings.HasSuffix(base, "/tasks")) {
 			// A submit names the room its POOL is on, which is the caller's to say. `by` is still the link's.

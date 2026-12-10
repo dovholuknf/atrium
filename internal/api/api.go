@@ -446,6 +446,8 @@ type Server struct {
 	StopDocShare    func(id string) error
 	StopDocShareFor func(taskID, path string) error
 	DocShares       func() any
+	DocShareSetup   func() any
+	Previews        PreviewsAPI
 
 	// BuildExport hands back this atrium's configuration as something a
 	// repository can hold, or REFUSES and says why. Refusing is the interesting
@@ -670,6 +672,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/tasks/{id}/docshare", s.getDocShare)
 	mux.HandleFunc("DELETE /v1/tasks/{id}/docshare", s.stopDocShareFor)
 	mux.HandleFunc("DELETE /v1/docshares/{id}", s.stopDocShare)
+	mux.HandleFunc("GET /v1/tasks/{id}/docshare/setup", s.previewsSetup)
+	mux.HandleFunc("GET /v1/previews/share", s.previewsView)
+	mux.HandleFunc("PUT /v1/previews/share", s.previewsSave)
+	mux.HandleFunc("DELETE /v1/previews/share", s.previewsRemove)
+	mux.HandleFunc("POST /v1/previews/share/on", s.previewsSetOn(true))
+	mux.HandleFunc("POST /v1/previews/share/off", s.previewsSetOn(false))
+	mux.HandleFunc("POST /v1/previews/check", s.previewsCheck)
+	mux.HandleFunc("DELETE /v1/previews/pages/{id}", s.previewsStopPage)
+	mux.HandleFunc("GET /v1/previews/held/{id}/{rest...}", s.previewsHeld)
 	mux.HandleFunc("POST /v1/tasks/{id}/share", s.shareCard)
 	mux.HandleFunc("DELETE /v1/tasks/{id}/share", s.unshareCard)
 	if s.ReserveName != nil {

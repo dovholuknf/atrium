@@ -1,0 +1,381 @@
+package publish
+
+import (
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+type fakePreviewBinder struct{ bound PreviewConfig }
+
+func (f *fakePreviewBinder) Check(PreviewConfig) []PreviewCheck { return nil }
+func (f *fakePreviewBinder) Bind(cfg PreviewConfig, h http.Handler) (net.Listener, string, string, error) {
+	f.bound = cfg
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	return ln, "tok", "https://previews.example", err
+}
+func (f *fakePreviewBinder) Release(PreviewConfig, string) {}
+func (f *fakePreviewBinder) Unreserve(PreviewConfig)       {}
+
+func newPreviews(t *testing.T) *Previews {
+	t.Helper()
+	p := &Previews{
+		Dir: t.TempDir(), B: &fakePreviewBinder{},
+		Board: fstest.MapFS{"share.html": {Data: []byte("<body data-share=\"__SHARE_MAP__\">")}, "read.js": {Data: []byte("js")}, "secret.txt": {Data: []byte("no")}},
+	}
+	if err := p.Save(PreviewConfig{Name: "atrium-previews", Links: "1h", Perm: "anyone", On: true}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Shutdown)
+	return p
+}
+
+func get(h http.Handler, method, target string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(method, target, nil))
+	return rec
+}
+
+func TestPreviewsOnlyPathsUnderPAnswer(t *testing.T) {
+	p := newPreviews(t)
+	v, err := p.Publish(PreviewSnapshot{Kind: "md", Path: "a.md", Card: "c", Files: []PreviewFile{{Rel: "a.md", Type: "text/plain", Data: []byte("# hi")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := p.Handler()
+	for _, target := range []string{"/", "/v1/tasks", "/v1/previews/share", "/_hub/mcp", "/api/x", "/terminal/1", "/index.html", "/p", "/p/",
+		"/room/m1/c/files/", "/read.js", "/p/_/", "/p/_/secret.txt", "/p/_/../share.html", "/p/_/vendor/../../x", "/P/" + v.ID + "/"} {
+		if rec := get(h, http.MethodGet, target); rec.Code != http.StatusNotFound && rec.Code != http.StatusMovedPermanently {
+			t.Errorf("GET %s answered %d, want 404", target, rec.Code)
+		}
+	}
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
+		if rec := get(h, m, "/p/"+v.ID+"/"); rec.Code != http.StatusNotFound {
+			t.Errorf("%s answered %d, want 404", m, rec.Code)
+		}
+	}
+	if rec := get(h, http.MethodGet, "/p/"+v.ID+"/"); rec.Code != http.StatusOK {
+		t.Errorf("the page itself answered %d", rec.Code)
+	}
+	if rec := get(h, http.MethodGet, "/p/_/read.js"); rec.Code != http.StatusOK {
+		t.Errorf("a board asset answered %d", rec.Code)
+	}
+}
+
+func TestPreviewsPageIDCannotLeaveTheSnapshot(t *testing.T) {
+	p := newPreviews(t)
+	outside := filepath.Join(filepath.Dir(p.Dir), "outside")
+	_ = os.MkdirAll(filepath.Join(outside, "f"), 0o700)
+	_ = os.WriteFile(filepath.Join(outside, "f", "0"), []byte("TOP SECRET"), 0o600)
+	_ = os.WriteFile(filepath.Join(outside, "meta.json"), []byte(`{"id":"x"}`), 0o600)
+	h := p.Handler()
+	for _, target := range []string{"/p/../outside/", "/p/..%2foutside/", "/p/%2e%2e/outside/f/0", "/p/....//outside/", "/p/a/../../outside/",
+		"/p/abcdefghij/f/0", "/p/..abcdefgh/", "/p/abcdefghij%2f..%2f/"} {
+		rec := get(h, http.MethodGet, target)
+		if strings.Contains(rec.Body.String(), "TOP SECRET") || (rec.Code == http.StatusOK) {
+			t.Errorf("GET %s reached outside the snapshot: %d %q", target, rec.Code, rec.Body.String())
+		}
+	}
+	for _, id := range []string{"../outside", "..", "a/b", "ABCDEFGHIJKL", ""} {
+		if _, err := p.Register("room", PreviewPage{ID: id, Kind: "md"}); err == nil {
+			t.Errorf("Register accepted the id %q", id)
+		}
+	}
+	if _, err := p.Hold(PreviewSnapshot{Kind: "md", Path: "a.md", Card: "c"}, "../outside", "", ""); err == nil {
+		t.Error("Hold accepted a traversal id")
+	}
+}
+
+func TestPreviewsFileKeyCannotLeaveTheSnapshot(t *testing.T) {
+	p := newPreviews(t)
+	v, err := p.Publish(PreviewSnapshot{Kind: "html", Path: "m/index.html", Card: "c", Files: []PreviewFile{
+		{Rel: "index.html", Type: "text/html; charset=utf-8", Data: []byte("<p>hi")},
+		{Rel: "css/a.css", Type: "text/css", Data: []byte("a{}")},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := p.Handler()
+	base := "/p/" + v.ID + "/"
+	if rec := get(h, http.MethodGet, base); rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "sandbox allow-scripts") ||
+		strings.Contains(rec.Header().Get("Content-Security-Policy"), "allow-same-origin") {
+		t.Errorf("the html page: %d, CSP %q", rec.Code, rec.Header().Get("Content-Security-Policy"))
+	}
+	if rec := get(h, http.MethodGet, base+"css/a.css"); rec.Code != 200 {
+		t.Errorf("a file of the snapshot answered %d", rec.Code)
+	}
+	for _, rest := range []string{"../meta.json", "../../config.json", "..%2fmeta.json", "css/../../meta.json", "meta.json", "f/0", "f/00", "%2e%2e/%2e%2e/config.json", "css\\..\\a.css", "/etc/passwd"} {
+		if rec := get(h, http.MethodGet, base+rest); rec.Code == 200 {
+			t.Errorf("GET %s%s answered 200: %q", base, rest, rec.Body.String())
+		}
+	}
+}
+
+func TestPreviewsSnapshotStaysInsideTheCard(t *testing.T) {
+	root := t.TempDir()
+	card := filepath.Join(root, "card")
+	_ = os.MkdirAll(filepath.Join(card, "m", "css"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "outside.png"), []byte("OUT"), 0o644)
+	_ = os.WriteFile(filepath.Join(root, "outside.js"), []byte("OUTJS"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "m", "css", "a.css"), []byte("a{background:url(../../up.png)}"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "up.png"), []byte("UP"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "m", "pic.png"), []byte("PIC"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "m", "index.html"),
+		[]byte(`<link href="css/a.css"><script src="../../outside.js"></script><img src="/etc/passwd"><img src="http://x/y.png"><img src="pic.png"><script src="../up.png"></script>`), 0o644)
+	_ = os.Symlink(filepath.Join(root, "outside.png"), filepath.Join(card, "link.png"))
+	_ = os.WriteFile(filepath.Join(card, "doc.md"), []byte("# x"), 0o644)
+
+	snap, err := SnapshotHTML(card, "m/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, f := range snap.Files {
+		got[f.Rel] = true
+		if strings.Contains(string(f.Data), "OUT") && f.Rel != "index.html" {
+			t.Errorf("%s holds something from outside the card", f.Rel)
+		}
+	}
+	for _, want := range []string{"index.html", "css/a.css", "pic.png"} {
+		if !got[want] {
+			t.Errorf("the snapshot lacks %s: %v", want, got)
+		}
+	}
+	for k := range got {
+		if strings.Contains(k, "..") || strings.HasPrefix(k, "/") || k == "outside.js" || k == "up.png" {
+			t.Errorf("the snapshot holds %q", k)
+		}
+	}
+
+	for _, im := range []string{"../outside.png", "../../outside.png", "/etc/passwd", "link.png", "../card/../outside.png"} {
+		if _, err := SnapshotMarkdown(card, "doc.md", []string{im}); err == nil {
+			t.Errorf("an image at %q was taken into the snapshot", im)
+		}
+	}
+	if _, err := SnapshotMarkdown(card, "../outside.js", nil); err == nil {
+		t.Error("a document outside the card was taken")
+	}
+	if _, err := SnapshotHTML(card, "../outside.js"); err == nil {
+		t.Error("an html file outside the card was taken")
+	}
+	_ = os.WriteFile(filepath.Join(card, "key.html"), []byte("-----BEGIN RSA PRIVATE KEY-----\nabc"), 0o644)
+	if _, err := SnapshotHTML(card, "key.html"); err == nil {
+		t.Error("the speed bump let a private key through")
+	}
+}
+
+func TestPreviewsLifecycle(t *testing.T) {
+	p := newPreviews(t)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	p.Now = func() time.Time { return now }
+	snap := PreviewSnapshot{Kind: "md", Path: "a.md", Card: "c", Title: "a.md", Files: []PreviewFile{{Rel: "a.md", Type: "text/plain", Data: []byte("one")}}}
+	v, err := p.Publish(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Address != "https://previews.example/p/"+v.ID+"/" || v.ExpiresAt != now.Add(time.Hour).Format(time.RFC3339) {
+		t.Errorf("view %+v", v)
+	}
+	now = now.Add(30 * time.Minute)
+	snap.Files[0].Data = []byte("two")
+	u, _ := p.Publish(snap)
+	if u.ID != v.ID || u.ExpiresAt != v.ExpiresAt {
+		t.Errorf("an update changed the link or the expiry: %+v then %+v", v, u)
+	}
+	if rec := get(p.Handler(), http.MethodGet, "/p/"+v.ID+"/doc.md"); rec.Body.String() != "two" {
+		t.Errorf("the update was not served: %q", rec.Body.String())
+	}
+	now = now.Add(time.Hour)
+	if rec := get(p.Handler(), http.MethodGet, "/p/"+v.ID+"/"); rec.Code != http.StatusGone {
+		t.Errorf("an ended link answered %d", rec.Code)
+	}
+	if p.Find("c", "a.md") != nil {
+		t.Error("an ended page is still found as shared")
+	}
+	if _, ok := p.Stop(v.ID); !ok {
+		t.Fatal("stop found nothing")
+	}
+	if _, err := os.Stat(p.pageDir(v.ID)); err == nil {
+		t.Error("the snapshot folder survived a stop")
+	}
+	if rec := get(p.Handler(), http.MethodGet, "/p/"+v.ID+"/"); rec.Code != http.StatusNotFound {
+		t.Errorf("a stopped page answered %d", rec.Code)
+	}
+}
+
+func TestPreviewsHeldPagesAreNotOnTheRoomsOwnShare(t *testing.T) {
+	p := newPreviews(t)
+	snap := PreviewSnapshot{Kind: "md", Path: "a.md", Card: "c", Files: []PreviewFile{{Rel: "a.md", Type: "text/plain", Data: []byte("x")}}}
+	v, err := p.Hold(snap, "abcdefghij12", "", "https://hub.example/p/abcdefghij12/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(p.Handler(), http.MethodGet, "/p/"+v.ID+"/"); rec.Code != http.StatusNotFound {
+		t.Errorf("the room's own share served a page held for the hub: %d", rec.Code)
+	}
+	rec := httptest.NewRecorder()
+	p.ServeHeld(rec, httptest.NewRequest(http.MethodGet, "/", nil), v.ID, "doc.md")
+	if rec.Code != 200 {
+		t.Errorf("the hub could not read its page: %d", rec.Code)
+	}
+	own, _ := p.Publish(PreviewSnapshot{Kind: "md", Path: "b.md", Card: "c", Files: []PreviewFile{{Rel: "b.md", Type: "text/plain", Data: []byte("y")}}})
+	rec = httptest.NewRecorder()
+	p.ServeHeld(rec, httptest.NewRequest(http.MethodGet, "/", nil), own.ID, "doc.md")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("the hub could read a page of the room's own share: %d", rec.Code)
+	}
+	if n := len(p.Own()); n != 1 {
+		t.Errorf("the room's own list holds %d pages, want 1", n)
+	}
+}
+
+func TestPreviewsConfigIsChecked(t *testing.T) {
+	bad := []PreviewConfig{
+		{Name: "ab"}, {Name: "UPPER_case!"}, {Name: "ok-name", Links: "forever"}, {Name: "ok-name", Perm: "password"},
+		{Name: "ok-name", Perm: "password", User: "a:b", Pass: "x"}, {Name: "ok-name", Perm: "signin", Provider: "okta", Allow: []string{"*@x.io"}},
+		{Name: "ok-name", Perm: "signin", Provider: "google"}, {Name: "ok-name", Perm: "everyone"},
+	}
+	for _, c := range bad {
+		if err := c.Validate(); err == nil {
+			t.Errorf("%+v was accepted", c)
+		}
+	}
+	ok := PreviewConfig{Name: "ok-name", Perm: "signin", Provider: "github", Allow: []string{" *@x.io ", ""}}
+	if err := ok.Validate(); err != nil || len(ok.Allow) != 1 || ok.Allow[0] != "*@x.io" {
+		t.Errorf("%v %+v", err, ok)
+	}
+	p := newPreviews(t)
+	v := p.Config()
+	if v.Pass != "" {
+		t.Error("the config view carries a password")
+	}
+}
+
+func TestPreviewsHubNeverPassesATraversalToTheRoom(t *testing.T) {
+	p := newPreviews(t)
+	var asked []string
+	p.Fetch = func(room, id, rest string, w http.ResponseWriter, r *http.Request) { asked = append(asked, rest) }
+	v, err := p.Register("r1", PreviewPage{ID: "abcdefghij12", Kind: "md", Path: "a.md", Card: "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"/p/" + v.ID + "/../../v1/tasks", "/p/" + v.ID + "/a/./b", "/p/" + v.ID + "//etc", "/p/" + v.ID + "/a%5cb",
+		"/p/" + v.ID + "/a%00b", "/p/" + v.ID + "/%2e%2e/x"} {
+		if rec := get(p.Handler(), http.MethodGet, target); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s answered %d, want 404", target, rec.Code)
+		}
+	}
+	if len(asked) != 0 {
+		t.Errorf("the room was asked for %q", asked)
+	}
+	get(p.Handler(), http.MethodGet, "/p/"+v.ID+"/doc.md")
+	if len(asked) != 1 || asked[0] != "doc.md" {
+		t.Errorf("a good path was not passed on: %q", asked)
+	}
+}
+
+func TestPreviewsPasswordIsCheckedByTheHandlerToo(t *testing.T) {
+	p := newPreviews(t)
+	if err := p.Save(PreviewConfig{Name: "atrium-previews", Links: "1h", Perm: "password", User: "u", Pass: "pw", On: true}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := p.Publish(PreviewSnapshot{Kind: "md", Path: "a.md", Card: "c", Files: []PreviewFile{{Rel: "a.md", Type: "text/plain", Data: []byte("x")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(user, pass string, set bool) int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/p/"+v.ID+"/", nil)
+		if set {
+			req.SetBasicAuth(user, pass)
+		}
+		p.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if c := ask("", "", false); c != http.StatusUnauthorized {
+		t.Errorf("no credentials answered %d", c)
+	}
+	if c := ask("u", "wrong", true); c != http.StatusUnauthorized {
+		t.Errorf("a wrong password answered %d", c)
+	}
+	if c := ask("u", "pw", true); c != http.StatusOK {
+		t.Errorf("the right password answered %d", c)
+	}
+}
+
+func TestPreviewsSavingNewPermissionsOrLinksReachesExistingPages(t *testing.T) {
+	p := newPreviews(t)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	p.Now = func() time.Time { return now }
+	snap := PreviewSnapshot{Kind: "md", Path: "a.md", Card: "c", Files: []PreviewFile{{Rel: "a.md", Type: "text/plain", Data: []byte("x")}}}
+	v, _ := p.Publish(snap)
+	held, err := p.Hold(PreviewSnapshot{Kind: "md", Path: "h.md", Card: "c", Files: snap.Files}, "abcdefghij12", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(10 * time.Minute)
+	if err := p.Save(PreviewConfig{Name: "atrium-previews", Links: "1d", Perm: "anyone", On: true}); err != nil {
+		t.Fatal(err)
+	}
+	if u := p.Find("c", "a.md"); u == nil || u.ExpiresAt != now.Add(24*time.Hour).Format(time.RFC3339) {
+		t.Errorf("a new link length was not applied: %+v", u)
+	}
+	if err := p.Save(PreviewConfig{Name: "atrium-previews", Links: "1d", Perm: "password", User: "u", Pass: "pw", On: true}); err != nil {
+		t.Fatal(err)
+	}
+	if p.Find("c", "a.md") != nil || p.FindByID(v.ID) != nil {
+		t.Error("a page shared under other permissions survived a change of permissions")
+	}
+	if p.FindByID(held.ID) == nil {
+		t.Error("a page held for the hub was ended by this share's permissions")
+	}
+}
+
+func TestPreviewsRegisterRenewsAnEndedPage(t *testing.T) {
+	p := newPreviews(t)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	p.Now = func() time.Time { return now }
+	in := PreviewPage{ID: "abcdefghij12", Kind: "md", Path: "a.md", Card: "c"}
+	if _, err := p.Register("r1", in); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Hour)
+	v, err := p.Register("r1", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Ended || v.ExpiresAt != now.Add(time.Hour).Format(time.RFC3339) {
+		t.Errorf("a re-shared page stayed ended: %+v", v)
+	}
+}
+
+func TestPreviewsShareServerHasLimits(t *testing.T) {
+	p := newPreviews(t)
+	p.mu.Lock()
+	s := p.live.srv
+	p.mu.Unlock()
+	if s.MaxHeaderBytes == 0 || s.ReadTimeout == 0 || s.WriteTimeout == 0 || s.IdleTimeout == 0 {
+		t.Errorf("limits: %d %v %v %v", s.MaxHeaderBytes, s.ReadTimeout, s.WriteTimeout, s.IdleTimeout)
+	}
+}
+
+func TestPreviewsImagesOfAnEndedPageSurviveForSharingAgain(t *testing.T) {
+	p := newPreviews(t)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	p.Now = func() time.Time { return now }
+	_, err := p.Publish(PreviewSnapshot{Kind: "md", Path: "d/a.md", Card: "c", Files: []PreviewFile{
+		{Rel: "d/a.md", Type: "text/plain", Data: []byte("x")}, {Rel: "d/img/a.png", Type: "image/png", Data: []byte("p")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Hour)
+	if got := p.ImagesOf("c", "d/a.md"); len(got) != 1 || got[0] != "d/img/a.png" {
+		t.Errorf("images of the ended page: %q", got)
+	}
+}

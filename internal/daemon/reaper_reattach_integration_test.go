@@ -51,3 +51,15 @@ func TestTheReaperWaitsForTheReattachBeforeFilingAnyCardDead(t *testing.T) {
 		return err == nil && g.Status == store.StatusDead
 	})
 }
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if ok() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond) // wait: poll under the 10 s deadline
+	}
+	t.Fatal("timed out waiting")
+}
