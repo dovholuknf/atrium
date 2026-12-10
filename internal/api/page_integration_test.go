@@ -143,6 +143,27 @@ func TestAMarkdownFileIsDrawnAsAPageAndRawIsKept(t *testing.T) {
 	}
 }
 
+// THE MARKDOWN PAGE'S POLICY LETS ITS WATCHER OPEN THE STREAM: with default-src 'none' an EventSource to its own file is blocked.
+func TestAMarkdownPagesPolicyAllowsItsWatchStream(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi"), 0o644)
+	r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/n.md", nil)
+	r.SetPathValue("id", task.ID)
+	r.SetPathValue("path", "n.md")
+	r.Header.Set(PagePrefixHeader, "/room/r/"+task.ID+"/files/")
+	r.Header.Set(PreviewLiveHeader, "1")
+	w := httptest.NewRecorder()
+	s.servePage(w, r)
+	if !strings.Contains(w.Body.String(), pageWatchTag) {
+		t.Fatalf("the live page has no watcher: %q", w.Body.String())
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "connect-src 'self'") {
+		t.Errorf("csp = %q", csp)
+	}
+}
+
 func pageVia(s *Server, id, p string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("GET", "/v1/tasks/"+id+"/page/"+p, nil)
 	r.SetPathValue("id", id)
@@ -331,5 +352,55 @@ func TestTheRoomServesACardLinkOnItsOwnPortAndAcceptsAWorkPrefix(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<p>hi</p>") {
 			t.Errorf("%s answered %d %q", p, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestAPageIsReachedByTheCardsHandleOrAliasAndANameNoCardHasIsRefused(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	if err := st.SetAlias(task.ID, "mocks"); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>hi"), 0o644)
+	get := func(seg string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/room/r/"+seg+"/files/a.html", nil)
+		r.SetPathValue("room", "r")
+		r.SetPathValue("id", seg)
+		r.SetPathValue("path", "a.html")
+		w := httptest.NewRecorder()
+		s.serveRoomPage(w, r)
+		return w
+	}
+	for _, seg := range []string{task.ID, "files", "mocks", "@mocks"} {
+		if w := get(seg); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<p>hi") {
+			t.Fatalf("%q answered %d %s", seg, w.Code, w.Body.String())
+		}
+	}
+	if w := get("nobody"); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "<p>hi") {
+		t.Fatalf("an unknown name answered %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestTheRoomLinkNamesTheCardOnlyWhenNameLinksIsOn(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	s.Room = "r1"
+	task := cardIn(t, st, work)
+	link := func() string {
+		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/link?path=a.html", nil)
+		r.SetPathValue("id", task.ID)
+		w := httptest.NewRecorder()
+		s.getLink(w, r)
+		return w.Body.String()
+	}
+	if got := link(); !strings.Contains(got, "/room/r1/"+task.ID+"/files/a.html") {
+		t.Fatalf("off: %s", got)
+	}
+	if err := st.SetSetting(SettingNameLinks, "on"); err != nil {
+		t.Fatal(err)
+	}
+	if got := link(); !strings.Contains(got, "/room/r1/files/files/a.html") {
+		t.Fatalf("on: %s", got)
 	}
 }

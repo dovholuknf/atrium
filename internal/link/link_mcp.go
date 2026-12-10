@@ -3,12 +3,14 @@ package link
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/dovholuknf/atrium/internal/base/cardurl"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
@@ -53,7 +55,8 @@ func (c *controlMCP) linkHandler(ctx context.Context, req *mcp.CallToolRequest, 
 	if err != nil {
 		return nil, linkOutput{}, err
 	}
-	base := fmt.Sprintf("%s/room/%s/%s/files/", seenhost.Base(c.board), url.PathEscape(room), url.PathEscape(card.ID))
+	name := c.linkName(ctx, room, card.ID, card.Wire, card.Alias)
+	base := fmt.Sprintf("%s/room/%s/%s/files/", seenhost.Base(c.board), url.PathEscape(room), url.PathEscape(name))
 	if len(in.Paths) == 0 {
 		p, _ := cardPath(in.Path)
 		return nil, linkOutput{URL: base + escapeSegs(p)}, nil
@@ -68,6 +71,21 @@ func (c *controlMCP) linkHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		out.Links = append(out.Links, linkLine{Path: raw, URL: base + escapeSegs(p)})
 	}
 	return nil, out, nil
+}
+
+// linkName is what a card is linked by: its handle or alias when the room has name_links on, else its id.
+func (c *controlMCP) linkName(ctx context.Context, room, id, wire, alias string) string {
+	n := cardurl.Name(wire, alias)
+	if n == "" {
+		return id
+	}
+	var set struct {
+		NameLinks bool `json:"name_links"`
+	}
+	if c.Ask(ctx, http.MethodGet, "/v1/settings", room, nil, &set) != nil || !set.NameLinks {
+		return id
+	}
+	return n
 }
 
 func cardPath(raw string) (string, error) {

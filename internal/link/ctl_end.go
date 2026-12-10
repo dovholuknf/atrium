@@ -37,7 +37,10 @@ const doneToolDesc = "End your work: it is finished. THIS IS HOW TO END. Nothing
 const blockedToolDesc = "End your work: something stops you and you cannot go on. THIS IS HOW TO END. " +
 	"Nothing else is needed. Give `reason`, what stops you and what you need, in up to 50 words. A longer reason is " +
 	"refused, not cut. Details go in REPORT.md, not here. Never end a turn while a command you started is still running. " +
-	"Stop after the call: say nothing more and do no more work. Write nothing else: the human sees the tool call."
+	"Stop after the call: say nothing more and do no more work. Write nothing else: the human sees the tool call. " +
+	"Set `human` to true when what stops you is the human, such as a yes, an answer or a decision only they have: " +
+	"the board then shows your reason as an open question, as atrium_ask does. A reason that only says you wait on " +
+	"the human, with `human` unset, shows no question."
 
 // What a resident card hears from the same two tools: a task is reported and the card stays open.
 const residentDoneToolDesc = "Report that this task is finished. Your card stays open: after the call, say nothing more " +
@@ -45,7 +48,8 @@ const residentDoneToolDesc = "Report that this task is finished. Your card stays
 	"Details go in REPORT.md. In a pool, `learned` is one paragraph for the next item: atrium appends it to LEARNINGS.md."
 
 const residentBlockedToolDesc = "Report that something stops this task, in up to 50 words. Your card stays open: " +
-	"after the call, say nothing more and wait for the next message."
+	"after the call, say nothing more and wait for the next message. Set `human` to true when you wait on the human: " +
+	"it opens a real question on the board."
 
 // What an item worker hears from the same two tools: the same ending with no launcher in the words.
 const itemDoneToolDesc = "End your work: it is finished. THIS IS HOW TO END. Nothing else is needed. Give exactly one of " +
@@ -59,7 +63,10 @@ const itemDoneToolDesc = "End your work: it is finished. THIS IS HOW TO END. Not
 const itemBlockedToolDesc = "End your work: something stops you and you cannot go on. THIS IS HOW TO END. " +
 	"Nothing else is needed. Give `reason`, what stops you and what you need, in up to 50 words. A longer reason is " +
 	"refused, not cut. Details go in REPORT.md, not here. Never end a turn while a command you started is still running. " +
-	"Stop after the call: say nothing more and do no more work. Write nothing else: the human sees the tool call."
+	"Stop after the call: say nothing more and do no more work. Write nothing else: the human sees the tool call. " +
+	"Set `human` to true when what stops you is the human, such as a yes, an answer or a decision only they have: " +
+	"the board then shows your reason as an open question, as atrium_ask does. A reason that only says you wait on " +
+	"the human, with `human` unset, shows no question."
 
 type doneInput struct {
 	SHA        string `json:"sha,omitempty" jsonschema:"sha or artifact location. the commit the work landed as: 7 to 40 hex characters"`
@@ -88,6 +95,7 @@ const leftoverDesc = " Fill `skipped` with anything the brief asked for that you
 
 type blockedInput struct {
 	Reason string `json:"reason" jsonschema:"what stops you, in up to 50 words"`
+	Human  bool   `json:"human,omitempty" jsonschema:"true when you wait on the human: opens a real question on the board, the same as atrium_ask"`
 }
 
 // HeldNote is what a worker is told when its report was kept on its launcher's card and not delivered.
@@ -261,7 +269,7 @@ func (d EndDoor) Blocked(ctx context.Context, req *mcp.CallToolRequest, in block
 		return nil, EndOutput{}, fmt.Errorf("%s", why)
 	}
 	out, err := d.Report(ctx, req, map[string]any{
-		"status": "blocked", "ask": strings.TrimSpace(in.Reason), "ended": true,
+		"status": "blocked", "ask": strings.TrimSpace(in.Reason), "ended": true, "human": in.Human,
 	})
 	return nil, out, err
 }

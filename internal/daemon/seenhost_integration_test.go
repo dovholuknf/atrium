@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -40,5 +41,23 @@ func TestTheHostTheBrowserUsedBuildsTheWalkLink(t *testing.T) {
 	seenhost.Note(fwd)
 	if got := seenhost.Base("x"); got != "https://desk:7778" {
 		t.Fatalf("humanBase = %q", got)
+	}
+}
+
+func TestTheWalkLineNamesTheCardInItsFilesLinkOnlyWhenNameLinksIsOn(t *testing.T) {
+	seenhost.Reset()
+	t.Cleanup(func() { seenhost.Reset() })
+	d := testDaemon(t)
+	d.opts.HumanAddr = "127.0.0.1:7781"
+	d.opts.Room = "r1"
+	task := &store.Task{ID: "c1", WireName: "r1/worker"}
+	if got := d.walkLinkLine(task); !strings.Contains(got, "/room/r1/c1/files/") || !strings.Contains(got, "/#card=c1&walk=") {
+		t.Fatalf("off: %q", got)
+	}
+	if err := d.st.SetSetting(api.SettingNameLinks, "on"); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.walkLinkLine(task); !strings.Contains(got, "/room/r1/worker/files/") || !strings.Contains(got, "/#card=worker@r1&walk=") {
+		t.Fatalf("on: %q", got)
 	}
 }

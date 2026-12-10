@@ -1,6 +1,6 @@
 // settings: settings, themes and skins, providers, preferences.
 //
-// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, dictKeepsWords, dictLock, dictLockBlocked, dictLockShots, settingsLabelsOneLine, boardStalls.
+// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, previewLive, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, dictKeepsWords, dictLock, dictLockBlocked, dictLockShots, settingsLabelsOneLine, boardStalls.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/settings.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -678,6 +678,70 @@ async function readTabSizeSection(browser, base) {
     mock.tasksMode = was;
     await ctx.close();
   }
+}
+
+// ── a preview redraws when its file changes (previewlive) ────────────────
+// With the switch on, an open read tab listens to the view route's stream of the file's signature, and when it moves the
+// markdown is drawn again where the reader was. A deleted file says so. Off, no stream is opened. The mock ends each
+// stream after one signature and the browser's reconnect brings the next.
+async function previewLiveSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  landCard("land-live", { supervised: true, room: "room-e", created_at: "2026-09-19T12:00:00Z" });
+  mock.landList = [mock.LAND["land-live"]];
+  mock.landPerms = [];
+  const errors = [];
+  const filler = Array.from({ length: 120 }, (_, i) => "Paragraph " + (i + 1) + ": the quick brown fox jumps over the lazy dog.\n");
+  const run = async (on) => {
+    const state = { body: ["# First title", ""].concat(filler).join("\n"), etag: '"a"', gone: false, heads: 0 };
+    const ctx = await landContext(browser);
+    await ctx.addInitScript(on => { if (on) localStorage.setItem("atrium.flags", JSON.stringify({ previewlive: true })); }, on);
+    await ctx.route("**/files/view?*", route => {
+      if (route.request().url().includes("watch=1")) {
+        state.heads++;
+        return route.fulfill({ status: 200, contentType: "text/event-stream", body: "retry: 200\ndata: " + (state.gone ? "gone" : state.etag) + "\n\n" });
+      }
+      if (state.gone) return route.fulfill({ status: 404, contentType: "application/json", body: '{"error":"no such file"}' });
+      return route.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", headers: { ETag: state.etag }, body: state.body });
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base + "/read.html#land-live/docs%2Fplan.md", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#md h1", { timeout: slow(8000) });
+    return { ctx, p, state };
+  };
+  try {
+    let t = await run(true);
+    try {
+      await t.p.evaluate(() => scrollTo(0, 900));
+      const y0 = await t.p.evaluate(() => scrollY);
+      if (y0 < 500) fail("previewLive: the page did not scroll: " + y0);
+      t.state.body = ["# Second title", ""].concat(filler).join("\n");
+      t.state.etag = '"b"';
+      await t.p.waitForFunction(() => document.querySelector("#md h1").textContent === "Second title", null, { timeout: slow(15000) })
+        .catch(() => fail("previewLive: the open preview did not take the new content"));
+      await t.p.waitForFunction(y => Math.abs(scrollY - y) < 5, y0, { timeout: slow(3000) })
+        .catch(async () => fail("previewLive: the scroll position was lost: " + await t.p.evaluate(() => scrollY)));
+      t.state.gone = true;
+      await t.p.waitForFunction(() => /deleted/.test(document.getElementById("text").textContent) && !document.getElementById("text").hidden, null, { timeout: slow(15000) })
+        .catch(() => fail("previewLive: a deleted file did not say so"));
+    } finally {
+      await t.ctx.close();
+    }
+    t = await run(false);
+    try {
+      t.state.body = ["# Second title", ""].concat(filler).join("\n");
+      t.state.etag = '"b"';
+      await t.p.waitForTimeout(4500); // wait: a negative check, with the switch off nothing may redraw
+      const h = await t.p.evaluate(() => document.querySelector("#md h1").textContent);
+      if (h !== "First title" || t.state.heads) fail("previewLive: with the switch off the preview watched anyway: " + h + " streams=" + t.state.heads);
+    } finally {
+      await t.ctx.close();
+    }
+  } finally {
+    mock.tasksMode = was;
+  }
+  if (errors.length) fail("previewLive threw: " + errors.join(" | "));
 }
 
 // ── the read tab's width and skin (u-reader-width-and-skins) ─────────────
@@ -1879,6 +1943,7 @@ const units = [
   { name: "alias", run: ({ browser, base }) => aliasSection(browser, base) },
   { name: "parent", run: ({ browser, base }) => parentSection(browser, base) },
   { name: "readTabSize", run: ({ browser, base }) => readTabSizeSection(browser, base) },
+  { name: "previewLive", run: ({ browser, base }) => previewLiveSection(browser, base) },
   { name: "readWidthSkin", run: ({ browser, base }) => readWidthSkinSection(browser, base) },
   { name: "themePicker", run: ({ browser, base }) => themePickerSection(browser, base) },
   { name: "themePickerShots", run: ({ browser, base }) => themePickerShotsSection(browser, base) },
@@ -1892,7 +1957,7 @@ const units = [
   { name: "themeLook", run: ({ browser, base }) => themeLookSection(browser, base) },
   { name: "boardStalls", run: ({ browser, base }) => boardStallsSection(browser, base) },
 ];
-const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, dictKeepsWords: dictKeepsWordsSection, dictLock: dictLockSection, dictLockBlocked: dictLockBlockedSection, dictLockShots: dictLockShotsSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
+const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, previewLive: previewLiveSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, dictKeepsWords: dictKeepsWordsSection, dictLock: dictLockSection, dictLockBlocked: dictLockBlockedSection, dictLockShots: dictLockShotsSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

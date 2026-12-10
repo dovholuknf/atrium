@@ -126,10 +126,10 @@ func toolNames(t *testing.T, s *mcp.ClientSession) []string {
 }
 
 // workerSeven is every tool a worker is served. The name is a count it once had.
-var workerSeven = []string{"atrium_blocked", "atrium_close", "atrium_done", "atrium_gate", "atrium_git_url", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_publish", "atrium_remind", "atrium_say"}
+var workerSeven = []string{"atrium_ask", "atrium_blocked", "atrium_close", "atrium_done", "atrium_gate", "atrium_git_url", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_publish", "atrium_remind", "atrium_say"}
 
 // fullFifteen is every tool the full class is served. The name is a count it once had.
-var fullFifteen = []string{"atrium_backlog", "atrium_blocked", "atrium_close", "atrium_done", "atrium_exit",
+var fullFifteen = []string{"atrium_ask", "atrium_backlog", "atrium_blocked", "atrium_close", "atrium_done", "atrium_exit",
 	"atrium_gate", "atrium_git_url", "atrium_item", "atrium_launch", "atrium_link", "atrium_merge", "atrium_need", "atrium_peers", "atrium_publish", "atrium_remind",
 	"atrium_say"}
 

@@ -56,8 +56,8 @@ prefLive(EMERGING_KEY, emergingApply);
 
 // Per-browser on/off switches for finished parts of the board, and the review (walk), which is off until it is finished.
 const FLAGS = ["walk", "queue", "chat", "usage", "chatter", "pathlinks", "mic", "popout", "lastread", "artifacts", "answers",
-  "replies", "seen", "switcher", "paste", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "miclock"];
-const FLAGS_DEFAULT_OFF = ["walk", "queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "miclock"];
+  "replies", "seen", "switcher", "paste", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "kids", "takeover"];
+const FLAGS_DEFAULT_OFF = ["walk", "queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "kids", "takeover"];
 const FLAG_VIEWS = { queue: "queue", chat: "chat", usage: "usage", chatter: "chatter" };
 
 function flagsRead() {
@@ -76,6 +76,7 @@ function viewOff(name) {
 }
 
 function flagsMark() {
+  try { document.cookie = "atrium_previewlive=" + (flagOn("previewlive") ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
   document.documentElement.setAttribute("data-off", FLAGS.filter(f => !flagOn(f)).join(" "));
   Object.keys(FLAG_VIEWS).forEach(v => { const t = document.querySelector('.tab[data-view="' + v + '"]'); if (t) t.hidden = viewOff(v); });
   document.documentElement.toggleAttribute("data-emerging", emergingOn());

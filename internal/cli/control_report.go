@@ -60,6 +60,25 @@ func gateSet(ctx context.Context, body map[string]string) (string, bool, error) 
 	return id, res.Recorded, nil
 }
 
+// askSet is atrium_ask on the stdio server: the room's ask endpoint for this session's card.
+func askSet(ctx context.Context, body map[string]any) (string, bool, error) {
+	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
+	if me == "" {
+		return "", false, fmt.Errorf("atrium_ask is for a session atrium knows. this one has no ATRIUM_AGENT_NAME")
+	}
+	id, _, err := resolvePeer(ctx, me)
+	if err != nil {
+		return "", false, err
+	}
+	var res struct {
+		Recorded bool `json:"recorded"`
+	}
+	if err := ask(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(id)+"/gate", body, &res); err != nil {
+		return "", false, err
+	}
+	return id, res.Recorded, nil
+}
+
 // linkFor is atrium_link on the stdio server: the room's link endpoint for this session's card.
 func linkFor(ctx context.Context, p string) (string, error) {
 	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))

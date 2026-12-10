@@ -171,10 +171,16 @@ func (d *Daemon) reopenSaved() {
 			// been deleted, a harness that has been disabled, or a claude that
 			// is no longer on PATH must not stop the rest coming back.
 			log.Printf("[atrium] could not reopen %s: %v", t.ID, err)
+			d.reopenFailed(t.ID, err)
 		}
 		return err
 	})
 	log.Printf("[atrium] reopened %d of %d terminal(s)", reopened, len(wanted))
+}
+
+// reopenFailed puts a failed reopen on the card, so a card the restart could not bring back is not left reading live.
+func (d *Daemon) reopenFailed(taskID string, err error) {
+	d.launchFailed(taskID, "could not be reopened after the restart: "+err.Error())
 }
 
 // reopenLostFresh is how recently a card must have been active for its unfiled run to be taken as lost with a pty
@@ -223,6 +229,7 @@ func (d *Daemon) reopenLostRuns() {
 			d.settle.arrived(t.ID)
 			if err != nil {
 				log.Printf("[atrium] could not resume %s: %v", t.ID, err)
+				d.reopenFailed(t.ID, err)
 			}
 			return err
 		})

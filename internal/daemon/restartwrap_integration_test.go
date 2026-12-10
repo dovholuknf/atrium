@@ -14,15 +14,11 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-const wrapPrompt = "the room is restarting."
-
 func fastWrap(t *testing.T, d *Daemon) {
 	t.Helper()
 	fastNewContext(t, d)
 	d.hk.WrapTiming.Poll = 5 * time.Millisecond
 }
-
-func wraps(f *fakePTY) int { return strings.Count(f.written(), wrapPrompt) }
 
 // runWrap runs the wrap-up in the background and returns where its report lands.
 func runWrap(d *Daemon, wait time.Duration) chan cycle.WrapReport {
@@ -52,78 +48,25 @@ func wakeOf(d *Daemon, id string) *store.RestartWake {
 	return nil
 }
 
-func TestWrapAskedCardSaysReadyAndIsWoken(t *testing.T) {
+func TestWrapWaitsForAQuietPointAndTypesNothing(t *testing.T) {
 	d := testDaemon(t)
 	fastWrap(t, d)
 	task, f, _ := ncCard(t, d)
 	midTurn(d, task.ID)
 
 	ch := runWrap(d, time.Minute)
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 && strings.Contains(f.written(), "/opt/atrium/atrium ready") })
-	if !d.Wrap.Waiting(task.ID) {
-		t.Fatal("the wrap-up is not waiting on the card's ack")
+	select {
+	case <-ch:
+		t.Fatal("the wrap-up ended while the card was mid-turn")
+	case <-time.After(100 * time.Millisecond): // a negative check, the wrap-up must still be waiting
 	}
-	if _, _, err := d.Ready(task); err != nil {
-		t.Fatalf("ready was refused: %v", err)
-	}
-	rep := report(t, ch)
-	if len(rep.Ready) != 1 || len(rep.Unanswered) != 0 || len(rep.Woken) != 1 {
-		t.Fatalf("report = %+v", rep)
-	}
-	w := wakeOf(d, task.ID)
-	if w == nil || w.By != cycle.WrapBy || !strings.Contains(w.Text, "carry on") {
-		t.Fatalf("wake = %+v", w)
-	}
-	if strings.Contains(f.written(), "/clear") {
-		t.Fatalf("a restart wrap-up cleared the context: %q", f.written())
-	}
-}
-
-func TestWrapAnIdleCardIsToldOnceMoreThenGivenUpOn(t *testing.T) {
-	d := testDaemon(t)
-	fastWrap(t, d)
-	task, f, _ := ncCard(t, d)
-	midTurn(d, task.ID)
-
-	ch := runWrap(d, time.Minute)
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 })
-	ncTurnEnds(d, task.ID)
-	until(t, "the firm re-prompt", func() bool { return strings.Count(f.written(), "you have not run atrium ready") == 1 })
-	if !d.Wrap.Waiting(task.ID) {
-		t.Fatal("the wrap-up stopped waiting on the card's ack after one idle")
-	}
-	midTurn(d, task.ID)
 	ncTurnEnds(d, task.ID)
 	rep := report(t, ch)
-	if len(rep.Idle) != 1 || len(rep.Unanswered) != 0 {
+	if len(rep.Ready) != 1 || len(rep.Unanswered) != 0 || len(rep.Woken) != 0 {
 		t.Fatalf("report = %+v", rep)
 	}
-	if n := strings.Count(f.written(), "you have not run atrium ready"); n != 1 {
-		t.Fatalf("the card was re-prompted %d times", n)
-	}
-	if wakeOf(d, task.ID) == nil {
-		t.Fatal("an idle card that was asked got no wake")
-	}
-	if !historySays(d, task.ID, "went idle twice without running ready") {
-		t.Fatal("the card's history does not say the wait was given up on")
-	}
-}
-
-func TestWrapReadyAfterTheRePromptStillCounts(t *testing.T) {
-	d := testDaemon(t)
-	fastWrap(t, d)
-	task, f, _ := ncCard(t, d)
-	midTurn(d, task.ID)
-
-	ch := runWrap(d, time.Minute)
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 })
-	ncTurnEnds(d, task.ID)
-	until(t, "the firm re-prompt", func() bool { return strings.Contains(f.written(), "you have not run atrium ready") })
-	if _, _, err := d.Ready(task); err != nil {
-		t.Fatalf("ready was refused after the re-prompt: %v", err)
-	}
-	if rep := report(t, ch); len(rep.Ready) != 1 {
-		t.Fatalf("report = %+v", rep)
+	if f.written() != "" || wakeOf(d, task.ID) != nil {
+		t.Fatalf("the wrap-up typed or queued something: %q", f.written())
 	}
 }
 
@@ -137,7 +80,7 @@ func historySays(d *Daemon, id, what string) bool {
 	return false
 }
 
-func TestWrapTimeoutNamesTheCardAndWakesIt(t *testing.T) {
+func TestWrapTimeoutNamesTheCardAndTypesNothing(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real ptys, processes and timers")
 	}
@@ -151,34 +94,37 @@ func TestWrapTimeoutNamesTheCardAndWakesIt(t *testing.T) {
 	if time.Since(start) < 250*time.Millisecond {
 		t.Fatalf("the wrap-up gave up after %s, before its wait", time.Since(start))
 	}
-	if wraps(f) != 1 {
-		t.Fatalf("the card was asked %d times", wraps(f))
-	}
-	if len(rep.Unanswered) != 1 || rep.Unanswered[0] != task.DisplayTitle() || len(rep.Woken) != 1 {
+	if len(rep.Unanswered) != 1 || rep.Unanswered[0] != task.DisplayTitle() || len(rep.Woken) != 0 {
 		t.Fatalf("report = %+v", rep)
 	}
-	w := wakeOf(d, task.ID)
-	if w == nil || !strings.Contains(w.Text, "before you answered") {
-		t.Fatalf("wake = %+v", w)
+	if f.written() != "" || wakeOf(d, task.ID) != nil {
+		t.Fatalf("the wrap-up typed or queued something: %q", f.written())
 	}
-	evs, _ := d.st.Events(task.ID, 100)
-	found := false
-	for _, e := range evs {
-		if strings.Contains(string(e.Payload), "did not answer the wrap-up") {
-			found = true
-		}
+	if !historySays(d, task.ID, "was still working after") {
+		t.Fatal("the card's history does not say it was still working")
 	}
-	if !found {
-		t.Fatal("the card's history does not say it never answered")
+}
+
+func TestWrapSkipsACardWhoseRunnerSurvivesUnlessTheRestartEndsIt(t *testing.T) {
+	d := testDaemon(t)
+	fastWrap(t, d)
+	d.hk.RunnerSurvives = func(string) bool { return true }
+	task, _, _ := ncCard(t, d)
+	midTurn(d, task.ID)
+
+	if rep := report(t, runWrap(d, time.Minute)); len(rep.Asked) != 0 {
+		t.Fatalf("a card whose runner survives was waited on: %+v", rep)
 	}
-	if d.Wrap.Waiting(task.ID) {
-		t.Fatal("the wrap-up still waits on the card's ack after it ended")
+	ch := make(chan cycle.WrapReport, 1)
+	go func() { ch <- d.WrapUpForRestart(cycle.WrapEndsRunners(context.Background()), time.Minute, "a test") }()
+	select {
+	case <-ch:
+		t.Fatal("a restart that ends the runner did not wait for the working card")
+	case <-time.After(100 * time.Millisecond): // a negative check, the wrap-up must still be waiting
 	}
-	if !strings.Contains(w.Text, "your state is in") {
-		t.Fatalf("the wake names no state file, so no fallback handoff was written: %q", w.Text)
-	}
-	if !historySays(d, task.ID, "the room wrote a fallback handoff") {
-		t.Fatal("the card's history does not say a fallback handoff was written")
+	ncTurnEnds(d, task.ID)
+	if rep := report(t, ch); len(rep.Ready) != 1 {
+		t.Fatalf("a restart that ends the runner did not wait: %+v", rep)
 	}
 }
 
@@ -189,30 +135,8 @@ func TestWrapLeavesAnIdleCardAlone(t *testing.T) {
 	ncTurnEnds(d, task.ID)
 
 	rep := report(t, runWrap(d, time.Minute))
-	if len(rep.Asked) != 0 || wraps(f) != 0 || wakeOf(d, task.ID) != nil {
+	if len(rep.Asked) != 0 || f.written() != "" || wakeOf(d, task.ID) != nil {
 		t.Fatalf("an idle card was asked or woken: %+v %q", rep, f.written())
-	}
-}
-
-func TestWrapKeepsACardsOwnWake(t *testing.T) {
-	d := testDaemon(t)
-	fastWrap(t, d)
-	task, f, _ := ncCard(t, d)
-	if _, _, err := d.QueueWake(task.ID, "my own wake", "me"); err != nil {
-		t.Fatal(err)
-	}
-	midTurn(d, task.ID)
-	ch := runWrap(d, time.Minute)
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 })
-	if _, _, err := d.Ready(task); err != nil {
-		t.Fatal(err)
-	}
-	rep := report(t, ch)
-	if len(rep.Woken) != 0 {
-		t.Fatalf("report = %+v", rep)
-	}
-	if w := wakeOf(d, task.ID); w == nil || w.Text != "my own wake" {
-		t.Fatalf("the card's own wake was replaced: %+v", w)
 	}
 }
 
@@ -231,7 +155,7 @@ func stopped(d *Daemon) bool {
 	}
 }
 
-func TestShutdownWrapsUpFirstAndNowSkipsIt(t *testing.T) {
+func TestShutdownWaitsForAQuietPointFirst(t *testing.T) {
 	d := testDaemon(t)
 	fastWrap(t, d)
 	d.opts.ShutdownToken = "tok"
@@ -242,16 +166,14 @@ func TestShutdownWrapsUpFirstAndNowSkipsIt(t *testing.T) {
 	}
 
 	d.handleShutdown(httptest.NewRecorder(), wrapShutdownReq(""))
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 })
+	until(t, "the wrap-up waiting", func() bool { return wrapRunning(d) })
 	if stopped(d) {
 		t.Fatal("the room stopped while the wrap-up waited")
 	}
-	if _, _, err := d.Ready(task); err != nil {
-		t.Fatal(err)
-	}
-	until(t, "the stop after the ack", func() bool { return stopped(d) })
-	if wakeOf(d, task.ID) == nil {
-		t.Fatal("no wake was queued before the stop")
+	ncTurnEnds(d, task.ID)
+	until(t, "the stop after the quiet point", func() bool { return stopped(d) })
+	if f.written() != "" || wakeOf(d, task.ID) != nil {
+		t.Fatalf("the stop typed or queued something: %q", f.written())
 	}
 }
 
@@ -264,7 +186,7 @@ func TestShutdownNowDoesNotAskOrWake(t *testing.T) {
 
 	d.handleShutdown(httptest.NewRecorder(), wrapShutdownReq("?now=1"))
 	until(t, "the stop", func() bool { return stopped(d) })
-	if wraps(f) != 0 || wakeOf(d, task.ID) != nil {
+	if f.written() != "" || wakeOf(d, task.ID) != nil {
 		t.Fatalf("the opt-out asked or woke a card: %q", f.written())
 	}
 }
@@ -273,14 +195,14 @@ func TestShutdownNowEndsAWrapUpAlreadyWaiting(t *testing.T) {
 	d := testDaemon(t)
 	fastWrap(t, d)
 	d.opts.ShutdownToken = "tok"
-	task, f, _ := ncCard(t, d)
+	task, _, _ := ncCard(t, d)
 	midTurn(d, task.ID)
 	if err := d.st.SetSetting(store.SettingRestartWrapWait, "3600"); err != nil {
 		t.Fatal(err)
 	}
 
 	d.handleShutdown(httptest.NewRecorder(), wrapShutdownReq(""))
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 })
+	until(t, "the wrap-up waiting", func() bool { return wrapRunning(d) })
 	d.handleShutdown(httptest.NewRecorder(), wrapShutdownReq("?now=1"))
 	until(t, "the stop", func() bool { return stopped(d) })
 }
@@ -306,14 +228,14 @@ func TestSecondStopJoinsTheRunningWrapUp(t *testing.T) {
 	d := testDaemon(t)
 	fastWrap(t, d)
 	d.opts.ShutdownToken = "tok"
-	task, f, _ := ncCard(t, d)
+	task, _, _ := ncCard(t, d)
 	midTurn(d, task.ID)
 	if err := d.st.SetSetting(store.SettingRestartWrapWait, "3600"); err != nil {
 		t.Fatal(err)
 	}
 
 	d.handleShutdown(httptest.NewRecorder(), wrapShutdownReq(""))
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 })
+	until(t, "the wrap-up waiting", func() bool { return wrapRunning(d) })
 	joined := make(chan cycle.WrapReport, 1)
 	go func() { joined <- d.WrapUpForRestart(context.Background(), time.Hour, "a second stop") }()
 	d.handleShutdown(httptest.NewRecorder(), wrapShutdownReq(""))
@@ -326,9 +248,7 @@ func TestSecondStopJoinsTheRunningWrapUp(t *testing.T) {
 	if stopped(d) {
 		t.Fatal("the room stopped while the wrap-up waited")
 	}
-	if _, _, err := d.Ready(task); err != nil {
-		t.Fatal(err)
-	}
+	ncTurnEnds(d, task.ID)
 	rep := report(t, joined)
 	if !rep.Already || len(rep.Ready) != 1 {
 		t.Fatalf("the joiner got %+v, want the running outcome", rep)
@@ -359,25 +279,8 @@ func TestCapWrapWait(t *testing.T) {
 	}
 }
 
-func TestWrapWakeOfARestartThatDidNotHappenIsDroppedAndTheCardTold(t *testing.T) {
-	d := testDaemon(t)
-	fastWrap(t, d)
-	task, f, _ := ncCard(t, d)
-	midTurn(d, task.ID)
-
-	ch := runWrap(d, time.Minute)
-	until(t, "the wrap-up prompt", func() bool { return wraps(f) == 1 })
-	if _, _, err := d.Ready(task); err != nil {
-		t.Fatal(err)
-	}
-	report(t, ch)
-	if wakeOf(d, task.ID) == nil {
-		t.Fatal("no wake was queued")
-	}
-	ncTurnEnds(d, task.ID)
-	d.AbortWrapWakes()
-	if wakeOf(d, task.ID) != nil {
-		t.Fatal("the wake of a restart that did not happen is still queued")
-	}
-	until(t, "the card told the restart is off", func() bool { return strings.Contains(f.written(), "the restart did not happen") })
+func wrapRunning(d *Daemon) bool {
+	d.Wrap.Mu.Lock()
+	defer d.Wrap.Mu.Unlock()
+	return d.Wrap.Running
 }

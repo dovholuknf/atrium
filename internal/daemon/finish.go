@@ -82,6 +82,8 @@ type FinishRequest struct {
 	Artifact string `json:"artifact,omitempty"`
 	// Ask is what a `blocked` or `question` needs. Required for both.
 	Ask string `json:"ask,omitempty"`
+	// Human is a blocked or question report that waits on the human: it opens the same ask `atrium ask` does.
+	Human bool `json:"human,omitempty"`
 	// Kind is `fyi` or `needs`. See fyi.go. Anything but fyi is needs.
 	Kind string `json:"kind,omitempty"`
 	// Ended is a worker ending with atrium_done or atrium_blocked: one line, and the work is over either way, so a
@@ -410,6 +412,23 @@ func CheckBlockedReason(reason string) string {
 	return ""
 }
 
+// askHuman puts a report that says it waits on the human on the board as a real ask, so the card shows a question.
+func (d *Daemon) askHuman(task *store.Task, in FinishRequest) {
+	ask := strings.TrimSpace(in.Ask)
+	if !in.Human || ask == "" || (in.Status != ReportBlocked && in.Status != ReportQuestion) {
+		return
+	}
+	open, _ := d.st.OpenAsks(task.ID)
+	for _, a := range open {
+		if a.Peer == "" && a.Text == ask {
+			return
+		}
+	}
+	if _, err := d.st.AddAsk(task.ID, ask, ""); err != nil {
+		log.Printf("[atrium] could not record %s's ask: %v", task.DisplayTitle(), err)
+	}
+}
+
 // EndReasonMax is the longest reason atrium_blocked takes, in words.
 const EndReasonMax = 50
 
@@ -592,6 +611,7 @@ func (d *Daemon) finish(task *store.Task, in FinishRequest) (map[string]any, int
 	if itemEnd != nil && itemEnd.changed && !isTaskCard(task) {
 		d.itemNotify(task, itemEnd.item, itemNoticeText(task, itemEnd.item, in, sha, recap)+doneTail(in))
 	}
+	d.askHuman(task, in)
 	// A QUESTION IN A REPORT is owed an answer until the launcher gives one; any report without
 	// one withdraws it. See owed.go.
 	if ask := strings.TrimSpace(in.Ask); ask != "" {

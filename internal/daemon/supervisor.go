@@ -2480,6 +2480,7 @@ func (d *Daemon) awaitExit(r *runner) {
 	if d.pending != nil {
 		d.pending.drop(r.taskID)
 	}
+	turns := d.act.turnsBegun(r.taskID)
 	d.act.forget(r.taskID)
 
 	// The link to the host ended and no exit was seen, so nothing is known to have exited. The process is
@@ -2500,6 +2501,7 @@ func (d *Daemon) awaitExit(r *runner) {
 	_, err := d.fileExitChecked(runExit{
 		taskID: r.taskID, runID: r.runID, code: code, tail: tail, lived: lived,
 		resumed: r.resumed, spec: r.spec, cause: ck, causeBy: cb, leaving: r.leaving.Load(),
+		turns: turns,
 	})
 	// Collected only after the filing committed. Ahead of it, a crash would lose an exit nobody had recorded.
 	if ht != nil && err == nil {
@@ -2534,6 +2536,23 @@ type runExit struct {
 	cause, causeBy string
 	// leaving is atrium typing the exit itself (windDown), which is not the session quitting on purpose.
 	leaving bool
+	// turns is how many turns the runner began before it ended.
+	turns int
+}
+
+// selfUpdateWindow is how long a resumed codex may run, with no turn begun, and still be taken as having exited to
+// update itself. The update prompt is answered inside it.
+const selfUpdateWindow = 3 * time.Minute
+
+// exitedToUpdate is whether a resumed codex quit cleanly, unasked and unprompted, soon after it started: it updates
+// itself from its first screen and exits 0, leaving the card dead on a conversation nobody ended.
+func (d *Daemon) exitedToUpdate(x runExit) bool {
+	if !x.resumed || x.code != 0 || x.cause != "" || x.leaving || x.turns > 0 || x.lived >= selfUpdateWindow ||
+		d.windingDown.Load() {
+		return false
+	}
+	t, err := d.st.Get(x.taskID)
+	return err == nil && strings.HasPrefix(t.Runner, "codex")
 }
 
 // fileExit records a runner's end and marks its card dead, AT MOST ONCE per
@@ -2591,7 +2610,8 @@ func (d *Daemon) fileExitChecked(x runExit) (bool, error) {
 	}
 	// A clean exit nobody asked for is the session quitting on purpose. A kill, a crash or a reboot ends non-zero
 	// and stays live, to come back, and so does an exit atrium typed, as a wind-down does.
-	if code == 0 && x.cause == "" && !x.leaving && !d.windingDown.Load() {
+	updated := d.exitedToUpdate(x)
+	if code == 0 && x.cause == "" && !x.leaving && !d.windingDown.Load() && !updated {
 		if err := d.st.ClearLive(x.taskID); err != nil {
 			log.Printf("[atrium] could not take %s off the live cards: %v", x.taskID, err)
 		}
@@ -2646,6 +2666,28 @@ func (d *Daemon) fileExitChecked(x runExit) (bool, error) {
 		} else {
 			d.Publish(x.taskID)
 			return true, err
+		}
+	}
+
+	if updated {
+		log.Printf("[atrium] %s exited 0 after %s with no turn, which is codex updating itself: resuming it once",
+			x.taskID, lived.Round(time.Second))
+		if err := d.st.AppendEvent(x.taskID, store.EventLaunched, map[string]any{
+			"by": "supervisor", "retried": "after codex updated itself",
+		}); err != nil {
+			log.Printf("[atrium] record update resume for %s: %v", x.taskID, err)
+		}
+		if t, err := d.st.Get(x.taskID); err == nil {
+			d.settle.expect([]string{t.ID})
+			go func() {
+				_, err := d.Launch(d.reopenRequest(t))
+				d.settle.arrived(t.ID)
+				if err != nil {
+					d.reopenFailed(t.ID, err)
+				}
+			}()
+			d.Publish(x.taskID)
+			return true, nil
 		}
 	}
 

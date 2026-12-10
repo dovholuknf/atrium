@@ -3,6 +3,7 @@
 package link
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"net/http"
@@ -180,5 +181,181 @@ func TestABrowserOnPlainHTTPWithNoFetchHeadersRecordsItsHost(t *testing.T) {
 	hit("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148")
 	if got := seenhost.Base("none"); got != "http://atrium.ziti" {
 		t.Fatalf("the phone's request was recorded as %q", got)
+	}
+}
+
+// A CARD'S FILES ARE REACHED BY ITS NAME THROUGH A HUB WITH TWO ROOMS, a done card too, and a name that is on the other
+// room or on neither answers clearly and never serves a file.
+func TestAPageByNameThroughAHubWithTwoRoomsReachesTheRightCardOrRefuses(t *testing.T) {
+	rg := newRig(t)
+	for i, name := range []string{"r1", "r2"} {
+		st, err := store.Open(filepath.Join(t.TempDir(), "atrium.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.Close() })
+		work := t.TempDir()
+		os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>from "+name+"</p>"), 0o644)
+		task, _, err := st.Register(store.Observed{WireName: "card" + name, Worktree: filepath.ToSlash(work), Runner: "claude"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			if err := st.SetStatus(task.ID, "done"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rk, err := rg.enrol(name, rg.secretFor(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		room := &Room{
+			Name: name, Dial: Proven{Dialer: plain{addr: rg.addr}, Keys: rk},
+			Handler: api.New(st).Handler(),
+			T:       Timings{Beat: 200 * time.Millisecond, Warm: 1, Backoff: 50 * time.Millisecond},
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		go func() { _ = room.Run(ctx) }()
+		waitFor(t, 10*time.Second, func() bool { _, ok := rg.attachedAs(name); return ok && room.State().Up })
+	}
+	front := httptest.NewServer(NewProxy(rg.hub, nil, "", nil))
+	t.Cleanup(front.Close)
+	get := func(room, card string) (int, string) {
+		res, err := http.Get(front.URL + "/room/" + room + "/" + card + "/files/a.html")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
+	}
+	for _, c := range []struct{ room, card string }{{"r1", "cardr1"}, {"r2", "cardr2"}} {
+		if code, body := get(c.room, c.card); code != http.StatusOK || !strings.Contains(body, "<p>from "+c.room+"</p>") {
+			t.Fatalf("%s/%s answered %d %q", c.room, c.card, code, body)
+		}
+	}
+	for _, c := range []struct{ room, card string }{{"r1", "cardr2"}, {"r2", "cardr1"}, {"r1", "nobody"}} {
+		if code, body := get(c.room, c.card); code == http.StatusOK || strings.Contains(body, "<p>from") {
+			t.Fatalf("%s/%s answered %d %q", c.room, c.card, code, body)
+		}
+	}
+}
+
+// A LIVE PREVIEW ACROSS THE HUB: with the browser's live previews cookie on, a card's html page carries the watcher, the watch stream
+// pushes a new signature when the file is rewritten and says gone when it is deleted, on the page route and the view route. With it off, the page is untouched.
+func TestALivePreviewWorksThroughTheHub(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "atrium.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	work := t.TempDir()
+	file := filepath.Join(work, "report.html")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		later := time.Now().Add(time.Duration(len(s)+int(time.Now().UnixNano()%1000)) * time.Millisecond)
+		os.Chtimes(file, later, later)
+	}
+	write("<html><body><p>one</p></body></html>")
+	task, _, err := st.Register(store.Observed{WireName: "lv", Worktree: filepath.ToSlash(work), Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rg := newRig(t)
+	rk, err := rg.enrol("r1", rg.secretFor("r1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := &Room{
+		Name: "r1", Dial: Proven{Dialer: plain{addr: rg.addr}, Keys: rk},
+		Handler: api.New(st).Handler(),
+		T:       Timings{Beat: 200 * time.Millisecond, Warm: 1, Backoff: 50 * time.Millisecond},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() { _ = room.Run(ctx) }()
+	waitFor(t, 10*time.Second, func() bool { _, ok := rg.attachedAs("r1"); return ok && room.State().Up })
+	front := httptest.NewServer(NewProxy(rg.hub, nil, "", nil))
+	t.Cleanup(front.Close)
+
+	pre := front.URL + "/room/r1/" + task.ID + "/files/"
+	live := false
+	get := func(method, u string) (int, http.Header, string) {
+		req, _ := http.NewRequest(method, u, nil)
+		if live {
+			req.AddCookie(&http.Cookie{Name: "atrium_previewlive", Value: "1"})
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header, string(b)
+	}
+	if _, _, body := get("GET", pre+"report.html"); strings.Contains(body, "__watch") {
+		t.Fatalf("the switch is off and the page carries the watcher: %q", body)
+	}
+	live = true
+	_, _, body := get("GET", pre+"report.html")
+	if !strings.Contains(body, `<script src="?__watch=js"></script></body>`) {
+		t.Fatalf("the page did not get the watcher: %q", body)
+	}
+	if _, h, js := get("GET", pre+"report.html?__watch=js"); !strings.Contains(h.Get("Content-Type"), "javascript") || !strings.Contains(js, "location.reload") {
+		t.Fatalf("the watcher script arrived as %q: %q", h.Get("Content-Type"), js)
+	}
+	sctx, scancel := context.WithCancel(ctx)
+	t.Cleanup(scancel)
+	stream := func(u string) <-chan string {
+		req, _ := http.NewRequestWithContext(sctx, "GET", u, nil)
+		req.AddCookie(&http.Cookie{Name: "atrium_previewlive", Value: "1"})
+		req.Header.Set("X-Atrium-Room", "r1")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
+			t.Fatalf("the watch answered %q", ct)
+		}
+		out := make(chan string, 16)
+		go func() {
+			defer res.Body.Close()
+			sc := bufio.NewScanner(res.Body)
+			for sc.Scan() {
+				if v, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+					out <- v
+				}
+			}
+		}()
+		return out
+	}
+	next := func(ch <-chan string) string {
+		t.Helper()
+		select {
+		case v := <-ch:
+			return v
+		case <-time.After(10 * time.Second):
+			t.Fatal("the stream said nothing")
+			return ""
+		}
+	}
+	page := stream(pre + "report.html?__watch=sse")
+	view := stream(front.URL + "/v1/tasks/" + task.ID + "/files/view?path=report.html&watch=1")
+	first := next(page)
+	next(view)
+	write("<html><body><p>two</p></body></html>")
+	if second := next(page); second == first || second == "gone" {
+		t.Fatalf("the stream did not move when the file was rewritten: %q then %q", first, second)
+	}
+	if v := next(view); v == "gone" {
+		t.Fatalf("the view stream said gone for a rewrite")
+	}
+	os.Remove(file)
+	if v := next(page); v != "gone" {
+		t.Fatalf("a deleted file pushed %q", v)
 	}
 }

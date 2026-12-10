@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -303,4 +304,64 @@ func TestAnotherHarnessKeepsItsResumeIDWithNoClaudeTranscript(t *testing.T) {
 	if got := d.reopenResume(task); got != task.ResumeID {
 		t.Fatalf("resumed %q, want %q", got, task.ResumeID)
 	}
+}
+
+func TestACardThatCannotBeReopenedSaysWhyOnTheCard(t *testing.T) {
+	t.Parallel()
+	d := reopenDaemon(t)
+	h, err := d.st.Harness("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ResumeArgs, h.Enabled = []string{"resume", "--last"}, true
+	if _, err := d.st.SaveHarness(*h); err != nil {
+		t.Fatal(err)
+	}
+	task, _, err := d.st.Register(store.Observed{WireName: "cx", Worktree: t.TempDir(), Runner: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.st.SetResumeID(task.ID, "conv-1"); err != nil {
+		t.Fatal(err)
+	}
+	d.saveReopen([]*runner{{taskID: task.ID, buf: newRing(64, 80)}})
+
+	d.reopenSaved()
+
+	got, err := d.st.Get(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != store.StatusDead || !strings.Contains(got.Why, "runners page") {
+		t.Fatalf("the card was left silently down: status %s, why %q", got.Status, got.Why)
+	}
+}
+
+func TestACodexThatExitedToUpdateItselfIsResumedOnce(t *testing.T) {
+	t.Parallel()
+	d := reopenDaemon(t)
+	task, _, err := d.st.Register(store.Observed{WireName: "cx-up", Worktree: t.TempDir(), Runner: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.st.SetResumeID(task.ID, "conv-1"); err != nil {
+		t.Fatal(err)
+	}
+	runID := store.NewRunID()
+	if err := d.st.RecordRun(store.PtyRun{RunID: runID, TaskID: task.ID, Kind: store.RunKindRunner}); err != nil {
+		t.Fatal(err)
+	}
+
+	d.fileExit(runExit{taskID: task.ID, runID: runID, code: 0, lived: 53 * time.Second, resumed: true})
+
+	evs, err := d.st.Events(task.ID, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range evs {
+		if strings.Contains(string(e.Payload), "after codex updated itself") {
+			return
+		}
+	}
+	t.Fatalf("a codex that quit 0 after 53s with no turn was left dead: %+v", evs)
 }

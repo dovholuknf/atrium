@@ -1787,6 +1787,10 @@ func (d *Daemon) initServices() {
 			PreflightEachFor: func() time.Duration { return d.hk.preflightEachFor },
 		},
 	})
+	d.hk.RunnerSurvives = func(id string) bool {
+		r, _ := d.sup.Get(id).(*runner)
+		return r != nil && hostOf(r) != nil && !d.stopRunners.Load()
+	}
 	d.cycleService = cycle.New(cycle.Config{
 		St: d.st, Ap: d.ap, Hk: &d.hk.NewContextHooks,
 		Calls: cycle.Calls{

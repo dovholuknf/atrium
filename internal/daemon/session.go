@@ -3,6 +3,8 @@ package daemon
 import (
 	"encoding/json"
 	"errors"
+	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/cardurl"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"github.com/dovholuknf/atrium/internal/daemon/home"
@@ -10,6 +12,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -212,12 +215,18 @@ func (d *Daemon) walkLinkLine(t *store.Task) string {
 		return ""
 	}
 	board = seenhost.Base(board)
+	card, walkCard := t.ID, t.ID
+	if n := cardurl.Name(t.WireName, t.Alias); n != "" {
+		if v, _ := d.st.Setting(api.SettingNameLinks); strings.TrimSpace(v) == "on" {
+			card, walkCard = url.PathEscape(n), url.PathEscape(n)+"@"+url.PathEscape(d.opts.Room)
+		}
+	}
 	return "Links for the human come from atrium with the host they reach the board on. When they ask for a rendering, mock, " +
 		"preview or example, or to see a file, hand a clickable http link, never 127.0.0.1, localhost, a port, file:///, a zrok share, a new ziti " +
 		"service or a new server. Call atrium_link with the path of the file in your card and send the url it answers: " +
-		board + "/room/" + d.opts.Room + "/" + t.ID + "/files/<path of the html file, relative to your working directory, no work/ prefix>\n" +
+		board + "/room/" + d.opts.Room + "/" + card + "/files/<path of the html file, relative to your working directory, no work/ prefix>\n" +
 		"When you finish changes someone should read or sign, print the walk link on its own line: " +
-		board + "/#card=" + t.ID + "&walk=<absolute path of the checkout, forward slashes, spaces as %20>"
+		board + "/#card=" + walkCard + "&walk=<absolute path of the checkout, forward slashes, spaces as %20>"
 }
 
 func (d *Daemon) onSession(in SessionEvent) error {

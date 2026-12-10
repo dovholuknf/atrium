@@ -11,7 +11,7 @@ import (
 
 // pageMarkdown draws a card's .md file as the board's own markdown view does, from the board's marked and purify. The
 // source rides in an inert text block, and raw HTML in it is shown as text, as read.js does.
-func pageMarkdown(w http.ResponseWriter, src []byte, prefix, name string) {
+func pageMarkdown(w http.ResponseWriter, src []byte, prefix, name string, live bool) {
 	b := prefix + pageBoardDir
 	text := strings.ReplaceAll(string(src), "</", `<\/`)
 	out := `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
@@ -22,7 +22,11 @@ func pageMarkdown(w http.ResponseWriter, src []byte, prefix, name string) {
 		`</code>` + pageMarkdownControls + `<a class="raw" href="?raw=1">Raw</a></header><article id="md" class="md"></article>` +
 		`<script id="src" type="text/plain">` + text + `</script>` +
 		`<script src="` + b + `vendor/marked.js"></script><script src="` + b + `vendor/purify.js"></script>` +
-		pageMarkdownScript + `<script src="` + b + `readview.js"></script></body></html>`
+		pageMarkdownScript + `<script src="` + b + `readview.js"></script>`
+	if live {
+		out += pageWatchTag
+	}
+	out += `</body></html>`
 	w.Header().Set("Content-Security-Policy", pageMarkdownCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
@@ -34,7 +38,7 @@ func pageMarkdown(w http.ResponseWriter, src []byte, prefix, name string) {
 var pageMarkdownCSP = func() string {
 	sum := sha256.Sum256([]byte(strings.TrimSuffix(strings.TrimPrefix(pageMarkdownScript, "<script>"), "</script>")))
 	return "default-src 'none'; script-src 'self' 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; " +
-		"style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+		"style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'"
 }()
 
 // pageMarkdownControls are read.html's text size and width buttons, which readview.js drives.

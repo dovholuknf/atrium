@@ -68,6 +68,14 @@ func terminalPath(p string) bool {
 	return true
 }
 
+// Name is what a card is linked by: its handle, else its alias, or "" when it has neither.
+func Name(wire, alias string) string {
+	if h := wire[strings.LastIndex(wire, "/")+1:]; h != "" {
+		return h
+	}
+	return strings.TrimPrefix(alias, "@")
+}
+
 // NotFound is the page for a card address of the wrong shape.
 func NotFound(w http.ResponseWriter, urlPath string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

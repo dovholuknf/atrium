@@ -916,3 +916,28 @@ func TestTwoRepoLaunchesNameTheirOwnBriefPaths(t *testing.T) {
 		t.Fatalf("brief paths = %v, want one per card", got)
 	}
 }
+
+func TestAnAskLinkNamesTheCardWhenTheRoomHasNameLinksOn(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/settings":
+			_ = json.NewEncoder(w).Encode(map[string]any{"name_links": true})
+		case "/v1/tasks":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tasks": []map[string]any{
+				{"id": "c1", "wire_name": "sg3/waiter", "status": "needs-input"},
+			}})
+		case "/v1/tasks/c1/asks":
+			_ = json.NewEncoder(w).Encode(map[string]any{"asks": []map[string]any{{"text": "which list"}}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := &controlMCP{board: srv.URL, client: srv.Client()}
+	_, out, err := c.peersHandler(context.Background(), ctlReq("me", "r1"), peersInput{})
+	if err != nil || len(out.Peers) != 1 || len(out.Peers[0].WaitsOn) != 1 ||
+		out.Peers[0].WaitsOn[0].Link != srv.URL+"/room/r1/waiter" {
+		t.Fatalf("peers = %+v, err = %v", out.Peers, err)
+	}
+}

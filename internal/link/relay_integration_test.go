@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -51,6 +53,8 @@ type relayRoom struct {
 	parked   map[string]bool
 	resumed  []string
 	wakeCode int
+	// asks is what POST /v1/tasks/{id}/gate recorded, by card id, as the room's asks route answers it.
+	asks map[string][]map[string]any
 }
 
 // stringsOf is a decoded body with its strings kept and `wake: true` written as "wake"="true",
@@ -117,6 +121,25 @@ func (f *relayRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.posts[r.URL.Path] = append(f.posts[r.URL.Path], string(raw))
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "marked": []any{}, "exited": true,
 			"worktree_removed": true, "branch_deleted": true})
+	case strings.HasPrefix(r.URL.Path, "/v1/tasks/") && strings.HasSuffix(r.URL.Path, "/gate") &&
+		r.Method == http.MethodPost:
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/tasks/"), "/gate")
+		var raw map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&raw)
+		if f.asks == nil {
+			f.asks = map[string][]map[string]any{}
+		}
+		f.asks[id] = append(f.asks[id], map[string]any{"text": raw["text"], "asked_at": "2026-12-08T14:00:00Z"})
+		for _, t := range f.tasks {
+			if t["id"] == id {
+				t["status"] = "needs-input"
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "recorded": true})
+	case strings.HasPrefix(r.URL.Path, "/v1/tasks/") && strings.HasSuffix(r.URL.Path, "/asks") &&
+		r.Method == http.MethodGet:
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/tasks/"), "/asks")
+		_ = json.NewEncoder(w).Encode(map[string]any{"asks": f.asks[id]})
 	case r.URL.Path == "/v1/preflight":
 		f.preflights++
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
@@ -516,6 +539,39 @@ func TestHubSidePeersListOtherRoomsWhenAsked(t *testing.T) {
 	for _, p := range out.Peers {
 		if p.Room != "" {
 			t.Fatalf("without rooms, no other room's peer should be listed: %+v", out.Peers)
+		}
+	}
+}
+
+// An atrium_ask lands on the card, and both a same-room and a cross-room atrium_peers list it in waits_on.
+func TestAnAskShowsInWaitsOnInRoomAndAcrossRooms(t *testing.T) {
+	x := newRelayPair(t)
+	defer x.stop()
+
+	_, got, err := x.control.askHandler(relayCtx(t), ctlReq("sa1", "room-a"), askInput{Text: "which list?"})
+	if err != nil || !got.Recorded || got.Card != "m1" {
+		t.Fatalf("ask = %+v, %v", got, err)
+	}
+	for _, c := range []struct {
+		name string
+		req  *mcp.CallToolRequest
+		in   peersInput
+	}{
+		{"same room", ctlReq("other", "room-a"), peersInput{}},
+		{"across rooms", ctlReq("sa9", "room-e"), peersInput{Rooms: true}},
+	} {
+		_, out, err := x.control.peersHandler(relayCtx(t), c.req, c.in)
+		if err != nil {
+			t.Fatalf("%s: peers: %v", c.name, err)
+		}
+		var w []waitsOn
+		for _, p := range out.Peers {
+			if p.Card == "m1" || p.Card == "room-a~m1" {
+				w = p.WaitsOn
+			}
+		}
+		if len(w) != 1 || w[0].Kind != "ask" || w[0].Text != "which list?" {
+			t.Errorf("%s: waits_on = %+v in %+v", c.name, w, out.Peers)
 		}
 	}
 }

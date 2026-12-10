@@ -176,7 +176,7 @@ var table = []row{
 	{5, "internal/daemon", []string{
 		"internal/capability",
 		"internal/base/seenhost", "internal/base/calllog",
-		"internal/base/address", "internal/api", "internal/base/cardproc", "internal/base/cardroot", "internal/base/claudeconf",
+		"internal/base/address", "internal/api", "internal/base/cardproc", "internal/base/cardroot", "internal/base/cardurl", "internal/base/claudeconf",
 		"internal/base/docshare", "internal/base/detach",
 		"internal/daemon/cycle", "internal/daemon/dictate", "internal/daemon/home", "internal/daemon/hublink", "internal/daemon/launch", "internal/daemon/promptline", "internal/daemon/publish", "internal/daemon/pulls",
 		"internal/daemon/roomconf", "internal/daemon/screen", "internal/daemon/shared", "internal/small",

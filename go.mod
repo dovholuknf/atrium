@@ -30,7 +30,6 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
-	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/fullsailor/pkcs7 v0.0.0-20190404230743-d7302db945fa // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -125,6 +124,7 @@ require (
 	github.com/dovholuknf/atrium/internal/hubstore v0.0.0
 	github.com/dovholuknf/atrium/internal/ptyhost v0.0.0
 	github.com/dovholuknf/atrium/internal/store v0.0.0
+	github.com/fsnotify/fsnotify v1.10.1
 	github.com/google/jsonschema-go v0.4.3
 	github.com/openziti/identity v1.0.145
 )

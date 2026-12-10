@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"errors"
 	"io"
 	"io/fs"
@@ -84,7 +85,25 @@ func pageDefault(dir string) (string, bool) {
 
 // serveRoomPage is servePage for the address atrium_link gives, reached on the room's own port rather than the hub's.
 func (s *Server) serveRoomPage(w http.ResponseWriter, r *http.Request) {
-	r.Header.Set(PagePrefixHeader, "/room/"+r.PathValue("room")+"/"+r.PathValue("id")+"/files/")
+	r.Header.Set(PagePrefixHeader, "/room/"+r.PathValue("room")+"/"+url.PathEscape(r.PathValue("id"))+"/files/")
+	if seg := r.PathValue("id"); !looksLikeID(seg) {
+		if _, err := s.st.Get(seg); errors.Is(err, sql.ErrNoRows) {
+			name := strings.TrimPrefix(seg, "@")
+			t, err := s.st.GetByWireName(s.st.Qualify(name))
+			if errors.Is(err, sql.ErrNoRows) {
+				t, err = s.st.GetByAlias(name)
+			}
+			if errors.Is(err, sql.ErrNoRows) {
+				s.noCardCalled(w, seg)
+				return
+			}
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			r.SetPathValue("id", t.ID)
+		}
+	}
 	s.servePage(w, r)
 }
 
@@ -156,6 +175,15 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		}
 		fi, err = os.Stat(real)
 	}
+	switch r.URL.Query().Get(pageWatchParam) {
+	case "js":
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		io.WriteString(w, pageWatchScript)
+		return
+	case "sse":
+		s.serveFileWatch(w, r, filepath.Clean(real))
+		return
+	}
 	if err != nil || fi.IsDir() {
 		writeErr(w, http.StatusNotFound, errors.New("no such file"))
 		return
@@ -176,7 +204,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, errors.New("cannot read that"))
 			return
 		}
-		pageMarkdown(w, b, prefix, filepath.Base(real))
+		pageMarkdown(w, b, prefix, filepath.Base(real), s.previewLive(r))
 		return
 	}
 	if prefix != "" && (ext == ".html" || ext == ".htm" || ext == ".css") && fi.Size() <= 16<<20 {
@@ -186,11 +214,68 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b = pageRewrite(b, prefix, pageDirOf(task.Worktree, real))
+		if ext != ".css" && s.previewLive(r) {
+			b = pageWatchInject(b)
+		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 		w.Write(b)
 		return
 	}
 	http.ServeContent(w, r, "", fi.ModTime(), f)
+}
+
+// PreviewLiveHeader is how the hub tells a room the browser has live previews switched on: the browser's own cookie never
+// reaches the room.
+const PreviewLiveHeader = "X-Atrium-Preview-Live"
+
+// previewLiveCookie is set by the board while its live previews switch is on, so one switch covers every room.
+const previewLiveCookie = "atrium_previewlive"
+
+func (s *Server) previewLive(r *http.Request) bool {
+	if r.Header.Get(PreviewLiveHeader) == "1" {
+		return true
+	}
+	c, err := r.Cookie(previewLiveCookie)
+	return err == nil && c.Value == "1"
+}
+
+// pageWatchParam asks the page route for the live-preview watcher: "js" is the script itself, "sse" is the stream of the
+// file's signature that the script listens to.
+const pageWatchParam = "__watch"
+
+const pageWatchTag = `<script src="?` + pageWatchParam + `=js"></script>`
+
+// pageWatchScript listens to the page's own file over a server-sent stream and reloads the page when it changed, or says
+// it is gone.
+const pageWatchScript = `(function () {
+  var last = null, gone = false;
+  function onsig(sig) {
+    if (sig === "gone") {
+      if (!gone) {
+        gone = true;
+        var d = document.createElement("div");
+        d.textContent = "This file was deleted.";
+        d.setAttribute("style", "position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:8px 16px;background:#7a1f1f;color:#fff;font:14px sans-serif");
+        document.body.appendChild(d);
+      }
+      return;
+    }
+    if (last === null) { last = sig; return; }
+    if (sig !== last || gone) location.reload();
+  }
+  new EventSource(location.pathname + "?` + pageWatchParam + `=sse").onmessage = function (e) { onsig(e.data); };
+})();`
+
+var pageBodyEnd = regexp.MustCompile(`(?i)</body\s*>`)
+
+// pageWatchInject puts the watcher at the end of the page, before the last </body> when there is one.
+func pageWatchInject(b []byte) []byte {
+	all := pageBodyEnd.FindAllIndex(b, -1)
+	if len(all) == 0 {
+		return append(b, pageWatchTag...)
+	}
+	at := all[len(all)-1][0]
+	return append(append(append([]byte{}, b[:at]...), pageWatchTag...), b[at:]...)
 }
 
 // pageBoardFile serves one of the board's own files, so a mock can link the real css.

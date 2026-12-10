@@ -167,6 +167,8 @@ function htmlMain(body) {
   const text = document.getElementById("text");
   const btn = document.getElementById("html-mode");
   // Made here rather than in the markup, with the sandbox set before it has anything to load.
+  const old = document.getElementById("html");
+  if (old) old.remove();
   const frame = document.createElement("iframe");
   frame.id = "html";
   frame.className = "pdf page";
@@ -307,7 +309,10 @@ function readMain() {
     return;
   }
   where.textContent = path;
-  document.title = path.split("/").pop() + " — atrium";
+  const name = path.split("/").pop();
+  document.title = name + " — atrium";
+  window.addEventListener("beforeprint", () => { document.title = name; });
+  window.addEventListener("afterprint", () => { document.title = name + " — atrium"; });
   if (!SHARE) downloadMain(id, path);
   const kind = readKind(path);
   const oops = msg => { text.className = "oops"; text.textContent = msg; };
@@ -348,7 +353,7 @@ function readMain() {
     return;
   }
   let cutNote = null;
-  fetch(viewURL(id, path), SHARE ? undefined : { headers: { Range: "bytes=0-" + (READ_CAP - 1) } })
+  return fetch(viewURL(id, path), SHARE ? undefined : { headers: { Range: "bytes=0-" + (READ_CAP - 1) } })
     .then(async r => {
       if (!r.ok) throw new Error((await r.text()) || r.statusText);
       const got = await readCapped(r, READ_CAP);
@@ -477,8 +482,52 @@ function shareMain(id, path) {
   }).catch(() => {});
 }
 
+// LIVE PREVIEW, behind the `previewlive` switch. The room holding the file watches it and pushes its signature down one
+// server-sent stream on the view route, first on connecting and then on every change.
+function readWatchOn() {
+  try { return JSON.parse(localStorage.getItem("atrium.flags") || "{}").previewlive === true; } catch (e) { return false; }
+}
+
+function readWatch() {
+  if (SHARE || !readWatchOn()) return;
+  const frag = decodeURIComponent(location.hash.slice(1));
+  const cut = frag.indexOf("/");
+  if (cut < 0) return;
+  const id = decodeURIComponent(frag.slice(0, cut));
+  const path = decodeURIComponent(frag.slice(cut + 1));
+  let last = null;
+  let gone = false;
+  const onSig = sig => {
+    if (sig === "gone") {
+      if (!gone) {
+        gone = true;
+        ["text", "md", "pic", "pdf", "html"].forEach(i => { const el = document.getElementById(i); if (el) el.hidden = true; });
+        const text = document.getElementById("text");
+        text.hidden = false;
+        text.className = "oops";
+        text.textContent = "This file was deleted.";
+        document.getElementById("what").textContent = "";
+      }
+      return;
+    }
+    if (last === null) { last = sig; return; }
+    if (sig === last && !gone) return;
+    last = sig;
+    gone = false;
+    const y = scrollY;
+    const text = document.getElementById("text");
+    text.className = "";
+    const pic = document.getElementById("pic");
+    pic.removeAttribute("src");
+    document.getElementById("pdf").removeAttribute("src");
+    Promise.resolve(readMain()).then(() => scrollTo(0, y));
+  };
+  new EventSource(viewURL(id, path) + "&watch=1").onmessage = e => onSig(e.data);
+}
+
 if (document.getElementById("md")) {
   readMain();
+  readWatch();
   addEventListener("hashchange", () => location.reload());
 }
 
