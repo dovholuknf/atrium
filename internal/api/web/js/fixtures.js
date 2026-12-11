@@ -1120,6 +1120,7 @@ async function recogniseLink(known) {
   // A missing worktree, a hole in a template or a broken fetch all read the
   // same way here: something to go and do before pressing launch.
   note.classList.toggle("warn", !!(problem || got.fetch_error));
+  note.title = got.fetch_detail || "";
   fillLaunchRepo();
   if (opens) { linkRoomDefault(got); noteHolder(); }
   syncMore();

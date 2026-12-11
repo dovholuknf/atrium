@@ -437,6 +437,14 @@ func (p *Previews) Base() string {
 func (p *Previews) ttlLocked() time.Duration { return PreviewLinks[p.cfg.Links] }
 
 // Ready is whether pages can be published here now.
+// Perm is who the share lets in: anyone, password or signin.
+func (p *Previews) Perm() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.load()
+	return p.cfg.Perm
+}
+
 func (p *Previews) Ready() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -566,7 +574,7 @@ func (p *Previews) Register(room string, in PreviewPage) (PreviewView, error) {
 	if !previewIDRe.MatchString(in.ID) || room == "" {
 		return PreviewView{}, errors.New("not a valid page")
 	}
-	if in.Kind != "md" && in.Kind != "html" {
+	if in.Kind != "md" && in.Kind != "html" && in.Kind != "file" {
 		return PreviewView{}, errors.New("not a valid page")
 	}
 	pg := p.pages[in.ID]

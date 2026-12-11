@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="sans-serif">
+<rect width="900" height="420" fill="#fff"/>
+<text x="30" y="36" font-size="20" fill="#222">p99 latency, ms</text>
+<g stroke="#e5e5e5"><path d="M60 80H870M60 160H870M60 240H870M60 320H870"/></g>
+<path d="M60 360H870M60 60V360" stroke="#888"/>
+<polyline fill="none" stroke="#845ef7" stroke-width="3" points="60,300 140,280 220,290 300,220 380,240 460,170 540,190 620,120 700,150 780,110 870,130"/>
+<polyline fill="none" stroke="#22b8cf" stroke-width="3" points="60,330 140,320 220,325 300,300 380,310 460,280 540,290 620,260 700,270 780,250 870,255"/>
+<text x="700" y="396" font-size="13" fill="#555">Dec 1 to Dec 10</text>
+</svg>

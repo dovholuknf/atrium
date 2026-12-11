@@ -1774,6 +1774,18 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	if err := d.st.ClearExitAsked(created.ID); err != nil {
 		return nil, err
 	}
+	// A closed card that runs again is open, so a later restart reopens it (reopenCandidate skips closed cards).
+	if cur, err := d.st.Get(created.ID); err == nil && small.HasTag(cur.Tags, api.ClosedTag) {
+		open := make([]string, 0, len(cur.Tags))
+		for _, g := range cur.Tags {
+			if g != api.ClosedTag {
+				open = append(open, g)
+			}
+		}
+		if err := d.st.SetTags(created.ID, open); err != nil {
+			return nil, err
+		}
+	}
 	if err := d.st.AppendEvent(created.ID, store.EventLaunched, map[string]any{
 		"harness": h.ID, "cmd": logged, "cwd": cwd, "resume": req.Resume,
 		"via": via, "mode": h.LaunchMode, "prompted": prompt != "", "model": model,

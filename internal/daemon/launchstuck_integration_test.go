@@ -127,10 +127,27 @@ func TestLaunchPromptFolderTrust(t *testing.T) {
 	}
 }
 
+func TestAFirstRunOrLoginScreenIsNamedNotCalledNoActivity(t *testing.T) {
+	t.Parallel()
+	for frame, want := range map[string]string{
+		"Select login method:\r\n 1. Claude account\r\n":       PromptLogin,
+		"Welcome to Claude Code\r\n Choose the text style\r\n": PromptFirstRun,
+	} {
+		d := testDaemon(t)
+		task, _ := stuckWorker(t, d, frame, 30*time.Second, 10*time.Second)
+		x := d.launchStuck(task, time.Now())
+		if x == nil || x.Source != NoticeLaunchPrompt || x.Prompt != want ||
+			!strings.Contains(x.Text, "swallowed") || strings.Contains(x.Text, "no activity") {
+			t.Fatalf("%q: got %+v", frame, x)
+		}
+	}
+}
+
 func TestLaunchPromptKinds(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
 		"Select login method:\r\n 1. Claude account\r\n":                                              PromptLogin,
+		"Welcome to Claude Code\r\n Choose the text style that looks best\r\n":                        PromptFirstRun,
 		"Update available!\r\n 1. Update now\r\n Enter to select · ↑/↓ to navigate\r\n":               PromptUpdate,
 		" Weird\r\n 1. a\r\n Enter to select · ↑/↓ to navigate\r\n":                                   PromptOther,
 		"Settings file could not be read: Refusing to read a file whose path could not be vetted\r\n": PromptSettings,

@@ -131,6 +131,8 @@ type resolution struct {
 	CwdExists  bool     `json:"cwd_exists"`
 	Problem    string   `json:"problem"`
 	FetchError string   `json:"fetch_error"`
+
+	FetchDetail string `json:"fetch_detail"`
 }
 
 // opened is the open verb's answer.
@@ -348,6 +350,9 @@ func printResolution(r resolution) {
 	if r.FetchError != "" {
 		fmt.Printf("\nthe fetch command failed, so anything it would have added is missing:\n  %s\n",
 			r.FetchError)
+		if r.FetchDetail != "" {
+			fmt.Printf("  %s\n", r.FetchDetail)
+		}
 	}
 	if r.Problem != "" {
 		fmt.Printf("\n%s\n", r.Problem)

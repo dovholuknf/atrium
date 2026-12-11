@@ -72,6 +72,7 @@ func testNewAutoUnwritten(opts Options) (*Daemon, error) {
 	}
 	d.login.signedOut = func() bool { return false }
 	d.login.probe = func(string) string { return "in" }
+	d.login.onboarded = func() bool { return true }
 	if err := d.st.NoSync(); err != nil {
 		_ = d.Close()
 		return nil, err

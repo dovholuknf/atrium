@@ -1,0 +1,135 @@
+package api
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// PreviewsHeader is how the hub tells a room the browser has the `previews` experimental flag on.
+const PreviewsHeader = "X-Atrium-Previews"
+
+// previewsCookie is set by the board while its `previews` flag is on, so the room knows to draw the share bar.
+const previewsCookie = "atrium_previews"
+
+func (s *Server) previewsOn(r *http.Request) bool {
+	if r.Header.Get(PreviewsHeader) == "1" {
+		return true
+	}
+	c, err := r.Cookie(previewsCookie)
+	return err == nil && c.Value == "1"
+}
+
+var pageTextExts = map[string]bool{
+	".txt": true, ".log": true, ".csv": true, ".tsv": true, ".json": true, ".jsonl": true, ".yaml": true, ".yml": true,
+	".toml": true, ".ini": true, ".conf": true, ".xml": true, ".diff": true, ".patch": true, ".sql": true, ".sh": true,
+	".ps1": true, ".py": true, ".go": true, ".js": true, ".ts": true, ".css": true,
+}
+
+// PageKind is what a card's file opens as at its /files/ link and on a public share: md, html, pdf, image, text, or ""
+// for a file with no preview of its own.
+func PageKind(ext string) string {
+	ext = strings.ToLower(ext)
+	switch {
+	case ext == ".md" || ext == ".markdown":
+		return "md"
+	case ext == ".html" || ext == ".htm":
+		return "html"
+	case ext == ".pdf":
+		return "pdf"
+	case ext == ".svg":
+		return "image"
+	case pageTextExts[ext]:
+		return "text"
+	}
+	if _, ok := viewImageTypes[ext]; ok {
+		return "image"
+	}
+	return ""
+}
+
+// pageWantsBar is a top-level open of the file, the only one the bar is drawn for: a frame, an <img> or a fetch of the
+// same address gets the file as it is, and so does a browser that does not say.
+func pageWantsBar(r *http.Request) bool {
+	return r.Header.Get("Sec-Fetch-Dest") == "document" && r.URL.Query().Get("raw") != "1"
+}
+
+// pageTextCap is as much of a text file as the bar's page draws. The rest is Raw.
+const pageTextCap = 1 << 20
+
+const pagePreviewCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+	"frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+
+// pagePreview is a card's html, pdf, image or text file under read.html's header and its share group. The file itself is
+// drawn below it as the browser would: an html page in a frame of its own, so nothing of its layout changes.
+func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byte, prefix, name, id, rel string, folder, live bool) {
+	b := prefix + pageBoardDir
+	self := "./"
+	if !folder {
+		self += url.PathEscape(name)
+	}
+	if r.URL.RawQuery != "" {
+		self += "?" + r.URL.RawQuery
+	}
+	raw := self + "?raw=1"
+	if r.URL.RawQuery != "" {
+		raw = self + "&raw=1"
+	}
+	controls := ""
+	var body string
+	switch kind {
+	case "html":
+		body = `<iframe class="pageframe" src="` + html.EscapeString(self) + `" title="` + html.EscapeString(name) + `"></iframe>`
+	case "pdf":
+		body = `<iframe class="pdf" src="/v1/tasks/` + url.PathEscape(id) + `/files/view?path=` + url.QueryEscape(rel) +
+			`" title="the PDF"></iframe>`
+	case "image":
+		body = `<img class="pic" src="` + html.EscapeString(self) + `" alt="` + html.EscapeString(name) + `">`
+	default:
+		controls = pageMarkdownControls[:strings.Index(pageMarkdownControls, `<span class="zoom" id="width"`)]
+		cut := ""
+		if len(text) > pageTextCap {
+			text = text[:pageTextCap]
+			cut = `<div class="cut">Only the first megabyte is shown. <a href="` + html.EscapeString(raw) + `">Raw</a> has all of it.</div>`
+		}
+		body = cut + `<pre class="text">` + html.EscapeString(string(text)) + `</pre>`
+	}
+	out := `<!doctype html><html lang="en" class="kind-` + kind + `"><head><meta charset="utf-8">` +
+		`<meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(name) + `</title>` +
+		`<link rel="stylesheet" href="` + b + `css/tokens.css"><link rel="stylesheet" href="` + b + `css/themes.css">` +
+		`<link rel="stylesheet" href="` + b + `read.css">` + pageMarkdownStyle + pagePreviewStyle +
+		`</head><body data-source="page" data-kind="` + kind + `" data-card="` + html.EscapeString(id) + `" data-path="` +
+		html.EscapeString(rel) + `"><header><code>` + html.EscapeString(name) + `</code>` + pageMarkdownShare + controls +
+		`<a class="raw" href="` + html.EscapeString(raw) + `">Raw</a></header>` + body +
+		`<script src="` + b + `readview.js"></script>`
+	if live && kind != "html" {
+		out += pageWatchTag
+	}
+	out += `</body></html>`
+	w.Header().Set("Content-Security-Policy", pagePreviewCSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
+	w.Write([]byte(out))
+}
+
+// pagePreviewFolder is whether the file was reached as its folder, so the frame asks for the folder again.
+func pagePreviewFolder(want string) bool {
+	return want == "." || strings.HasSuffix(want, "/")
+}
+
+const pagePreviewStyle = `<style>
+header .raw { margin-left: auto; }
+header .zoom ~ .raw { margin-left: 0; }
+:root.kind-html, :root.kind-html body, :root.kind-pdf, :root.kind-pdf body { height: 100%; overflow: hidden; }
+:root.kind-html body, :root.kind-pdf body { display: flex; flex-direction: column; }
+header { flex: none; }
+.pageframe, .pdf { position: relative; z-index: 1; flex: 1 1 auto; width: 100%; border: 0; display: block; }
+.pageframe { background: #fff; }
+.pic { position: relative; z-index: 1; display: block; max-width: calc(100% - 36px); margin: 18px auto; background: var(--shell-0); }
+pre.text { position: relative; z-index: 1; margin: 0; padding: 18px; white-space: pre-wrap; word-break: break-word;
+  font: calc(var(--read-fs) - 1px)/1.55 var(--mono); color: var(--head); tab-size: 4; }
+.cut { padding: 6px 18px; border-bottom: 1px solid var(--stroke-dim); background: var(--warn-bg-soft); color: var(--warn); font-size: var(--fs-sm); }
+.cut a { color: var(--head); }
+</style>`

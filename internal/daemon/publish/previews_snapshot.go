@@ -196,3 +196,28 @@ func SnapshotHTML(worktree, rel string) (PreviewSnapshot, error) {
 	}
 	return PreviewSnapshot{Kind: "html", Path: rel, Title: path.Base(rel), Files: b.files}, nil
 }
+
+// SnapshotFile copies one pdf, picture or text file, served on the share as it is. Text and SVG are held to the secret
+// check.
+func SnapshotFile(worktree, rel string) (PreviewSnapshot, error) {
+	b := &snapBuilder{root: filepath.FromSlash(worktree), seen: map[string]bool{}}
+	ext := strings.ToLower(path.Ext(rel))
+	ct, textual, limit := "text/plain; charset=utf-8", true, int64(PreviewMaxDoc)
+	switch api.PageKind(ext) {
+	case "pdf":
+		ct, textual, limit = "application/pdf", false, PreviewMaxFile
+	case "image":
+		if t, ok := api.ViewImageType(ext); ok {
+			ct, textual, limit = t, false, PreviewMaxFile
+		} else {
+			ct = "image/svg+xml"
+		}
+	case "text":
+	default:
+		return PreviewSnapshot{}, DocShareErr(http.StatusBadRequest, "%s is not a pdf, image or text file", rel)
+	}
+	if err := b.add(path.Base(rel), rel, ct, textual, limit); err != nil {
+		return PreviewSnapshot{}, err
+	}
+	return PreviewSnapshot{Kind: "file", Path: rel, Title: path.Base(rel), Files: b.files}, nil
+}

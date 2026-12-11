@@ -34,6 +34,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/calllog"
 	"github.com/dovholuknf/atrium/internal/base/cardroot"
 	"github.com/dovholuknf/atrium/internal/base/edge"
+	"github.com/dovholuknf/atrium/internal/base/forge"
 	"github.com/dovholuknf/atrium/internal/base/mcprule"
 	"github.com/dovholuknf/atrium/internal/base/shellpick"
 	"github.com/dovholuknf/atrium/internal/daemon/pulls"
@@ -165,6 +166,8 @@ type Daemon struct {
 	ap   *api.Server
 	// prr runs pull request reviews. See prrunner.go.
 	prr *pulls.PRRunner
+	// forgeLogins is the forge login per host, for the sentence a repository it cannot see gets.
+	forgeLogins forge.Logins
 
 	// mergedCulling is set while the sweep is culling due workers, so a slow
 	// exit is not started twice by the next tick. See mergedcull.go.

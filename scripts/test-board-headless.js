@@ -6462,7 +6462,7 @@ async function docShareSection(browser, base) {
     const view = (id, days) => ({ id, address: "https://atrium-abc234.share.zrok.io/p/" + id + "/", path: "docs/plan.md", ended: false,
       where: "shared through the hub", expires_at: new Date(Date.now() + days * 86400000 + 3600000).toISOString() });
     await ctx.route("**/v1/tasks/land-live/docshare/setup", route => route.fulfill({ status: 200, contentType: "application/json",
-      body: JSON.stringify({ ready, where: "shared through the hub" }) }));
+      body: JSON.stringify({ ready, where: "shared through the hub", perm: "password" }) }));
     await ctx.route("**/v1/tasks/land-live/docshare*", async route => {
       const req = route.request();
       if (/docshare\/setup/.test(req.url())) return route.fallback();
@@ -6488,27 +6488,35 @@ async function docShareSection(browser, base) {
     const inHeader = await reader.evaluate(() => !!document.querySelector("header #share-grp"));
     if (!inHeader) fail("the share group is not in the sticky header");
     const readerTags = await reader.evaluate(() => [...document.querySelectorAll("#md *")].map(e => e.tagName).join(","));
+    if (!/password/.test(await reader.textContent("#share-grp .shareprot"))) fail("the unshared group does not say who may open the link");
     await reader.click("#share-grp button");
-    await reader.waitForFunction(() => /Copy public link/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(3000), polling: 10 });
+    await reader.waitForSelector("#share-grp a.sharelink", { timeout: slow(3000) });
     if (!posted || posted.path !== "docs/plan.md") fail("the share posted " + JSON.stringify(posted));
     if (JSON.stringify(posted.images) !== JSON.stringify(["docs/img/a.png", "docs/img/b.png"])) fail("the images sent were " + JSON.stringify(posted && posted.images));
     const note = await reader.textContent("#share-grp");
-    if (!/expires in 7 days/.test(note) || !/shared through the hub/.test(note)) fail("the group said " + note);
+    if (!/expires in 7 days/.test(note) || !/password/.test(note) || /Update/.test(note)) fail("the group said " + note);
+    const head = await reader.evaluate(() => ({ href: document.querySelector("#share-grp a.sharelink").getAttribute("href"),
+      copy: !!document.querySelector("#share-grp button.go"), name: getComputedStyle(document.getElementById("where")).display,
+      folded: !!document.querySelector("header > .sharecogwrap .sharemenu #width") && !document.querySelector("header > #width") }));
+    if (head.href !== "https://atrium-abc234.share.zrok.io/p/s1/" || !head.copy) fail("the shared group has no link or Copy: " + JSON.stringify(head));
+    if (head.name !== "none" || !head.folded) fail("the shared header still shows the file name or its controls: " + JSON.stringify(head));
     await shot(reader, "reader-shared");
     if (!await reader.$("#share-grp .help")) fail("the shared header has no ? bubble");
     await reader.hover("#share-grp .help");
-    if (!/Update copies the page/.test(await reader.textContent(".sharetip"))) fail("the header bubble did not open");
+    const tip = await reader.textContent(".sharetip");
+    if (!/under the cog/.test(tip) || !/shared through the hub/.test(tip)) fail("the header bubble said " + tip);
     await reader.setViewportSize({ width: 390, height: 800 });
-    await reader.waitForFunction(() => document.getElementById("share-grp").classList.contains("stack"), null, { timeout: slow(3000), polling: 10 });
     const phone = await reader.evaluate(() => ({ over: document.documentElement.scrollWidth > innerWidth, grp: document.getElementById("share-grp").getBoundingClientRect().right }));
     if (phone.over || phone.grp > 390) fail("the phone header overflows sideways: " + JSON.stringify(phone) + await reader.evaluate(() => [...document.querySelectorAll("header *")].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.tagName + "." + e.className + ":" + Math.round(e.getBoundingClientRect().right)).join(" ")));
-    const rows = await reader.evaluate(() => { const w = document.getElementById("where").getBoundingClientRect(), g = document.getElementById("share-grp").getBoundingClientRect();
-      return { name: [w.top, w.bottom], grp: [g.top, g.bottom], beside: g.top < w.bottom && w.top < g.bottom }; });
-    if (!rows.beside) fail("the phone share group is not on the file name's row: " + JSON.stringify(rows));
+    const rows = await reader.evaluate(() => { const c = document.querySelector(".sharecog").getBoundingClientRect(), g = document.getElementById("share-grp").getBoundingClientRect();
+      return { cog: [c.top, c.right], grp: [g.top, g.bottom], beside: c.top < g.bottom && g.top < c.bottom && c.right <= innerWidth }; });
+    if (!rows.beside) fail("the phone cog is not on the share group's row: " + JSON.stringify(rows));
     await shot(reader, "reader-shared-phone");
     await reader.setViewportSize({ width: 1400, height: 900 });
-    await reader.click("#share-grp button:has-text('Stop')");
-    await reader.waitForFunction(() => /Share publicly/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(3000), polling: 10 });
+    await reader.click(".sharecog");
+    await reader.click(".sharemenu .stop");
+    await reader.waitForFunction(() => /Share again/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(3000), polling: 10 });
+    if (!await reader.$("header > #width") || !await reader.$("#share-grp a.sharelink.dead")) fail("stopping did not put the header back or mark the link dead");
     if (!deleted || !/docshare\?path=docs%2Fplan\.md$/.test(deleted)) fail("stop sent " + deleted);
 
     shared = view("s2", 3);
@@ -6529,7 +6537,7 @@ async function docShareSection(browser, base) {
     shared = null;
     const bare = await ctx.newPage();
     await bare.goto(base + "/read.html#land-live/docs%2Fplan.md", { waitUntil: "domcontentloaded" });
-    await bare.waitForFunction(() => /Share publicly/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(5000), polling: 10 });
+    await bare.waitForFunction(() => /Set up sharing/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(5000), polling: 10 });
     await bare.close();
 
     await ctx.route("**/v1/previews/**", route => route.fulfill({ status: 200, contentType: "application/json",
@@ -13939,6 +13947,8 @@ async function walkBranchSection(browser, base) {
         walkOfferEvent({ id, status: "done", recap_at: "2026-03-03T00:00:00Z", worktree: "/w", spawned_by: by, spawned_by_id: byId },
           { id, status: "running" });
       }
+      walkOfferEvent({ id: "wt-closed", status: "done", recap_at: "2026-03-03T00:00:00Z", worktree: "/w", spawned_by: "@human",
+        tags: ["atrium:closed"] }, { id: "wt-closed", status: "dead" });
       window.toast = real;
       return said;
     });
