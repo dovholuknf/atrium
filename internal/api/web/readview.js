@@ -1,4 +1,5 @@
-// The read views' text size and width, shared by read.html, share.html and a card's .md page, under the same keys. Share publicly is read.html's and the .md page's.
+// The read views' text size and width, shared by read.html, share.html and a card's .md page, under the same keys. Share
+// publicly is read.html's and every page a card's /files/ link draws.
 
 // TEXT SIZE, for the document only. Browser zoom is per origin, so zooming this page zooms the board too. This
 // sets a CSS variable instead and keeps the number under a key of its own, which every read tab shares and the
@@ -68,8 +69,10 @@ if (document.getElementById("width")) {
   addEventListener("storage", e => { if (e.key === READ_WIDTH_KEY) setReadWidth(readWidthStored(), false); });
 }
 
-// SHARE PUBLICLY. One click makes a snapshot of this document and the images just drawn, and shows the address.
+// SHARE PUBLICLY. One click makes a snapshot of this document and the images just drawn, and shows the address. Once
+// it is shared the header is the link, Copy, the expiry and who may open it, and the rest sits behind a cog.
 function shareExpiry(iso) {
+  if (!iso) return "never expires";
   const ms = Date.parse(iso) - Date.now();
   if (!(ms > 0)) return "expired";
   const days = Math.floor(ms / 86400000);
@@ -77,6 +80,15 @@ function shareExpiry(iso) {
   const hours = Math.max(1, Math.floor(ms / 3600000));
   return "expires in " + hours + (hours === 1 ? " hour" : " hours");
 }
+
+const SHARE_PERMS = {
+  anyone: ["anyone with the link", '<path d="M2 6a4 4 0 1 0 8 0a4 4 0 1 0-8 0M2 6h8M6 2c1.5 1.4 1.5 6.6 0 8M6 2c-1.5 1.4-1.5 6.6 0 8"/>'],
+  password: ["password", '<rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/>'],
+  signin: ["sign in", '<circle cx="6" cy="4" r="2"/><path d="M2 10.5c.6-2 2.1-3 4-3s3.4 1 4 3"/>']
+};
+
+const SHARE_COG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' +
+  '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>';
 
 function shareMain(id, path, imagesOf) {
   const grp = document.getElementById("share-grp");
@@ -86,6 +98,7 @@ function shareMain(id, path, imagesOf) {
   const base = "/v1/tasks/" + encodeURIComponent(id) + "/docshare";
   let busy = false;
   let flashTimer = 0;
+  let setup = {};
   const reasonOf = async (r) => {
     let m = "";
     try { m = (await r.text()).trim(); } catch (e) {}
@@ -118,23 +131,90 @@ function shareMain(id, path, imagesOf) {
     h.dataset.tip = text;
     return h;
   };
+  const perm = () => {
+    const p = SHARE_PERMS[setup.perm];
+    if (!p) return "";
+    const s = el("span", "shareprot");
+    s.title = "who can open the link, set under Settings, accessing atrium";
+    s.innerHTML = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">' + p[1] + "</svg>";
+    s.append(p[0]);
+    return s;
+  };
+  const link = (addr, dead) => {
+    const a = el("a", "sharelink" + (dead ? " dead" : ""), addr);
+    a.title = dead ? "this link no longer opens" : addr;
+    if (!dead) { a.href = addr; a.target = "_blank"; a.rel = "noopener"; }
+    return a;
+  };
+  let cog = null, menu = null, moved = [];
+  const fold = (shared) => {
+    const head = grp.closest("header");
+    if (!head) return;
+    if (!shared) {
+      if (!cog) return;
+      head.classList.remove("shared");
+      for (const n of moved) head.insertBefore(n, cog);
+      moved = [];
+      menu.hidden = true;
+      cog.remove();
+      return;
+    }
+    if (!cog) {
+      cog = el("span", "sharecogwrap");
+      const btn = el("button", "sharebtn sharecog");
+      btn.type = "button";
+      btn.setAttribute("aria-label", "more");
+      btn.setAttribute("aria-expanded", "false");
+      btn.innerHTML = SHARE_COG;
+      menu = el("div", "sharemenu");
+      menu.hidden = true;
+      const open = (o) => { menu.hidden = !o; btn.setAttribute("aria-expanded", String(o)); };
+      btn.onclick = (e) => { e.stopPropagation(); open(menu.hidden); };
+      document.addEventListener("click", (e) => { if (menu && !menu.hidden && !e.target.closest(".sharemenu")) open(false); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu && !menu.hidden) open(false); });
+      cog.append(btn, menu);
+    }
+    head.classList.add("shared");
+    menu.replaceChildren(button("Stop sharing", () => act("DELETE"), "stop"));
+    for (const n of [...head.children]) {
+      if (n === grp || n === cog || n.tagName === "CODE" || moved.indexOf(n) >= 0) continue;
+      moved.push(n);
+    }
+    for (const n of moved) menu.append(n);
+    head.append(cog);
+  };
   const draw = (view, note, bad) => {
     grp.replaceChildren();
-    if (view && view.address && !view.ended) {
-      grp.append(button("Copy public link", async (e) => {
-        const b = e.currentTarget;
-        try { await navigator.clipboard.writeText(view.address); b.textContent = "Copied"; } catch (x) { b.textContent = view.address; }
-      }, "go"),
-      button("Update", () => act("POST", true), ""),
-      button("Stop", () => act("DELETE"), ""));
+    grp.classList.toggle("shared", !!(view && view.address));
+    if (view && view.address && !view.ended && !view.stopped) {
       const tail = el("span", "nowrap");
-      tail.append(el("span", "sharenote", shareExpiry(view.expires_at) + (view.where ? ", " + view.where : "")),
-        help("Update copies the page as it is now to the same link. Stop ends the link right away."));
-      grp.append(tail);
+      tail.append(button("Copy", async (e) => {
+        const b = e.currentTarget, a = grp.querySelector(".sharelink");
+        try { await navigator.clipboard.writeText(view.address); b.textContent = "Copied"; } catch (x) {
+          const r = document.createRange();
+          r.selectNodeContents(a);
+          getSelection().removeAllRanges();
+          getSelection().addRange(r);
+          b.textContent = "Selected";
+        }
+        setTimeout(() => { b.textContent = "Copy"; }, 1500);
+      }, "go"), el("span", "sharenote", shareExpiry(view.expires_at) + ","), perm(),
+      help("The link opens a copy of this page as it was when you shared it" + (view.where ? ", " + view.where : "") +
+        ". Who can open it is set under Settings, accessing atrium. Stop sharing, under the cog, ends the link right away."));
+      grp.append(link(view.address), tail);
+      fold(true);
+    } else if (view && view.address) {
+      fold(false);
+      const tail = el("span", "nowrap");
+      tail.append(el("span", "sharenote bad", view.stopped ? "stopped" : "expired"),
+        button("Share again", () => act("POST", true), "go"),
+        help("Share again makes a fresh copy of this page as it is now, with the same protection."));
+      grp.append(link(view.address, true), tail);
     } else {
+      fold(false);
       const tail = el("span", "nowrap");
-      tail.append(button("Share publicly", () => act("POST", false), "go"),
-        help("Makes a public copy of this page at its own link. Who can open it is set under Settings, accessing atrium. The copy stays as it is until you press Update."));
+      tail.append(button("Share publicly", () => act("POST", false), "go"), perm(),
+        help("Makes a public copy of this page at its own link. Who can open it is set under Settings, accessing atrium. The copy stays as it was when you pressed it."));
       grp.append(tail);
     }
     if (note) grp.append(el("span", "sharenote" + (bad ? " bad" : ""), note));
@@ -155,9 +235,9 @@ function shareMain(id, path, imagesOf) {
       if (method === "DELETE") {
         r = await fetch(base + "?path=" + encodeURIComponent(path), { method });
         if (!r.ok && r.status !== 404) throw new Error(await reasonOf(r));
-        view = null;
+        view = view && view.address ? { address: view.address, stopped: true } : null;
         busy = false;
-        flash("stopped");
+        draw(view);
         return;
       }
       r = await fetch(base, { method, headers: { "Content-Type": "application/json" },
@@ -165,7 +245,7 @@ function shareMain(id, path, imagesOf) {
       if (!r.ok) throw new Error(await reasonOf(r));
       view = await r.json();
       busy = false;
-      flash(update ? "updated" : "shared");
+      flash(update ? "shared again" : "shared");
     } catch (e) {
       busy = false;
       flash("Could not do it: " + e.message, true);
@@ -173,10 +253,16 @@ function shareMain(id, path, imagesOf) {
   };
   const settings = () => { window.open("/#settings=accessing%20atrium", "_blank", "noopener"); };
   fetch(base + "/setup").then(r => r.ok ? r.json() : { ready: false }).catch(() => ({ ready: false })).then(async (st) => {
-    if (!st.ready) {
+    setup = st || {};
+    if (!setup.ready) {
       const tail = el("span", "nowrap");
-      tail.append(button("Share publicly", settings, "go"),
-        help("Sharing is not turned on yet. This button takes you to Settings, where you turn it on."));
+      if (setup.down) {
+        tail.append(button("Share publicly", settings, "go"), el("span", "sharenote bad", "the share is down on this machine"),
+          help("The share is set up but not answering, so no link would open" + (setup.why ? ": " + setup.why : "") + ". This button opens Settings, accessing atrium."));
+      } else {
+        tail.append(button("Set up sharing", settings, "go"), el("span", "sharenote", "not set up yet"),
+          help("Sharing is not set up yet. This button opens Settings, accessing atrium, where you set it up once."));
+      }
       grp.replaceChildren(tail);
       fit();
       return;
@@ -189,7 +275,7 @@ function shareMain(id, path, imagesOf) {
   });
 }
 
-// The .md page names its card and file on the body, and its images are the relative ones the document draws.
+// A /files/ page names its card and file on the body, and its images are the relative ones a markdown document draws.
 if (document.body && document.body.dataset.source === "page" && document.getElementById("share-grp")) {
   const d = document.body.dataset;
   shareMain(d.card, d.path, () => {

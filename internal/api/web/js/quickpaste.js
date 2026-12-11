@@ -85,7 +85,7 @@ function quickPasteRow(url) {
   const name = known.title || bits[0] || url;
   const problem = kind ? "" : known.problem;
   const bad = problem || known.fetch_error;
-  const rest = bad ? (known.fetch_error ? "the fetch failed: " + known.fetch_error : problem)
+  const rest = bad ? (known.fetch_error ? (known.fetch_detail ? "" : "the fetch failed: ") + known.fetch_error : problem)
     : known.label || known.recogniser || "";
   const live = kind && !bad ? quickPasteLive(known) : null;
   if (live) {
@@ -99,7 +99,7 @@ function quickPasteRow(url) {
   return { kind: kind || "link", seen: true, warn: !!bad,
     html: `<span class="qpkind">open ${esc(QUICKPASTE_KINDS[kind])}</span>` +
       (bad ? "" : `<span class="qplabel">${esc(name)}</span>`) +
-      `<span class="qpdetail">${esc(rest)}</span>` };
+      `<span class="qpdetail"${known.fetch_detail ? ` title="${esc(known.fetch_detail)}"` : ""}>${esc(rest)}</span>` };
 }
 
 // The card the link will make, as far as the read says: the repo is what picks its colour (`repoColorName`), and a link

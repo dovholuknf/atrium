@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-skin="linen">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atrium: share bar on every preview (mock)</title>
+<link rel="stylesheet" href="../../internal/api/web/css/tokens.css">
+<link rel="stylesheet" href="../../internal/api/web/css/themes.css">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: flex; flex-direction: column; background: var(--bg-2); color: var(--body); font: var(--fs-base)/1.4 var(--sans); }
+  .stage { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; position: relative; z-index: 1; }
+  .stage iframe { border: 0; width: 100%; height: 100%; background: var(--bg-1); }
+  .stage.phone { padding: 12px 0; }
+  .stage.phone iframe { width: 390px; max-width: 100%; border: 1px solid var(--stroke); border-radius: 18px; box-shadow: var(--shadow-pop); }
+  .mock-bar { position: relative; z-index: 1; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px;
+    background: var(--shell-0); border-top: 1px solid var(--stroke); font-size: var(--fs-sm); color: var(--label); }
+  .mock-bar b { font: 700 var(--fs-xs)/1 var(--mono); letter-spacing: .12em; color: var(--warn); border: 1px solid var(--warn);
+    padding: 3px 6px; border-radius: var(--r-sm); }
+  .mock-bar label { display: inline-flex; align-items: center; gap: 5px; }
+  .mock-bar select { font: inherit; height: 24px; background: var(--chip); color: var(--body); border: 1px solid var(--stroke-dim); border-radius: var(--r-sm); }
+  .mock-bar .why { flex: 1 1 100%; color: var(--dim); }
+  @media (max-width: 700px) { .mock-bar .why { display: none; } .mock-bar { gap: 4px 8px; padding: 6px 8px; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"><iframe id="pv" title="the preview page"></iframe></div>
+<div class="mock-bar">
+  <b>MOCK</b>
+  <label>kind <select id="kind">
+    <option value="html">.html (agent's page)</option><option value="md">.md</option><option value="pdf">.pdf</option>
+    <option value="image">image</option><option value="text">plain text</option></select></label>
+  <label>state <select id="state">
+    <option value="off">flag off (today, no bar)</option>
+    <option value="nosetup">share not set up</option>
+    <option value="ready">set up, page not shared</option>
+    <option value="shared">shared</option>
+    <option value="expired">link expired</option>
+    <option value="stopped">link stopped</option>
+    <option value="down">machine's share down</option></select></label>
+  <label>protection <select id="prot">
+    <option value="anyone">anyone</option><option value="password">password</option><option value="signin">sign in</option></select></label>
+  <label>width <select id="w"><option value="desktop">desktop</option><option value="phone">phone 390px</option></select></label>
+  <label>skin <select id="skin"></select></label>
+  <span class="why">Every preview link (/room/&lt;room&gt;/&lt;card&gt;/files/&lt;path&gt;) gets read.html's header with the share group.
+    An .html page is drawn untouched in a frame under the header, so its own fixed nav and buttons stay where it put them.</span>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const q = new URLSearchParams(location.search);
+const ids = ["kind", "state", "prot", "w", "skin"];
+const defaults = { kind: "html", state: "shared", prot: "password", w: "desktop", skin: "linen" };
+function draw() {
+  const v = {};
+  for (const k of ids) v[k] = $("#" + k).value || defaults[k];
+  document.documentElement.dataset.skin = v.skin;
+  $("#stage").className = "stage" + (v.w === "phone" ? " phone" : "");
+  $("#pv").src = `preview.html?kind=${v.kind}&state=${v.state}&prot=${v.prot}&skin=${v.skin}` + (q.get("tip") ? "&tip=1" : "") + (q.get("menu") ? "&menu=1" : "");
+}
+function skins(names) {
+  $("#skin").innerHTML = names.map(n => `<option>${n}</option>`).join("");
+  for (const k of ids) $("#" + k).value = q.get(k) || defaults[k];
+  for (const k of ids) $("#" + k).onchange = draw;
+  draw();
+}
+fetch("../../internal/api/web/css/themes.css").then(r => r.text()).then(t => {
+  skins(["linen", ...[...t.matchAll(/data-skin="([a-z0-9-]+)"/g)].map(m => m[1])].filter((v, i, a) => a.indexOf(v) === i));
+}).catch(() => skins(["linen", "frost", "slate"]));
+</script>
+</body>
+</html>

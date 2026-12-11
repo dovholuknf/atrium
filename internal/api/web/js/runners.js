@@ -1145,6 +1145,7 @@ async function tryRecogniser() {
   say("kind", got.kind);
   say("prompt", got.prompt);
   if (got.fetch_error) lines.push("\nthe fetch failed: " + got.fetch_error);
+  if (got.fetch_detail) lines.push("  " + got.fetch_detail);
   if (got.problem) lines.push("\n" + got.problem);
   out.textContent = lines.join("\n");
 }

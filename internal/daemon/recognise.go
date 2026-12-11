@@ -84,6 +84,9 @@ func (d *Daemon) Recognise(url string) (*rules.Resolved, error) {
 	out := r.Resolve(vars, facts, nil)
 	if fetchErr != nil {
 		out.FetchError = small.FirstLine(fetchErr.Error())
+		if forge.NotVisibleRepo(fetchErr, vars) {
+			out.FetchDetail, out.FetchError = out.FetchError, d.notVisibleSay(vars)
+		}
 	}
 	// ATRIUM DOES NOT CREATE THE DIRECTORY. See rules.DescribeCwd.
 	rules.DescribeCwd(out, os.Stat)
@@ -238,4 +241,22 @@ func (d *Daemon) forgeFacts(ctx context.Context, args []string, vars map[string]
 		}
 		return d.prr.ForgeFor(host)
 	})
+}
+
+// notVisibleSay is the sentence for a fetch the forge answered as having no such repository, naming the login and
+// where it ran: the hub when this room has one, which runs every forge read.
+func (d *Daemon) notVisibleSay(vars map[string]string) string {
+	where := d.RoomName()
+	if d.HubForge() != nil {
+		where = "the hub"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), recogniserFetchTimeout)
+	defer cancel()
+	login := d.forgeLogins.Of(ctx, vars["host"], func(host string) (forge.Forge, error) {
+		if hf := d.HubForge(); hf != nil {
+			return hf, nil
+		}
+		return d.prr.ForgeFor(host)
+	})
+	return forge.NotVisibleSay(vars["org"], vars["repo"], login, where)
 }

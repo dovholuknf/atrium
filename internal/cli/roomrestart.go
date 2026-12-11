@@ -40,10 +40,11 @@ const (
 	// anything, long enough for this process to begin winding down.
 	roomRestartDelay = 4 * time.Second
 	// roomStopGrace bounds how long the restarter waits for this room's ports to
-	// come free before it starts the new one. A wind-down gives every runner ten
-	// seconds, a stuck one two more to die, and the listeners five, so a busy
-	// room takes most of twenty seconds on its own. A minute leaves room for that.
-	roomStopGrace = 60 * time.Second
+	// come free before it starts the new one. The stop first holds for work in
+	// progress up to the daemon's StopGateGiveUp, then a wind-down gives every
+	// runner ten seconds, a stuck one two more to die, and the listeners five.
+	// A minute past the gate leaves room for that.
+	roomStopGrace = daemon.StopGateGiveUp + 60*time.Second
 	// restartLogName is the restarter's own record, kept beside the room's keys.
 	// See restartLog.
 	restartLogName = "restart.log"
@@ -254,8 +255,12 @@ func canAppend(p string) bool {
 // free this port. See internal/daemon/daemon.go shutdown, which closes the store
 // explicitly so this is a guarantee rather than a side effect of process exit.
 func waitForRoomRestart(after time.Duration, human string) bool {
+	return waitForRoomPort(after, human, roomStopGrace)
+}
+
+func waitForRoomPort(after time.Duration, human string, grace time.Duration) bool {
 	time.Sleep(after)
-	deadline := time.Now().Add(roomStopGrace)
+	deadline := time.Now().Add(grace)
 	for time.Now().Before(deadline) {
 		ln, err := net.Listen("tcp", human)
 		if err == nil {

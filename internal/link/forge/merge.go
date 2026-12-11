@@ -440,7 +440,8 @@ func (p *Service) mergeAskRoute(w http.ResponseWriter, r *http.Request, st *hubs
 			return
 		}
 		if agent != "operator" && !p.mergeIsMerger(r.Context(), of, agent, room) {
-			crFail(w, http.StatusForbidden, fmt.Sprintf("only request %d's merger asks with of %d", of.N, of.N))
+			crFail(w, http.StatusForbidden, fmt.Sprintf("only request %d's merger asks with of %d, and its merger is %q, not %s@%s",
+				of.N, of.N, of.Merger, agent, room))
 			return
 		}
 	}
@@ -1010,16 +1011,17 @@ func (p *Service) mergeLaunchMerger(ctx context.Context, m hubstore.MergeRequest
 		return "", fmt.Errorf("the card that asked, %s@%s, cannot be read", m.Requester, m.RequesterRoom)
 	}
 	item := p.WorkOfTags(card.Tags)
-	if item == "" {
-		return "", fmt.Errorf("the card that asked, %s@%s, is on no backlog item", m.Requester, m.RequesterRoom)
+	title, spec := fmt.Sprintf("merge #%d %s", m.N, m.Branch), ""
+	if item != "" {
+		title, spec = item+" "+title, "rerun:"+item
 	}
 	spawnedBy, spawnedByID := card.Wire, card.ID
 	if m.RequesterRoom != m.Room {
 		spawnedBy, spawnedByID = card.Wire+"@"+m.RequesterRoom, wire.TagFor(m.RequesterRoom, card.ID)
 	}
 	in := ctl.LaunchInput{
-		Title: fmt.Sprintf("%s merge #%d %s", item, m.N, m.Branch), Repo: mergerRepo(m.Repo), Branch: MergerBranch(m.N),
-		Item: item, Superlean: relaySuperlean(true), Brief: MergerBrief(m, res), Prompt: "Read BRIEF.md and do what it says.",
+		Title: title, Repo: mergerRepo(m.Repo), Branch: MergerBranch(m.N),
+		Item: spec, Superlean: relaySuperlean(true), Brief: MergerBrief(m, res), Prompt: "Read BRIEF.md and do what it says.",
 		Why:  fmt.Sprintf("merge request %d did not merge onto claude/main", m.N),
 		Tags: []string{"atrium:merger", "atrium:merge:" + strconv.FormatInt(m.N, 10)},
 	}
@@ -1032,6 +1034,9 @@ func (p *Service) mergeLaunchMerger(ctx context.Context, m hubstore.MergeRequest
 	handle := out.Handle
 	if handle == "" {
 		_, handle = wire.SplitTag(out.Card)
+	}
+	if strings.Contains(handle, "@") {
+		return handle, nil
 	}
 	return handle + "@" + m.Room, nil
 }

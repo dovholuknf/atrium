@@ -29,6 +29,34 @@
 .md blockquote { margin-top: 1em; margin-bottom: 1em; padding: 0 1em; border-left: 3px solid var(--stroke-dim); color: var(--dim); }
 .md table { border-collapse: collapse; } .md th, .md td { border: 1px solid var(--stroke-dim); padding: 4px 10px; }
 .md img { max-width: 100%; }
+/* The share group once shared: the public link itself, who may open it, and a cog that holds Stop and the rest. */
+header.shared { z-index: 2; }
+header.shared > code { display: none; }
+header.shared .sharegrp { flex: 1 1 auto; min-width: 0; }
+.sharelink {
+  display: inline-block; min-width: 0; max-width: 32rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--fs-sm)/24px var(--mono); color: var(--head); text-decoration: underline; text-underline-offset: 3px;
+  padding: 0 8px; border: 1px solid var(--chip-accent-stroke); border-radius: var(--r-sm); background: var(--chip);
+}
+.sharelink:hover { background: var(--lift); }
+.sharelink.dead { text-decoration: line-through; color: var(--dim); border-color: var(--stroke-dim); }
+.shareprot { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--label); }
+.shareprot svg { width: 12px; height: 12px; }
+.sharecogwrap { margin-left: auto; position: relative; flex: none; }
+.sharecog { display: inline-grid; place-items: center; width: 28px; padding: 0; }
+.sharecog[aria-expanded="true"] { background: var(--lift); color: var(--head); }
+.sharemenu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 8px; padding: 10px; min-width: 180px; border: 1px solid var(--stroke); border-radius: var(--r-md); background: var(--shell-0);
+  box-shadow: var(--shadow-pop);
+}
+.sharemenu[hidden] { display: none; }
+.sharemenu > * { margin-left: 0 !important; }
+.sharemenu > .stop { align-self: stretch; color: var(--danger-text); border-color: var(--danger); }
+@media (max-width: 700px) {
+  header.shared .sharegrp, header.shared .sharegrp.stack { flex: 1 1 0; order: 0; flex-wrap: wrap; white-space: normal; }
+  .sharegrp.shared .sharelink { flex: 1 0 100%; max-width: none; box-sizing: border-box; }
+}
 /* Print: black on white, no chrome, and a table that fits the page. The screen skin's colours never reach paper. */
 @media print {
   :root, :root[data-width] { --read-w: 100%; }

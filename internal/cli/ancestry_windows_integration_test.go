@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // OPENCODE RUNS ITS HOOKS FROM INSIDE ITSELF. The atrium plugin spawns the hook
@@ -42,7 +43,12 @@ func TestRunnerPIDFindsOpencode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	named := filepath.Join(t.TempDir(), "opencode.exe")
+	dir, err := os.MkdirTemp("", "runnerpid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { removeWhenFreed(t, dir) })
+	named := filepath.Join(dir, "opencode.exe")
 	src, err := os.Open(exe)
 	if err != nil {
 		t.Fatal(err)
@@ -71,5 +77,24 @@ func TestRunnerPIDFindsOpencode(t *testing.T) {
 	want := "runner=" + strconv.Itoa(pid)
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("a hook under opencode.exe (pid %d) found %q", pid, strings.TrimSpace(out.String()))
+	}
+}
+
+// removeWhenFreed is RemoveAll for a folder holding an exe that just exited, which Windows keeps locked for a moment.
+func removeWhenFreed(t *testing.T, dir string) {
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for {
+		err := os.RemoveAll(dir)
+		if err == nil {
+			return
+		}
+		select {
+		case <-deadline:
+			t.Logf("left %s behind: %v", dir, err)
+			return
+		case <-tick.C:
+		}
 	}
 }

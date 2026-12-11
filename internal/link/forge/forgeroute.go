@@ -68,6 +68,8 @@ type HubForge struct {
 	Open map[string]string
 	// peeks is the last read of each pull request that fetched nothing, for the open that follows it. See takePeek.
 	peeks map[forge.Ref]peekedPR
+	// logins is the forge login per host, for the sentence a repository it cannot see gets.
+	logins forge.Logins
 }
 
 // peekWindow is how long a read that fetched nothing is kept for the open that follows it.

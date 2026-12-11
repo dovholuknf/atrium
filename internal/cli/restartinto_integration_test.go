@@ -4,6 +4,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -200,6 +201,103 @@ func TestSwapPutsTheOldBuildBackWhenTheNewOneNeverAnswers(t *testing.T) {
 				t.Fatal("the rollback waited out a grace it did not need")
 			}
 		})
+	}
+}
+
+func TestSwapWaitsForTheOldRoomToExitPastThePortGrace(t *testing.T) {
+	if os.Getenv("ATRIUM_TEST_OLD_ROOM") == "1" {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
+	dir, self, newExe, l := swapFixture(t)
+	ln, err := net.Listen("tcp", l.human)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	old := exec.Command(os.Args[0], "-test.run=^TestSwapWaitsForTheOldRoomToExitPastThePortGrace$")
+	old.Env = append(os.Environ(), "ATRIUM_TEST_OLD_ROOM=1")
+	stdin, err := old.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = old.Process.Kill() }()
+	var oldAliveAtStart bool
+	s := &swapper{self: self,
+		start: func(string, roomLaunch) (*os.Process, string, error) {
+			oldAliveAtStart = pidAlive(old.Process.Pid)
+			return exitedChild(t), "room.log", nil
+		},
+		up: func(*os.Process, string) bool { return true }}
+	done := make(chan bool, 1)
+	go func() { done <- s.swap(l, newExe, old.Process.Pid, 0) }()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(20 * time.Second)
+	for !strings.Contains(readFile(t, filepath.Join(dir, restartLogName)), "to exit") {
+		select {
+		case ok := <-done:
+			t.Fatalf("the swap ended (up=%v) while the old room still ran: %s", ok,
+				readFile(t, filepath.Join(dir, restartLogName)))
+		case <-deadline:
+			t.Fatal("the swap never waited for the old room to exit")
+		case <-tick.C:
+		}
+	}
+	_ = ln.Close()
+	_ = stdin.Close()
+	_ = old.Wait()
+	select {
+	case ok := <-done:
+		if !ok || oldAliveAtStart || readFile(t, self) != "new" {
+			t.Fatalf("up %v, old alive at start %v, installed %q", ok, oldAliveAtStart, readFile(t, self))
+		}
+	case <-deadline:
+		t.Fatal("the swap did not go on once the old room exited")
+	}
+}
+
+func TestSwapGivesUpOnAnOldRoomThatOutlivesTheGrace(t *testing.T) {
+	if os.Getenv("ATRIUM_TEST_OLD_ROOM") == "1" {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
+	dir, self, newExe, l := swapFixture(t)
+	old := exec.Command(os.Args[0], "-test.run=^TestSwapGivesUpOnAnOldRoomThatOutlivesTheGrace$")
+	old.Env = append(os.Environ(), "ATRIUM_TEST_OLD_ROOM=1")
+	stdin, err := old.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stdin.Close(); _ = old.Wait() }()
+	started := false
+	s := &swapper{self: self, grace: 100 * time.Millisecond,
+		start: func(string, roomLaunch) (*os.Process, string, error) {
+			started = true
+			return exitedChild(t), "room.log", nil
+		},
+		up: func(*os.Process, string) bool { return true }}
+	done := make(chan bool, 1)
+	go func() { done <- s.swap(l, newExe, old.Process.Pid, 0) }()
+	select {
+	case ok := <-done:
+		if ok || started || readFile(t, self) != "old" || readFile(t, newExe) != "new" {
+			t.Fatalf("up %v, started %v, installed %q, staged %q", ok, started, readFile(t, self), readFile(t, newExe))
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the swap waited past its grace on an old room that never exits")
+	}
+	if !pidAlive(old.Process.Pid) {
+		t.Fatal("the old room exited, so the grace was not what ended the wait")
+	}
+	if !strings.Contains(readFile(t, filepath.Join(dir, restartLogName)), "still runs after") {
+		t.Fatalf("restart.log does not say why: %s", readFile(t, filepath.Join(dir, restartLogName)))
 	}
 }
 
