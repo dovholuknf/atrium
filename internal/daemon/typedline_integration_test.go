@@ -312,7 +312,7 @@ func TestTheTypingEndpointShowsTheLineAndTheGate(t *testing.T) {
 	}
 	r.noteOperatorTyped([]byte("\x1b[Igit st"))
 	s := get()
-	if s.Open || s.Line != "git st" || s.Count != 6 || s.SinceMS < 0 || s.Reason == "" {
+	if s.Open || s.Line != "git st" || s.Count != 5 || s.SinceMS < 0 || s.Reason == "" {
 		t.Fatalf("a part written line: %+v", s)
 	}
 	r.noteOperatorTyped([]byte("\r"))

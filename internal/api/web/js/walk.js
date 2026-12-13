@@ -246,7 +246,8 @@ function walkEmptyHtml(d, t) {
       esc(l.sha)} ${esc(l.subject)}</code>, so nothing is ahead of it and nothing is uncommitted.<div class="acts"><button type="button" class="wk-btn go" data-wk="landed" data-sha="${
       esc(l.sha)}">walk the merge</button></div></div>`;
   }
-  return `<div class="empty${d.error ? " err" : ""}">${esc(d.error || t.empty)}</div>`;
+  if (d.error) return `<div class="empty err">${esc(d.error)}<div class="acts"><button type="button" class="wk-btn go" data-wk="close">back to terminal</button></div></div>`;
+  return `<div class="empty">${esc(t.empty)}</div>`;
 }
 
 function dockPaint() {
@@ -582,7 +583,7 @@ function walkForgeName(url) {
 }
 
 // A 40-character commit id is not a name for a human to read.
-function walkShort(ref) { return /^[0-9a-f]{40,64}$/.test(ref || "") ? ref.slice(0, 7) : ref; }
+function walkShort(ref) { if (/^(4b825dc642cb6eb9a060e54bf8d69288fbee4904|6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321)$/.test(ref || "")) return "the first commit"; return /^[0-9a-f]{40,64}$/.test(ref || "") ? ref.slice(0, 7) : ref; }
 
 const walkFileLines = 2000;
 // A file with more lines than this opens collapsed, so one big file cannot bury the rest.
@@ -1728,7 +1729,7 @@ function walkGripDown(e) {
   files.addEventListener("keydown", walkKeydown);
   const onClick = e => {
     // Found before the menu shuts: walk.html repaints by innerHTML, which takes the clicked node out of the page.
-    const el = e.target.closest("[data-act],[data-i],[data-more],[data-ev],[data-fold],[data-all]");
+    const el = e.target.closest("[data-act],[data-i],[data-more],[data-ev],[data-fold],[data-all],[data-wk]");
     const inDrawer = el && (drawer.contains(el) || files.contains(el));
     if (dock.menu && !e.target.closest('.wk-menu,[data-act="m"]')) { dock.menu = false; dockPaint(); }
     if (!inDrawer) return;
@@ -1746,6 +1747,7 @@ function walkGripDown(e) {
     }
     if (el.dataset.wk === "mode") return void walkModeSet(el.dataset.mode);
     if (el.dataset.wk === "landed") return void walkCommitSet(el.dataset.sha);
+    if (el.dataset.wk === "close") return void walkBackToTerm();
     if (el.dataset.all) { walkTenant.allLines.add(dock.cur); dockPaint(); return; }
     if (el.dataset.fold) {
       const cur = dockCurrent();

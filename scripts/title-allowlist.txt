@@ -37,3 +37,5 @@ js/newagent.js:naS\.title = naEl # data, not a tooltip
 # A launch note's and a paste chip's fetch detail, text the forge answered, shown as a plain hover.
 js/quickpaste.js:fetch_detail # forge text on a hover
 js/fixtures.js:note\.title = got\.fetch_detail # forge text on a hover
+# The read page does not load tooltips.js, so data-tip would show nothing there.
+readview.js:(s|a)\.title = # read page has no styled tooltips

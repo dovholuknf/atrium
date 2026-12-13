@@ -111,7 +111,7 @@ func TestTypedLinePasteProbe(t *testing.T) {
 		{"split end marker", []string{"\x1b[200~" + body + "\x1b[20", "1~"}, 2228, false, false},
 		{"split end marker, enter after", []string{"\x1b[200~" + body + "\x1b[", "201~", "\r"}, 0, false, true},
 		{"lost end marker", []string{"\x1b[200~" + body}, 2228, true, false},
-		{"lost end marker, enter after", []string{"\x1b[200~" + body, "\r"}, 2229, true, false},
+		{"lost end marker, enter after", []string{"\x1b[200~" + body, "\r"}, 2228, true, false},
 		{"lost end marker, ctrl-c after", []string{"\x1b[200~" + body, "\x03"}, 0, false, true},
 		{"lost end marker, ctrl-u after", []string{"\x1b[200~" + body, "\x15"}, 0, false, true},
 	}
@@ -138,7 +138,7 @@ func TestTypedLinePasteWatchdog(t *testing.T) {
 	}
 	now = now.Add(pasteQuiet - time.Millisecond)
 	l.feed([]byte("\r"))
-	if !l.inPaste || l.count() != 12 {
+	if !l.inPaste || l.count() != 10 {
 		t.Fatalf("inside the window Enter is text: inPaste=%v count=%d", l.inPaste, l.count())
 	}
 	now = now.Add(pasteQuiet)
@@ -220,7 +220,7 @@ func TestPromptHookKeepsADraftTypedAfterIt(t *testing.T) {
 	r.noteOperatorTyped([]byte("old\r"))
 	r.noteOperatorTyped([]byte("new draft"))
 	d.onActivity(ActivityEvent{TaskID: id, Event: "prompt"})
-	if s := r.typing(); s.Count != 9 {
+	if s := r.typing(); s.Count != 8 {
 		t.Fatalf("draft lost: %+v", s)
 	}
 }
@@ -233,7 +233,7 @@ func TestStopKeepsADraftTypedDuringTheTurn(t *testing.T) {
 	d.onActivity(ActivityEvent{TaskID: id, Event: "prompt"})
 	r.noteOperatorTyped([]byte("new draft"))
 	d.onActivity(ActivityEvent{TaskID: id, Event: "idle"})
-	if s := r.typing(); s.Count != 9 {
+	if s := r.typing(); s.Count != 8 {
 		t.Fatalf("a Stop cleared the draft: %+v", s)
 	}
 }

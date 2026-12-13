@@ -76,20 +76,61 @@ func TestWalkDiffOfATwoCommitBranchListsItsFiles(t *testing.T) {
 	}
 }
 
-// A WORKTREE WITH NOTHING TO COMPARE WITH SAYS SO in words, and still answers, so its card keeps the walk button.
-func TestWalkDiffWithNoBaseSaysWhat(t *testing.T) {
+// A REPO WITH NONE OF THE USUAL BASES STILL WALKS, from its first commit.
+func TestWalkDiffWithNoBaseWalksEveryCommit(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
-	git(t, work, "init", "-q", "-b", "topic")
+	git(t, work, "init", "-q", "-b", "claude/topic")
+	for _, f := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(work, f), []byte(f+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git(t, work, "add", ".")
+		git(t, work, "commit", "-q", "-m", "add "+f)
+	}
+	task := cardIn(t, st, work)
+
+	code, out, body := walkDiffGet(t, s, task.ID)
+	if code != http.StatusOK || out.Mode != "branch" || len(out.Commits) != 2 || !strings.Contains(out.Diff, "b/a.txt") || !strings.Contains(out.Diff, "b/b.txt") {
+		t.Errorf("%d %s", code, body)
+	}
+}
+
+// THE ROOT COMMIT OF A NO-BASE REPO CAN BE CLICKED, and shows what it added.
+func TestWalkDiffRootCommit(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	git(t, work, "init", "-q", "-b", "claude/topic")
 	if err := os.WriteFile(filepath.Join(work, "a.txt"), []byte("a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git(t, work, "add", ".")
-	git(t, work, "commit", "-q", "-m", "a")
+	git(t, work, "commit", "-q", "-m", "add a")
+	task := cardIn(t, st, work)
+
+	_, out, _ := walkDiffGet(t, s, task.ID)
+	code, one, body := walkDiffQuery(t, s, task.ID, "?commit="+out.Commits[0].SHA)
+	if code != http.StatusOK || !strings.Contains(one.Diff, "b/a.txt") {
+		t.Errorf("%d %s", code, body)
+	}
+}
+
+// THE SAME IN A SHA-256 REPO, whose empty tree is another id.
+func TestWalkDiffWithNoBaseWalksEveryCommitInSha256(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	git(t, work, "init", "-q", "--object-format=sha256", "-b", "claude/topic")
+	for _, f := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(work, f), []byte(f+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git(t, work, "add", ".")
+		git(t, work, "commit", "-q", "-m", "add "+f)
+	}
 	task := cardIn(t, st, work)
 
 	code, out, body := walkDiffGet(t, s, task.ID)
-	if code != http.StatusOK || out.Mode != "branch" || out.Diff != "" || !strings.Contains(out.Why, "no base to compare topic with") {
+	if code != http.StatusOK || out.Mode != "branch" || len(out.Commits) != 2 || !strings.Contains(out.Diff, "b/a.txt") || !strings.Contains(out.Diff, "b/b.txt") {
 		t.Errorf("%d %s", code, body)
 	}
 }

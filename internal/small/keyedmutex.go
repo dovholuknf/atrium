@@ -121,14 +121,20 @@ func LaunchKeys(taskID, resume string) []string {
 	return keys
 }
 
-// HeldKey is a key whose mutex is held now, or "".
+// HeldKey is the first key, in sorted order so it does not change between looks, whose mutex is held now, or "".
 func (k *KeyedMutex) HeldKey() string {
 	if k == nil {
 		return ""
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	for key, m := range k.locks {
+	keys := make([]string, 0, len(k.locks))
+	for key := range k.locks {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		m := k.locks[key]
 		if !m.TryLock() {
 			return key
 		}

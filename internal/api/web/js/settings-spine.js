@@ -1622,9 +1622,10 @@ function connect() {
   es.addEventListener("stop-hold", e => {
     let d = {};
     try { d = JSON.parse(e.data) || {}; } catch (err) { return; }
-    toast("restart held", "waiting for " + (d.why || "the sessions to go quiet"));
+    stopHoldNotice(d.why);
   });
   es.addEventListener("going-down", e => {
+    stopHoldClear();
     let why = "";
     try { why = (JSON.parse(e.data) || {}).why || ""; } catch (err) {}
     armRestart(why);

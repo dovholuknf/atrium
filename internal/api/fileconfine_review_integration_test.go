@@ -63,6 +63,7 @@ func TestReviewWalkDiffDoesNotFollowAGitFileOutOfTheCard(t *testing.T) {
 	os.MkdirAll(victim, 0o755)
 	os.MkdirAll(filepath.Join(mine, "inner"), 0o755)
 	reviewGit(t, victim, "init", "-q")
+	reviewGit(t, victim, "commit", "-qm", "empty root", "--allow-empty")
 	os.WriteFile(filepath.Join(victim, "secret.txt"), []byte("NOT-FOR-THIS-CARD\n"), 0o644)
 	reviewGit(t, victim, "add", "-A")
 	reviewGit(t, victim, "commit", "-qm", "victim secret")

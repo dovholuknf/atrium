@@ -119,18 +119,20 @@ func (l *typedLine) exactLocked() bool {
 	return len(l.text) > 0 && l.dropped == 0 && l.unsure == "" && !l.inPaste && len(l.pending) == 0
 }
 
-// count is the characters the gate holds for. Whitespace at the front of the line is not counted: a stray space or tab
-// before anything was written is no draft, and holding every message behind it is the nuisance. A message typed after
-// it lands with the blanks in front. Once text was cut off the front, the front is unknown and everything counts.
+// count is the characters the gate holds for: only ones that draw a mark. Whitespace of any kind, and a rune that draws
+// nothing (a control, a zero-width or format character), is no draft, and holding every message behind it is the
+// nuisance. Once text was cut off the front, the front is unknown and everything counts.
 func (l *typedLine) count() int {
 	if l.dropped > 0 {
 		return l.dropped + len(l.text)
 	}
-	lead := 0
-	for lead < len(l.text) && unicode.IsSpace(l.text[lead]) {
-		lead++
+	n := 0
+	for _, r := range l.text {
+		if !unicode.IsSpace(r) && unicode.IsGraphic(r) {
+			n++
+		}
 	}
-	return len(l.text) - lead
+	return n
 }
 
 func (l *typedLine) clear() {
@@ -616,6 +618,9 @@ func (d *Daemon) handleTypingState(w http.ResponseWriter, r *http.Request) {
 	if run == nil {
 		small.WriteJSONErr(w, http.StatusNotFound, errors.New("no supervised terminal on this card"))
 		return
+	}
+	if r.URL.Query().Get("kind") != "shell" {
+		d.trustEmptyPrompt(run, time.Now())
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

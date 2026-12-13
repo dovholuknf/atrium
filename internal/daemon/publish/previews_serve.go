@@ -187,6 +187,20 @@ func (p *Previews) serveLocal(w http.ResponseWriter, r *http.Request, pg Preview
 		b, err := os.ReadFile(filepath.Join(p.pageDir(pg.ID), "f", strconv.Itoa(n)))
 		return b, pg.Types[n], err == nil
 	}
+	if pg.Kind == "file" {
+		n, ok := pg.Files[path.Base(pg.Path)]
+		b, ct, got := read(n)
+		if rest != "" || !ok || !got {
+			previewNothing(w)
+			return
+		}
+		if ct != "application/pdf" {
+			hd.Set("Content-Security-Policy", previewHTMLCSP)
+		}
+		hd.Set("Content-Disposition", "inline")
+		send(ct, b)
+		return
+	}
 	if pg.Kind == "html" {
 		key := rest
 		if key == "" {

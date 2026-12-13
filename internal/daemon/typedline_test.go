@@ -2,9 +2,9 @@ package daemon
 
 import "testing"
 
-// Whitespace before anything was written holds nothing. Text after it counts from its first non-blank, and text cut
-// off the front counts in full because its front is unknown.
-func TestLeadingWhitespaceIsNotADraft(t *testing.T) {
+// Whitespace of any kind and runes that draw nothing hold nothing. Text cut off the front counts in full because its
+// front is unknown.
+func TestWhitespaceIsNotADraft(t *testing.T) {
 	cases := []struct {
 		name    string
 		text    string
@@ -16,7 +16,12 @@ func TestLeadingWhitespaceIsNotADraft(t *testing.T) {
 		{"tabs and spaces", " \t  ", 0, 0},
 		{"non-breaking space", " ", 0, 0},
 		{"blanks then a word", "  hi", 0, 2},
-		{"a word then blanks", "hi  ", 0, 4},
+		{"a word then blanks", "hi  ", 0, 2},
+		{"words between blanks", " a b\tc ", 0, 3},
+		{"newlines only", "\n\n  \n", 0, 0},
+		{"unicode spaces", "\u2002\u2003\u3000\u202f\u0085", 0, 0},
+		{"zero-width and format runes", "\u200b\u200d\ufeff\u2060", 0, 0},
+		{"a zero-width rune beside a word", "\u200bok", 0, 2},
 		{"blanks after a cut front", "  ", 3, 5},
 	}
 	for _, c := range cases {

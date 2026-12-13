@@ -53,7 +53,7 @@ func (h *hubPreviews) run(ctx context.Context) {
 }
 
 func (h *hubPreviews) RoomStatus() any {
-	return map[string]any{"on": h.P.Ready(), "base": h.P.Base()}
+	return map[string]any{"on": h.P.Ready(), "base": h.P.Base(), "perm": h.P.Perm()}
 }
 
 func (h *hubPreviews) RoomRegister(room string, body []byte) (any, error) {

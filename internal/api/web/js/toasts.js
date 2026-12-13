@@ -474,6 +474,26 @@ function toast(title, body, goTo, key, taskFor) {
   return el;
 }
 
+// ONE NOTICE PER HELD RESTART, updated in place while the hold names something else, gone when the restart goes ahead.
+let stopHoldEl = null;
+function stopHoldNotice(why) {
+  const body = "waiting for " + (why || "the sessions to go quiet");
+  if (stopHoldEl && (stopHoldEl.isConnected || toastQueue.includes(stopHoldEl))) {
+    stopHoldEl.querySelector(".what").textContent = body;
+    stopHoldEl.dataset.sig = "restart held\0" + body;
+    return;
+  }
+  stopHoldEl = toast("restart held", body);
+}
+function stopHoldClear() {
+  const el = stopHoldEl;
+  stopHoldEl = null;
+  if (!el) return;
+  const q = toastQueue.indexOf(el);
+  if (q >= 0) toastQueue.splice(q, 1);
+  el.remove();
+}
+
 // Toasts raised while the stack was full, oldest first.
 const toastQueue = [];
 
