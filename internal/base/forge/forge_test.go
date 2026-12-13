@@ -118,3 +118,96 @@ func TestGitHubArgvAndParse(t *testing.T) {
 		t.Errorf("%s", u)
 	}
 }
+
+func TestNotVisibleReadsGitHubsAnswerForAPrivateRepository(t *testing.T) {
+	for _, c := range []struct {
+		err  string
+		want bool
+	}{
+		{"gh pr view: GraphQL: Could not resolve to a Repository with the name 'netfoundry/ziti-fips'. (repository)", true},
+		{"the hub: gh api repos/o/r: HTTP 404: Not Found (https://api.github.com/repos/o/r)", true},
+		{"gh api repos/o/r/pulls/9: HTTP 404: Not Found (https://api.github.com/repos/o/r/pulls/9)", false},
+		{"gh api repos/o/r/issues/9: HTTP 404: Not Found", false},
+		{"gh api user: HTTP 404: Not Found", false},
+		{"git fetch: remote: Repository not found.", true},
+		{"gh pr view: GraphQL: Could not resolve to a PullRequest with the number of 99999. (repository.pullRequest)", false},
+		{"gh is not logged in for github.com", false},
+	} {
+		if got := NotVisible(errors.New(c.err)); got != c.want {
+			t.Errorf("%q: %v", c.err, got)
+		}
+	}
+	if NotVisible(nil) {
+		t.Error("nil is not a repository nobody can see")
+	}
+}
+
+func TestNotVisibleRepoNeedsTheLinkToNameItsRepository(t *testing.T) {
+	err := errors.New("GraphQL: Could not resolve to a Repository with the name 'o/r'. (repository)")
+	if !NotVisibleRepo(err, map[string]string{"org": "o", "repo": "r"}) {
+		t.Error("a link naming o/r is not explained")
+	}
+	for _, vars := range []map[string]string{nil, {"org": "o"}, {"repo": "r"}, {"org": "", "repo": ""}} {
+		if NotVisibleRepo(err, vars) {
+			t.Errorf("%v has no repository to explain", vars)
+		}
+	}
+}
+
+func TestNotVisibleSayNamesTheLoginAndWhereItRan(t *testing.T) {
+	got := NotVisibleSay("netfoundry", "ziti-fips", "dovholuknf", "the hub")
+	want := "netfoundry/ziti-fips is private or does not exist for dovholuknf, the login gh uses on the hub. give " +
+		"that login's token access to the repository, or open the link from a room whose login can see it"
+	if got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+	if got := NotVisibleSay("o", "r", "", "sg4"); !strings.HasPrefix(got, "o/r is private or does not exist for the "+
+		"login gh uses on sg4. ") {
+		t.Errorf("%s", got)
+	}
+}
+
+type countingViewer struct {
+	*github
+	reads int
+	fails int
+}
+
+func (c *countingViewer) Viewer(context.Context, Ref) (string, error) {
+	c.reads++
+	if c.reads <= c.fails {
+		return "", errors.New("gh is not logged in")
+	}
+	return "dovholuknf", nil
+}
+
+func TestLoginsReadsEachHostOnce(t *testing.T) {
+	cv := &countingViewer{github: newGitHub("", nil)}
+	var l Logins
+	pick := func(string) (Forge, error) { return cv, nil }
+	for i := 0; i < 3; i++ {
+		if got := l.Of(context.Background(), "", pick); got != "dovholuknf" {
+			t.Fatalf("login %q", got)
+		}
+	}
+	l.Of(context.Background(), "GitHub.com", pick)
+	if cv.reads != 1 {
+		t.Errorf("read the login %d times", cv.reads)
+	}
+}
+
+func TestLoginsReadsAgainAfterAFailedRead(t *testing.T) {
+	cv := &countingViewer{github: newGitHub("", nil), fails: 1}
+	var l Logins
+	pick := func(string) (Forge, error) { return cv, nil }
+	if got := l.Of(context.Background(), "github.com", pick); got != "" {
+		t.Fatalf("a failed read said %q", got)
+	}
+	if got := l.Of(context.Background(), "github.com", pick); got != "dovholuknf" {
+		t.Fatalf("the second read said %q", got)
+	}
+	l.Of(context.Background(), "github.com", pick)
+	if cv.reads != 2 {
+		t.Errorf("read the login %d times", cv.reads)
+	}
+}

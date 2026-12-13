@@ -13939,6 +13939,8 @@ async function walkBranchSection(browser, base) {
         walkOfferEvent({ id, status: "done", recap_at: "2026-03-03T00:00:00Z", worktree: "/w", spawned_by: by, spawned_by_id: byId },
           { id, status: "running" });
       }
+      walkOfferEvent({ id: "wt-closed", status: "done", recap_at: "2026-03-03T00:00:00Z", worktree: "/w", spawned_by: "@human",
+        tags: ["atrium:closed"] }, { id: "wt-closed", status: "dead" });
       window.toast = real;
       return said;
     });

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -265,6 +266,33 @@ func TestAQuitLeavesTheLiveCardsAndAKillOrAStopStays(t *testing.T) {
 	}
 	if got := d.readReopen(); !slices.Equal(got, []string{killed, stopped}) {
 		t.Fatalf("live after the exits: %v, want the killed and the stopped card", got)
+	}
+}
+
+// b-closed-card-reopened-on-restart: a card closed on purpose whose runner then crashed non-zero kept live_at, and
+// every room start reopened it.
+func TestAClosedCardWhoseRunnerCrashedIsNotReopened(t *testing.T) {
+	t.Parallel()
+	d := reopenDaemon(t)
+	closed := reopenCard(t, d, "closed")
+	d.noteOpen(closed)
+	if err := d.st.SetTags(closed, []string{api.ClosedTag}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.st.SetStatus(closed, store.StatusDone); err != nil {
+		t.Fatal(err)
+	}
+	if !d.fileExit(runExit{taskID: closed, runID: "r-closed", code: 3221225477, lived: time.Hour}) {
+		t.Fatal("the crash was not filed")
+	}
+	if got := d.reopenWanted(); len(got) != 0 {
+		t.Fatalf("would reopen a closed card: %v", got)
+	}
+	if err := d.st.SetStatus(closed, store.StatusDead); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.reopenCandidate(closed); got != nil {
+		t.Fatal("the lost run path would resume a closed card")
 	}
 }
 

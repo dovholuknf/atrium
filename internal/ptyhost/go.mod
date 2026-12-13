@@ -1,6 +1,6 @@
 module github.com/dovholuknf/atrium/internal/ptyhost
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/Microsoft/go-winio v0.6.4
@@ -12,7 +12,7 @@ require (
 require (
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/u-root/u-root v0.16.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
 )

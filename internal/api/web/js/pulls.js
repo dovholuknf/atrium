@@ -30,6 +30,8 @@ const pullsLive = r => r.state === "ready" || r.state === "failed";
 const pullsWaiting = r => !r.archived_at && pullsLive(r) && !pullPanelRunning(r);
 // A ready row whose walker still has a review panel card running is not ready yet: the panel adds findings.
 const pullPanelRunning = r => !!r.walker_task && r.state === "ready" && typeof walkPanelLive === "function" && walkPanelLive(r.walker_task) > 0;
+// A close kills the walker card (dead) before it archives the review and tags it closed, so neither is the panel finishing.
+const pullWalkerStopped = r => { const c = r.state === "ready" && pullCard(r); return !!c && (c.status === "dead" || (c.tags || []).includes(CLOSED_TAG)); };
 
 function pullsSort() {
   pulls.rows.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? 1 : -1));
@@ -54,7 +56,7 @@ function pullsRecount() {
   if (typeof badge === "function" && document.getElementById("c-pulls")) badge("c-pulls", pullsNavN);
   if (typeof retitleAgain === "function") retitleAgain();
   if (typeof alerting !== "undefined" && pulls.loaded) {
-    alerting.check("pulls", pulls.rows.filter(pullsWaiting).map(r => ({
+    alerting.check("pulls", pulls.rows.filter(r => pullsWaiting(r) && !pullWalkerStopped(r)).map(r => ({
       id: r.id + "#" + r.state + "#" + (r.ready_at || r.run_error || ""),
       task_id: r.id,
       display_title: r.org_repo + " #" + r.number,

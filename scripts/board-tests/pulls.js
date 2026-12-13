@@ -255,6 +255,24 @@ async function pullsSection(browser, base) {
     if (v.split(",").indexOf("pr_g") !== v.split(",").indexOf("pr_c") - 1) fail("pulls: a new failed row is not first in its group: " + v);
     const alerts = await p.evaluate(() => window.__pullAlerts);
     if (!alerts.length || !alerts[alerts.length - 1].some(i => i.indexOf("pr_g#failed") === 0)) fail("pulls: the failed row did not reach the alerting path: " + JSON.stringify(alerts));
+    // A close kills the walker card before it archives the review: the panel it held stopping is not "ready to walk".
+    const stopped = await p.evaluate(() => {
+      const was = lastTasks, walker = { id: "t-stop", status: "running", activity: { what: "panel", panel: true } };
+      lastTasks = was.concat([walker]);
+      pullsApplyRow(Object.assign({}, pulls.rows.find(r => r.id === "pr_a"), { id: "pr_stop", number: 77, walker_task: "t-stop" }));
+      const rings = () => { window.__pullAlerts = []; pullsRecount(); return (window.__pullAlerts.pop() || []).some(i => i.indexOf("pr_stop#") === 0); };
+      const held = rings();
+      walker.status = "dead"; delete walker.activity;
+      const dead = rings();
+      walker.status = "done"; walker.tags = ["atrium:closed"];
+      const closed = rings();
+      walker.tags = [];
+      const done = rings();
+      pulls.rows = pulls.rows.filter(r => r.id !== "pr_stop"); lastTasks = was; pullsRecount();
+      return { held, dead, closed, done };
+    });
+    if (stopped.held || stopped.dead || stopped.closed || !stopped.done)
+      fail("pulls: only a walker that finished, not one killed or closed, puts its review on the alerting path: " + JSON.stringify(stopped));
     if (!(await p.title()).startsWith("(")) fail("pulls: the window title does not carry the count: " + await p.title());
     // retry lowers the count and updates the row
     await p.click('#pulls-list .pull[data-id="pr_g"] button[data-act="retry"]');

@@ -98,6 +98,7 @@ func (d *Daemon) capabilityLoop(ctx context.Context) {
 			a.SetHardware(capability.ProbeHardware(ctx, root))
 		}
 		d.capabilityHubList(ctx, a)
+		d.checkClaudeReadyOnTick()
 		if ids := a.Due(); len(ids) > 0 {
 			_, _ = a.Run(ctx, ids)
 		}

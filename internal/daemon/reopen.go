@@ -316,6 +316,10 @@ func (d *Daemon) reopenCandidate(id string) *store.Task {
 	if t.Status == store.StatusPaused {
 		return nil
 	}
+	// A close does not clear live_at, so a runner that crashed after it stays live.
+	if small.HasTag(t.Tags, api.ClosedTag) {
+		return nil
+	}
 	// AN ASKED EXIT IS KEPT. Not `done`: a wind-down ends every session and
 	// each lands in `done`, which is what this list exists to bring back.
 	if asked, err := d.st.ExitAsked(t.ID); err == nil && asked {
