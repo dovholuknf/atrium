@@ -942,6 +942,23 @@
     if (cur && id && bare(id) === bare(cur.id) && n && n.dataset.kind === "queued") cur.say("", "");
   });
   window.mCompose = { mount, unmount, insert, quote, attach, busy, holding, addComment, quoteAll, sendText, wireMic };
+  // Words from a clip sent again after a reload join the card's draft, never sent. The desk's js/dictate.js overrides this.
+  if (window.atriumVoice) window.atriumVoice.onRecovered = (text, card) => {
+    if (!text || !card) return;
+    if (cur && cur.id === card) { insert(text + "\n"); cur.say("hint", "words from a clip sent again after the page reloaded were added"); return; }
+    const d = readDraft(card);
+    writeDraft(card, (d ? d.replace(/\s*$/, "\n") : "") + text);
+  };
+  let voiceNote = "";
+  window.addEventListener("atrium-voice-pending", e => {
+    const d = e.detail || {}, n = cur && cur.el.querySelector(".mc-note");
+    if (!n) return;
+    const had = voiceNote && n.textContent === voiceNote;
+    voiceNote = d.retry ? "the hub is not answering, sending the clip again (" + d.retry + "). It is kept until it answers." :
+      d.pending ? d.pending + (d.pending === 1 ? " clip is" : " clips are") + " kept and sent again when the hub answers." : "";
+    if (voiceNote) cur.say(d.retry ? "busy" : "hint", voiceNote);
+    else if (had) cur.say("", "");
+  });
   // The board's header mic, over this page in the chat view, hands its words here to land in the box like a held mic's.
   window.addEventListener("message", e => {
     if (e.source !== window.parent || e.origin !== location.origin || !e.data || typeof e.data.atriumDictate !== "string") return;

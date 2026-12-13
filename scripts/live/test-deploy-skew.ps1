@@ -45,6 +45,7 @@ Check 'a deployable room gets the -Rooms command' ($next -match '(?m)^pwsh -NoPr
 Check 'sg4-control gets the -Control -IKnowItKillsMyShell form' ($next -match '(?m)-File X:/atrium-deploy.ps1 -Control -IKnowItKillsMyShell$')
 Check 'sg4-control is not in -Rooms' ($next -notmatch '-Rooms [^\r\n]*sg4-control')
 Check 'a room the script cannot deploy is said, not dropped' ($next -match '(?m)^nowhere has no deploy target')
+Check 'a stale oldmini-vm is in the -Rooms command' ((Get-DeployNext @('oldmini-vm') 'X:/d.ps1') -eq 'pwsh -NoProfile -File X:/d.ps1 -Rooms oldmini-vm')
 
 $attached = @($attached | ForEach-Object { [pscustomobject]@{ name = $_.name; commit = $hub; local = $_.local } })
 $inventory = @($inventory | Where-Object { $_.attached })

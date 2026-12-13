@@ -42,6 +42,7 @@ type Engine struct {
 	exited  chan struct{}
 	logTail *tail
 	clipped bool
+	up      bool
 }
 
 // Warm starts the server if it is configured and not running, and waits until it answers.
@@ -102,18 +103,25 @@ func (e *Engine) ready(ctx context.Context) (string, error) {
 		case <-e.exited:
 			e.cmd, e.tree, e.base, e.exited = nil, nil, "", nil
 		default:
-			if e.bin == bin && e.model == model {
-				return e.base, nil
+			if e.bin != bin || e.model != model {
+				e.stopLocked()
 			}
-			e.stopLocked()
 		}
 	}
-	if err := e.startLocked(bin, model); err != nil {
-		return "", err
+	if e.cmd == nil {
+		if err := e.startLocked(bin, model); err != nil {
+			return "", err
+		}
 	}
-	if err := e.waitUp(ctx); err != nil {
-		e.stopLocked()
-		return "", err
+	if !e.up {
+		if err := e.waitUp(ctx); err != nil {
+			// A caller that went away (a board reload) leaves the server loading, so its retry finds it warm.
+			if ctx.Err() == nil {
+				e.stopLocked()
+			}
+			return "", err
+		}
+		e.up = true
 	}
 	return e.base, nil
 }
@@ -126,7 +134,7 @@ func (e *Engine) startLocked(bin, model string) error {
 	cmd := exec.Command(bin, "-m", model, "--host", "127.0.0.1", "--port", strconv.Itoa(port),
 		"-t", strconv.Itoa(min(runtime.NumCPU(), 8)))
 	e.logTail = &tail{}
-	e.clipped = false
+	e.clipped, e.up = false, false
 	cmd.Stdout, cmd.Stderr = e.logTail, e.logTail
 	nowindow.Hide(cmd)
 	if err := cmd.Start(); err != nil {

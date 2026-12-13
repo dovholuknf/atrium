@@ -1240,7 +1240,7 @@ function swapStyles(tag) {
 function reloadWhenIdle() {
   clearTimeout(buildWait);
   if (!buildTarget || boardReloading) return;
-  if (typingNow()) { buildWait = setTimeout(reloadWhenIdle, 1000); return; }
+  if (typingNow() || (window.atriumVoice && window.atriumVoice.busy())) { buildWait = setTimeout(reloadWhenIdle, 1000); return; }
   boardReloading = true;
   // Written here, not trusted to have been written earlier: this is the reload that must come back to where you were.
   rememberWhereYouAre();

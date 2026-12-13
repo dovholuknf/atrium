@@ -19,6 +19,7 @@ function yqmFrame() {
 }
 
 function yqmDoc() {
+  if (yqm.doc) return yqm.doc();
   const f = yqmFrame();
   try { return f && f.contentDocument && f.contentWindow ? { doc: f.contentDocument, win: f.contentWindow } : null; } catch (e) { return null; }
 }
@@ -245,6 +246,7 @@ function yqmCommit(dr) {
   else { const c = yqmCircle(dr); m = Object.assign({ kind: dr.kind, hits: yqmHits(d, c), text: "" }, c); }
   const list = yqmList();
   list.push(m);
+  if (yqm.resolve) yqm.resolve(m);
   yqmPaintChrome();
   yqmShowPop(list.length - 1, true);
 }

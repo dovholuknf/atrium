@@ -161,10 +161,8 @@ if (window.MutationObserver) {
 // The cover. A modal, so everything under it is inert: nothing typed into a
 // terminal while the hub is away can land half way.
 // A restart takes a few seconds. Past `WRONG` the line under the headline stops
-// promising that and says something is wrong, and the animations stop. Past
-// `RELOAD` the cover offers a reload.
+// promising that and says something is wrong, and the animations stop.
 const HUB_RESTART_WRONG = 10000;
-const HUB_RESTART_RELOAD = 30000;
 let hubRestartClock = 0;
 
 // THE COVER OUTLIVES A RELOAD. A new board build reloads the page the moment the
@@ -193,7 +191,6 @@ function hubShowRestarting(at, from) {
   } catch (e) {}
   const line = document.getElementById("hubrestart-t");
   const clock = document.getElementById("hubrestart-el");
-  const reload = document.getElementById("hubrestart-reload");
   const paint = () => {
     const ms = Date.now() - hubRestarting;
     const stalled = Date.now() - hubHeardAt >= HUB_RESTART_WRONG;
@@ -203,7 +200,6 @@ function hubShowRestarting(at, from) {
     // The look stays and the motion stops: a blur under two infinite animations
     // repaints every frame, and a cover this late may be up a long time.
     dlg.classList.toggle("stalled", stalled);
-    if (reload) reload.hidden = ms < HUB_RESTART_RELOAD;
     if (clock) clock.textContent = Math.floor(ms / 1000) + "s";
   };
   paint();
@@ -224,8 +220,6 @@ function hubClearRestarting() {
   try { sessionStorage.removeItem(HUB_RESTART_KEY); } catch (e) {}
   const dlg = document.getElementById("hubrestart");
   if (dlg) dlg.classList.remove("stalled");
-  const reload = document.getElementById("hubrestart-reload");
-  if (reload) reload.hidden = true;
   if (dlg && dlg.open) dlg.close();
 }
 
@@ -284,7 +278,11 @@ function hubAbandoned() {
 }
 // A restart that does happen takes the false "did not restart" notice with it.
 function hubAbandonedClear() {
-  if (hubAbandonedEl) hubAbandonedEl.remove();
+  if (hubAbandonedEl) {
+    const q = toastQueue.indexOf(hubAbandonedEl);
+    if (q >= 0) toastQueue.splice(q, 1);
+    hubAbandonedEl.remove();
+  }
   hubAbandonedEl = null;
 }
 

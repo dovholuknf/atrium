@@ -147,7 +147,7 @@
   let lastTrip = null;
   const timing = () => last;
 
-  async function send(cardId, wav, convert) {
+  async function post(cardId, wav, convert) {
     const t = performance.now();
     const headers = { "Content-Type": "audio/wav", "X-Atrium-Words": words() };
     if (lastTrip !== null) headers["X-Atrium-Last-Trip"] = String(lastTrip);
@@ -158,9 +158,146 @@
     const st = {};
     for (const m of (res.headers.get("Server-Timing") || "").matchAll(/(\w+);dur=(\d+)/g)) st[m[1]] = +m[2];
     last = { convert, trip: performance.now() - t, kb: Math.round(wav.size / 1024), ...st };
-    if (!res.ok) throw new Error((j && j.error) || ("the room answered " + res.status));
+    if (!res.ok) { const e = new Error((j && j.error) || ("the room answered " + res.status)); e.status = res.status; throw e; }
     return (j && j.text || "").trim();
   }
+
+  // A clip is in IndexedDB until its words arrive or the room refuses it, so a reload or a hub restart never loses it.
+  const LIVE_MS = 150000, PASS_MS = 60000, AGAIN_MS = 30000, KEEP_MS = 86400000, CLAIM_MS = 10000;
+  let dbp = null, inflight = 0, recovering = false, againTimer = 0;
+  const sending = new Set();
+  const rid = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  // Per tab and kept across its reloads, so a reloaded page may take over the clips its last page claimed.
+  const TAB = (() => {
+    try { let t = sessionStorage.getItem("atrium.voice.tab"); if (!t) sessionStorage.setItem("atrium.voice.tab", t = rid()); return t; }
+    catch (e) { return rid(); }
+  })();
+  const retryable = e => !e.status || e.status === 502 || e.status === 503 || e.status === 504;
+
+  function db() {
+    dbp = dbp || new Promise((ok, no) => {
+      const q = indexedDB.open("atrium-voice", 1);
+      q.onupgradeneeded = () => q.result.createObjectStore("clips", { keyPath: "id" });
+      q.onsuccess = () => ok(q.result);
+      q.onerror = () => no(q.error);
+    }).catch(() => (dbp = null));
+    return dbp;
+  }
+
+  async function clips(mode, fn) {
+    const d = await db();
+    if (!d) return null;
+    return new Promise(ok => {
+      try {
+        const tx = d.transaction("clips", mode), q = fn(tx.objectStore("clips"));
+        tx.oncomplete = () => ok(q && q.result);
+        tx.onerror = tx.onabort = () => ok(null);
+      } catch (e) { ok(null); }
+    });
+  }
+  const keep = rec => clips("readwrite", s => s.put(rec));
+  const drop = id => clips("readwrite", s => s.delete(id)).then(() => tell());
+  const kept = async () => (await clips("readonly", s => s.getAll())) || [];
+
+  async function tell(retry) {
+    const n = (await clips("readonly", s => s.count())) || 0;
+    window.dispatchEvent(new CustomEvent("atrium-voice-pending", { detail: { pending: Math.max(0, n - inflight), retry: retry || 0 } }));
+  }
+
+  // A claim on the record, renewed while sending, so another tab skips the clip. No Web Locks: http has none.
+  async function claim(id) {
+    const d = await db();
+    if (!d) return false;
+    return new Promise(ok => {
+      let got = false;
+      try {
+        const tx = d.transaction("clips", "readwrite"), s = tx.objectStore("clips"), q = s.get(id);
+        q.onsuccess = () => {
+          const r = q.result;
+          if (!r || (r.claim && r.claim.tab !== TAB && r.claim.until > Date.now())) return;
+          r.claim = { tab: TAB, until: Date.now() + CLAIM_MS };
+          s.put(r);
+          got = true;
+        };
+        tx.oncomplete = () => ok(got);
+        tx.onerror = tx.onabort = () => ok(false);
+      } catch (e) { ok(false); }
+    });
+  }
+
+  async function hold(id, fn) {
+    const beat = setInterval(() => claim(id), CLAIM_MS / 3);
+    try { return await fn(); } finally { clearInterval(beat); sending.delete(id); }
+  }
+
+  async function deliver(rec, until, live) {
+    for (let n = 0; ; n++) {
+      try {
+        return await post(rec.card, rec.wav, rec.convert);
+      } catch (e) {
+        if (!retryable(e)) { await drop(rec.id); throw e; }
+        const wait = Math.min(1000 * 2 ** n, 15000);
+        if (Date.now() + wait > until) {
+          throw new Error("the hub did not answer, so the clip is kept and sent again when it does (" + e.message + ")");
+        }
+        if (live) tell(n + 1);
+        await new Promise(r => setTimeout(r, wait));
+      }
+    }
+  }
+
+  async function send(cardId, wav, convert) {
+    const rec = { id: rid(), card: cardId, wav, convert, at: Date.now(), claim: { tab: TAB, until: Date.now() + CLAIM_MS } };
+    sending.add(rec.id);
+    await keep(rec);
+    inflight++;
+    try {
+      const text = await hold(rec.id, () => deliver(rec, Date.now() + LIVE_MS, true));
+      inflight--;
+      await drop(rec.id);
+      return text;
+    } catch (e) {
+      inflight--;
+      if (retryable(e)) { tell(); recoverSoon(); }
+      throw e;
+    }
+  }
+
+  function recoverSoon() {
+    clearTimeout(againTimer);
+    againTimer = setTimeout(recover, AGAIN_MS);
+  }
+
+  // Nothing is sent again until a page has set onRecovered, so the words always have somewhere to go.
+  async function recover() {
+    const to = window.atriumVoice.onRecovered;
+    if (recovering || typeof to !== "function") return;
+    recovering = true;
+    let left = false;
+    try {
+      for (const rec of await kept()) {
+        if (Date.now() - rec.at > KEEP_MS) { await drop(rec.id); continue; }
+        if (sending.has(rec.id)) continue;
+        sending.add(rec.id);
+        if (!(await claim(rec.id))) { sending.delete(rec.id); left = true; continue; }
+        await hold(rec.id, async () => {
+          try {
+            to(await deliver(rec, Date.now() + PASS_MS, false), rec.card);
+            await drop(rec.id);
+          } catch (e) { if (retryable(e)) left = true; }
+        });
+      }
+    } finally {
+      recovering = false;
+    }
+    tell();
+    if (left) recoverSoon();
+  }
+
+  // A frame inside the board leaves its kept clips to the board.
+  let top = true;
+  try { top = window.top === window; } catch (e) {}
+  if (top && window.indexedDB) window.addEventListener("load", () => recover());
 
   // Why this card's room (or the hub) cannot transcribe, or "" when it can or cannot be asked. Asked on press, so a
   // room with no speech to text says so before anyone talks.
@@ -207,5 +344,6 @@
     return new Blob([out.buffer], { type: "audio/wav" });
   }
 
-  window.atriumVoice = { boop, blocked, capturable, fromFile, timing, ready, start, stop, cancel, active: () => !!rec };
+  window.atriumVoice = { boop, blocked, capturable, fromFile, timing, ready, start, stop, cancel, active: () => !!rec,
+    busy: () => !!rec || inflight > 0, recover, kept, onRecovered: null };
 })();

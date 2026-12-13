@@ -200,6 +200,8 @@ type Daemon struct {
 	listening atomic.Pointer[map[int]bool]
 	// gatePoll and gateGiveUp override the short gate's timings when set. Zero is the default, see stopkeep.go.
 	gatePoll, gateGiveUp time.Duration
+	// afterSweepHold runs right after the folder sweep takes a home's launch keys, for a test to begin a stop there.
+	afterSweepHold func()
 	// typingGiveUp overrides how long a stop waits for typing to stop. See drafts.go.
 	typingGiveUp time.Duration
 	// hooksIn counts the turn-end and session hook calls being answered, which the short gate waits out.

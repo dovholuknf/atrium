@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/daemon"
@@ -119,6 +120,9 @@ func restartLog(dir, format string, args ...any) {
 	fmt.Fprintf(f, "%s  pid %d  %s\n", time.Now().Format(time.RFC3339), os.Getpid(), msg)
 }
 
+// roomRestarting is set once a restart is going ahead, and rides the link so the hub can say restarting and not gone.
+var roomRestarting atomic.Bool
+
 // onHubRestart is the room's OnRestart handler: park, schedule, wind down.
 func onHubRestart(boardURL string, l roomLaunch, stop func()) func(wire.RestartAsk) {
 	return func(ask wire.RestartAsk) {
@@ -174,6 +178,7 @@ func onHubRestart(boardURL string, l roomLaunch, stop func()) func(wire.RestartA
 			restartLog(l.dir, "could not schedule the restart: %v", err)
 			return
 		}
+		roomRestarting.Store(true)
 		log.Printf("[atrium] restart scheduled in %s, winding this room down", roomRestartDelay)
 		stop()
 	}

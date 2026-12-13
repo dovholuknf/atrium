@@ -46,18 +46,28 @@ func (p *Proxy) SetDictateInstall(dir string) {
 			_ = st.SetHubSetting("dictate_server", bin)
 			_ = st.SetHubSetting("dictate_model", model)
 		}
-		if d, ok := p.dictation().(interface{ Warm(context.Context) error }); ok {
-			t0 := time.Now()
-			if err := d.Warm(context.Background()); err != nil {
-				log.Printf("[hub] speech to text: %v", err)
-			} else {
-				log.Printf("[hub] speech to text: whisper-server warm in %d ms", time.Since(t0).Milliseconds())
-			}
-		}
+		p.WarmDictation(context.Background())
 	}
 	p.mu.Lock()
 	p.inst = inst
 	p.mu.Unlock()
+}
+
+// WarmDictation loads the hub's whisper model now, so the first clip after a hub start does not wait for it.
+func (p *Proxy) WarmDictation(ctx context.Context) {
+	d, ok := p.dictation().(interface {
+		HubDictation
+		Warm(context.Context) error
+	})
+	if !ok || !d.On() {
+		return
+	}
+	t0 := time.Now()
+	if err := d.Warm(ctx); err != nil {
+		log.Printf("[hub] speech to text: %v", err)
+	} else {
+		log.Printf("[hub] speech to text: whisper-server warm in %d ms", time.Since(t0).Milliseconds())
+	}
 }
 
 func (p *Proxy) dictateInstaller() *dictate.Installer {

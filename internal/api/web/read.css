@@ -57,12 +57,25 @@ header.shared .sharegrp { flex: 1 1 auto; min-width: 0; }
   header.shared .sharegrp, header.shared .sharegrp.stack { flex: 1 1 0; order: 0; flex-wrap: wrap; white-space: normal; }
   .sharegrp.shared .sharelink { flex: 1 0 100%; max-width: none; box-sizing: border-box; }
 }
+/* Mark up: the queue's layer (css/yourqueue.css) over the file, its controls after the share group. */
+.markgrp { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; --vc: hsl(30 88% 46%); }
+.markgrp .zoom[hidden], .markgrp .send[hidden], .markgrp .sharenote[hidden] { display: none; }
+.markgrp .on { background: var(--chip-accent); border-color: var(--chip-accent-stroke); color: var(--chip-accent-text); }
+.markgrp .zoom .on { background: var(--vc); border-color: var(--vc); color: #fff; }
+.markgrp .send { background: var(--vc); border-color: var(--vc); color: #fff; }
+.yqm-wrap { --vc: hsl(30 88% 46%); position: relative; z-index: 1; min-height: 0; overflow: hidden; }
+.yqm-wrap.flow { display: block; overflow: visible; z-index: 0; }
+.yqm-wrap > .pageframe, .yqm-wrap > .pdf { flex: 1 1 auto; }
+.yqm-ov { z-index: 2; }
+.yqm-pop textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 4px 8px; border-radius: var(--r-sm);
+  border: 1px solid var(--stroke); background: var(--card-0); color: var(--head); font: var(--fs-base)/1.4 var(--sans); }
+@media (max-width: 700px) { .markgrp { order: 10; flex: 1 0 100%; } }
 /* Print: black on white, no chrome, and a table that fits the page. The screen skin's colours never reach paper. */
 @media print {
   :root, :root[data-width] { --read-w: 100%; }
   html, body, :root.plain body { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
   body { font-size: 11pt; }
-  body::before, header, .sharebox, .cut, .zoom, #skin, .mock, [class*="mock-bar"] { display: none !important; }
+  body::before, header, .sharebox, .cut, .zoom, #skin, .yqm-ov, .yqm-pop, .mock, [class*="mock-bar"] { display: none !important; }
   .md { padding: 0; color: #000; }
   .md > * { max-width: 100%; }
   .md, .md * { color: #000 !important; background: none !important; }

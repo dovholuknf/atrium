@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha1"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -14,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
@@ -136,6 +140,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", pageSandbox)
 	w.Header().Set("Cache-Control", "no-store")
 	want := r.PathValue("path")
+	asset := pageAsset(want)
 	prefix := r.Header.Get(PagePrefixHeader)
 	if rel, ok := strings.CutPrefix(want, pageBoardDir); ok {
 		s.pageBoardFile(w, r, rel)
@@ -232,11 +237,42 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		if ext != ".css" && s.previewLive(r) {
 			b = pageWatchInject(b)
 		}
+		if ext != ".css" && s.previewsOn(r) && s.markupOn(r) && pageFramed(r) {
+			b = pageInject(b, `<script src="`+prefix+pageBoardDir+`js/pagemarkframe.js"></script>`)
+		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 		w.Write(b)
 		return
 	}
+	if asset {
+		pageCacheable(w, s.previewLive(r))
+		w.Header().Set("ETag", pageETag(fi.ModTime().UnixNano(), fi.Size()))
+	}
 	http.ServeContent(w, r, "", fi.ModTime(), f)
+}
+
+// pageAsset is a static file a page links: script, style, font or image. Never the page itself.
+func pageAsset(want string) bool {
+	switch strings.ToLower(path.Ext(want)) {
+	case ".js", ".mjs", ".css", ".woff", ".woff2", ".ttf", ".otf", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico":
+		return true
+	}
+	return false
+}
+
+// pageCacheable lets the browser keep an asset for five minutes, or make it ask every time when live previews are on so an
+// edit shows at once.
+func pageCacheable(w http.ResponseWriter, live bool) {
+	w.Header().Add("Vary", "Sec-Fetch-Dest, Accept")
+	if live {
+		w.Header().Set("Cache-Control", "no-cache")
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=300")
+}
+
+func pageETag(mod, size int64) string {
+	return `"` + strconv.FormatInt(mod, 36) + "-" + strconv.FormatInt(size, 36) + `"`
 }
 
 // PreviewLiveHeader is how the hub tells a room the browser has live previews switched on: the browser's own cookie never
@@ -285,12 +321,17 @@ var pageBodyEnd = regexp.MustCompile(`(?i)</body\s*>`)
 
 // pageWatchInject puts the watcher at the end of the page, before the last </body> when there is one.
 func pageWatchInject(b []byte) []byte {
+	return pageInject(b, pageWatchTag)
+}
+
+// pageInject puts a tag at the end of the page, before the last </body> when there is one.
+func pageInject(b []byte, tag string) []byte {
 	all := pageBodyEnd.FindAllIndex(b, -1)
 	if len(all) == 0 {
-		return append(b, pageWatchTag...)
+		return append(b, tag...)
 	}
 	at := all[len(all)-1][0]
-	return append(append(append([]byte{}, b[:at]...), pageWatchTag...), b[at:]...)
+	return append(append(append([]byte{}, b[:at]...), tag...), b[at:]...)
 }
 
 // pageBoardFile serves one of the board's own files, so a mock can link the real css.
@@ -307,6 +348,13 @@ func (s *Server) pageBoardFile(w http.ResponseWriter, r *http.Request, rel strin
 	}
 	if ct := mime.TypeByExtension(strings.ToLower(path.Ext(rel))); ct != "" {
 		w.Header().Set("Content-Type", ct)
+	}
+	if path.Ext(rel) != ".html" {
+		sum := sha1.Sum(b)
+		pageCacheable(w, s.previewLive(r))
+		w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+		return
 	}
 	w.Write(b)
 }

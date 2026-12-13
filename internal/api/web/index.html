@@ -1419,7 +1419,6 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
   <div class="wc-eyebrow">installing an update</div>
   <h2>atrium is restarting</h2>
   <div id="hubrestart-t" class="wc-say"></div>
-  <button id="hubrestart-reload" class="wc-reload" hidden onclick="location.reload()">reload this page</button>
   <div class="wc-bar"></div>
   <div class="wc-foot"><span>nothing to do, this page reconnects on its own</span>
     <span id="hubrestart-el" class="wc-clock"></span></div>
@@ -2166,6 +2165,8 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <label class="ac-check"><input id="s-guardroot" type="checkbox" data-saves="saveGuardRoot"> refuse writes outside the card's folder</label>
           <label>live previews <span class="help" tabindex="0" data-tip="An open file preview checks its file every few seconds and redraws when it changes, keeping its place. A deleted file says so. Kept in this browser only.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="previewlive" onchange="flagSet(this.dataset.flag, this.checked)"> refresh previews when the file changes</label>
+          <label>mark up previews <span class="help" tabindex="0" data-tip="Draw arrows, circles and boxes on a card's preview page, a note on each, and send them to the card in one message: Mark up the page in the page's header. Needs share previews on. Kept in this browser only.">?</span></label>
+          <label class="ac-check"><input type="checkbox" data-flag="markup" onchange="flagSet(this.dataset.flag, this.checked)"> mark up preview pages</label>
           <label>mic lock <span class="help" tabindex="0" data-tip="While you dictate, the text box or terminal the words are going to is locked and marked, so typing cannot disturb them. With nothing to type into, a bubble offers the words with a Copy to clipboard button.">?</span></label>
           <label class="ac-check"><input type="checkbox" data-flag="miclock" onchange="flagSet(this.dataset.flag, this.checked)"> lock and mark the target while dictating</label>
           <label>operator pushes <span class="help" tabindex="0" data-tip="Lets you push to the hub, main included, from your own shell with a token you make here. The hub keeps only its hash. Cards keep their own tokens and still cannot move main. Saved on the hub.">?</span></label>

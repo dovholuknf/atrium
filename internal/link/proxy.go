@@ -1272,6 +1272,8 @@ type Known struct {
 	HostRunaway string `json:"host_runaway,omitempty"`
 	// Paths is each rung as the room last reported it, with the hub's own listeners laid over. See MergePaths.
 	Paths []PathState `json:"paths,omitempty"`
+	// RestartingAt is when the room said it was winding down to restart, until it is back.
+	RestartingAt *time.Time `json:"restarting_at,omitempty"`
 }
 
 // Inventory is a hub that knows which rooms exist, not only which are here.

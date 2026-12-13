@@ -1114,6 +1114,9 @@ body:has(.dict-mic:active, .dict-dock[data-st="listening"], .dict-dock[data-st="
 .dict-mic .dict-slash { display: none; }
 .dict-dock[data-denied] .dict-mic { color: var(--danger); border-color: var(--danger); }
 .dict-dock[data-denied] .dict-slash { display: block; }
+.dict-ic[data-pending]::before { content: attr(data-pending); position: absolute; top: -6px; right: -8px;
+  min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; font: 700 10px/14px var(--sans);
+  text-align: center; color: var(--bg-0); background: var(--warn); }
 .dict-dock[data-st="transcribing"] .dict-mic { cursor: default; }
 .dict-dock[data-st="transcribing"] .dict-ic { width: 30px; height: 30px; }
 .dict-dock[data-st="transcribing"] .dict-ic svg { width: 16px; height: 16px; }

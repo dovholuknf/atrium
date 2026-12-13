@@ -5,6 +5,8 @@
 # is skipped under -WhatIf, because asking the board is itself a toast on the operator's screen.
 #
 # -NoGate skips the idle-board gate. The operator 2026-10-05: "hub can fucking update whenever".
+#
+# Exit 3 means held: a new context or the board kept the hub up, and nothing changed.
 param([switch]$WhatIf, [switch]$NoGate)
 
 $ErrorActionPreference = 'Continue'
@@ -15,17 +17,18 @@ $LiveLog = Join-Path $Base 'deploy.log'
 if (-not (Test-Path $AtriumNew)) { Say "FATAL: no new build at $AtriumNew"; exit 1 }
 if (-not (Test-NewBuildStamped)) { exit 1 }
 
-# A new context under way is waited out first. Not asked under -WhatIf, which changes nothing.
-if (-not $WhatIf) {
-  if (-not (Wait-NewContextsDone)) { Say 'a new context is still under way, nothing changed'; exit 0 }
-} else { Say 'WHATIF: wait for every new context under way to finish' }
+# A new context under way is waited out first. Not asked under -WhatIf, which changes nothing, nor under -NoGate,
+# whose caller waited before its own heads-up: a wait here would hold that heads-up's cover over every board.
+if (-not $WhatIf -and -not $NoGate) {
+  if (-not (Wait-NewContextsDone)) { Say 'a new context is still under way, nothing changed'; exit 3 }
+} elseif ($WhatIf) { Say 'WHATIF: wait for every new context under way to finish' }
 
 # Gate: wait for an idle board, count down in a toast the operator can click to pause (docs/fabric/hub-restart-gate.md).
 # Exit 0 means go (or a hub too old to ask), anything else means leave the hub alone.
 if ($NoGate) {
   Say 'gate skipped (-NoGate)'
 } elseif (-not $WhatIf) {
-  if (-not (Invoke-HeadsUp)) { Say 'restart held by the board, nothing changed'; exit 0 }
+  if (-not (Invoke-HeadsUp)) { Say 'restart held by the board, nothing changed'; exit 3 }
 } else { Say 'WHATIF: run scripts\hub-restart-gate.ps1 and stop here unless it says go' }
 
 # 0. Snapshot the outgoing binary under its build id.

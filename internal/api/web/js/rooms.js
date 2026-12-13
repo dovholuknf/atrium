@@ -271,6 +271,10 @@ function relMark(ver) {
   return `<span class="ok">&#10003;</span>`;
 }
 // relGone is the rooms the hub has seen and that are not attached now.
+// relGoneItem says one thing about a room that is not attached: restarting when it said so before it went, else gone.
+const relGoneItem = r => r.restarting_at
+  ? `<div class="it"><span class="k">restarting</span><span class="tx">into the new build, ${esc(shortTime(r.restarting_at))}</span><span></span></div>`
+  : `<div class="it"><span class="k">not attached</span><span class="tx">last seen ${esc(shortTime(r.last_seen))}</span><span></span></div>`;
 const relGone = () => hubInventory.filter(r => r.transport !== "local" && (r.attached || r.first_seen) &&
   !roomExpected(r) && !hubRooms.some(h => h.name === r.name)).sort((a, b) => a.name.localeCompare(b.name));
 // relTotal is the one room count: the pill's denominator and the popup's "of N". The hub is not a room.
@@ -340,7 +344,7 @@ function setupChecklistHtml(drift, hint) {
     }).join("");
   }).join("");
   const off = gone.map(r => `<div class="rm bad" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5></div>` +
-    `<div class="it"><span class="k">attached</span><span class="tx">not attached, last seen ${esc(shortTime(r.last_seen))}</span><span></span></div>`).join("");
+    relGoneItem(r)).join("");
   return head + hubRow + html + off + awayRows;
 }
 // awayBtn is the "mark away" control on a healthy row, only with the switch on and never on the hub's own machine.

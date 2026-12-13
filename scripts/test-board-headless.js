@@ -1303,7 +1303,7 @@ async function coverPollSection(browser, base) {
   }
 }
 
-// A COVER UP PAST 10 SECONDS IS A FAILURE, and past 30 it offers a reload. Once it says so the animations
+// A COVER UP PAST 10 SECONDS IS A FAILURE. Once it says so the animations
 // stop: a blur under two infinite animations repaints every frame, and a stuck cover is up a long time.
 async function coverStepsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -1318,14 +1318,12 @@ async function coverStepsSection(browser, base) {
   const state = () => gp.evaluate(() => {
     const dlg = document.getElementById("hubrestart");
     const anim = el => getComputedStyle(el).animationName;
-    const btn = document.getElementById("hubrestart-reload");
     return {
       open: dlg.open,
       stalled: dlg.classList.contains("stalled"),
       say: document.getElementById("hubrestart-t").textContent,
       ring: anim(dlg.querySelector(".wc-ring")),
-      bar: getComputedStyle(dlg.querySelector(".wc-bar"), "::after").animationName,
-      reload: !!btn && !btn.hidden && btn.getClientRects().length > 0
+      bar: getComputedStyle(dlg.querySelector(".wc-bar"), "::after").animationName
     };
   });
   try {
@@ -1343,7 +1341,7 @@ async function coverStepsSection(browser, base) {
     openStreams.splice(0).forEach(r => { try { r.destroy(); } catch (e) {} });
     await gp.clock.runFor(6000);
     const early = await state();
-    if (early.stalled || early.reload || !/few seconds/.test(early.say)) {
+    if (early.stalled || !/few seconds/.test(early.say)) {
       fail("at 6s the cover already said something was wrong: " + JSON.stringify(early));
     }
     if (early.ring === "none" || early.bar === "none") fail("at 6s the cover's animations were already off.");
@@ -1352,15 +1350,9 @@ async function coverStepsSection(browser, base) {
     const wrong = await state();
     if (!/wrong/.test(wrong.say)) fail("past 10s the cover said: " + wrong.say);
     if (wrong.ring !== "none" || wrong.bar !== "none") fail("past 10s the cover still animated: " + JSON.stringify(wrong));
-    if (wrong.reload) fail("the reload button showed before 30s.");
-    await fakeWait(gp, () => { const b = document.getElementById("hubrestart-reload"); return b && !b.hidden; },
-      null, 25000).catch(() => fail("past 30s the cover offered no reload."));
-    // The hub comes back and the reload lands on a cover that clears: the written-down cover carries on.
+    // The hub comes back and the page reloads itself onto a cover that clears.
     mock.gateBoot = "boot-b";
     mock.hubAway = false;
-    const reloaded = gp.waitForEvent("domcontentloaded", { timeout: slow(15000) }).then(() => true, () => false);
-    await gp.click("#hubrestart-reload", { timeout: slow(2000) }).catch(() => {});
-    if (!(await reloaded)) fail("the reload button did not reload the page.");
     await fakeWait(gp, () => !document.getElementById("hubrestart").open, null, 15000)
       .catch(() => fail("the cover did not clear after the reload found the new hub."));
     if (errors.length) fail("the cover steps page threw: " + errors.join(" | "));
@@ -6610,6 +6602,115 @@ async function docShareSection(browser, base) {
   }
 }
 
+// ── mark up a preview page: the queue's arrows, circles and boxes on a card's /files/ page, sent to the card ──
+// Behind `markup` on top of `previews`. An html file's frame is sandboxed, so pagemarkframe.js inside it reports its
+// scroll and names what a mark covers. Any other kind is marked in the page itself.
+async function pageMarkSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  landCard("land-live", { supervised: true, room: "room-e", created_at: "2026-09-19T12:00:00Z" });
+  mock.landList = [mock.LAND["land-live"]];
+  mock.landPerms = [];
+  const errors = [];
+  const ctx = await landContext(browser);
+  const head = (kind, path, body) => `<!doctype html><html lang="en" class="kind-${kind}"><head><meta charset="utf-8">` +
+    `<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/read.css">` +
+    `<style>header{display:flex;align-items:center;gap:8px;padding:12px 18px}:root.kind-html,:root.kind-html body{height:100%;overflow:hidden;margin:0}` +
+    `:root.kind-html body{display:flex;flex-direction:column}.pageframe{position:relative;z-index:1;flex:1 1 auto;width:100%;border:0;display:block}</style>` +
+    `</head><body data-source="page" data-kind="${kind}" data-card="land-live" data-path="${path}"><header><code>${path}</code>` +
+    `<span class="sharegrp" id="share-grp"></span></header>${body}<script src="/readview.js"></script></body></html>`;
+  try {
+    let posted = null;
+    await ctx.addInitScript(() => localStorage.setItem("atrium.flags", sessionStorage.getItem("flags") || '{"previews":true,"markup":true}'));
+    await ctx.route("**/v1/tasks/land-live/docshare**", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ready":false}' }));
+    await ctx.route("**/v1/tasks/land-live/message", route => {
+      posted = JSON.parse(route.request().postData() || "{}");
+      return route.fulfill({ status: 200, contentType: "application/json", body: '{"delivered":"terminal"}' });
+    });
+    await ctx.route("**/room/r/land-live/files/m/p.html", route => route.fulfill({ status: 200, contentType: "text/html",
+      body: head("html", "m/p.html", '<iframe class="pageframe" src="./frame.html" title="p.html"></iframe>') }));
+    await ctx.route("**/room/r/land-live/files/m/frame.html", route => route.fulfill({ status: 200, contentType: "text/html",
+      headers: { "Content-Security-Policy": "sandbox allow-scripts" },
+      body: '<!doctype html><html><body style="margin:0;height:2000px"><div id="target" style="position:absolute;left:100px;top:300px;width:200px;height:100px;background:#c33">hit me</div>' +
+        '<script src="/room/r/land-live/_board/js/pagemarkframe.js"></script></body></html>' }));
+    // Chrome blocks a fetched frame's opaque origin from loading the loopback mock, so the helper comes from a route too.
+    await ctx.route("**/room/r/land-live/_board/js/pagemarkframe.js", route => route.fulfill({ status: 200, contentType: "text/javascript",
+      headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(path.join(__dirname, "../internal/api/web/js/pagemarkframe.js"), "utf8") }));
+    await ctx.route("**/room/r/land-live/files/d.md", route => route.fulfill({ status: 200, contentType: "text/html",
+      body: head("md", "d.md", '<article id="md" class="md"><h1>Plan</h1><p>The first step.</p><p>The second step.</p></article>') }));
+
+    const page = await ctx.newPage();
+    // landContext's init script also runs in the sandboxed frame, which has no storage.
+    page.on("pageerror", e => /sandboxed and lacks the 'allow-same-origin'/.test(e.message) || errors.push(e.message));
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.goto(base + "/room/r/land-live/files/m/p.html", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".markgrp [data-yq-do=mk-toggle]", { timeout: slow(5000) });
+    const frame = page.frames().find(f => /frame\.html/.test(f.url()));
+    if (!frame) fail("the html preview has no frame");
+    await frame.evaluate(() => scrollTo(0, 200));
+    await page.waitForFunction(() => pmark.scroll.y === 200, null, { timeout: slow(3000), polling: 10 });
+    await page.click("[data-yq-do=mk-toggle]");
+    await page.click("[data-yq-do=mk-tool][data-v=box]");
+    const ov = await page.evaluate(() => { const r = document.getElementById("yqm-ov").getBoundingClientRect(); return { x: r.left, y: r.top }; });
+    await page.mouse.move(ov.x + 90, ov.y + 90);
+    await page.mouse.down();
+    await page.mouse.move(ov.x + 200, ov.y + 150);
+    await page.mouse.move(ov.x + 310, ov.y + 210);
+    await page.mouse.up();
+    await page.waitForFunction(() => { const m = yqmList()[0]; return m && m.hits.some(h => h.sel === "#target"); }, null, { timeout: slow(3000), polling: 10 });
+    const box = await page.evaluate(() => yqmList()[0]);
+    if (box.kind !== "box" || Math.abs(box.y - 350) > 2 || Math.abs(box.x - 200) > 2) fail("the box was not in page pixels of the scrolled frame: " + JSON.stringify(box));
+    await page.fill("#yqm-pop textarea", "make it blue");
+    if (!/Send 1 mark to the agent/.test(await page.textContent("#yqm-send"))) fail("the send button said " + await page.textContent("#yqm-send"));
+    await page.click("#yqm-send");
+    await page.waitForFunction(() => /sent/.test(document.getElementById("pmark-note").textContent), null, { timeout: slow(3000), polling: 10 });
+    const text = posted && posted.text || "";
+    if (!/^Marks on m\/p\.html \(1\)/.test(text) || !/BOX at/.test(text) || !/`#target` "hit me"/.test(text) || !/make it blue/.test(text))
+      fail("the card got " + JSON.stringify(text));
+    if (await page.evaluate(() => yqmList().length || yqm.on)) fail("sending did not clear the marks and end marking");
+
+    await page.goto(base + "/room/r/land-live/files/d.md", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".markgrp [data-yq-do=mk-toggle]", { timeout: slow(5000) });
+    await page.click("[data-yq-do=mk-toggle]");
+    const at = await page.evaluate(() => { const c = e => { const r = document.querySelector(e).getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; };
+      return { h1: c("#md h1"), p: c("#md p:nth-of-type(2)") }; });
+    await page.mouse.move(at.p[0], at.p[1]);
+    await page.mouse.down();
+    await page.mouse.move(at.h1[0], at.h1[1]);
+    await page.mouse.up();
+    const arrow = await page.evaluate(() => yqmList()[0]);
+    if (!arrow || arrow.kind !== "arrow" || arrow.from.sel !== "#md > p:nth-of-type(2)" || arrow.at.sel !== "#md > h1")
+      fail("the arrow on a markdown page pointed at " + JSON.stringify(arrow));
+
+    await page.evaluate(() => sessionStorage.setItem("flags", '{"previews":true}'));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => /Set up sharing/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(5000), polling: 10 });
+    if (await page.$(".markgrp") || await page.evaluate(() => typeof yqm !== "undefined")) fail("mark-up loaded with the markup flag off");
+    await ctx.route("**/room/r/land-live/files/m/nest.html**", route => route.fulfill({ status: 200, contentType: "text/html",
+      body: /__frame=1/.test(route.request().url()) ? "<p id=raw>raw page</p>" : head("html", "m/nest.html", "") }));
+    await ctx.route("**/room/r/land-live/files/m/host.html", route => route.fulfill({ status: 200, contentType: "text/html",
+      body: '<iframe src="/room/r/land-live/files/m/nest.html"></iframe>' }));
+    await page.goto(base + "/room/r/land-live/files/m/host.html", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.querySelector("iframe") && document.querySelector("iframe").contentDocument.getElementById("raw"), null, { timeout: slow(5000), polling: 10 });
+    if (await page.evaluate(() => document.querySelector("iframe").contentDocument.getElementById("share-grp"))) fail("a link clicked inside the frame left a second header");
+    await ctx.route("**/room/r/land-live/files/m/nest.md**", route => route.fulfill({ status: 200, contentType: "text/html",
+      body: head("md", "m/nest.md", '<article id="md" class="md"><h1>Plan</h1></article>') }));
+    await ctx.route("**/room/r/land-live/files/m/host2.html", route => route.fulfill({ status: 200, contentType: "text/html",
+      body: '<iframe src="/room/r/land-live/files/m/nest.md"></iframe>' }));
+    await page.goto(base + "/room/r/land-live/files/m/host2.html", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => /__frame=1/.test(document.querySelector("iframe").contentWindow.location.href) &&
+      document.querySelector("iframe").contentDocument.querySelector("#md"), null, { timeout: slow(5000), polling: 10 });
+    await new Promise(r => setTimeout(r, 300)); // wait: a negative check, a looping frame would have reloaded by now
+    const md = await page.evaluate(() => { const d = document.querySelector("iframe").contentDocument; return { n: d.querySelectorAll("#md").length, hidden: d.querySelector("body > header").hidden, url: d.location.href }; });
+    if (md.n !== 1 || !md.hidden || !/__frame=1$/.test(md.url)) fail("a framed markdown link looped or kept its header: " + JSON.stringify(md));
+
+    if (errors.length) fail("the preview pages threw uncaught errors: " + errors.join(" | "));
+  } finally {
+    mock.tasksMode = was;
+    await ctx.close();
+  }
+}
+
 // ── a file link that was a miss comes back, and an image opens without asking (bug-term-file-links) ──
 // A path hovered before the file exists is a miss; the miss stands until its row changes, so the link appears once the file does.
 // A click on an image (or any file the editor cannot show) opens a tab at once, with no menu.
@@ -8421,14 +8522,14 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (!flags.walk || !flags.box || !flags.chatBox || flags.off !== "queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat") fail("emergingSwitch: the review is not on with the rest by default: " + JSON.stringify(flags));
+    if (!flags.walk || !flags.box || !flags.chatBox || flags.off !== "queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat markup") fail("emergingSwitch: the review is not on with the rest by default: " + JSON.stringify(flags));
     await p.uncheck('input[data-flag="walk"]');
     if (!(await p.evaluate(() => !flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === false))) fail("emergingSwitch: the review switch did not store off");
     await p.check('input[data-flag="walk"]');
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat markup") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -30056,7 +30157,7 @@ async function artifactsSection(browser, base) {
     await until(() => wp.evaluate(() => document.getElementById("t-arts-n").textContent === "5"), 5000, "artifacts: ar-a count on the button");
     await wp.evaluate(() => attachTask("ar-b"));
     await until(() => wp.evaluate(() => !!termTask && termTask.id === "ar-b"), 5000, "artifacts: ar-b attached");
-    await wp.waitForTimeout(300);
+    await wp.waitForTimeout(300); // wait: a negative check, a late answer must not fill the count
     const bn = await wp.evaluate(() => document.getElementById("t-arts-n").textContent);
     if (bn !== "") fail("artifacts: a card that made nothing shows " + JSON.stringify(bn) + " on the button");
     await wp.evaluate(() => attachTask("ar-a"));
@@ -31504,7 +31605,7 @@ async function main() {
   if (ONLY) {    const only = { ...bt.sections, closeOneDialog: closeOneDialogSection, boardDocs: boardDocsSection, boardFiles: boardFilesSection, phoneBoardCompact: phoneBoardCompactSection, termWear: termWearSection, bridge: bridgeSection, detailsHover: detailsHoverSection, detailsSide: detailsSideBySideSection, 
       groupRemove: groupRemoveSection, worn: wornSection, 
       toastStays: toastStaysSection, groupColor: groupColorSection,
-      groupDrag: groupDragSection, tooltip: tooltipSection, backtickPathLinks: backtickPathLinksSection, fileMenu: fileMenuSection, fileMenuHTML: fileMenuHTMLSection, htmlTab: htmlTabSection, markdownTab: markdownTabSection, readerRaw: readerRawSection, docShare: docShareSection, termLinkLate: termLinkLateSection, termLinkFirstHover: termLinkFirstHoverSection, fileLinksView: fileLinksViewSection, termProbeStorm: termProbeStormSection, termFitHeight: termFitHeightSection,popoutTagFlip: popoutTagFlipSection, alertKinds: alertKindsSection, mPrefsEverywhere: (b) => mPrefsEverywhereSection(b), idleRate: idleRateSection, foldStill: foldStillSection, laneFold: laneFoldSection,
+      groupDrag: groupDragSection, tooltip: tooltipSection, backtickPathLinks: backtickPathLinksSection, fileMenu: fileMenuSection, fileMenuHTML: fileMenuHTMLSection, htmlTab: htmlTabSection, markdownTab: markdownTabSection, readerRaw: readerRawSection, docShare: docShareSection, pageMark: pageMarkSection, termLinkLate: termLinkLateSection, termLinkFirstHover: termLinkFirstHoverSection, fileLinksView: fileLinksViewSection, termProbeStorm: termProbeStormSection, termFitHeight: termFitHeightSection,popoutTagFlip: popoutTagFlipSection, alertKinds: alertKindsSection, mPrefsEverywhere: (b) => mPrefsEverywhereSection(b), idleRate: idleRateSection, foldStill: foldStillSection, laneFold: laneFoldSection,
       untaggedSort: untaggedSortSection, newCard: newCardSection, reselect: reselectSection, walkLinkFresh: walkLinkFreshSection, walkLinkAlways: walkLinkAlwaysSection, walkTour: walkTourSection, clearKeepsPage: clearKeepsPageSection, clearMark: clearMarkSection, clearLine: clearLineSection,
       resumeSpinner: resumeSpinnerSection, relaunchAttach: relaunchAttachSection, toastsTop: toastsTopSection, sayWhen: sayWhenSection, cardSave: cardSaveSection, pasteSpinner: pasteSpinnerSection,
       pasteBig: pasteBigSection, termDragNotTyped: termDragNotTypedSection, pasteLands: pasteLandsSection, pasteEmpty: pasteEmptySection, pasteBusy: pasteBusySection, typing: typingSection, askAgain: askAgainSection, copySelect: copySelectSection, termFindSpeaker: termFindSpeakerSection, termFindTyping: termFindTypingSection, cleanCopy: cleanCopySection, cleanCopyDefault: cleanCopyDefaultSection, cleanCopyGesture: cleanCopyGestureSection, composePasteDefault: composePasteDefaultSection, cleanCopyTwo: cleanCopyTwoSection, busyGuard: busyGuardSection, keepalive: keepaliveSection, coldHandoff: coldHandoffSection, idlePark: idleParkSection, sshBadge: sshBadgeSection, 
@@ -33628,6 +33729,7 @@ async function main() {
     await unit("markdownTab", () => markdownTabSection(browser, base));
     await unit("readerRaw", () => readerRawSection(browser, base));
     await unit("docShare", () => docShareSection(browser, base));
+    await unit("pageMark", () => pageMarkSection(browser, base));
     await unit("termLinkLate", () => termLinkLateSection(browser, base));
     await unit("termLinkFirstHover", () => termLinkFirstHoverSection(browser, base));
     await unit("fileLinksView", () => fileLinksViewSection(browser, base));
@@ -33716,6 +33818,8 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("dropdownsInstant", bu("dropdownsInstant"));
     await unit("dictBoop", bu("dictBoop"));
     await unit("dictKeepsWords", bu("dictKeepsWords"));
+    await unit("dictSurvivesReload", bu("dictSurvivesReload"));
+    await unit("dictNoDoubleSend", bu("dictNoDoubleSend"));
     await unit("dictLock", bu("dictLock"));
     await unit("dictLockBlocked", bu("dictLockBlocked"));
     await unit("dictLockShots", bu("dictLockShots"));

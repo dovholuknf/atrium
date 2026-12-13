@@ -129,3 +129,27 @@ func TestOneRoomHubStillShowsTheHubSpeechToTextSettings(t *testing.T) {
 		t.Fatalf("settings %v", got)
 	}
 }
+
+type warmDict struct {
+	fakeDict
+	warmed int
+}
+
+func (w *warmDict) Warm(context.Context) error { w.warmed++; return nil }
+
+// The hub loads whisper at start when speech to text is on, and leaves it alone when it is off.
+func TestHubWarmsDictationAtStart(t *testing.T) {
+	on := &warmDict{fakeDict: fakeDict{on: true}}
+	p := &Proxy{}
+	p.SetDictation(on)
+	p.WarmDictation(context.Background())
+	if on.warmed != 1 {
+		t.Fatalf("warmed %d times, want 1", on.warmed)
+	}
+	off := &warmDict{}
+	p.SetDictation(off)
+	p.WarmDictation(context.Background())
+	if off.warmed != 0 {
+		t.Fatal("a hub with speech to text off started whisper")
+	}
+}

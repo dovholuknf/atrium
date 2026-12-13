@@ -5,9 +5,9 @@
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms sg3,m1mini,sgg   # remote rooms only
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms all -WhatIf      # say every step, change nothing
 #
-# -Rooms takes any of hub, claude-sg4, sg3, m1mini, sgg, sgg-zrok, or `local` (hub, claude-sg4, the default) or `all`.
-# The order is fixed whatever order they are given in: remote rooms first, because they touch no terminal here, then
-# claude-sg4, then the hub (deploy-hub-only.ps1), then sg4-control.
+# -Rooms takes any of hub, claude-sg4, sg3, m1mini, oldmini-vm, sgg, sgg-zrok, or `local` (hub, claude-sg4, the default)
+# or `all`. The order is fixed whatever order they are given in: remote rooms first, because they touch no terminal
+# here, then claude-sg4, then the hub (deploy-hub-only.ps1), then sg4-control.
 #
 # sgg-zrok is a second, --isolated room on sgg, as localai, in ~/.atrium-zrok, on 7787 and 7791, linking over zrok. It
 # is reached over sgg's ssh route, never its own name.
@@ -102,7 +102,7 @@ if ($why) { Stop-Early "refusing: $why" }
 $noGo = Find-Go
 if ($noGo) { Stop-Early $noGo }
 
-$remoteNames = 'sg3', 'm1mini', 'sgg', 'sgg-zrok'
+$remoteNames = 'sg3', 'm1mini', 'oldmini-vm', 'sgg', 'sgg-zrok'
 try { $want = Resolve-DeployRooms -Rooms $Rooms -Control:$Control -IKnowItKillsMyShell:$IKnowItKillsMyShell }
 catch { Stop-Early "FATAL: $($_.Exception.Message)" }
 $local = @($want | Where-Object { $_ -in 'hub', 'claude-sg4', 'sg4-control' })
@@ -305,6 +305,13 @@ $remote = @{
       'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium && ' + $macDetach + '"'
     Retry = 'zsh -lic "' + $macWait + $macWaitStore + $macDetach + '"'
     Log = 'tail -n 300 ~/.atrium/room/room.log' }
+  # Linux, run by the systemd --user unit atrium.service, which waits for the old room to exit on stop. It runs the
+  # same detached swap as mac (sh under nohup), so the ssh session may drop mid-swap.
+  'oldmini-vm' = @{ GOOS = 'linux'; GOARCH = 'amd64'; Dest = '.local/bin/atrium.new'
+    Swap = 'systemctl --user stop atrium ; mv -f ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
+      'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium && systemctl --user restart atrium'
+    Retry = 'systemctl --user restart atrium'
+    Log = 'journalctl --user -u atrium -n 300 --no-pager' }
 }
 
 # Get-RoomLink here shadows live-common's, which reads the local day file. For a remote room, $RoomName is that room's
@@ -445,13 +452,18 @@ if ($want -contains 'claude-sg4') {
   }
 }
 $headsUp = $true
-if (($want -contains 'hub') -and -not $WhatIf) { $headsUp = Invoke-HeadsUp }
+$heldWhy = 'held - paused from the board, nothing changed'
+# The heads-up's go covers every board until the hub is back, so nothing may wait between it and the stop.
+if (($want -contains 'hub') -and -not $WhatIf) {
+  if (-not (Wait-NewContextsDone)) { $headsUp = $false; $heldWhy = 'held - a new context is still under way, nothing changed' }
+  else { $headsUp = Invoke-HeadsUp }
+}
 if (-not $headsUp) {
-  $results['hub'] = 'held - paused from the board, nothing changed'
+  $results['hub'] = $heldWhy
 } elseif ($want -contains 'hub') {
   & "$PSScriptRoot\deploy-hub-only.ps1" -WhatIf:$WhatIf -NoGate
   $code = $LASTEXITCODE
-  $results['hub'] = if ($code -ne 0) { "failed - exit $code, see deploy.log" } elseif ($WhatIf) { 'success (WhatIf)' } else { 'success' }
+  $results['hub'] = if ($code -eq 3) { 'held - nothing changed, see deploy.log' } elseif ($code -ne 0) { "failed - exit $code, see deploy.log" } elseif ($WhatIf) { 'success (WhatIf)' } else { 'success' }
 }
 
 # 4. sg4-control last, by restart-into like claude-sg4. A service is stopped, swapped and started as before.
