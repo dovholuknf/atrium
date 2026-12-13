@@ -23,6 +23,20 @@ const maxWalkDiffBytes = 4 << 20
 // maxWalkUntracked bounds the new files read into it, one git each.
 const maxWalkUntracked = 200
 
+// walkEmptyTree is the base of last resort, so a repo with none of walkBases walks every commit it has.
+// git has one per object format, told apart by the length of a commit id.
+const (
+	walkEmptyTree1   = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	walkEmptyTree256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+)
+
+func walkEmptyTree(head string) string {
+	if len(head) == len(walkEmptyTree256) {
+		return walkEmptyTree256
+	}
+	return walkEmptyTree1
+}
+
 // walkBases are the refs a branch is compared with when the card is not a pull request worktree, in order.
 var walkBases = []string{"origin/HEAD", "origin/main", "origin/master", "hub/claude/main", "claude/main", "main", "master"}
 
@@ -97,7 +111,16 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		if inner := walkOnlyRepo(dir); inner != "" && r.URL.Query().Get("dir") == "" {
+		inner := walkOnlyRepo(dir)
+		if inner != "" && r.URL.Query().Get("dir") == "" {
+			// A .git file in the folder can point anywhere, so the inner repo's git dir must be the card's or open too.
+			if igit, ierr := gitIn(ctx, inner, gitexec.RevParseGitDirs{Absolute: true, GitDir: true}); ierr != nil {
+				inner = ""
+			} else if _, _, cerr := containedOrOpen(task.Worktree, filepath.FromSlash(strings.TrimSpace(igit)), s.openRoots); cerr != nil {
+				inner = ""
+			}
+		}
+		if inner != "" && r.URL.Query().Get("dir") == "" {
 			dir = inner
 		} else {
 			writeErr(w, http.StatusConflict, errors.New(filepath.ToSlash(dir)+" is not a git checkout"))
@@ -256,11 +279,14 @@ func walkBranchHead(ctx context.Context, dir string, out *walkDiffOut) (int, err
 	if b, err := gitIn(ctx, dir, gitexec.RevParseAbbrevRef{Rev: "HEAD"}); err == nil {
 		out.Branch = strings.TrimSpace(b)
 	}
-	base, why := walkBase(ctx, dir, out.Branch)
+	base, _ := walkBase(ctx, dir, out.Branch)
 	if base == "" {
-		return http.StatusConflict, errors.New("no base to compare " + out.Branch + " with: " + why)
+		base = walkEmptyTree(out.Head)
 	}
-	mb, err := gitIn(ctx, dir, gitexec.MergeBase{A: base, B: "HEAD"})
+	mb, err := base+"\n", error(nil)
+	if base != walkEmptyTree(out.Head) {
+		mb, err = gitIn(ctx, dir, gitexec.MergeBase{A: base, B: "HEAD"})
+	}
 	if err != nil {
 		return http.StatusConflict, errors.New(out.Branch + " shares no history with " + base)
 	}
@@ -361,7 +387,11 @@ func walkOthers(ctx context.Context, dir string) []string {
 
 // walkCommits are the branch's commits since the merge base, oldest first.
 func walkCommits(ctx context.Context, dir, mergeBase string) []walkCommit {
-	raw, err := gitOut(ctx, dir, nil, gitexec.Log{Revs: []string{mergeBase + "..HEAD"}, Format: "%h%x00%s", Reverse: true, MaxCount: 100})
+	revs := mergeBase + "..HEAD"
+	if mergeBase == walkEmptyTree1 || mergeBase == walkEmptyTree256 {
+		revs = "HEAD"
+	}
+	raw, err := gitOut(ctx, dir, nil, gitexec.Log{Revs: []string{revs}, Format: "%h%x00%s", Reverse: true, MaxCount: 100})
 	if err != nil {
 		return nil
 	}
@@ -393,7 +423,13 @@ func walkCommitDiff(ctx context.Context, dir, sha string) (walkDiffOut, int, err
 	if b, err := gitIn(ctx, dir, gitexec.RevParseAbbrevRef{Rev: "HEAD"}); err == nil {
 		out.Branch = strings.TrimSpace(b)
 	}
-	patch, err := gitOut(ctx, dir, nil, gitexec.Diff{Revs: []string{sha + "^", sha}, NoExtDiff: true, NoTextconv: true, NoColor: true,
+	left := sha + "^"
+	if full, err := gitIn(ctx, dir, gitexec.RevParseVerify{Rev: sha + "^{commit}", Quiet: true}); err == nil {
+		if _, err := gitIn(ctx, dir, gitexec.RevParseVerify{Rev: left + "^{commit}", Quiet: true}); err != nil {
+			left = walkEmptyTree(strings.TrimSpace(full))
+		}
+	}
+	patch, err := gitOut(ctx, dir, nil, gitexec.Diff{Revs: []string{left, sha}, NoExtDiff: true, NoTextconv: true, NoColor: true,
 		FindRenames: true})
 	if err != nil {
 		return out, http.StatusNotFound, errors.New("no commit " + sha + " to walk")

@@ -5,6 +5,7 @@ package link
 import (
 	"bufio"
 	"context"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -357,5 +358,88 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	os.Remove(file)
 	if v := next(page); v != "gone" {
 		t.Fatalf("a deleted file pushed %q", v)
+	}
+}
+
+// THE SHARE BAR THROUGH THE HUB: the board's previews cookie reaches the room as a header, and a browser cannot send the
+// header itself.
+func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "atrium.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	work := t.TempDir()
+	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>hello</p>"), 0o644)
+	os.WriteFile(filepath.Join(work, "r.pdf"), []byte("%PDF-1.4"), 0o644)
+	task, _, err := st.Register(store.Observed{WireName: "sb", Worktree: filepath.ToSlash(work), Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rg := newRig(t)
+	rk, err := rg.enrol("r1", rg.secretFor("r1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := &Room{
+		Name: "r1", Dial: Proven{Dialer: plain{addr: rg.addr}, Keys: rk},
+		Handler: api.New(st).Handler(),
+		T:       Timings{Beat: 200 * time.Millisecond, Warm: 1, Backoff: 50 * time.Millisecond},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() { _ = room.Run(ctx) }()
+	waitFor(t, 10*time.Second, func() bool { _, ok := rg.attachedAs("r1"); return ok && room.State().Up })
+	front := httptest.NewServer(NewProxy(rg.hub, nil, "", nil))
+	t.Cleanup(front.Close)
+
+	open := func(cookie, header bool) string {
+		req, _ := http.NewRequest("GET", front.URL+"/room/r1/"+task.ID+"/files/a.html", nil)
+		req.Header.Set("Sec-Fetch-Dest", "document")
+		if cookie {
+			req.AddCookie(&http.Cookie{Name: "atrium_previews", Value: "1"})
+		}
+		if header {
+			req.Header.Set(api.PreviewsHeader, "1")
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	if body := open(true, false); !strings.Contains(body, `id="share-grp"`) || !strings.Contains(body, `src="./a.html"`) {
+		t.Fatalf("the cookie did not draw the bar: %q", body)
+	}
+	if body := open(false, true); strings.Contains(body, "share-grp") || !strings.Contains(body, "<p>hello</p>") {
+		t.Fatalf("a browser's own header drew the bar: %q", body)
+	}
+	pdf := ""
+	{
+		req, _ := http.NewRequest("GET", front.URL+"/room/r1/"+task.ID+"/files/r.pdf", nil)
+		req.Header.Set("Sec-Fetch-Dest", "document")
+		req.AddCookie(&http.Cookie{Name: "atrium_previews", Value: "1"})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		_, after, _ := strings.Cut(string(b), `<iframe class="pdf" src="`)
+		pdf, _, _ = strings.Cut(after, `"`)
+	}
+	req, _ := http.NewRequest("GET", front.URL+html.UnescapeString(pdf), nil)
+	req.Header.Set("Sec-Fetch-Dest", "iframe")
+	req.AddCookie(&http.Cookie{Name: "atrium_previews", Value: "1"})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "application/pdf" || string(b) != "%PDF-1.4" {
+		t.Fatalf("the PDF frame %q through the hub with only the cookie: %d %q %q", pdf, res.StatusCode, res.Header.Get("Content-Type"), b)
 	}
 }

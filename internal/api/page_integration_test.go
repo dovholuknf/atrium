@@ -447,3 +447,65 @@ func TestTheMarkdownPageHasSharePubliclyAndTheSnapshotPageDoesNot(t *testing.T) 
 		t.Error("the share is not asked of the origin's root by the card id")
 	}
 }
+
+func pageBar(s *Server, id, p, dest string, flag bool) *httptest.ResponseRecorder {
+	p, q, _ := strings.Cut(p, "?")
+	r := httptest.NewRequest("GET", "/v1/tasks/"+id+"/page/"+p+"?"+q, nil)
+	r.SetPathValue("id", id)
+	r.SetPathValue("path", p)
+	r.Header.Set(PagePrefixHeader, "/room/r/"+id+"/files/")
+	if dest != "" {
+		r.Header.Set("Sec-Fetch-Dest", dest)
+	}
+	if flag {
+		r.Header.Set(PreviewsHeader, "1")
+	}
+	w := httptest.NewRecorder()
+	s.servePage(w, r)
+	return w
+}
+
+func TestEveryPreviewKindOpensUnderTheShareBarOnlyWithTheFlagAndOnlyAsTheTopDocument(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.MkdirAll(filepath.Join(work, "m"), 0o755)
+	os.WriteFile(filepath.Join(work, "m", "index.html"), []byte("<p>page</p>"), 0o644)
+	os.WriteFile(filepath.Join(work, "r.pdf"), []byte("%PDF-1.4"), 0o644)
+	os.WriteFile(filepath.Join(work, "c.png"), []byte("png"), 0o644)
+	os.WriteFile(filepath.Join(work, "b.log"), []byte("<b>a & b</b>"), 0o644)
+	os.WriteFile(filepath.Join(work, "x.bin"), []byte("bin"), 0o644)
+
+	for _, c := range []struct{ path, want string }{
+		{"m/index.html", `<iframe class="pageframe" src="./index.html"`},
+		{"m/", `<iframe class="pageframe" src="./"`},
+		{"r.pdf", `src="/v1/tasks/` + task.ID + `/files/view?path=r.pdf"`},
+		{"c.png", `<img class="pic" src="./c.png"`},
+		{"b.log", `<pre class="text">&lt;b&gt;a &amp; b&lt;/b&gt;</pre>`},
+	} {
+		w := pageBar(s, task.ID, c.path, "document", true)
+		body := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(body, c.want) || !strings.Contains(body, `id="share-grp"`) ||
+			!strings.Contains(body, `_board/readview.js`) {
+			t.Errorf("%s: %d %q", c.path, w.Code, body)
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); csp != pagePreviewCSP {
+			t.Errorf("%s: csp = %q", c.path, csp)
+		}
+		for _, raw := range []*httptest.ResponseRecorder{pageBar(s, task.ID, c.path, "document", false),
+			pageBar(s, task.ID, c.path, "iframe", true), pageBar(s, task.ID, c.path, "image", true), pageBar(s, task.ID, c.path, "", true)} {
+			if strings.Contains(raw.Body.String(), "share-grp") || !strings.HasPrefix(raw.Header().Get("Content-Security-Policy"), "sandbox") {
+				t.Errorf("%s: a raw open drew the bar: %q", c.path, raw.Body.String())
+			}
+		}
+	}
+	if w := pageBar(s, task.ID, "m/index.html?raw=1", "document", true); strings.Contains(w.Body.String(), "share-grp") {
+		t.Error("?raw=1 drew the bar")
+	}
+	if w := pageBar(s, task.ID, "x.bin", "document", true); strings.Contains(w.Body.String(), "share-grp") {
+		t.Error("a file with no preview drew the bar")
+	}
+	if w := pageBar(s, task.ID, "m/", "document", true); !strings.Contains(w.Body.String(), `data-path="m/index.html"`) {
+		t.Errorf("a folder shares the wrong file: %q", w.Body.String())
+	}
+}

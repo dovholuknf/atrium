@@ -584,8 +584,10 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		}
 		return room.GitTransport(), nil
 	})
+	linkCtx, linkStop := linkContext()
+	defer linkStop()
 	go func() {
-		if err := room.Run(ctx); err != nil {
+		if err := room.Run(linkCtx); err != nil {
 			log.Printf("[link] gave up on the hub: %v", err)
 		}
 	}()
@@ -607,6 +609,12 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		}
 	}()
 	return d.Run(ctx)
+}
+
+// linkContext is the link's own lifetime: it outlives the stop signal, so a restart held at the short gate keeps the
+// room attached to its hub, and ends when runRoom returns.
+func linkContext() (context.Context, context.CancelFunc) {
+	return context.WithCancel(context.Background())
 }
 
 // roomHandler is the board with the room's git surface in front of it: /v1/git/ is sync,

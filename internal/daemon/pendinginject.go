@@ -487,6 +487,10 @@ func (pi *pendingInjector) try(taskID string) {
 
 	// Text left on the line long enough is cleared and kept, so the say goes on. See clearStaleLine.
 	pi.d.clearStaleLine(taskID)
+	// A tracked line the quiet empty prompt on screen contradicts is read here too, not only on the reaper's tick.
+	if r := pi.d.sup.get(taskID); r != nil {
+		pi.d.trustEmptyPrompt(r, time.Now())
+	}
 
 	// Drain oldest first while the gate stays open. injectPeer submits each on
 	// its own line, so several waiting messages arrive as several turns. The

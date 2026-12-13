@@ -207,6 +207,21 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		pageMarkdown(w, b, prefix, filepath.Base(real), task.ID, filepath.ToSlash(want), s.previewLive(r))
 		return
 	}
+	if kind := PageKind(ext); prefix != "" && kind != "" && kind != "md" && s.previewsOn(r) && pageWantsBar(r) {
+		var text []byte
+		if kind == "text" {
+			if text, err = io.ReadAll(io.LimitReader(f, pageTextCap+1)); err != nil {
+				writeErr(w, http.StatusForbidden, errors.New("cannot read that"))
+				return
+			}
+		}
+		rel, folder := filepath.ToSlash(want), pagePreviewFolder(want)
+		if folder {
+			rel = path.Join(strings.TrimSuffix(rel, "/"), filepath.Base(real))
+		}
+		pagePreview(w, r, kind, text, prefix, filepath.Base(real), task.ID, rel, folder, s.previewLive(r))
+		return
+	}
 	if prefix != "" && (ext == ".html" || ext == ".htm" || ext == ".css") && fi.Size() <= 16<<20 {
 		b, err := io.ReadAll(f)
 		if err != nil {

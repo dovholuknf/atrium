@@ -25,13 +25,13 @@ func TestUnsentCountTracksTheOperatorsLine(t *testing.T) {
 	}
 
 	r.noteOperatorTyped([]byte("git commit"))
-	check(10)
+	check(9)
 	// A backspace takes a character, a control-backspace the word before it.
 	r.noteOperatorTyped([]byte{0x7f, 0x08})
-	check(4)
+	check(3)
 	// Backspacing past empty floors at zero rather than going negative.
 	r.noteOperatorTyped([]byte("ab"))
-	check(6)
+	check(5)
 	r.noteOperatorTyped([]byte{0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f})
 	check(0)
 

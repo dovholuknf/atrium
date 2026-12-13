@@ -381,3 +381,46 @@ func TestPreviewsImagesOfAnEndedPageSurviveForSharingAgain(t *testing.T) {
 		t.Errorf("images of the ended page: %q", got)
 	}
 }
+
+func TestAPDFAPictureAndATextFileAreSharedAsThemselvesAndAnythingElseIsNot(t *testing.T) {
+	card := t.TempDir()
+	_ = os.WriteFile(filepath.Join(card, "r.pdf"), []byte("%PDF-1.4"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "c.png"), []byte("PNG"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "b.log"), []byte("<b>build ok</b>"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "x.bin"), []byte("bin"), 0o644)
+	p := newPreviews(t)
+	h := p.Handler()
+	for _, c := range []struct{ rel, ct, body string }{
+		{"r.pdf", "application/pdf", "%PDF-1.4"}, {"c.png", "image/png", "PNG"}, {"b.log", "text/plain; charset=utf-8", "<b>build ok</b>"},
+	} {
+		if k, ok := previewKindOf(c.rel); !ok || k != "file" {
+			t.Fatalf("%s is kind %q", c.rel, k)
+		}
+		snap, err := SnapshotFile(card, c.rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap.Card = "c"
+		v, err := p.Publish(snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := get(h, http.MethodGet, "/p/"+v.ID+"/")
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != c.ct || rec.Body.String() != c.body {
+			t.Errorf("%s answered %d %q %q", c.rel, rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+		}
+		if sandboxed := strings.HasPrefix(rec.Header().Get("Content-Security-Policy"), "sandbox"); sandboxed == (c.ct == "application/pdf") {
+			t.Errorf("%s sandboxed = %v", c.rel, sandboxed)
+		}
+		if rec := get(h, http.MethodGet, "/p/"+v.ID+"/other"); rec.Code != http.StatusNotFound {
+			t.Errorf("%s answered another path with %d", c.rel, rec.Code)
+		}
+	}
+	if _, ok := previewKindOf("x.bin"); ok {
+		t.Error("a file with no preview can be shared")
+	}
+	_ = os.WriteFile(filepath.Join(card, "k.txt"), []byte("AKIAIOSFODNN7EXAMPLE aws_secret_access_key=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"), 0o644)
+	if _, err := SnapshotFile(card, "k.txt"); err == nil {
+		t.Error("a text file that holds a secret was shared")
+	}
+}

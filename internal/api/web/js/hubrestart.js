@@ -21,7 +21,7 @@ const HUB_INPUT_EVERY = 3000;
 // How long the restarting cover waits for the stream to drop before deciding the
 // gate was abandoned: the hub said `restarting` and then kept answering, so no
 // restart is behind it.
-const HUB_RESTART_GIVEUP = 20000;
+const HUB_RESTART_GIVEUP = 180000;
 
 let hubInputAt = 0;
 let hubCountdown = null;
@@ -182,6 +182,7 @@ const HUB_RESTART_STALE = 600000;
 function hubShowRestarting(at, from) {
   const dlg = document.getElementById("hubrestart");
   if (!dlg) return;
+  hubAbandonedClear();
   hubRestarting = at || Date.now();
   hubRestartFrom = at ? (from || "") : hubBoot;
   hubDropped = !!at;
@@ -273,12 +274,18 @@ function hubCheckBack() {
 
 // The hub said `restarting` and never went: the gate's script was killed, or the
 // restart never came. The cover comes down rather than counting up.
+let hubAbandonedEl = null;
 function hubAbandoned() {
   hubClearRestarting();
   if (typeof toast === "function") {
-    toast("atrium did not restart",
+    hubAbandonedEl = toast("atrium did not restart",
       "the update was called for, but atrium never went down. nothing changed.");
   }
+}
+// A restart that does happen takes the false "did not restart" notice with it.
+function hubAbandonedClear() {
+  if (hubAbandonedEl) hubAbandonedEl.remove();
+  hubAbandonedEl = null;
 }
 
 // THE NEW HUB IS UP. The cover stays until the board under it has caught up:
@@ -413,6 +420,7 @@ function onHubStreamOpen() {
       hubCheckBack();
       return;
     }
+    if (hubAbandonedEl && st.boot && hubBoot && st.boot !== hubBoot) hubAbandonedClear();
     if (st.boot) hubBoot = st.boot;
     if (st.paused) hubShowPaused();
     else hubDropPaused();

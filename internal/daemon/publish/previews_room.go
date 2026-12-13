@@ -32,6 +32,7 @@ func (d *Service) Previews() *Previews {
 type hubPreviewState struct {
 	On   bool   `json:"on"`
 	Base string `json:"base"`
+	Perm string `json:"perm"`
 }
 
 // hubPreviews asks the hub, and says whether it answered and has a share that is on.
@@ -50,17 +51,28 @@ func (d *Service) hubPreviews(method, path string, body any) (json.RawMessage, i
 }
 
 func (d *Service) hubShareOn() bool {
+	on, _ := d.hubShare()
+	return on
+}
+
+// hubShare is whether the hub's share is on, and who it lets in.
+func (d *Service) hubShare() (bool, string) {
 	data, _, _, ok := d.hubPreviews(http.MethodGet, "/_hub/previews/status", nil)
 	var st hubPreviewState
-	return ok && json.Unmarshal(data, &st) == nil && st.On
+	if !ok || json.Unmarshal(data, &st) != nil || !st.On {
+		return false, ""
+	}
+	return true, st.Perm
 }
 
 func previewKindOf(rel string) (string, bool) {
-	switch strings.ToLower(filepath.Ext(rel)) {
-	case ".md", ".markdown":
+	switch api.PageKind(filepath.Ext(rel)) {
+	case "md":
 		return "md", true
-	case ".html", ".htm":
+	case "html":
 		return "html", true
+	case "pdf", "image", "text":
+		return "file", true
 	}
 	return "", false
 }
@@ -81,7 +93,7 @@ func (d *Service) MakeDocShare(taskID string, req api.DocShareRequest) (any, err
 	}
 	kind, ok := previewKindOf(rel)
 	if !ok {
-		return nil, DocShareErr(http.StatusBadRequest, "only a markdown or html file can be shared")
+		return nil, DocShareErr(http.StatusBadRequest, "only a markdown, html, pdf, image or text file can be shared")
 	}
 	pv := d.Previews()
 	if old := pv.Find(taskID, rel); old != nil && !req.Update {
@@ -94,6 +106,8 @@ func (d *Service) MakeDocShare(taskID string, req api.DocShareRequest) (any, err
 			images = pv.ImagesOf(taskID, rel)
 		}
 		snap, err = SnapshotMarkdown(task.Worktree, rel, images)
+	} else if kind == "file" {
+		snap, err = SnapshotFile(task.Worktree, rel)
 	} else {
 		snap, err = SnapshotHTML(task.Worktree, rel)
 	}
@@ -162,16 +176,18 @@ func (d *Service) DocShareOf(taskID, p string) any {
 	return nil
 }
 
-// DocShareSetup says whether a Share publicly press would land anywhere, and where.
+// DocShareSetup says whether a Share publicly press would land anywhere, where, and who the link lets in. `down` is a
+// share that is set up and on but not answering.
 func (d *Service) DocShareSetup() any {
-	where := ""
-	switch {
-	case d.hubShareOn():
-		where = "shared through the hub"
-	case d.Previews().Ready():
-		where = "shared through " + d.opts().Room
+	where, perm := "", ""
+	pv := d.Previews()
+	if on, hp := d.hubShare(); on {
+		where, perm = "shared through the hub", hp
+	} else if pv.Ready() {
+		where, perm = "shared through "+d.opts().Room, pv.Perm()
 	}
-	return map[string]any{"ready": where != "", "where": where}
+	state, why := pv.Status()
+	return map[string]any{"ready": where != "", "where": where, "perm": perm, "down": where == "" && state == "failing", "why": why}
 }
 
 // StopDocShare ends one page for good, on the hub's share too when that is where it lives.

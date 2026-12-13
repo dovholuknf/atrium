@@ -29,7 +29,7 @@ const (
 // and stops anyway. The Daemon's own fields of the same names shorten them for a test.
 const (
 	defaultGatePoll   = 250 * time.Millisecond
-	defaultGateGiveUp = 2 * time.Minute
+	defaultGateGiveUp = 20 * time.Second
 	// StopGateGiveUp is exported so a restarter waiting on this stop can outlast it.
 	StopGateGiveUp = defaultGateGiveUp
 )

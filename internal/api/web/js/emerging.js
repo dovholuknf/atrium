@@ -77,6 +77,7 @@ function viewOff(name) {
 
 function flagsMark() {
   try { document.cookie = "atrium_previewlive=" + (flagOn("previewlive") ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
+  try { document.cookie = "atrium_previews=" + (flagOn("previews") ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
   document.documentElement.setAttribute("data-off", FLAGS.filter(f => !flagOn(f)).join(" "));
   Object.keys(FLAG_VIEWS).forEach(v => { const t = document.querySelector('.tab[data-view="' + v + '"]'); if (t) t.hidden = viewOff(v); });
   document.documentElement.toggleAttribute("data-emerging", emergingOn());

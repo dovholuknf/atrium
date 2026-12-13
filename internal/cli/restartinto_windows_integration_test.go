@@ -142,7 +142,7 @@ func TestRestartIntoTwiceFromARoomUnderCmd(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("room 3 never came up:\n%s\nroom.log:\n%s", got, readChain(roomLog))
+			t.Fatalf("room 3 never came up:\n%s\nroom.log:\n%s\nrestart.log:\n%s", got, readChain(roomLog), readChain(filepath.Join(dir, restartLogName)))
 		}
 		time.Sleep(100 * time.Millisecond) // wait: poll the chain file, which the detached helpers write
 	}

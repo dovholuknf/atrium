@@ -465,7 +465,7 @@
     "api/subscriptions": {"package": "./internal/api", "sources": ["internal/api/subscriptions.go", "internal/api/cardmove.go"], "tests": ["internal/api/subscriptions_*test.go", "internal/api/cardmove_*test.go"]},
     "api/scratch": {"package": "./internal/api", "sources": ["internal/api/scratch.go", "internal/api/tangent.go"], "tests": ["internal/api/scratch_*test.go", "internal/api/tangent_*test.go"]},
     "api/walkdiff": {"package": "./internal/api", "sources": ["internal/api/walkdiff.go", "internal/api/walkcache.go", "internal/api/walkstate.go", "internal/api/walkagent.go"], "tests": ["internal/api/walkdiff_*test.go", "internal/api/walkstate_*test.go"]},
-    "api/page": {"package": "./internal/api", "sources": ["internal/api/page.go", "internal/api/pagemd.go"], "tests": ["internal/api/page_*test.go"]},
+    "api/page": {"package": "./internal/api", "sources": ["internal/api/page.go", "internal/api/pagemd.go", "internal/api/pagepreview.go"], "tests": ["internal/api/page_*test.go"]},
     "api/rest": {"package": "./internal/api", "rest": true, "ceiling": 29, "sources": [], "tests": []},
     "hub/page": {"package": "./internal/link", "sources": ["internal/link/page.go"], "tests": ["internal/link/page_*test.go"]},
     "hub/remind": {"package": "./internal/link", "sources": ["internal/link/remind.go", "internal/link/cruft.go"], "tests": ["internal/link/remind_*test.go", "internal/link/cruft_*test.go"]},
