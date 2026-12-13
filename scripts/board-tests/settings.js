@@ -1,6 +1,6 @@
 // settings: settings, themes and skins, providers, preferences.
 //
-// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, previewLive, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, dictKeepsWords, dictLock, dictLockBlocked, dictLockShots, settingsLabelsOneLine, boardStalls.
+// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, previewLive, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, dictKeepsWords, dictSurvivesReload, dictNoDoubleSend, dictLock, dictLockBlocked, dictLockShots, settingsLabelsOneLine, boardStalls.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/settings.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -1238,6 +1238,127 @@ async function dictKeepsWordsSection(browser, base) {
   if (!bad) console.log("dictKeepsWords ok");
 }
 
+async function dictSurvivesReloadSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.addInitScript(() => {
+      const real = window.fetch;
+      window.fetch = (u, o) => {
+        if (/\/dictate$/.test(String(u)) && o && o.method === "POST") {
+          // The first page finds the hub gone, and only a reloaded page finds it back.
+          if (performance.getEntriesByType("navigation")[0].type !== "reload") return Promise.reject(new TypeError("Failed to fetch"));
+          return Promise.resolve(new Response(JSON.stringify({ text: "kept words" }), { status: 200, headers: { "Content-Type": "application/json" } }));
+        }
+        return real(u, o);
+      };
+    });
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.atriumVoice && typeof dictShowRecovered === "function", null, { timeout: slow(15000) });
+    const before = await p.evaluate(async () => {
+      localStorage.removeItem("atrium.dictate.recovered");
+      const rate = 16000, n = rate / 2, v = new DataView(new ArrayBuffer(44 + n * 2));
+      const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+      const retried = new Promise(r => window.addEventListener("atrium-voice-pending", e => { if (e.detail.retry) r(e.detail.retry); }));
+      window.atriumVoice.fromFile("c1", new Blob([v.buffer], { type: "audio/wav" })).catch(() => {});
+      const retry = await retried;
+      const busy = window.atriumVoice.busy();
+      buildTarget = "next";
+      boardReloading = false;
+      reloadWhenIdle();
+      const held = !boardReloading;
+      clearTimeout(buildWait);
+      buildTarget = "";
+      return { retry, busy, held, kept: (await window.atriumVoice.kept()).map(c => c.card) };
+    });
+    if (!before.retry || !before.busy) fail("dictSurvivesReload: a clip the hub did not answer was not retried: " + JSON.stringify(before));
+    if (!before.held) fail("dictSurvivesReload: the board reloaded for a new build while a clip was in flight");
+    if (before.kept.join() !== "c1") fail("dictSurvivesReload: the clip was not kept in IndexedDB: " + JSON.stringify(before.kept));
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.atriumVoice && typeof dictDock !== "undefined" && dictDock && dictDock.dataset.rec === "1", null, { timeout: slow(15000) });
+    const after = await p.evaluate(async () => ({
+      text: dictDock.querySelector(".dict-pill").textContent,
+      kept: (await window.atriumVoice.kept()).length,
+      stored: localStorage.getItem("atrium.dictate.recovered")
+    }));
+    if (!after.text.includes("kept words") || after.kept !== 0 || !String(after.stored).includes("kept words")) {
+      fail("dictSurvivesReload: after the reload the clip was not sent again and shown: " + JSON.stringify(after));
+    }
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof dictDock !== "undefined" && dictDock && dictDock.dataset.rec === "1", null, { timeout: slow(15000) });
+    const gone = await p.evaluate(() => {
+      dictDock.querySelector(".dict-pill .x").click();
+      return { stored: localStorage.getItem("atrium.dictate.recovered"), hidden: dictDock.querySelector(".dict-pill").hidden };
+    });
+    if (gone.stored !== null || !gone.hidden) fail("dictSurvivesReload: dismissing the recovered words left " + JSON.stringify(gone));
+  } finally {
+    await ctx.close();
+  }
+  if (!bad) console.log("dictSurvivesReload ok");
+}
+
+async function dictNoDoubleSendSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.addInitScript(() => {
+      const real = window.fetch;
+      window.dictPosts = 0;
+      window.dictAnswer = "";
+      window.fetch = (u, o) => {
+        if (/\/dictate$/.test(String(u)) && o && o.method === "POST") {
+          window.dictPosts++;
+          if (!window.dictAnswer) return new Promise(() => {});
+          return Promise.resolve(new Response(JSON.stringify({ text: window.dictAnswer }), { status: 200, headers: { "Content-Type": "application/json" } }));
+        }
+        return real(u, o);
+      };
+    });
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => window.atriumVoice && typeof window.atriumVoice.onRecovered === "function", null, { timeout: slow(15000) });
+    const got = await p.evaluate(async () => {
+      const rate = 16000, n = rate / 2, v = new DataView(new ArrayBuffer(44 + n * 2));
+      const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+      const wav = new Blob([v.buffer], { type: "audio/wav" });
+      const words = [];
+      const capped = () => Promise.race([window.atriumVoice.recover(), new Promise(r => setTimeout(r, 3000))]); // wait: a cap so a recover that never answers cannot hang the page
+      window.atriumVoice.onRecovered = (t, card) => words.push(card + ":" + t);
+      window.atriumVoice.fromFile("c2", wav).catch(() => {});
+      const t0 = Date.now();
+      while (window.dictPosts < 1 && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 20)); // wait: a poll of the post count under its own 10s deadline
+      await capped();
+      const sameTab = window.dictPosts;
+      const put = rec => new Promise((ok, no) => {
+        const q = indexedDB.open("atrium-voice", 1);
+        q.onsuccess = () => { const tx = q.result.transaction("clips", "readwrite"); tx.objectStore("clips").put(rec); tx.oncomplete = () => { q.result.close(); ok(); }; tx.onerror = () => no(tx.error); };
+        q.onerror = () => no(q.error);
+      });
+      await put({ id: "x", card: "c3", wav, at: Date.now(), claim: { tab: "other", until: Date.now() + 60000 } });
+      await capped();
+      const otherTab = window.dictPosts;
+      await put({ id: "x", card: "c3", wav, at: Date.now(), claim: { tab: "other", until: Date.now() - 1 } });
+      window.dictAnswer = "once";
+      await window.atriumVoice.recover();
+      await window.atriumVoice.recover();
+      return { sameTab, otherTab, after: window.dictPosts, words, kept: (await window.atriumVoice.kept()).map(c => c.card).sort() };
+    });
+    if (got.sameTab !== 1) fail("dictNoDoubleSend: recovery sent a clip this tab was still sending: " + JSON.stringify(got));
+    if (got.otherTab !== 1) fail("dictNoDoubleSend: recovery sent a clip another tab had claimed: " + JSON.stringify(got));
+    if (got.after !== 2 || got.words.join() !== "c3:once" || got.kept.join() !== "c2") {
+      fail("dictNoDoubleSend: an expired claim was not taken over and delivered once: " + JSON.stringify(got));
+    }
+  } finally {
+    await ctx.close();
+  }
+  if (!bad) console.log("dictNoDoubleSend ok");
+}
+
 async function dictLockSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   try {
@@ -1949,6 +2070,8 @@ const units = [
   { name: "themePickerShots", run: ({ browser, base }) => themePickerShotsSection(browser, base) },
   { name: "dictBoop", run: ({ browser, base }) => dictBoopSection(browser, base) },
   { name: "dictKeepsWords", run: ({ browser, base }) => dictKeepsWordsSection(browser, base) },
+  { name: "dictSurvivesReload", run: ({ browser, base }) => dictSurvivesReloadSection(browser, base) },
+  { name: "dictNoDoubleSend", run: ({ browser, base }) => dictNoDoubleSendSection(browser, base) },
   { name: "dictLock", run: ({ browser, base }) => dictLockSection(browser, base) },
   { name: "dictLockBlocked", run: ({ browser, base }) => dictLockBlockedSection(browser, base) },
   { name: "dictLockShots", run: ({ browser, base }) => dictLockShotsSection(browser, base) },
@@ -1957,7 +2080,7 @@ const units = [
   { name: "themeLook", run: ({ browser, base }) => themeLookSection(browser, base) },
   { name: "boardStalls", run: ({ browser, base }) => boardStallsSection(browser, base) },
 ];
-const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, previewLive: previewLiveSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, dictKeepsWords: dictKeepsWordsSection, dictLock: dictLockSection, dictLockBlocked: dictLockBlockedSection, dictLockShots: dictLockShotsSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
+const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, previewLive: previewLiveSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, dictKeepsWords: dictKeepsWordsSection, dictSurvivesReload: dictSurvivesReloadSection, dictNoDoubleSend: dictNoDoubleSendSection, dictLock: dictLockSection, dictLockBlocked: dictLockBlockedSection, dictLockShots: dictLockShotsSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

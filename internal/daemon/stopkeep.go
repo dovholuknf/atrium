@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -30,8 +31,11 @@ const (
 const (
 	defaultGatePoll   = 250 * time.Millisecond
 	defaultGateGiveUp = 20 * time.Second
+	// launchGateGiveUp is the longer bound for a held launch or a new-context cycle, which a cold resume or a
+	// worktree clone can keep past 20s.
+	launchGateGiveUp = 90 * time.Second
 	// StopGateGiveUp is exported so a restarter waiting on this stop can outlast it.
-	StopGateGiveUp = defaultGateGiveUp
+	StopGateGiveUp = launchGateGiveUp
 )
 
 // leavesRunnersUp reports whether this stop ends fewer runners than the room holds, which is when the gate and the
@@ -64,19 +68,22 @@ func (d *Daemon) shortGate() {
 	if poll <= 0 {
 		poll = defaultGatePoll
 	}
-	if giveUp <= 0 {
-		giveUp = defaultGateGiveUp
-	}
-	deadline := time.Now().Add(giveUp)
+	override := giveUp > 0
+	start := time.Now()
 	var last string
 	for {
 		why := d.gateBusy()
 		if why == "" {
 			return
 		}
+		if !override {
+			giveUp = gateBound(why)
+		}
+		deadline := start.Add(giveUp)
 		if why != last {
 			log.Printf("[atrium] the stop is waiting for %s", why)
-			d.ap.Broadcast("stop-hold", map[string]any{"why": why, "until": deadline.UTC().Format(time.RFC3339)})
+			d.ap.Broadcast("stop-hold", map[string]any{"why": why, "until": deadline.UTC().Format(time.RFC3339),
+				"wait_seconds": int(giveUp / time.Second)})
 			last = why
 		}
 		if time.Now().After(deadline) {
@@ -86,6 +93,14 @@ func (d *Daemon) shortGate() {
 		}
 		time.Sleep(poll)
 	}
+}
+
+// gateBound is how long the gate waits on what gateBusy named.
+func gateBound(why string) time.Duration {
+	if strings.HasPrefix(why, "a launch in progress") || strings.HasPrefix(why, "a new-context cycle") {
+		return launchGateGiveUp
+	}
+	return defaultGateGiveUp
 }
 
 // gateBusy names what holds the gate, or is empty when nothing does.

@@ -119,6 +119,8 @@ type Note struct {
 	// is the hub's own list going the other way). Observed, bounded by the hub, never acted on. An older hub ignores it and
 	// an older room never sends it. See pathstate.go.
 	PathStates []PathState `json:"path_states,omitempty"`
+	// Restarting is a room saying it is winding down to start again, so the hub can tell a restart from a room that is gone.
+	Restarting bool `json:"restarting,omitempty"`
 	// Bye is a side closing deliberately, so the other end logs a shutdown
 	// rather than a failure.
 	Bye string `json:"bye,omitempty"`

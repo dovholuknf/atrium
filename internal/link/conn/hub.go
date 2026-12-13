@@ -34,6 +34,8 @@ import (
 
 // Hub accepts rooms and proxies to them.
 type Hub struct {
+	// restarting is the rooms that said they are restarting, by key, until they attach again. Under mu.
+	restarting map[string]time.Time
 	// peerKey, when set, replaces the package `peerKey` for this hub. A seam for tests.
 	peerKey func(net.Conn) string
 	T       Timings
@@ -557,6 +559,7 @@ func (h *Hub) control(ctx context.Context, name string, hi hello, conn net.Conn,
 		old.close("replaced by a newer connection from the same room")
 	}
 	h.rooms[wire.KeyOf(name)] = a
+	delete(h.restarting, wire.KeyOf(name))
 	h.mu.Unlock()
 	// A RECONNECT WITH A NEW VERSION COMES THROUGH HERE TOO, which is why this is
 	// the one place attach fires from: the fingerprint downstream decides whether
@@ -617,6 +620,9 @@ func (h *Hub) control(ctx context.Context, name string, hi hello, conn net.Conn,
 		var n note
 		if err := readJSON(br, &n); err != nil {
 			break
+		}
+		if n.Restarting && h.noteRestarting(name, a) {
+			h.changedNow()
 		}
 		if n.Access != nil {
 			acc := *n.Access
@@ -1040,6 +1046,42 @@ func (h *Hub) Rooms() []wire.Attached {
 		})
 	}
 	return out
+}
+
+// restartingCap is how long a room's word that it is restarting is believed, so one that never comes back reads as gone.
+const restartingCap = 5 * time.Minute
+
+// noteRestarting records a room's restart, unless its connection has been replaced, so a late note cannot re-add it.
+func (h *Hub) noteRestarting(name string, a *attached) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.rooms[wire.KeyOf(name)] != a {
+		return false
+	}
+	if h.restarting == nil {
+		h.restarting = map[string]time.Time{}
+	}
+	h.restarting[wire.KeyOf(name)] = time.Now()
+	return true
+}
+
+// ForgetRestarting drops a room's restart record, for a room that was deleted.
+func (h *Hub) ForgetRestarting(name string) {
+	h.mu.Lock()
+	delete(h.restarting, wire.KeyOf(name))
+	h.mu.Unlock()
+}
+
+// RestartingSince is when a room said it was winding down to restart, until it attaches again or the cap passes.
+func (h *Hub) RestartingSince(name string) (time.Time, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	t, ok := h.restarting[wire.KeyOf(name)]
+	if ok && time.Since(t) > restartingCap {
+		delete(h.restarting, wire.KeyOf(name))
+		return time.Time{}, false
+	}
+	return t, ok
 }
 
 // Has reports whether a room is attached right now.

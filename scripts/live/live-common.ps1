@@ -930,6 +930,14 @@ function Start-Task([string]$Launch, [string]$Tag) {
   return $name
 }
 
+# Test-InteractiveLogon says whether this user is logged on interactively, which Start-Task's InteractiveToken task needs
+# to run at all. Without it the task sits at 267011 for the whole 10s Start-Task waits, and a hub stays down that long.
+# A host with no quser answers $true, so the task is still tried.
+function Test-InteractiveLogon {
+  try { $null = & quser.exe $env:USERNAME 2>&1 } catch { return $true }
+  return $LASTEXITCODE -eq 0
+}
+
 # Start-Wmi starts a command line through Win32_Process Create: WmiPrvSE is its parent, so it is in no job of ours and
 # survives the terminal that ran the script. Hidden. Returns the pid, throws when WMI refuses.
 function Start-Wmi([string]$CommandLine) {
@@ -987,6 +995,10 @@ function Get-LoginPath {
 function Start-Jobless([string]$Command, [string]$Tag, [string]$Dir, [switch]$ViaTask) {
   if (-not $Dir) { throw "no working directory given for $Tag" }
   $route = if ($ViaTask) { 'task' } else { Get-StartRoute (Test-ProcessInJob $PID) }
+  if ($route -eq 'task' -and -not (Test-InteractiveLogon)) {
+    Say "$env:USERNAME is not logged on interactively, so a task would never run. starting $Tag through WMI"
+    $route = 'wmi'
+  }
   $record = Get-PathRecord
   if ($record) {
     Say "$Tag gets the room's PATH record first: $($record -join ';')"
@@ -1189,7 +1201,7 @@ function Format-RoomSkew($Row, [string]$HubCommit) {
 # Get-DeployNext is the command that deploys the rooms Get-RoomSkew found stale or offline. sg4-control takes the
 # opt-in form and a room deploy does not know is named on its own line, to be done by hand.
 function Get-DeployNext([string[]]$Names, [string]$Script) {
-  $deployable = 'hub', 'claude-sg4', 'sg3', 'm1mini', 'sgg', 'sgg-zrok'
+  $deployable = 'hub', 'claude-sg4', 'sg3', 'm1mini', 'oldmini-vm', 'sgg', 'sgg-zrok'
   $rooms = @($Names | Where-Object { $_ -in $deployable })
   $cmds = @()
   if ($rooms.Count) { $cmds += "pwsh -NoProfile -File $Script -Rooms $($rooms -join ',')" }

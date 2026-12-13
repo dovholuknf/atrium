@@ -177,7 +177,7 @@ function shareMain(id, path, imagesOf) {
     head.classList.add("shared");
     menu.replaceChildren(button("Stop sharing", () => act("DELETE"), "stop"));
     for (const n of [...head.children]) {
-      if (n === grp || n === cog || n.tagName === "CODE" || moved.indexOf(n) >= 0) continue;
+      if (n === grp || n === cog || n.tagName === "CODE" || n.classList.contains("markgrp") || moved.indexOf(n) >= 0) continue;
       moved.push(n);
     }
     for (const n of moved) menu.append(n);
@@ -297,6 +297,25 @@ if (document.body && document.body.dataset.source === "page" && document.getElem
   });
 }
 
+// MARK UP, behind the `markup` flag on top of `previews`: js/pagemark.js puts the queue's mark-up on this page.
+(function () {
+  let f = {};
+  try { f = JSON.parse(localStorage.getItem("atrium.flags") || "{}"); } catch (e) {}
+  const me = document.currentScript;
+  if (!f.markup || !f.previews || !me || !document.body || document.body.dataset.source !== "page" || !document.getElementById("share-grp")) return;
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = new URL("css/yourqueue.css", me.src).href;
+  document.head.append(css);
+  const load = (name, then) => {
+    const s = document.createElement("script");
+    s.src = new URL(name, me.src).href;
+    if (then) s.onload = then;
+    document.body.append(s);
+  };
+  load("js/yqmark.js", () => load("js/pagemark.js"));
+})();
+
 // The ? beside a share button explains it in a panel under the header, docked 12px from each side on a phone.
 (function () {
   let box = null;
@@ -321,3 +340,16 @@ if (document.body && document.body.dataset.source === "page" && document.getElem
   document.addEventListener("focusin", e => { const h = helpOf(e); if (h) show(h); });
   document.addEventListener("focusout", e => { if (helpOf(e)) hide(); });
 })();
+
+// A link clicked inside a preview frame reaches the server with no marker, so the wrapper it draws re-asks for the bare page.
+// A page that cannot be bare, a markdown file, keeps its wrapper and hides the header instead of asking again.
+if (document.body && document.body.dataset.source === "page" && document.getElementById("share-grp") && window.self !== window.top) {
+  const u = new URL(location.href);
+  if (u.searchParams.get("__frame") === "1") {
+    const h = document.querySelector("body > header");
+    if (h) h.hidden = true;
+  } else {
+    u.searchParams.set("__frame", "1");
+    location.replace(u.href);
+  }
+}

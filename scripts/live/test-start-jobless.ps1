@@ -107,6 +107,8 @@ try {
     return 200
   }
   function Start-Breakaway([string]$CommandLine, [string]$Dir) { $script:calls.Add("breakaway $CommandLine in $Dir"); return 300 }
+  $script:logon = $true
+  function Test-InteractiveLogon { $script:logon }
 
   function Reset([bool]$SelfInJob, [bool]$WmiFails, $WmiPidInJob, $BreakawayPidInJob) {
     $said.Clear(); $script:calls.Clear()
@@ -161,6 +163,14 @@ try {
   Check 'from a job with no task it starts through WMI and returns that pid' ($p -eq 200 -and $calls.Count -eq 2 -and $calls[0] -like 'task room *' -and $calls[1] -like 'wmi cmd.exe /c *launch-room-*.cmd*')
   Check 'it says the result is in no job' (($said -join "`n") -match 'in no job object')
   Check 'with no record it says so and names room-toolchain.ps1' (($said -join "`n") -match 'no PATH record at .*path\.txt.*room-toolchain\.ps1')
+
+  Reset $true $false $false $false
+  $script:taskFails = $false; $script:logon = $false
+  $p = Start-Jobless '"x.exe" run --log-dir logs' 'hub' $Base -ViaTask
+  Check 'with no interactive logon a task start goes straight to WMI and waits on no task' (
+    $p -eq 200 -and $calls.Count -eq 1 -and $calls[0] -like 'wmi cmd.exe /c *launch-hub-*.cmd*' -and
+    ($said -join "`n") -match 'is not logged on interactively, so a task would never run\. starting hub through WMI')
+  $script:taskFails = $true; $script:logon = $true
 
   New-LaunchScript $cmd '"x.exe" room' @('C:\tools\go\bin', 'C:\tools\100%jq', 'C:\bad"dir')
   $body = Get-Content $cmd -Raw

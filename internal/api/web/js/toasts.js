@@ -476,8 +476,8 @@ function toast(title, body, goTo, key, taskFor) {
 
 // ONE NOTICE PER HELD RESTART, updated in place while the hold names something else, gone when the restart goes ahead.
 let stopHoldEl = null;
-function stopHoldNotice(why) {
-  const body = "waiting for " + (why || "the sessions to go quiet");
+function stopHoldNotice(why, wait) {
+  const body = "waiting for " + (why || "the sessions to go quiet") + (wait > 20 ? ", up to " + wait + "s" : "");
   if (stopHoldEl && (stopHoldEl.isConnected || toastQueue.includes(stopHoldEl))) {
     stopHoldEl.querySelector(".what").textContent = body;
     stopHoldEl.dataset.sig = "restart held\0" + body;

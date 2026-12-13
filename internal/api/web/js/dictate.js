@@ -189,6 +189,8 @@ function dictShow(state, html, ms) {
   const dock = dictUI();
   if (!dock) return;
   dock.dataset.st = state;
+  delete dock.dataset.rec;
+  if (!state) setTimeout(dictShowRecovered);
   const pill = dock.querySelector(".dict-pill");
   clearTimeout(dictPillTimer);
   pill.innerHTML = html || "";
@@ -563,8 +565,66 @@ window.addEventListener("blur", () => {
   if (dictState === "listening") dictCancel();
 });
 
+// Words from a clip sent again after a reload stay in localStorage until copied or dismissed, and are never typed.
+const DICT_RECOVERED = "atrium.dictate.recovered";
+
+function dictRecovered() {
+  try { const v = JSON.parse(localStorage.getItem(DICT_RECOVERED) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+
+function dictRecoveredClear() {
+  try { localStorage.removeItem(DICT_RECOVERED); } catch (e) {}
+}
+
+function dictShowRecovered() {
+  const got = dictRecovered();
+  if (!got.length || !dictUI()) return;
+  if (dictState || dictTesting() || (dictDock.dataset.st && !dictDock.dataset.rec)) {
+    clearTimeout(dictShowRecovered.t);
+    dictShowRecovered.t = setTimeout(dictShowRecovered, 2000);
+    return;
+  }
+  const text = got.join("\n\n");
+  dictKeep(text, got.length === 1 ? "words from a clip sent again after the page reloaded" : "words from " + got.length + " clips sent again after the page reloaded");
+  dictDock.dataset.rec = "1";
+  const pill = dictDock.querySelector(".dict-pill");
+  pill.querySelector(".x").onclick = () => { dictRecoveredClear(); dictShow("", ""); };
+  pill.querySelector(".copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      pill.querySelector(".dict-title").textContent = "the clipboard refused the words, so select them here:";
+      return;
+    }
+    dictRecoveredClear();
+    dictKeep(text, "copied to clipboard", true);
+  };
+}
+
+function dictOnRecovered(text) {
+  if (!text) return;
+  try { localStorage.setItem(DICT_RECOVERED, JSON.stringify(dictRecovered().concat(text))); } catch (e) {}
+  dictShowRecovered();
+}
+
+window.addEventListener("atrium-voice-pending", e => {
+  const d = e.detail || {};
+  const ic = dictUI() && dictDock.querySelector(".dict-ic");
+  if (ic) {
+    if (d.pending) ic.dataset.pending = d.pending; else delete ic.dataset.pending;
+    const mic = dictDock.querySelector(".dict-mic");
+    dictMicTip(mic);
+    if (d.pending) mic.dataset.tip = d.pending + (d.pending === 1 ? " clip is" : " clips are") + " kept here until the hub answers, and sent again. " + mic.dataset.tip;
+  }
+  if (d.retry && dictState === "transcribing" && !dictTesting()) {
+    const hint = dictDock.querySelector(".dict-pill .hint");
+    if (hint) hint.textContent = "the hub is not answering, sending again (" + d.retry + "), the clip is kept";
+  }
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   dictUI();
+  // Set here and not at load: the board bundles this file ahead of m/js/voice.js and m/js/compose.js.
+  if (window.atriumVoice) window.atriumVoice.onRecovered = dictOnRecovered;
+  dictShowRecovered();
   const mic = document.getElementById("dk-testmic");
   if (!mic) return;
   mic.addEventListener("pointerdown", e => { e.preventDefault(); mic.setPointerCapture(e.pointerId); dictBegin(); });

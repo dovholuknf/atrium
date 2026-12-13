@@ -410,11 +410,34 @@ func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return string(b)
 	}
-	if body := open(true, false); !strings.Contains(body, `id="share-grp"`) || !strings.Contains(body, `src="./a.html"`) {
+	if body := open(true, false); !strings.Contains(body, `id="share-grp"`) || !strings.Contains(body, `src="./a.html?__frame=1"`) {
 		t.Fatalf("the cookie did not draw the bar: %q", body)
 	}
 	if body := open(false, true); strings.Contains(body, "share-grp") || !strings.Contains(body, "<p>hello</p>") {
 		t.Fatalf("a browser's own header drew the bar: %q", body)
+	}
+	frame := func(cookies map[string]string, header bool) string {
+		req, _ := http.NewRequest("GET", front.URL+"/room/r1/"+task.ID+"/files/a.html", nil)
+		req.Header.Set("Sec-Fetch-Dest", "iframe")
+		for k, v := range cookies {
+			req.AddCookie(&http.Cookie{Name: k, Value: v})
+		}
+		if header {
+			req.Header.Set(api.MarkupHeader, "1")
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	if body := frame(map[string]string{"atrium_previews": "1", "atrium_markup": "1"}, false); !strings.Contains(body, "js/pagemarkframe.js") {
+		t.Fatalf("the markup cookie did not reach the room: %q", body)
+	}
+	if body := frame(map[string]string{"atrium_previews": "1"}, true); strings.Contains(body, "pagemarkframe") {
+		t.Fatalf("a browser's own markup header put the helper in: %q", body)
 	}
 	pdf := ""
 	{

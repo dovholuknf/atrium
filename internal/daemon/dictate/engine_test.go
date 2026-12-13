@@ -6,7 +6,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestAskSendsPromptAndReadsText(t *testing.T) {
@@ -74,5 +77,66 @@ func TestCheckURL(t *testing.T) {
 		if err := CheckURL(c.url, c.confirm); (err == nil) != c.ok {
 			t.Errorf("CheckURL(%q, %v) = %v", c.url, c.confirm, err)
 		}
+	}
+}
+
+// TestMain lets the test binary stand in for whisper-server: it answers / only once the gate file exists.
+func TestMain(m *testing.M) {
+	if gate := os.Getenv("ATRIUM_FAKE_WHISPER_GATE"); gate != "" {
+		fakeWhisper(gate)
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func fakeWhisper(gate string) {
+	port := ""
+	for i, a := range os.Args {
+		if a == "--port" && i+1 < len(os.Args) {
+			port = os.Args[i+1]
+		}
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := os.Stat(gate); err != nil {
+			http.Error(w, "loading", http.StatusServiceUnavailable)
+		}
+	})
+	mux.HandleFunc("/inference", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"text":"warm"}`))
+	})
+	_ = http.ListenAndServe("127.0.0.1:"+port, mux)
+}
+
+func TestCallerGoneLeavesWhisperLoading(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "up")
+	t.Setenv("ATRIUM_FAKE_WHISPER_GATE", gate)
+	e := &Engine{Conf: func() (string, string) { return os.Args[0], "model.bin" }}
+	defer e.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if err := e.Warm(ctx); err == nil {
+		t.Fatal("warm answered before the server was up")
+	}
+	e.mu.Lock()
+	cmd, exited := e.cmd, e.exited
+	e.mu.Unlock()
+	if cmd == nil {
+		t.Fatal("a caller that went away stopped the loading server")
+	}
+	select {
+	case <-exited:
+		t.Fatal("a caller that went away killed the loading server")
+	default:
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Transcribe(context.Background(), []byte("RIFF....WAVE"), "")
+	if err != nil || got != "warm" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if e.cmd != cmd {
+		t.Fatal("the retry started a second server instead of using the loading one")
 	}
 }

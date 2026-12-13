@@ -259,7 +259,7 @@
     },
     "docs-files": {
       "page": "docs, files, the reader, change requests",
-      "units": ["boardDocs", "boardFiles", "docsPage", "fileView", "fileBack", "artifacts", "fileLinkDrawer", "boardLive","fileMenu", "fileMenuHTML", "htmlTab", "fileLinksView", "keptFileLink", "markdownTab", "readerRaw", "docShare", "coverPoll", "coverSteps"],
+      "units": ["boardDocs", "boardFiles", "docsPage", "fileView", "fileBack", "artifacts", "fileLinkDrawer", "boardLive","fileMenu", "fileMenuHTML", "htmlTab", "fileLinksView", "keptFileLink", "markdownTab", "readerRaw", "docShare", "pageMark", "coverPoll", "coverSteps"],
       "sources": [
         "internal/api/web/js/notes-files.js",
         "internal/api/web/js/previews.js",
@@ -268,6 +268,8 @@
         "internal/api/web/read.js",
         "internal/api/web/read.html",
         "internal/api/web/readview.js",
+        "internal/api/web/js/pagemark.js",
+        "internal/api/web/js/pagemarkframe.js",
         "internal/api/web/read.css",
         "internal/api/web/share.html",
         "internal/api/web/css/files.css",
@@ -314,7 +316,7 @@
       "file": "scripts/board-tests/settings.js",
       "page": "settings, themes and skins, providers, preferences",
       "units": [
-        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "previewLive", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "boardStalls", "dropdownsInstant", "dictBoop", "dictKeepsWords", "dictLock", "dictLockBlocked", "dictLockShots", "prefsEverywhere", "alias", "parent"
+        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "previewLive", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "boardStalls", "dropdownsInstant", "dictBoop", "dictKeepsWords", "dictSurvivesReload", "dictNoDoubleSend", "dictLock", "dictLockBlocked", "dictLockShots", "prefsEverywhere", "alias", "parent"
       ],
       "sources": [
         "internal/api/web/js/alias.js",

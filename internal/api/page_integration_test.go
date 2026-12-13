@@ -477,10 +477,10 @@ func TestEveryPreviewKindOpensUnderTheShareBarOnlyWithTheFlagAndOnlyAsTheTopDocu
 	os.WriteFile(filepath.Join(work, "x.bin"), []byte("bin"), 0o644)
 
 	for _, c := range []struct{ path, want string }{
-		{"m/index.html", `<iframe class="pageframe" src="./index.html"`},
-		{"m/", `<iframe class="pageframe" src="./"`},
+		{"m/index.html", `<iframe class="pageframe" src="./index.html?__frame=1"`},
+		{"m/", `<iframe class="pageframe" src="./?__frame=1"`},
 		{"r.pdf", `src="/v1/tasks/` + task.ID + `/files/view?path=r.pdf"`},
-		{"c.png", `<img class="pic" src="./c.png"`},
+		{"c.png", `<img class="pic" src="./c.png?__frame=1"`},
 		{"b.log", `<pre class="text">&lt;b&gt;a &amp; b&lt;/b&gt;</pre>`},
 	} {
 		w := pageBar(s, task.ID, c.path, "document", true)
@@ -507,5 +507,125 @@ func TestEveryPreviewKindOpensUnderTheShareBarOnlyWithTheFlagAndOnlyAsTheTopDocu
 	}
 	if w := pageBar(s, task.ID, "m/", "document", true); !strings.Contains(w.Body.String(), `data-path="m/index.html"`) {
 		t.Errorf("a folder shares the wrong file: %q", w.Body.String())
+	}
+}
+
+func TestAPlainHttpBrowserWithNoSecFetchHeadersStillGetsTheBarAndTheFrameHelper(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "p.html"), []byte("<html><body><p>page</p></body></html>"), 0o644)
+	os.WriteFile(filepath.Join(work, "p.css"), []byte("p{}"), 0o644)
+	os.WriteFile(filepath.Join(work, "c.png"), []byte("png"), 0o644)
+	open := func(p, accept string) string {
+		p, q, _ := strings.Cut(p, "?")
+		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/"+p+"?"+q, nil)
+		r.SetPathValue("id", task.ID)
+		r.SetPathValue("path", p)
+		r.Header.Set(PagePrefixHeader, "/room/r/"+task.ID+"/files/")
+		r.Header.Set(PreviewsHeader, "1")
+		r.Header.Set(MarkupHeader, "1")
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
+		w := httptest.NewRecorder()
+		s.servePage(w, r)
+		return w.Body.String()
+	}
+	nav := "text/html,application/xhtml+xml,*/*;q=0.8"
+	if body := open("p.html", nav); !strings.Contains(body, "share-grp") || !strings.Contains(body, `src="./p.html?__frame=1"`) {
+		t.Errorf("a navigation got no bar: %q", body)
+	}
+	if body := open("c.png", nav); !strings.Contains(body, "share-grp") {
+		t.Errorf("an image navigation got no bar: %q", body)
+	}
+	frame := open("p.html?__frame=1", nav)
+	if strings.Contains(frame, "share-grp") || !strings.Contains(frame, "pagemarkframe.js") {
+		t.Errorf("the marked frame is not the page with the helper: %q", frame)
+	}
+	rv := pageVia(s, task.ID, "_board/readview.js").Body.String()
+	if !strings.Contains(rv, "window.self !== window.top") || !strings.Contains(rv, `"__frame"`) || !strings.Contains(rv, "h.hidden = true") {
+		t.Error("a wrapper that finds itself in a frame does not ask again with the marker")
+	}
+	for _, c := range []struct{ p, accept string }{{"p.html", "*/*"}, {"p.html", ""}, {"p.css", "text/css,*/*;q=0.1"}, {"c.png", "image/avif,image/*,*/*;q=0.8"}, {"p.html?raw=1", nav}} {
+		if body := open(c.p, c.accept); strings.Contains(body, "share-grp") || strings.Contains(body, "pagemarkframe.js") {
+			t.Errorf("%v was wrapped or marked: %q", c, body)
+		}
+	}
+}
+
+func TestAPreviewFrameCarriesTheMarkUpHelperOnlyWithBothFlagsAndOnlyInTheFrame(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "p.html"), []byte("<html><body><p>page</p></body></html>"), 0o644)
+	os.WriteFile(filepath.Join(work, "p.css"), []byte("p{}"), 0o644)
+	open := func(p, dest string, previews, markup bool) string {
+		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/"+p, nil)
+		r.SetPathValue("id", task.ID)
+		r.SetPathValue("path", p)
+		r.Header.Set(PagePrefixHeader, "/room/r/"+task.ID+"/files/")
+		if dest != "" {
+			r.Header.Set("Sec-Fetch-Dest", dest)
+		}
+		if previews {
+			r.Header.Set(PreviewsHeader, "1")
+		}
+		if markup {
+			r.AddCookie(&http.Cookie{Name: "atrium_markup", Value: "1"})
+		}
+		w := httptest.NewRecorder()
+		s.servePage(w, r)
+		return w.Body.String()
+	}
+	tag := `<script src="/room/r/` + task.ID + `/files/_board/js/pagemarkframe.js"></script></body>`
+	if body := open("p.html", "iframe", true, true); !strings.Contains(body, tag) {
+		t.Errorf("the frame has no helper before </body>: %q", body)
+	}
+	for _, c := range []struct {
+		path, dest       string
+		previews, markup bool
+	}{{"p.html", "iframe", true, false}, {"p.html", "iframe", false, true}, {"p.html", "", true, true},
+		{"p.html", "document", true, true}, {"p.css", "iframe", true, true}} {
+		if body := open(c.path, c.dest, c.previews, c.markup); strings.Contains(body, "pagemarkframe") {
+			t.Errorf("%s as %q, previews %v, markup %v: the helper is in %q", c.path, c.dest, c.previews, c.markup, body)
+		}
+	}
+}
+
+func TestAPageAssetIsCacheableAndAnswers304WhileThePageStaysNoStore(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>x</p>"), 0o644)
+	os.WriteFile(filepath.Join(work, "b.js"), []byte("1"), 0o644)
+
+	if cc := pageGet(s, task.ID, "a.html").Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("page cache = %q", cc)
+	}
+	w := pageGet(s, task.ID, "b.js")
+	etag := w.Header().Get("ETag")
+	if cc := w.Header().Get("Cache-Control"); etag == "" || !strings.Contains(cc, "max-age") {
+		t.Fatalf("asset = %q %q", cc, etag)
+	}
+	r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/b.js", nil)
+	r.SetPathValue("id", task.ID)
+	r.SetPathValue("path", "b.js")
+	r.Header.Set("If-None-Match", etag)
+	w2 := httptest.NewRecorder()
+	s.servePage(w2, r)
+	if w2.Code != http.StatusNotModified {
+		t.Fatalf("revalidate = %d", w2.Code)
+	}
+}
+
+func TestACachedPageCSSVariesOnHowItIsOpened(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "a.css"), []byte("p{}"), 0o644)
+	w := pageGet(s, task.ID, "a.css")
+	if !strings.Contains(w.Header().Get("Cache-Control"), "max-age") || !strings.Contains(w.Header().Get("Vary"), "Sec-Fetch-Dest") {
+		t.Fatalf("css = %v", w.Header())
 	}
 }

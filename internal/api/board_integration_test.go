@@ -168,6 +168,15 @@ func pageScripts(t *testing.T, page, other string) []scriptFile {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A preview page's scripts are loaded by readview.js, and the frame's helper is put in by page.go.
+	previewLoads, err := os.ReadFile(filepath.Join("web", "readview.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frameLoads, err := os.ReadFile("page.go")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ondisk, err := os.ReadDir(filepath.Join("web", "js"))
 	if err != nil {
@@ -175,7 +184,8 @@ func pageScripts(t *testing.T, page, other string) []scriptFile {
 	}
 	for _, e := range ondisk {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".js") && !seen[e.Name()] &&
-			!strings.Contains(string(otherLoads), `<script src="/js/`+e.Name()+`"`) {
+			!strings.Contains(string(otherLoads), `<script src="/js/`+e.Name()+`"`) &&
+			!strings.Contains(string(previewLoads), `"js/`+e.Name()+`"`) && !strings.Contains(string(frameLoads), "`js/"+e.Name()+`"`) {
 			t.Errorf("web/js/%s is never loaded by "+page+" or "+other+", so it is dead code "+
 				"that reads as live", e.Name())
 		}

@@ -14,6 +14,20 @@ const PreviewsHeader = "X-Atrium-Previews"
 // previewsCookie is set by the board while its `previews` flag is on, so the room knows to draw the share bar.
 const previewsCookie = "atrium_previews"
 
+// MarkupHeader is how the hub tells a room the browser has the `markup` experimental flag on.
+const MarkupHeader = "X-Atrium-Markup"
+
+// markupCookie is set by the board while its `markup` flag is on, so the room puts the mark-up helper in a preview's frame.
+const markupCookie = "atrium_markup"
+
+func (s *Server) markupOn(r *http.Request) bool {
+	if r.Header.Get(MarkupHeader) == "1" {
+		return true
+	}
+	c, err := r.Cookie(markupCookie)
+	return err == nil && c.Value == "1"
+}
+
 func (s *Server) previewsOn(r *http.Request) bool {
 	if r.Header.Get(PreviewsHeader) == "1" {
 		return true
@@ -53,7 +67,23 @@ func PageKind(ext string) string {
 // pageWantsBar is a top-level open of the file, the only one the bar is drawn for: a frame, an <img> or a fetch of the
 // same address gets the file as it is, and so does a browser that does not say.
 func pageWantsBar(r *http.Request) bool {
-	return r.Header.Get("Sec-Fetch-Dest") == "document" && r.URL.Query().Get("raw") != "1"
+	q := r.URL.Query()
+	if q.Get("raw") == "1" || q.Get(pageFrameParam) == "1" {
+		return false
+	}
+	if d := r.Header.Get("Sec-Fetch-Dest"); d != "" {
+		return d == "document"
+	}
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// pageFrameParam marks the wrapper's own frame or <img> request, because a browser sends no Sec-Fetch-Dest to a plain
+// http origin such as http://atrium.ziti.
+const pageFrameParam = "__frame"
+
+// pageFramed is whether the request is the wrapper's frame, by its marker or by the browser saying so.
+func pageFramed(r *http.Request) bool {
+	return r.URL.Query().Get(pageFrameParam) == "1" || r.Header.Get("Sec-Fetch-Dest") == "iframe"
 }
 
 // pageTextCap is as much of a text file as the bar's page draws. The rest is Raw.
@@ -74,19 +104,21 @@ func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byt
 		self += "?" + r.URL.RawQuery
 	}
 	raw := self + "?raw=1"
+	frame := self + "?" + pageFrameParam + "=1"
 	if r.URL.RawQuery != "" {
 		raw = self + "&raw=1"
+		frame = self + "&" + pageFrameParam + "=1"
 	}
 	controls := ""
 	var body string
 	switch kind {
 	case "html":
-		body = `<iframe class="pageframe" src="` + html.EscapeString(self) + `" title="` + html.EscapeString(name) + `"></iframe>`
+		body = `<iframe class="pageframe" src="` + html.EscapeString(frame) + `" title="` + html.EscapeString(name) + `"></iframe>`
 	case "pdf":
 		body = `<iframe class="pdf" src="/v1/tasks/` + url.PathEscape(id) + `/files/view?path=` + url.QueryEscape(rel) +
 			`" title="the PDF"></iframe>`
 	case "image":
-		body = `<img class="pic" src="` + html.EscapeString(self) + `" alt="` + html.EscapeString(name) + `">`
+		body = `<img class="pic" src="` + html.EscapeString(frame) + `" alt="` + html.EscapeString(name) + `">`
 	default:
 		controls = pageMarkdownControls[:strings.Index(pageMarkdownControls, `<span class="zoom" id="width"`)]
 		cut := ""

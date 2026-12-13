@@ -1622,7 +1622,7 @@ function connect() {
   es.addEventListener("stop-hold", e => {
     let d = {};
     try { d = JSON.parse(e.data) || {}; } catch (err) { return; }
-    stopHoldNotice(d.why);
+    stopHoldNotice(d.why, Number(d.wait_seconds) || 0);
   });
   es.addEventListener("going-down", e => {
     stopHoldClear();

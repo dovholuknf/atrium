@@ -685,6 +685,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	reminders := proxy.NewReminders(store)
 	proxy.SetReminders(reminders)
 	go reminders.Run(ctx)
+	go proxy.WarmDictation(ctx)
 	startCIHook(ctx, f.ciHookService, store, ht, proxy)
 	ht.Add(link.TransportItem{
 		Name: link.TransportBoardZiti, Label: "Board over ziti", Kind: "board-ziti", DefaultService: "atrium-board",

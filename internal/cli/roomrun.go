@@ -517,7 +517,8 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		// IDLE CPU rides on the heartbeat, so the hub can break a tie between rooms with the same session count.
 		IdleCPU: roomstats.NewIdleMeter().Idle,
 		// WHETHER CLAUDE'S LOGIN HERE IS REVOKED, on the beat, so the hub can show it and ring once.
-		Login: d.LoginNeededReason,
+		Restarting: roomRestarting.Load,
+		Login:      d.LoginNeededReason,
 		// THE ROOM'S DISK NOTICE, on the beat, so the hub's Terminals tab can show one banner per room that is low.
 		Disk: d.DiskNotice,
 		// THE ROOM'S RUNAWAY PROCESSES, on the beat, beside the disk banner.

@@ -723,3 +723,31 @@ func TestAScratchCardThatClosesWhenDoneKeepsTheFileItsReportNames(t *testing.T) 
 		t.Fatalf("the report did not outlive the close: %q, %v", got, err)
 	}
 }
+
+func TestASweepWhoseHoldBeganBeforeAStopReleasesItsKeysAtOnce(t *testing.T) {
+	t.Parallel()
+	d, _ := homeRoom(t)
+	task, _, dd := worktreeHome(t, d, homeRepo(t))
+	endCard(t, d, task.ID, store.StatusDone)
+	if err := d.st.SetTags(task.ID, []string{api.ClosedTag}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.st.BackdateActivity(task.ID, WokenGuard+time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	var heldAtStop string
+	d.afterSweepHold = func() {
+		heldAtStop = d.launching.HeldKey()
+		d.stop.begin()
+	}
+	if out := d.sweepEndedFolders(context.Background()); len(out) != 0 {
+		t.Fatalf("a sweep went on after the stop began: %q", sweptPaths(out))
+	}
+	if heldAtStop == "" {
+		t.Fatal("the sweep held no launch key when the stop began, so this proves nothing")
+	}
+	if key := d.launching.HeldKey(); key != "" {
+		t.Fatalf("the sweep kept %s after the stop began", key)
+	}
+	homeStays(t, dd)
+}

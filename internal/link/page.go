@@ -48,6 +48,10 @@ func (p *Proxy) servePage(w http.ResponseWriter, r *http.Request) bool {
 	if c, err := r.Cookie("atrium_previews"); err == nil && c.Value == "1" {
 		out.Header.Set("X-Atrium-Previews", "1")
 	}
+	out.Header.Del("X-Atrium-Markup")
+	if c, err := r.Cookie("atrium_markup"); err == nil && c.Value == "1" {
+		out.Header.Set("X-Atrium-Markup", "1")
+	}
 	// The room names it too: internal/api/page.go PagePrefixHeader.
 	out.Header.Set("X-Atrium-Page-Prefix", "/room/"+room+"/"+card+"/files/")
 	p.proxy.ServeHTTP(w, out)

@@ -110,8 +110,12 @@ func (d *Daemon) wokenLately(t *store.Task, now time.Time) bool {
 }
 
 // holdCards takes the launch lock of every card, so no resume starts while their folder goes, and re-reads each
-// under it. False when a launch holds one now or a card is no longer ended.
+// under it. False when a launch holds one now, a card is no longer ended, or a stop is under way, since the stop gate
+// waits on any launch key and a sweep over many folders would hold it for minutes.
 func (d *Daemon) holdCards(cards []*store.Task, fixtures map[string]bool) (func(), bool) {
+	if d.stop.stopping() {
+		return nil, false
+	}
 	var keys []string
 	for _, t := range cards {
 		if t != nil {
@@ -225,10 +229,13 @@ func (d *Daemon) sweepHome(ctx context.Context, row store.CardHome, users func(s
 	}
 	release, ok := d.holdCards(append(cards, t), fixtures)
 	if !ok {
-		d.sweepKeep(row.Path, "a launch or resume holds its card")
+		d.sweepKeep(row.Path, d.holdRefusal())
 		return FolderSwept{}, false
 	}
 	defer release()
+	if d.afterSweepHold != nil {
+		d.afterSweepHold()
+	}
 	if _, err := os.Lstat(filepath.FromSlash(row.Path)); os.IsNotExist(err) {
 		_ = d.st.CardHomeSet(row.Path, store.CardHomeRemoved, "the folder was already gone", row.Owed)
 		return FolderSwept{}, false
@@ -236,6 +243,9 @@ func (d *Daemon) sweepHome(ctx context.Context, row store.CardHome, users func(s
 	dd := d.RowDirs(row)
 	if why := unseenWork(t, dd.Work); why != "" {
 		d.sweepKeep(row.Path, why)
+		return FolderSwept{}, false
+	}
+	if d.sweepYields(row.Path) {
 		return FolderSwept{}, false
 	}
 	if row.Kind == store.CardHomeScratch && (t == nil || !small.HasTag(t.Tags, api.ClosedTag)) && filesNoGit(dd) {
@@ -265,6 +275,9 @@ func (d *Daemon) sweepHome(ctx context.Context, row store.CardHome, users func(s
 			force, stashed = true, name
 		}
 	}
+	if d.sweepYields(row.Path) {
+		return FolderSwept{}, false
+	}
 	more, clones, err := d.sweepCheckouts(ctx, t, row, dd)
 	if err != nil {
 		d.sweepKeep(row.Path, err.Error())
@@ -274,6 +287,9 @@ func (d *Daemon) sweepHome(ctx context.Context, row store.CardHome, users func(s
 		return FolderSwept{}, false
 	}
 	stashed = strings.Join(append(strings.Fields(stashed), more...), " ")
+	if d.sweepYields(row.Path) {
+		return FolderSwept{}, false
+	}
 	bytes := home.HomeBytes(row.Path)
 	removed, kept, br, gone := d.ReclaimHomeBranch(t, row, force)
 	if !removed {
@@ -468,6 +484,24 @@ func (d *Daemon) sweepStashOf(ctx context.Context, t *store.Task, dir, branch, w
 	return name, nil
 }
 
+// holdRefusal is why holdCards said no.
+func (d *Daemon) holdRefusal() string {
+	if d.stop.stopping() {
+		return "a stop has begun, so the sweep leaves it for the next room"
+	}
+	return "a launch or resume holds its card"
+}
+
+// sweepYields says a stop has begun, so the caller returns and its deferred release frees the launch keys the stop
+// gate is waiting on instead of holding them through the next git step.
+func (d *Daemon) sweepYields(path string) bool {
+	if !d.stop.stopping() {
+		return false
+	}
+	d.sweepKeep(path, d.holdRefusal())
+	return true
+}
+
 func (d *Daemon) sweepKeep(path, why string) {
 	if prev, ok := sweepKept.Load(path); ok && prev == why {
 		return
@@ -574,15 +608,21 @@ func (d *Daemon) sweepWorktree(ctx context.Context, clone, dir, branch string, u
 	}
 	release, ok := d.holdCards(cards, nil)
 	if !ok {
-		d.sweepKeep(dir, "a launch or resume holds its card")
+		d.sweepKeep(dir, d.holdRefusal())
 		return FolderSwept{}, false
 	}
 	defer release()
+	if d.afterSweepHold != nil {
+		d.afterSweepHold()
+	}
 	for _, t := range cards {
 		if why := unseenWork(t, dir); why != "" {
 			d.sweepKeep(dir, why)
 			return FolderSwept{}, false
 		}
+	}
+	if d.sweepYields(dir) {
+		return FolderSwept{}, false
 	}
 	var last *store.Task
 	for _, t := range cards {
@@ -597,6 +637,9 @@ func (d *Daemon) sweepWorktree(ctx context.Context, clone, dir, branch string, u
 		branch = br
 	}
 	stashed := ""
+	if d.sweepYields(dir) {
+		return FolderSwept{}, false
+	}
 	if why != "" {
 		name, err := d.sweepStashOf(ctx, last, dir, branch, why)
 		if err != nil {
@@ -604,6 +647,9 @@ func (d *Daemon) sweepWorktree(ctx context.Context, clone, dir, branch string, u
 			return FolderSwept{}, false
 		}
 		stashed = name
+	}
+	if d.sweepYields(dir) {
+		return FolderSwept{}, false
 	}
 	bytes := home.HomeBytes(dir)
 	if _, err := shared.GitIn(clone, gitexec.WorktreeRemove{Path: dir, Force: 2}); err != nil {

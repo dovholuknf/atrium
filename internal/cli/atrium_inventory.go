@@ -88,6 +88,9 @@ func (i inventory) Known() ([]link.Known, error) {
 		// number beside a live one is the third state decision 15 exists to
 		// rule out.
 		if !k.Attached {
+			if t, ok := i.hub.RestartingSince(r.Name); ok {
+				k.RestartingAt = &t
+			}
 			if n, err := i.store.CardCount(r.ID); err == nil {
 				k.Cards = n
 			}
@@ -141,6 +144,7 @@ func (i inventory) ForgetRoom(name string) error {
 	if err != nil {
 		return knownRooms(i.store, name, err)
 	}
+	i.hub.ForgetRestarting(name)
 	return i.store.Force(r.ID, "forgotten from the board")
 }
 

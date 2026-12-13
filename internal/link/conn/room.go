@@ -66,6 +66,8 @@ type Room struct {
 	IdleCPU func() (float64, bool)
 	// Login says why this room's claude login needs doing, "" when it does not. Nil says nothing.
 	Login func() string
+	// Restarting says this room is winding down to start again. Nil says nothing.
+	Restarting func() bool
 	// Disk says the room's disk notice, "" while every drive is fine. Nil says nothing.
 	Disk func() string
 	// Runaway says the room's host watch lines, "" while nothing is flagged. Nil says nothing.
@@ -541,6 +543,7 @@ func (r *Room) beat(ctx context.Context, conn net.Conn) {
 	defer t.Stop()
 	fast := time.NewTicker(paceBeat)
 	defer fast.Stop()
+	told := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -549,6 +552,10 @@ func (r *Room) beat(ctx context.Context, conn net.Conn) {
 			if r.gitBusy() && r.say(conn, note{Beat: time.Now().UnixMilli()}) != nil {
 				_ = conn.Close()
 				return
+			}
+			if !told && r.Restarting != nil && r.Restarting() {
+				told = true
+				_ = r.say(conn, note{Restarting: true})
 			}
 		case <-t.C:
 			n := note{Beat: time.Now().UnixMilli()}

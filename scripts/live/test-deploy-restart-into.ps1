@@ -124,6 +124,12 @@ try {
     $deploy -match "Request-LocalRestartInto 'claude-sg4'" -and $deploy -match '(?s)if \(Get-RoomService\) \{\s*&"\$PSScriptRoot\\deploy-batch\.ps1"')
   Check 'sg4-control deploys by restart-into unless it is a service' ($deploy -match "-not \(Get-ControlService\)\) \{\s*\`$results\['sg4-control'\] = Request-LocalRestartInto 'sg4-control'")
   Check 'claude-sg4 restarts before the hub' ($deploy.IndexOf("Request-LocalRestartInto 'claude-sg4'") -lt $deploy.IndexOf('deploy-hub-only.ps1" -WhatIf'))
+  $hubOnly = Get-Content -Raw "$PSScriptRoot\deploy-hub-only.ps1"
+  Check 'new contexts are waited out before the heads-up covers the boards' (
+    $deploy.IndexOf('Wait-NewContextsDone') -ge 0 -and $deploy.IndexOf('Wait-NewContextsDone') -lt $deploy.IndexOf('Invoke-HeadsUp') -and
+    $hubOnly.IndexOf('Wait-NewContextsDone') -lt $hubOnly.IndexOf('Invoke-HeadsUp'))
+  Check 'nothing waits between the hub-only gate and the stop' (
+    $hubOnly.Substring($hubOnly.IndexOf('Invoke-HeadsUp'), $hubOnly.IndexOf('Stop-Hub') - $hubOnly.IndexOf('Invoke-HeadsUp')) -notmatch 'Wait-')
 } finally {
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
