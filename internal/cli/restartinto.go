@@ -225,16 +225,30 @@ type swapper struct {
 	self  string
 	start func(string, roomLaunch) (*os.Process, string, error)
 	up    func(p *os.Process, human string) bool
+	grace time.Duration
 }
 
 func (s *swapper) swap(l roomLaunch, newExe string, oldPid int, after time.Duration) bool {
 	restartLog(l.dir, "restart-into: waiting for the previous room to release %s", l.human)
-	if !waitForRoomRestart(after, l.human) {
-		restartLog(l.dir, "restart-into: %s still held after %s, the new build was not swapped in", l.human, roomStopGrace)
-		return false
+	time.Sleep(after)
+	grace := s.grace
+	if grace <= 0 {
+		grace = roomStopGrace
 	}
-	for deadline := time.Now().Add(roomStopGrace); oldPid > 0 && pidAlive(oldPid) && time.Now().Before(deadline); {
-		time.Sleep(250 * time.Millisecond)
+	if oldPid > 0 && pidAlive(oldPid) {
+		restartLog(l.dir, "restart-into: waiting for the previous room, pid %d, to exit", oldPid)
+		for deadline := time.Now().Add(grace); pidAlive(oldPid); {
+			if time.Now().After(deadline) {
+				restartLog(l.dir, "restart-into: the previous room, pid %d, still runs after %s, the new build was not "+
+					"swapped in", oldPid, grace)
+				return false
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
+	if !waitForRoomPort(0, l.human, grace) {
+		restartLog(l.dir, "restart-into: %s still held after %s, the new build was not swapped in", l.human, grace)
+		return false
 	}
 	prev := swapSibling(s.self, "prev")
 	setAside(prev)

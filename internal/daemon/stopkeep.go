@@ -30,6 +30,8 @@ const (
 const (
 	defaultGatePoll   = 250 * time.Millisecond
 	defaultGateGiveUp = 2 * time.Minute
+	// StopGateGiveUp is exported so a restarter waiting on this stop can outlast it.
+	StopGateGiveUp = defaultGateGiveUp
 )
 
 // leavesRunnersUp reports whether this stop ends fewer runners than the room holds, which is when the gate and the

@@ -3,6 +3,7 @@
 package daemon
 
 import (
+	"fmt"
 	"github.com/dovholuknf/atrium/internal/daemon/cycle"
 	"strings"
 	"sync"
@@ -219,6 +220,39 @@ func TestHookDeliveryClearsTheHeldSignal(t *testing.T) {
 	}
 	if a := d.act.get(target.ID); a != nil && a.HeldPeer != "" {
 		t.Fatalf("the board signal still says a message is held after delivery: %+v", a)
+	}
+}
+
+// u-018: says the PreToolUse hook carried mid-turn must leave the card's mail badge, not read as still waiting.
+func TestSaysCarriedByThePreToolUseHookClearTheMailBadge(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	target, r, _ := peerPair(t, d)
+	t.Cleanup(func() { d.pending.stopAll() })
+	r.noteOperatorTyped([]byte("half a thou"))
+	for i := 0; i < 10; i++ {
+		sayViaMessage(t, d, "room-e/orchestrator", target.ID, fmt.Sprintf("say %d", i))
+	}
+	d.act.set(target.ID, ActivityTool, "Bash")
+	if a := d.act.get(target.ID); a == nil || a.HeldCount != 10 {
+		t.Fatalf("the badge does not count the 10 waiting says: %+v", a)
+	}
+
+	_, auto, err := d.onPermRequest(PermissionRequest{
+		Agent: target.WireName, TaskID: target.ID, Tool: "Bash", Command: "ls", Cwd: target.Worktree,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if auto == nil || !strings.Contains(auto.Reason, "say 9") {
+		t.Fatalf("the PreToolUse hook did not carry the says: %+v", auto)
+	}
+
+	if a := d.act.get(target.ID); a != nil && (a.HeldPeer != "" || a.HeldCount != 0) {
+		t.Fatalf("the badge still counts says the hook delivered: %+v", a)
+	}
+	if n, _ := d.st.UndeliveredCount(target.ID); n != 0 {
+		t.Fatalf("%d says still read as undelivered after the hook carried them", n)
 	}
 }
 

@@ -138,3 +138,55 @@ func TestALaunchIsRefusedWhenTheRunnerProbeSaysSignedOutAndAsksAgainEveryTime(t 
 		t.Fatalf("probed %d times, a signed in answer must be cached", asked)
 	}
 }
+
+func TestALaunchIsRefusedUntilClaudeHasFinishedItsFirstRunSetup(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	d.login.probe = func(string) string { return "in" }
+	done := false
+	d.login.onboarded = func() bool { return done }
+	err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"})
+	if err == nil || !strings.Contains(err.Error(), "first-run setup") || !strings.Contains(err.Error(), d.RoomWord()) {
+		t.Fatalf("launch answered %v, wanted the first-run setup refusal", err)
+	}
+	done = true
+	if err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"}); err != nil {
+		t.Fatalf("launch refused after setup: %v", err)
+	}
+}
+
+func TestTheCapabilityTickFillsTheReadinessCacheSoALaunchPaysNoCheck(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	var asked int
+	d.login.probe = func(string) string { asked++; return "in" }
+	d.checkClaudeReadyOnTick()
+	if err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if asked != 1 {
+		t.Fatalf("probed %d times, the tick should have paid the only one", asked)
+	}
+}
+
+func TestOnboardingIsUnknownWhenTheConfigFileIsMissingAndRefusesOnlyWhenItSaysNotDone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for p, want := range map[string]bool{
+		filepath.Join(dir, "missing.json"):                      true,
+		write("done.json", `{"hasCompletedOnboarding":true}`):   true,
+		write("false.json", `{"hasCompletedOnboarding":false}`): false,
+		write("absent.json", `{}`):                              false,
+	} {
+		if got := onboardedAt(p); got != want {
+			t.Errorf("%s: %v, want %v", filepath.Base(p), got, want)
+		}
+	}
+}

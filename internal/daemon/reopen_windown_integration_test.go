@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/testwait"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
+	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -241,6 +243,29 @@ func TestAnAskedExitStaysDown(t *testing.T) {
 	}
 	if asked, _ := d.st.ExitAsked(task.ID); asked {
 		t.Fatal("a launch after the exit did not undo it")
+	}
+}
+
+// A closed card woken by hand is open again: it drops atrium:closed, so the next restart brings it back.
+func TestAClosedCardWokenByHandIsReopenedOnRestart(t *testing.T) {
+	d := testDaemon(t)
+	task := shellCard(t, d)
+	if err := d.st.SetTags(task.ID, []string{api.ClosedTag}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.StopRunner(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitGone(t, d, task.ID)
+	if _, err := d.Launch(shared.LaunchRequest{Harness: "shelltest", Cwd: task.Worktree, TaskID: task.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := d.st.Get(task.ID); small.HasTag(got.Tags, api.ClosedTag) {
+		t.Fatalf("the card woken by hand still reads closed: %v", got.Tags)
+	}
+	windDownLike(t, d, task)
+	if got := d.reopenWanted(); len(got) != 1 || got[0].ID != task.ID {
+		t.Fatalf("the restart would not reopen the card woken by hand: %v", got)
 	}
 }
 

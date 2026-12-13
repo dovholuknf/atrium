@@ -83,9 +83,11 @@ type loginState struct {
 	credsPath  string
 	restart    func(taskID string) (*store.Task, error)
 	signedOut  func() bool
-	// probe runs the runner's sign-in check, and signedInAt is when it last said in. A test swaps probe.
-	probe      func(exe string) string
-	signedInAt time.Time
+	// probe runs the runner's sign-in check, onboarded reads its first-run state, and readyAt is when the room last
+	// found claude ready. See claudeready.go. A test swaps the first two.
+	probe     func(exe string) string
+	onboarded func() bool
+	readyAt   time.Time
 }
 
 type loginVerdict struct {
@@ -122,9 +124,6 @@ func (d *Daemon) LoginNeededReason() string {
 	return ""
 }
 
-// signedInFor is how long a probe that said in is trusted. A probe that said out is never kept, so the next launch asks.
-const signedInFor = 10 * time.Minute
-
 // launchNeedsLogin refuses a claude launch while the flag is up, or while the runner's own check says it is signed
 // out. A runner that is not claude has its own login.
 func (d *Daemon) launchNeedsLogin(req shared.LaunchRequest) error {
@@ -135,25 +134,8 @@ func (d *Daemon) launchNeedsLogin(req shared.LaunchRequest) error {
 	if err != nil || !claudeHarness(h) {
 		return nil
 	}
-	exe := h.Exe()
-	d.login.mu.Lock()
-	fresh := !d.login.signedInAt.IsZero() && time.Since(d.login.signedInAt) < signedInFor
-	probe := d.login.probe
-	d.login.mu.Unlock()
-	if fresh {
-		return nil
-	}
-	if probe == nil {
-		probe = d.claudeLoginState
-	}
-	switch probe(exe) {
-	case "in":
-		d.login.mu.Lock()
-		d.login.signedInAt = time.Now()
-		d.login.mu.Unlock()
-	case "out":
-		return small.ErrString(d.RoomWord() + ": runner " + h.ID + " is not signed in. run `" + exe +
-			" auth login` as the user the room runs as, then launch again")
+	if why := d.claudeNotReady(h); why != "" {
+		return small.ErrString(d.RoomWord() + ": " + why)
 	}
 	return nil
 }

@@ -81,6 +81,7 @@ function walkOfferEvent(d, was) {
   walkOfferRead(d);
   if (!was || !walkOffered(d) || typeof toast !== "function" || !flagOn("walk")) return true;
   if ((d.spawned_by_id || d.spawned_by) && d.spawned_by !== "@human") return true;
+  if ((d.tags || []).includes(CLOSED_TAG)) return true;
   const name = d.title || d.wire_name || "a card";
   toast(name + " is done", "its changes are ready to walk", "", "", d.id);
   return true;

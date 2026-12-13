@@ -54,6 +54,7 @@ const (
 const (
 	PromptFolderTrust = "folder-trust"
 	PromptLogin       = "login"
+	PromptFirstRun    = "first-run"
 	PromptUpdate      = "update"
 	PromptSettings    = "settings"
 	PromptModelSwitch = "model-switch"
@@ -271,6 +272,10 @@ func (d *Daemon) launchStuck(t *store.Task, now time.Time) *Escalation {
 			if hit.prompt == PromptOther {
 				text = fmt.Sprintf("%s is STUCK at a prompt: %s", who, hit.title)
 			}
+			if hit.prompt == PromptLogin || hit.prompt == PromptFirstRun {
+				text = fmt.Sprintf("%s is STUCK at claude's %s screen and its first prompt was swallowed. "+
+					"run claude on this room as its user and finish it, then restart the card", who, hit.title)
+			}
 			since := outAt
 			if since.Before(run.started) {
 				since = run.started
@@ -334,8 +339,12 @@ func readFrame(text string) termHit {
 	case strings.Contains(low, "trust this folder") || strings.Contains(low, "do you trust the files"):
 		h.prompt, h.title = PromptFolderTrust, "folder trust"
 	case strings.Contains(low, "select login method") || strings.Contains(low, "paste code here") ||
-		strings.Contains(low, "browser didn't open"):
+		strings.Contains(low, "browser didn't open") || strings.Contains(low, "log in to claude") ||
+		strings.Contains(low, "sign in to claude"):
 		h.prompt, h.title = PromptLogin, "login"
+	case strings.Contains(low, "choose the text style") || strings.Contains(low, "let's get started") ||
+		strings.Contains(low, "welcome to claude code"):
+		h.prompt, h.title = PromptFirstRun, "first-run setup"
 	case strings.Contains(low, "settings file could not be read") || strings.Contains(low, "claude code settings issues"):
 		h.prompt, h.title = PromptSettings, "settings issues"
 	// An update BANNER is not a prompt: only a dialog waiting for an answer is.

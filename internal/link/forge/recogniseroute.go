@@ -106,6 +106,10 @@ func (f *HubForge) resolve(ctx context.Context, row *rules.Recogniser, vars map[
 		facts = nil
 	}
 	out := row.Resolve(vars, facts, fetchErr)
+	if forge.NotVisibleRepo(fetchErr, vars) {
+		out.FetchDetail, out.FetchError = out.FetchError, forge.NotVisibleSay(vars["org"], vars["repo"],
+			f.logins.Of(ctx, vars["host"], f.forgeFor), "the hub")
+	}
 	rules.DescribeCwd(out, os.Stat)
 	return out
 }

@@ -163,6 +163,24 @@ func TestASlugOnlyTopicThatDoesNotRedirectSaysWhy(t *testing.T) {
 	}
 }
 
+// A private repository the hub's gh cannot see is said as that, not as gh's "could not resolve", which reads like a
+// typo. gh's own line is kept beside it.
+func TestAPrivateRepositoryTheHubCannotSeeIsSaidPlainly(t *testing.T) {
+	x := gwtHub(t)
+	defer x.done()
+	const raw = "gh pr view: GraphQL: Could not resolve to a Repository with the name 'netfoundry/ziti-fips'. (repository)"
+	ff := &fakeForge{kind: forge.GitHub, err: errors.New(raw)}
+	x.proxy.forgeSide().ForgeOf = func(string) (forge.Forge, error) { return ff, nil }
+	code, got := x.recogniseVia(t, "", "https://github.com/netfoundry/ziti-fips/pull/47/changes")
+	if code != http.StatusOK {
+		t.Fatalf("answered %d", code)
+	}
+	if !strings.HasPrefix(got.FetchError, "netfoundry/ziti-fips is private or does not exist for the login gh uses "+
+		"on the hub. ") || got.FetchDetail != raw {
+		t.Fatalf("fetch_error %q\nfetch_detail %q", got.FetchError, got.FetchDetail)
+	}
+}
+
 // THE BUG (r-recognise-placed-on-control-room): with two rooms and none named, a paste went to the least busy room,
 // which ran a build that reads no hub rows and answered 404. The hub answers now, whichever room is least busy and
 // whatever it runs. A link no row matches is still a 404.

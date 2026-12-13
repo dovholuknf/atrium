@@ -137,6 +137,8 @@ type Resolved struct {
 	// FetchError is what the fetch command said when it broke. Never fatal: see
 	// `RecogniserFetched`.
 	FetchError string `json:"fetch_error,omitempty"`
+	// FetchDetail is the fetch command's own line when FetchError says it in plainer words.
+	FetchDetail string `json:"fetch_detail,omitempty"`
 }
 
 // ErrNoRecogniser is what a URL nothing matches comes back as.
