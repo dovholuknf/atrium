@@ -285,3 +285,42 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	}
 	return string(out)
 }
+
+// A SWEEP WRITES NO LOOSE OBJECT TO THE STORE: merge-tree --write-tree made trees nothing referenced, hundreds of
+// thousands a day on the hub.
+func TestSweepWritesNoLooseObjects(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	loose := func() int {
+		n := 0
+		filepath.WalkDir(filepath.Join(dir, "objects"), func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && len(filepath.Base(filepath.Dir(p))) == 2 {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	run := func(stdin string, args ...string) string {
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		c.Stdin = strings.NewReader(stdin)
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t", "GIT_COMMITTER_DATE=2020-01-01T00:00:00Z")
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	blob := run("only on a side\n", "hash-object", "-w", "--stdin")
+	main := run("", "rev-parse", "refs/heads/claude/main")
+	tree := run("100644 blob "+blob+"\td\n"+run("", "ls-tree", main+"~1"), "mktree")
+	side := run("", "commit-tree", "-m", "side", tree, "-p", main+"~1")
+	run("", "update-ref", "refs/heads/claude/side", side)
+	before := loose()
+	if _, err := h.Store().SweepLanded(context.Background(), "github/o/r"); err != nil {
+		t.Fatal(err)
+	}
+	if after := loose(); after != before {
+		t.Fatalf("loose objects %d before the sweep, %d after", before, after)
+	}
+}

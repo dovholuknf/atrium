@@ -166,7 +166,12 @@ func (s *Store) holdsAllOnce(ctx context.Context, dir, tip, into string) (held, 
 	if ok, err := s.isAncestor(ctx, dir, tip, into); err == nil && ok {
 		return true, true
 	}
-	merged, err := s.git(ctx, dir, gitexec.MergeTree{Branch1: into, Branch2: tip})
+	env, done, err := s.scratchEnv(dir)
+	if err != nil {
+		return false, false
+	}
+	defer done()
+	merged, err := s.h.runner().GitEnv(ctx, dir, env, gitexec.MergeTree{Branch1: into, Branch2: tip})
 	if err != nil {
 		return false, exitCode(err) > 0
 	}

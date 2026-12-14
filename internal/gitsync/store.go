@@ -338,6 +338,17 @@ func (s *Store) git(ctx context.Context, dir string, op gitexec.Op) (string, err
 	return s.h.runner().GitEnv(ctx, dir, s.env(), op)
 }
 
+// scratchEnv is env with new objects written to a throwaway directory over dir's own, for a merge-tree whose merged
+// tree is only compared: written to the store, each one leaves loose trees and blobs nothing references.
+func (s *Store) scratchEnv(dir string) ([]string, func(), error) {
+	tmp, err := os.MkdirTemp("", "atrium-scratch-")
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(s.env(), "GIT_OBJECT_DIRECTORY="+filepath.ToSlash(tmp),
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.ToSlash(filepath.Join(dir, "objects"))), func() { os.RemoveAll(tmp) }, nil
+}
+
 // gitc is git with each "key=value" of config set for this command alone.
 func (s *Store) gitc(ctx context.Context, dir string, config []string, op gitexec.Op) (string, error) {
 	return s.h.runner().GitCall(ctx, dir, Call{Env: s.env(), Config: config}, op)

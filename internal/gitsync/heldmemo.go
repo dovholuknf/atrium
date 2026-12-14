@@ -327,7 +327,12 @@ func (s *Store) heldAsk(ctx context.Context, dir string, tips []string) {
 	if len(merge) == 0 {
 		return
 	}
-	out, err := s.h.runner().GitCall(ctx, dir, Call{Env: s.env(), Stdin: []byte(in.String())}, gitexec.MergeTreeStdin{})
+	env, done, err := s.scratchEnv(dir)
+	if err != nil {
+		return
+	}
+	defer done()
+	out, err := s.h.runner().GitCall(ctx, dir, Call{Env: env, Stdin: []byte(in.String())}, gitexec.MergeTreeStdin{})
 	if err != nil {
 		return
 	}
