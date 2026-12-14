@@ -75,3 +75,11 @@ the stylesheet disagree.
 | `icon.go` | the mark a card wears on a desktop notification |
 | `sessions.go` | which claude conversation a card can resume, read off disk |
 | `web/` | the board: `index.html`, `css/`, `js/`, `m/` (the phone), `read.html`, `sw.js`. See `web/AGENTS.md` |
+
+## Every request is logged and counted
+
+The room wraps both listeners with `internal/base/apilog` (`internal/daemon/apilog.go`), and the hub wraps its board.
+One line per request goes to `room-api.log` or `hub-api.log` in the state dir (time, route, method, card, caller room,
+status, bytes, ms), rotated at 8 MiB with one old file. The same wrapper answers `GET /v1/metrics`: per-route count and
+p50, p95 and max over 1 minute, 15 minutes and 1 hour, which `atrium metrics` prints. Streams and upgrades are logged
+but kept out of the latencies. A logging failure is dropped, never returned to the caller.

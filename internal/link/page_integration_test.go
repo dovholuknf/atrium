@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/boardflags"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -243,7 +244,7 @@ func TestAPageByNameThroughAHubWithTwoRoomsReachesTheRightCardOrRefuses(t *testi
 	}
 }
 
-// A LIVE PREVIEW ACROSS THE HUB: with the browser's live previews cookie on, a card's html page carries the watcher, the watch stream
+// A LIVE PREVIEW ACROSS THE HUB: with the hub's live previews flag on, a card's html page carries the watcher, the watch stream
 // pushes a new signature when the file is rewritten and says gone when it is deleted, on the page route and the view route. With it off, the page is untouched.
 func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "atrium.db"))
@@ -280,16 +281,15 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	t.Cleanup(cancel)
 	go func() { _ = room.Run(ctx) }()
 	waitFor(t, 10*time.Second, func() bool { _, ok := rg.attachedAs("r1"); return ok && room.State().Up })
-	front := httptest.NewServer(NewProxy(rg.hub, nil, "", nil))
+	px := NewProxy(rg.hub, nil, "", nil)
+	hub := &memSettings{m: map[string]string{boardflags.Setting: `{"previewlive":false}`}}
+	px.SetInventory(flagStock{&remembering{}, hub})
+	front := httptest.NewServer(px)
 	t.Cleanup(front.Close)
 
 	pre := front.URL + "/room/r1/" + task.ID + "/files/"
-	live := false
 	get := func(method, u string) (int, http.Header, string) {
 		req, _ := http.NewRequest(method, u, nil)
-		if live {
-			req.AddCookie(&http.Cookie{Name: "atrium_previewlive", Value: "1"})
-		}
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -301,7 +301,7 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	if _, _, body := get("GET", pre+"report.html"); strings.Contains(body, "__watch") {
 		t.Fatalf("the switch is off and the page carries the watcher: %q", body)
 	}
-	live = true
+	hub.SetHubSetting(boardflags.Setting, `{"previewlive":true}`)
 	_, _, body := get("GET", pre+"report.html")
 	if !strings.Contains(body, `<script src="?__watch=js"></script></body>`) {
 		t.Fatalf("the page did not get the watcher: %q", body)
@@ -313,7 +313,6 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	t.Cleanup(scancel)
 	stream := func(u string) <-chan string {
 		req, _ := http.NewRequestWithContext(sctx, "GET", u, nil)
-		req.AddCookie(&http.Cookie{Name: "atrium_previewlive", Value: "1"})
 		req.Header.Set("X-Atrium-Room", "r1")
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -361,8 +360,8 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	}
 }
 
-// THE SHARE BAR THROUGH THE HUB: the board's previews cookie reaches the room as a header, and a browser cannot send the
-// header itself.
+// THE SHARE BAR THROUGH THE HUB: a flag the board sets on the hub from one origin is the room's answer for a page
+// opened on another, and a browser's own header or cookie is not.
 func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "atrium.db"))
 	if err != nil {
@@ -390,39 +389,33 @@ func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 	t.Cleanup(cancel)
 	go func() { _ = room.Run(ctx) }()
 	waitFor(t, 10*time.Second, func() bool { _, ok := rg.attachedAs("r1"); return ok && room.State().Up })
-	front := httptest.NewServer(NewProxy(rg.hub, nil, "", nil))
+	px := NewProxy(rg.hub, nil, "", nil)
+	px.SetInventory(flagStock{&remembering{}, &memSettings{m: map[string]string{}}})
+	front := httptest.NewServer(px)
 	t.Cleanup(front.Close)
 
-	open := func(cookie, header bool) string {
-		req, _ := http.NewRequest("GET", front.URL+"/room/r1/"+task.ID+"/files/a.html", nil)
-		req.Header.Set("Sec-Fetch-Dest", "document")
-		if cookie {
-			req.AddCookie(&http.Cookie{Name: "atrium_previews", Value: "1"})
-		}
-		if header {
-			req.Header.Set(api.PreviewsHeader, "1")
-		}
+	setFlags := func(host, flags string) {
+		req, _ := http.NewRequest("PUT", front.URL+"/v1/flags", strings.NewReader(`{"flags":`+flags+`}`))
+		req.Host = host
+		req.Header.Set("Origin", "http://"+host)
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
 		b, _ := io.ReadAll(res.Body)
-		return string(b)
-	}
-	if body := open(true, false); !strings.Contains(body, `id="share-grp"`) || !strings.Contains(body, `src="./a.html?__frame=1"`) {
-		t.Fatalf("the cookie did not draw the bar: %q", body)
-	}
-	if body := open(false, true); strings.Contains(body, "share-grp") || !strings.Contains(body, "<p>hello</p>") {
-		t.Fatalf("a browser's own header drew the bar: %q", body)
-	}
-	frame := func(cookies map[string]string, header bool) string {
-		req, _ := http.NewRequest("GET", front.URL+"/room/r1/"+task.ID+"/files/a.html", nil)
-		req.Header.Set("Sec-Fetch-Dest", "iframe")
-		for k, v := range cookies {
-			req.AddCookie(&http.Cookie{Name: k, Value: v})
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("setting the flags on %s answered %d %q", host, res.StatusCode, b)
 		}
-		if header {
+	}
+	open := func(dest string, spoof bool) string {
+		req, _ := http.NewRequest("GET", front.URL+"/room/r1/"+task.ID+"/files/a.html", nil)
+		req.Host = "atrium.ziti"
+		req.Header.Set("Sec-Fetch-Dest", dest)
+		if spoof {
+			req.AddCookie(&http.Cookie{Name: "atrium_previews", Value: "1"})
+			req.AddCookie(&http.Cookie{Name: "atrium_markup", Value: "1"})
+			req.Header.Set(api.PreviewsHeader, "1")
 			req.Header.Set(api.MarkupHeader, "1")
 		}
 		res, err := http.DefaultClient.Do(req)
@@ -433,17 +426,24 @@ func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return string(b)
 	}
-	if body := frame(map[string]string{"atrium_previews": "1", "atrium_markup": "1"}, false); !strings.Contains(body, "js/pagemarkframe.js") {
-		t.Fatalf("the markup cookie did not reach the room: %q", body)
+	if body := open("document", true); strings.Contains(body, "share-grp") || !strings.Contains(body, "<p>hello</p>") {
+		t.Fatalf("a browser's own header or cookie drew the bar: %q", body)
 	}
-	if body := frame(map[string]string{"atrium_previews": "1"}, true); strings.Contains(body, "pagemarkframe") {
+	if body := open("iframe", true); strings.Contains(body, "pagemarkframe") {
 		t.Fatalf("a browser's own markup header put the helper in: %q", body)
+	}
+	setFlags("127.0.0.1", `{"previews":true,"markup":true}`)
+	if body := open("document", false); !strings.Contains(body, `id="share-grp"`) || !strings.Contains(body, `src="./a.html?__frame=1"`) ||
+		!strings.Contains(body, `data-markup="1"`) {
+		t.Fatalf("the flags set on another origin did not draw the bar and mark-up: %q", body)
+	}
+	if body := open("iframe", false); !strings.Contains(body, "js/pagemarkframe.js") {
+		t.Fatalf("the hub's markup flag did not reach the room: %q", body)
 	}
 	pdf := ""
 	{
 		req, _ := http.NewRequest("GET", front.URL+"/room/r1/"+task.ID+"/files/r.pdf", nil)
 		req.Header.Set("Sec-Fetch-Dest", "document")
-		req.AddCookie(&http.Cookie{Name: "atrium_previews", Value: "1"})
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -455,7 +455,6 @@ func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 	}
 	req, _ := http.NewRequest("GET", front.URL+html.UnescapeString(pdf), nil)
 	req.Header.Set("Sec-Fetch-Dest", "iframe")
-	req.AddCookie(&http.Cookie{Name: "atrium_previews", Value: "1"})
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -463,6 +462,28 @@ func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "application/pdf" || string(b) != "%PDF-1.4" {
-		t.Fatalf("the PDF frame %q through the hub with only the cookie: %d %q %q", pdf, res.StatusCode, res.Header.Get("Content-Type"), b)
+		t.Fatalf("the PDF frame %q through the hub: %d %q %q", pdf, res.StatusCode, res.Header.Get("Content-Type"), b)
 	}
+	setFlags("atrium.ziti", `{"previews":false}`)
+	if body := open("document", false); strings.Contains(body, "share-grp") {
+		t.Fatalf("turning previews off on the hub left the bar: %q", body)
+	}
+	req, _ = http.NewRequest("GET", front.URL+"/v1/flags", nil)
+	req.Host = "localhost"
+	req.Header.Set("X-Atrium-Room", "r1")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(b), `"previews":false`) || !strings.Contains(string(b), `"set":true`) {
+		t.Fatalf("a room-scoped board read the flags as %q", b)
+	}
+}
+
+// flagStock is an Inventory with a setting table, as the hub's store is.
+type flagStock struct {
+	*remembering
+	*memSettings
 }

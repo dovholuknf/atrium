@@ -24,6 +24,15 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
 # a room started by WMI or restart-into may lack the PATH record, so go is looked for where room-toolchain.ps1 puts it
 command -v go >/dev/null 2>&1 || PATH="$HOME/.local/share/atrium-tools/go/bin:$PATH"
+# KILLED, IT TAKES ITS TREE: go test, its linkers and every process a test started. On m1mini a killed run left 222
+# linkers running. Each long step runs under `wait`, since bash holds a trap until a foreground child exits.
+killtree() {
+  kill -STOP "$1" 2>/dev/null
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done
+  kill -TERM "$1" 2>/dev/null; kill -CONT "$1" 2>/dev/null
+}
+trap 'trap - INT TERM HUP; for c in $(pgrep -P $$ 2>/dev/null); do killtree "$c"; done; exit 130' INT TERM HUP
 
 mode="${1:-unit}"
 case "$mode" in
@@ -83,12 +92,18 @@ budget=true
 [ "$mode" != unit ] && budget=false
 
 if [ "$wrap" = 0 ]; then
-  go test -count=1 ${tags[@]+"${tags[@]}"} "$@" | tee "$raw"
-  exit "${PIPESTATUS[0]}"
+  { go test -count=1 ${tags[@]+"${tags[@]}"} "$@" | tee "$raw"; exit "${PIPESTATUS[0]}"; } &
+  wait $!
+  exit $?
 fi
-go test -json -count=1 ${tags[@]+"${tags[@]}"} "$@" | tee "$raw" |
-  go run scripts/unit-budget.go -budget="$budget" -times "$tsv" ${tags[@]+"${tags[@]}"} ${vflag[@]+"${vflag[@]}"}
-codes=("${PIPESTATUS[@]}")
+{
+  go test -json -count=1 ${tags[@]+"${tags[@]}"} "$@" | tee "$raw" |
+    go run scripts/unit-budget.go -budget="$budget" -times "$tsv" ${tags[@]+"${tags[@]}"} ${vflag[@]+"${vflag[@]}"}
+  codes=("${PIPESTATUS[@]}")
+  [ "${codes[0]}" = 0 ] && [ "${codes[2]}" = 0 ]
+} &
+wait $!
+rc=$?
 cp -f "$tsv" "$runs/latest-$mode.tsv" 2>/dev/null
 echo "test times: $tsv" >&2
-[ "${codes[0]}" = 0 ] && [ "${codes[2]}" = 0 ]
+exit $rc

@@ -47,6 +47,15 @@ done
 if ! command -v node >/dev/null 2>&1; then echo "test-touched: node is not on PATH, and the plan is made by node" >&2; exit 2; fi
 # a room started by WMI or restart-into may lack the PATH record, so go is looked for where room-toolchain.ps1 puts it
 command -v go >/dev/null 2>&1 || PATH="$HOME/.local/share/atrium-tools/go/bin:$PATH"
+# KILLED, IT TAKES ITS TREE: go test, its linkers and every process a test started. On m1mini a killed run left 222
+# linkers running. Each long step runs under `wait`, since bash holds a trap until a foreground child exits.
+killtree() {
+  kill -STOP "$1" 2>/dev/null
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done
+  kill -TERM "$1" 2>/dev/null; kill -CONT "$1" 2>/dev/null
+}
+trap 'trap - INT TERM HUP; for c in $(pgrep -P $$ 2>/dev/null); do killtree "$c"; done; exit 130' INT TERM HUP
 # workers fetch only the hub, so the local claude/main lags it: the default base is the hub's when that is ahead
 if [ "$base_given" = 0 ] && git rev-parse --verify --quiet "hub/claude/main^{commit}" >/dev/null &&
   ! git merge-base --is-ancestor hub/claude/main claude/main 2>/dev/null; then
@@ -81,7 +90,8 @@ step() {
   local label="$1"; shift
   local s=$(date +%s)
   echo "--- $label"
-  "$@"
+  "$@" &
+  wait $!
   local c=$?
   echo "--- $label: $([ $c = 0 ] && echo ok || echo FAILED) in $(( $(date +%s) - s ))s"
   if [ $c != 0 ]; then fail=1; failed+=("$label"); fi

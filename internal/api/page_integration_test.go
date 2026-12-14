@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/dovholuknf/atrium/internal/base/boardflags"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"net/http"
 	"net/http/httptest"
@@ -571,9 +572,7 @@ func TestAPreviewFrameCarriesTheMarkUpHelperOnlyWithBothFlagsAndOnlyInTheFrame(t
 		if previews {
 			r.Header.Set(PreviewsHeader, "1")
 		}
-		if markup {
-			r.AddCookie(&http.Cookie{Name: "atrium_markup", Value: "1"})
-		}
+		st.SetSetting(boardflags.Setting, map[bool]string{true: `{"markup":true}`, false: `{}`}[markup])
 		w := httptest.NewRecorder()
 		s.servePage(w, r)
 		return w.Body.String()
@@ -590,6 +589,46 @@ func TestAPreviewFrameCarriesTheMarkUpHelperOnlyWithBothFlagsAndOnlyInTheFrame(t
 		if body := open(c.path, c.dest, c.previews, c.markup); strings.Contains(body, "pagemarkframe") {
 			t.Errorf("%s as %q, previews %v, markup %v: the helper is in %q", c.path, c.dest, c.previews, c.markup, body)
 		}
+	}
+}
+
+// A board on the room with no hub sets the room's own flags, and its pages read them with no header from anybody.
+func TestARoomWithNoHubDrawsTheShareBarFromItsOwnFlags(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>x</p>"), 0o644)
+	h := s.Handler()
+	open := func() string {
+		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/a.html", nil)
+		r.SetPathValue("id", task.ID)
+		r.SetPathValue("path", "a.html")
+		r.Header.Set(PagePrefixHeader, "/room/r/"+task.ID+"/files/")
+		r.Header.Set("Sec-Fetch-Dest", "document")
+		w := httptest.NewRecorder()
+		s.servePage(w, r)
+		return w.Body.String()
+	}
+	if strings.Contains(open(), "share-grp") {
+		t.Fatal("the bar is drawn with no flag set")
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("PUT", "/v1/flags", strings.NewReader(`{"flags":{"previews":true,"markup":true}}`)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("the PUT answered %d %q", w.Code, w.Body)
+	}
+	if body := open(); !strings.Contains(body, `id="share-grp"`) || !strings.Contains(body, `data-markup="1"`) {
+		t.Fatalf("the room's own flags did not draw the bar: %q", body)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/v1/flags", nil))
+	if !strings.Contains(w.Body.String(), `"previews":true`) || !strings.Contains(w.Body.String(), `"set":true`) {
+		t.Fatalf("the room read its flags back as %q", w.Body)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("PUT", "/v1/flags", strings.NewReader(`{"flags":{"no good":true}}`)))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("a bad flag name answered %d", w.Code)
 	}
 }
 
@@ -653,7 +692,7 @@ func TestAFilePageCarriesTheServersPreviewsAnswerForTheOriginsOwnStorage(t *test
 		t.Error("a preview page does not carry the flag")
 	}
 	rv := pageVia(s, task.ID, "_board/readview.js").Body.String()
-	if !strings.Contains(rv, `dataset.previews === "1"`) {
+	if !strings.Contains(rv, `previews: d.previews === "1"`) || strings.Contains(rv, "localStorage.getItem(\"atrium.flags\")") {
 		t.Error("readview.js ignores the server's answer")
 	}
 }

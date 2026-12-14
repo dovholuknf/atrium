@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/apilog"
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/daemon/publish"
@@ -156,6 +157,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	raisePriority()
 	keys := linktransport.Keys{Dir: orDefault(dir, hubDir())}
 	seenhost.LogFile(filepath.Join(keys.Dir, "human-host.log"))
+	hubAPI := apilog.New("hub", keys.Dir, "hub-api.log", 0, nil)
+	defer hubAPI.Close()
 
 	// THE HUB'S OWN STORE, and opening it is the first thing that can
 	// refuse to start.
@@ -695,7 +698,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		Serve: func(ctx context.Context, ln net.Listener) error {
 			_, svc := ht.Effective(link.TransportBoardZiti)
 			srv := &http.Server{
-				Handler:           zitiBoardEdge(edge.MarkReach(guard.AuthGuard(proxy), edge.ReachOverlay), svc),
+				Handler:           zitiBoardEdge(edge.MarkReach(guard.AuthGuard(hubAPI.Wrap(proxy)), edge.ReachOverlay), svc),
 				ReadHeaderTimeout: 10 * time.Second,
 			}
 			go func() {
@@ -841,7 +844,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	if err != nil {
 		return fmt.Errorf("board listener: %w", err)
 	}
-	srv.Handler = hubBoardHandler(board, proxy, boardLn)
+	srv.Handler = hubBoardHandler(board, hubAPI.Wrap(proxy), boardLn)
 	if err := writeHubAddrs(keys.Dir, hubAddrs{Board: boardLn.Addr().String(), Link: port, Advertise: advertise}); err != nil {
 		log.Printf("[hub] could not record this hub's addresses, so commands here assume the default ports: %v", err)
 	}

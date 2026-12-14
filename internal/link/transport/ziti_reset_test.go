@@ -164,3 +164,47 @@ func TestProvenForwardsResetAndClose(t *testing.T) {
 		t.Fatal("Reset or Close through Proven closed the process's context")
 	}
 }
+
+type panicZiti struct{ fakeZiti }
+
+func (*panicZiti) DialWithOptions(string, *ziti.DialOptions) (edge.Conn, error) {
+	var s *struct{ n int }
+	_ = s.n
+	return nil, nil
+}
+
+func TestZitiDialPanicInTheSDKIsAnErrorNotACrash(t *testing.T) {
+	z := &Ziti{Service: "hub", newCtx: func() (zitiConn, error) { return &panicZiti{}, nil }}
+	if _, err := z.Dial(context.Background()); err == nil {
+		t.Fatal("a panicking dial must fail")
+	}
+}
+
+type orderZiti struct {
+	fakeZiti
+	inDial, release chan struct{}
+	relogged        chan struct{}
+}
+
+func (o *orderZiti) DialWithOptions(string, *ziti.DialOptions) (edge.Conn, error) {
+	close(o.inDial)
+	<-o.release
+	return nil, errors.New("fake")
+}
+
+func (o *orderZiti) Relogin() error { close(o.relogged); return nil }
+
+func TestZitiReloginWaitsForADialInFlight(t *testing.T) {
+	o := &orderZiti{inDial: make(chan struct{}), release: make(chan struct{}), relogged: make(chan struct{})}
+	z := &Ziti{Service: "hub", newCtx: func() (zitiConn, error) { return o, nil }}
+	go func() { _, _ = z.Dial(context.Background()) }()
+	<-o.inDial
+	z.Reset()
+	select {
+	case <-o.relogged:
+		t.Fatal("the context logged in again beside a dial that was running")
+	default:
+	}
+	close(o.release)
+	<-o.relogged
+}

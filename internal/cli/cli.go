@@ -124,7 +124,7 @@ func newRoot() *cobra.Command {
 		newJoin(), newLeave(), newStop(), newRestartPtyHost(), newLaunch(), newTaskCmd(), newCdCmd(), newExitCmd(), newNewContextCmd(), newPreview(), newHook(), newSession(), newTurn(),
 		newName(), newFinish(), newReady(), newWait(), newPeers(), newTell(), newControl(), newMCPRelay(), newVersion(), newAsk(),
 		newAnswer(), newOpen(), newTangent(), newNew(), newMove(), newTwig(), newClose(), newDispatch(), newReplayCmd(), newRequirements(), newMerged(), newLandCheck(), newArchiveWorkers(),
-		newPtyHost(), newLogs(), newResources(), newSSH(), newSSHProxy(), backlogCmd(), reportsCmd(), newShepherd(), ciCmd(), capabilitiesCmd(), statusCmd(), mergeCmd(), newWorktree(), newUpdate(), newStatusline(), newAdopt(), newUninstall(), newDoctor())
+		newPtyHost(), newLogs(), newResources(), newSSH(), newSSHProxy(), backlogCmd(), reportsCmd(), newMetrics(), newShepherd(), ciCmd(), capabilitiesCmd(), statusCmd(), mergeCmd(), newWorktree(), newUpdate(), newStatusline(), newAdopt(), newUninstall(), newDoctor())
 	// The atrium and its rooms, which were `atrium2` until the two binaries
 	// became one.
 	backups := hubBackupsCmd("atrium-")
@@ -165,7 +165,7 @@ func helpGroup(name string) string {
 	case "worktree", "update", "merge", "land-check", "ci", "ci-hook", "flow", "record":
 		return "git"
 	case "room", "rooms", "service", "logs", "name", "wait", "status", "resources", "ssh", "restart-pty-host", "restart", "deploy", "drop", "prompt", "capabilities",
-		"backups", "db", "ledger", "usage", "backlog", "reports", "zrok", "daemon":
+		"backups", "db", "ledger", "usage", "backlog", "reports", "metrics", "zrok", "daemon":
 		return "rooms"
 	case "hook", "adapter", "requirements", "replay":
 		return "runners"

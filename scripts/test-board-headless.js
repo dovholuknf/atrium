@@ -6465,7 +6465,9 @@ async function docShareSection(browser, base) {
     await ctx.route("**/files/view?*", route => route.fulfill({ status: 200,
       contentType: /\.png/.test(route.request().url()) ? "image/png" : "text/plain; charset=utf-8",
       body: /\.png/.test(route.request().url()) ? png : doc }));
-    await ctx.addInitScript(() => { if (!sessionStorage.getItem("noflag")) localStorage.setItem("atrium.flags", JSON.stringify({ previews: true })); });
+    let previewsFlag = true;
+    await ctx.route("**/v1/flags", route => route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ flags: previewsFlag ? { previews: true } : {}, set: true }) }));
     let ready = true;
     const view = (id, days) => ({ id, address: "https://atrium-abc234.share.zrok.io/p/" + id + "/", path: "docs/plan.md", ended: false,
       where: "shared through the hub", expires_at: new Date(Date.now() + days * 86400000 + 3600000).toISOString() });
@@ -6535,11 +6537,12 @@ async function docShareSection(browser, base) {
 
     const off = await ctx.newPage();
     await off.goto(base + "/read.html#land-live/docs%2Fplan.md", { waitUntil: "domcontentloaded" });
-    await off.evaluate(() => { sessionStorage.setItem("noflag", "1"); localStorage.removeItem("atrium.flags"); });
+    previewsFlag = false;
     await off.reload({ waitUntil: "domcontentloaded" });
     await off.waitForSelector("#md h1", { timeout: slow(8000) });
     if (await off.evaluate(() => document.getElementById("share-grp").children.length)) fail("the page header shows Share publicly with share previews off");
     await off.close();
+    previewsFlag = true;
 
     ready = false;
     shared = null;
@@ -6630,15 +6633,15 @@ async function pageMarkSection(browser, base) {
   mock.landPerms = [];
   const errors = [];
   const ctx = await landContext(browser);
+  let pageFlags = ' data-previews="1" data-markup="1"';
   const head = (kind, path, body) => `<!doctype html><html lang="en" class="kind-${kind}"><head><meta charset="utf-8">` +
     `<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/read.css">` +
     `<style>header{display:flex;align-items:center;gap:8px;padding:12px 18px}:root.kind-html,:root.kind-html body{height:100%;overflow:hidden;margin:0}` +
     `:root.kind-html body{display:flex;flex-direction:column}.pageframe{position:relative;z-index:1;flex:1 1 auto;width:100%;border:0;display:block}</style>` +
-    `</head><body data-source="page" data-kind="${kind}" data-card="land-live" data-path="${path}"><header><code>${path}</code>` +
+    `</head><body data-source="page"${pageFlags} data-kind="${kind}" data-card="land-live" data-path="${path}"><header><code>${path}</code>` +
     `<span class="sharegrp" id="share-grp"></span></header>${body}<script src="/readview.js"></script></body></html>`;
   try {
     let posted = null;
-    await ctx.addInitScript(() => localStorage.setItem("atrium.flags", sessionStorage.getItem("flags") || '{"previews":true,"markup":true}'));
     await ctx.route("**/v1/tasks/land-live/docshare**", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ready":false}' }));
     await ctx.route("**/v1/tasks/land-live/message", route => {
       posted = JSON.parse(route.request().postData() || "{}");
@@ -6699,7 +6702,7 @@ async function pageMarkSection(browser, base) {
     if (!arrow || arrow.kind !== "arrow" || arrow.from.sel !== "#md > p:nth-of-type(2)" || arrow.at.sel !== "#md > h1")
       fail("the arrow on a markdown page pointed at " + JSON.stringify(arrow));
 
-    await page.evaluate(() => sessionStorage.setItem("flags", '{"previews":true}'));
+    pageFlags = ' data-previews="1"';
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => /Set up sharing/.test(document.getElementById("share-grp").textContent), null, { timeout: slow(5000), polling: 10 });
     if (await page.$(".markgrp") || await page.evaluate(() => typeof yqm !== "undefined")) fail("mark-up loaded with the markup flag off");
@@ -8579,6 +8582,12 @@ async function emergingSwitchSection(browser, base) {
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 700 }, emerging: false });
   await ctx.addInitScript(() => localStorage.setItem("atrium.skipconfirm", JSON.stringify({ "width-floor": true })));
+  let hub = null;
+  await ctx.route("**/v1/flags", route => {
+    const r = route.request();
+    if (r.method() === "PUT") hub = JSON.parse(r.postData() || "{}").flags;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ flags: hub || {}, set: hub !== null }) });
+  });
   const p = await ctx.newPage();
   p.on("pageerror", e => errors.push(String(e)));
   try {
@@ -8591,10 +8600,10 @@ async function emergingSwitchSection(browser, base) {
       const menu = document.getElementById("tabs-menu");
       return { shown: g.filter(v => !document.querySelector('.tab[data-view="' + v + '"]').hidden),
         on: (document.querySelector(".tab.on") || {}).dataset.view, mark: document.documentElement.hasAttribute("data-emerging"),
-        stored: localStorage.getItem("atrium.emerging"), menuHasGated: [...menu.querySelectorAll("button[data-view]")].some(b => g.includes(b.dataset.view)) };
+        menuHasGated: [...menu.querySelectorAll("button[data-view]")].some(b => g.includes(b.dataset.view)) };
     }, gated);
     let st = await state();
-    if (st.shown.length || st.mark || st.stored) fail("emergingSwitch: off is not the default: " + JSON.stringify(st));
+    if (st.shown.length || st.mark || (hub && gated.some(g => hub[g]))) fail("emergingSwitch: off is not the default: " + JSON.stringify(st) + " hub=" + JSON.stringify(hub));
     await p.evaluate(() => switchView("items"));
     if ((await state()).on === "items") fail("emergingSwitch: an emerging view opened with the switch off");
     await p.evaluate(() => document.getElementById("gear").click());
@@ -8604,7 +8613,8 @@ async function emergingSwitchSection(browser, base) {
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
     if (!flags.walk || !flags.box || !flags.chatBox || flags.off !== "queue attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup") fail("emergingSwitch: the review is not on with the rest by default: " + JSON.stringify(flags));
     await p.uncheck('input[data-flag="walk"]');
-    if (!(await p.evaluate(() => !flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === false))) fail("emergingSwitch: the review switch did not store off");
+    if (!(await p.evaluate(() => !flagOn("walk"))) || !(await until(() => hub && hub.walk === false, 3000, "the hub took walk off").catch(() => false)))
+      fail("emergingSwitch: the review switch did not store off on the hub: " + JSON.stringify(hub));
     await p.check('input[data-flag="walk"]');
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
@@ -8624,10 +8634,11 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("backlog"); });
     await p.evaluate(() => emergingSet(false));
     st = await state();
-    if (st.shown.length || st.on !== "terms" || st.mark || st.stored !== "0") fail("emergingSwitch: off did not hide the tabs and fall back to terminals: " + JSON.stringify(st));
-    await p.evaluate(() => { localStorage.removeItem("atrium.flags"); localStorage.setItem("atrium.emerging", "1"); emergingApply(); });
+    if (st.shown.length || st.on !== "terms" || st.mark || !(await until(() => hub && hub.items === false && hub.backlog === false, 3000, "areas off").catch(() => false))) fail("emergingSwitch: off did not hide the tabs and fall back to terminals: " + JSON.stringify(st));
+    hub = null;
+    await p.evaluate(async () => { localStorage.removeItem("atrium.flags"); localStorage.setItem("atrium.emerging", "1"); await flagsLoad(); });
     const legacy = await p.evaluate(() => EMERGING_AREAS.filter(a => !areaOn(a)));
-    if (legacy.length) fail("emergingSwitch: the old switch left these areas off: " + legacy.join());
+    if (legacy.length || !hub || !hub.items) fail("emergingSwitch: the old switch did not move to the hub for every area: " + legacy.join() + " hub=" + JSON.stringify(hub));
     const mark = await p.evaluate(() => getComputedStyle(document.querySelector('.tab[data-view="items"]'), "::after").content);
     if (mark !== "none") fail("emergingSwitch: the items tab wears a marker: " + mark);
   } finally {

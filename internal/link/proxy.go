@@ -764,7 +764,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if p.hubAuth(w, r) || p.hubAccess(w, r) || p.hubPreviewsBoard(w, r) {
+	if p.hubAuth(w, r) || p.hubAccess(w, r) || p.hubPreviewsBoard(w, r) || p.hubFlags(w, r) {
 		return
 	}
 	room, named := p.roomFor(r)

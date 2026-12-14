@@ -8,40 +8,30 @@ import (
 	"strings"
 )
 
-// PreviewsHeader is how the hub tells a room the browser has the `previews` experimental flag on.
+// PreviewsHeader is how the hub tells a room its board's `previews` flag, "1" or "0".
 const PreviewsHeader = "X-Atrium-Previews"
 
-// previewsCookie is set by the board while its `previews` flag is on, so the room knows to draw the share bar.
-const previewsCookie = "atrium_previews"
-
-// MarkupHeader is how the hub tells a room the browser has the `markup` experimental flag on.
+// MarkupHeader is how the hub tells a room its board's `markup` flag, "1" or "0".
 const MarkupHeader = "X-Atrium-Markup"
 
-// markupCookie is set by the board while its `markup` flag is on, so the room puts the mark-up helper in a preview's frame.
-const markupCookie = "atrium_markup"
-
 func (s *Server) markupOn(r *http.Request) bool {
-	if r.Header.Get(MarkupHeader) == "1" {
-		return true
-	}
-	c, err := r.Cookie(markupCookie)
-	return err == nil && c.Value == "1"
+	return s.pageFlag(r, MarkupHeader, func(_, m, _ bool) bool { return m })
 }
 
-// pagePreviewsAttr puts the server's answer on the page, because the board's localStorage flag is per origin.
-func pagePreviewsAttr(on bool) string {
+// pagePreviewsAttr puts the server's answer on the page, so the page's script never reads a flag of its own.
+func pagePreviewsAttr(on, markup bool) string {
+	out := ""
 	if on {
-		return ` data-previews="1"`
+		out = ` data-previews="1"`
 	}
-	return ""
+	if on && markup {
+		out += ` data-markup="1"`
+	}
+	return out
 }
 
 func (s *Server) previewsOn(r *http.Request) bool {
-	if r.Header.Get(PreviewsHeader) == "1" {
-		return true
-	}
-	c, err := r.Cookie(previewsCookie)
-	return err == nil && c.Value == "1"
+	return s.pageFlag(r, PreviewsHeader, func(p, _, _ bool) bool { return p })
 }
 
 var pageTextExts = map[string]bool{
@@ -105,7 +95,7 @@ const PagePreviewCSP = pagePreviewCSP
 
 // pagePreview is a card's html, pdf, image or text file under read.html's header and its share group. The file itself is
 // drawn below it as the browser would: an html page in a frame of its own, so nothing of its layout changes.
-func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byte, prefix, name, id, rel string, folder, live bool) {
+func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byte, prefix, name, id, rel string, folder, live, markup bool) {
 	b := prefix + pageBoardDir
 	self := "./"
 	if !folder {
@@ -121,7 +111,7 @@ func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byt
 		frame = self + "&" + pageFrameParam + "=1"
 	}
 	pdf := `/v1/tasks/` + url.PathEscape(id) + `/files/view?path=` + url.QueryEscape(rel)
-	attrs := `data-source="page"` + pagePreviewsAttr(true) + ` data-kind="` + html.EscapeString(kind) + `" data-card="` + html.EscapeString(id) + `" data-path="` +
+	attrs := `data-source="page"` + pagePreviewsAttr(true, markup) + ` data-kind="` + html.EscapeString(kind) + `" data-card="` + html.EscapeString(id) + `" data-path="` +
 		html.EscapeString(rel) + `"`
 	out := PagePreviewHTML(kind, name, text, b, raw, frame, pdf, attrs, pageMarkdownShare)
 	if live && kind != "html" {
