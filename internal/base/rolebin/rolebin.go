@@ -3,6 +3,7 @@ package rolebin
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"log"
 	"os"
@@ -22,6 +23,11 @@ var legacyNames = []string{"atrium.ptyhost"}
 
 var logOnce sync.Once
 
+// Executable is the Atrium image supplied by the command entry point.
+var Executable = func() (string, error) {
+	return "", errors.New("no Atrium binary configured")
+}
+
 func ext() string {
 	if runtime.GOOS == "windows" {
 		return ".exe"
@@ -40,8 +46,12 @@ func Running() string {
 
 // Installed is the canonical binary: Running with a role name mapped back to atrium in the same directory.
 func Installed() string {
-	return installedFrom(Running())
+	exe, _ := Executable()
+	return installedFrom(exe)
 }
+
+// InstalledFrom locates the canonical binary beside a supplied role image.
+func InstalledFrom(exe string) string { return installedFrom(exe) }
 
 func installedFrom(self string) string {
 	if self == "" {

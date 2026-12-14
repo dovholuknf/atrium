@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/base/sshcfg"
 )
 
@@ -91,7 +92,7 @@ func newSSHProxy() *cobra.Command {
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if printConfig {
-				exe, err := os.Executable()
+				exe, err := rolebin.Executable()
 				if err != nil {
 					exe = "atrium"
 				}

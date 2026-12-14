@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/testguard"
+	"github.com/dovholuknf/atrium/internal/ptyhost"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -73,6 +74,13 @@ func testNewAutoUnwritten(opts Options) (*Daemon, error) {
 	d.login.signedOut = func() bool { return false }
 	d.login.probe = func(string) string { return "in" }
 	d.login.onboarded = func() bool { return true }
+	d.ph.opts = ptyhost.StartOptions{Exe: "no-such-atrium.exe"}
+	if v, err := d.st.Setting(store.SettingPtyHost); err == nil && v == "" {
+		if err := d.st.SetSetting(store.SettingPtyHost, "off"); err != nil {
+			_ = d.Close()
+			return nil, err
+		}
+	}
 	if err := d.st.NoSync(); err != nil {
 		_ = d.Close()
 		return nil, err

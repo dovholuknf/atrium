@@ -46,8 +46,8 @@ do not do it without reading why each one sits where it does.
 4. **Shutdown is narrated and bounded.** Event streams released first, since `Shutdown` waits on in-flight
    requests and one open tab would otherwise hold the whole grace period. Supervised runners get ten seconds.
    Every step logs, because several seconds of silence reads as a hang.
-5. **A kill is not a stop.** Without the `pty_host` setting, closing a pseudo terminal takes the attached process
-   with it, so `taskkill` on the room ends every runner at once. Use `atrium stop`. With `pty_host` on, the
+5. **A kill is not a stop.** With the `pty_host` setting off, closing a pseudo terminal takes the attached process
+   with it, so `taskkill` on the room ends every runner at once. Use `atrium stop`. By default (`pty_host` on), the
    terminals live in a separate pty host process (`internal/ptyhost`) and survive a room restart.
 6. **A source is a suggestion, never durable state.** Intake cannot halt anything. A failing source is reported
    on its own row and retried on its next tick, its output is bounded WHILE being read rather than after, and

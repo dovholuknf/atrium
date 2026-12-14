@@ -22,10 +22,13 @@ const readyFor = 10 * time.Minute
 // claudeNotReady is why claude cannot take a prompt on this room, "" when it can. It runs the check at most once per
 // readyFor while the room is ready.
 func (d *Daemon) claudeNotReady(h *store.Harness) string {
-	d.login.mu.Lock()
-	fresh := !d.login.readyAt.IsZero() && time.Since(d.login.readyAt) < readyFor
-	d.login.mu.Unlock()
-	if fresh {
+	if d.readyFresh() {
+		return ""
+	}
+	// Two checks at once contend for claude's credential store and one reads signed out while the room is signed in.
+	d.login.checking.Lock()
+	defer d.login.checking.Unlock()
+	if d.readyFresh() {
 		return ""
 	}
 	why := d.checkClaudeReady(h)
@@ -35,6 +38,12 @@ func (d *Daemon) claudeNotReady(h *store.Harness) string {
 		d.login.mu.Unlock()
 	}
 	return why
+}
+
+func (d *Daemon) readyFresh() bool {
+	d.login.mu.Lock()
+	defer d.login.mu.Unlock()
+	return !d.login.readyAt.IsZero() && time.Since(d.login.readyAt) < readyFor
 }
 
 // checkClaudeReady runs the check now.

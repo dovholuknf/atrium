@@ -88,6 +88,8 @@ type loginState struct {
 	probe     func(exe string) string
 	onboarded func() bool
 	readyAt   time.Time
+	// checking serializes the readiness check, so two callers never run claude's own check side by side.
+	checking sync.Mutex
 }
 
 type loginVerdict struct {

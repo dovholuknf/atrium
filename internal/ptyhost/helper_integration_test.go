@@ -65,7 +65,7 @@ func daemonT(t *testing.T, addr string) *Client {
 }
 
 func runnerArgv(mode string, args ...string) []string {
-	return append([]string{os.Args[0], "__runner", mode}, args...)
+	return append([]string{os.Args[0], "-test.run=^TestPtyHelper$", "--", mode}, args...)
 }
 
 func spawnT(t *testing.T, c *Client, id, kind string, ring int, mode string, args ...string) Spawned {

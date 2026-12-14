@@ -639,7 +639,7 @@ func (s *Store) whyNot(ref Ref, err error) string {
 		return "the forge's history failed git's object checks, so it was not stored. " + PushMain
 	}
 	for _, w := range []string{
-		"repository not found", "not found", "could not read username", "could not read password",
+		"repository not found", "not found", "could not read username", "could not read password", "unable to get password",
 		"authentication failed", "terminal prompts disabled", "does not appear to be a git repository",
 		"returned error: 401", "returned error: 403", "returned error: 404", "access denied",
 	} {

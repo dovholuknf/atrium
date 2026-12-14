@@ -36,6 +36,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/base/forge"
 	"github.com/dovholuknf/atrium/internal/base/mcprule"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/base/shellpick"
 	"github.com/dovholuknf/atrium/internal/daemon/pulls"
 	"github.com/dovholuknf/atrium/internal/daemon/roomconf"
@@ -110,6 +111,7 @@ type Options struct {
 	StartedBy string
 	// HostBuild is the build string a pty host this daemon starts reports in its probe, shown in /v1/preflight.
 	HostBuild string
+	AtriumExe string
 }
 
 // roomconfService names the embedded room configuration, which would otherwise clash with publish.Service.
@@ -444,6 +446,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	d.Publish = d.publishCard
 	d.initServices()
 	d.ph.opts.Build = opts.HostBuild
+	d.ph.opts.Exe = rolebin.InstalledFrom(opts.AtriumExe)
 	if tune != nil {
 		tune(&d.hk)
 	}
@@ -1740,7 +1743,8 @@ func (d *Daemon) initServices() {
 		Opts: func() roomconf.Options {
 			o := d.opts
 			return roomconf.Options{AgentAddr: o.AgentAddr, HumanAddr: o.HumanAddr, DBPath: o.DBPath, Room: o.Room,
-				RoomDir: o.RoomDir, LocationFile: o.LocationFile, HubDialToken: d.hublinkService.HubDialToken(), Service: o.Service}
+				RoomDir: o.RoomDir, LocationFile: o.LocationFile, HubDialToken: d.hublinkService.HubDialToken(), Service: o.Service,
+				AtriumExe: o.AtriumExe}
 		},
 		Calls: roomconf.Calls{
 			PidAlive:          func(pid int) bool { return d.hk.pidAlive(pid) },

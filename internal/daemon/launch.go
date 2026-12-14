@@ -2196,6 +2196,7 @@ func childEnvFrom(base []string, harnessEnv map[string]string, atrium map[string
 		}
 		out = append(out, kv)
 	}
+	out = append(out, gitexec.NoPromptEnv...)
 	for k, v := range harnessEnv {
 		out = append(out, k+"="+v)
 	}

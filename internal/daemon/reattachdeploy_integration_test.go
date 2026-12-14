@@ -43,14 +43,15 @@ func TestASayReachesAnIdleRunnerAfterADeployRestartWithoutForce(t *testing.T) {
 	}
 	t.Cleanup(func() { d2.pending.stopAll() })
 	hostWait(t, 30*time.Second, "the replayed output", func() bool { return ringHas(r2, "started") })
-	_, _ = r2.buf.Write([]byte(realIdleFrame))
-	r2.lastOut.Store(time.Now().Add(-time.Minute).UnixNano())
 
 	for _, text := range []string{"first", "second"} {
 		if code, out := forceSayVia(t, d2, task.ID, `{"text":"`+text+`","from":"boss"}`); code != 200 || out["delivered"] == "terminal" {
 			t.Fatalf("before the gate is read the say should be held: %d %v", code, out)
 		}
 	}
+	// After the held says: a reaper tick that sees the idle frame earlier opens the gate on its own.
+	_, _ = r2.buf.Write([]byte(realIdleFrame))
+	r2.lastOut.Store(time.Now().Add(-time.Minute).UnixNano())
 	if err := d2.watchLooksIdle(time.Now()); err != nil {
 		t.Fatal(err)
 	}

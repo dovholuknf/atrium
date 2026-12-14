@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/cardroot"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 	linktransport "github.com/dovholuknf/atrium/internal/link/transport"
@@ -273,7 +274,7 @@ func mintRoomNamed(store *hubstore.Store, side *hubSide, transport string, keys 
 }
 
 func startRoom(l roomLaunch) (*os.Process, string, error) {
-	self, err := os.Executable()
+	self, err := rolebin.Executable()
 	if err != nil {
 		return nil, "", err
 	}

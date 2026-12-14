@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/statusline"
 	"github.com/spf13/cobra"
 )
@@ -51,7 +52,7 @@ func newStatusline() *cobra.Command {
 
 // spawnPost starts the post as its own process with no stdio, so Claude Code's read of the line ends with this one.
 func spawnPost(url string, body []byte) {
-	exe, err := os.Executable()
+	exe, err := rolebin.Executable()
 	if err != nil {
 		return
 	}

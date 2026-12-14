@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
@@ -70,7 +71,7 @@ func newControl() *cobra.Command {
 				return runRestart(db, delay)
 			}
 			if os.Getenv(controlChildEnv) == "" {
-				if exe, err := os.Executable(); err == nil {
+				if exe, err := rolebin.Executable(); err == nil {
 					return superviseControl(cmd.Context(), exe, os.Args[1:])
 				}
 			}
@@ -278,7 +279,7 @@ func restartHandler(ctx context.Context, _ *mcp.CallToolRequest, in RestartInput
 		}
 	}
 
-	exe, err := os.Executable()
+	exe, err := rolebin.Executable()
 	if err != nil {
 		return nil, RestartOutput{}, fmt.Errorf("cannot find my own binary: %w", err)
 	}
@@ -411,7 +412,7 @@ func keepBind(listen, reach string) string {
 // be no moment at which a rebuild could be installed: exactly the chicken and
 // egg this command exists to break, one level down.
 func daemonExe() (string, error) {
-	self, err := os.Executable()
+	self, err := rolebin.Executable()
 	if err != nil {
 		return "", err
 	}

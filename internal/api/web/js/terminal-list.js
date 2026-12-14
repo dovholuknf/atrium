@@ -3237,6 +3237,15 @@ function holdHiddenRedraw(t) {
     this._needsSelectionRefresh = true;
     this._needsFullRefresh = true;
   };
+  // xterm runs a paused resize at the next idle moment, a hidden DOM redraw of seconds, so it waits for the unpause.
+  const task = rs._pausedResizeTask;
+  if (task && typeof task.set === "function" && typeof task.flush === "function") {
+    let held = null;
+    rs._pausedResizeTask = {
+      set(fn) { held = fn; },
+      flush() { const fn = held; held = null; if (fn) fn(); }
+    };
+  }
 }
 
 // Gives the GPU context back. The renderer falls to xterm's own, paused while the terminal is hidden, and kept from

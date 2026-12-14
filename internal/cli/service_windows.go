@@ -14,6 +14,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -100,7 +101,7 @@ func (s *roomService) Execute(_ []string, req <-chan svc.ChangeRequest, status c
 
 func installService(o serviceOpts) error {
 	if o.exe == "" {
-		self, err := os.Executable()
+		self, err := rolebin.Executable()
 		if err != nil {
 			return err
 		}

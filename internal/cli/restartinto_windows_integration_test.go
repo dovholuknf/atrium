@@ -129,7 +129,7 @@ func TestRestartIntoTwiceFromARoomUnderCmd(t *testing.T) {
 			}
 		}
 	})
-	if err := startUnderCmd(chainArgs("room", dir, 1, 0), roomLog); err != nil {
+	if err := startUnderCmd(chainArgs("room", dir, 1, 0), roomLog, cmdLog(dir, 1)); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(120 * time.Second)
@@ -142,7 +142,7 @@ func TestRestartIntoTwiceFromARoomUnderCmd(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("room 3 never came up:\n%s\nroom.log:\n%s\nrestart.log:\n%s", got, readChain(roomLog), readChain(filepath.Join(dir, restartLogName)))
+			t.Fatalf("room 3 never came up:\n%s\nroom.log:\n%s\nrestart.log:\n%s\ncmd 2:\n%s\ncmd 3:\n%s", got, readChain(roomLog), readChain(filepath.Join(dir, restartLogName)), readChain(cmdLog(dir, 2)), readChain(cmdLog(dir, 3)))
 		}
 		time.Sleep(100 * time.Millisecond) // wait: poll the chain file, which the detached helpers write
 	}
@@ -158,13 +158,20 @@ func chainArgs(role, dir string, gen, old int) []string {
 	return []string{"-test.run=^TestRestartChainHelper$", role, dir, strconv.Itoa(gen), strconv.Itoa(old)}
 }
 
+// cmdLog is where cmd's own complaint goes when it cannot open the redirect, which it prints to a console nobody sees.
+func cmdLog(dir string, gen int) string { return filepath.Join(dir, "cmd"+strconv.Itoa(gen)+".log") }
+
 // CREATE_NO_WINDOW, a hidden console like the one WMI gives: a cmd with DETACHED_PROCESS drops its redirect.
-func startUnderCmd(args []string, log string) error {
+func startUnderCmd(args []string, log, errLog string) error {
 	line := `"` + os.Args[0] + `"`
 	for _, a := range args {
 		line += " " + syscall.EscapeArg(a)
 	}
 	c := exec.Command("cmd.exe")
+	if f, err := os.OpenFile(errLog, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		defer f.Close()
+		c.Stdout, c.Stderr = f, f
+	}
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP | 0x08000000,
 		CmdLine: `cmd.exe /c "` + line + ` >> "` + log + `" 2>&1"`}
 	if err := c.Start(); err != nil {
@@ -215,8 +222,20 @@ func TestRestartChainHelper(t *testing.T) {
 			}
 			time.Sleep(50 * time.Millisecond) // wait: poll for the old room to exit, as the restarter does
 		}
-		if err := startUnderCmd(chainArgs("room", dir, gen, 0), filepath.Join(dir, "room.log")); err != nil {
+		// the old room's cmd lets go of room.log a moment after the room exits, and a cmd that cannot open its `>>`
+		// runs nothing
+		roomLog := filepath.Join(dir, "room.log")
+		freed := time.Now()
+		for !canAppend(roomLog) && time.Since(freed) < 20*time.Second {
+			time.Sleep(50 * time.Millisecond) // wait: poll until the old cmd releases room.log
+		}
+		note("restarter %d: old room gone, room.log writable after %v", gen, time.Since(freed).Round(time.Millisecond))
+		if err := startUnderCmd(chainArgs("room", dir, gen, 0), roomLog, cmdLog(dir, gen)); err != nil {
 			note("FAIL restarter %d could not start room %d: %v", gen, gen, err)
+		} else {
+			note("restarter %d: cmd for room %d started", gen, gen)
 		}
 	}
+	// The outer test owns cleanup because each successor waits for its helper parent to exit.
+	os.Exit(0)
 }

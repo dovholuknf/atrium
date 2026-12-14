@@ -4522,13 +4522,19 @@ async function termHiddenRedrawSection(browser, base) {
       if (!slot) return { err: "hid-a is not kept" };
       dropWebgl(slot.term);
       for (const t = Date.now(); !(slot.term._core._renderService._renderer.value || {})._widthCache && Date.now() - t < 5000;) await new Promise(r => requestAnimationFrame(r));
-      await new Promise(r => requestIdleCallback(() => r()));
       const rd = slot.term._core._renderService._renderer.value;
       const wc = rd && rd._widthCache;
       if (!wc) return { err: "no DOM renderer width cache on the kept terminal" };
       let n = 0;
       const P = Object.getPrototypeOf(wc), real = P._measure;
       P._measure = function () { n++; return real.apply(this, arguments); };
+      for (let i = 0; i < 5; i++) slot.term.write("row " + i + " of a hidden terminal\r\n");
+      await new Promise(r => slot.term.write("", r));
+      slot.term.resize(slot.term.cols - 7, slot.term.rows - 5);
+      for (let i = 0; i < 3; i++) await new Promise(r => requestIdleCallback(() => r(), { timeout: 2000 }));
+      const resized = n;
+      const heldRows = slot.term.element.querySelector(".xterm-rows").childElementCount;
+      n = 0;
       const sock = window.__socks.find(s => /hid-a/.test(s.url));
       const enc = new TextEncoder();
       for (let i = 0; i < 500; i++) {
@@ -4538,9 +4544,15 @@ async function termHiddenRedrawSection(browser, base) {
       await new Promise(r => slot.term.write("", r));
       for (let i = 0; i < 2; i++) await new Promise(r => requestAnimationFrame(r));
       P._measure = real;
-      return { measured: n };
+      // A WebGL renderer made on show sizes itself, so the DOM one that held the resize is kept to the end.
+      window.useWebgl = () => {};
+      return { measured: n, resized, heldRows, rows: slot.term.rows };
     });
     if (r.err) fail("termHiddenRedraw: " + r.err);
+    else if (r.resized > 20) fail("termHiddenRedraw: a hidden DOM-rendered terminal measured " + r.resized +
+      " cells for a WebGL drop and a pty resize; xterm's paused resize ran while hidden.");
+    else if (r.heldRows === r.rows) fail("termHiddenRedraw: the hidden terminal's renderer took the resize to " + r.rows +
+      " rows while hidden; it was not held.");
     else if (r.measured > 200) fail("termHiddenRedraw: a hidden DOM-rendered terminal measured " + r.measured +
       " cells for 500 lines; it redraws while hidden.");
     await attachRetry(p, { unit: "termHiddenRedraw", id: "hid-a", check: () => termTask && termTask.id === "hid-a" });
@@ -4554,6 +4566,10 @@ async function termHiddenRedrawSection(browser, base) {
     if (!/hidden line 499/.test(shown.buf)) fail("termHiddenRedraw: hid-a's buffer lost what came while hidden.");
     if (!shown.gl && shown.dom !== null && !/hidden line 499/.test(shown.dom))
       fail("termHiddenRedraw: hid-a shown again without drawing what came while hidden.");
+    const drawn = await p.waitForFunction(() => term.element.querySelector(".xterm-rows").childElementCount === term.rows,
+      null, { timeout: slow(5000) }).then(() => true, () => false);
+    if (!drawn) fail("termHiddenRedraw: hid-a shown again does not draw its " + await p.evaluate(() => term.rows) +
+      " rows; the resize held while hidden was never applied.");
   } finally {
     await ctx.close();
   }
@@ -10805,6 +10821,19 @@ async function busyGuardSection(browser, base) {
       resumeNow("t1", { runner: "claude", worktree: "D:/w" }, "", "conv-1")
     ]));
     once("launch", "resume from the card menu");
+
+    // 3b. A paused card whose move to running already started the runner is not launched again, and shows no modal.
+    hits.launch = 0;
+    await ctx.route("**/v1/tasks/t1", route => route.request().method() === "PATCH"
+      ? route.fulfill(json({ resumed: true })) : route.fallback());
+    const failed = await p.evaluate(async () => {
+      let called = false;
+      await resumeNow("t1", { runner: "claude", worktree: "D:/w", status: "paused" }, "", "conv-1", false, () => { called = true; });
+      return { called, modal: (document.querySelector("dialog:modal") || {}).id || "" };
+    });
+    if (hits.launch || failed.called || failed.modal) {
+      fail("a paused card the move to running already resumed was launched again: " + JSON.stringify({ launches: hits.launch, ...failed }));
+    }
 
     // 4. Terminate, twice on one card.
     await p.evaluate(() => Promise.all([killById("t1"), killById("t1")]));

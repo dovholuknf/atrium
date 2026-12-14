@@ -108,7 +108,7 @@ down.
 The room got two things it lacked:
 
 - **A pty host.** "ConPTY has no reattach" was written into four docs as fact, until the stage 0 spike showed
-  otherwise. With the `pty_host` setting on, runners outlive a room restart.
+  otherwise. With the `pty_host` setting on, now the default, runners outlive a room restart.
 - **A context cycle.** Long-lived agents ran at three or four times their context threshold. The room now captures a
   handoff, clears and wakes the session itself (`docs/runtime/context-cycle-design.md`).
 

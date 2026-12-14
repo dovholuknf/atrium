@@ -4,7 +4,6 @@ package daemon
 
 import (
 	"encoding/json"
-	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/daemon/roomconf"
 	"os"
 	"path/filepath"
@@ -169,7 +168,8 @@ func TestTheAddressRecordsWhichBinaryIsRunning(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real ptys, processes and timers")
 	}
-	d, _, cancel, errCh := startDaemon(t)
+	exe := filepath.Join(t.TempDir(), "atrium-stub")
+	d, _, cancel, errCh := startDaemonWith(t, func(o *Options) { o.AtriumExe = exe })
 	defer func() {
 		cancel()
 		<-errCh
@@ -188,16 +188,8 @@ func TestTheAddressRecordsWhichBinaryIsRunning(t *testing.T) {
 			"the daemon has nothing to aim at")
 	}
 
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if real, err := safepath.Real(self); err == nil {
-		self = real
-	}
-	if loc.Exe != filepath.ToSlash(self) {
-		t.Fatalf("recorded %q, want this process's own binary %q",
-			loc.Exe, filepath.ToSlash(self))
+	if loc.Exe != filepath.ToSlash(exe) {
+		t.Fatalf("recorded %q, want configured binary %q", loc.Exe, filepath.ToSlash(exe))
 	}
 }
 

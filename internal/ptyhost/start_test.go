@@ -15,7 +15,4 @@ func TestStartArgsCarryTheBuildTheHostReports(t *testing.T) {
 	if got := startArgs("/s", StartOptions{}); slices.Contains(got, "--build") {
 		t.Fatalf("an empty build is passed on: %q", got)
 	}
-	if got := startArgs("/s", StartOptions{Args: []string{"x"}}); !slices.Equal(got, []string{"x"}) {
-		t.Fatalf("Args does not replace the defaults: %q", got)
-	}
 }

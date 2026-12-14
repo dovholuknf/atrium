@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 	// No ATRIUM_* pointer from the shell this ran in reaches a test. After the
 	// helper check, which is this binary run as a child with its own variables.
 	dir := testguard.Scrub()
-	code := m.Run()
+	code := testguard.Result(dir, m.Run())
 	if dir != "" {
 		_ = os.RemoveAll(dir)
 	}

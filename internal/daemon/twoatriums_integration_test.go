@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
+	"github.com/dovholuknf/atrium/internal/store"
 )
 
 // Two atriums side by side: the machine's room and an isolated one, each opened fresh under one home.
@@ -24,6 +25,9 @@ func TestAnIsolatedRoomWiresItsOwnMCPFileAndAimsItsHooksAtItself(t *testing.T) {
 			t.Fatal(err)
 		}
 		closeAtCleanup(t, d)
+		if err := d.st.SetSetting(store.SettingPtyHost, "off"); err != nil {
+			t.Fatal(err)
+		}
 		return d
 	}
 	first := open("first", "")

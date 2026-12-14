@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/daemon"
 )
 
@@ -203,6 +204,7 @@ func newDaemon() *cobra.Command {
 			"the SSE stream, and the board on the human address. State is durable, so restarting " +
 			"does not wipe what you were doing.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			exe, _ := rolebin.Executable()
 			return runDaemon(cmd.Context(), daemon.Options{
 				AgentAddr:     agentAddr,
 				HumanAddr:     humanAddr,
@@ -213,6 +215,7 @@ func newDaemon() *cobra.Command {
 				BoardDir:      boardDir,
 				StartedBy:     startedBy,
 				HostBuild:     VersionLine(),
+				AtriumExe:     exe,
 			})
 		},
 	}

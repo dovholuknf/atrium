@@ -13,7 +13,6 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
-	"github.com/dovholuknf/atrium/internal/daemon/home"
 	"github.com/dovholuknf/atrium/internal/daemon/hublink"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -234,7 +233,7 @@ func (d *Daemon) cruftBranches(ctx context.Context, rep *CruftReport) {
 				continue
 			}
 			ref := filepath.ToSlash(clone) + " " + name
-			if home.HubHas(clone, tip) || isAncestorOf(clone, tip, shared.DefaultCullInto) {
+			if d.HubHas(clone, tip) || isAncestorOf(clone, tip, shared.DefaultCullInto) {
 				if _, err := shared.GitIn(clone, gitexec.BranchDelete{Branch: name}); err == nil {
 					rep.free(CruftItem{Kind: "branch", Ref: ref})
 				}
