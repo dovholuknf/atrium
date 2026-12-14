@@ -28,6 +28,14 @@ func (s *Server) markupOn(r *http.Request) bool {
 	return err == nil && c.Value == "1"
 }
 
+// pagePreviewsAttr puts the server's answer on the page, because the board's localStorage flag is per origin.
+func pagePreviewsAttr(on bool) string {
+	if on {
+		return ` data-previews="1"`
+	}
+	return ""
+}
+
 func (s *Server) previewsOn(r *http.Request) bool {
 	if r.Header.Get(PreviewsHeader) == "1" {
 		return true
@@ -92,6 +100,9 @@ const pageTextCap = 1 << 20
 const pagePreviewCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
 	"frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
 
+// PagePreviewCSP is the policy PagePreviewHTML's page is served under.
+const PagePreviewCSP = pagePreviewCSP
+
 // pagePreview is a card's html, pdf, image or text file under read.html's header and its share group. The file itself is
 // drawn below it as the browser would: an html page in a frame of its own, so nothing of its layout changes.
 func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byte, prefix, name, id, rel string, folder, live bool) {
@@ -109,14 +120,30 @@ func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byt
 		raw = self + "&raw=1"
 		frame = self + "&" + pageFrameParam + "=1"
 	}
+	pdf := `/v1/tasks/` + url.PathEscape(id) + `/files/view?path=` + url.QueryEscape(rel)
+	attrs := `data-source="page"` + pagePreviewsAttr(true) + ` data-kind="` + html.EscapeString(kind) + `" data-card="` + html.EscapeString(id) + `" data-path="` +
+		html.EscapeString(rel) + `"`
+	out := PagePreviewHTML(kind, name, text, b, raw, frame, pdf, attrs, pageMarkdownShare)
+	if live && kind != "html" {
+		out += pageWatchTag
+	}
+	out += `</body></html>`
+	w.Header().Set("Content-Security-Policy", pagePreviewCSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
+	w.Write([]byte(out))
+}
+
+// PagePreviewHTML is the page a card's html, pdf, image or text file opens as, up to its closing tags, so a public copy
+// draws the same page from the same parts. board is where the board's css and readview.js are, share the share group.
+func PagePreviewHTML(kind, name string, text []byte, board, raw, frame, pdf, attrs, share string) string {
 	controls := ""
 	var body string
 	switch kind {
 	case "html":
 		body = `<iframe class="pageframe" src="` + html.EscapeString(frame) + `" title="` + html.EscapeString(name) + `"></iframe>`
 	case "pdf":
-		body = `<iframe class="pdf" src="/v1/tasks/` + url.PathEscape(id) + `/files/view?path=` + url.QueryEscape(rel) +
-			`" title="the PDF"></iframe>`
+		body = `<iframe class="pdf" src="` + html.EscapeString(pdf) + `" title="the PDF"></iframe>`
 	case "image":
 		body = `<img class="pic" src="` + html.EscapeString(frame) + `" alt="` + html.EscapeString(name) + `">`
 	default:
@@ -128,22 +155,13 @@ func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byt
 		}
 		body = cut + `<pre class="text">` + html.EscapeString(string(text)) + `</pre>`
 	}
-	out := `<!doctype html><html lang="en" class="kind-` + html.EscapeString(kind) + `"><head><meta charset="utf-8">` +
+	return `<!doctype html><html lang="en" class="kind-` + html.EscapeString(kind) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(name) + `</title>` +
-		`<link rel="stylesheet" href="` + html.EscapeString(b) + `css/tokens.css"><link rel="stylesheet" href="` + html.EscapeString(b) + `css/themes.css">` +
-		`<link rel="stylesheet" href="` + html.EscapeString(b) + `read.css">` + pageMarkdownStyle + pagePreviewStyle +
-		`</head><body data-source="page" data-kind="` + html.EscapeString(kind) + `" data-card="` + html.EscapeString(id) + `" data-path="` +
-		html.EscapeString(rel) + `"><header><code>` + html.EscapeString(name) + `</code>` + pageMarkdownShare + controls +
+		`<link rel="stylesheet" href="` + html.EscapeString(board) + `css/tokens.css"><link rel="stylesheet" href="` + html.EscapeString(board) + `css/themes.css">` +
+		`<link rel="stylesheet" href="` + html.EscapeString(board) + `read.css">` + pageMarkdownStyle + pagePreviewStyle +
+		`</head><body ` + attrs + `><header><code>` + html.EscapeString(name) + `</code>` + share + controls +
 		`<a class="raw" href="` + html.EscapeString(raw) + `">Raw</a></header>` + body +
-		`<script src="` + html.EscapeString(b) + `readview.js"></script>`
-	if live && kind != "html" {
-		out += pageWatchTag
-	}
-	out += `</body></html>`
-	w.Header().Set("Content-Security-Policy", pagePreviewCSP)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
-	w.Write([]byte(out))
+		`<script src="` + html.EscapeString(board) + `readview.js"></script>`
 }
 
 // pagePreviewFolder is whether the file was reached as its folder, so the frame asks for the folder again.

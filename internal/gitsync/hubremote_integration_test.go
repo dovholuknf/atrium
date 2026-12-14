@@ -139,18 +139,60 @@ func TestAProcessWithNoCardTokenIsRefusedByTheForwarderBeforeTheHub(t *testing.T
 	if f.refOn(hubRepo, "refs/heads/fix/x") != "" {
 		t.Fatal("the branch landed")
 	}
-	if out, err := f.git([]string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"}, f.work, "ls-remote", "hub"); err == nil ||
-		!strings.Contains(out, "403") || strings.Contains(out, "Username") {
-		t.Fatalf("ls-remote: %v\n%s", err, out)
+}
+
+func TestTheOperatorsOwnFetchWithNoCredentialReadsTheHubWithNoCard(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: git subprocesses and a real smart-HTTP rig")
 	}
-	if f.rt.count() != base {
-		t.Fatal("a fetch with no token reached the hub")
+	t.Parallel()
+	f := newRemote(t)
+	f.seedMain(hubRepo)
+	sha := f.branch("fix/x", "x.txt")
+	git(t, f.work, "remote", "add", "hub", f.repoURL(hubRepo))
+	out, err := f.git(f.cardEnv("C1"), f.work, "push", "hub", "fix/x")
+	f.must(out, err)
+	base := len(f.rt.hdrs)
+	env := []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}
+	out, err = f.git(env, f.work, "fetch", "hub")
+	f.must(out, err)
+	if got := strings.TrimSpace(git(t, f.work, "rev-parse", "refs/remotes/hub/fix/x")); got != sha {
+		t.Fatalf("hub/fix/x is %q after the operator's fetch, want %q", got, sha)
+	}
+	f.rt.mu.Lock()
+	sent := f.rt.hdrs[base:]
+	f.rt.mu.Unlock()
+	if len(sent) == 0 {
+		t.Fatal("the fetch never reached the hub")
+	}
+	for _, h := range sent {
+		if h.Get(HeaderCard) != "" || h.Get(HeaderChain) != "" || h.Get(HeaderOperatorToken) != "" {
+			t.Fatalf("an anonymous fetch named somebody to the hub: %v", h)
+		}
+	}
+	if out, err := f.git(env, f.work, "push", "hub", "fix/x:fix/y"); err == nil || f.refOn(hubRepo, "refs/heads/fix/y") != "" {
+		t.Fatalf("a push with no credential worked: %v\n%s", err, out)
+	}
+}
+
+func TestAFetchWithNoCredentialFromAnotherMachineIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newRemote(t)
+	hr := &HubForwarder{Auth: f.cards, Transport: func() (http.RoundTripper, error) { return f.rt, nil }}
+	req := httptest.NewRequest(http.MethodGet, StorePrefix+hubRepo+".git/info/refs?service=git-upload-pack", nil)
+	req.RemoteAddr = "192.0.2.7:51000"
+	w := httptest.NewRecorder()
+	hr.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden || w.Header().Get("WWW-Authenticate") != "" || f.rt.count() != 0 {
+		t.Fatalf("a fetch with no credential from another machine: %d, challenge %q, %d sent to the hub",
+			w.Code, w.Header().Get("WWW-Authenticate"), f.rt.count())
 	}
 }
 
 func TestAFetchWithNoCredentialGetsNoBasicChallengeSoNoHelperRuns(t *testing.T) {
 	t.Parallel()
 	f := newRemote(t)
+	f.seedMain(hubRepo)
 	get := func(service string) *http.Response {
 		res, err := http.Get(f.repoURL(hubRepo) + "/info/refs?service=" + service)
 		if err != nil {
@@ -159,7 +201,7 @@ func TestAFetchWithNoCredentialGetsNoBasicChallengeSoNoHelperRuns(t *testing.T) 
 		res.Body.Close()
 		return res
 	}
-	if res := get("git-upload-pack"); res.StatusCode != http.StatusForbidden || res.Header.Get("WWW-Authenticate") != "" {
+	if res := get("git-upload-pack"); res.StatusCode != http.StatusOK || res.Header.Get("WWW-Authenticate") != "" {
 		t.Fatalf("a fetch with no credential: %d, challenge %q", res.StatusCode, res.Header.Get("WWW-Authenticate"))
 	}
 	if res := get("git-receive-pack"); res.StatusCode != http.StatusUnauthorized || res.Header.Get("WWW-Authenticate") == "" {

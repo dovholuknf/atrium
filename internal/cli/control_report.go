@@ -109,6 +109,16 @@ func linkFor(ctx context.Context, p, cardName string) (string, error) {
 	return res.URL, nil
 }
 
+// linkBoard is the base the room's atrium_link answers, or "" when it gives none.
+func linkBoard(ctx context.Context) string {
+	u, err := linkFor(ctx, "x", "")
+	if err != nil {
+		return ""
+	}
+	b, _, _ := strings.Cut(u, "/room/")
+	return b
+}
+
 // peersRoomsPath is the room's list of sessions on other rooms.
 func peersRoomsPath(all bool) string {
 	if all {

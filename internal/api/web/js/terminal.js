@@ -1578,7 +1578,8 @@ function termSelectionText(t) {
 
 // THE COPY BUTTON. A small button pops up beside every settled selection at once and copies the other one of the two:
 // "copy as shown" when the default copy is clean, else "copy clean", which is `ccDerender` of the selection. It goes on
-// a click elsewhere, a wheel, Escape, and when the terminal closes. Never a toast, either way.
+// a click elsewhere, a wheel, any key, the window losing focus, and when the terminal closes. A click on it says
+// "copied" for half a second first. Never a toast, either way.
 let ccBtn = null;
 
 function hideCleanCopy() {
@@ -1623,7 +1624,9 @@ function showCleanCopyButton(mine, textNow, asShown) {
   btn.addEventListener("mousedown", e => e.preventDefault());
   btn.addEventListener("click", () => {
     navigator.clipboard.writeText(textNow()).catch(() => toast("could not copy", "the browser refused clipboard access"));
-    hideCleanCopy();
+    btn.disabled = true;
+    btn.textContent = asShown ? "copied as shown" : "copied clean";
+    setTimeout(() => { btn.remove(); if (ccBtn === btn) ccBtn = null; }, 500);
     if (term) term.focus();
   });
   document.body.appendChild(btn);
@@ -1639,7 +1642,8 @@ function showCleanCopyButton(mine, textNow, asShown) {
   ccBtn = btn;
 }
 
-window.addEventListener("keydown", e => { if (e.key === "Escape") hideCleanCopy(); }, true);
+window.addEventListener("keydown", () => hideCleanCopy(), true);
+window.addEventListener("blur", e => { if (e.target === window) hideCleanCopy(); }, true);
 // Not on output that scrolls or a redraw that drops the selection: a runner mid-turn did both under the pointer.
 window.addEventListener("pointerdown", e => { if (ccBtn && !ccBtn.contains(e.target)) hideCleanCopy(); }, true);
 window.addEventListener("wheel", () => { if (ccBtn) hideCleanCopy(); }, { capture: true, passive: true });

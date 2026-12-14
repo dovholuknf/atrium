@@ -20,8 +20,8 @@ const linkToolDesc = "The link the human opens for a file in YOUR OWN card, such
 	"`.uncommitted/preview/<name>.html`. Give `path`, relative to your card. Answers `{url}`: send exactly that, and " +
 	"never build a link by hand. For more than a few files give `paths`, a list, in ONE call instead of one call " +
 	"each: it answers `links`, one `{path, url}` or `{path, error}` per path in the order given. A link for the " +
-	"human is never 127.0.0.1, localhost, a port or file://, and " +
-	"atrium_done, atrium_blocked and atrium_say refuse them. Before you report it, render the url headless and read " +
+	"human is that url as it is, never one made by hand with localhost, another port or file://. " +
+	"atrium_done, atrium_blocked and atrium_say refuse those. Before you report it, render the url headless and read " +
 	"the PNG: styled, no 4xx, no page error.\n\n" +
 	"To link a CARD, give `card` instead: its id, handle or `handle@room`. Answers `{url}`, the card's readable " +
 	"link `<board>/<room>/terminal/<handle>`. Never hand the human `#card=<id>`, which the turn hook refuses."

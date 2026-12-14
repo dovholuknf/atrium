@@ -1,6 +1,6 @@
-// Share previews with anyone: one entry in Accessing Atrium, one card under Configured access modes and the list of
-// pages on that share. It speaks /v1/previews/ on whichever machine the board is looking at: the hub's in the ALL view,
-// a room's when one is named. access.js calls pvLoad, pvMenuItem, pvForm and pvCard.
+// Share previews with anyone: the row under Public Connections in Atrium connections and the list of pages on that
+// share. It speaks /v1/previews/ on whichever machine the board is looking at: the hub's in the ALL view,
+// a room's when one is named. access.js calls pvLoad, pvForm and pvCard.
 
 const pvUI = { s: null, checks: [], timer: 0 };
 
@@ -25,14 +25,8 @@ const PV_ICO = () => `<span class="ac-ico" data-kind="zrok">${zrokLogo()}<i clas
 const PV_LINKS = { "1h": "1 hour", "1d": "1 day", "7d": "7 days", "30d": "30 days", never: "never" };
 const PV_PERMS = [["anyone", "anyone with the link"], ["password", "password"], ["signin", "sign in"]];
 
-function pvMenuItem() {
-  const set = pvUI.s && pvUI.s.set;
-  return [PV_ICO(), "Share previews with anyone",
-    set ? "Already set up. Edit it instead" : "Share one page at a time, open to anyone, behind a password, or behind a sign in"];
-}
-
 function pvOpen() {
-  accessUI.menu = false;
+  accessUI.menu = "";
   accessUI.adding = "previews";
   accessUI.form = { perm: ((pvUI.s || {}).config || {}).perm || "anyone" };
   accessUI.fresh = true;
@@ -147,38 +141,43 @@ function pvFrom(p) {
   return name || p.card ? "from " + acEsc(name || p.card) + " · " : "";
 }
 
+function pvFrac(p) {
+  const end = Date.parse(p.expires_at), from = Date.parse(p.updated_at);
+  if (!p.expires_at || !(end > from)) return p.ended ? 0 : 1;
+  return Math.min(1, Math.max(0, (end - Date.now()) / (end - from)));
+}
+
 function pvRow(p) {
-  const gone = p.ended;
-  const actions = gone ? `<button onclick="pvAgain('${acEsc(p.id)}')">share again</button><button onclick="pvStop('${acEsc(p.id)}')">remove</button>`
-    : `<button onclick="pvCopy('${acEsc(p.address)}', this)">copy link</button><button onclick="pvStop('${acEsc(p.id)}')">stop</button>`;
-  return `<div class="ac-row ${gone ? "gone" : "live"}"><span class="pv-ico">${p.kind === "md" ? "md" : "html"}</span>
-    <span class="grow"><span class="ac-name">${acEsc(p.path)} <span class="ac-chip ${gone ? "warn" : "on"}" style="display:inline-block;margin-left:6px;vertical-align:middle">${gone ? "expired" : "live"}</span></span>
-      <span class="ac-sub pv-line"><span class="pv-url">/p/${acEsc(p.id)}/</span></span>
-      <span class="ac-sub">${pvFrom(p)}shared ${acEsc(pvWhen(p.updated_at))} · ${acEsc(pvLeft(p))}</span></span>
+  const gone = p.ended, f = pvFrac(p);
+  const actions = gone ? `<button class="ac-ghost" onclick="pvAgain('${acEsc(p.id)}')">share again</button>${accessIconBtn(`pvStop('${acEsc(p.id)}')`, "remove", AC_ICO.trash, "no")}`
+    : `<button class="ac-ghost" onclick="pvCopy('${acEsc(p.address)}', this)">${AC_ICO.copy} copy link</button><button class="ac-ghost no" onclick="pvStop('${acEsc(p.id)}')">${AC_ICO.stop} stop</button>`;
+  return `<div class="ac-pg ${gone ? "gone" : ""}"><span class="ac-pgi"><span class="pv-ico">${p.kind === "download" ? "dl" : p.kind === "md" ? "md" : "html"}</span></span>
+    <div class="ac-main"><div class="ac-pgn" data-tip="/p/${acEsc(p.id)}/">${acEsc(p.path)}</div>
+      <div class="ac-pgm">${p.kind === "download" ? "download" : "rendered"} · ${pvFrom(p)}shared ${acEsc(pvWhen(p.updated_at))}</div></div>
+    <div><div class="ac-bar"><b class="${f < .25 ? "low" : ""}" style="width:${Math.round(f * 100)}%"></b></div><div class="ac-lt">${acEsc(pvLeft(p))}</div></div>
     <span class="ac-actions">${actions}</span></div>`;
 }
 
 function pvCard() {
-  const s = pvUI.s;
-  if (!s || !s.set) return "";
-  const c = s.config, on = s.on, live = s.state === "on";
+  const s = pvUI.s, c = s.config, on = s.on, live = s.state === "on";
   const env = (s.envs || []).find(e => e.dir === (c.env || ""));
-  const desc = ["One zrok share", s.address || (live ? "" : "not running"), env ? "env " + env.label : ""].filter(Boolean).join(" · ");
-  const row = `<div class="ac-row ${live ? "live" : ""}">${PV_ICO()}
-    <span class="grow"><span class="ac-name">Share previews with anyone</span>
-      <span class="ac-sub ac-desc pv-wrap" data-tip="${acEsc(desc)}">${acEsc(desc)}</span>
-      <span class="ac-sub">share name ${acEsc(c.name)} · each page is a path on it · links last ${acEsc(PV_LINKS[c.links] || c.links)}</span>
-      <span class="ac-sub">permissions · ${acEsc(PV_PERM_LINE(c))}</span>
-      ${s.state === "failing" ? `<span class="ac-sub warn">${acEsc(s.why)}</span>` : ""}</span>
-    <span class="ac-chip ${live ? "on" : s.state === "failing" ? "warn" : ""}">${acEsc(s.state)}</span>
-    <span class="ac-actions"><button onclick="pvOpen()">edit</button><button onclick="pvOnOff(${!on})">turn ${on ? "off" : "on"}</button>
-      <button onclick="pvRemove()">remove</button></span></div>`;
-  const pages = s.pages || [], n = pages.filter(p => !p.ended).length, ended = pages.length - n;
+  const failing = s.state === "failing";
+  const word = failing ? "Failing" : on ? "Sharing" : "Off";
+  const sub = `<span class="ac-url">${acEsc(s.address || (live ? "" : "not running"))}</span><span>who can open <b>${acEsc(PV_PERM_LINE(c))}</b></span>` +
+    `<span>links last <b>${acEsc(PV_LINKS[c.links] || c.links)}</b></span>`;
+  const row = accessLine({ s: live ? "live" : failing ? "failing" : "off", icon: accessIcon("zrok", "public"), name: "Share previews with anyone",
+    sub, word, why: failing ? acEsc(s.why) : "", attrs: `data-pv="1"`,
+    det: [["share", c.name], ["environment", env ? env.label : ""], ["each page", "a path on the share"]],
+    extra: s.address ? accessIconBtn(`pvCopy('${acEsc(s.address)}', this)`, "copy address", AC_ICO.copy) : "",
+    acts: accessIconBtn("pvOpen()", "edit", AC_ICO.edit),
+    sw: `<button class="ac-sw" role="switch" aria-checked="${on}" data-st="${failing ? "failing" : "live"}" aria-label="Share previews" onclick="pvOnOff(${!on})"></button>` });
+  const pages = s.pages || [], n = pages.filter(p => !p.ended).length;
   let list;
-  if (!on) list = `<div class="ac-empty pv-list" style="margin-left:24px">Off. The share is stopped, so no page is public.</div>`;
-  else if (!pages.length) list = `<div class="ac-empty pv-list" style="margin-left:24px">No pages on this share yet.</div>`;
-  else list = `<div class="pv-list">${pages.map(pvRow).join("")}</div>`;
-  return row + `<h4 class="ac-sec" style="margin-top:6px;font-size:var(--fs-sm)">Pages on this share${on ? ` <span class="ac-sub" style="display:inline;margin-left:6px">${n} live${ended ? ", " + ended + " ended" : ""}</span>` : ""}</h4>${list}`;
+  if (!on) list = `<div class="ac-none">Off. The share is stopped, so no page is public.</div>`;
+  else if (!pages.length) list = `<div class="ac-none">No pages on this share yet.</div>`;
+  else list = pages.map(pvRow).join("");
+  return row + `<div class="ac-nest"><h5>Pages on this share${on && pages.length ? ` <span class="ac-pill"><i></i>${n} live</span>` : ""}
+    <button class="ac-ghost no" onclick="pvRemove()">${AC_ICO.trash} remove share</button></h5>${list}</div>`;
 }
 
 async function pvAct(fn, done) {

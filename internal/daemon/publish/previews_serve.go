@@ -6,13 +6,17 @@ import (
 	"encoding/json"
 	"html"
 	"io/fs"
+	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/api"
 )
 
 // What a reader of the share can reach. Everything not named here is a 404, and the handler is the only thing the share
@@ -188,9 +192,14 @@ func (p *Previews) serveLocal(w http.ResponseWriter, r *http.Request, pg Preview
 		return b, pg.Types[n], err == nil
 	}
 	if pg.Kind == "file" {
-		n, ok := pg.Files[path.Base(pg.Path)]
+		name := path.Base(pg.Path)
+		n, ok := pg.Files[name]
 		b, ct, got := read(n)
-		if rest != "" || !ok || !got {
+		if rest == "" && ok && got {
+			p.serveWrap(w, r, api.PageKind(path.Ext(name)), name, b)
+			return
+		}
+		if rest != name || !ok || !got {
 			previewNothing(w)
 			return
 		}
@@ -201,10 +210,24 @@ func (p *Previews) serveLocal(w http.ResponseWriter, r *http.Request, pg Preview
 		send(ct, b)
 		return
 	}
+	if pg.Kind == "download" {
+		name := path.Base(pg.Path)
+		n, ok := pg.Files[name]
+		b, ct, got := read(n)
+		if rest != "" || !ok || !got {
+			previewNothing(w)
+			return
+		}
+		hd.Set("Content-Security-Policy", previewHTMLCSP)
+		hd.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+		send(ct, b)
+		return
+	}
 	if pg.Kind == "html" {
 		key := rest
 		if key == "" {
-			key = path.Base(pg.Path)
+			p.serveWrap(w, r, "html", path.Base(pg.Path), nil)
+			return
 		}
 		n, ok := pg.Files[key]
 		if !ok {
@@ -260,6 +283,21 @@ func (p *Previews) serveLocal(w http.ResponseWriter, r *http.Request, pg Preview
 		send(ct, b)
 	default:
 		previewNothing(w)
+	}
+}
+
+// serveWrap is the page the board draws around the file, without its share group: the file itself is beside it under its
+// own name, which is also what Raw opens.
+func (p *Previews) serveWrap(w http.ResponseWriter, r *http.Request, kind, name string, text []byte) {
+	if kind != "text" {
+		text = nil
+	}
+	self := url.PathEscape(name)
+	out := api.PagePreviewHTML(kind, name, text, "/p/_/", self, self, self, `data-kind="`+html.EscapeString(kind)+`"`, "") + `</body></html>`
+	w.Header().Set("Content-Security-Policy", api.PagePreviewCSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Method == http.MethodGet {
+		_, _ = w.Write([]byte(out))
 	}
 }
 

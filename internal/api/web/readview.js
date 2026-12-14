@@ -94,6 +94,7 @@ function shareMain(id, path, imagesOf) {
   const grp = document.getElementById("share-grp");
   let on = false;
   try { on = JSON.parse(localStorage.getItem("atrium.flags") || "{}").previews === true; } catch (e) {}
+  if (document.body.dataset.previews === "1") on = true;
   if (!grp || !on) return;
   const base = "/v1/tasks/" + encodeURIComponent(id) + "/docshare";
   let busy = false;
@@ -135,7 +136,7 @@ function shareMain(id, path, imagesOf) {
     const p = SHARE_PERMS[setup.perm];
     if (!p) return "";
     const s = el("span", "shareprot");
-    s.title = "who can open the link, set under Settings, accessing atrium";
+    s.title = "who can open the link, set under Settings, atrium connections";
     s.innerHTML = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">' + p[1] + "</svg>";
     s.append(p[0]);
     return s;
@@ -200,7 +201,7 @@ function shareMain(id, path, imagesOf) {
         setTimeout(() => { b.textContent = "Copy"; }, 1500);
       }, "go"), el("span", "sharenote", shareExpiry(view.expires_at) + ","), perm(),
       help("The link opens a copy of this page as it was when you shared it" + (view.where ? ", " + view.where : "") +
-        ". Who can open it is set under Settings, accessing atrium. Stop sharing, under the cog, ends the link right away."));
+        ". Who can open it is set under Settings, atrium connections. Stop sharing, under the cog, ends the link right away."));
       grp.append(link(view.address), tail);
       fold(true);
     } else if (view && view.address) {
@@ -214,7 +215,7 @@ function shareMain(id, path, imagesOf) {
       fold(false);
       const tail = el("span", "nowrap");
       tail.append(button("Share publicly", () => act("POST", false), "go"), perm(),
-        help("Makes a public copy of this page at its own link. Who can open it is set under Settings, accessing atrium. The copy stays as it was when you pressed it."));
+        help("Makes a public copy of this page at its own link. Who can open it is set under Settings, atrium connections. The copy stays as it was when you pressed it."));
       grp.append(tail);
     }
     if (note) grp.append(el("span", "sharenote" + (bad ? " bad" : ""), note));
@@ -251,17 +252,17 @@ function shareMain(id, path, imagesOf) {
       flash("Could not do it: " + e.message, true);
     }
   };
-  const settings = () => { window.open("/#settings=accessing%20atrium", "_blank", "noopener"); };
+  const settings = () => { window.open("/#settings=atrium%20connections", "_blank", "noopener"); };
   fetch(base + "/setup").then(r => r.ok ? r.json() : { ready: false }).catch(() => ({ ready: false })).then(async (st) => {
     setup = st || {};
     if (!setup.ready) {
       const tail = el("span", "nowrap");
       if (setup.down) {
         tail.append(button("Share publicly", settings, "go"), el("span", "sharenote bad", "the share is down on this machine"),
-          help("The share is set up but not answering, so no link would open" + (setup.why ? ": " + setup.why : "") + ". This button opens Settings, accessing atrium."));
+          help("The share is set up but not answering, so no link would open" + (setup.why ? ": " + setup.why : "") + ". This button opens Settings, atrium connections."));
       } else {
         tail.append(button("Set up sharing", settings, "go"), el("span", "sharenote", "not set up yet"),
-          help("Sharing is not set up yet. This button opens Settings, accessing atrium, where you set it up once."));
+          help("Sharing is not set up yet. This button opens Settings, atrium connections, where you set it up once."));
       }
       grp.replaceChildren(tail);
       fit();

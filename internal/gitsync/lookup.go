@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,8 @@ type URLQuery struct {
 	Base string
 	// Commit, with no Repo, asks which hub branch has that commit. See lookup_commit.go.
 	Commit string
+	// PR, when positive, asks for the head of that pull request of Repo (PRAnswer), which the hub fetched first.
+	PR int
 }
 
 // URLSource is where one branch can be fetched from.
@@ -380,6 +383,30 @@ func (h *Hub) Lookup(ctx context.Context, q URLQuery) URLAnswer {
 	return out
 }
 
+// PRRepo is the forge host, owner and repository a pull request lookup named, from a repository the hub knows or one
+// the input names fully enough (forgeRef). ok is false for anything else.
+func (h *Hub) PRRepo(ctx context.Context, in string) (host, owner, repo string, ok bool) {
+	var ref Ref
+	if name, _ := resolveRepo(in, h.known(ctx)); name != "" {
+		r, err := ParseName(name)
+		if err != nil {
+			return "", "", "", false
+		}
+		ref = r
+	} else if ref, ok = forgeRef(in); !ok {
+		return "", "", "", false
+	}
+	return forgeHost(ref), ref.Owner, ref.Repo, true
+}
+
+// PRAnswer is the answer for pull request n of name, whose head the hub has fetched into refs/atrium/pr/<n> at sha.
+// The number is only ever the integer, so the ref is built here and never from what the caller typed.
+func PRAnswer(q URLQuery, name string, n int, sha string) URLAnswer {
+	b := PRRefPrefix + strconv.Itoa(n)
+	q.Branch, q.Room = b, ""
+	return answer(q, name, map[string]onHub{b: {sha: sha}}, nil, nil, func(string) bool { return true })
+}
+
 // forgeFetched is the note of a branch the hub fetched from the forge for an ask.
 func forgeFetched(b string) string {
 	return "the hub fetched " + b + " from the forge into " + ForgeRefPrefix + b + ", and fetches it again on each ask. " +
@@ -610,6 +637,9 @@ func AskHubLookup(ctx context.Context, rt http.RoundTripper, q URLQuery) (URLAns
 	}
 	if c := strings.TrimSpace(q.Commit); c != "" {
 		v.Set("commit", c)
+	}
+	if q.PR > 0 {
+		v.Set("pr", strconv.Itoa(q.PR))
 	}
 	var ans URLAnswer
 	code, body, err := hubGet(ctx, rt, LinkLookupPath+"?"+v.Encode(), 1<<20)

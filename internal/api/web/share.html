@@ -36,6 +36,7 @@
   }
   header code { font: var(--fs-sm)/1.4 var(--mono); color: var(--head); }
   header .by { color: var(--dim); font-size: var(--fs-sm); }
+  header .raw { color: var(--label); font-size: var(--fs-sm); }
   pre {
     margin: 0; padding: 18px; white-space: pre-wrap; word-break: break-word;
     font: calc(var(--read-fs) - 1px)/1.55 var(--mono); color: var(--head); tab-size: 4;
@@ -54,7 +55,7 @@
     <button type="button" data-width="narrow" aria-label="narrow column">Narrow</button>
     <button type="button" data-width="wide" aria-label="wide column">Wide</button>
     <button type="button" data-width="full" aria-label="the whole window">Full</button>
-  </span></header>
+  </span><a class="raw" href="doc.md">Raw</a></header>
 <pre id="text"></pre>
 <article id="md" class="md" hidden></article>
 <script src="/p/_/vendor/marked.js"></script>

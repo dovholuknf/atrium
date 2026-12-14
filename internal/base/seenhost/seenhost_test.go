@@ -77,7 +77,7 @@ func TestALoopbackTabNeverDisplacesTheOperatorsOrigin(t *testing.T) {
 	}
 	Reset()
 	NoteBase("http://localhost:7778")
-	if got := Base("x"); got != "http://localhost:7778" {
-		t.Fatalf("a lone loopback origin was refused: %q", got)
+	if got := Base("x"); got != "http://127.0.0.1:7778" {
+		t.Fatalf("a lone loopback origin was refused or spelled localhost: %q", got)
 	}
 }

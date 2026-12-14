@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/gitsync"
@@ -50,6 +51,12 @@ func (d GitDoor) URL(ctx context.Context, req *mcp.CallToolRequest, in gitURLInp
 	}
 	if r := strings.TrimSpace(in.Room); r != "" {
 		v.Set("room", r)
+	}
+	if in.PR < 0 {
+		return nil, out, fmt.Errorf("pr is a pull request number, a positive integer")
+	}
+	if in.PR > 0 {
+		v.Set("pr", strconv.Itoa(in.PR))
 	}
 	ans, err := d.Lookup(ctx, req, v)
 	if err != nil {

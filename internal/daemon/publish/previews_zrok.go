@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -137,7 +138,7 @@ func (z ZrokPreviewBinder) Bind(cfg PreviewConfig, h http.Handler) (net.Listener
 	}
 	shr, err := zroksdk.CreateShare(root, req)
 	if err != nil {
-		return nil, "", "", ZrokSays("could not share previews", err)
+		return nil, "", "", previewShareErr(cfg.Name, err)
 	}
 	if len(shr.FrontendEndpoints) == 0 {
 		_ = zroksdk.DeleteShare(root, shr)
@@ -149,6 +150,17 @@ func (z ZrokPreviewBinder) Bind(cfg PreviewConfig, h http.Handler) (net.Listener
 		return nil, "", "", ZrokSays("the share was created but nothing could answer it", err)
 	}
 	return ln, shr.Token, strings.TrimRight(shr.FrontendEndpoints[0], "/"), nil
+}
+
+var previewHeldByRe = regexp.MustCompile(`in use by share '([A-Za-z0-9]+)'`)
+
+// previewShareErr names the share holding the name: atrium released the one it recorded before asking.
+func previewShareErr(name string, err error) error {
+	if m := previewHeldByRe.FindStringSubmatch(err.Error()); m != nil {
+		return fmt.Errorf("could not share previews: the name %s is held by the zrok share %s, which atrium has no "+
+			"record of making. stop that share with zrok2 delete share %s, or pick another name. (%w)", name, m[1], m[1], err)
+	}
+	return ZrokSays("could not share previews", err)
 }
 
 func (z ZrokPreviewBinder) Release(cfg PreviewConfig, token string) {

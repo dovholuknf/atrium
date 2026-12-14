@@ -209,7 +209,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, errors.New("cannot read that"))
 			return
 		}
-		pageMarkdown(w, b, prefix, filepath.Base(real), task.ID, filepath.ToSlash(want), s.previewLive(r))
+		pageMarkdown(w, b, prefix, filepath.Base(real), task.ID, filepath.ToSlash(want), s.previewLive(r), s.previewsOn(r))
 		return
 	}
 	if kind := PageKind(ext); prefix != "" && kind != "" && kind != "md" && s.previewsOn(r) && pageWantsBar(r) {

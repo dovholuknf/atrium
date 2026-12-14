@@ -32,7 +32,7 @@ function noticeSharesThatDied(before, after) {
     // be a click that appears to do nothing. The message says where to look
     // instead, which is one instruction rather than a broken promise.
     alerting.notify(`${what} stopped sharing`, now.err, "", "", "overlay:" + now.kind, "", "");
-    toast(`${what} stopped sharing`, now.err + ". open the gear, accessing atrium, to see why");
+    toast(`${what} stopped sharing`, now.err + ". open the gear, atrium connections, to see why");
   });
 }
 

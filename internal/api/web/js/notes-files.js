@@ -337,7 +337,8 @@ function paintFiles(ctx) {
       <span class="fsize">${e.dir ? "" : esc(bytes(e.size))}</span>
       <span class="fwhen">${esc(firstSeen(e.mtime))}</span>
       <span class="facts">${e.dir ? "" : `${editableHere(e) ? `<span class="chip edit" data-edit="${esc(e.path)}"
-        data-tip="change it here, in this browser">edit</span>` : ""}<a class="chip" tabindex="-1" download
+        data-tip="change it here, in this browser">edit</span>` : ""}<span class="chip share"
+        data-share="${esc(e.path)}" data-tip="${esc(FILE_SHARE_TIP)}">share</span><a class="chip" tabindex="-1" download
         href="/v1/tasks/${ctx.id}/files?path=${encodeURIComponent(e.path)}" data-tip="save it to this computer">get</a>`}</span>
     </div>`).join(""));
   }
@@ -363,6 +364,8 @@ function paintFiles(ctx) {
         ev.preventDefault();
       }
       pos.cur = Number(el.dataset.i);
+      const share = ev.target.closest(".chip.share");
+      if (share) { shareFileRow(ctx.id, share.dataset.share, share); return; }
       const edit = ev.target.closest(".chip.edit");
       if (edit) { openEditor(ctx.id, edit.dataset.edit); return; }
       openFileRow(ctx, pos.cur);
@@ -383,6 +386,25 @@ function paintFiles(ctx) {
   paintPicked(ctx);
   const cur = host.querySelector(".frow.cur");
   if (cur) cur.scrollIntoView({ block: "nearest" });
+}
+
+const FILE_SHARE_TIP = "Share publicly: a copy at its own link, on the share set under Settings, accessing atrium. " +
+  "A page, pdf, picture or text file opens as itself, with the pictures a page names, and anything else downloads " +
+  "under its own name, up to 25 MiB.";
+
+// Share publicly from the list: the same docshare call as a file's own page. A file already shared answers its link.
+async function shareFileRow(id, path, el) {
+  el.textContent = "sharing";
+  try {
+    const v = await api(`/v1/tasks/${encodeURIComponent(id)}/docshare`, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, images: [] }) });
+    let copied = false;
+    try { await navigator.clipboard.writeText(v.address); copied = true; } catch (e) {}
+    toast("Shared publicly", `${path} ${v.kind === "download" ? "downloads" : "opens"} at ${v.address}${copied ? ", link copied" : ""}`);
+  } catch (e) {
+    toast("Could not share " + path, e.message);
+  }
+  el.textContent = "share";
 }
 
 function moveFileCur(ctx, to) {

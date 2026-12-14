@@ -182,14 +182,22 @@ func CheckBlockedReason(reason string) string {
 var humanLinkShapes = []string{"127.0.0.1:", "localhost:", "file://"}
 
 // HumanLinkRule is what a worker is told when its text holds a link the human cannot open.
-const HumanLinkRule = "a link for the human is ALWAYS a board link, never 127.0.0.1, localhost, a port or file://, " +
+const HumanLinkRule = "a link for the human is ALWAYS the url atrium_link answers, never one made by hand with 127.0.0.1, localhost, a port or file://, " +
 	"because those open on your machine and not on theirs. call atrium_link with the path of the file in your card " +
 	"and send the url it answers. a mock is static files in your card, not a server"
 
-// CheckHumanLinks is why text is refused, or "": it holds an address only the worker's own machine can open.
-func CheckHumanLinks(texts ...string) string {
+// CheckHumanLinks is why text is refused, or "": it holds an address only the worker's own machine can open. A link
+// of the shape atrium_link answers on board, the base it uses, passes even when that base is loopback.
+func CheckHumanLinks(board string, texts ...string) string {
+	var own *regexp.Regexp
+	if b := strings.TrimRight(strings.ToLower(board), "/"); b != "" {
+		own = regexp.MustCompile(regexp.QuoteMeta(b) + `/(room/[^/\s]+/[^/\s]+/files/|[^/\s]+/terminal/[^/\s]+)\S*`)
+	}
 	for _, t := range texts {
 		low := strings.ToLower(t)
+		if own != nil {
+			low = own.ReplaceAllString(low, "")
+		}
 		for _, shape := range humanLinkShapes {
 			if strings.Contains(low, shape) {
 				return fmt.Sprintf("refused: the text holds %q. %s", shape, HumanLinkRule)
@@ -203,6 +211,15 @@ func CheckHumanLinks(texts ...string) string {
 type EndDoor struct {
 	// Report files the body as the caller's report and answers what the room recorded.
 	Report func(ctx context.Context, req *mcp.CallToolRequest, body map[string]any) (EndOutput, error)
+	// Board is the base atrium_link puts on its links, or "".
+	Board func(ctx context.Context) string
+}
+
+func (d EndDoor) board(ctx context.Context) string {
+	if d.Board == nil {
+		return ""
+	}
+	return d.Board(ctx)
 }
 
 // Done is atrium_done.
@@ -229,7 +246,7 @@ func (d EndDoor) Done(ctx context.Context, req *mcp.CallToolRequest, in doneInpu
 	if len(unverified) > UnverifiedMax {
 		return nil, EndOutput{}, fmt.Errorf("unverified is %d bytes, over %d. shorten it, details go in REPORT.md", len(unverified), UnverifiedMax)
 	}
-	if why := CheckHumanLinks(line, why, skipped, unverified, artifact); why != "" {
+	if why := CheckHumanLinks(d.board(ctx), line, why, skipped, unverified, artifact); why != "" {
 		return nil, EndOutput{}, fmt.Errorf("%s", why)
 	}
 	tail := ""
@@ -265,7 +282,7 @@ func (d EndDoor) Blocked(ctx context.Context, req *mcp.CallToolRequest, in block
 	if why := CheckBlockedReason(in.Reason); why != "" {
 		return nil, EndOutput{}, fmt.Errorf("%s", why)
 	}
-	if why := CheckHumanLinks(in.Reason); why != "" {
+	if why := CheckHumanLinks(d.board(ctx), in.Reason); why != "" {
 		return nil, EndOutput{}, fmt.Errorf("%s", why)
 	}
 	out, err := d.Report(ctx, req, map[string]any{

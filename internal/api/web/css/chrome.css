@@ -183,6 +183,7 @@
   #setuppop .k { font: 500 var(--fs-xxs)/1.5 var(--mono); color: var(--warn); }
   #setuppop .k.red { color: var(--danger); }
   #setuppop .tx { color: var(--body); }
+  #setuppop .fixcell { justify-self: end; }
   #setuppop .why { justify-self: end; margin: 0; border-top: 0; font-size: var(--fs-xs); color: var(--dim); }
   #setuppop button {
     font: 500 var(--fs-xs)/1.4 var(--sans); padding: 1px var(--sp-3); margin: 1px 0; border-radius: var(--r-sm);

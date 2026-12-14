@@ -509,3 +509,17 @@ func TestAskHubLookupReadsTheStoreOfAnOlderHub(t *testing.T) {
 		t.Fatalf("a bare name = %+v", ans)
 	}
 }
+
+func TestPRAnswerIsTheFetchOfTheHeadRefAndForCardPutsItOnTheForwarder(t *testing.T) {
+	t.Parallel()
+	a := PRAnswer(URLQuery{Base: "http://127.0.0.1:7778"}, "github/o/r", 1263, sha1h)
+	b := a.Branches[0]
+	if a.State != URLFound || a.Branch != "refs/atrium/pr/1263" || b.Name != a.Branch || len(b.Sources) != 1 ||
+		b.Sources[0].URL != "http://127.0.0.1:7778/git/hub/github/o/r.git" || b.Sources[0].SHA != sha1h {
+		t.Fatalf("%+v", a)
+	}
+	c := a.ForCard("http://127.0.0.1:7777/git/")
+	if got, want := c.Text(), "fetch it with: git fetch http://127.0.0.1:7777/git/hub/github/o/r.git refs/atrium/pr/1263"; !strings.HasPrefix(got, want) {
+		t.Fatalf("%s", got)
+	}
+}

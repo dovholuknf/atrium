@@ -329,7 +329,7 @@ func checkGitRemote(c *evalCtx, r *Rule) (bool, string) {
 }
 
 // hubOK says whether g is the one remote op allowed: exactly `git push [-u]
-// hub <branch>` or `git fetch hub`, as typed (not through an alias), alone in
+// hub <branch>`, `git fetch hub [<ref>]` or `git fetch <forwarder url> <ref>`, as typed (not through an alias), alone in
 // the command or after one directory change, and only when every url of that
 // remote in the directory it runs in is this room's forwarder.
 func (c *evalCtx) hubOK(g *gitCall, remotes []string) bool {
@@ -337,6 +337,8 @@ func (c *evalCtx) hubOK(g *gitCall, remotes []string) bool {
 		return false
 	}
 	var remote string
+	fromURL := false
+	agent := strings.TrimRight(strings.TrimSpace(c.env.Agent()), "/")
 	a := g.args
 	for _, w := range a {
 		if w.Dyn {
@@ -353,22 +355,25 @@ func (c *evalCtx) hubOK(g *gitCall, remotes []string) bool {
 		}
 		remote = a[0].Lit
 	case "fetch":
-		if len(a) != 1 {
+		if len(a) < 1 || len(a) > 2 || (len(a) == 2 && !hubBranch.MatchString(a[1].Lit)) {
 			return false
 		}
 		remote = a[0].Lit
+		fromURL = len(a) == 2 && strings.HasPrefix(remote, agent+"/git/")
 	default:
 		return false
 	}
-	if !contains(remotes, remote) {
+	if !fromURL && !contains(remotes, remote) {
 		return false
 	}
 	if !c.hubShape(g.cmd) {
 		return false
 	}
-	agent := strings.TrimRight(strings.TrimSpace(c.env.Agent()), "/")
 	if !agentAddr.MatchString(agent) {
 		return false
+	}
+	if fromURL {
+		return true
 	}
 	var urls []string
 	for _, op := range []gitexec.RemoteGetURL{

@@ -75,13 +75,14 @@ func excludeFromStatus(ctx context.Context, worktree string) {
 }
 
 // prBrief is what is added to the card's BRIEF.md: where to diff from, what the pull request is called, and the plain
-// instruction that nothing is to be fetched. hasFile is whether writePRBriefFile made the file.
+// instruction that the pull request is not to be fetched again. hasFile is whether writePRBriefFile made the file.
 func prBrief(pr *forge.PR, hasFile bool) string {
 	if pr == nil {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\nEverything you need is already local. Do not fetch, pull or run gh: this room has no forge access and the hook will refuse it.")
+	b.WriteString("\n\nThe PR's commits, base, description and discussion are already local. Do not fetch the PR again or run gh to read it." +
+		" Downloading what a build or test needs, such as dependencies, SDKs or toolchains, is fine.")
 	fmt.Fprintf(&b, "\n\nTitle: %s\nBase branch: %s", pr.Title, pr.BaseRef)
 	if pr.MergeBase != "" {
 		fmt.Fprintf(&b, "\nMerge base: %s\nThe change is `git diff %s HEAD`, and `git log %s..HEAD` is its commits.",

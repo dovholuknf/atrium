@@ -633,10 +633,13 @@ func TestACardOnAnotherRoomIsGivenItsRoomsForwarderAndFetchesThroughIt(t *testin
 	if got := gitRun(t, dst, "rev-parse", "FETCH_HEAD"); got != x.liveSHA {
 		t.Fatalf("fetched %s, want %s", got, x.liveSHA)
 	}
-	// And with no token the same URL is refused: the forwarder is the card's door and not an open one.
-	noTok := []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
-	if _, err := rawGit(dst, noTok, "fetch", "-q", hub.URL, "fix/live"); err == nil {
-		t.Fatal("the forwarder served a fetch with no card token")
+	// With no token the forwarder reads for the loopback operator and names no card; it never takes a push.
+	noTok := []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}
+	if out, err := rawGit(dst, noTok, "fetch", "-q", hub.URL, "fix/live"); err != nil {
+		t.Fatalf("a loopback fetch with no card token is read-only and served: %v %s", err, out)
+	}
+	if out, err := rawGit(dst, noTok, "push", hub.URL, "FETCH_HEAD:refs/heads/fix/anon"); err == nil {
+		t.Fatalf("the forwarder took a push with no card token: %s", out)
 	}
 }
 

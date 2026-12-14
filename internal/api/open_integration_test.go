@@ -127,7 +127,7 @@ func TestOpenMakesTheWorktreeTheRowAndTheCardAndTiesThem(t *testing.T) {
 		strings.Join(sent.Tags, ",") != "pull-request,pr,pr:o/r#7,link:github.com/o/r/7" {
 		t.Errorf("the launch was %s", oh.launched[0])
 	}
-	for _, want := range []string{"Fix the thing", "Base branch: main", "abc123def456", "Do not fetch, pull or run gh",
+	for _, want := range []string{"Fix the thing", "Base branch: main", "abc123def456", "Do not fetch the PR again or run gh to read it",
 		prBriefFile} {
 		if !strings.Contains(sent.Brief, want) {
 			t.Errorf("the brief lacks %q: %s", want, sent.Brief)

@@ -95,7 +95,7 @@ func addPeerTools(s *mcp.Server) {
 			"nothing is typed into you, and your launcher is told you stopped without reporting.",
 	}, sayHandler)
 
-	link.AddEndTools(s, link.EndDoor{Report: endReport})
+	link.AddEndTools(s, link.EndDoor{Report: endReport, Board: linkBoard})
 	link.AddRoomGateTool(s, gateSet)
 	link.AddRoomAskTool(s, askSet)
 	link.AddRoomLinkTool(s, linkFor)
