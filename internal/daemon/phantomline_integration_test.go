@@ -75,6 +75,7 @@ func TestAHeldSayOverAnEmptyLookingPromptGoesInOnTheRetry(t *testing.T) {
 	}
 	r.lastTyped = time.Now().Add(-time.Minute)
 	r.typeMu.Unlock()
+	r.lastOut.Store(time.Now().Add(-30 * time.Second).UnixNano())
 	if n := r.typing().Count; n != 37 {
 		t.Fatalf("count = %d, want the 37 marks of the 44 characters", n)
 	}
@@ -102,6 +103,7 @@ func TestTheReadoutOverAnEmptyLookingPromptCountsNothing(t *testing.T) {
 	}
 	r.lastTyped = time.Now().Add(-time.Minute)
 	r.typeMu.Unlock()
+	r.lastOut.Store(time.Now().Add(-30 * time.Second).UnixNano())
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/tasks/"+task.ID+"/typing", nil)
 	req.SetPathValue("id", task.ID)
@@ -133,5 +135,26 @@ func TestALineTypedJustNowOverAnEmptyPromptStaysHeld(t *testing.T) {
 	}
 	if s.Count != 12 || s.Open {
 		t.Fatalf("a line typed just now was read off the screen: %+v", s)
+	}
+}
+
+// A runner that lags draws a typed draft long after the keys landed. Quiet and an empty looking screen in that gap is
+// not proof the line is empty: the draft was taken as empty and a say was typed into it.
+func TestADraftTheLaggingRunnerHasNotDrawnYetStaysHeld(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	_, r := runningCard(t, d, emptyPromptWithSuggestion, time.Minute)
+	r.typeMu.Lock()
+	for _, c := range "yes of course.\n2 not enough information\n3 " {
+		r.line.add(c)
+	}
+	r.lastTyped = time.Now().Add(-10 * time.Second)
+	r.typeMu.Unlock()
+
+	if err := d.watchLooksIdle(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r.peerGateOpen() {
+		t.Fatal("the gate opened over a draft the screen has not drawn yet")
 	}
 }

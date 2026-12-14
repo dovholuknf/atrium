@@ -491,6 +491,17 @@ func (pi *pendingInjector) try(taskID string) {
 	if r := pi.d.sup.get(taskID); r != nil {
 		pi.d.trustEmptyPrompt(r, time.Now())
 	}
+	if pi.sayThroughDraft(taskID) {
+		pi.mu.Lock()
+		empty := pi.by[taskID] == nil || len(pi.by[taskID].entries) == 0
+		pi.mu.Unlock()
+		if empty {
+			pi.drop(taskID)
+			pi.d.Publish(taskID)
+			return
+		}
+		entries = pi.snapshot(taskID)
+	}
 
 	// Drain oldest first while the gate stays open. injectPeer submits each on
 	// its own line, so several waiting messages arrive as several turns. The
@@ -836,4 +847,14 @@ func (pi *pendingInjector) warn(taskID, from string, waited time.Duration, final
 	})
 	// Refresh the held badge so its age advances even between board polls.
 	pi.d.Publish(taskID)
+}
+
+// snapshot is the messages still held for a card.
+func (pi *pendingInjector) snapshot(taskID string) []pendingMsg {
+	pi.mu.Lock()
+	defer pi.mu.Unlock()
+	if ht := pi.by[taskID]; ht != nil {
+		return append([]pendingMsg(nil), ht.entries...)
+	}
+	return nil
 }

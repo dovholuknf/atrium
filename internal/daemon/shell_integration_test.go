@@ -3,12 +3,14 @@
 package daemon
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/testwait"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -35,6 +37,13 @@ func TestAShellOpensInTheCardsDirectory(t *testing.T) {
 	defer cancel()
 
 	dir := t.TempDir()
+	// Windows lets go of a shell's working directory a moment after the shell has exited, so the directory is emptied
+	// here, ahead of TempDir's one try, once the shell is closed.
+	t.Cleanup(func() {
+		if !testwait.PollEvery(50*time.Millisecond, 10*time.Second, func() bool { return os.RemoveAll(dir) == nil }) {
+			t.Errorf("the shell's directory %s is still held 10s after the shell closed", dir)
+		}
+	})
 	task := cardAt(t, d, "with-a-shell", dir)
 
 	if err := d.EnsureShell(task.ID); err != nil {

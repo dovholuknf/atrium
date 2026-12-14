@@ -64,6 +64,7 @@ func TestAControlPLineQuietAtAnEmptyPromptOpensItsGateAndOneWithTextDoesNot(t *t
 	}
 	r.typeMu.Lock()
 	r.lastTyped = time.Now().Add(-time.Minute)
+	r.lastOut.Store(time.Now().Add(-30 * time.Second).UnixNano())
 	r.typeMu.Unlock()
 	if err := d.watchLooksIdle(time.Now()); err != nil {
 		t.Fatal(err)
@@ -79,6 +80,7 @@ func TestAControlPLineQuietAtAnEmptyPromptOpensItsGateAndOneWithTextDoesNot(t *t
 	w.noteOperatorTyped([]byte{0x10})
 	w.typeMu.Lock()
 	w.lastTyped = time.Now().Add(-time.Minute)
+	w.lastOut.Store(time.Now().Add(-30 * time.Second).UnixNano())
 	w.typeMu.Unlock()
 	if err := d2.watchLooksIdle(time.Now()); err != nil {
 		t.Fatal(err)

@@ -231,6 +231,7 @@ func globalAutoView(s *Server) map[string]any {
 	out["codex_statusline"] = s.codexStatusline()
 	out["name_links"] = s.nameLinks()
 	out["stuck_in_tool"] = s.stuckInTool()
+	out["say_through_draft"] = s.sayThroughDraft()
 	out["open_external_anywhere"] = s.openExternalAnywhere()
 	// When the weekly limit resets, for the usage tab's "this week" range. See usageweek.go.
 	out["usage_week_reset"] = s.usageWeekReset()
@@ -422,6 +423,7 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		CodexStatusline *bool `json:"codex_statusline"`
 		NameLinks       *bool `json:"name_links"`
 		StuckInTool     *bool `json:"stuck_in_tool"`
+		SayThroughDraft *bool `json:"say_through_draft"`
 		// The removed open externally's switch, still stored. See SettingOpenExternalAnywhere.
 		OpenExternalAnywhere *bool `json:"open_external_anywhere"`
 		// When the weekly limit resets: weekday, time and time zone. One per board. See usageweek.go.
@@ -1210,6 +1212,17 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if body.SayThroughDraft != nil {
+		v := "off"
+		if *body.SayThroughDraft {
+			v = "on"
+		}
+		if err := s.st.SetSetting(SettingSayThroughDraft, v); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+
 	if body.StuckInTool != nil {
 		v := "off"
 		if *body.StuckInTool {
@@ -1309,6 +1322,15 @@ const SettingStuckInTool = "stuck_in_tool"
 
 func (s *Server) stuckInTool() bool {
 	v, err := s.st.Setting(SettingStuckInTool)
+	return err == nil && strings.TrimSpace(v) == "on"
+}
+
+// SettingSayThroughDraft is experimental, so unset is off. A say that meets an unsent line is let through it: the line
+// is copied, cleared, the say typed and the line typed back. See internal/daemon/saythrough.go.
+const SettingSayThroughDraft = "say_through_draft"
+
+func (s *Server) sayThroughDraft() bool {
+	v, err := s.st.Setting(SettingSayThroughDraft)
 	return err == nil && strings.TrimSpace(v) == "on"
 }
 

@@ -134,3 +134,17 @@ func TestLandedChangelogFragmentAloneReadsUnlanded(t *testing.T) {
 		t.Fatalf("how %q unlanded %d", how, n)
 	}
 }
+
+func TestHashBatchSplitWithOversizedFirstHalfKeepsSecondHalfIds(t *testing.T) {
+	x := landedFix(t)
+	big := x.commit("big", map[string]string{"big.txt": strings.Repeat(strings.Repeat("x", 1023)+"\n", hashCap/1024+1024)})
+	one := x.commit("one", map[string]string{"one.txt": "1\n"})
+	two := x.commit("two", map[string]string{"two.txt": "2\n"})
+	got, err := hashBatch(context.Background(), NewRunner(), x.work, nil, []string{big, one, two})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[one] == "" || got[two] == "" || got[big] != "" || len(got) != 2 {
+		t.Fatalf("got %v", got)
+	}
+}

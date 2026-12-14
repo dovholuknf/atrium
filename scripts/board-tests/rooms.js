@@ -1561,7 +1561,8 @@ async function roomsDashSection(browser, base) {
     });
     await fakeTick(p, 4300);
     const dashFetches = await p.evaluate(() => window.__rdFetches);
-    const hubReqs = reqs.slice(reqsBefore).filter(r => / \/_hub\//.test(r));
+    // The items, work and merge reads are the board's own refresh, not the menu's: the stack check above is what names the menu.
+    const hubReqs = reqs.slice(reqsBefore).filter(r => / \/_hub\//.test(r) && !/ \/_hub\/(items|work|merge)\b/.test(r));
     if (dashFetches.length || hubReqs.length) {
       fail("the open rooms menu made requests while it repainted: " + dashFetches.concat(hubReqs).join(" | "));
     }

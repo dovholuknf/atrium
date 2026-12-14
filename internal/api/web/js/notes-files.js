@@ -1255,6 +1255,8 @@ function fillMachineFields(s) {
   if (codexSL) codexSL.checked = s.codex_statusline === true;
   const stuckInTool = document.getElementById("s-stuckintool");
   if (stuckInTool) stuckInTool.checked = s.stuck_in_tool === true;
+  const sayThrough = document.getElementById("s-saythrough");
+  if (sayThrough) sayThrough.checked = s.say_through_draft === true;
   const nameLinks = document.getElementById("s-namelinks");
   if (nameLinks) nameLinks.checked = s.name_links === true;
   fillOperatorPush();
@@ -1989,6 +1991,20 @@ async function saveStuckInTool() {
   }
   afterMachineSave();
   toast("saved", el.checked ? "a tool call that waits on nothing is flagged" : "a long tool call is flagged only by its time");
+}
+
+// Whether a say is let through a typed line and the line put back, on or off for this room.
+async function saveSayThroughDraft() {
+  const el = document.getElementById("s-saythrough");
+  if (!el) return;
+  try {
+    pastePrefs = await api("/v1/settings", { method: "POST", body: JSON.stringify({ say_through_draft: !!el.checked }) });
+  } catch (e) {
+    toast("that did not save", e.message);
+    return;
+  }
+  afterMachineSave();
+  toast("saved", el.checked ? "a say goes through your typed line and your text is put back" : "a say waits for your line to be empty");
 }
 
 // Whether the links atrium hands out name the card, on or off for this room.

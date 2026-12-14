@@ -4,6 +4,7 @@ package daemon
 
 import (
 	"errors"
+	"github.com/dovholuknf/atrium/internal/api"
 	"strings"
 	"testing"
 	"time"
@@ -139,5 +140,44 @@ func TestLetItThroughHoldsKeysPressedMeanwhile(t *testing.T) {
 	r.typeMu.Unlock()
 	if line != "draftZ" {
 		t.Fatalf("model %q", line)
+	}
+}
+
+// With the switch on, a say that meets a multi-line draft on an idle card goes in by the let-through path by itself.
+func TestASayMeetingADraftIsLetThroughWhenTheSwitchIsOn(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	if err := d.st.SetSetting(api.SettingSayThroughDraft, "on"); err != nil {
+		t.Fatal(err)
+	}
+	target, r, f := peerPair(t, d)
+	r.noteOperatorTyped([]byte("yes of course.\x1b\r2 not enough information\x1b\r3 "))
+	quietSince(r)
+	holdTwo(t, d, target.ID)
+	d.pending.attempt(target.ID)
+
+	got := f.written()
+	clear := strings.Index(got, "\x03")
+	one, two := strings.Index(got, "first words"), strings.Index(got, "second words")
+	draft := strings.Index(got, "yes of course.\x1b\r2 not enough information\x1b\r3 ")
+	if clear != 0 || one < clear || two < one || draft < two || strings.HasSuffix(got, "\r") {
+		t.Fatalf("the say was not let through the draft in order: %q", got)
+	}
+	if heldCount(d.pending, target.ID) != 0 {
+		t.Fatal("the messages are still held")
+	}
+}
+
+func TestASayMeetingADraftStaysHeldWhenTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	target, r, f := peerPair(t, d)
+	r.noteOperatorTyped([]byte("half a line"))
+	quietSince(r)
+	holdTwo(t, d, target.ID)
+	d.pending.attempt(target.ID)
+
+	if f.written() != "" || heldCount(d.pending, target.ID) != 2 {
+		t.Fatalf("the say went in with the switch off: %q", f.written())
 	}
 }

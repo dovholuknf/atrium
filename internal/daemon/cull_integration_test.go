@@ -26,9 +26,13 @@ func cullGit(t *testing.T, dir string, args ...string) string {
 	full := append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Dir = dir
+	// A failed git that said nothing is explained by its trace, which is kept in a file and read only when it fails.
+	trace := filepath.Join(t.TempDir(), "git-trace.txt")
+	cmd.Env = append(os.Environ(), "GIT_TRACE="+trace)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
+		tr, _ := os.ReadFile(trace)
+		t.Fatalf("git %v: %v\n%s\ngit trace:\n%s", args, err, out, tr)
 	}
 	return strings.TrimSpace(string(out))
 }
