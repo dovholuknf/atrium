@@ -15,6 +15,9 @@ silence on success, and a `systemMessage` naming the hook, the address and the f
   Do not raise the timeout.
 - **The permission hook fails OPEN.** Every failure exits 0 with no decision, and Claude Code runs its own
   permission flow. Only a room it could not reach is warned about. A daemon that is down lets work through rather than bricking every session.
+- **A hook logs its own timing to `hook-calls.log`** (`hooktrace.go`): its OS process start, when it first sent and
+  when the last answer came, the event and the card. The write is best effort and recovered, so a full disk or an
+  unwritable state dir never fails or slows a hook past one small append.
 - **`turn` is the one hook that writes to stdout**, because that is how a Stop hook says anything, and a broken one
   is a session that will not stop. Three things hold that line and none may be removed: every failure prints
   `{"continue":true}` and exits 0, `stop_hook_active` is honoured so it never blocks twice, and the daemon's answer
@@ -89,6 +92,7 @@ database. This package is where they meet:
 | `roomrestart.go` / `roomdetach.go` / `upgrade.go` | a room restarting itself, starting over ssh, installing a new build |
 | `atrium_rooms*.go` / `atrium_inventory.go` | the hub's side of rooms, from a terminal |
 | `atrium_backups.go` / `atrium_builds.go` / `atrium_share.go` | restoring the hub's store, builds to offer rooms, the board on zrok |
+| `metrics.go` | `atrium metrics`: per-route latency from `/v1/metrics`, room or `--hub` |
 | `hook*.go` / `session.go` / `turn.go` / `turnquestions.go` | the hooks |
 | `adapter_test_cmd.go` / `adapter_validate.go` | `atrium adapter test`, the runner contract conformance kit and its schema check |
 | `merged.go` | git's `post-merge`, which never fails a merge |

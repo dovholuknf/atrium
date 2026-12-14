@@ -238,6 +238,7 @@ func newHook() *cobra.Command {
 			if borrowedByCursor(runner) {
 				return nil
 			}
+			defer traceHook(strings.ToLower(strings.TrimSpace(event)))()
 			if strings.EqualFold(strings.TrimSpace(event), preToolAllEvent) {
 				if out := preToolAll(hubURL, name, runner, readStdin()); out != nil {
 					fmt.Fprintln(cmd.OutOrStdout(), string(out))
@@ -682,11 +683,11 @@ func reportActivity(hubURL, event, name string) string {
 func hookClient(total time.Duration) *http.Client {
 	return &http.Client{
 		Timeout: total,
-		Transport: &http.Transport{
+		Transport: tracedTransport{&http.Transport{
 			DialContext:         (&net.Dialer{Timeout: time.Second}).DialContext,
 			TLSHandshakeTimeout: time.Second,
 			DisableKeepAlives:   true,
-		},
+		}},
 	}
 }
 

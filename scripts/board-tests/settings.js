@@ -695,7 +695,8 @@ async function previewLiveSection(browser, base) {
   const run = async (on) => {
     const state = { body: ["# First title", ""].concat(filler).join("\n"), etag: '"a"', gone: false, heads: 0 };
     const ctx = await landContext(browser);
-    await ctx.addInitScript(on => { if (on) localStorage.setItem("atrium.flags", JSON.stringify({ previewlive: true })); }, on);
+    await ctx.route("**/v1/flags", route => route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ flags: on ? { previewlive: true } : {}, set: true }) }));
     await ctx.route("**/files/view?*", route => {
       if (route.request().url().includes("watch=1")) {
         state.heads++;

@@ -209,7 +209,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, errors.New("cannot read that"))
 			return
 		}
-		pageMarkdown(w, b, prefix, filepath.Base(real), task.ID, filepath.ToSlash(want), s.previewLive(r), s.previewsOn(r))
+		pageMarkdown(w, b, prefix, filepath.Base(real), task.ID, filepath.ToSlash(want), s.previewLive(r), s.previewsOn(r), s.markupOn(r))
 		return
 	}
 	if kind := PageKind(ext); prefix != "" && kind != "" && kind != "md" && s.previewsOn(r) && pageWantsBar(r) {
@@ -224,7 +224,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		if folder {
 			rel = path.Join(strings.TrimSuffix(rel, "/"), filepath.Base(real))
 		}
-		pagePreview(w, r, kind, text, prefix, filepath.Base(real), task.ID, rel, folder, s.previewLive(r))
+		pagePreview(w, r, kind, text, prefix, filepath.Base(real), task.ID, rel, folder, s.previewLive(r), s.markupOn(r))
 		return
 	}
 	if prefix != "" && (ext == ".html" || ext == ".htm" || ext == ".css") && fi.Size() <= 16<<20 {
@@ -275,19 +275,11 @@ func pageETag(mod, size int64) string {
 	return `"` + strconv.FormatInt(mod, 36) + "-" + strconv.FormatInt(size, 36) + `"`
 }
 
-// PreviewLiveHeader is how the hub tells a room the browser has live previews switched on: the browser's own cookie never
-// reaches the room.
+// PreviewLiveHeader is how the hub tells a room its board's live previews switch, "1" or "0".
 const PreviewLiveHeader = "X-Atrium-Preview-Live"
 
-// previewLiveCookie is set by the board while its live previews switch is on, so one switch covers every room.
-const previewLiveCookie = "atrium_previewlive"
-
 func (s *Server) previewLive(r *http.Request) bool {
-	if r.Header.Get(PreviewLiveHeader) == "1" {
-		return true
-	}
-	c, err := r.Cookie(previewLiveCookie)
-	return err == nil && c.Value == "1"
+	return s.pageFlag(r, PreviewLiveHeader, func(_, _, l bool) bool { return l })
 }
 
 // pageWatchParam asks the page route for the live-preview watcher: "js" is the script itself, "sse" is the stream of the

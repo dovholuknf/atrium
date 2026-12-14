@@ -6,9 +6,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,23 +13,10 @@ import (
 
 // Today's claude hooks pass the kit unchanged. That is the standing proof that v1 describes what runners already do.
 func TestTodaysClaudeHooksPassTheKit(t *testing.T) {
-	exe := filepath.Join(t.TempDir(), "atrium")
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
-	build := exec.Command("go", "build", "-o", exe, "github.com/dovholuknf/atrium/cmd/atrium")
-	build.Stderr = os.Stderr
-	if err := build.Run(); err != nil {
+	exe, err := builtAtrium()
+	if err != nil {
 		t.Fatal(err)
 	}
-	// The kit kills a hung hook's shell, not the atrium.exe it started, which Windows keeps open until its own budget ends.
-	t.Cleanup(func() {
-		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) { // wait: windows keeps the exe open until its own budget ends
-			if err := os.Remove(exe); err == nil || os.IsNotExist(err) {
-				return
-			}
-		}
-	})
 	k := adapterKit{exe: exe, timeout: 60 * time.Second, out: os.Stderr}
 	results := k.run()
 	for _, r := range results {

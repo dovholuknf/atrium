@@ -40,18 +40,7 @@ func (p *Proxy) servePage(w http.ResponseWriter, r *http.Request) bool {
 	out.URL.RawPath = ""
 	out.Header.Del("Cookie")
 	out.Header.Del("Authorization")
-	out.Header.Del("X-Atrium-Preview-Live")
-	if c, err := r.Cookie("atrium_previewlive"); err == nil && c.Value == "1" {
-		out.Header.Set("X-Atrium-Preview-Live", "1")
-	}
-	out.Header.Del("X-Atrium-Previews")
-	if c, err := r.Cookie("atrium_previews"); err == nil && c.Value == "1" {
-		out.Header.Set("X-Atrium-Previews", "1")
-	}
-	out.Header.Del("X-Atrium-Markup")
-	if c, err := r.Cookie("atrium_markup"); err == nil && c.Value == "1" {
-		out.Header.Set("X-Atrium-Markup", "1")
-	}
+	p.pageFlags(out)
 	// The room names it too: internal/api/page.go PagePrefixHeader.
 	out.Header.Set("X-Atrium-Page-Prefix", "/room/"+room+"/"+card+"/files/")
 	p.proxy.ServeHTTP(w, out)

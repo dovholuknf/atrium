@@ -62,6 +62,10 @@ type Ziti struct {
 	// mu guards the pointer and nothing else. It is never held across a dial.
 	mu  sync.Mutex
 	ctx zitiConn
+	// relogin is read-held by a dial for as long as the SDK call runs and write-held by a relogin. The SDK empties the
+	// api session while it authenticates again and DialContextWithOptions reads it without a check (sdk-golang
+	// v1.8.4 ziti.go:1647), so a dial past its own session check would dereference nil.
+	relogin sync.RWMutex
 	// newCtx builds one. Nil means the SDK, through internal/zitictx.
 	newCtx func() (zitiConn, error)
 	// gate backs dials off after a failure. See dialgate.go.
@@ -138,7 +142,11 @@ func (z *Ziti) Reset() {
 	c := z.ctx
 	z.mu.Unlock()
 	if r, ok := c.(interface{ Relogin() error }); ok {
-		go func() { _ = r.Relogin() }()
+		go func() {
+			z.relogin.Lock()
+			defer z.relogin.Unlock()
+			_ = r.Relogin()
+		}()
 	}
 }
 
@@ -178,6 +186,13 @@ func (z *Ziti) Dial(ctx context.Context) (net.Conn, error) {
 	}
 	ch := make(chan res, 1)
 	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				ch <- res{nil, fmt.Errorf("the ziti sdk panicked in a dial: %v", p)}
+			}
+		}()
+		z.relogin.RLock()
+		defer z.relogin.RUnlock()
 		c, err := zc.DialWithOptions(z.Service, &ziti.DialOptions{ConnectTimeout: wire.DefaultTimings().DialWait})
 		if err != nil {
 			ch <- res{nil, err}

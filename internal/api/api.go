@@ -588,6 +588,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/room/procs/kill", s.roomKill)
 	mux.HandleFunc("GET /v1/settings", s.getSettings)
 	mux.HandleFunc("POST /v1/settings", s.setSettings)
+	mux.HandleFunc("GET /v1/flags", s.getFlags)
+	mux.HandleFunc("PUT /v1/flags", s.putFlags)
 	mux.HandleFunc("GET /v1/fixtures", s.getFixtures)
 	mux.HandleFunc("PUT /v1/fixtures/{id}", s.putFixture)
 	mux.HandleFunc("POST /v1/fixtures", s.putFixture)

@@ -410,12 +410,12 @@ function readMain() {
 
 // LIVE PREVIEW, behind the `previewlive` switch. The room holding the file watches it and pushes its signature down one
 // server-sent stream on the view route, first on connecting and then on every change.
-function readWatchOn() {
-  try { return JSON.parse(localStorage.getItem("atrium.flags") || "{}").previewlive === true; } catch (e) { return false; }
+async function readWatchOn() {
+  return (await readFlags()).previewlive === true;
 }
 
-function readWatch() {
-  if (SHARE || !readWatchOn()) return;
+async function readWatch() {
+  if (SHARE || !(await readWatchOn())) return;
   const frag = decodeURIComponent(location.hash.slice(1));
   const cut = frag.indexOf("/");
   if (cut < 0) return;

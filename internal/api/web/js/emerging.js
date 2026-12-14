@@ -1,19 +1,29 @@
 // ── emerging features ────────────────────────────────────
-// One per-browser switch for each area that is not finished. Off by default, except for a browser that had the old single
-// "unfinished tabs" switch on: its choice stands in for every area until that area is set. Loaded by the board and the phone page.
+// One switch for each area that is not finished, kept on the hub at /v1/flags so every browser and origin reads the same.
+// Off by default. Loaded by the board and the phone page.
 const EMERGING_KEY = "atrium.emerging";
 const FLAGS_KEY = "atrium.flags";
+const FLAGS_HUB_KEY = "atrium.flags.hub";
 const EMERGING_AREAS = ["board", "stack", "history", "audit", "items", "pulls", "hubrepos", "backlog", "hubdocs", "ciloop"];
 const EMERGING_VIEWS = ["board", "stack", "history", "audit", "items", "pulls", "hubrepos", "backlog", "ciloop"];
 const EMERGING_PLAIN_TABS = ["board", "stack", "history", "ciloop"];
 
+// The hub's answer as last read, or what this browser kept before, only so the first paint before /v1/flags answers is
+// not every default.
+function flagsCached() {
+  try { const v = localStorage.getItem(FLAGS_HUB_KEY); if (v !== null) return JSON.parse(v) || {}; } catch (e) {}
+  return flagsLocal();
+}
+
+let flagsHub = flagsCached();
+
+// A browser that had the old single "unfinished tabs" switch on brings it over for every area it had not set.
 function emergingLegacy() {
   try { return localStorage.getItem(EMERGING_KEY) === "1"; } catch (e) { return false; }
 }
 
 function areaOn(name) {
-  const v = flagsRead()[name];
-  return typeof v === "boolean" ? v : emergingLegacy();
+  return flagsRead()[name] === true;
 }
 
 function emergingOn() {
@@ -46,22 +56,49 @@ function emergingApply() {
 function emergingSet(on) {
   const f = flagsRead();
   EMERGING_AREAS.forEach(a => { f[a] = !!on; });
-  try { localStorage.setItem(EMERGING_KEY, on ? "1" : "0"); localStorage.setItem(FLAGS_KEY, JSON.stringify(f)); } catch (e) {}
-  flagsApply();
+  flagsSave(f);
 }
 
 document.documentElement.toggleAttribute("data-emerging", emergingOn());
 emergingTabs();
-prefLive(EMERGING_KEY, emergingApply);
 
-// Per-browser on/off switches for finished parts of the board.
+// On/off switches for finished parts of the board.
 const FLAGS = ["walk", "queue", "chat", "usage", "chatter", "pathlinks", "mic", "popout", "lastread", "artifacts", "answers",
   "replies", "seen", "switcher", "paste", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "takeover", "previews", "trash", "chatbar", "panechat", "markup"];
-const FLAGS_DEFAULT_OFF = ["queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "takeover", "previews", "trash", "chatbar", "panechat", "markup"];
+const FLAGS_DEFAULT_OFF = ["queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "takeover", "previews", "trash", "chatbar", "panechat", "markup", "previewlive"];
 const FLAG_VIEWS = { queue: "queue", chat: "chat", usage: "usage", chatter: "chatter" };
 
 function flagsRead() {
-  try { return JSON.parse(localStorage.getItem(FLAGS_KEY) || "{}") || {}; } catch (e) { return {}; }
+  return flagsHub;
+}
+
+// What this browser kept before the hub held the flags, brought over once when the hub has none.
+function flagsLocal() {
+  let f = {};
+  try { f = JSON.parse(localStorage.getItem(FLAGS_KEY) || "{}") || {}; } catch (e) {}
+  if (emergingLegacy()) EMERGING_AREAS.forEach(a => { if (typeof f[a] !== "boolean") f[a] = true; });
+  if (typeof f.previewlive !== "boolean") f.previewlive = true; // the old cookie said on for every board that never set it
+  return f;
+}
+
+async function flagsLoad() {
+  let v = null;
+  try { const r = await fetch("/v1/flags", { cache: "no-store" }); if (r.ok) v = await r.json(); } catch (e) {}
+  if (!v) return;
+  const local = flagsLocal();
+  if (!v.set && Object.keys(local).length) { flagsSave(local); return; }
+  if (JSON.stringify(v.flags || {}) === JSON.stringify(flagsHub)) return;
+  flagsHub = v.flags || {};
+  try { localStorage.setItem(FLAGS_HUB_KEY, JSON.stringify(flagsHub)); } catch (e) {}
+  flagsApply();
+}
+
+function flagsSave(f) {
+  flagsHub = f;
+  try { localStorage.setItem(FLAGS_HUB_KEY, JSON.stringify(f)); } catch (e) {}
+  flagsApply();
+  fetch("/v1/flags", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ flags: f }) })
+    .catch(() => {});
 }
 
 function flagOn(name) {
@@ -76,9 +113,6 @@ function viewOff(name) {
 }
 
 function flagsMark() {
-  try { document.cookie = "atrium_previewlive=" + (flagOn("previewlive") ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
-  try { document.cookie = "atrium_previews=" + (flagOn("previews") ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
-  try { document.cookie = "atrium_markup=" + (flagOn("markup") ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
   document.documentElement.setAttribute("data-off", FLAGS.filter(f => !flagOn(f)).join(" "));
   Object.keys(FLAG_VIEWS).forEach(v => { const t = document.querySelector('.tab[data-view="' + v + '"]'); if (t) t.hidden = viewOff(v); });
   document.documentElement.toggleAttribute("data-emerging", emergingOn());
@@ -98,9 +132,11 @@ function flagsApply() {
 function flagSet(name, on) {
   const f = flagsRead();
   f[name] = !!on;
-  try { localStorage.setItem(FLAGS_KEY, JSON.stringify(f)); } catch (e) {}
-  flagsApply();
+  flagsSave(f);
 }
 
 flagsMark();
-prefLive(FLAGS_KEY, flagsApply);
+flagsLoad();
+prefLive(FLAGS_HUB_KEY, () => { flagsHub = flagsCached(); flagsApply(); });
+addEventListener("focus", flagsLoad);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) flagsLoad(); });

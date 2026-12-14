@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,19 +17,8 @@ import (
 // Every installed hook, run as the runner runs it, exits 0 inside the budget and says which hook, address and fix.
 func TestEveryInstalledHookFailsOpenFastAndSaysWhy(t *testing.T) {
 	const overrun = 300 * time.Millisecond
-	// Not t.TempDir: Windows may still hold a binary it just ran, and that would fail the test on cleanup.
-	dir, err := os.MkdirTemp("", "hookunreachable")
+	exe, err := builtAtrium()
 	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	exe := filepath.Join(dir, "atrium")
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
-	build := exec.Command("go", "build", "-o", exe, "github.com/dovholuknf/atrium/cmd/atrium")
-	build.Stderr = os.Stderr
-	if err := build.Run(); err != nil {
 		t.Fatal(err)
 	}
 	// The first starts of a new binary are scanned on Windows, which is not the hooks' time.

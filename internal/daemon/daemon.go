@@ -31,6 +31,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/address"
+	"github.com/dovholuknf/atrium/internal/base/apilog"
 	"github.com/dovholuknf/atrium/internal/base/calllog"
 	"github.com/dovholuknf/atrium/internal/base/cardroot"
 	"github.com/dovholuknf/atrium/internal/base/edge"
@@ -162,6 +163,10 @@ type Daemon struct {
 	modelLocks sync.Map
 	// endedMarks is card id to the moment it ended with atrium_done or atrium_blocked. See endonce.go.
 	endedMarks sync.Map
+
+	// apiLog is every request this room serves, on both listeners. See apilog.go.
+	apiLog     *apilog.Recorder
+	apiLogOnce sync.Once
 
 	opts Options
 	st   *store.Store
@@ -1207,7 +1212,7 @@ func (d *Daemon) PublishTaskFunc() shared.PublishTask { return d.Publish }
 //
 // NOT the agent listener. That one is a different mux on a different port and
 // `docs/fabric/overlays.md` says never to publish it. See `Run` below.
-func (d *Daemon) BoardHandler() http.Handler { return d.boardWithHand() }
+func (d *Daemon) BoardHandler() http.Handler { return d.apiRec().Wrap(d.boardWithHand()) }
 
 func (d *Daemon) Run(ctx context.Context) error {
 	d.bootAt = time.Now()
@@ -1251,7 +1256,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	// THE BROWSER EDGE on both: a web page on this machine cannot write here,
 	// rebind a name onto it, or open a terminal. See internal/edge.
 	agentSrv := &http.Server{Addr: d.opts.AgentAddr, Handler: edge.For(d.opts.AgentAddr,
-		logged(calllog.New(StateDir(), "room-calls.log", 0), d.RoomName, agentMux))}
+		d.apiRec().Wrap(logged(calllog.New(StateDir(), "room-calls.log", 0), d.RoomName, agentMux)))}
 	humanSrv := &http.Server{Addr: d.opts.HumanAddr, Handler: edge.For(d.opts.HumanAddr, seenhost.Handler(d.BoardHandler()))}
 
 	d.mu.Lock()

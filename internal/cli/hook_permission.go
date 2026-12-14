@@ -213,7 +213,7 @@ func permClient(left time.Duration) *http.Client {
 	c := hookClient(permPostTimeout())
 	// Zero would mean no bound at all, so a spent budget still gets a tenth of a second.
 	left = max(left, 100*time.Millisecond)
-	t := c.Transport.(*http.Transport)
+	t := c.Transport.(tracedTransport).next.(*http.Transport)
 	t.DialContext = (&net.Dialer{Timeout: min(time.Second, left)}).DialContext
 	t.ResponseHeaderTimeout = min(permHeaderTimeout(), left)
 	return c
