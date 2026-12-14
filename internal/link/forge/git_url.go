@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/forge"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
@@ -50,8 +52,50 @@ func (p *Service) ServeGitURL(w http.ResponseWriter, r *http.Request, g *gitsync
 	if r.TLS != nil {
 		scheme = "https"
 	}
+	if raw := q.Get("pr"); raw != "" {
+		p.servePRURL(w, r, g, fail, repo, raw, scheme+"://"+r.Host)
+		return
+	}
 	ans := g.Lookup(r.Context(), gitsync.URLQuery{
 		Repo: repo, Branch: q.Get("branch"), Room: q.Get("room"), Base: scheme + "://" + r.Host,
 	})
 	_ = json.NewEncoder(w).Encode(ans)
+}
+
+// servePRURL answers the lookup of a pull request's head: the hub fetches it from the forge into refs/atrium/pr/<N> of
+// its store, and the answer is the fetch of that ref. The number is parsed as an integer and is never given to git as
+// text.
+func (p *Service) servePRURL(w http.ResponseWriter, r *http.Request, g *gitsync.Hub, fail func(int, string), repo, raw,
+	base string) {
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		fail(http.StatusBadRequest, "pr is a pull request number, a positive integer")
+		return
+	}
+	f := p.ForgeSide()
+	if f == nil {
+		fail(http.StatusServiceUnavailable, "this hub has no forge to fetch a pull request from")
+		return
+	}
+	host, owner, name, ok := g.PRRepo(r.Context(), repo)
+	if !ok {
+		fail(http.StatusBadRequest, "for a pull request, say the repository as <owner>/<repo> or <host>/<owner>/<repo>")
+		return
+	}
+	ask := forge.HubAsk{Host: host, Org: owner, Repo: name, Number: n, Fetch: true}
+	if why := validAsk(ask, true); why != "" {
+		fail(http.StatusBadRequest, why)
+		return
+	}
+	ans, err := p.forgePR(r.Context(), f, ask)
+	if err != nil {
+		code, he := p.ForgeRefusal(f, "", ask, err)
+		fail(code, he.Message)
+		return
+	}
+	sha := ""
+	if ans.PR != nil {
+		sha = ans.PR.Head
+	}
+	_ = json.NewEncoder(w).Encode(gitsync.PRAnswer(gitsync.URLQuery{Base: base}, ans.Store, n, sha))
 }

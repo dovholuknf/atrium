@@ -335,12 +335,12 @@ function setupChecklistHtml(drift, hint) {
     if (!issues.length) return releaseInfo && r.version ? relRowHtml(r.name, r.version) : `<div class="rm" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5>${awayBtn(r.name)}<span class="ok">&#10003;</span></div>`;
     return `<div class="rm bad" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5>${r.version && releaseInfo ? `<span class="ver">${esc(r.version)}</span>${relMark(r.version)}` : ""}</div>` + relItems(r.version) + issues.map(i => {
       const id = i.kind === "hooks" ? (r.setup.hooks_unreadable ? "" : "hooks") : i.fix ? i.id : "";
-      const fix = id ? ` <button class="setupfix" data-room="${esc(r.name)}" data-id="${esc(id)}">fix</button>` : "";
+      const fix = id ? `<button class="setupfix" data-room="${esc(r.name)}" data-id="${esc(id)}">fix</button>` : "";
       const tail = id
-        ? "<span></span>"
+        ? `<span class="fixcell">${fix}</span>`
         : setupWhyNot(r, i) ? `<span class="why">${esc(setupWhyNot(r, i))}</span>` : "<span></span>";
       const text = i.kind === "hooks" ? i.text.replace(/^atrium claude hooks: /, "") : i.text;
-      return `<div class="it"><span class="k${i.red ? " red" : ""}">${esc(i.kind)}</span><span class="tx">${esc(text)}${fix}</span>${tail}</div>`;
+      return `<div class="it"><span class="k${i.red ? " red" : ""}">${esc(i.kind)}</span><span class="tx">${esc(text)}</span>${tail}</div>`;
     }).join("");
   }).join("");
   const off = gone.map(r => `<div class="rm bad" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5></div>` +

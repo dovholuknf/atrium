@@ -29,6 +29,9 @@ const gitURLToolDesc = "Get the URL to fetch code that is not in your cwd. Call 
 	"NEVER ASK FOR A PASTE.\n\n" +
 	"`repo` is `<owner>/<repo>`, `<host>/<owner>/<repo>` or just the repository's name. `branch` is the branch " +
 	"you want, and without it you get the branches the hub knows. `room` asks one room and no other.\n\n" +
+	"`pr` is a pull request number (a positive integer) of `repo`: to check a PR, ask with `pr` and not " +
+	"`branch`. The hub fetches the PR's head from the forge into `refs/atrium/pr/<N>` and the answer is the " +
+	"`git fetch <url> refs/atrium/pr/<N>` to run, then read FETCH_HEAD.\n\n" +
 	"Each branch answers where it can be fetched from: `hub` (finished work, pushed) or `room` (work in " +
 	"progress on an attached room, passed through to you, with the room's `online`). A branch that is both " +
 	"answers both, with each sha, and `ahead` says the room has commits the hub does not. The `state` is " +
@@ -50,6 +53,7 @@ type gitURLInput struct {
 	Repo   string `json:"repo" jsonschema:"the repository: <owner>/<repo>, <host>/<owner>/<repo> or its name"`
 	Branch string `json:"branch,omitempty" jsonschema:"the branch you want. empty lists the branches the hub knows"`
 	Room   string `json:"room,omitempty" jsonschema:"ask this one room only, as named on the hub"`
+	PR     int    `json:"pr,omitempty" jsonschema:"a pull request number of repo: the hub fetches its head and answers the fetch"`
 }
 
 // gitURLOutput is the endpoint's JSON and a line to read.

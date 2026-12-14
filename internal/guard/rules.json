@@ -123,14 +123,14 @@
       "check": "git-unknown-subcommand",
       "tools": ["shell"],
       "params": {"verbs": ["push", "pull", "fetch", "clone", "post-checkout", "pre-push"]},
-      "reason": "'git {name}' is not a git command, or is an alias claude cannot resolve here, or an external git program, or a git lfs verb that reaches a remote. Any of those could reach a remote unseen, so it is blocked. Use the real git verb, or hand it to the user."
+      "reason": "'git {name}' is not a git command, or is an alias claude cannot resolve here, or an external git program, or a git lfs verb that reaches a remote. Any of those could reach a remote unseen, so it is blocked. Use the real git verb. To get a branch, commit or PR head, call the atrium_git_url tool instead of fetching, and hand to the user only a push to a forge."
     },
     {
       "id": "git-remote",
       "check": "git-remote",
       "tools": ["shell"],
       "params": {"verbs": ["push", "pull", "fetch"], "remotes": ["hub", "atrium-hub"]},
-      "reason": "claude never pushes, pulls, or fetches -- no git command may reach a remote. Hand it to the user. The one exception is atrium's hub remote: exactly 'git push hub <branch>', 'git push -u hub <branch>' or 'git fetch hub', optionally after one 'cd <dir>' (newline or &&), and only when that remote points at this room's atrium forwarder."
+      "reason": "claude never pushes to or fetches from a forge, and no git command may reach a remote. To get any branch, commit or PR head, call the atrium_git_url tool: the hub fetches it from the forge and the answer is a fetch from this room's atrium forwarder that is allowed. Hand to the user only a push to a forge. The one exception is atrium's hub remote: 'git push hub <branch>', 'git push -u hub <branch>', 'git fetch hub', 'git fetch hub <ref>' or 'git fetch <this room's forwarder url> <ref>', optionally after one 'cd <dir>' (newline or &&), and only when that remote points at this room's atrium forwarder."
     },
     {
       "id": "checkout-home",

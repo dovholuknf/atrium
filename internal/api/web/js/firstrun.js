@@ -744,7 +744,7 @@
       hdrender(); painted = ""; paint().catch(() => {});
       if (H.reach === "net") {
         hd.close();
-        try { $("gear").click(); showSettingsPane("accessing atrium"); } catch (err) {}
+        try { $("gear").click(); showSettingsPane("atrium connections"); } catch (err) {}
       }
     } else if (k === "undo") {
       try { await undoAll(); } catch (err) { say("could not undo it", err.message + ". set the values under settings"); return; }

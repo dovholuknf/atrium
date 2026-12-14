@@ -74,7 +74,7 @@ func previewKindOf(rel string) (string, bool) {
 	case "pdf", "image", "text":
 		return "file", true
 	}
-	return "", false
+	return "download", true
 }
 
 // MakeDocShare publishes one file of a card on the hub's share when the hub answers and has one on, and on this room's
@@ -108,6 +108,8 @@ func (d *Service) MakeDocShare(taskID string, req api.DocShareRequest) (any, err
 		snap, err = SnapshotMarkdown(task.Worktree, rel, images)
 	} else if kind == "file" {
 		snap, err = SnapshotFile(task.Worktree, rel)
+	} else if kind == "download" {
+		snap, err = SnapshotDownload(task.Worktree, rel)
 	} else {
 		snap, err = SnapshotHTML(task.Worktree, rel)
 	}
@@ -145,7 +147,7 @@ func (d *Service) MakeDocShare(taskID string, req api.DocShareRequest) (any, err
 		return v, nil
 	}
 	if !pv.Ready() {
-		return nil, DocShareErr(http.StatusConflict, "sharing is not set up: turn on Share previews with anyone under settings, accessing atrium")
+		return nil, DocShareErr(http.StatusConflict, "sharing is not set up: turn on Share previews with anyone under settings, atrium connections")
 	}
 	v, err := pv.Publish(snap)
 	if err != nil {

@@ -1128,7 +1128,7 @@ async function transportToggleSection(browser, base) {
   }
 }
 
-// hubTransports: the accessing atrium pane lists the hub's transports that are on (ziti board, room link, CI hook, zrok
+// hubTransports: the atrium connections pane lists the hub's transports that are on (ziti board, room link, CI hook, zrok
 // share) in its configured list, and offers the ones that are off in the Access Atrium menu. Turning one on or off PUTs
 // {name, on, service, identity} to /_hub/transports, a flag seed is named, a 409 refusal is shown as the hub said it, and
 // a 403 makes the rows read-only.
@@ -1176,7 +1176,7 @@ async function hubTransportsSection(browser, base) {
   };
   const showPane = async p => {
     await p.click("#gear");
-    await p.evaluate(() => showSettingsPane("accessing atrium"));
+    await p.evaluate(() => showSettingsPane("atrium connections"));
   };
   const row = n => '#access [data-transport="' + n + '"]';
   let h = await open("hub");
@@ -1187,42 +1187,43 @@ async function hubTransportsSection(browser, base) {
     const a = await p.evaluate(() => [...document.querySelectorAll("#access [data-transport]")].map(r => ({
       name: r.dataset.transport, text: r.textContent.replace(/\s+/g, " ") })));
     if (a.map(x => x.name).join("|") !== "room-ziti") fail(tag + "only a transport that is on is configured, the rows were " + JSON.stringify(a));
-    if (!/failing: controller unreachable/.test(a[0].text)) fail(tag + "a failing transport shows no reason: " + a[0].text);
-    const menu = async () => {
-      await p.evaluate(() => { if (!accessUI.menu) accessToggleMenu(); });
+    if (!/Failing/.test(a[0].text) || !/controller unreachable/.test(a[0].text)) fail(tag + "a failing transport shows no reason: " + a[0].text);
+    const menu = async group => {
+      await p.evaluate(g => { accessUI.menu = ""; accessToggleMenu(g); }, group);
       return p.evaluate(() => [...document.querySelectorAll(".ac-drop .ac-opt")].map(o => o.textContent.replace(/\s+/g, " ")));
     };
-    const m = await menu();
-    for (const want of ["Board over ziti", "CI hook", "Room link over zrok"]) {
+    const m = [...await menu("rooms"), ...await menu("board")];
+    for (const want of ["Board over ziti", "Room link over zrok"]) {
       if (!m.some(x => x.includes(want))) fail(tag + "the menu does not offer " + want + ": " + JSON.stringify(m));
     }
     if (m.some(x => x.includes("Room link over ziti"))) fail(tag + "the menu offers a transport that is already on: " + JSON.stringify(m));
+    if (await p.evaluate(() => accessWays(AC_GROUPS.find(g => g.k === "ci")).length) !== 1) fail(tag + "the webhook group has more than one way in.");
     const metas = await p.evaluate(() => [
       { kind: "zrok", mode: "public", serves: "board" },
       { kind: "address", mode: "mtls", serves: "board", url: "127.0.0.1:7791" },
       { kind: "ziti", serves: "both", identity: "id.json", url: "https://c:1280" }
-    ].map(e => { const d = document.createElement("div"); d.innerHTML = accessEntry(e); return d.querySelector(".ac-desc").textContent; }));
-    const wantMetas = ["zrok public · serves board", "my own address mtls · serves board · 127.0.0.1:7791",
-      "OpenZiti · serves both · id.json · https://c:1280"];
+    ].map(e => { const d = document.createElement("div"); d.innerHTML = accessEntry(e); return d.querySelector(".ac-sb").textContent; }));
+    const wantMetas = ["zrok public, serves board", "my own address mtls, serves board", "OpenZiti, serves both"];
     if (JSON.stringify(metas) !== JSON.stringify(wantMetas)) fail(tag + "access meta lines had stray separators: " + JSON.stringify(metas));
 
+    await menu("rooms");
     await p.click('.ac-drop button:has-text("Room link over zrok")');
     await p.waitForSelector(row("room-zrok"), { timeout: slow(5000) }).catch(() => fail(tag + "turning zrok on did not show."));
-    const zrok = await p.evaluate(sel => ({ text: document.querySelector(sel).textContent.replace(/\s+/g, " "),
-      inputs: document.querySelectorAll(sel + " input").length, edit: [...document.querySelectorAll(sel + " button")].filter(b => b.textContent === "edit").length }), row("room-zrok"));
+    const zrok = await p.evaluate(sel => ({ text: document.querySelector(sel + " .ac-det").dataset.tip.replace(/\s+/g, " "),
+      inputs: document.querySelectorAll(sel + " input").length, edit: document.querySelectorAll(sel + ' button[aria-label="edit"]').length }), row("room-zrok"));
     if (!zrok.text.includes("share abcd..., env zEnv1 at https://api.zrok.io")) fail(tag + "the zrok row shows no share or env: " + zrok.text);
     if (zrok.inputs || zrok.edit) fail(tag + "the zrok row has a service or identity box: " + JSON.stringify(zrok));
     const zp = st.puts.find(x => x.name === "room-zrok");
     if (!zp || zp.on !== true || "service" in zp || "identity" in zp) fail(tag + "the zrok PUT was " + JSON.stringify(zp));
     st.puts.length = 0;
 
-    await menu();
+    await menu("board");
     await p.click('.ac-drop button:has-text("Board over ziti")');
     await p.waitForSelector(row("board-ziti"), { timeout: slow(5000) }).catch(() => fail(tag + "turning the board on did not show."));
     if (!st.puts[0] || st.puts[0].name !== "board-ziti" || st.puts[0].on !== true) fail(tag + "turn on PUT " + JSON.stringify(st.puts));
-    const seeded = await p.evaluate(sel => document.querySelector(sel).textContent, row("board-ziti"));
-    if (!/set by flag: on/.test(seeded)) fail(tag + "a seeded value is not named: " + seeded);
-    await p.click(row("room-ziti") + " .ac-actions button:has-text('turn off')");
+    const seeded = await p.evaluate(sel => document.querySelector(sel + " .ac-flag").dataset.tip, row("board-ziti"));
+    if (!/Set by flag: on/.test(seeded)) fail(tag + "a seeded value is not named: " + seeded);
+    await p.click(row("room-ziti") + " [role=switch]");
     await p.waitForFunction(() => /reaches this hub only over ziti/.test(document.getElementById("ac-msg").textContent),
       null, { timeout: slow(5000) }).catch(() => fail(tag + "the hub's refusal was not shown."));
     const gets = st.gets;
@@ -1238,8 +1239,8 @@ async function hubTransportsSection(browser, base) {
     const { p } = h;
     await showPane(p);
     await p.waitForSelector(row("room-ziti"), { timeout: slow(10000) });
-    await p.click(row("room-ziti") + " .ac-actions button:has-text('turn off')");
-    await p.waitForFunction(() => accessUI.readOnly && !document.querySelector("#access [data-transport] .ac-actions button"), null,
+    await p.click(row("room-ziti") + " [role=switch]");
+    await p.waitForFunction(() => accessUI.readOnly && !document.querySelector("#access [data-transport] [role=switch], #access [data-transport] .ac-actions button"), null,
       { timeout: slow(5000) }).catch(() => fail(tag + "a 403 did not make the row read-only."));
     const said = await p.evaluate(() => document.getElementById("access").textContent);
     if (!/hub's machine/.test(said)) fail(tag + "the read-only pane does not say where to set it: " + said);

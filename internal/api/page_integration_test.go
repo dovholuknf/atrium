@@ -629,3 +629,31 @@ func TestACachedPageCSSVariesOnHowItIsOpened(t *testing.T) {
 		t.Fatalf("css = %v", w.Header())
 	}
 }
+
+func TestAFilePageCarriesTheServersPreviewsAnswerForTheOriginsOwnStorage(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	task := cardIn(t, st, work)
+	os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi"), 0o644)
+	os.WriteFile(filepath.Join(work, "b.log"), []byte("x"), 0o644)
+	if strings.Contains(pageVia(s, task.ID, "n.md").Body.String(), "data-previews") {
+		t.Error("a page drawn with previews off says they are on")
+	}
+	r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/n.md", nil)
+	r.SetPathValue("id", task.ID)
+	r.SetPathValue("path", "n.md")
+	r.Header.Set(PagePrefixHeader, "/room/r/"+task.ID+"/files/")
+	r.Header.Set(PreviewsHeader, "1")
+	w := httptest.NewRecorder()
+	s.servePage(w, r)
+	if !strings.Contains(w.Body.String(), `data-previews="1"`) {
+		t.Errorf("the .md page does not carry the flag: %q", w.Body.String())
+	}
+	if !strings.Contains(pageBar(s, task.ID, "b.log", "document", true).Body.String(), `data-previews="1"`) {
+		t.Error("a preview page does not carry the flag")
+	}
+	rv := pageVia(s, task.ID, "_board/readview.js").Body.String()
+	if !strings.Contains(rv, `dataset.previews === "1"`) {
+		t.Error("readview.js ignores the server's answer")
+	}
+}

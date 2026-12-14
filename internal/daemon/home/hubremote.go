@@ -443,8 +443,9 @@ func (d *Service) HandleHubGitURL(w http.ResponseWriter, r *http.Request) {
 		small.WriteJSONErr(w, http.StatusBadGateway, err)
 		return
 	}
+	pr, _ := strconv.Atoi(q.Get("pr"))
 	ans, err := gitsync.AskHubLookup(r.Context(), rt, gitsync.URLQuery{Repo: q.Get("repo"), Branch: q.Get("branch"),
-		Room: q.Get("room")})
+		Room: q.Get("room"), PR: pr})
 	if err != nil {
 		small.WriteJSONErr(w, http.StatusBadGateway, err)
 		return

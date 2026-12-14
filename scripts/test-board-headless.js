@@ -6554,7 +6554,7 @@ async function docShareSection(browser, base) {
     await form.setViewportSize({ width: 1440, height: 900 });
     await form.goto(base, { waitUntil: "domcontentloaded" });
     await form.waitForFunction(() => typeof pvOpen === "function" && typeof showSettingsPane === "function", null, { timeout: slow(15000) });
-    await form.evaluate(async () => { document.getElementById("gear").click(); showSettingsPane("accessing atrium"); await pvLoad(); pvOpen(); });
+    await form.evaluate(async () => { document.getElementById("gear").click(); showSettingsPane("atrium connections"); await pvLoad(); pvOpen(); });
     await form.waitForSelector(".ac-add .help[data-actip]", { timeout: slow(5000) });
     const permHelp = form.locator('.ac-add label:has-text("permissions") .help');
     await permHelp.hover();
@@ -6571,6 +6571,7 @@ async function docShareSection(browser, base) {
       return { w: i.width, over: document.documentElement.scrollWidth > innerWidth };
     });
     if (narrow.w < 250 || narrow.over) fail("the phone form fields are narrow or overflow: " + JSON.stringify(narrow));
+    await form.locator('.ac-add label:has-text("permissions") .help').scrollIntoViewIfNeeded();
     await form.locator('.ac-add label:has-text("permissions") .help').hover();
     const dock = await form.evaluate(() => { const t = document.getElementById("tip").getBoundingClientRect(); return { l: t.left, r: innerWidth - t.right }; });
     if (dock.l < 10 || dock.r < 10) fail("the phone bubble runs off an edge: " + JSON.stringify(dock));
@@ -10401,6 +10402,8 @@ async function cleanCopySection(browser, base) {
     await p.waitForFunction(() => window.__clip.length === 2, null, { timeout: slow(5000) }).catch(() => {});
     const clicked = await p.evaluate(() => window.__clip.slice());
     if (clicked.length !== 2 || lf(clicked[1]) !== want) fail("cleanCopy: the button copied " + JSON.stringify(clicked) + ", not " + JSON.stringify(want));
+    if (!/^copied /.test(await p.evaluate(() => document.getElementById("cc-btn").textContent))) fail("cleanCopy: the button did not say copied");
+    await p.waitForFunction(() => !document.getElementById("cc-btn"), null, { timeout: slow(3000) }).catch(() => {});
     if (await btn()) fail("cleanCopy: the button stayed after it was clicked");
     if (/copied|written/.test(await toasts())) fail("cleanCopy: the clean copy raised a toast: " + await toasts());
 
@@ -12604,6 +12607,55 @@ async function peekScratchSection(browser, base) {
     });
     if (!box || box.value !== "D:\\tmp" || box.saves !== "saveScratchRoot") fail("peekScratch: the gear's scratch root box: " + JSON.stringify(box));
     if (errors.length) fail("peekScratch: page errors: " + errors.join(" | "));
+  } finally {
+    await ctx.close();
+  }
+}
+
+// Share publicly from the card's file list: every file has a share chip, the press is the same docshare call as a file's page, and the toast says it downloads. Settings lists it as a download.
+async function fileShareChipSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", e => errors.push(String(e)));
+  const posted = [];
+  await ctx.route("**/v1/tasks/c1/files/list*", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+    path: "", root: "", parent: "", truncated: false,
+    entries: [{ name: "out.zip", path: "out.zip", dir: false, size: 4096 }, { name: "a.md", path: "a.md", dir: false, size: 10 }]
+  }) }));
+  await ctx.route("**/v1/tasks/c1/docshare", route => {
+    posted.push(JSON.parse(route.request().postData() || "{}"));
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "abcdefghij12", kind: "download",
+      path: "out.zip", address: "https://share.example/p/abcdefghij12/", expires_at: "" }) });
+  });
+  try {
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof loadFiles === "function" && typeof shareFileRow === "function" && typeof pvRow === "function", null, { timeout: slow(15000) });
+    await p.evaluate(() => loadFiles("", { id: "c1", at: "dialog", where: "d-files-where", up: "d-files-up", zip: "d-files-zip",
+      del: "d-files-del", list: "d-files-list", note: "d-files-note" }));
+    await p.waitForSelector('#d-files-list .frow[data-path="out.zip"]', { state: "attached", timeout: slow(10000) });
+    const chips = await p.evaluate(() => ({
+      zip: !!document.querySelector('#d-files-list .frow[data-path="out.zip"] .chip.share'),
+      md: !!document.querySelector('#d-files-list .frow[data-path="a.md"] .chip.share'),
+      tip: (document.querySelector('#d-files-list .chip.share') || { dataset: {} }).dataset.tip || ""
+    }));
+    if (!chips.zip) fail("fileShareChip: a zip in the file list has no share chip.");
+    if (!chips.md) fail("fileShareChip: a markdown file has no share chip.");
+    if (!/25 MiB/.test(chips.tip)) fail("fileShareChip: the chip's help does not say the cap: " + chips.tip);
+    await p.evaluate(() => document.querySelector('#d-files-list .frow[data-path="out.zip"] .chip.share').click());
+    await p.waitForFunction(() => /downloads at https:\/\/share\.example\/p\/abcdefghij12\//.test(document.getElementById("toasts").textContent), null, { timeout: slow(10000) });
+    if (posted.length !== 1 || posted[0].path !== "out.zip") fail("fileShareChip: the press posted " + JSON.stringify(posted));
+    const row = await p.evaluate(() => {
+      const d = document.createElement("div");
+      d.innerHTML = pvRow({ id: "abcdefghij12", kind: "download", path: "out.zip", card: "c1", address: "https://share.example/p/abcdefghij12/",
+        updated_at: new Date().toISOString(), expires_at: "" });
+      const md = document.createElement("div");
+      md.innerHTML = pvRow({ id: "abcdefghij13", kind: "md", path: "a.md", card: "c1", address: "x", updated_at: new Date().toISOString(), expires_at: "" });
+      return { ico: d.querySelector(".pv-ico").textContent, text: d.textContent, md: md.textContent };
+    });
+    if (row.ico !== "dl" || !/download · /.test(row.text)) fail("fileShareChip: settings does not list the file as a download: " + JSON.stringify(row));
+    if (!/rendered · /.test(row.md)) fail("fileShareChip: settings does not list a page as rendered: " + row.md);
+    if (errors.length) fail("fileShareChip: page errors: " + errors.join(" | "));
   } finally {
     await ctx.close();
   }
@@ -23912,7 +23964,12 @@ async function joinedHeldTileSection(browser, base) {
       if (tile.btns.join() !== "allow,deny,open permissions,adopt into atrium") fail(tag + "the tile's buttons are " + tile.btns.join());
       const head = await p.$eval("#t-title", e => e.textContent);
       if (!phone && head !== "resumed outside atrium") fail(tag + "the pane's header reads " + JSON.stringify(head));
-      if (!tile.shown) fail(tag + "the tile is not on screen");
+      if (!tile.shown) {
+        const laid = await p.waitForFunction(() => { const t = document.querySelector("#term-perm .held-tile"); return !!t && t.getBoundingClientRect().height > 0; }, null, { timeout: slow(5000) }).then(() => true, () => false);
+        if (!laid) fail(tag + "the tile is not on screen: " + JSON.stringify(await p.evaluate(() => { const t = document.querySelector("#term-perm .held-tile"); const chain = [];
+          for (let e = t; e && e !== document.body; e = e.parentElement) { const r = e.getBoundingClientRect(); chain.push(e.tagName + (e.id ? "#" + e.id : "") + " " + getComputedStyle(e).display + " " + Math.round(r.width) + "x" + Math.round(r.height)); }
+          return { view: document.body.className, chain }; })));
+      }
       await p.evaluate(() => { document.getElementById("toasts").innerHTML = ""; });
       if (shots) {
         fs.mkdirSync(shots, { recursive: true });
@@ -28430,7 +28487,7 @@ async function gearHostsSection(browser, base) {
   try {
     const { p, st } = h;
     await p.click("#gear");
-    await p.evaluate(() => showSettingsPane("accessing atrium"));
+    await p.evaluate(() => showSettingsPane("atrium connections"));
     await p.waitForFunction(() => !document.getElementById("s-hh-row").hidden, null, { timeout: slow(10000) });
     const a = await p.evaluate(() => ({
       items: [...document.querySelectorAll("#s-hh-list .hh-item code")].map(c => c.textContent),
@@ -28456,7 +28513,7 @@ async function gearHostsSection(browser, base) {
     const gets = st.gets;
     await p.evaluate(() => document.getElementById("settings").close());
     await p.click("#gear");
-    await p.evaluate(() => showSettingsPane("accessing atrium"));
+    await p.evaluate(() => showSettingsPane("atrium connections"));
     await until(() => st.gets > gets, 5000, "the hosts read").catch(() => {});
     if (st.gets <= gets) fail(tag + "opening the gear did not read the hosts again.");
     if (h.errors.length) fail(tag + "page errors: " + h.errors.join(" | "));
@@ -28466,7 +28523,7 @@ async function gearHostsSection(browser, base) {
   try {
     const { p } = h;
     await p.click("#gear");
-    await p.evaluate(() => showSettingsPane("accessing atrium"));
+    await p.evaluate(() => showSettingsPane("atrium connections"));
     await p.waitForFunction(() => !document.getElementById("s-hh-row").hidden, null, { timeout: slow(10000) });
     await p.fill("#s-hh-name", "x.example.org");
     await p.click("#s-hh-add button");
@@ -28485,7 +28542,7 @@ async function gearHostsSection(browser, base) {
     const { p } = h;
     const read = p.waitForResponse(r => r.url().endsWith("/_hub/hosts"), { timeout: slow(5000) }).catch(() => {});
     await p.click("#gear");
-    await p.evaluate(() => showSettingsPane("accessing atrium"));
+    await p.evaluate(() => showSettingsPane("atrium connections"));
     await read;
     await frames(p, 2);
     const hidden = await p.evaluate(() => { const r = document.getElementById("s-hh-row"); return r.hidden || r.offsetParent === null; });
@@ -28521,7 +28578,7 @@ async function hubProfileSection(browser, base) {
     await p.waitForFunction(() => new Promise(r => requestAnimationFrame(() => r(!!document.getElementById("gear").onclick))),
       null, { timeout: slow(20000), polling: 10 });
     await p.click("#gear");
-    await p.evaluate(() => showSettingsPane("accessing atrium"));
+    await p.evaluate(() => showSettingsPane("atrium connections"));
     return { ctx, p, st, errors };
   };
   let h = await open("hub");
@@ -31703,7 +31760,7 @@ async function main() {
       pasteBig: pasteBigSection, termDragNotTyped: termDragNotTypedSection, pasteLands: pasteLandsSection, pasteEmpty: pasteEmptySection, pasteBusy: pasteBusySection, typing: typingSection, askAgain: askAgainSection, copySelect: copySelectSection, termFindSpeaker: termFindSpeakerSection, termFindTyping: termFindTypingSection, cleanCopy: cleanCopySection, cleanCopyDefault: cleanCopyDefaultSection, cleanCopyGesture: cleanCopyGestureSection, composePasteDefault: composePasteDefaultSection, cleanCopyTwo: cleanCopyTwoSection, busyGuard: busyGuardSection, keepalive: keepaliveSection, coldHandoff: coldHandoffSection, idlePark: idleParkSection, sshBadge: sshBadgeSection, 
       stuck: stuckSection, blockerMark: blockerMarkSection, carryLink: carryLinkSection, crossedPane: crossedPaneSection, termHeldKeys: termHeldKeysSection,
       toastLives: toastLivesSection,
-      history: historySection, peekEverywhere: peekEverywhereSection, peekOneHover: peekOneHoverSection, peekDrawers: peekDrawersSection,peekStatusTruth: peekStatusTruthSection, peekKids: peekKidsSection, peekScratch: peekScratchSection, peekLeftover: peekLeftoverSection, detailsOne: detailsOneSection, peekHoverRest: peekHoverRestSection, cardRoute: cardRouteSection,
+      history: historySection, peekEverywhere: peekEverywhereSection, peekOneHover: peekOneHoverSection, peekDrawers: peekDrawersSection,peekStatusTruth: peekStatusTruthSection, peekKids: peekKidsSection, peekScratch: peekScratchSection, fileShareChip: fileShareChipSection, peekLeftover: peekLeftoverSection, detailsOne: detailsOneSection, peekHoverRest: peekHoverRestSection, cardRoute: cardRouteSection,
       quietDoer: quietDoerSection, autoPerm: autoPermSection, looksIdle: looksIdleSection, notifyOff: notifyOffSection,
       questionsClick: questionsClickSection, walk: walkSection, walkContext: walkContextSection, walkBranch: walkBranchSection, walkLate: walkLateSection, walkRoomBack: walkRoomBackSection, walkNoGit: walkNoGitSection, walkSwitch: walkSwitchSection, walkHubBranch: walkHubBranchSection, walkView: walkViewSection, walkReply: walkReplySection, walkReviewBox: walkReviewBoxSection, walkNoResize: walkNoResizeSection, linkReuse: linkReuseSection, linkBoard: linkBoardSection,
       phoneView: phoneViewSection, heldLine: heldLineSection, u016: u016Section, phoneHeader: phoneHeaderSection, phoneFocus: phoneFocusSection, phoneTermBar: phoneTermBarSection, termBarOneLine: termBarOneLineSection, phoneShare: phoneShareSection, phonePan: phonePanSection, phoneFollow: phoneFollowSection, phoneTap: phoneTapSection, phoneKeyboard: phoneKeyboardSection, phoneCompose: phoneComposeSection, mCompose: mComposeSection, mPerms: mPermsSection, mReview: mReviewSection, 
@@ -33702,6 +33759,7 @@ async function main() {
     await unit("peekStatusTruth", () => peekStatusTruthSection(browser, base));
     await unit("peekKids", () => peekKidsSection(browser, base));
     await unit("peekScratch", () => peekScratchSection(browser, base));
+    await unit("fileShareChip", () => fileShareChipSection(browser, base));
     await unit("peekLeftover", () => peekLeftoverSection(browser, base));
     await unit("detailsOne", () => detailsOneSection(browser, base));
     await unit("peekHoverRest", () => peekHoverRestSection(browser, base));

@@ -80,6 +80,7 @@ function splitIntoPanes(host, headingClass, key, opts) {
 function showPane(host, name, key, opts) {
   if (!host) return;
   opts = opts || {};
+  if (name === "accessing atrium") name = "atrium connections";
   const panes = Array.from(host.querySelectorAll(".pane"));
   // A remembered name that no longer exists falls back to the first, so
   // renaming a section does not open an empty screen.

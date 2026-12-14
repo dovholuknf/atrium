@@ -22,7 +22,8 @@ const HubRemotePrefix = StorePrefix
 // it lives as long as the room, because a clone's remote needs a URL that does not change.
 //
 //   - It takes the card from the card's own token and refuses a request without one, with its own sentence, before
-//     anything is sent to the hub. The hub refuses too.
+//     anything is sent to the hub. The hub refuses too. A fetch from loopback with no credential at all is the
+//     operator's own git and goes on with no card.
 //   - It sends the card to the hub in X-Atrium-Card and X-Atrium-Card-Chain, and the branch it was launched on in
 //     X-Atrium-Card-Branch and X-Atrium-Card-Kin. A copy of either (or of the token
 //     header) that the client sent is DELETED first and the forwarder's own is Set, never Added: the hub reads the
@@ -47,8 +48,9 @@ type HubForwarder struct {
 	Kin func(card string) (branch string, kin []string)
 }
 
-// A fetch with no credential gets a 403 and no Basic challenge: a challenge makes git ask its credential helper, and Git
-// Credential Manager answers with a sign-in window on the desktop. Only a push is challenged, for the operator's stored token.
+// A fetch with no credential from this machine is the operator's own git in a card checkout, answered read-only with no
+// card, so it never fails and never prompts. Elsewhere it gets a 403 and no Basic challenge, which Git Credential Manager
+// would answer with a sign-in window. Only a push is challenged, for the operator's stored token.
 // noCredentialWhy is what a request with neither a card token nor the operator's push token is told.
 const noCredentialWhy = "this room's hub remote answers a card with its atrium token, or the operator with a push token. run git from a card the room launched, or make a push token in Settings > Experimental features and give it to git as the password for the user operator"
 
@@ -90,9 +92,12 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		card, _ = h.Auth.Check(strings.TrimSpace(r.Header.Get(HeaderCardToken)))
 	}
 	var operatorToken string
+	var anonymousRead bool
 	if card == "" {
 		if user, pass, ok := r.BasicAuth(); ok && user == "operator" && pass != "" {
 			operatorToken = pass
+		} else if h.Auth != nil && service == "git-upload-pack" && r.Header.Get(HeaderCardToken) == "" && loopbackPeer(r.RemoteAddr) {
+			anonymousRead = true
 		} else {
 			if service == "git-upload-pack" {
 				http.Error(w, "atrium: "+noCredentialWhy, http.StatusForbidden)
@@ -151,6 +156,9 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				pr.Out.Header.Set(HeaderOperatorToken, operatorToken)
 				return
 			}
+			if anonymousRead {
+				return
+			}
 			pr.Out.Header.Set(HeaderCard, card)
 			pr.Out.Header.Set(HeaderChain, strings.Join(chain, ","))
 			if launchBranch != "" && len(kin) > 0 {
@@ -171,6 +179,16 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+// loopbackPeer says whether a request came from this machine, for an agent listener bound to every interface.
+func loopbackPeer(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // refuse answers in a way git prints, so the sentence reaches the person: an ERR pkt where git is reading an

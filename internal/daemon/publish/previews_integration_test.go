@@ -3,27 +3,45 @@
 package publish
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/api"
 )
 
-type fakePreviewBinder struct{ bound PreviewConfig }
+type fakePreviewBinder struct {
+	bound    PreviewConfig
+	token    string
+	released []string
+	fail     error
+}
 
 func (f *fakePreviewBinder) Check(PreviewConfig) []PreviewCheck { return nil }
 func (f *fakePreviewBinder) Bind(cfg PreviewConfig, h http.Handler) (net.Listener, string, string, error) {
+	if f.fail != nil {
+		return nil, "", "", f.fail
+	}
 	f.bound = cfg
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	return ln, "tok", "https://previews.example", err
+	tok := f.token
+	if tok == "" {
+		tok = "tok"
+	}
+	return ln, tok, "https://previews.example", err
 }
-func (f *fakePreviewBinder) Release(PreviewConfig, string) {}
-func (f *fakePreviewBinder) Unreserve(PreviewConfig)       {}
+func (f *fakePreviewBinder) Release(_ PreviewConfig, token string) {
+	f.released = append(f.released, token)
+}
+func (f *fakePreviewBinder) Unreserve(PreviewConfig) {}
 
 func newPreviews(t *testing.T) *Previews {
 	t.Helper()
@@ -105,7 +123,11 @@ func TestPreviewsFileKeyCannotLeaveTheSnapshot(t *testing.T) {
 	}
 	h := p.Handler()
 	base := "/p/" + v.ID + "/"
-	if rec := get(h, http.MethodGet, base); rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "sandbox allow-scripts") ||
+	if rec := get(h, http.MethodGet, base); rec.Code != 200 || !strings.Contains(rec.Body.String(), `<iframe class="pageframe" src="index.html"`) ||
+		!strings.Contains(rec.Body.String(), `<a class="raw" href="index.html">Raw</a>`) || strings.Contains(rec.Body.String(), "share-grp") {
+		t.Errorf("the board's page around the html: %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := get(h, http.MethodGet, base+"index.html"); rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "sandbox allow-scripts") ||
 		strings.Contains(rec.Header().Get("Content-Security-Policy"), "allow-same-origin") {
 		t.Errorf("the html page: %d, CSP %q", rec.Code, rec.Header().Get("Content-Security-Policy"))
 	}
@@ -382,7 +404,7 @@ func TestPreviewsImagesOfAnEndedPageSurviveForSharingAgain(t *testing.T) {
 	}
 }
 
-func TestAPDFAPictureAndATextFileAreSharedAsThemselvesAndAnythingElseIsNot(t *testing.T) {
+func TestAPDFAPictureAndATextFileAreSharedAsThemselves(t *testing.T) {
 	card := t.TempDir()
 	_ = os.WriteFile(filepath.Join(card, "r.pdf"), []byte("%PDF-1.4"), 0o644)
 	_ = os.WriteFile(filepath.Join(card, "c.png"), []byte("PNG"), 0o644)
@@ -405,7 +427,15 @@ func TestAPDFAPictureAndATextFileAreSharedAsThemselvesAndAnythingElseIsNot(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		rec := get(h, http.MethodGet, "/p/"+v.ID+"/")
+		page := get(h, http.MethodGet, "/p/"+v.ID+"/")
+		if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `<a class="raw" href="`+c.rel+`">Raw</a>`) ||
+			page.Header().Get("Content-Security-Policy") != api.PagePreviewCSP {
+			t.Errorf("%s: the board's page answered %d %q", c.rel, page.Code, page.Body.String())
+		}
+		if c.rel == "b.log" && !strings.Contains(page.Body.String(), `<pre class="text">&lt;b&gt;build ok&lt;/b&gt;</pre>`) {
+			t.Errorf("the text page does not draw the text: %q", page.Body.String())
+		}
+		rec := get(h, http.MethodGet, "/p/"+v.ID+"/"+c.rel)
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != c.ct || rec.Body.String() != c.body {
 			t.Errorf("%s answered %d %q %q", c.rel, rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
 		}
@@ -416,11 +446,148 @@ func TestAPDFAPictureAndATextFileAreSharedAsThemselvesAndAnythingElseIsNot(t *te
 			t.Errorf("%s answered another path with %d", c.rel, rec.Code)
 		}
 	}
-	if _, ok := previewKindOf("x.bin"); ok {
-		t.Error("a file with no preview can be shared")
-	}
 	_ = os.WriteFile(filepath.Join(card, "k.txt"), []byte("AKIAIOSFODNN7EXAMPLE aws_secret_access_key=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"), 0o644)
 	if _, err := SnapshotFile(card, "k.txt"); err == nil {
 		t.Error("a text file that holds a secret was shared")
+	}
+}
+
+func TestPreviewsRestartReleasesItsOwnShareBeforeBinding(t *testing.T) {
+	dir := t.TempDir()
+	first := &fakePreviewBinder{token: "wfeum8az8geq"}
+	killed := &Previews{Dir: dir, B: first, Board: fstest.MapFS{}}
+	if err := killed.Save(PreviewConfig{Name: "cd-atrium-previews", Env: "e", On: true}); err != nil {
+		t.Fatal(err)
+	}
+	second := &fakePreviewBinder{token: "next"}
+	p := &Previews{Dir: dir, B: second, Board: fstest.MapFS{}}
+	p.Start()
+	t.Cleanup(p.Shutdown)
+	t.Cleanup(killed.Shutdown)
+	if len(second.released) != 1 || second.released[0] != "wfeum8az8geq" {
+		t.Fatalf("the restart released %v, want the share the killed process made", second.released)
+	}
+	if st, why := p.Status(); st != "on" {
+		t.Fatalf("status %s %q", st, why)
+	}
+	p.Shutdown()
+	third := &fakePreviewBinder{}
+	again := &Previews{Dir: dir, B: third, Board: fstest.MapFS{}}
+	again.Start()
+	t.Cleanup(again.Shutdown)
+	if len(third.released) != 0 {
+		t.Fatalf("a clean shutdown left a record: the next start released %v", third.released)
+	}
+}
+
+func TestPreviewsNameHeldByAStrangerFailsPlainly(t *testing.T) {
+	zrokSaid := errors.New(`[POST /share][409] shareConflict "name 'cd-atrium-previews' in namespace 'public' is in use by share 'abcd1234'; run 'zrok2 delete share abcd1234' to release it"`)
+	b := &fakePreviewBinder{fail: previewShareErr("cd-atrium-previews", zrokSaid)}
+	p := &Previews{Dir: t.TempDir(), B: b, Board: fstest.MapFS{}}
+	if err := p.Save(PreviewConfig{Name: "cd-atrium-previews", On: true}); err == nil {
+		t.Fatal("a name held by another share was taken")
+	}
+	if len(b.released) != 0 {
+		t.Fatalf("atrium released %v, a share it did not make", b.released)
+	}
+	st, why := p.Status()
+	if st != "failing" || !strings.Contains(why, "held by the zrok share abcd1234, which atrium has no record of making") {
+		t.Fatalf("status %s %q", st, why)
+	}
+}
+
+func TestAnyOtherFileIsSharedAsADownloadUnderItsNameAndACap(t *testing.T) {
+	card := t.TempDir()
+	_ = os.WriteFile(filepath.Join(card, "out.zip"), []byte("PK\x03\x04\x00zip"), 0o644)
+	_ = os.WriteFile(filepath.Join(card, "notes.cfg"), []byte("AKIAIOSFODNN7EXAMPLE aws_secret_access_key=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"), 0o644)
+	if f, err := os.Create(filepath.Join(card, "big.bin")); err == nil {
+		_ = f.Truncate(PreviewMaxDownload + 1)
+		_ = f.Close()
+	}
+	if k, ok := previewKindOf("out.zip"); !ok || k != "download" {
+		t.Fatalf("out.zip is kind %q", k)
+	}
+	p := newPreviews(t)
+	snap, err := SnapshotDownload(card, "out.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap.Card = "c"
+	v, err := p.Publish(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := get(p.Handler(), http.MethodGet, "/p/"+v.ID+"/")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/octet-stream" || rec.Body.String() != "PK\x03\x04\x00zip" {
+		t.Errorf("answered %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename=out.zip` {
+		t.Errorf("Content-Disposition %q", cd)
+	}
+	if v.Kind != "download" {
+		t.Errorf("listed as %q", v.Kind)
+	}
+	if _, err := SnapshotDownload(card, "big.bin"); err == nil || !strings.Contains(err.Error(), "over 25 MiB") {
+		t.Errorf("a file over the cap: %v", err)
+	}
+	if _, err := SnapshotDownload(card, "notes.cfg"); err == nil {
+		t.Error("a text file that holds a secret was shared as a download")
+	}
+}
+
+func TestAMarkdownCarriesThePicturesItNamesAndNothingElseOfTheFolder(t *testing.T) {
+	card := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(card, "d", "img"), 0o755)
+	_ = os.WriteFile(filepath.Join(card, "d", "a.md"), []byte("# a\n\n![chart](img/chart%20one.png \"t\")\n<img src=\"./img/b.png\">\n"+
+		"![gone](img/missing.png) ![out](../../etc/x.png) ![far](https://e.com/z.png)\n\n[ref]: img/c.png\n"), 0o644)
+	for _, n := range []string{"chart one.png", "b.png", "c.png", "unused.png"} {
+		_ = os.WriteFile(filepath.Join(card, "d", "img", n), []byte("PNG "+n), 0o644)
+	}
+	_ = os.WriteFile(filepath.Join(card, "d", "other.txt"), []byte("not named"), 0o644)
+	snap, err := SnapshotMarkdown(card, "d/a.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range snap.Files {
+		got = append(got, f.Rel)
+	}
+	if strings.Join(got, ",") != "d/a.md,d/img/chart one.png,d/img/b.png,d/img/c.png" {
+		t.Fatalf("snapshot holds %q", got)
+	}
+	snap.Card = "c"
+	p := newPreviews(t)
+	v, err := p.Publish(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := p.Handler()
+	page := get(h, http.MethodGet, "/p/"+v.ID+"/").Body.String()
+	if !strings.Contains(page, "d/img/chart one.png") {
+		t.Errorf("the page's map does not name the picture: %s", page)
+	}
+	pg := p.FindByID(v.ID)
+	rec := get(h, http.MethodGet, "/p/"+v.ID+"/f/"+strconv.Itoa(pg.Files["d/img/chart one.png"]))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Body.String() != "PNG chart one.png" {
+		t.Errorf("the picture answered %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	if rec := get(h, http.MethodGet, "/p/"+v.ID+"/f/9"); rec.Code != http.StatusNotFound {
+		t.Errorf("a file the page did not name answered %d", rec.Code)
+	}
+}
+
+func TestAPublicMarkdownPageHasTheBoardsRawButton(t *testing.T) {
+	p := newPreviews(t)
+	p.Board = api.EmbeddedBoard()
+	v, err := p.Publish(PreviewSnapshot{Kind: "md", Path: "a.md", Card: "c", Files: []PreviewFile{{Rel: "a.md", Type: "text/plain", Data: []byte("# a")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := p.Handler()
+	if body := get(h, http.MethodGet, "/p/"+v.ID+"/").Body.String(); !strings.Contains(body, `<a class="raw" href="doc.md">Raw</a>`) {
+		t.Errorf("the public markdown page has no Raw: %s", body)
+	}
+	if rec := get(h, http.MethodGet, "/p/"+v.ID+"/doc.md"); rec.Body.String() != "# a" {
+		t.Errorf("Raw answered %q", rec.Body.String())
 	}
 }

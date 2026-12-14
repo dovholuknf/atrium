@@ -1,6 +1,6 @@
-// Accessing Atrium: the one settings screen for every way in. It draws into #access from an `accessApi` object, so
-// the board binds it to the hub and a mock can bind it to nothing. One sign-in block, then a list of entries (any
-// number of each kind), then the rooms waiting for approval.
+// Atrium connections: the one settings screen for every way in. It draws into #access from an `accessApi` object, so
+// the board binds it to the hub and a mock can bind it to nothing. Four headings (rooms, webhook, board, public), each
+// with its own add and its rows, and the rooms waiting for approval under the rooms.
 
 const ACCESS_KINDS = {
   ziti: { mark: "ziti", label: "OpenZiti" },
@@ -8,7 +8,7 @@ const ACCESS_KINDS = {
   address: { mark: "addr", label: "my own address" }
 };
 
-const accessUI = { state: { auth: {}, entries: [], waiting: [] }, transports: [], readOnly: false, editing: "", adding: "", form: {}, msg: "" };
+const accessUI = { state: { auth: {}, entries: [], waiting: [] }, transports: [], readOnly: false, editing: "", adding: "", form: {}, msg: "", menu: "", group: "", kept: {} };
 
 const accessApi = {
   async call(method, path, body) {
@@ -45,10 +45,15 @@ function accessField(name) {
   return el ? el.value : "";
 }
 
-function accessStartAdd(kind, mode) {
-  accessUI.adding = kind; accessUI.form = mode ? { mode } : {}; accessUI.menu = false; accessUI.fresh = true; paintAccess();
+function accessStartAdd(kind, mode, group) {
+  const g = AC_GROUPS.find(x => x.k === group);
+  accessUI.adding = kind; accessUI.form = { ...(mode ? { mode } : {}), ...(g && g.serves ? { serves: g.serves } : {}) };
+  accessUI.group = group || ""; accessUI.menu = ""; accessUI.fresh = true; paintAccess();
 }
-function accessToggleMenu() { accessUI.menu = !accessUI.menu; paintAccess(); }
+function accessToggleMenu(group) { accessUI.menu = accessUI.menu === group ? "" : group; paintAccess(); }
+document.addEventListener("click", e => {
+  if (accessUI.menu && !(e.target.closest && e.target.closest(".ac-menu"))) { accessUI.menu = ""; paintAccess(); }
+});
 
 // The marks are the real logos: the OpenZiti disc and the zrok rocket come from rooms.js, a lock or a globe marks
 // zrok private or public, and a plain link glyph stands for an address of one's own.
@@ -69,22 +74,64 @@ function accessIcon(kind, mode) {
   return `<span class="ac-ico" data-kind="${kind}">${logo}${badge}</span>`;
 }
 
-function accessMenu() {
-  const items = [["ziti", "", "OpenZiti", "Join a network, upload a .jwt or import a cert"],
-    ["zrok", "private", "zrok private", "Closed, only accounts you grant"],
+// The four headings, in the words the operator uses. Each lists only the ways in that suit it: `serves` is what a new
+// entry of the group is set to serve, and `ways` its kinds of entry.
+const AC_ICO = {
+  rooms: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M5.5 14h5M8 11v3"/></svg>`,
+  ci: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4L1.5 8 5 12M11 4l3.5 4L11 12M9.2 2.5l-2.4 11"/></svg>`,
+  board: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M1.5 6h13"/></svg>`,
+  public: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="8" rx="2.6" ry="6"/><path d="M2 8h12"/></svg>`,
+  plus: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>`,
+  edit: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L5 14H2v-3z"/></svg>`,
+  info: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7.2V11M8 5v.1"/></svg>`,
+  copy: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>`,
+  trash: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 8.5h6.6l.7-8.5"/></svg>`,
+  stop: `<svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>`,
+  warn: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2L1.5 13.5h13z"/><path d="M8 6.5v3.3M8 11.7v.1"/></svg>`
+};
+const AC_GROUPS = [
+  { k: "rooms", t: "Room Connections", serves: "link", none: "No room can reach this hub yet.", ways: [
+    ["ziti", "", "OpenZiti", "Rooms join through an OpenZiti network"],
+    ["zrok", "private", "zrok private", "A private share, closed to all but your accounts"],
+    ["address", "", "My own address", "Rooms dial your interface, hostname or proxy"]] },
+  { k: "ci", t: "Webhook Connections", none: "No CI job can report to this hub yet.", ways: [] },
+  { k: "board", t: "Board Connections", serves: "board", none: "The board opens only on this machine.", ways: [
+    ["ziti", "", "OpenZiti", "Open the board from anywhere your identity reaches"],
     ["zrok", "public", "zrok public", "A reserved URL behind your sign-in"],
-    ...(flagOn("previews") ? [["previews", "", ...pvMenuItem().slice(1)]] : []),
-    ["address", "", "My own address", "Your interface, hostname or proxy"]];
-  const off = accessUI.readOnly ? [] : accessUI.transports.filter(t => t.switchable && !t.on);
-  return `<div class="ac-menu"><button class="go" aria-haspopup="menu" aria-expanded="${!!accessUI.menu}"
-      onclick="accessToggleMenu()">Access Atrium <b>+</b></button><span class="hintline" id="ac-msg">${acEsc(accessUI.msg)}</span>${accessUI.menu ? `<div class="ac-drop" role="menu">${
-    items.map(([k, m, t, s]) => `<button role="menuitem" data-tip="${acEsc(s)}" onclick="${k === "previews" ? "pvOpen()" : `accessStartAdd('${k}','${m}')`}">` +
-      `${accessIcon(k, m)}<span class="ac-opt">${t}<small>${acEsc(s)}</small></span></button>`).join("")
-  }${off.map(t => `<button role="menuitem" data-tip="Bind it on the hub now" onclick="accessTurnOn('${acEsc(t.name)}')">` +
-      `${accessIcon(t.name.includes("zrok") ? "zrok" : "ziti", "")}<span class="ac-opt">${acEsc(t.label || t.name)}<small>Off now, bind it on the hub</small></span></button>`).join("")
-  }</div>` : ""}</div>`;
+    ["address", "", "My own address", "Your interface, hostname or proxy"]] },
+  { k: "public", t: "Public Connections", none: "No page is shared with anyone.", ways: [] }
+];
+
+// Which heading a hub transport or an entry sits under.
+function accessGroupOf(t) { return t.name.includes("ci") ? "ci" : t.name.includes("board") ? "board" : "rooms"; }
+function accessEntryGroup(e) {
+  return e.serves === "board" || (e.serves !== "link" && e.kind === "zrok" && e.mode === "public") ? "board" : "rooms";
 }
-function accessTurnOn(name) { accessUI.menu = false; accessUI.adding = ""; accessUI.form = {}; paintAccess(); putHubTransport({ name, on: true }); }
+
+// A transport that is on, one that is not off, or one switched off here and kept so it can be switched back on, is a row.
+function accessShown(t) { return t.on || t.state !== "off" || !!accessUI.kept[t.name]; }
+
+// What a heading's "+ add" offers: the new entries of its kinds, then each hub transport of the group that is off and
+// unlisted, which is bound on the hub with a click. One item opens its form directly.
+function accessWays(g) {
+  const off = accessUI.readOnly ? [] : accessUI.transports.filter(t => t.switchable && !accessShown(t) && accessGroupOf(t) === g.k);
+  if (g.k === "public") return pvUI.s && pvUI.s.set ? [] : [{ k: "previews", t: "Share previews with anyone", s: "Share one page at a time, open to anyone, behind a password, or behind a sign in",
+    go: "pvOpen()" }];
+  return [...g.ways.map(([k, m, t, s]) => ({ k, m, t, s, go: `accessStartAdd('${k}','${m}','${g.k}')` })),
+    ...off.map(t => ({ k: t.name.includes("zrok") ? "zrok" : "ziti", m: "", t: t.label || t.name, s: "Off now, bind it on the hub",
+      go: `accessTurnOn('${acEsc(t.name)}')` }))];
+}
+
+function accessMenu(g) {
+  const ways = accessWays(g);
+  if (!ways.length) return "";
+  const direct = ways.length === 1, open = accessUI.menu === g.k;
+  return `<span class="ac-menu"><button class="ac-plus" ${direct ? "" : `aria-haspopup="menu"`} aria-expanded="${open}"
+      onclick="${direct ? ways[0].go : `accessToggleMenu('${g.k}')`}">${AC_ICO.plus} add</button>${open && !direct ? `<div class="ac-drop" role="menu">${
+    ways.map(w => `<button role="menuitem" data-tip="${acEsc(w.s)}" onclick="${w.go}">${accessIcon(w.k, w.m)}<span class="ac-opt">${acEsc(w.t)}<small>${acEsc(w.s)}</small></span></button>`).join("")
+  }</div>` : ""}</span>`;
+}
+function accessTurnOn(name) { accessUI.menu = ""; accessUI.adding = ""; accessUI.form = {}; paintAccess(); putHubTransport({ name, on: true }); }
 function accessPick(name, v) { accessUI.form[name] = v; paintAccess(); }
 
 function accessExposes(kind, f) {
@@ -154,47 +201,63 @@ function accessRegate() {
   document.getElementById("ac-add").disabled = !!why;
 }
 
+// One row of the ledger: a rail on the left edge (green live, red failing, grey otherwise), the logo, a name over a
+// plain subline, the status word beside the switch. Raw paths and ids ride in the details hover, never in the row.
+function accessLine(r) {
+  const word = r.word || "Off";
+  const det = (r.det || []).filter(x => x[1]);
+  return `<div class="ac-row" data-s="${r.s}" ${r.attrs || ""}>
+    ${r.icon}
+    <div class="ac-main"><div class="ac-nm">${acEsc(r.name)}${r.flag ? ` <span class="ac-flag" tabindex="0" data-tip="${acEsc(r.flag)}">from flag</span>` : ""}${
+      r.help ? ` <span class="help" tabindex="0" data-tip="${acEsc(r.help)}">?</span>` : ""}</div>
+      <div class="ac-sb">${r.sub}</div></div>
+    <span class="ac-st">${acEsc(word)}</span>
+    <span class="ac-actions">${r.extra || ""}${det.length ? `<span class="ac-det" tabindex="0" data-tip="${acEsc(det.map(x => x[0] + ": " + x[1]).join("\n"))}">${AC_ICO.info} details</span>` : ""}${r.acts || ""}</span>
+    ${r.sw || `<span class="ac-sw-gap"></span>`}
+    ${r.why ? `<div class="ac-why">${AC_ICO.warn}<span>${r.why}</span></div>` : ""}${r.edit || ""}</div>`;
+}
+const accessIconBtn = (click, label, svg, cls) => `<button class="ac-ib ${cls || ""}" onclick="${click}" aria-label="${acEsc(label)}" data-tip="${acEsc(label)}">${svg}</button>`;
+
 function accessEntry(e) {
   const k = ACCESS_KINDS[e.kind] || { mark: e.kind, label: e.kind };
   const live = e.state === "live";
   const extra = e.kind === "zrok" && e.mode === "private"
-    ? `<button onclick="accessOpenUp('${acEsc(e.id)}')">open it up</button>` : "";
-  const desc = [k.label + (e.mode ? " " + e.mode : ""), "serves " + (e.serves || "both"), e.identity, e.url]
-    .filter(Boolean).map(acEsc).join(" · ");
-  return `<div class="ac-row ${live ? "live" : ""}">
-    ${accessIcon(e.kind, e.mode)}
-    <span class="grow"><span class="ac-name">${acEsc(e.name)}</span>
-      <span class="ac-sub ac-desc" data-tip="${desc}">${desc}</span>
-      ${e.prompt ? `<span class="ac-sub">Open <a href="${acEsc(e.prompt.url)}" target="_blank" rel="noopener">${acEsc(e.prompt.url)}</a>
-        and enter <b>${acEsc(e.prompt.code)}</b> to finish signing in.</span>` : ""}</span>
-    <span class="ac-chip ${live ? "on" : ""}" data-tip="${acEsc(e.state || "off")}">${acEsc(e.state || "off")}</span>
-    <span class="ac-actions">${extra}<button onclick="accessRevoke('${acEsc(e.id)}')">revoke</button></span></div>`;
+    ? `<button class="ac-ghost" onclick="accessOpenUp('${acEsc(e.id)}')">open it up</button>` : "";
+  const sub = [k.label + (e.mode ? " " + e.mode : ""), "serves " + (e.serves || "both")].map(acEsc).join(", ");
+  const prompt = e.prompt ? `Open <a href="${acEsc(e.prompt.url)}" target="_blank" rel="noopener">${acEsc(e.prompt.url)}</a>
+        and enter <b>${acEsc(e.prompt.code)}</b> to finish signing in.` : "";
+  return accessLine({ s: live ? "live" : "off", icon: accessIcon(e.kind, e.mode), name: e.name, sub,
+    word: e.state ? e.state.charAt(0).toUpperCase() + e.state.slice(1) : "Off", why: prompt, extra,
+    det: [["identity", e.identity], ["address", e.url]],
+    acts: accessIconBtn(`accessRevoke('${acEsc(e.id)}')`, "revoke", AC_ICO.trash, "no") });
 }
 
 // A hub transport (the board, the room link or the CI hook over ziti, or a zrok share) in the same list as the
-// entries. One that is off is not configured, so it waits in the Access Atrium menu instead.
+// entries. One that is off and not kept here is not configured, so it waits in its heading's add menu instead.
 function accessTransport(t) {
-  const live = t.state === "bound";
   const kind = t.name.includes("zrok") ? "zrok" : "ziti";
   const bare = !!t.no_service;
-  const desc = [t.service && "service " + t.service, t.identity, t.detail].filter(Boolean).map(acEsc).join(" · ");
   const can = !accessUI.readOnly && t.switchable;
   const open = accessUI.editing === t.name;
-  const state = t.state === "failing" && t.last_error ? "failing: " + t.last_error : t.state;
+  const s = t.state === "bound" ? "live" : t.state === "failing" ? "failing" : "off";
+  const word = s === "live" ? "Live" : s === "failing" ? "Failing" : t.state === "off" ? "Off" : t.state.charAt(0).toUpperCase() + t.state.slice(1);
+  const flag = !t.locked && (t.seeded || []).length ? `Set by flag: ${t.seeded.join(", ")}. The first change here replaces it.` : "";
   const edit = open ? `<div class="ac-grid ac-edit">
       <label for="ac-f-svc">service</label><input id="ac-f-svc" value="${acEsc(t.service)}" placeholder="${acEsc(t.default_service || "service")}" spellcheck="false">
       <label for="ac-f-idn">identity</label><input id="ac-f-idn" value="${acEsc(t.identity)}" placeholder="${acEsc(t.identity_used || "identity file")}" spellcheck="false">
       <span></span><span class="ac-foot"><button onclick="accessEditTransport('')">cancel</button>
       <button class="go" onclick="accessApplyTransport('${acEsc(t.name)}')">apply</button></span></div>` : "";
-  return `<div class="ac-row ${live ? "live" : ""}" data-transport="${acEsc(t.name)}">
-    ${accessIcon(kind, "")}
-    <span class="grow"><span class="ac-name">${acEsc(t.label || t.name)}</span>
-      <span class="ac-sub ac-desc" data-tip="${desc}">${desc || "hub transport"}</span>
-      ${t.locked ? `<span class="ac-sub">${acEsc(t.locked)}</span>` : ""}
-      ${!t.locked && (t.seeded || []).length ? `<span class="ac-sub">set by flag: ${acEsc(t.seeded.join(", "))}. the first change here replaces it.</span>` : ""}</span>
-    <span class="ac-chip ${live ? "on" : t.state === "failing" ? "warn" : ""}" data-tip="${acEsc(state)}">${acEsc(state)}</span>
-    <span class="ac-actions">${can && !bare ? `<button onclick="accessEditTransport('${acEsc(t.name)}')">edit</button>` : ""}
-      ${can ? `<button onclick="putHubTransport({name:'${acEsc(t.name)}',on:false})">turn off</button>` : ""}</span>${edit}</div>`;
+  const sw = can ? `<button class="ac-sw" role="switch" aria-checked="${t.on}" data-st="${s}" aria-label="${acEsc(t.label || t.name)}"
+      onclick="accessSwitchTransport('${acEsc(t.name)}', ${!t.on})"></button>` : "";
+  return accessLine({ s, icon: accessIcon(kind, t.name.includes("zrok") ? "private" : ""), name: t.label || t.name, flag, help: t.locked,
+    sub: kind === "zrok" ? "zrok, private" : "OpenZiti", word, sw, edit, attrs: `data-transport="${acEsc(t.name)}"`,
+    det: [["service", t.service], ["identity", t.identity], ["detail", t.detail]],
+    why: t.state === "failing" && t.last_error ? acEsc(t.last_error) : "",
+    acts: can && !bare ? accessIconBtn(`accessEditTransport('${acEsc(t.name)}')`, "edit", AC_ICO.edit) : "" });
+}
+function accessSwitchTransport(name, on) {
+  if (!on) accessUI.kept[name] = true;
+  putHubTransport({ name, on });
 }
 function accessEditTransport(name) { accessUI.editing = name; paintAccess(); }
 function accessApplyTransport(name) {
@@ -272,6 +335,21 @@ function accessForm() {
       <button onclick="accessStartAdd('')">cancel</button>
       <button class="go" id="ac-add" ${gate ? "disabled" : ""} onclick="accessSubmitAdd()">add</button></div></div>`;
 }
+function accessGroup(g) {
+  const s = accessUI.state;
+  const rows = accessUI.transports.filter(t => accessShown(t) && accessGroupOf(t) === g.k).map(accessTransport)
+    .concat((s.entries || []).filter(e => accessEntryGroup(e) === g.k).map(accessEntry));
+  const pub = g.k === "public";
+  if (pub && pvUI.s && pvUI.s.set) rows.push(pvCard());
+  const mine = accessUI.group === g.k && accessUI.adding || (pub && accessUI.adding === "previews");
+  const wait = g.k === "rooms" && (s.waiting || []).length ? s.waiting.map(r => `<div class="ac-row" data-s="wait"><span class="ac-ico"></span>
+      <div class="ac-main"><div class="ac-nm">${acEsc(r.name)}</div>
+      <div class="ac-sb">Reached the hub over ${acEsc(r.via)}. It sees nothing until you approve it.</div></div>
+      <span class="ac-st">Waiting</span><span class="ac-actions"><button class="go" onclick="accessApprove('${acEsc(r.name)}')">approve</button></span><span class="ac-sw-gap"></span></div>`).join("") : "";
+  const body = (mine ? `<div class="ac-formbox">${accessForm()}</div>` : "") + wait + rows.join("") ||
+    `<div class="ac-empty">${g.none}</div>`;
+  return `<section class="ac-g" data-g="${g.k}"><div class="ac-gh"><span class="ac-gt">${AC_ICO[g.k]} ${g.t}</span><span class="ac-rule"></span>${accessMenu(g)}</div>${body}</section>`;
+}
 function paintAccess() {
   const host = document.getElementById("access");
   if (!host) return;
@@ -279,16 +357,15 @@ function paintAccess() {
   if (!accessUI.fresh) host.querySelectorAll("[id^=ac-f-]").forEach(el => { typed[el.id] = el.type === "checkbox" ? el.checked : el.value; });
   accessUI.fresh = false;
   const s = accessUI.state;
-  const on = accessUI.transports.filter(t => t.on || t.state !== "off");
-  const list = on.map(accessTransport).join("") + (s.entries || []).map(accessEntry).join("") + (flagOn("previews") ? pvCard() : "") ||
-    `<div class="ac-empty">Nothing yet. Atrium works with no overlay at all, on this machine.</div>`;
-  const wait = (s.waiting || []).length ? `<h4 class="ac-sec">Rooms waiting for approval</h4>` +
-    s.waiting.map(r => `<div class="ac-row"><span class="grow"><span class="ac-name">${acEsc(r.name)}</span>
-      <span class="ac-sub">reached the hub over ${acEsc(r.via)}. It sees nothing until you approve it.</span></span>
-      <button class="go" onclick="accessApprove('${acEsc(r.name)}')">approve</button></div>`).join("") : "";
-  host.innerHTML = accessMenu() + accessForm() +
-    `<h4 class="ac-sec">Configured access modes</h4>${list}
-     ${wait}
+  const shown = accessUI.transports.filter(accessShown), pv = pvUI.s && pvUI.s.set ? pvUI.s : null;
+  const live = shown.filter(t => t.state === "bound").length + (s.entries || []).filter(e => e.state === "live").length + (pv && pv.state === "on" ? 1 : 0);
+  const bad = shown.filter(t => t.state === "failing").length + (pv && pv.state === "failing" ? 1 : 0);
+  const off = shown.filter(t => t.state === "off").length + (pv && !pv.on ? 1 : 0);
+  const none = !shown.length && !(s.entries || []).length && !pv;
+  const tally = none ? `<span class="ac-pill off"><i></i>No way in configured</span>` : `<span class="ac-pill"><i></i>${live} live</span>` +
+    (bad ? `<span class="ac-pill bad"><i></i>${bad} failing</span>` : "") + (off ? `<span class="ac-pill off"><i></i>${off} off</span>` : "");
+  host.innerHTML = `<div class="ac-top">${tally}<span class="hintline" id="ac-msg">${acEsc(accessUI.msg)}</span></div>
+    <div class="ac-sheet">${AC_GROUPS.filter(g => g.k !== "public" || flagOn("previews")).map(accessGroup).join("")}</div>
      ${accessUI.readOnly ? `<span class="hintline">The hub's own transports are set on the hub's machine.</span>` : ""}`;
   for (const id in typed) {
     const el = document.getElementById(id);

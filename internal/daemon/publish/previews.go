@@ -28,6 +28,7 @@ const (
 	PreviewDefaultName = "atrium-previews"
 	PreviewMaxDoc      = 2 << 20
 	PreviewMaxFile     = 8 << 20
+	PreviewMaxDownload = 25 << 20
 	PreviewMaxTotal    = 32 << 20
 	PreviewMaxFiles    = 200
 	PreviewMaxPages    = 50
@@ -388,10 +389,37 @@ func (p *Previews) Start() {
 	}
 }
 
+// previewShareRecord is on disk so a share a killed process left holding the name is released by the next bind.
+type previewShareRecord struct {
+	Token string `json:"token"`
+	Env   string `json:"env"`
+}
+
+func (p *Previews) shareRecordPath() string { return filepath.Join(p.Dir, "share.json") }
+
+func (p *Previews) releaseRecordedLocked() {
+	raw, err := os.ReadFile(p.shareRecordPath())
+	if err != nil {
+		return
+	}
+	var rec previewShareRecord
+	if json.Unmarshal(raw, &rec) == nil && rec.Token != "" {
+		p.B.Release(PreviewConfig{Env: rec.Env}, rec.Token)
+	}
+	_ = os.Remove(p.shareRecordPath())
+}
+
 func (p *Previews) bindLocked() error {
+	p.releaseRecordedLocked()
 	ln, token, addr, err := p.B.Bind(p.cfg, p.Handler())
 	if err != nil {
 		return err
+	}
+	b, _ := json.Marshal(previewShareRecord{Token: token, Env: p.cfg.Env})
+	if err := writeAtomic(p.shareRecordPath(), b); err != nil {
+		_ = ln.Close()
+		p.B.Release(p.cfg, token)
+		return fmt.Errorf("could not record the share atrium made: %w", err)
 	}
 	srv := &http.Server{Handler: p.Handler(), ReadHeaderTimeout: 15 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
@@ -418,6 +446,7 @@ func (p *Previews) unbindLocked(bool) {
 	if l.token != "" {
 		p.B.Release(l.cfg, l.token)
 	}
+	_ = os.Remove(p.shareRecordPath())
 }
 
 // Shutdown takes the share down and keeps everything, which is what a restart does.
@@ -574,7 +603,7 @@ func (p *Previews) Register(room string, in PreviewPage) (PreviewView, error) {
 	if !previewIDRe.MatchString(in.ID) || room == "" {
 		return PreviewView{}, errors.New("not a valid page")
 	}
-	if in.Kind != "md" && in.Kind != "html" && in.Kind != "file" {
+	if in.Kind != "md" && in.Kind != "html" && in.Kind != "file" && in.Kind != "download" {
 		return PreviewView{}, errors.New("not a valid page")
 	}
 	pg := p.pages[in.ID]

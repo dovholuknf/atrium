@@ -78,7 +78,7 @@ func Handler(next http.Handler) http.Handler {
 // Base is the last host a browser used, else the fallback.
 func Base(fallback string) string {
 	if p := seen.Load(); p != nil {
-		return *p
+		return Loopback(*p)
 	}
 	return Loopback(fallback)
 }

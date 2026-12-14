@@ -11,14 +11,14 @@ import (
 
 // pageMarkdown draws a card's .md file as the board's own markdown view does, from the board's marked and purify. The
 // source rides in an inert text block, and raw HTML in it is shown as text, as read.js does.
-func pageMarkdown(w http.ResponseWriter, src []byte, prefix, name, id, rel string, live bool) {
+func pageMarkdown(w http.ResponseWriter, src []byte, prefix, name, id, rel string, live, previews bool) {
 	b := prefix + pageBoardDir
 	text := strings.ReplaceAll(string(src), "</", `<\/`)
 	out := `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(name) + `</title>` +
 		`<link rel="stylesheet" href="` + b + `css/tokens.css"><link rel="stylesheet" href="` + b + `css/themes.css">` +
 		`<link rel="stylesheet" href="` + b + `read.css">` +
-		pageMarkdownStyle + `</head><body data-source="page" data-card="` + html.EscapeString(id) + `" data-path="` +
+		pageMarkdownStyle + `</head><body data-source="page"` + pagePreviewsAttr(previews) + ` data-card="` + html.EscapeString(id) + `" data-path="` +
 		html.EscapeString(rel) + `"><header><code>` + html.EscapeString(name) +
 		`</code>` + pageMarkdownShare + pageMarkdownControls + `<a class="raw" href="?raw=1">Raw</a>` +
 		`</header><article id="md" class="md"></article>` +

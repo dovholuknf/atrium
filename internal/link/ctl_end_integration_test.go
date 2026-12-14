@@ -138,3 +138,30 @@ func TestDoneCarriesSkippedAndUnverifiedAndCapsEach(t *testing.T) {
 		}
 	}
 }
+
+func TestDoneTakesTheLinkAtriumLinkGivesAndRefusesAHandMadeOne(t *testing.T) {
+	d, got := fakeEnd()
+	d.Board = func(context.Context) string { return "http://127.0.0.1:7778" }
+	for _, ok := range []string{
+		"see http://127.0.0.1:7778/room/sg4-control/01a2/files/claude/what-is-sexy.html",
+		"card http://127.0.0.1:7778/sg4-control/terminal/worker-3",
+	} {
+		if _, _, err := d.Done(context.Background(), nil, doneInput{SHA: "abc1234", Line: ok}); err != nil {
+			t.Fatalf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"see http://127.0.0.1:8080/room/sg4-control/01a2/files/x.html",
+		"see http://127.0.0.1:7778/index.html",
+		"see http://localhost:7778/room/sg4-control/01a2/files/x.html",
+		"see file:///home/x.html",
+		"http://127.0.0.1:7778/room/r/c/files/x.html and http://127.0.0.1:9000/",
+	} {
+		if _, _, err := d.Done(context.Background(), nil, doneInput{SHA: "abc1234", Line: bad}); err == nil {
+			t.Fatalf("%q: not refused", bad)
+		}
+	}
+	if len(*got) != 2 {
+		t.Fatalf("recorded %d, want 2", len(*got))
+	}
+}

@@ -258,7 +258,8 @@ git needs one stable URL for a remote, and git-sync 5's forwarder lives for one 
 Both are forwarded to the hub over the link's `git` kind. The forwarder:
 - takes the card from its atrium token, the same check every agent-listener route makes (security design 2c);
 - sends the card id with the request, so the hub's push log names the card;
-- refuses a request with no card token.
+- refuses a request with no card token, except a fetch from loopback with no credential at all, which is the
+  operator's own git in a card checkout and goes to the hub read-only with no card.
 
 A clone's `hub` remote is set to the first URL. The token reaches git through the card's own environment, set by
 the room at launch, and is never written into `.git/config`.

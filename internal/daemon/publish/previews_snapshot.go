@@ -3,11 +3,13 @@ package publish
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/docshare"
@@ -85,6 +87,16 @@ func SnapshotMarkdown(worktree, rel string, images []string) (PreviewSnapshot, e
 	if err := b.add(rel, rel, "text/plain; charset=utf-8", true, PreviewMaxDoc); err != nil {
 		return PreviewSnapshot{}, err
 	}
+	for _, im := range markdownImageRefs(b.files[0].Data, rel) {
+		if ct, ok := api.ViewImageType(path.Ext(im)); ok && !b.seen[im] {
+			if err := b.add(im, im, ct, false, PreviewMaxFile); err != nil {
+				if e, is := err.(*api.DocShareError); is && e.Code == http.StatusNotFound {
+					continue
+				}
+				return PreviewSnapshot{}, err
+			}
+		}
+	}
 	for _, im := range images {
 		im = strings.TrimSpace(im)
 		if im == "" || b.seen[im] {
@@ -99,6 +111,39 @@ func SnapshotMarkdown(worktree, rel string, images []string) (PreviewSnapshot, e
 		}
 	}
 	return PreviewSnapshot{Kind: "md", Path: rel, Title: path.Base(rel), Files: b.files}, nil
+}
+
+var (
+	mdImageInline = regexp.MustCompile(`!\[[^\]]*\]\(\s*<?([^)\s>]+)`)
+	mdImageTag    = regexp.MustCompile(`(?i)<img\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)`)
+	mdImageDef    = regexp.MustCompile(`(?m)^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)`)
+)
+
+// markdownImageRefs are the card paths of the pictures a markdown file names by a relative path, resolved the way the
+// reader resolves them, so a public copy draws them whoever pressed share. A path that leaves the card is dropped.
+func markdownImageRefs(md []byte, rel string) []string {
+	var out []string
+	dir := path.Dir(rel)
+	for _, re := range []*regexp.Regexp{mdImageInline, mdImageTag, mdImageDef} {
+		for _, m := range re.FindAllSubmatch(md, -1) {
+			ref := string(m[1])
+			if i := strings.IndexAny(ref, "?#"); i >= 0 {
+				ref = ref[:i]
+			}
+			if u, err := url.PathUnescape(ref); err == nil {
+				ref = u
+			}
+			if ref == "" || strings.HasPrefix(ref, "/") || strings.Contains(ref, "\\") || previewScheme.MatchString(ref) {
+				continue
+			}
+			full := path.Join(dir, ref)
+			if full == ".." || strings.HasPrefix(full, "../") {
+				continue
+			}
+			out = append(out, full)
+		}
+	}
+	return out
 }
 
 var (
@@ -220,4 +265,19 @@ func SnapshotFile(worktree, rel string) (PreviewSnapshot, error) {
 		return PreviewSnapshot{}, err
 	}
 	return PreviewSnapshot{Kind: "file", Path: rel, Title: path.Base(rel), Files: b.files}, nil
+}
+
+// SnapshotDownload copies any other file, served on the share as a download under its own name. A file that reads as
+// text is held to the secret check.
+func SnapshotDownload(worktree, rel string) (PreviewSnapshot, error) {
+	b := &snapBuilder{root: filepath.FromSlash(worktree), seen: map[string]bool{}}
+	if err := b.add(path.Base(rel), rel, "application/octet-stream", false, PreviewMaxDownload); err != nil {
+		return PreviewSnapshot{}, err
+	}
+	if data := b.files[0].Data; utf8.Valid(data) {
+		if rule := docshare.SecretContent(data); rule != "" {
+			return PreviewSnapshot{}, DocShareErr(http.StatusForbidden, "%s (%s)", DocShareSpeedBump, rule)
+		}
+	}
+	return PreviewSnapshot{Kind: "download", Path: rel, Title: path.Base(rel), Files: b.files}, nil
 }
