@@ -181,7 +181,7 @@ func TestLeanKitAndGatewayTogetherReachTheLaunchAndTheFork(t *testing.T) {
 	}
 	if !strings.Contains(flagValue(t, fork, "--plugin-dir"), "lean-plugins") ||
 		!strings.Contains(flagValue(t, fork, "--mcp-config"), "127.0.0.1:8089") ||
-		strings.Contains(","+flagValue(t, fork, "--disallowedTools")+",", ",Agent,") {
+		!strings.Contains(","+flagValue(t, fork, "--disallowedTools")+",", ",Agent,") {
 		t.Fatalf("fork argv misses the plugin dir or the narrow mercurius: %q", fork)
 	}
 }

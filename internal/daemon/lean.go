@@ -173,6 +173,7 @@ const leanSystemPrompt = `You are a worker launched by another agent through atr
 - Known failing, not yours, do not chase: TestReposIsOpenLikeGrowlsAndExactlyShaped, TestRealSessionsKeepTheirText (docs/known-failing-tests.md).
 - Do not edit CLAUDE.md files.
 - Ask with atrium_say rather than guessing on anything consequential.
+- You have no Claude subagents. Do short checks and edits yourself with tool calls. Start another card, when you are able to, only for work that is independent of yours, so it shows on the board and keeps its history.
 - When the brief has you wait on the human (a page to approve or try, a question only they can answer), call atrium_gate as the last call of that turn.
 - Before atrium_gate or an ask to the human, end your last message with a line "<Verb> this: <what> <link>", the verb one of Approve, Answer, Try, Sign or Unblock.
 - If you lack a skill, agent, tool or MCP server you need, call atrium_need with what and why, then end your turn.
@@ -184,13 +185,13 @@ const superleanSystemPrompt = `You are a worker launched through atrium. BRIEF.m
 // superlean tools: the built-ins a superlean worker keeps. ToolSearch stays, or every MCP tool loads its full schema.
 var superleanBase = []string{"Read", "Edit", "Write", "Grep", "Glob", "Bash", "PowerShell", "ToolSearch"}
 
-// superleanTools is the `--tools` list: the base, plus Agent with lean_agents or a granted tool:Agent, and Skill with lean_skills or tool:Skill.
+// superleanTools is the `--tools` list: the base, plus Agent with a granted tool:Agent, and Skill with lean_skills or tool:Skill.
 func superleanTools(k leanKit) []string {
 	if k.Chat {
 		return chatTools(k)
 	}
 	out := append([]string{}, superleanBase...)
-	if len(k.Agents) > 0 || small.HasTag(k.Tools, "Agent") {
+	if small.HasTag(k.Tools, "Agent") {
 		out = append(out, "Agent")
 	}
 	if len(k.Skills) > 0 || small.HasTag(k.Tools, "Skill") {
@@ -299,6 +300,10 @@ func leanTags(mcp []string, kit leanKit) []string {
 	for _, sk := range kit.Skills {
 		out = append(out, leanSkillTagPrefix+sk)
 	}
+	// A reviewer is a card the worker launches, so lean_agents grants atrium_launch.
+	if len(kit.fileAgents()) > 0 {
+		out = append(out, ElevatedTag)
+	}
 	return out
 }
 
@@ -309,7 +314,7 @@ func withoutLeanTags(tags []string) ([]string, bool) {
 	for _, t := range tags {
 		c := strings.TrimSpace(t)
 		if c == LeanTag || c == SuperleanTag || c == ChatTag || strings.HasPrefix(c, leanMCPTagPrefix) || strings.HasPrefix(c, leanAgentTagPrefix) ||
-			strings.HasPrefix(c, leanSkillTagPrefix) || strings.HasPrefix(c, leanToolTagPrefix) {
+			strings.HasPrefix(c, leanSkillTagPrefix) || strings.HasPrefix(c, leanToolTagPrefix) || c == ElevatedTag {
 			continue
 		}
 		out = append(out, t)
@@ -390,11 +395,20 @@ func leanArgs(args []string, userSettings []byte, stopHook string, mcp []string,
 	if kit.Chat {
 		servers = chatServers(servers)
 	}
-	settings, err := leanSettings(userSettings, stopHook, kit.Agents, hk)
+	settings, err := leanSettings(userSettings, stopHook, hk)
 	if err != nil {
 		return nil, err
 	}
+	pluginDir := ""
+	if kit.needsPlugin() {
+		if pluginDir, err = leanPluginDir(kit, hk); err != nil {
+			return nil, err
+		}
+	}
 	systemPrompt := leanSystemPrompt
+	if files := kit.fileAgents(); len(files) > 0 && !kit.Superlean && !kit.Chat && !kit.Interview {
+		systemPrompt += leanAgentsPrompt(pluginDir, files)
+	}
 	if kit.Superlean {
 		systemPrompt = superleanSystemPrompt
 	}
@@ -420,12 +434,8 @@ func leanArgs(args []string, userSettings []byte, stopHook string, mcp []string,
 		// One token: a bare `--tools` is variadic and takes the opening prompt after it as one more tool.
 		out = append(out, "--tools="+strings.Join(superleanTools(kit), ","))
 	}
-	if kit.needsPlugin() {
-		dir, err := leanPluginDir(kit, hk)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, "--plugin-dir", dir)
+	if pluginDir != "" {
+		out = append(out, "--plugin-dir", pluginDir)
 	}
 	return append(out, kept...), nil
 }
@@ -570,10 +580,7 @@ var leanContextHooks = []string{"SessionStart", "UserPromptSubmit"}
 // outside the conversation, and it is what posts a card's context figures to
 // atrium (docs/runtime/statusline-telemetry.md). Dropping it left every lean card, and so
 // every worker, with no status line and no context size on the board.
-//
-// agents is the lean_agents list. When it is not empty the Agent tool is kept, and
-// a PreToolUse hook refuses every agent type not in it (internal/cli/hook_leanagents.go).
-func leanSettings(user []byte, stopHook string, agents []string, hk *hooks) (string, error) {
+func leanSettings(user []byte, stopHook string, hk *hooks) (string, error) {
 	doc := map[string]json.RawMessage{}
 	if len(strings.TrimSpace(string(user))) > 0 {
 		if err := json.Unmarshal(user, &doc); err != nil {
@@ -648,38 +655,9 @@ func leanSettings(user []byte, stopHook string, agents []string, hk *hooks) (str
 			})
 		}
 	}
-	// The agent allowlist. The deny rules cover the built-ins Claude Code ships, and
-	// this covers a type no rule names, such as a project's own agent, and says
-	// which agents are allowed when it refuses.
-	if len(agents) > 0 {
-		if cmd := hk.leanAgentsHookCommand(agents); cmd != "" {
-			pre, _ := hooks["PreToolUse"].([]any)
-			hooks["PreToolUse"] = append(pre, map[string]any{
-				"matcher": "Agent|Task",
-				"hooks":   []any{map[string]any{"type": "command", "command": cmd}},
-			})
-			// The operator's only-atrium-subagents guard would refuse the Agent tool this launch granted.
-			env := map[string]any{}
-			if raw, ok := out["env"].(json.RawMessage); ok {
-				_ = json.Unmarshal(raw, &env)
-			}
-			env["ATRIUM_ONLY_SUBAGENTS"] = "0"
-			out["env"] = env
-		}
-	}
 	out["hooks"] = hooks
 	b, err := json.Marshal(out)
 	return string(b), err
-}
-
-// leanAgentsHookCommand is the command of the lean-agents PreToolUse hook, or empty
-// when there is no binary to run. A variable so a test can say what it wants.
-var leanAgentsHookCommand = func(agents []string) string {
-	exe := claudeconf.HookExe("")
-	if exe == "" {
-		return ""
-	}
-	return exe + " hook --event lean-agents --allow " + strings.Join(agents, ",")
 }
 
 // nowHookCommand is the command of the UserPromptSubmit hook that prints the `now:` line, or empty when there is no
@@ -766,23 +744,21 @@ type leanHooks struct {
 	userSkillsDir    func() string
 	// leanPluginRoot is where the plugin directories are written: in atrium's own state, set from the database's
 	// directory when a daemon starts. Never a worktree, which has to stay clean for the cull.
-	leanPluginRoot        string
-	leanAgentsHookCommand func(agents []string) string
-	noPollHookCommand     func() string
-	nowHookCommand        func() string
-	stopHookCommand       func() string
-	subagentsHookCommand  func(user []byte) string
+	leanPluginRoot       string
+	noPollHookCommand    func() string
+	nowHookCommand       func() string
+	stopHookCommand      func() string
+	subagentsHookCommand func(user []byte) string
 }
 
 func defaultLeanHooks() leanHooks {
 	return leanHooks{
-		readUserSettings:      readUserSettings,
-		userAgentsDir:         userAgentsDir,
-		userSkillsDir:         userSkillsDir,
-		leanAgentsHookCommand: leanAgentsHookCommand,
-		noPollHookCommand:     noPollHookCommand,
-		nowHookCommand:        nowHookCommand,
-		stopHookCommand:       stopHookCommand,
-		subagentsHookCommand:  subagentsHookCommand,
+		readUserSettings:     readUserSettings,
+		userAgentsDir:        userAgentsDir,
+		userSkillsDir:        userSkillsDir,
+		noPollHookCommand:    noPollHookCommand,
+		nowHookCommand:       nowHookCommand,
+		stopHookCommand:      stopHookCommand,
+		subagentsHookCommand: subagentsHookCommand,
 	}
 }

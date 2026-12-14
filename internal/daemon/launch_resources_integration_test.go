@@ -53,7 +53,7 @@ func TestASessionStartIsToldTheRoomLinesAndAHubRoomIsNotToldGh(t *testing.T) {
 	t.Setenv("PATH", dir)
 	d := testDaemon(t)
 	got := d.roomLines(&store.Task{})
-	for _, want := range []string{gitURLLine, resourcesLine, "git=", "gh="} {
+	for _, want := range []string{gitURLLine, resourcesLine, fetchLine, "git=", "gh="} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("roomLines lacks %q: %q", want, got)
 		}

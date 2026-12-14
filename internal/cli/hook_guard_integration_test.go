@@ -67,7 +67,7 @@ func TestSubagentsHookRunsWithTheGuardOff(t *testing.T) {
 	}
 	env.vars["ATRIUM_ONLY_SUBAGENTS"] = "0"
 	if out := subagentsHook(guardCall("Agent", map[string]any{"subagent_type": "general-purpose"}), env); out != nil {
-		t.Fatalf("ATRIUM_ONLY_SUBAGENTS=0, the lean_agents lift, still refused: %s", out)
+		t.Fatalf("ATRIUM_ONLY_SUBAGENTS=0, the operator's own switch, still refused: %s", out)
 	}
 	if out := subagentsHook([]byte("not json"), env); out != nil {
 		t.Fatalf("a bad payload printed %s", out)

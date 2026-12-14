@@ -129,13 +129,12 @@ func (k leanKit) fileAgents() []string {
 func (k leanKit) needsPlugin() bool { return len(k.fileAgents()) > 0 || len(k.Skills) > 0 }
 
 // leanDisallowedFor is leanDisallowed, less the Agent tool (and its old name,
-// Task) for a launch that names agents, and less Skill for one that names skills.
-// With the Agent tool kept, each built-in agent not named is denied as
-// `Agent(<name>)`, a permission rule Claude Code enforces itself.
+// Task) for a granted tool:Agent, and less Skill for a launch that names skills.
+// lean_agents never keeps Agent: a reviewer is a card the worker launches.
 func leanDisallowedFor(k leanKit) []string {
 	var out []string
 	for _, t := range leanDisallowed {
-		if (t == "Agent" || t == "Task") && (len(k.Agents) > 0 || small.HasTag(k.Tools, "Agent")) {
+		if (t == "Agent" || t == "Task") && small.HasTag(k.Tools, "Agent") {
 			continue
 		}
 		if t == "Skill" && (len(k.Skills) > 0 || small.HasTag(k.Tools, "Skill")) {
@@ -143,14 +142,18 @@ func leanDisallowedFor(k leanKit) []string {
 		}
 		out = append(out, t)
 	}
-	if len(k.Agents) > 0 {
-		for _, b := range builtinAgents {
-			if !small.HasTag(k.Agents, b) {
-				out = append(out, "Agent("+b+")")
-			}
-		}
-	}
 	return out
+}
+
+// leanAgentsPrompt tells a worker where its lean_agents definitions are. It has no Agent tool, so a reviewer is a
+// card: atrium_launch with that file's text as the brief, visible on the board and in history.
+func leanAgentsPrompt(dir string, names []string) string {
+	var b strings.Builder
+	b.WriteString("\nlean_agents gave you these agent definitions. To run one, read the file and atrium_launch a card with its text as the brief plus the task. Do not run one for a check you can do yourself:")
+	for _, n := range names {
+		b.WriteString("\n  " + filepath.ToSlash(filepath.Join(dir, "agents", n+".md")))
+	}
+	return b.String()
 }
 
 // leanPluginDir writes the session-only plugin for kit and returns its

@@ -1325,6 +1325,15 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
   </div>
 </dialog>
 
+<!-- One room's hook rows, what this build wants, and why each differs. Filled by openHooksWhy. -->
+<dialog id="hookswhy" class="wide">
+  <div class="dlg-head">
+    <div class="grow"><div class="dlg-eyebrow">rooms · hooks</div><h2 id="hookswhy-title">claude hooks</h2></div>
+    <button onclick="document.getElementById('hookswhy').close()">close</button>
+  </div>
+  <div class="dlg-body" id="hookswhy-body"></div>
+</dialog>
+
 <!-- Doing it by hand. Wide, because every line here is a command to be copied
      into another editor, and a command that wraps is a command you have to
      reassemble before you can trust it. -->

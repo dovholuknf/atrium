@@ -100,9 +100,13 @@ func dropGetCmd() *cobra.Command {
 	var dest string
 	var replace bool
 	c := &cobra.Command{
-		Use:   "get <name>",
+		Use:   "get <name or board link>",
 		Short: "Fetch a drop file into your own card, under .atrium/incoming/ or at --dest inside it",
-		Args:  cobra.ExactArgs(1),
+		Long: "Takes a drop file's name, or a board link another card handed you, on any host: a hub document\n" +
+			"(/d/<slug>), a drop file (/_hub/files/<name>/raw) or a file in a card (/room/<room>/<card>/files/<path>).\n" +
+			"The hub reads it and writes it into your card, so it works on any room, including one that cannot\n" +
+			"reach the board's address.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var out struct {
 				Path string `json:"path"`

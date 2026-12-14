@@ -1068,6 +1068,9 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	if !outside && req.Resume == "" {
 		d.scopeHubRemote(cwd)
 	}
+	if req.Resume == "" {
+		req.Brief, wanted = withBoardLinkHints(req.Brief), withBoardLinkHints(wanted)
+	}
 	if brief := strings.TrimSpace(req.Brief); brief != "" && req.Resume == "" {
 		briefDir, briefName := cwd, briefFileName
 		if cardHome != nil {
@@ -1111,7 +1114,7 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	// and carries no credential. With a brief it is in BRIEF.md already (writeBriefFile). A claude session is told
 	// the room's lines at its start instead (roomLines).
 	if strings.TrimSpace(req.Brief) == "" && req.Resume == "" && wanted != "" && !shared.IsClaude(h) {
-		wanted = withToolsLine(withResourcesLine(wanted))
+		wanted = withFetchLine(withToolsLine(withResourcesLine(wanted)))
 	}
 	// THE CARD'S MODEL IS THE FALLBACK, exactly as its prompt is, and for a
 	// different reason: a relaunch or an resume of a card that was started
@@ -2016,7 +2019,7 @@ func writeBriefFile(cwd, brief string, gitURL bool) (string, error) {
 	if gitURL {
 		body = withGitURLLine(brief)
 	}
-	return writeBrief(cwd, withToolsLine(withResourcesLine(body)))
+	return writeBrief(cwd, withFetchLine(withToolsLine(withResourcesLine(body))))
 }
 
 // writeBrief is writeBriefFile without the room's lines, for a claude session, which is told them at its start.

@@ -280,14 +280,13 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"`env` extra environment, passed as given for anything the two fields do not cover. " +
 			"Empty means the runner's default. The card keeps all four, so a restart comes back " +
 			"the same, and shows them in its details (env by name only).\n\n" +
-			"AGENTS AND SKILLS A LEAN WORKER KEEPS. A lean claude worker has no Agent or Skill tool. " +
-			"`lean_agents` (names of files in the operator's ~/.claude/agents on the room, without .md) " +
-			"keeps the Agent tool and exposes ONLY those, and `lean_skills` (directories in " +
-			"~/.claude/skills) keeps the Skill tool and ONLY those, so a review manager can run its " +
-			"reviewers without the rest of the operator's setup. They ride in a session-only plugin " +
-			"named `atrium`, so they are NAMESPACED: start `atrium:go-security-reviewer`, not " +
-			"`go-security-reviewer`. Either implies lean. Claude only, and a name with no file refuses " +
-			"the launch. The card keeps the lists.\n\n" +
+			"AGENTS AND SKILLS A LEAN WORKER KEEPS. A lean claude worker has no Agent or Skill tool, and " +
+			"never a hidden Claude subagent. `lean_agents` (names of files in the operator's ~/.claude/agents " +
+			"on the room, without .md) hands the worker those definitions: it runs one by launching a card " +
+			"with the file's text as the brief, so the reviewer shows on the board and in history. A worker " +
+			"does short checks itself with tool calls and launches a card only for independent work. " +
+			"`lean_skills` (directories in ~/.claude/skills) keeps the Skill tool and ONLY those. Either " +
+			"implies lean. Claude only, and a name with no file refuses the launch. The card keeps the lists.\n\n" +
 			"`superlean: true` starts a worker below lean: only Read, Edit, Write, Grep, Glob, Bash, PowerShell and " +
 			"ToolSearch, no mercurius unless `mcp` names it, and a one paragraph worker prompt. For a bounded " +
 			"change. It implies lean and is refused with `lean: false`. Lean stays the default.\n\n" +

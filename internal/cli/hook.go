@@ -221,7 +221,7 @@ func notificationKind(in hookInput) string {
 }
 
 func newHook() *cobra.Command {
-	var event, name, hubURL, runner, allow string
+	var event, name, hubURL, runner string
 	c := &cobra.Command{
 		Use:   "hook",
 		Short: "Install, check or remove atrium's hooks in a runner's settings. Bare, a harness runs it.",
@@ -262,12 +262,6 @@ func newHook() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), nowLine(time.Now()))
 				return nil
 			}
-			if strings.EqualFold(strings.TrimSpace(event), leanAgentsEvent) {
-				if out := leanAgentsHook(readStdin(), allow); out != nil {
-					fmt.Fprintln(cmd.OutOrStdout(), string(out))
-				}
-				return nil
-			}
 			if strings.EqualFold(strings.TrimSpace(event), subagentsEvent) {
 				if out := subagentsHook(readStdin(), guard.OSEnv{AgentFunc: recordedAgentAddr}); out != nil {
 					fmt.Fprintln(cmd.OutOrStdout(), string(out))
@@ -299,7 +293,6 @@ func newHook() *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&event, "event", "", "tool-start, tool-end, prompt, subagent-start, subagent-end, permission, pre-tool-use, pre-tool-all or subagents")
-	c.Flags().StringVar(&allow, "allow", "", "lean-agents: the agent names a lean worker may start, comma separated")
 	c.Flags().StringVar(&name, "name", "", "what this session calls itself (default: the directory name)")
 	c.Flags().StringVar(&hubURL, "url", "", "atrium agent address (default: $ATRIUM_HUB_URL or localhost:7777)")
 	// Activity finds the card by name, while permission registration also needs the harness identity.

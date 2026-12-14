@@ -184,6 +184,20 @@ type HookStatus struct {
 	TwoGates bool `json:"two_gates,omitempty"`
 	// Want is the command atrium would write.
 	Want string `json:"want"`
+	// Fold marks a row that is stale only because install folds it into one PreToolUse row. See HookReport.FoldRows.
+	Fold bool `json:"fold,omitempty"`
+	// Reason says in plain words why the row needs the fix, from the same checks that decide it does.
+	Reason string `json:"reason,omitempty"`
+}
+
+// HookRow is one command under one hook in the settings file, as found or as the fix would leave it.
+type HookRow struct {
+	Hook    string `json:"hook"`
+	Command string `json:"command"`
+	// Out is a found row the fix takes out, and New a wanted row the file does not have yet.
+	Out    bool   `json:"out,omitempty"`
+	New    bool   `json:"new,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // HookReport is everything the board needs to explain the situation.
@@ -214,6 +228,15 @@ type HookReport struct {
 	// the board can grey the button out and say the reason on it, instead of
 	// offering a write that fails when pressed.
 	Refused string `json:"refused,omitempty"`
+	// FoldRows are the PreToolUse commands install takes out to write FoldInto in their place, so the board can say
+	// exactly what a fix replaces.
+	FoldRows []string `json:"fold_rows,omitempty"`
+	FoldInto string   `json:"fold_into,omitempty"`
+	FoldWhy  string   `json:"fold_why,omitempty"`
+	// Rows is every command under a hook atrium wants, as the file has it, and Wants is the same hooks as the fix
+	// would leave them.
+	Rows  []HookRow `json:"rows,omitempty"`
+	Wants []HookRow `json:"wants,omitempty"`
 }
 
 // UserSettingsPath is the file atrium reads and writes: the one in the home
@@ -331,16 +354,23 @@ func InspectTarget(t Target, exe string) (*HookReport, error) {
 			}
 			st.Installed = true
 			st.Found = cmd
-			st.Stale = !ownBinary(cmd, exe) || !saysWhichRunner(t, cmd) ||
-				shellWrongFor(t, doc, w.Hook, cmd) || split && w.Hook == "PreToolUse" && !hasEventArg(strings.ToLower(cmd), foldedArg)
+			kept := ownBinary(cmd, exe) && saysWhichRunner(t, cmd) && !shellWrongFor(t, doc, w.Hook, cmd)
+			st.Fold = kept && split && w.Hook == "PreToolUse" && !hasEventArg(strings.ToLower(cmd), foldedArg)
+			st.Stale = !kept || st.Fold
 			st.TimeoutShort = w.Timeout > 0 && timeoutOf(doc, w.Hook, cmd) < float64(w.Timeout)
 			if isDotfilesGate(cmd) {
 				st.Other = dotfilesGateNote
 			}
+			st.Reason = staleReason(t, doc, w, cmd, exe, st)
 			break
 		}
 		st.TwoGates = both
 		rep.TwoGates = rep.TwoGates || both
+		if both {
+			st.Reason = "two permission gates are registered, so every tool call asks twice. the fix takes out the dotfiles one"
+		} else if !st.Installed && !w.Optional {
+			st.Reason = "not in the file, so nothing tells the board: " + w.Why
+		}
 		// An optional hook that is not installed is not missing. It was never
 		// promised, and counting it would leave the board permanently offering
 		// to fix something that is off on purpose. A stale one still counts:
@@ -350,7 +380,192 @@ func InspectTarget(t Target, exe string) (*HookReport, error) {
 		}
 		rep.Hooks = append(rep.Hooks, st)
 	}
+	if split {
+		rep.FoldRows, rep.FoldInto = foldRows(t, doc, exe)
+		rep.FoldWhy = foldReason(len(rep.FoldRows))
+		for i := range rep.Hooks {
+			if rep.Hooks[i].Fold {
+				rep.Hooks[i].Reason = rep.FoldWhy
+			}
+		}
+	}
+	if rep.Unreadable == "" && rep.Refused == "" {
+		rep.Rows, rep.Wants = hookRows(t, doc, exe, rep)
+	}
 	return rep, nil
+}
+
+// staleReason says why one found row needs the fix, from the checks InspectTarget just made, or nothing.
+func staleReason(t Target, doc map[string]json.RawMessage, w HookEvent, cmd, exe string, st HookStatus) string {
+	switch {
+	case isDotfilesGate(cmd):
+		return "the dotfiles script holds the gate. the fix writes atrium's own in its place"
+	case !ownBinary(cmd, exe):
+		return "it runs another program than this room's atrium, " + filepath.ToSlash(exe) + ". usually an old checkout or build"
+	case !saysWhichRunner(t, cmd):
+		return "it does not say --runner " + t.ID + ", so its cards would report as claude's"
+	case shellWrongFor(t, doc, w.Hook, cmd):
+		return "it does not say \"shell\": \"" + powershellShell + "\", and claude blocks on it where there is no Git Bash"
+	case st.TimeoutShort:
+		return fmt.Sprintf("its timeout is %gs, and claude kills it before a human answers. it needs %ds",
+			timeoutOf(doc, w.Hook, cmd), w.Timeout)
+	}
+	return ""
+}
+
+// foldSince is the build that first folded the PreToolUse rows (see foldPreToolUse).
+const foldSince = "12-04 (67fb4e01a2)"
+
+// foldReason says why the n rows foldPreToolUse takes out read stale.
+func foldReason(n int) string {
+	return fmt.Sprintf("since %s atrium folds %s, %s and %s into one %s hook, so a tool call starts 1 hook process "+
+		"instead of %d. these %d rows are the old layout and still work", foldSince, permissionEvent, guardArg,
+		"tool-start", foldedArg, n, n)
+}
+
+// hookRows is every command under a hook atrium wants as the file has it, marked when the fix takes it out and why,
+// and the same hooks as the fix would leave them, marked when new.
+func hookRows(t Target, doc map[string]json.RawMessage, exe string, rep *HookReport) (rows, wants []HookRow) {
+	probe := make(map[string]json.RawMessage, len(doc))
+	for k, v := range doc {
+		probe[k] = v
+	}
+	if _, err := applyInstall(t, probe, exe, nil); err != nil {
+		return nil, nil
+	}
+	before, after := registeredCommands(doc), registeredCommands(probe)
+	why := map[string]string{}
+	for _, h := range rep.Hooks {
+		if h.Found != "" && h.Reason != "" {
+			why[h.Hook+"\x00"+h.Found] = h.Reason
+		}
+	}
+	for _, c := range rep.FoldRows {
+		why["PreToolUse\x00"+c] = rep.FoldWhy
+	}
+	seen := map[string]bool{}
+	for _, w := range t.Wanted {
+		if seen[w.Hook] {
+			continue
+		}
+		seen[w.Hook] = true
+		left := countOf(after[w.Hook])
+		for _, c := range before[w.Hook] {
+			r := HookRow{Hook: w.Hook, Command: c, Reason: why[w.Hook+"\x00"+c]}
+			if left[c] > 0 {
+				left[c]--
+			} else {
+				r.Out = true
+			}
+			rows = append(rows, r)
+		}
+		had := countOf(before[w.Hook])
+		for _, c := range after[w.Hook] {
+			r := HookRow{Hook: w.Hook, Command: c}
+			if had[c] > 0 {
+				had[c]--
+			} else {
+				r.New = true
+			}
+			wants = append(wants, r)
+		}
+	}
+	return rows, wants
+}
+
+// installChanges says what an install changed, one sentence each, with the reasons pre gave for the rows it took out.
+func installChanges(t Target, pre *HookReport, before, after map[string][]string) []string {
+	why := map[string]string{}
+	for _, r := range pre.Rows {
+		why[r.Hook+"\x00"+r.Command] = r.Reason
+	}
+	folded := map[string]bool{}
+	for _, c := range pre.FoldRows {
+		folded[c] = true
+	}
+	var changes, added []string
+	seen := map[string]bool{}
+	for _, w := range t.Wanted {
+		if seen[w.Hook] {
+			continue
+		}
+		seen[w.Hook] = true
+		var out, in []string
+		left := countOf(after[w.Hook])
+		for _, c := range before[w.Hook] {
+			if left[c] > 0 {
+				left[c]--
+			} else {
+				out = append(out, c)
+			}
+		}
+		had := countOf(before[w.Hook])
+		for _, c := range after[w.Hook] {
+			if had[c] > 0 {
+				had[c]--
+			} else {
+				in = append(in, c)
+			}
+		}
+		var fold []string
+		rest := out[:0:0]
+		for _, c := range out {
+			if folded[c] {
+				fold = append(fold, eventOf(c))
+			} else {
+				rest = append(rest, c)
+			}
+		}
+		if len(fold) > 0 {
+			for i, c := range in {
+				if c == pre.FoldInto {
+					in = append(in[:i:i], in[i+1:]...)
+					break
+				}
+			}
+			changes = append(changes, fmt.Sprintf("%d old rows (%s) became 1 row (%s).", len(fold),
+				strings.Join(fold, ", "), foldedArg))
+		}
+		for _, c := range rest {
+			r := why[w.Hook+"\x00"+c]
+			if r == "" {
+				r = "it is not what this build writes"
+			}
+			changes = append(changes, fmt.Sprintf("Replaced the %s row for %s: %s.", w.Hook, eventOf(c), r))
+		}
+		if len(rest) == 0 {
+			for _, c := range in {
+				added = append(added, eventOf(c))
+			}
+		}
+	}
+	switch len(added) {
+	case 0:
+	case 1:
+		changes = append(changes, "Added 1 missing row ("+added[0]+").")
+	default:
+		changes = append(changes, fmt.Sprintf("Added %d missing rows (%s).", len(added), strings.Join(added, ", ")))
+	}
+	return changes
+}
+
+// eventOf is the --event a hook command runs, or the command when it names none.
+func eventOf(cmd string) string {
+	f := strings.Fields(cmd)
+	for i := 0; i+1 < len(f); i++ {
+		if f[i] == "--event" || f[i] == "-event" {
+			return strings.Trim(f[i+1], `"'`)
+		}
+	}
+	return cmd
+}
+
+func countOf(list []string) map[string]int {
+	n := map[string]int{}
+	for _, c := range list {
+		n[c]++
+	}
+	return n
 }
 
 // InstallResult says what an install actually did, so a caller can tell "I
@@ -362,6 +577,8 @@ type InstallResult struct {
 	// Backup is where the previous file was copied, empty when nothing was
 	// written or when there was no file to copy.
 	Backup string `json:"backup,omitempty"`
+	// Changes says in plain words what the write changed, with the same reasons Inspect gives.
+	Changes []string `json:"changes,omitempty"`
 }
 
 // Install writes every wanted hook. See InstallOnly.
@@ -406,6 +623,11 @@ func InstallOnlyTarget(t Target, exe string, events []string) (*HookReport, Inst
 		return nil, none, readErr
 	}
 
+	pre, err := InspectTarget(t, exe)
+	if err != nil {
+		return nil, none, err
+	}
+	before := registeredCommands(doc)
 	changed, err := applyInstall(t, doc, exe, events)
 	if err != nil {
 		return nil, none, err
@@ -425,7 +647,7 @@ func InstallOnlyTarget(t Target, exe string, events []string) (*HookReport, Inst
 	}
 	out = append(out, '\n')
 
-	res := InstallResult{Changed: true}
+	res := InstallResult{Changed: true, Changes: installChanges(t, pre, before, registeredCommands(doc))}
 	if existed {
 		backup := path + ".atrium-" + time.Now().Format("20060102-150405") + ".bak"
 		if err := os.WriteFile(backup, raw, 0o600); err != nil {
@@ -564,8 +786,8 @@ func foldPreToolUse(t Target, doc map[string]json.RawMessage, exe string) (bool,
 }
 
 // splitPreToolRows is true when an install would fold this file's gate and tool-start rows into one, so the old split
-// rows read stale and the fix replaces them. A second room's rows name the machine room's binary, which the fold
-// does not match, so they stay current.
+// rows read stale and the fix replaces them. A second room asks with the machine room's binary (MachineExe), so it
+// reads the same rows stale.
 func splitPreToolRows(t Target, doc map[string]json.RawMessage, exe string) bool {
 	probe := make(map[string]json.RawMessage, len(doc))
 	for k, v := range doc {
@@ -573,6 +795,30 @@ func splitPreToolRows(t Target, doc map[string]json.RawMessage, exe string) bool
 	}
 	folded, err := foldPreToolUse(t, probe, exe)
 	return err == nil && folded
+}
+
+// foldRows is the PreToolUse commands a fold takes out, and the one command it writes in their place.
+func foldRows(t Target, doc map[string]json.RawMessage, exe string) ([]string, string) {
+	probe := make(map[string]json.RawMessage, len(doc))
+	for k, v := range doc {
+		probe[k] = v
+	}
+	if folded, err := foldPreToolUse(t, probe, exe); err != nil || !folded {
+		return nil, ""
+	}
+	after := map[string]int{}
+	for _, c := range registeredCommands(probe)["PreToolUse"] {
+		after[c]++
+	}
+	var out []string
+	for _, c := range registeredCommands(doc)["PreToolUse"] {
+		if after[c] > 0 {
+			after[c]--
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, HookCommandForTarget(t, exe, foldedArg)
 }
 
 // catchAll reports whether a matcher entry runs on every tool.
@@ -948,6 +1194,15 @@ func (m *machineRoomSource) swap(fn func() string) func() {
 		m.fn = was
 		m.mu.Unlock()
 	}
+}
+
+// MachineExe is the binary hooks are written for: the machine room's when there is one, so a second room on the
+// machine reads and fixes the shared settings.json exactly as the machine room does.
+func MachineExe(exe string) string {
+	if m := machineRoomExe(); m != "" {
+		return m
+	}
+	return exe
 }
 
 // ownBinary is sameBinary that also takes the machine room's binary, because a second room on the machine reads the

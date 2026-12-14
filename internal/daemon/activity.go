@@ -559,6 +559,15 @@ func (a *activityTracker) dialogRaised(taskID string) {
 	cur.Dialog = true
 }
 
+// clearDialog drops the dialog flag, for a screen that shows the dialog is gone.
+func (a *activityTracker) clearDialog(taskID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if cur := a.by[taskID]; cur != nil {
+		cur.Dialog = false
+	}
+}
+
 // dialogOpen reports whether anything may type into this card's terminal.
 //
 // Stale is impossible in the direction that matters. The flag is cleared by the

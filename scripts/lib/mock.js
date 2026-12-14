@@ -753,7 +753,8 @@ const server = http.createServer((req, res) => {
   if (url === "/v1/hooks/install" && req.method === "POST") {
     mock.setupFixed.push(req.headers["x-atrium-room"] || "");
     delete mock["ROOM-G"].setup;
-    sendJSON(res, { report: { missing: 0, hooks: [] }, backup: "C:/Users/x/.claude/settings.json.atrium-1.bak", changed: true });
+    sendJSON(res, { report: { missing: 0, hooks: [] }, backup: "C:/Users/x/.claude/settings.json.atrium-1.bak", changed: true,
+      changes: ["3 old rows (permission, pre-tool-use, tool-start) became 1 row (pre-tool-all)."] });
     return;
   }
   if (url.startsWith("/_hub/setup-check") && req.method === "POST") { sendJSON(res, { room: "room-g", setup: null }); return; }

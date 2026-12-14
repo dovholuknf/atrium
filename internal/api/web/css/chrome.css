@@ -142,10 +142,11 @@
     background: var(--shell-0); color: var(--body); border: 1px solid var(--stroke); border-radius: var(--r-md);
     box-shadow: var(--shadow-pop);
   }
-  /* One grid for the whole popover, so every room's kind, text and fix column line up. */
+  /* One grid for the whole popover, so every room's dot, name, status and button line up. */
   #setuppop {
-    display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content;
+    display: grid; grid-template-columns: 6px max-content minmax(0, 1fr) max-content;
     column-gap: var(--sp-3); align-items: baseline;
+    max-width: min(calc(640px * var(--uiscale)), calc(100vw - 16px));
   }
   #setuppop[hidden] { display: none; }
   #setuppop .hint {
@@ -153,10 +154,15 @@
     padding-bottom: var(--sp-2); margin-bottom: var(--sp-1); border-bottom: 1px solid var(--stroke-dim);
     font-size: var(--fs-xs); color: var(--dim);
   }
+  /* The 7px is the padding and border, so a row with a button and one without are the same height. */
   #setuppop .rm {
-    grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-2);
-    margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--hairline);
+    grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+    min-height: calc(max(var(--fs-sm) * 1.5, var(--fs-xs) * 1.4 + 6px) + 7px); padding-block: 3px; border-top: 1px solid var(--hairline);
   }
+  #setuppop .rm h5 { grid-column: 2; }
+  #setuppop .rm .st { grid-column: 3; white-space: normal; font-size: var(--fs-xs); color: var(--dim); }
+  #setuppop .rm .act { grid-column: 4; justify-self: end; display: flex; }
+  #setuppop .rm .none { grid-column: 2 / -1; }
   #setuppop .rm[data-room] { cursor: pointer; }
   #setuppop .rm:first-child, #setuppop .hint + .rm, #setuppop .cols + .rm { margin-top: 0; border-top: 0; }
   #setuppop .cols { display: contents; }
@@ -165,26 +171,22 @@
     font: 500 var(--fs-xxs)/1.5 var(--mono); color: var(--dim);
   }
   #setuppop .rm::before {
-    content: ""; flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--stroke);
+    content: ""; grid-column: 1; width: 6px; height: 6px; border-radius: 50%; background: var(--stroke);
   }
   #setuppop .rm.bad::before { background: var(--warn); }
+  #setuppop .rm.red::before { background: var(--danger); }
   #setuppop .rm:has(.none)::before { display: none; }
-  #setuppop h5 { margin: 0; font: 500 var(--fs-sm)/1.5 var(--mono); color: var(--label); }
-  #setuppop .rm.bad h5 { font-weight: 600; color: var(--head); }
+  #setuppop h5 { margin: 0; font: 500 var(--fs-sm)/1.5 var(--mono); color: var(--head); }
   #setuppop .ok { font-size: var(--fs-xs); color: var(--teal); }
   #setuppop .none { color: var(--dim); }
-  #setuppop .it { display: contents; }
-  #setuppop .it > * { padding-block: 2px; }
-  #setuppop .it > :first-child { margin-left: calc(6px + var(--sp-2)); }
+  #setuppop .it { color: var(--body); }
+  #setuppop .it.warn { color: var(--warn); }
+  #setuppop .it.red { color: var(--danger); }
   #setuppop .setuppick {
     align-self: center; justify-self: end; width: var(--fs-base); height: var(--fs-base);
     margin: 0 calc(var(--fs-base) / 2) 0 0; accent-color: var(--teal);
   }
-  #setuppop .k { font: 500 var(--fs-xxs)/1.5 var(--mono); color: var(--warn); }
-  #setuppop .k.red { color: var(--danger); }
-  #setuppop .tx { color: var(--body); }
-  #setuppop .fixcell { justify-self: end; }
-  #setuppop .why { justify-self: end; margin: 0; border-top: 0; font-size: var(--fs-xs); color: var(--dim); }
+  #setuppop .why { color: var(--dim); }
   #setuppop button {
     font: 500 var(--fs-xs)/1.4 var(--sans); padding: 1px var(--sp-3); margin: 1px 0; border-radius: var(--r-sm);
     background: transparent; border: 1px solid var(--stroke-dim); color: var(--label); transition: none;
@@ -196,25 +198,32 @@
     grid-column: 1 / -1; display: flex; justify-content: flex-end;
     margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--stroke-dim);
   }
-  #setuppop .setupfixall { color: var(--teal); border-color: var(--chip-accent-stroke); }
-  #setuppop .ver { font: 500 var(--fs-xxs)/1.5 var(--mono); color: var(--dim); }
-  #setuppop .mk { font-size: var(--fs-xs); color: var(--dim); }
-  #setuppop .mk.warn { color: var(--warn); }
-  #setuppop a { color: var(--teal); }
-  #setuppop .rm.away { opacity: .6; }
-  #setuppop .rm.away::before { background: var(--dim); }
-  #setuppop .rm .awaytag {
-    font: 600 var(--fs-xxs)/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; padding: 3px 7px;
-    border-radius: var(--r-pill); color: var(--dim); border: 1px solid var(--stroke-dim);
+  #setuppop .hookswhy { border: 0; padding: 1px 2px; margin-right: var(--sp-2); color: var(--teal); text-decoration: underline dotted; }
+  #hookswhy h4 { margin: var(--sp-4) 0 var(--sp-2); font: 600 var(--fs-sm)/1.4 var(--sans); color: var(--head); }
+  #hookswhy .hw-path { font: 500 var(--fs-xs)/1.5 var(--mono); color: var(--head); overflow-wrap: anywhere; }
+  #hookswhy .hw-row {
+    display: grid; grid-template-columns: 9em 20ch minmax(0, 1fr); gap: var(--sp-3); padding: 2px 0;
+    font-size: var(--fs-xs); color: var(--body);
   }
-  #setuppop .rm .grow { flex: 1; min-width: var(--sp-4); }
-  #setuppop .rm .since { font-size: var(--fs-xs); color: var(--dim); }
+  #hookswhy .hw-row code { font: 500 var(--fs-xs)/1.5 var(--mono); overflow-wrap: anywhere; min-width: 0; }
+  #hookswhy .hw-mark { color: var(--dim); white-space: nowrap; }
+  #hookswhy .hw-diff .hw-mark { color: var(--teal); }
+  #hookswhy .hw-hook { font-family: var(--mono); color: var(--label); }
+  #hookswhy .hw-reason {
+    margin: 2px 0 var(--sp-3) calc(9em + var(--sp-3)); padding-left: var(--sp-3);
+    border-left: 2px solid var(--stroke); font-size: var(--fs-xs); color: var(--head); white-space: normal;
+  }
+  #setuppop .setupfixall { color: var(--teal); border-color: var(--chip-accent-stroke); }
+  #setuppop .ver { font-family: var(--mono); }
+  #setuppop .ver + .mk, #setuppop .ver + .ok { margin-left: 1ch; }
+  #setuppop a { color: var(--teal); }
+  #setuppop .rm.away::before { background: transparent; box-shadow: inset 0 0 0 1px var(--dim); }
+  #setuppop .rm .help { margin-left: 4px; }
   #setuppop code { font: 500 var(--fs-xs)/1.5 var(--mono); color: var(--head); white-space: nowrap; }
   #setuppop .relline { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding-bottom: var(--sp-2); font-size: var(--fs-xs); color: var(--dim); }
   #setuppop .relblock { grid-column: 1 / -1; width: 0; min-width: 100%; padding-bottom: var(--sp-2); }
   #setuppop .relhead { display: flex; align-items: center; gap: var(--sp-2); }
   #setuppop .relhead .tx { flex: 1; white-space: normal; }
-  @media (max-width: 520px) { #setuppop .it .tx, #setuppop .it code { white-space: normal; } }
   .rooms .upn { font: 600 var(--fs-xs)/1 var(--sans); color: var(--warn); }
   .rooms .upn[hidden] { display: none; }
   @media (min-width: 901px) and (max-width: 1500px) { .rooms .upn .w { display: none; } }

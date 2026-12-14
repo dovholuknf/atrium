@@ -24,8 +24,10 @@ agree.
 
 A second room on the machine (`--isolated`, or its own `ATRIUM_LOCATION`) reads the same settings.json as the room
 holding the default location file. The hooks there name the machine room's binary, and every hook finds its room
-through `ATRIUM_LOCATION`, so they serve both. `ownBinary` takes that binary as current, and `upsert` leaves the
-machine room's exact commands in place, so the second room neither reports them stale nor rewrites them.
+through `ATRIUM_LOCATION`, so they serve both. The room's API asks with `MachineExe`, the machine room's binary, so
+a second room reports exactly the hook state the machine room does and its fix writes what the machine room's would.
+`ownBinary` and `machineRoomOwns` still take the machine room's commands as current for a caller that passes its
+own binary, such as `atrium hook install` typed in a second room.
 
 ## Installing keeps the operator's own hooks
 
