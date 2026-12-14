@@ -1,6 +1,6 @@
 //go:build integration && windows
 
-package nowindow
+package nowindow_test
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/testguard"
 )
 
+// External package: testguard reaches cardproc, which imports nowindow, so an in-package TestMain is a cycle.
 // TestMain keeps the git every test here runs off the operator's own git config. See internal/testguard.
 func TestMain(m *testing.M) {
 	dir := testguard.Git("")

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/testguard"
 )
 
 func TestAddressIsAHashOfTheStateDir(t *testing.T) {
@@ -28,19 +30,24 @@ func TestAddressIsAHashOfTheStateDir(t *testing.T) {
 }
 
 func TestStartRunsADetachedHostFromACopy(t *testing.T) {
-	exe, err := os.Executable()
+	exe, err := testguard.BuiltAtrium()
 	if err != nil {
 		t.Fatal(err)
 	}
 	state, copies := t.TempDir(), t.TempDir()
 	since := time.Now()
 	p, err := Start(state, StartOptions{Exe: exe, CopyDir: copies,
-		Args: []string{"__host", state, "8s"}})
+		Build: "test-host", IdleExit: 8 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
+	done := make(chan struct{})
+	go func() { _, _ = p.Wait(); close(done) }()
+	t.Cleanup(func() {
+		_ = p.Kill()
+		<-done
+	})
 	t.Logf("started after %s", time.Since(since))
-	t.Cleanup(func() { _ = p.Kill() })
 	c, err := DialTimeout(Address(state), 20*time.Second)
 	if err != nil {
 		data, _ := os.ReadFile(filepath.Join(state, "ptyhost.log"))
@@ -61,8 +68,6 @@ func TestStartRunsADetachedHostFromACopy(t *testing.T) {
 		t.Fatalf("the copy: %v", matches)
 	}
 	c.Close()
-	done := make(chan struct{})
-	go func() { _, _ = p.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(15 * time.Second):

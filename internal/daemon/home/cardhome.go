@@ -674,12 +674,20 @@ func (d *Service) HomeGuard(row store.CardHome) (string, error) {
 	return path, nil
 }
 
-// hubHas says whether the hub's mirror, as read back into the clone, holds the commit.
-func HubHas(clone, tip string) bool {
+// HubHas says whether the hub's mirror, as read back into the clone, holds the commit.
+// The fetch carries the token the room's own forwarder needs, which refuses a fetch without one.
+func (d *Service) HubHas(clone, tip string) bool {
+	id := launchFetchCard + strconv.FormatInt(time.Now().UnixNano(), 10)
+	d.HubGit.Stashing.Store(id, true)
+	defer d.HubGit.Stashing.Delete(id)
+	return hubHasWith(clone, tip, d.hubFetchEnv(id, clone))
+}
+
+func hubHasWith(clone, tip string, env []string) bool {
 	if remotes, err := shared.GitIn(clone, gitexec.RemoteList{}); err != nil || !ContainsLine(remotes, "hub") {
 		return false
 	}
-	_, _ = shared.GitIn(clone, gitexec.Fetch{Remote: "hub", Quiet: true})
+	_, _ = shared.GitWith(gitexec.Opts{Dir: clone, Env: env}, gitexec.Fetch{Remote: "hub", Quiet: true})
 	out, err := shared.GitIn(clone, gitexec.ForEachRef{Contains: tip, Format: "%(refname)", Patterns: []string{"refs/remotes/hub"}})
 	return err == nil && out != ""
 }
@@ -729,7 +737,7 @@ func (d *Service) HomeWorkState(row store.CardHome, dd HomeDirs) (why, branch st
 	if clone == "" {
 		clone = dd.Work
 	}
-	if HubHas(clone, tip) {
+	if d.HubHas(clone, tip) {
 		return "", branch, true
 	}
 	if branch != "" {

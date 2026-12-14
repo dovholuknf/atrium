@@ -79,3 +79,19 @@ func TestSettingsReadWithManyWorktrees(t *testing.T) {
 		t.Fatalf("expected the 160 worktrees among the roots, got %d", len(roots))
 	}
 }
+
+// The settings answer names the card root a launch would use, so a check run as the room's account reads it, never guesses.
+func TestSettingsCardRootNowIsTheResolvedRoot(t *testing.T) {
+	t.Parallel()
+	srv, st, work := fileServer(t)
+	root := filepath.Join(work, "cards")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSetting("card_root", filepath.ToSlash(root)); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsGet(t, srv)["card_root_now"]; got != filepath.ToSlash(root) {
+		t.Fatalf("card_root_now = %v, want %s", got, filepath.ToSlash(root))
+	}
+}

@@ -178,6 +178,12 @@ func globalAutoView(s *Server) map[string]any {
 	// default set, and the person reading it wants to know what that came out
 	// as rather than being told there is a default.
 	out["browse_roots_now"] = s.browseRootsShown()
+	if set, err := s.st.Setting(cardroot.Setting); err == nil {
+		scm, _ := s.st.Setting(gitsync.SettingSCMRoot)
+		if root, err := cardroot.Resolve(set, gitsync.EffectiveSCMRoot(scm)); err == nil {
+			out["card_root_now"] = filepath.ToSlash(root)
+		}
+	}
 	// And which shell an empty box comes out as, for the same reason. This one
 	// is a search of PATH on the daemon's machine, so it is not something the
 	// person reading the box could work out for themselves.

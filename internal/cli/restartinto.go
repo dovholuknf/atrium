@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -213,7 +214,7 @@ func probeSwapExe(exe string) error {
 // answer. True means the new room is up and this process is done. False means this process, the old binary, runs the
 // room, and the old binary is back under its own name.
 func swapRoomBinary(l roomLaunch, newExe string, oldPid int, after time.Duration) bool {
-	self, err := os.Executable()
+	self, err := rolebin.Executable()
 	if err != nil {
 		restartLog(l.dir, "restart-into: cannot name this binary (%v), starting the old room", err)
 		return false

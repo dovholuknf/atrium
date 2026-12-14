@@ -39,6 +39,14 @@
 #                       an administrator runs, when the account cannot examine a parent folder of the root or cannot write it.
 #                       A warn when a folder, a cache or a setting is not yet where it should be, `skip` when the manifest
 #                       records no work root or the room's atrium has no `room setup`
+#   defender            Windows: room-defender.ps1 -Check, its `cover` lines. warn when real-time protection is on and the
+#                       room's state folder or card root is not excluded (a parent folder's exclusion counts), with the
+#                       Add-MpPreference line an administrator pastes. `unknown` when the account cannot read the
+#                       exclusions without elevation, which is neither met nor unmet. Never fixed here
+#   readable            Windows: room-defender.ps1's `readable` lines. warn when the account cannot read a folder on the
+#                       way to GOTMPDIR, TEMP, TMP or the card root, with the icacls line an administrator runs
+#   db-disk             Windows: free space on the drive holding the room's database, from the runner's daemon.json.
+#                       warn under 10 GB free. Never fixed here
 #   agent-pack          the agents and skills installed from the hub's mirror of the dotfiles repository (a row of the same
 #                       plan): warn when the pack is not installed, is older than the mirror's commit, or lacks an agent the
 #                       review panel names. Never fixed here: a provision run installs it
@@ -56,7 +64,7 @@
 #
 #   room-check <requirement> <status> <detail>
 #
-# status is ok, done (fixed now), warn, fail, skip, or human. `human` is a failure only a person can fix, and its detail
+# status is ok, done (fixed now), warn, fail, skip, unknown, or human. `human` is a failure only a person can fix, and its detail
 # is the exact command and who runs it. The last line is `room-check done ok` or `room-check done fail <code>`.
 #
 # EXIT CODES
@@ -131,6 +139,7 @@ if ($Room -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { Fail-Now 'args' 1 "bad roo
 if ($Yes -and -not $Fix) { Fail-Now 'args' 1 '-Yes goes with -Fix' }
 
 . (Join-Path $PSScriptRoot 'room-folders.ps1')
+. (Join-Path $PSScriptRoot 'room-disk.ps1')
 $checkout = Split-Path -Parent $PSScriptRoot
 if (-not $Project) { $Project = $checkout }
 if (-not (Test-Path -LiteralPath (Join-Path $Project '.git'))) { Fail-Now 'project' 1 "$Project is not a git checkout" }
@@ -828,6 +837,27 @@ if (-not $mf) {
             Row 'work-root' 'skip' "the atrium on $Target has no 'room setup' yet, so the work root and the agent pack are not read. a provision run installs one"
         }
     }
+}
+
+# ── 6d. Defender and the database's disk ────────────────────────────────────
+
+if ($kind -ne 'windows') {
+    Row 'defender' 'skip' "$Target is not Windows"
+    Row 'db-disk' 'skip' "$Target is not Windows"
+} else {
+    $dr = Invoke-Script 'room-defender.ps1' (@($Room, '-Check', '-Target', $Target) + $childSsh)
+    $cov = @($dr.Out | Where-Object { $_ -match '^room-defender (cover|defender|readable) (skip|ok|todo|warn|unknown)\b' -and $_ -notmatch '^room-defender defender ok' })
+    if ($dr.Code -ne 0) { Row 'defender' 'warn' "room-defender -Check exited $($dr.Code): $(($dr.Out | Select-Object -Last 2) -join ' | ')" }
+    elseif (-not $cov.Count) { Row 'defender' 'warn' "room-defender -Check said nothing about the state folder or card root: $(($dr.Out | Where-Object { $_ -match '^room-defender paths warn' }) -join ' | ')" }
+    foreach ($l in $cov) {
+        if ($l -match '^room-defender (?<r>\S+) (?<s>\S+) (?<d>.*)$') { Row $(if ($Matches['r'] -eq 'readable') { 'readable' } else { 'defender' }) $(if ($Matches['s'] -eq 'todo') { 'warn' } else { $Matches['s'] }) $Matches['d'] }
+    }
+    for ($i = 1; $i -lt $dr.Out.Count; $i++) {
+        if ($dr.Out[$i] -match '^\s+(Add-MpPreference|icacls) ' -and $dr.Out[$i - 1] -match '^room-defender (cover|readable) ') { Note "an administrator on $Room pastes into an elevated shell: $($dr.Out[$i].Trim())" }
+    }
+
+    $dd = ConvertFrom-DbDisk (Invoke-Remote (Get-DbDiskScript)).Out $Room
+    Row 'db-disk' $dd.Status $dd.Detail
 }
 
 # ── 7. rows waiting on what is not built ────────────────────────────────────

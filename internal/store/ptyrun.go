@@ -21,15 +21,14 @@ const (
 )
 
 // SettingPtyHost is `on` when new terminals should be started in a pty host
-// rather than in this process. Unset is off. NOTHING READS IT YET beyond the
-// one place a terminal is spawned, and that place has only the in-process path.
+// rather than in this process. Unset is on, only `off` turns it off.
 const SettingPtyHost = "pty_host"
 
-// PtyHostOn reports whether the setting is on. A read failure answers off:
-// the host path changes where every runner lives, so it is opt in.
+// PtyHostOn reports whether the setting is on. Unset is on, so a room that never set it keeps its runners across a
+// restart. A read failure answers off: the store is halted and nothing can be started anyway.
 func (s *Store) PtyHostOn() bool {
 	v, err := s.Setting(SettingPtyHost)
-	return err == nil && strings.EqualFold(strings.TrimSpace(v), "on")
+	return err == nil && !strings.EqualFold(strings.TrimSpace(v), "off")
 }
 
 // SettingCardRootRequired is `on` when the room refuses an agent launch whose directory is outside the card root.

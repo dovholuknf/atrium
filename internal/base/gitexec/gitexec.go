@@ -276,7 +276,11 @@ func hookGit(o Opts, args ...string) ([]byte, error) {
 	}
 	cmd := exec.Command("git", args...)
 	cmd.Dir = o.Dir
-	cmd.Env = o.environ()
+	env := o.environ()
+	if env == nil {
+		env = os.Environ()
+	}
+	cmd.Env = append(env, NoPromptEnv...)
 	nowindow.Hide(cmd)
 	return oslog.Output(cmd, "gitexec hook", false)
 }
@@ -292,25 +296,31 @@ func (o Opts) environ() []string {
 	return nil
 }
 
+// NoPromptEnv and NoPromptConfig make a git that needs a credential fail instead of asking: Git Credential Manager
+// opens a sign-in window on the desktop whatever GIT_TERMINAL_PROMPT says, and honours these two.
+var (
+	NoPromptEnv    = []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
+	NoPromptConfig = []string{"credential.interactive=never"}
+)
+
 // Command is the git child for op, not started, for a caller that sets its own streams or cancel.
 func Command(ctx context.Context, o Opts, op Op) (*exec.Cmd, error) {
 	iso, err := Isolation(o)
 	if err != nil {
 		return nil, err
 	}
-	o.Config = append(iso, o.Config...)
+	o.Config = append(append(iso, NoPromptConfig...), o.Config...)
 	args, err := Argv(o, op)
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = o.Dir
-	switch {
-	case o.CleanEnv:
-		cmd.Env = append([]string{}, o.Env...)
-	case o.Env != nil:
-		cmd.Env = append(os.Environ(), o.Env...)
+	env := o.environ()
+	if env == nil {
+		env = os.Environ()
 	}
+	cmd.Env = append(env, NoPromptEnv...)
 	if o.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(o.Stdin)
 	}

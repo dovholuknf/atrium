@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -188,5 +190,32 @@ func TestOnboardingIsUnknownWhenTheConfigFileIsMissingAndRefusesOnlyWhenItSaysNo
 		if got := onboardedAt(p); got != want {
 			t.Errorf("%s: %v, want %v", filepath.Base(p), got, want)
 		}
+	}
+}
+
+func TestConcurrentLaunchesShareOneReadinessCheck(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	var asked atomic.Int32
+	d.login.probe = func(string) string {
+		time.Sleep(50 * time.Millisecond) // wait: a slow probe, so the concurrent launches overlap
+		if asked.Add(1) > 1 {
+			return "out"
+		}
+		return "in"
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"}); err != nil {
+				t.Errorf("signed in launch refused: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := asked.Load(); n != 1 {
+		t.Fatalf("probed %d times, concurrent launches must share one check", n)
 	}
 }

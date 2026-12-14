@@ -3,6 +3,7 @@ package gitexec
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -364,5 +365,26 @@ func TestOpsRefuseWhatTheyCannotBuild(t *testing.T) {
 func TestNameIsTheSubcommand(t *testing.T) {
 	if n := Name(RevParseVerify{Rev: "x"}); n != "rev-parse" {
 		t.Fatalf("Name = %q", n)
+	}
+}
+
+func TestCommandNeverPrompts(t *testing.T) {
+	t.Setenv("GCM_INTERACTIVE", "always")
+	for _, o := range []Opts{{Dir: t.TempDir()}, {Dir: t.TempDir(), Env: []string{"A=1"}}, {Dir: t.TempDir(), CleanEnv: true}} {
+		cmd, err := Command(t.Context(), o, WorktreePrune{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(cmd.Args, "credential.interactive=never") {
+			t.Errorf("argv %q lacks credential.interactive=never", cmd.Args)
+		}
+		last := map[string]string{}
+		for _, kv := range cmd.Env {
+			k, v, _ := strings.Cut(kv, "=")
+			last[k] = v
+		}
+		if last["GIT_TERMINAL_PROMPT"] != "0" || last["GCM_INTERACTIVE"] != "never" {
+			t.Errorf("env lacks the no-prompt settings: %q", cmd.Env)
+		}
 	}
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/deployready"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/link/wire"
@@ -171,7 +172,7 @@ func installedCommit(ctx context.Context, p *Service) (string, error) {
 	st := p.DeployReady()
 	bin := p.hubSetting(SettingDeployBinary)
 	if bin == "" {
-		exe, err := os.Executable()
+		exe, err := rolebin.Executable()
 		if err != nil {
 			return "", fmt.Errorf("could not find the installed binary: %v", err)
 		}

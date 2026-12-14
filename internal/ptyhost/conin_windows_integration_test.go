@@ -47,7 +47,7 @@ func TestAKeystrokeIntoAConPtyIsNotHeldBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pt.Close()
-	cmd := pt.Command(os.Args[0], "__runner", "echo")
+	cmd := pt.Command(os.Args[0], "-test.run=^TestPtyHelper$", "--", "echo")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

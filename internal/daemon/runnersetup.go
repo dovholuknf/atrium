@@ -45,7 +45,7 @@ func (d *Daemon) prepareRunnerSetup(h *store.Harness, cwd string, env []string) 
 	if root, err := d.CardRoot(); err == nil {
 		roots = append(roots, root)
 	}
-	exe, _ := os.Executable()
+	exe := d.opts.AtriumExe
 	if hook := claudeconf.HookExe(exe); hook != "" {
 		exe = hook
 	}

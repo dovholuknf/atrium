@@ -327,7 +327,12 @@ async function resumeStart(id, t, where, pick, full, fail) {
   if (resume === null) return;
 
   // /v1/launch refuses a paused card, so it comes back first.
-  if (t.status === "paused" && !(await patchTask(id, { status: "running" }))) return;
+  // The daemon starts the runner on that move, so a resume it reports is done and a launch on top would be refused.
+  if (t.status === "paused") {
+    const moved = await patchTask(id, { status: "running" });
+    if (!moved) return;
+    if (moved.resumed) { refresh(); return; }
+  }
   openingStart(id);
   const start = (withResume) => api("/v1/launch", {
     method: "POST", headers: { "Content-Type": "application/json" },

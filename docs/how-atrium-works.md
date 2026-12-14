@@ -48,8 +48,8 @@ itself, so a single machine needs no join string.
 `:7781` takes the human API. When storage fails, the room closes `:7777` and leaves it closed. Agents see connection
 refused and park on their existing backoff. The board stays up to say what broke.
 
-**The pty host** (`atrium ptyhost`, `internal/ptyhost`) is a third process, started by the room only when the `pty_host`
-setting is on. It is a hidden subcommand of the same binary, and it holds the pseudo terminals so they outlive the
+**The pty host** (`atrium ptyhost`, `internal/ptyhost`) is a third process, started by the room unless the `pty_host`
+setting is turned off. It is a hidden subcommand of the same binary, and it holds the pseudo terminals so they outlive the
 room. The room reaches it over a private channel, never a port: a named pipe with a DACL for the user's SID on Windows,
 a 0600 unix socket elsewhere, with newline delimited JSON frames and one room connected at a time. A room restart
 reattaches to every runner the host kept. What lived only in the room's memory does not survive: what a runner is doing
@@ -78,7 +78,7 @@ Two ways, and they differ in what atrium can do for the session.
 
 **Supervised.** Atrium launches the runner (`atrium launch`, the board's launch dialog, or `atrium_launch`) in a pseudo
 terminal it owns. The browser attaches to that terminal over a websocket. Atrium can type into it, read its screen,
-restart it, and ask it to leave. With the `pty_host` setting on, the terminals live in a separate pty host process and
+restart it, and ask it to leave. The `pty_host` setting is on by default, so the terminals live in a separate pty host process and
 survive a room restart. `docs/terminal/supervision-design.md`, `docs/terminal/ptyhost-protocol.md`.
 
 **Joined.** A session started in an ordinary terminal runs `atrium join`. It gets a card and its tool calls are gated,

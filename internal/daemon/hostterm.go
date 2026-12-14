@@ -40,7 +40,7 @@ const (
 	hostMaxRing = 512 << 20
 	// hostStartWait bounds how long startup waits for the host before it reopens runners, and hostStartPoll is the
 	// gap between attempts. A host that is not up in this long is reported and runners fall back in-process.
-	hostStartWait = 45 * time.Second
+	hostStartWait = 5 * time.Second
 	hostStartPoll = time.Second
 )
 
@@ -50,8 +50,7 @@ type hostLink struct {
 	cl     *ptyhost.Client
 	had    bool      // this daemon has held a link, so a later one may take over from its own ghost
 	failAt time.Time // when the last attempt failed
-	// opts is how Start launches a host. A test points it at a re-exec of its own binary or at nothing.
-	opts ptyhost.StartOptions
+	opts   ptyhost.StartOptions
 }
 
 func (l *hostLink) close() {

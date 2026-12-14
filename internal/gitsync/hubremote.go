@@ -47,6 +47,8 @@ type HubForwarder struct {
 	Kin func(card string) (branch string, kin []string)
 }
 
+// A fetch with no credential gets a 403 and no Basic challenge: a challenge makes git ask its credential helper, and Git
+// Credential Manager answers with a sign-in window on the desktop. Only a push is challenged, for the operator's stored token.
 // noCredentialWhy is what a request with neither a card token nor the operator's push token is told.
 const noCredentialWhy = "this room's hub remote answers a card with its atrium token, or the operator with a push token. run git from a card the room launched, or make a push token in Settings > Experimental features and give it to git as the password for the user operator"
 
@@ -92,6 +94,10 @@ func (h *HubForwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if user, pass, ok := r.BasicAuth(); ok && user == "operator" && pass != "" {
 			operatorToken = pass
 		} else {
+			if service == "git-upload-pack" {
+				http.Error(w, "atrium: "+noCredentialWhy, http.StatusForbidden)
+				return
+			}
 			w.Header().Set("WWW-Authenticate", `Basic realm="atrium hub"`)
 			http.Error(w, "atrium: "+noCredentialWhy, http.StatusUnauthorized)
 			return

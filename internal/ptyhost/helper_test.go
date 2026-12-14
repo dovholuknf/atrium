@@ -8,44 +8,31 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/testguard"
 )
 
-// The tests run a real pty with a runner they control: this test binary, re-executed as `__runner <mode> ...`.
-//
-//	echo                  prints READY, then GOT:<line> for each line typed. `quit` exits 0, `exit7` exits 7
-//	tick                  prints T000001, T000002 ... every 10ms. `quit` exits 0
-//	parent <pidfile>      starts a `sleeper` child, writes its pid to <pidfile>, then behaves like echo
-//	burst <kb>            writes <kb> KB at once, then behaves like echo
-//	burstgo <kb>          prints READY, waits for one byte, then writes <kb> KB and behaves like echo
-//	burstexit <kb> <code> writes <kb> KB and exits at once with <code>
-//	conkeys               Windows: reads console key records to a `q`, prints CHARS:<n> SYNTH:<keys with no char>
-//	conpaste              Windows: reads key records like a prompt, prints SUBMIT paste=<n> synth=<n> on Enter
-//
-// And as `__host <stateDir> <idle>`, which is what the Start test launches detached.
 func TestMain(m *testing.M) {
-	// Cleared, these fall back to the live room's location file, which is how the f-011 spike found it. Pointed at a
-	// file that does not exist, a runner started here can never find the room.
+	dir := testguard.Scrub()
 	missing := os.TempDir() + string(os.PathSeparator) + "atrium-ptyhost-test-no-such-location"
 	for _, k := range []string{"ATRIUM_LOCATION", "ATRIUM_SHARED_LOCATION"} {
 		os.Setenv(k, missing)
 	}
 	os.Unsetenv("ATRIUM_DEBUG_INPUTLAG")
 	os.Unsetenv("ATRIUM_REAL_SCROLLBACK")
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "__runner":
-			runnerMain(os.Args[2:])
-			return
-		case "__host":
-			idle, _ := time.ParseDuration(os.Args[3])
-			if err := Run(RunOptions{StateDir: os.Args[2], Build: "test-host", IdleExit: idle}); err != nil {
-				fmt.Fprintln(os.Stderr, "host:", err)
-				os.Exit(1)
-			}
-			return
-		}
+	code := testguard.Result(dir, m.Run())
+	if dir != "" {
+		_ = os.RemoveAll(dir)
 	}
-	os.Exit(m.Run())
+	os.Exit(code)
+}
+
+func TestPtyHelper(t *testing.T) {
+	if len(os.Args) < 4 || os.Args[2] != "--" {
+		return
+	}
+	runnerMain(os.Args[3:])
+	os.Exit(0)
 }
 
 func runnerMain(args []string) {
@@ -69,7 +56,7 @@ func runnerMain(args []string) {
 	case "conpaste":
 		conPaste(out)
 	case "parent":
-		ch := exec.Command(os.Args[0], "__runner", "sleeper")
+		ch := exec.Command(os.Args[0], "-test.run=^TestPtyHelper$", "--", "sleeper")
 		if err := ch.Start(); err != nil {
 			os.Exit(4)
 		}

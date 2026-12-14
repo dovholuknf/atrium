@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/base/testguard"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -19,6 +20,11 @@ func TestMain(m *testing.M) {
 	// hooks, and an agent is never started for real: it becomes a shell that
 	// waits. See internal/testguard.
 	guard := testguard.Scrub()
+	if guard != "" {
+		rolebin.Executable = func() (string, error) {
+			return filepath.Join(guard, "atrium"), nil
+		}
+	}
 	testguard.Home(guard)
 	// A fake claude runner is this test binary, and every claude launch now carries atrium's own
 	// `--settings <json>`, which the test flag parser would refuse. Real claude takes it.
@@ -28,7 +34,7 @@ func TestMain(m *testing.M) {
 			break
 		}
 	}
-	code := m.Run()
+	code := testguard.Result(guard, m.Run())
 	if migratedBuilt.Load() {
 		if path, _ := migratedTemplate(); path != "" {
 			_ = os.RemoveAll(filepath.Dir(path))

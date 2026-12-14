@@ -3,37 +3,23 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"path/filepath"
 
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 )
 
 // The hook wiring, as something the board can see and fix. Activity, subagent
 // counts and the message channel stay inert until five lines land in
 // settings.json.
 
-// atriumExe is the path written into settings.json, and compared against what
-// is already registered there.
-//
-// Not the word "atrium": settings.json is read by a session whose PATH atrium
-// has no say over, and a hook that cannot be found fails silently by design.
-//
-// `claudeconf.HookExe` rather than `os.Executable()` directly. This code runs
-// inside the daemon, so the two agree here, and that is exactly why it was
-// wrong to have three copies of the second one: the copy in `internal/cli`
-// runs in whatever binary you typed, so installing hooks from a fresh build
-// wrote the build directory's path and the board then reported every hook as
-// pointing elsewhere.
+// Hook commands and the board must use the same room's binary to avoid reporting false drift.
 func atriumExe() (string, error) {
-	self, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
+	self, err := rolebin.Executable()
 	if exe := claudeconf.HookExe(self); exe != "" {
 		return exe, nil
 	}
-	return filepath.ToSlash(self), nil
+	return filepath.ToSlash(self), err
 }
 
 // hookStatus reports which hooks are registered. Read only: it never touches

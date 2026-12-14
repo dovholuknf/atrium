@@ -14,7 +14,7 @@ import (
 // shell this ran in reaches a test. See internal/testguard.
 func TestMain(m *testing.M) {
 	dir := testguard.Scrub()
-	code := m.Run()
+	code := testguard.Result(dir, m.Run())
 	if upstreamRepo.dir != "" {
 		_ = os.RemoveAll(upstreamRepo.dir)
 	}

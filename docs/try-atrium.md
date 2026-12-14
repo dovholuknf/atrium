@@ -134,9 +134,10 @@ STEP 7: PROVE IT WORKS
 Report what I should see at each point.
 
 STEP 8: THINGS I MUST KNOW
-- Stop atrium with `atrium stop`. Never kill it with taskkill/kill: without the pty_host setting the room owns the
-  agents' terminals, and killing it ends every running agent at once. `atrium stop` winds the room down and gives
-  agents time to finish. The hub holds no work, so ctrl-c in its terminal is fine.
+- Stop atrium with `atrium stop`. Never kill it with taskkill/kill: with the pty_host setting off the room owns the
+  agents' terminals, and killing it ends every running agent at once. With the setting on, the default, `atrium stop`
+  leaves running agents in the pty host for the next room to pick up, and `atrium stop --runners` winds them down too, giving
+  them time to finish. The hub holds no work, so ctrl-c in its terminal is fine.
 - `atrium stop` and `atrium launch` take `--url`, and `atrium backlog` takes `--board-addr`, when atrium is not on
   the default ports.
 - The board has no login. It binds loopback on purpose. Do not expose port 7778 to a network. If I want it from my

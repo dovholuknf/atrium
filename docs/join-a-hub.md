@@ -95,8 +95,9 @@ If I want the hooks of my coding agent wired so its sessions report to the room,
 you made first. It also keeps its own copy beside it, named settings.json.atrium-<time>.bak. That is optional.
 
 STEP 7: THINGS I MUST KNOW
-- Stop the room with `atrium stop`. Never kill it with taskkill or kill. Without the pty_host setting the room owns the
-  agents' terminals, and killing it ends every running agent at once.
+- Stop the room with `atrium stop`. Never kill it with taskkill or kill. With the pty_host setting off the room owns the
+  agents' terminals, and killing it ends every running agent at once. With the setting on, the default, `atrium stop`
+  leaves running agents in the pty host for the next room to pick up, and `atrium stop --runners` winds them down too.
 - The hub restarting is not a problem. The room notices the closed socket and dials again.
 - Atrium has no login. The board is on loopback and the hub's operator controls who joins. Do not expose any port to a
   network.

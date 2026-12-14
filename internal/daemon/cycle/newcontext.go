@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"io"
 	"log"
@@ -255,7 +256,7 @@ func (d *Service) NewContextWakeFor(taskID, path string) string {
 
 // atriumBinary is the full path of this atrium, for the limit prompt. A variable for a test.
 var AtriumBinary = func() string {
-	if p, err := os.Executable(); err == nil {
+	if p, err := rolebin.Executable(); err == nil {
 		if r, err := filepath.EvalSymlinks(p); err == nil {
 			return r
 		}

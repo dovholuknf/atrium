@@ -129,7 +129,8 @@
 # standard one. The step is not called `account` because that is the -User check's.
 #
 # DEFENDER. On a Windows room, scripts/room-defender.ps1 runs after the clone: it reads the Go caches, the clone's
-# build.claude and the worktree root as the ssh login, sets GOTMPDIR inside the Go cache, and excludes those paths
+# build.claude, the worktree root, the room's state folder and its card root as the ssh login, sets GOTMPDIR inside the
+# Go cache, and excludes those paths
 # from real-time protection when the login is elevated. Provisioning runs without admin, so usually it prints the
 # one line an administrator pastes into an elevated shell, and writes nothing for them to run.
 # `-NoDefender` skips it. -Remove does not undo it.

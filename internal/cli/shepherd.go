@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/shepherd"
 )
 
@@ -52,7 +53,7 @@ func newShepherdRun() *cobra.Command {
 				worktrees = filepath.ToSlash(filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-worktrees"))
 			}
 			if bin == "" {
-				exe, err := os.Executable()
+				exe, err := rolebin.Executable()
 				if err != nil {
 					return err
 				}

@@ -11,6 +11,7 @@ import (
 // Options is what the room configuration reads of the room's options.
 type Options struct {
 	AgentAddr, HumanAddr, DBPath, Room, RoomDir, LocationFile string
+	AtriumExe                                                 string
 	// HubDialToken is written to the private address file only.
 	HubDialToken string
 	Service      bool

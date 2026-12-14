@@ -115,7 +115,7 @@ func (s *Store) fetchFailed(ref Ref, err error) error {
 	if errors.As(err, &ge) {
 		text = strings.ToLower(ge.Stderr + " " + ge.Error())
 	}
-	for _, w := range []string{"could not read username", "could not read password", "authentication failed",
+	for _, w := range []string{"could not read username", "could not read password", "unable to get password", "authentication failed",
 		"terminal prompts disabled", "returned error: 401", "returned error: 403", "access denied",
 		"repository not found", "invalid credentials"} {
 		if strings.Contains(text, w) {

@@ -172,15 +172,15 @@ func TestAnEmptyRunIDFilesEveryTime(t *testing.T) {
 	}
 }
 
-func TestPtyHostIsOffUnlessSetOn(t *testing.T) {
+func TestPtyHostIsOnUnlessSetOff(t *testing.T) {
 	t.Parallel()
 	s := open(t)
-	if s.PtyHostOn() {
-		t.Fatal("on by default")
-	}
-	_ = s.SetSetting(SettingPtyHost, "on")
 	if !s.PtyHostOn() {
-		t.Fatal("not on after being set")
+		t.Fatal("off by default")
+	}
+	_ = s.SetSetting(SettingPtyHost, "off")
+	if s.PtyHostOn() {
+		t.Fatal("on after being set off")
 	}
 }
 

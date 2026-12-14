@@ -77,16 +77,17 @@ start arriving at the second. `--isolated` keeps the second room's address in a 
 
 ## The pty host
 
-With the `pty_host` setting on, a room's terminals live in a separate pty host process, so a room restart reattaches to
-running agents instead of ending them (`docs/terminal/ptyhost-protocol.md`, `internal/daemon/hostterm.go`). Without it,
-a room's terminals end with the room.
+By default (`pty_host` is on), a room's terminals live in a separate pty host process, so a room restart reattaches to
+running agents instead of ending them (`docs/terminal/ptyhost-protocol.md`, `internal/daemon/hostterm.go`).
+With the setting turned off, a room's terminals end with the room.
 
-The pty host (`atrium ptyhost`, `internal/ptyhost`) is a third process, and only exists with the `pty_host` setting
-on. It is a hidden subcommand of the same binary. The room starts it detached, from a copy named `atrium-pty` beside
+The pty host (`atrium ptyhost`, `internal/ptyhost`) is a third process, and does not exist when the `pty_host` setting
+is turned off. It is a hidden subcommand of the same binary. The room starts it detached, from a copy named `atrium-pty` beside
 the installed binary so a swap of a new atrium never touches the image it runs from, and its output goes to
 `ptyhost.log` in the room's state dir. It owns the pseudo terminals and the processes in them, and keeps a bounded
 ring of each one's output. The room asks it for terminals and reattaches to what it kept. If the host cannot be
 reached, the launch falls back to an in-process terminal and logs why, so the setting never fails a launch.
+At startup the room waits up to 5 seconds for the host before it reopens runners, then warns and falls back.
 
 The channel is local and private. On Windows it is a named pipe `\\.\pipe\atrium-ptyhost-<hash>` whose DACL grants
 the user's SID and nobody else. Elsewhere it is a unix socket `ptyhost-<hash>.sock` in the state dir at mode 0600

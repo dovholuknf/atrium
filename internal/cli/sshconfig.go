@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/base/sshcfg"
 	"github.com/dovholuknf/atrium/internal/link"
 )
@@ -57,7 +58,7 @@ func sshConfigCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			exe, err := os.Executable()
+			exe, err := rolebin.Executable()
 			if err != nil {
 				return err
 			}

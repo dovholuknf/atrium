@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/spf13/cobra"
 )
 
@@ -340,7 +341,7 @@ func newAdapterTest() *cobra.Command {
 			if runner != "" && runner != "claude" {
 				return fmt.Errorf("--runner %q has no built-in driver, use --cmd", runner)
 			}
-			exe, err := os.Executable()
+			exe, err := rolebin.Executable()
 			if err != nil {
 				return err
 			}

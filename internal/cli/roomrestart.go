@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -211,7 +212,7 @@ func serviceExitCode(code int, restart bool) int {
 }
 
 func spawnRoomRestart(l roomLaunch) error {
-	self, err := os.Executable()
+	self, err := rolebin.Executable()
 	if err != nil {
 		return err
 	}

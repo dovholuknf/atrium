@@ -15,13 +15,23 @@
 #
 # THE STEPS, in order:
 #   ssh       reach the target. Not Windows is `skip`, and nothing else runs
+#   readable  every folder on the way to GOTMPDIR, TEMP, TMP and the card root can be read by the account. One it
+#             cannot is a `warn` with the icacls line an administrator runs. This step runs with Defender off too
 #   defender  the WinDefend service. Missing or stopped is `skip`, and nothing else runs
 #   who       the account and whether its token is elevated. `local` run elevated needs -Runner naming that account,
 #             so an administrator's own profile is never what gets excluded
 #   paths     what is excluded: GOCACHE and GOMODCACHE (from go, through the room's room-env.ps1 when there is one),
-#             GOTMPDIR, the clone's build.claude, and the worktree root. Build output, Go's caches and the agents' own
-#             worktrees, which the agents already run as code. GOMODCACHE holds downloaded modules and a worktree can
-#             hold somebody else's pull request, so excluding them trusts that code the way running it already does
+#             GOTMPDIR, the clone's build.claude, the worktree root, the room's state folder and its card root. Build
+#             output, Go's caches and the agents' own worktrees, which the agents already run as code. GOMODCACHE
+#             holds downloaded modules and a worktree can hold somebody else's pull request, so excluding them trusts
+#             that code the way running it already does. The state folder is where atrium.db, card-homes and the logs
+#             live: the folder of the db the runner's %LOCALAPPDATA%\atrium\daemon.json names. The card root is the
+#             running room's own answer, card_root_now from GET /v1/settings at the board that file names. A room
+#             that is not running has no card root to read, which is a `warn`
+#   cover     whether the state folder and the card root are excluded now, a parent folder's exclusion counting.
+#             Real-time protection off is `skip`. A token that is not elevated cannot read the exclusions
+#             (Get-MpPreference says "Must be an administrator"), which is `unknown`, never ok or a failure. Either
+#             way a path not known to be excluded gets the one Add-MpPreference line for an administrator
 #   gotmpdir  `go test` links its binaries under %TEMP%\go-build* unless GOTMPDIR says otherwise, and %TEMP% is too
 #             broad to exclude. A GOTMPDIR already set is kept. Otherwise it becomes <GOCACHE>\tmp, inside an
 #             excluded path, set with `go env -w` so every go the account runs sees it, a running room included
@@ -37,7 +47,7 @@
 # can change. A path must be fully qualified, hold no wildcard, `~`, `..` or control character, and lie inside one of
 # these roots: the runner's <profile>\AppData\Local and <profile>\go, where Go keeps its caches by default, with the
 # profile read from HKLM ProfileList by the account's SID, which the account cannot change, then the worktree root and
-# the clone's build.claude. A Go path must be strictly inside one of them, never a root itself, so GOCACHE pointed at
+# the clone's build.claude, the state folder and the card root. Those two may not be or hold the profile. A Go path must be strictly inside one of them, never a root itself, so GOCACHE pointed at
 # Downloads or at the profile excludes nothing. A root is refused when it is a drive root, less than two folders
 # deep, or under Windows, Program Files or ProgramData. A refused path is named in a `warn` line and left out. So
 # GOCACHE=C:\ excludes nothing.
@@ -53,8 +63,8 @@
 #
 #   room-defender <step> <status> <detail>
 #
-# status is ok (already right), done (changed now), skip, warn or fail. With -Check a step that would change says
-# `todo`. The last line is `room-defender done ok` or `room-defender done fail <code>`.
+# status is ok (already right), done (changed now), skip, warn, unknown or fail. With -Check a step that would change
+# says `todo`. The last line is `room-defender done ok` or `room-defender done fail <code>`.
 #
 # EXIT CODES
 #   0  done, skipped, or handed to an administrator (a warn line). A refused path is a warn too
@@ -173,10 +183,59 @@ if ($g) {
   $v = @(& $g.Source env GOCACHE GOMODCACHE GOTMPDIR)
   "go=$($g.Source)"; "gocache=$($v[0])"; "gomodcache=$($v[1])"; "gotmpdir=$($v[2])"
 }
+$c = Get-MpComputerStatus -ErrorAction SilentlyContinue
+"realtime=$(if ($c) { $c.RealTimeProtectionEnabled } else { 'unknown' })"
+$x = @(try { @((Get-MpPreference -ErrorAction Stop).ExclusionPath) } catch { 'N/A' })
+"exclusions=$(if (@($x | Where-Object { "$_" -match '^N/A|administrator' }).Count) { '?' } else { @($x | Where-Object { $_ }) -join '|' })"
+$f = Join-Path $env:LOCALAPPDATA 'atrium\daemon.json'
+if (Test-Path -LiteralPath $f) {
+  try { $j = Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; "db=$($j.db)"; "board=$($j.board)" } catch { }
+  if ($j.board) {
+    try { $st = Invoke-RestMethod -UseBasicParsing -TimeoutSec 5 -Uri "$($j.board)/v1/settings" -ErrorAction Stop
+      $cr = if ($st.card_root_now) { $st.card_root_now } else { $st.card_root }; "cardroot=$cr" } catch { }
+  }
+}
+foreach ($n in 'GOTMPDIR', 'TEMP', 'TMP', 'card root') {
+  $q = "$(if ($n -eq 'GOTMPDIR') { if ($g) { $v[2] } } elseif ($n -eq 'card root') { $cr } else { [Environment]::GetEnvironmentVariable($n) })" -replace '/', '\'
+  $at = $q
+  for (; $q -match '\\'; $q = $q -replace '\\[^\\]*$', '') {
+    try { $null = [IO.File]::GetAttributes($q) } catch {
+      if ($_.Exception -is [UnauthorizedAccessException] -or $_.Exception.InnerException -is [UnauthorizedAccessException]) { "unread=$n|$at|$q"; break }
+    }
+  }
+}
 '@
 $kv = ConvertFrom-KeyValue $r.Out
 if (-not $kv.user) { Fail 'ssh' 2 "could not read the account on $sshTarget" $r.Out }
 $where = if ($local) { 'this machine' } else { $kv.host }
+
+function Win { param([string] $p) ($p -replace '/', '\').TrimEnd('\') }
+
+# Why a path cannot be used at all, or nothing.
+function Get-PathProblem {
+    param([string] $p)
+    if ($p -match '^[A-Za-z]:$') { return 'is a drive root' }
+    if ($p -notmatch '^[A-Za-z]:\\') { return 'is not a full path on a drive' }
+    # The quote, backtick, dollar and semicolon too: an administrator pastes this line, so nothing in it may be able
+    # to end the quoting, however well Quote-Ps escapes it.
+    if ($p -match "[*?`"<>|~'``$;]" -or $p -match '[\x00-\x1f]') { return 'holds a wildcard, a ~, a quote, or a character no path should' }
+    $parts = @($p -split '\\')
+    if ($parts -contains '..' -or $parts -contains '.') { return 'holds . or ..' }
+    ''
+}
+
+# ── readable ────────────────────────────────────────────────────────────────
+
+# A folder on the way to GOTMPDIR, TEMP, TMP or the card root that the account cannot read fails go test, git and
+# the card root under it (sg3, V:\work, 2026-12-10), so it is named with the grant an administrator runs.
+$unread = @($r.Out | Where-Object { "$_" -match '^unread=' } | ForEach-Object { ,@("$_".Substring(7) -split '\|', 3) })
+foreach ($u in $unread) {
+    $why = Get-PathProblem (Win $u[2])
+    $how = if ($why) { "the folder $why, so no line is printed" } else { "an administrator on $where grants it" }
+    Step 'readable' 'warn' "$($kv.user) cannot read $(Win $u[2]), a folder on the way to its $($u[0]) $(Win $u[1]). go test, git and card homes under it fail. $how"
+    if (-not $why) { Write-Host "    icacls $(Quote-Ps (Win $u[2])) /grant $(Quote-Ps "$($kv.user):(RX)")" }
+}
+if (-not $unread.Count) { Step 'readable' 'ok' "$($kv.user) can read every folder on the way to its GOTMPDIR, TEMP, TMP and card root" }
 
 # ── defender ────────────────────────────────────────────────────────────────
 
@@ -196,8 +255,6 @@ if ($local -and $elevated -and -not $Runner) {
 Step 'who' 'ok' "$account, $(if ($elevated) { 'elevated' } else { 'not elevated' })"
 
 # ── paths ───────────────────────────────────────────────────────────────────
-
-function Win { param([string] $p) ($p -replace '/', '\').TrimEnd('\') }
 
 if (-not $Clone) {
     if ($local) {
@@ -220,18 +277,6 @@ if (-not $WorktreeRoot.Count) {
     } elseif ($Clone) { $WorktreeRoot = @("$Clone-worktrees") }
 }
 
-# Why a path cannot be used at all, or nothing.
-function Get-PathProblem {
-    param([string] $p)
-    if ($p -match '^[A-Za-z]:$') { return 'is a drive root' }
-    if ($p -notmatch '^[A-Za-z]:\\') { return 'is not a full path on a drive' }
-    # The quote, backtick, dollar and semicolon too: an administrator pastes this line, so nothing in it may be able
-    # to end the quoting, however well Quote-Ps escapes it.
-    if ($p -match "[*?`"<>|~'``$;]" -or $p -match '[\x00-\x1f]') { return 'holds a wildcard, a ~, a quote, or a character no path should' }
-    $parts = @($p -split '\\')
-    if ($parts -contains '..' -or $parts -contains '.') { return 'holds . or ..' }
-    ''
-}
 # Why a path cannot be a ROOT the others are checked against, or nothing.
 function Get-RootProblem {
     param([string] $p)
@@ -264,6 +309,18 @@ foreach ($w in @($WorktreeRoot) + @(if ($Clone) { Join-Path (Win $Clone) 'build.
     $why = Get-RootProblem $w
     if ($why) { Refuse 'the folder' $w $why } else { $roots.Add($w); Add-Path $w }
 }
+# THE ROOM'S OWN FOLDERS, read as the runner from its daemon.json and its running room, so neither may be the profile.
+$own = [ordered]@{}
+if (-not $kv.db) { Step 'paths' 'warn' "no atrium daemon.json with a db for $account on $where, so the state folder is not known" }
+else { $own['the state folder'] = (Win $kv.db) -replace '\\[^\\]*$', '' }
+if ($kv.cardroot) { $own['the card root'] = $kv.cardroot }
+elseif ($kv.db) { Step 'paths' 'warn' "the room at $(if ($kv.board) { $kv.board } else { 'no board address' }) did not answer its card root, so the card root is not known. run this again while the room runs" }
+foreach ($k in @($own.Keys)) {
+    $w = Win "$($own[$k])"
+    $why = Get-RootProblem $w
+    if (-not $why -and $pr -and ((Test-Inside $pr $w) -or $pr -ieq $w)) { $why = "is or holds $account's profile" }
+    if ($why) { Refuse $k $w $why; $own.Remove($k) } else { $own[$k] = $w; $roots.Add($w); Add-Path $w }
+}
 # THE GO PATHS come from the runner's `go env`, which any agent there can set, so each must be strictly inside a root.
 function Test-GoPath {
     param([string] $what, [string] $p)
@@ -280,6 +337,17 @@ $gomod = if ("$($kv.gomodcache)".Trim()) { Test-GoPath 'GOMODCACHE' $kv.gomodcac
 $tmpNow = "$($kv.gotmpdir)".Trim()
 $tmpWant = if ($tmpNow) { Test-GoPath 'GOTMPDIR' $tmpNow } elseif ($gocache) { Join-Path $gocache 'tmp' } else { '' }
 foreach ($p in $gocache, $gomod, $tmpWant) { if ($p) { Add-Path $p } }
+
+# Excluded already, or through a parent folder. Defender's exclusion of a folder covers everything under it.
+function Get-Cover {
+    param([string] $p, [string[]] $have)
+    foreach ($h in $have) {
+        $h = Win "$h"
+        if ($p -ieq $h) { return 'exact' }
+        if ($h -and (Test-Inside $p $h)) { return $h }
+    }
+    ''
+}
 
 if (-not $kv.go) { Step 'paths' 'warn' "no go for $account on $where, so its caches are not known. install it (room-toolchain.ps1) and run this again" }
 if (-not $paths.Count) { Step 'paths' 'skip' 'nothing to exclude'; Finish 0 }
@@ -305,22 +373,43 @@ if (-not $kv.go) {
     Step 'gotmpdir' 'done' "$tmpWant, set with go env -w. go test links its binaries there from now on"
 }
 
+# ── cover ───────────────────────────────────────────────────────────────────
+
+if (-not $own.Count) {
+    Step 'cover' 'skip' 'neither the state folder nor the card root is known'
+} elseif ($kv.realtime -ne 'True') {
+    Step 'cover' 'skip' "real-time protection is $(if ($kv.realtime -eq 'False') { 'off' } else { 'not readable' }) on $where"
+} else {
+    $need = @()
+    foreach ($k in $own.Keys) {
+        $p = $own[$k]
+        if ($kv.exclusions -eq '?') { Step 'cover' 'unknown' "$k $p. $account cannot read Defender's exclusions without elevation, so whether it is excluded is not known"; $need += $p; continue }
+        $by = Get-Cover $p @("$($kv.exclusions)" -split '\|' | Where-Object { $_ })
+        if ($by -eq 'exact') { Step 'cover' 'ok' "$k $p is excluded" }
+        elseif ($by) { Step 'cover' 'ok' "$k $p is already excluded through a parent folder, $by" }
+        else { Step 'cover' $(if ($Check) { 'todo' } else { 'warn' }) "$k $p is not excluded, and real-time protection is on, so Defender scans the room's database and card files as they are written"; $need += $p }
+    }
+    if ($need.Count) { Write-Host "    Add-MpPreference -ExclusionPath $(($need | ForEach-Object { Quote-Ps $_ }) -join ', ')" }
+}
+
 # ── exclude ─────────────────────────────────────────────────────────────────
 
 $list = ($paths | ForEach-Object { Quote-Ps $_ }) -join ', '
+# A path under an excluded parent folder is covered, as Defender reads it.
+$covers = "`$miss = @(`$want | Where-Object { `$p = `$_; -not @(`$have | Where-Object { `$_ -and (`$p -ieq `$_.TrimEnd('\') -or `$p.StartsWith(`$_.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) }).Count })`n"
 if ($elevated) {
     if ($Check) {
-        $r = Invoke-Room ("`$want = @($list)`n`$have = @((Get-MpPreference).ExclusionPath)`n" +
-            "`"missing=`$((@(`$want | Where-Object { `$have -notcontains `$_ })) -join '|')`"")
+        $r = Invoke-Room ("`$want = @($list)`n`$have = @((Get-MpPreference).ExclusionPath)`n" + $covers +
+            "`"missing=`$(`$miss -join '|')`"")
         $miss = (ConvertFrom-KeyValue $r.Out).missing
         if ($miss) { Step 'exclude' 'todo' "would exclude $($miss -replace '\|', ', ')" } else { Step 'exclude' 'ok' 'every path is already excluded' }
     } else {
         $r = Invoke-Room ("`$want = @($list)`n`$have = @((Get-MpPreference).ExclusionPath)`n" +
-            "`$miss = @(`$want | Where-Object { `$have -notcontains `$_ })`n" +
+            $covers +
             "if (`$miss.Count) { Add-MpPreference -ExclusionPath `$miss }`n" +
             "`"added=`$(`$miss -join '|')`"`n" +
-            "`$have = @((Get-MpPreference).ExclusionPath)`n" +
-            "`"left=`$((@(`$want | Where-Object { `$have -notcontains `$_ })) -join '|')`"")
+            "`$have = @((Get-MpPreference).ExclusionPath)`n" + $covers +
+            "`"left=`$(`$miss -join '|')`"")
         $x = ConvertFrom-KeyValue $r.Out
         if ($x.left -or -not $r.Out.Count) { Fail 'exclude' 3 "Defender did not take every exclusion on $where" $r.Out }
         if ($x.added) { Step 'exclude' 'done' "excluded $($x.added -replace '\|', ', ')" } else { Step 'exclude' 'ok' 'every path is already excluded' }

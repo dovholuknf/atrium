@@ -11,6 +11,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/addrfile"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 )
 
 // What the address file holds and where it lives are in addrfile, so the statusline can read it without this package.
@@ -82,7 +83,7 @@ func (d *Service) WriteLocation() {
 		PID:         os.Getpid(),
 		Since:       time.Now().Format(time.RFC3339),
 		DB:          d.Opts().DBPath,
-		Exe:         DaemonBinary(),
+		Exe:         resolvedBinary(d.Opts().AtriumExe),
 	}
 	// A LIVE ROOM'S FILE IS NOT TAKEN. A throwaway room or a second daemon that
 	// writes the machine's file aims every session's hook at itself, and the
@@ -179,14 +180,13 @@ func PutLocation(path string, body []byte, perm os.FileMode) error {
 	return nil
 }
 
-// daemonBinary is this process's own path, resolved.
-//
-// `os.Executable()` is the right call HERE and nowhere else: this is the
-// daemon, so its own binary is the answer by definition. Everything outside
-// the daemon reads it back out of the location file rather than asking itself.
 func DaemonBinary() string {
-	exe, err := os.Executable()
-	if err != nil {
+	exe, _ := rolebin.Executable()
+	return resolvedBinary(exe)
+}
+
+func resolvedBinary(exe string) string {
+	if exe == "" {
 		return ""
 	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {

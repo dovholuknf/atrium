@@ -2,8 +2,8 @@
 
 The pty host: a small long-lived process that owns the pseudo terminals and the runners under them, so a room can
 restart without ending any of them. The wire protocol is
-`docs/terminal/ptyhost-protocol.md`. The daemon's side of it is `internal/daemon/hostterm.go`, used only when the
-`pty_host` setting is on.
+`docs/terminal/ptyhost-protocol.md`. The daemon's side of it is `internal/daemon/hostterm.go`, used unless the
+`pty_host` setting is turned off.
 
 ## What the host knows, and what it must not
 
@@ -44,6 +44,9 @@ and none of the width bookkeeping of a screen model.
   `Dir`, so a bare `claude` would otherwise be looked for inside the repository being worked in.
 - **The host runs from a COPY**, `atrium-pty[.exe]` next to the installed binary, so swapping in a new atrium never
   touches the image the host runs from. A copy that is current, or that cannot be replaced, is used as it is.
+- **A test binary is never a host.** Run as `ptyhost --state-dir`, a Go test binary runs every test again, and each
+  test daemon starts another, which piled hundreds onto sg3. `Start` requires `Exe`, the detached-host test builds
+  Atrium once, and tests that do not need a host turn `pty_host` off.
 - **`Start` does not check for a running host.** Probe first. A second host for one state dir exits at once because
   the listener refuses it, since two hosts would split the runners between them.
 - **`signal term` is a kill on Windows.** `os.Process.Signal` supports only Kill there. A polite stop types the

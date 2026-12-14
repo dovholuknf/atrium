@@ -10,11 +10,14 @@
 package testguard
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 )
 
 // Scrub removes every ATRIUM_* variable from this process's environment and
@@ -23,10 +26,12 @@ import (
 // sets it itself with t.Setenv. It returns the directory it made, for the
 // caller to remove when the tests are done.
 func Scrub() string {
-	// A CHILD OF A GUARDED TEST inherits an environment already scrubbed, plus the
-	// mode variables its parent set on purpose (a helper process reading
-	// ATRIUM_TEST_ENV_DUMP, say). Scrubbing again would take those.
-	if os.Getenv(marker) == "1" {
+	if parent := os.Getenv(marker); parent != "" {
+		if WholeRun(os.Args[1:]) {
+			msg := fmt.Sprintf("testguard: refused to run a test binary as Atrium: %q", os.Args[1:])
+			_ = os.WriteFile(filepath.Join(parent, "bad-child"), []byte(msg), 0o600)
+			panic(msg)
+		}
 		return ""
 	}
 	for _, kv := range os.Environ() {
@@ -34,7 +39,6 @@ func Scrub() string {
 			_ = os.Unsetenv(kv[:i])
 		}
 	}
-	// A room's WORKTREE_ROOT holds the test temp folder, which would make every "outside the card" path an atrium path.
 	_ = os.Unsetenv("WORKTREE_ROOT")
 	keepGoCaches()
 	dir, err := os.MkdirTemp("", "atrium-testguard-")
@@ -43,8 +47,48 @@ func Scrub() string {
 	}
 	_ = os.Setenv("ATRIUM_LOCATION", filepath.Join(dir, "no-daemon.json"))
 	Git(dir)
-	_ = os.Setenv(marker, "1")
+	_ = os.Setenv(marker, dir)
 	return dir
+}
+
+// Result reports a refused child even when the parent test ignored its exit status.
+func Result(dir string, code int) int {
+	if dir != "" {
+		if msg, err := os.ReadFile(filepath.Join(dir, "bad-child")); err == nil {
+			fmt.Fprintln(os.Stderr, "FAIL:", string(msg))
+			return 1
+		}
+	}
+	return code
+}
+
+// BuiltAtrium builds one real command image in the test process's scratch directory.
+var BuiltAtrium = sync.OnceValues(func() (string, error) {
+	dir := os.Getenv(marker)
+	if dir == "" {
+		return "", fmt.Errorf("testguard: call Scrub before building Atrium")
+	}
+	exe := filepath.Join(dir, "atrium")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	build := exec.Command("go", "build", "-o", exe, "github.com/dovholuknf/atrium/cmd/atrium")
+	build.Stderr = os.Stderr
+	if err := build.Run(); err != nil {
+		return "", err
+	}
+	return exe, nil
+})
+
+// WholeRun says a test binary given args runs its whole suite: no -test.run or -test.list names what to run.
+func WholeRun(args []string) bool {
+	for _, a := range args {
+		name, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		if name == "test.run" || name == "test.list" {
+			return false
+		}
+	}
+	return true
 }
 
 // keepGoCaches pins the module and build caches, which default to paths under HOME, before Git and Home move HOME, so

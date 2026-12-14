@@ -12,7 +12,7 @@ Atrium is one binary with two long-running commands, and a third process a room 
 | --- | --- | --- |
 | `atrium run` | the hub: serves the board, holds no work, keeps rooms, the backlog, reports and a git mirror | board 127.0.0.1:7778, room link 127.0.0.1:7779 |
 | `atrium room` | a room, one per machine: the database, the terminals, the agents | agents 127.0.0.1:7777, its own board 127.0.0.1:7781 |
-| `atrium ptyhost` | the pty host: hidden, started by the room when the `pty_host` setting is on, holds the terminals so they outlive a room restart | no port: a named pipe on Windows, a 0600 unix socket elsewhere |
+| `atrium ptyhost` | the pty host: hidden, started by the room unless the `pty_host` setting is off, holds the terminals so they outlive a room restart | no port: a named pipe on Windows, a 0600 unix socket elsewhere |
 
 ```
   browser                  HUB  atrium run                     ROOM  atrium room          (one per machine)
@@ -34,7 +34,7 @@ defaults are in `internal/cli/atrium_defaults.go`, and `docs/security/network-fo
 outbound connection. `atrium daemon` still runs the older single process (board :7778,
 agents :7777, no hub). `docs/fabric/hub-and-rooms.md` has the details.
 
-The pty host is the same binary again, `atrium ptyhost`, hidden from `--help`. With the `pty_host` setting on, the room
+The pty host is the same binary again, `atrium ptyhost`, hidden from `--help`. The `pty_host` setting is on by default, so the room
 starts it detached (from a copy, `atrium-pty`, beside the binary) and asks it for every terminal, so a runner lives
 in the host and not in the room. It listens on no port. `docs/terminal/ptyhost-protocol.md` has the channel, the
 frames and the lifetime.

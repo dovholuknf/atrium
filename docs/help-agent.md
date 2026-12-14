@@ -137,6 +137,6 @@ terminal** and **open a shell here**. Read `website/docs/cards.md` and `website/
 
 Use the card, not the process. In the terminal's cog, **stop** walks ctrl-c, then `exit`, then closing the terminal,
 then a kill, and says which step worked. **restart** ends the session and resumes its conversation on the same card.
-Do not `kill` or `taskkill` the room: without the `pty_host` setting a room owns every terminal, so that ends every
+Do not `kill` or `taskkill` the room: with the `pty_host` setting off a room owns every terminal, so that ends every
 runner at once. To wind the whole thing down, suggest `atrium stop` and let the user run it themselves. See
 `website/docs/terminals.md` ("Restarting and stopping") and `AGENTS.md` ("Resilience guarantees").

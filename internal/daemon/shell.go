@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/shellpick"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -268,6 +269,7 @@ func (d *Daemon) shellEnv(taskID string) []string {
 		}
 		out = append(out, kv)
 	}
+	out = append(out, gitexec.NoPromptEnv...)
 	extra := map[string]string{"ATRIUM_TASK_ID": taskID, "ATRIUM_CARD": d.cardLabel(taskID)}
 	if row, ok := d.HomeOf(taskID); ok {
 		for k, v := range home.HomeEnv(d.RowDirs(row)) {

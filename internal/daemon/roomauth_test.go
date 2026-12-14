@@ -41,7 +41,7 @@ func TestRoomAuthEnvReachesOnlyItsRunnerAndNeverOverridesTheHarness(t *testing.T
 		t.Fatalf("the harness's own value was overridden: %v", got)
 	}
 	env := childEnvFrom([]string{"CLAUDE_CODE_OAUTH_TOKEN=inherited"}, nil, launch("claude", nil))
-	if len(env) != 1 || env[0] != "CLAUDE_CODE_OAUTH_TOKEN=probe" {
+	if len(env) != 3 || env[2] != "CLAUDE_CODE_OAUTH_TOKEN=probe" {
 		t.Fatalf("the child env is %v", env)
 	}
 }

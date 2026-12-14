@@ -153,7 +153,7 @@ function Assert-ControlOptIn([switch]$Control, [switch]$IKnowItKillsMyShell, [sw
 # out. It is in only with both switches, or named in -Rooms alongside both. Throws on an unknown room, and on
 # sg4-control asked for without both switches.
 function Resolve-DeployRooms([string[]]$Rooms = @('local'), [switch]$Control, [switch]$IKnowItKillsMyShell) {
-  $remote = 'sg3', 'm1mini', 'sgg', 'sgg-zrok'
+  $remote = 'sg3', 'm1mini', 'oldmini-vm', 'sgg', 'sgg-zrok'
   $known = @('hub', 'claude-sg4', 'sg4-control') + $remote
   $want = @()
   foreach ($r in ($Rooms -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {

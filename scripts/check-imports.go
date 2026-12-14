@@ -63,7 +63,7 @@ var table = []row{
 	{0, "internal/base/sshkey", nil},
 	{0, "internal/base/sshtarget", nil},
 	{0, "internal/base/testdiag", nil},
-	{0, "internal/base/testguard", nil},
+	{2, "internal/base/testguard", []string{"internal/base/cardproc", "internal/base/testwait"}},
 	{0, "internal/base/testwait", nil},
 	{0, "internal/base/tokenprice", nil},
 	{0, "internal/base/userenv", nil},
@@ -81,7 +81,7 @@ var table = []row{
 	{1, "internal/link/ctl", []string{"internal/link/wire"}},
 	{1, "internal/link/transport", []string{"internal/base/testwait", "internal/link/wire", "internal/zitictx"}},
 	{1, "internal/daemon/dictate", []string{"internal/base/nowindow", "internal/base/oslog"}},
-	{1, "internal/ptyhost", []string{"internal/base/detach", "internal/base/nowindow", "internal/base/oslog", "internal/base/rolebin"}},
+	{1, "internal/ptyhost", []string{"internal/base/testguard", "internal/base/detach", "internal/base/nowindow", "internal/base/oslog", "internal/base/rolebin"}},
 	{1, "internal/sshwizard", []string{
 		"internal/base/nowindow", "internal/base/remoteaccess", "internal/base/sshcfg", "internal/base/sshkey",
 	}},
@@ -113,7 +113,7 @@ var table = []row{
 	{3, "internal/runnersetup", []string{"internal/base/claudeconf", "internal/base/safepath", "internal/base/setupcheck", "internal/runnerprofile", "internal/store"}},
 	{3, "internal/shepherd", []string{"internal/base/gitexec", "internal/gitsync", "internal/base/nowindow"}},
 	{3, "internal/worktrees", []string{"internal/base/gitexec", "internal/gitsync"}},
-	{4, "internal/api", []string{
+	{4, "internal/api", []string{"internal/base/rolebin",
 		"internal/base/seenhost", "internal/daemon/dictate", "internal/base/address", "internal/small",
 		"internal/base/cardcolors", "internal/base/cardproc", "internal/cardreview", "internal/base/cardroot", "internal/base/cardurl",
 		"internal/base/claudeconf", "internal/base/edge", "internal/base/forge", "internal/base/gitexec", "internal/gitsync", "internal/base/inputlag",
@@ -122,7 +122,7 @@ var table = []row{
 		"internal/base/testguard", "internal/base/webasset", "internal/wtfree",
 		"internal/zitijoin",
 	}},
-	{4, "internal/link/deploy", []string{
+	{4, "internal/link/deploy", []string{"internal/base/rolebin",
 		"internal/base/address", "internal/base/edge", "internal/base/nowindow", "internal/deployready", "internal/gitsync", "internal/link/ctl",
 		"internal/link/wire",
 	}},
@@ -142,7 +142,7 @@ var table = []row{
 	{4, "internal/link/settings", []string{
 		"internal/base/inputlag", "internal/base/rules", "internal/link/wire",
 	}},
-	{4, "internal/link", []string{
+	{4, "internal/link", []string{"internal/base/boardflags",
 		"internal/capability", "internal/daemon/dictate",
 		"internal/base/seenhost", "internal/base/calllog",
 		"internal/base/address", "internal/base/cardcolors", "internal/base/cardurl", "internal/deployready", "internal/base/docshare",
@@ -161,7 +161,7 @@ var table = []row{
 		"internal/store", "internal/zitictx",
 		"internal/link/transport",
 	}},
-	{5, "internal/daemon/roomconf", []string{
+	{5, "internal/daemon/roomconf", []string{"internal/base/rolebin",
 		"internal/api", "internal/base/addrfile", "internal/base/rules", "internal/daemon/publish", "internal/small", "internal/store",
 	}},
 	{5, "internal/daemon/hublink", []string{
@@ -170,10 +170,10 @@ var table = []row{
 	{5, "internal/daemon/home", []string{
 		"internal/api", "internal/base/cardroot", "internal/base/forge", "internal/base/gitexec", "internal/base/safepath", "internal/daemon/shared", "internal/gitsync", "internal/roomstats", "internal/small", "internal/store", "internal/wtfree",
 	}},
-	{5, "internal/daemon/cycle", []string{
+	{5, "internal/daemon/cycle", []string{"internal/base/rolebin",
 		"internal/api", "internal/base/cardroot", "internal/base/nowindow", "internal/base/oslog", "internal/base/rules", "internal/daemon/home", "internal/daemon/shared", "internal/small", "internal/store",
 	}},
-	{5, "internal/daemon", []string{
+	{5, "internal/daemon", []string{"internal/base/rolebin",
 		"internal/capability",
 		"internal/base/seenhost", "internal/base/calllog",
 		"internal/base/address", "internal/api", "internal/base/cardproc", "internal/base/cardroot", "internal/base/cardurl", "internal/base/claudeconf",
@@ -186,7 +186,7 @@ var table = []row{
 		"internal/base/scratch", "internal/base/shellpick", "internal/store", "internal/base/testguard", "internal/worktrees", "internal/wtfree",
 		"internal/zitictx", "internal/link/ctl",
 	}},
-	{6, "internal/cli", []string{
+	{6, "internal/cli", []string{"internal/base/rolebin",
 		"internal/capability",
 		"internal/base/addrfile", "internal/base/seenhost", "internal/statusline", "internal/link/ctl",
 		"docs/runtime/contract", "internal/base/dblock", "internal/base/testwait", "internal/worktrees",
@@ -198,7 +198,7 @@ var table = []row{
 		"internal/store", "internal/base/testguard", "internal/roommove", "internal/zitictx",
 		"internal/daemon/publish", "internal/zitijoin",
 	}},
-	{7, "cmd/atrium", []string{"internal/cli"}},
+	{7, "cmd/atrium", []string{"internal/base/rolebin", "internal/cli"}},
 }
 
 // forbidden names the edges the module plan rules out for good, so a violation says why and not only that.

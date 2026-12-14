@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/dovholuknf/atrium/internal/base/oslog"
+	"github.com/dovholuknf/atrium/internal/base/rolebin"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 	"log"
 	"net/http"
@@ -444,6 +445,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	if isolated {
 		ownLocation = location
 	}
+	exe, _ := rolebin.Executable()
 	d, err := daemon.New(daemon.Options{
 		LocationFile: ownLocation,
 		HumanAddr:    human,
@@ -461,6 +463,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		// the supervisor's.
 		StartedBy: startedBy,
 		HostBuild: VersionLine(),
+		AtriumExe: exe,
 	})
 	if err != nil {
 		return err
