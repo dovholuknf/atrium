@@ -82,7 +82,7 @@ type FilesOutput struct {
 }
 
 type GetInput struct {
-	Name    string `json:"name" jsonschema:"the file's name in the drop, as atrium drop ls or put gave it"`
+	Name    string `json:"name" jsonschema:"the file's name in the drop, as atrium drop ls or put gave it, or a board link to a hub document, a drop file or a card's file"`
 	Dest    string `json:"dest,omitempty" jsonschema:"a path inside your own card to write it to. relative, no .. segments. default .atrium/incoming/"`
 	Replace bool   `json:"replace,omitempty" jsonschema:"replace a file already at dest"`
 }
@@ -294,17 +294,16 @@ func (c *MCP) GetHandler(ctx context.Context, req *mcp.CallToolRequest, in GetIn
 			Msg: "that destination is named like a secret (" + path.Base(strings.ReplaceAll(dest, `\`, "/")) + "), " +
 				"so nothing was written"}
 	}
-	f, row, err := st.FileOpen(name)
-	if err != nil {
-		return nil, out, publishError(err)
+	ref, ok := ParseBoardRef(name)
+	if !ok {
+		ref = BoardRef{Drop: name}
 	}
-	defer f.Close()
-	data, err := io.ReadAll(f)
+	data, fileName, err := c.readBoardRef(ctx, st, ref)
 	if err != nil {
-		return nil, out, fmt.Errorf("reading the file from the drop: %w", err)
+		return nil, out, err
 	}
 
-	q := "name=" + url.QueryEscape(row.Name) + "&dest=" + url.QueryEscape(dest)
+	q := "name=" + url.QueryEscape(fileName) + "&dest=" + url.QueryEscape(dest)
 	if in.Replace {
 		q += "&replace=1"
 	}

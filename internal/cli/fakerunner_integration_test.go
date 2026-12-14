@@ -20,6 +20,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/testguard"
 	"github.com/dovholuknf/atrium/internal/base/testwait"
 	"github.com/dovholuknf/atrium/internal/daemon"
+	"github.com/dovholuknf/atrium/internal/roomstats"
 	"github.com/dovholuknf/atrium/internal/runnerprofile"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -619,6 +620,7 @@ func findCard(t *testing.T, humanAddr, name string) (boardCard, bool) {
 func startTestDaemon(t *testing.T) (agentAddr, humanAddr string) {
 	t.Helper()
 	testguard.NoLeftovers(t)
+	t.Cleanup(roomstats.StopCPUSampler)
 	old := log.Writer()
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(old) })

@@ -45,7 +45,7 @@ func kitDirs(t *testing.T) (hk *hooks, agents, skills, root string) {
 	return
 }
 
-func TestLeanArgsAgentToolIsDisallowedOnlyWithoutLeanAgents(t *testing.T) {
+func TestLeanArgsAgentToolIsDisallowedWithAndWithoutLeanAgents(t *testing.T) {
 	hk, _, _, _ := kitDirs(t)
 	in := []string{"--model", "m", "go"}
 	without, err := leanArgs(in, nil, "", nil, leanKit{}, "", os.ReadFile, hk)
@@ -60,8 +60,8 @@ func TestLeanArgsAgentToolIsDisallowedOnlyWithoutLeanAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	dis := "," + flagValue(t, with, "--disallowedTools") + ","
-	if strings.Contains(dis, ",Agent,") || strings.Contains(dis, ",Task,") {
-		t.Fatalf("Agent should be allowed with lean_agents: %s", dis)
+	if !strings.Contains(dis, ",Agent,") || !strings.Contains(dis, ",Task,") {
+		t.Fatalf("Agent stays disallowed with lean_agents: %s", dis)
 	}
 	// Everything else lean drops stays dropped, the Skill tool included, and the
 	// prompt stays last.
@@ -326,59 +326,29 @@ func TestKeepaliveForkOfALeanKitCardKeepsToolsAndPlugin(t *testing.T) {
 		t.Fatalf("forks = %d, want 1", f.forks())
 	}
 	args := f.specs[0].Args
-	if strings.Contains(","+flagValue(t, args, "--disallowedTools")+",", ",Agent,") ||
+	if !strings.Contains(","+flagValue(t, args, "--disallowedTools")+",", ",Agent,") ||
 		!strings.Contains(flagValue(t, args, "--plugin-dir"), "lean-plugins") {
 		t.Fatalf("the fork must carry the same tool list and plugin: %q", args)
 	}
 }
 
-// Keeping the Agent tool for lean_agents must not keep Claude Code's built-in
-// agents: each built-in not named is denied by a permission rule Claude Code
-// enforces, and the allowlist hook names the listed agents.
-func TestLeanAgentsDeniesBuiltinsAndAllowsTheListedPluginAgent(t *testing.T) {
+// lean_agents hands the worker the definitions' paths and no Agent tool.
+func TestLeanAgentsGiveTheWorkerPathsNotTheAgentTool(t *testing.T) {
 	hk, _, _, _ := kitDirs(t)
-	hk.leanAgentsHookCommand = func(a []string) string { return "atrium hook --event lean-agents --allow " + strings.Join(a, ",") }
 	got, err := leanArgs([]string{"go"}, nil, "", nil, leanKit{Agents: []string{"codebase-steward"}}, "", os.ReadFile, hk)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dis := "," + flagValue(t, got, "--disallowedTools") + ","
-	for _, b := range builtinAgents {
-		if !strings.Contains(dis, ",Agent("+b+"),") {
-			t.Fatalf("built-in %s should be denied: %s", b, dis)
-		}
+	if !strings.Contains(dis, ",Agent,") || !strings.Contains(dis, ",Task,") {
+		t.Fatalf("Agent must stay disallowed: %s", dis)
 	}
-	if strings.Contains(dis, "Agent(codebase-steward)") || strings.Contains(dis, "Agent(atrium:") || strings.Contains(dis, ",Agent,") {
-		t.Fatalf("the listed plugin agent must stay startable: %s", dis)
+	if strings.Contains(flagValue(t, got, "--settings"), "lean-agents") {
+		t.Fatalf("no allowlist hook without the Agent tool")
 	}
-	if !strings.Contains(flagValue(t, got, "--settings"), "hook --event lean-agents --allow codebase-steward") {
-		t.Fatalf("the allowlist hook is missing from --settings: %s", flagValue(t, got, "--settings"))
-	}
-}
-
-func TestLeanAgentsAllowsABuiltinListedByBareName(t *testing.T) {
-	hk, _, _, _ := kitDirs(t)
-	got, err := leanArgs([]string{"go"}, nil, "", nil,
-		leanKit{Agents: []string{"Explore", "codebase-steward"}}, "", os.ReadFile, hk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dis := "," + flagValue(t, got, "--disallowedTools") + ","
-	if strings.Contains(dis, "Agent(Explore)") || !strings.Contains(dis, ",Agent(Plan),") ||
-		!strings.Contains(dis, ",Agent(general-purpose),") {
-		t.Fatalf("only Explore should come off the deny list: %s", dis)
-	}
-	if dir := flagValue(t, got, "--plugin-dir"); !fileExists(filepath.Join(dir, "agents", "codebase-steward.md")) ||
-		fileExists(filepath.Join(dir, "agents", "Explore.md")) {
-		t.Fatalf("a built-in is not a file, the plugin holds %s", dir)
-	}
-	// A built-in alone needs no file in ~/.claude/agents and no plugin.
-	only, err := leanArgs([]string{"go"}, nil, "", nil, leanKit{Agents: []string{"Explore"}}, "", os.ReadFile, hk)
-	if err != nil || count(only, "--plugin-dir") != 0 {
-		t.Fatalf("Explore alone: no plugin, no refusal, got %v %q", err, only)
-	}
-	if strings.Contains(","+flagValue(t, only, "--disallowedTools")+",", ",Agent,") {
-		t.Fatalf("Agent should be kept for Explore")
+	want := filepath.ToSlash(filepath.Join(flagValue(t, got, "--plugin-dir"), "agents", "codebase-steward.md"))
+	if p := flagValue(t, got, "--append-system-prompt"); !strings.Contains(p, want) || !strings.Contains(p, "atrium_launch") {
+		t.Fatalf("the prompt must name %s and atrium_launch: %s", want, p)
 	}
 }
 
@@ -390,7 +360,7 @@ func TestLeanWithoutAgentsIsUnchangedByTheBuiltinRule(t *testing.T) {
 	if got := leanDisallowedFor(leanKit{Skills: []string{"s"}}); strings.Contains(strings.Join(got, ","), "Agent(") {
 		t.Fatalf("skills alone add no agent rules: %v", got)
 	}
-	raw, err := leanSettings(nil, "", nil, testHooks())
+	raw, err := leanSettings(nil, "", testHooks())
 	if err != nil || strings.Contains(raw, "lean-agents") {
 		t.Fatalf("no agents, no allowlist hook: %s %v", raw, err)
 	}
@@ -398,15 +368,19 @@ func TestLeanWithoutAgentsIsUnchangedByTheBuiltinRule(t *testing.T) {
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-func TestLeanAgentsLiftTheOnlySubagentsGuardForTheNamedAgents(t *testing.T) {
-	t.Parallel()
-	raw, err := leanSettings([]byte(`{"env":{"ATRIUM_ONLY_SUBAGENTS":"1","KEEP":"x"}}`), "", []string{"reviewer"}, testHooks())
-	if err != nil || !strings.Contains(raw, `"ATRIUM_ONLY_SUBAGENTS":"0"`) || !strings.Contains(raw, `"KEEP":"x"`) {
-		t.Fatalf("lean_agents should lift the guard and keep the env: %s %v", raw, err)
+func TestLeanAgentsKeepTheOnlySubagentsGuardOn(t *testing.T) {
+	hk, _, _, _ := kitDirs(t)
+	user := []byte(`{"env":{"ATRIUM_ONLY_SUBAGENTS":"1","KEEP":"x"}}`)
+	got, err := leanArgs([]string{"go"}, user, "", nil, leanKit{Agents: []string{"codebase-steward"}}, "", os.ReadFile, hk)
+	if err != nil {
+		t.Fatal(err)
 	}
-	raw, err = leanSettings([]byte(`{"env":{"ATRIUM_ONLY_SUBAGENTS":"1"}}`), "", nil, testHooks())
-	if err != nil || !strings.Contains(raw, `"ATRIUM_ONLY_SUBAGENTS":"1"`) {
-		t.Fatalf("no lean_agents leaves the guard: %s %v", raw, err)
+	raw := flagValue(t, got, "--settings")
+	if !strings.Contains(raw, `"ATRIUM_ONLY_SUBAGENTS":"1"`) || !strings.Contains(raw, `"KEEP":"x"`) {
+		t.Fatalf("lean_agents must leave the guard on and keep the env: %s", raw)
+	}
+	if !strings.Contains(","+flagValue(t, got, "--disallowedTools")+",", ",Agent,") {
+		t.Fatalf("lean_agents must not grant the Agent tool")
 	}
 }
 

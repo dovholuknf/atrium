@@ -627,6 +627,9 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if from != "" {
+		body.Text = withBoardLinkHints(body.Text)
+	}
 
 	// The say's record, for a message from a session. See saylog.go.
 	trace, traced := sayTraceFrom(r.Context())

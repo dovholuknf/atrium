@@ -128,9 +128,10 @@ func addPeerTools(s *mcp.Server) {
 			"and left alone stops at the first gated command. Say who asked for it and why, " +
 			"because whoever finds the card later will want to know.\n\n" +
 			"`lean_agents` and `lean_skills` start a LEAN claude worker (no user CLAUDE.md, memory or " +
-			"other agents and skills) that keeps the Agent or Skill tool and the named ones only: files " +
-			"in ~/.claude/agents (no .md) and directories in ~/.claude/skills on the room. They are " +
-			"namespaced, so start `atrium:<name>`. A name with no file, or a runner that is not " +
+			"other agents and skills). The worker gets no Agent tool, never a hidden subagent: each named " +
+			"agent in ~/.claude/agents (no .md) is a definition it runs by launching a card with that text as " +
+			"the brief, and it does short checks itself. Named skills in ~/.claude/skills keep the Skill tool. " +
+			"A name with no file, or a runner that is not " +
 			"claude, refuses the launch. The card keeps the lists.\n\n" +
 			"`superlean: true` starts the worker below lean: only Read, Edit, Write, Grep, Glob, Bash, PowerShell and " +
 			"ToolSearch, no mercurius, and a one paragraph worker prompt. For a bounded change. Claude only.\n\n" +
@@ -655,7 +656,7 @@ type LaunchInput struct {
 	Env    map[string]string `json:"env,omitempty" jsonschema:"extra environment for the runner, used as given. the card shows the names only"`
 	// LeanAgents, as the hub's atrium_launch takes it. The stdio server has no
 	// `lean` field, so this is the only way to a lean launch from here.
-	LeanAgents []string `json:"lean_agents,omitempty" jsonschema:"agents a lean claude worker can start, by name: the files in the operator's ~/.claude/agents on the room, without .md. it keeps the Agent tool and ONLY these. Explore and Plan are Claude Code's own built-in agents and need no file, started by their bare name. any other name is namespaced as atrium:<name>. a name with no file refuses the launch. implies lean. claude only. the card keeps the list"`
+	LeanAgents []string `json:"lean_agents,omitempty" jsonschema:"agents a lean claude worker may run, by name: the files in the operator's ~/.claude/agents on the room, without .md. it gets NO Agent tool, never a hidden subagent. it gets each definition's path and runs one by launching a card with that text as the brief, so it shows on the board and in history. a name with no file refuses the launch. implies lean. claude only. the card keeps the list"`
 	LeanSkills []string `json:"lean_skills,omitempty" jsonschema:"skills a lean claude worker can use, by name: the directories in the operator's ~/.claude/skills on the room. it keeps the Skill tool and ONLY these. a name with no directory refuses the launch. implies lean. claude only. the card keeps the list"`
 	// Superlean, as the hub's atrium_launch takes it. Passed as the kit is.
 	Superlean bool `json:"superlean,omitempty" jsonschema:"start a claude worker SUPERLEAN: lean, and also only the tools Read, Edit, Write, Grep, Glob, Bash, PowerShell and ToolSearch, no mercurius, and a one paragraph worker prompt. for a bounded change: edit files, run a command, commit, report. claude only, never an interview. default false"`

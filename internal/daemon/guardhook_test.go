@@ -83,22 +83,22 @@ func TestEveryClaudeLaunchGetsTheSubagentsHook(t *testing.T) {
 
 	hk := testHooks()
 	hk.subagentsHookCommand = func([]byte) string { return guardTestCmd }
-	raw, err := leanSettings(nil, "", nil, hk)
+	raw, err := leanSettings(nil, "", hk)
 	if err != nil || subagentsPre(t, raw) != guardTestCmd {
 		t.Fatalf("lean launch: %s %v", raw, err)
 	}
 	hk.subagentsHookCommand = func([]byte) string { return "" }
-	raw, err = leanSettings(nil, "", nil, hk)
+	raw, err = leanSettings(nil, "", hk)
 	if err != nil || subagentsPre(t, raw) != "" {
 		t.Fatalf("the user's guard runs, and lean added one: %s %v", raw, err)
 	}
 }
 
-// lean_agents lifts the subagent rule for its named reviewers, with the hook in place.
-func TestLeanAgentsStillLiftTheSubagentsHook(t *testing.T) {
+// lean_agents never lifts the subagent rule: the hook stays and the env is not turned off.
+func TestLeanAgentsKeepTheSubagentsHook(t *testing.T) {
 	hk := testHooks()
 	hk.subagentsHookCommand = func([]byte) string { return guardTestCmd }
-	raw, err := leanSettings(nil, "", []string{"reviewer"}, hk)
+	raw, err := leanSettings(nil, "", hk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestLeanAgentsStillLiftTheSubagentsHook(t *testing.T) {
 		Env map[string]string `json:"env"`
 	}
 	_ = json.Unmarshal([]byte(raw), &doc)
-	if doc.Env["ATRIUM_ONLY_SUBAGENTS"] != "0" || subagentsPre(t, raw) == "" {
+	if doc.Env["ATRIUM_ONLY_SUBAGENTS"] == "0" || subagentsPre(t, raw) == "" {
 		t.Fatalf("lean_agents: %s", raw)
 	}
 }

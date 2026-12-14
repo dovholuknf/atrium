@@ -197,7 +197,7 @@ func (d *Daemon) roomLines(t *store.Task) string {
 			lines = append(lines, l)
 		}
 	}
-	lines = append(lines, resourcesLine)
+	lines = append(lines, resourcesLine, fetchLine)
 	var refused []string
 	if d.HubForge() != nil {
 		refused = append(refused, "gh")

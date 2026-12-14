@@ -177,3 +177,20 @@ func TestAForcedSayToAnotherRoomCarriesTheForce(t *testing.T) {
 		t.Fatalf("the hub was handed %+v", got)
 	}
 }
+
+func TestADialogFlagLeftOverAnInterruptedPromptIsClearedAndASayIsTyped(t *testing.T) {
+	t.Parallel()
+	frame := "\x1b[H\x1b[2J  ⎿  Interrupted · What should Claude do instead?\r\n\r\n" + frameRule + "\r\n❯ \r\n" +
+		frameRule + "\r\n  ⏵⏵ auto mode on (shift+tab to cycle)\r\n"
+	d := testDaemon(t)
+	task, r := reattachedCard(t, d, "claude", store.StatusNeedsInput, frame, time.Minute)
+	r.reattached.Store(false)
+	r.line.clear()
+	d.act.dialogRaised(task.ID)
+	if err := d.watchLooksIdle(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if d.act.dialogOpen(task.ID) {
+		t.Fatal("the dialog flag outlived the interrupt that dismissed it")
+	}
+}

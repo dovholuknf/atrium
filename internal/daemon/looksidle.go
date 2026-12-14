@@ -152,6 +152,26 @@ func (d *Daemon) interruptedTurn(t *store.Task, run *runner, now time.Time) bool
 	return true
 }
 
+// clearGoneDialog takes the dialog flag down when the screen shows the dialog was dismissed. Claude fires its
+// permission_prompt notification a few seconds into a tool call atrium already allowed, so the flag goes up with no
+// dialog on screen, and an Esc that interrupts the call ends it with no hook to say so. Left up, it holds every say.
+// The interrupt line over an idle prompt is a screen no dialog draws.
+func (d *Daemon) clearGoneDialog(run *runner, now time.Time) {
+	if run.buf == nil || !d.act.dialogOpen(run.taskID) || now.Sub(run.lastOutputAt()) < interruptedAfter {
+		return
+	}
+	cols, rows := run.buf.CurrentSize()
+	if !screen.FrameInterrupted(run.buf.Tail(screen.FrameTailBytes), cols, rows) {
+		return
+	}
+	d.act.clearDialog(run.taskID)
+	log.Printf("[atrium] %s: dialog flag cleared, the screen shows an interrupted turn at an idle prompt", run.taskID)
+	if d.pending != nil {
+		d.pending.reset(run.taskID)
+	}
+	d.Publish(run.taskID)
+}
+
 // reattachQuiet and reattachQuietOther are how long a reattached runner's terminal must have been silent before its
 // screen is trusted to say the line is empty. Claude's frame is read exactly, so a few seconds is enough. Anything
 // else has no confirmed idle signature, so it waits longer and is read for the one thing every runner draws while it
@@ -165,6 +185,7 @@ var (
 // idle worker is needs-input or done, never running, and it is the one a say must reach.
 func (d *Daemon) trustReattachedLines(now time.Time) {
 	for _, run := range d.sup.all() {
+		d.clearGoneDialog(run, now)
 		d.trustReattachedLine(run, now)
 		d.trustEmptyPrompt(run, now)
 	}

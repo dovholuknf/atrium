@@ -42,6 +42,16 @@ type topCPU struct {
 	running     bool
 	idle, total uint64
 	retryAt     time.Time
+	cmd         *exec.Cmd
+}
+
+// StopCPUSampler ends the process-wide top stream, which a later read starts again.
+func StopCPUSampler() {
+	topSampler.mu.Lock()
+	defer topSampler.mu.Unlock()
+	if topSampler.cmd != nil && topSampler.cmd.Process != nil {
+		topSampler.cmd.Process.Kill()
+	}
 }
 
 var topSampler topCPU
@@ -62,6 +72,7 @@ func (t *topCPU) run() {
 	defer func() {
 		t.mu.Lock()
 		t.running = false
+		t.cmd = nil
 		t.retryAt = time.Now().Add(30 * time.Second)
 		t.mu.Unlock()
 	}()
@@ -70,6 +81,9 @@ func (t *topCPU) run() {
 	if err != nil || cmd.Start() != nil {
 		return
 	}
+	t.mu.Lock()
+	t.cmd = cmd
+	t.mu.Unlock()
 	defer func() {
 		cmd.Process.Kill()
 		cmd.Wait()

@@ -144,9 +144,8 @@ func newLaunch() *cobra.Command {
 		"start a claude runner superlean: lean, and only the tools Read, Edit, Write, Grep, Glob, Bash, PowerShell and ToolSearch, "+
 			"no mercurius, and a one paragraph worker prompt. for a bounded change. implies --lean. claude only")
 	c.Flags().StringSliceVar(&o.leanAgents, "lean-agents", nil,
-		"subagents a lean claude session may start, comma separated. Explore and Plan are Claude Code's own and need no file, "+
-			"any other name is a file in ~/.claude/agents on the room, started as atrium:<name>. keeps the Agent tool and only "+
-			"these. implies --lean. the card keeps the list")
+		"agents a lean claude session may run, comma separated, each a file in ~/.claude/agents on the room. it has no Agent "+
+			"tool: it launches a card with that file's text as the brief. implies --lean. the card keeps the list")
 	c.Flags().StringVar(&o.kind, "kind", "",
 		"review starts a slop review of the branch in the directory: atrium writes the review rules into BRIEF.md and tags "+
 			"the card atrium:review. --base is then the branch to measure against (default claude/main)")

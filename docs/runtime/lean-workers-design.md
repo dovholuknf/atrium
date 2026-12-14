@@ -136,8 +136,10 @@ lean flags carry the whole settings copy, so the event records `lean` and `mcp` 
 ## lean_agents and lean_skills (r-005)
 
 `lean_agents: ["codebase-steward", ...]` and `lean_skills: ["review-panel", ...]` on `atrium_launch` (the hub's and
-the stdio control MCP) start the worker lean and keep what they name. `lean_agents` keeps the `Agent` tool (and `Task`)
-out of `--disallowedTools`. `lean_skills` does the same for `Skill`. The user source stays cut, so no other agent, skill,
+the stdio control MCP) start the worker lean and keep what they name. `lean_agents` never keeps the `Agent` tool: the worker
+gets each definition's path in its system prompt and runs a reviewer by launching a card with that text as the brief, so
+it shows on the board and in history. The `only-atrium-subagents` guard is never lifted for a launch. `lean_skills`
+keeps `Skill` out of `--disallowedTools`. The user source stays cut, so no other agent, skill,
 memory or CLAUDE.md loads.
 
 **Mechanism: `--plugin-dir`.** `--agents <json>` was tried first and cannot carry real agents: four of them come to
@@ -145,11 +147,6 @@ about 39 KB, a Windows command line takes 32 KB in all, and `--agents` takes a f
 writes a session-only plugin and passes `--plugin-dir <dir>`. The plugin holds `.claude-plugin/plugin.json`,
 `agents/<name>.md` and `skills/<name>/`, copied byte for byte from `~/.claude/agents` and `~/.claude/skills`, following
 links. Nothing else of `~/.claude` comes with them.
-
-**Names are namespaced.** Claude Code namespaces every plugin's agents and skills, so the worker starts them as
-`atrium:<name>`, for example `atrium:go-security-reviewer` and `atrium:review-panel`. A review manager's prompt must use
-those names. There is no way to get the bare name from a plugin, and the bare name is what `--agents` gave, which is the
-reason it was tried first.
 
 **Where the directories live.** In atrium's own state, `<state>/lean-plugins/<hash>/`, next to the database, never in
 the worktree (which must stay clean for the cull). The hash is of the plugin's contents, so one distinct set of named
@@ -159,8 +156,7 @@ delete when no worker is running: the next launch, restart, resume or keep-alive
 tags.
 
 **Costs and limits.** With `lean_skills`, Claude Code's built-in skills come back with the `Skill` tool, about 2k
-tokens. The built-in agent types (Explore, general-purpose, Plan, statusline-setup) come with the `Agent` tool and
-cannot be removed.
+tokens. The plugin's agents are never started by Claude Code: it is only the stable place the files sit.
 
 **Refused, each tested:** a name with no file or directory (the error names it), an unsafe name (a separator,
 dot-dot or leading dot), `lean: false` with either field, and a runner that is not claude. The card keeps the lists as
@@ -176,8 +172,3 @@ reminder, and lean drops it. `leanSettings` adds atrium's own UserPromptSubmit h
 (`internal/cli/hook_now.go`), which prints that one line and nothing else. It reads no input and cannot fail, and it
 is the one UserPromptSubmit hook that prints into the context of a lean session, so it stays one line: it is paid on
 every prompt.
-
-**Explore without a file.** `lean_agents: ["Explore"]` (or `atrium launch --lean-agents Explore`) keeps the `Agent` tool
-out of `--disallowedTools`, denies every other built-in as `Agent(<name>)`, writes no plugin, and records
-`atrium:agent:Explore` on the card so a resume keeps it. `Plan` works the same way. The guard rule
-`only-atrium-subagents` refuses any other subagent type.

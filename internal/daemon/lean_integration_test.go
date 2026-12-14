@@ -167,7 +167,7 @@ func TestLeanSettingsKeepsGateAndHooksAndDropsWhatPrintsIntoContext(t *testing.T
 	t.Parallel()
 	hk := testHooks()
 	hk.nowHookCommand = func() string { return "" }
-	raw, err := leanSettings([]byte(leanTestSettings), "", nil, hk)
+	raw, err := leanSettings([]byte(leanTestSettings), "", hk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestLeanSettingsKeepsGateAndHooksAndDropsWhatPrintsIntoContext(t *testing.T
 func TestLeanSettingsStatusLineRunsABashScriptWithDashC(t *testing.T) {
 	t.Parallel()
 	user := `{"statusLine":{"type":"command","command":"\"bash.exe\" \"s.sh\""}}`
-	raw, err := leanSettings([]byte(user), "", nil, testHooks())
+	raw, err := leanSettings([]byte(user), "", testHooks())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestLeanSettingsStatusLineRunsABashScriptWithDashC(t *testing.T) {
 
 func TestEveryClaudeRunnerTurnsIdleCompactionOff(t *testing.T) {
 	t.Parallel()
-	lean, err := leanSettings([]byte(leanTestSettings), "", nil, testHooks())
+	lean, err := leanSettings([]byte(leanTestSettings), "", testHooks())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestEveryClaudeRunnerTurnsIdleCompactionOff(t *testing.T) {
 
 func TestLeanSettingsKeepsACardOutOfTheAgentView(t *testing.T) {
 	t.Parallel()
-	raw, err := leanSettings([]byte(leanTestSettings), "", nil, testHooks())
+	raw, err := leanSettings([]byte(leanTestSettings), "", testHooks())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestLeanSettingsKeepsACardOutOfTheAgentView(t *testing.T) {
 }
 
 func TestLeanSettingsAddsTheStopHookWhenAsked(t *testing.T) {
-	raw, err := leanSettings([]byte(leanTestSettings), "C:/a/atrium.exe turn --event end", nil, testHooks())
+	raw, err := leanSettings([]byte(leanTestSettings), "C:/a/atrium.exe turn --event end", testHooks())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestLeanSettingsAddsTheStopHookWhenAsked(t *testing.T) {
 	hk.noPollHookCommand = func() string { return "" }
 	hk.nowHookCommand = func() string { return "" }
 	hk.subagentsHookCommand = func([]byte) string { return "" }
-	raw, err = leanSettings(nil, "", nil, hk)
+	raw, err = leanSettings(nil, "", hk)
 	if err != nil || !strings.Contains(raw, `"hooks":{}`) {
 		t.Fatalf("no user settings should still build, got %s %v", raw, err)
 	}
@@ -299,7 +299,7 @@ func TestWithoutLeanTagsKeepsTheRest(t *testing.T) {
 func TestLeanSettingsPrintsOnlyTheTimeLineOnEachPrompt(t *testing.T) {
 	hk := testHooks()
 	hk.nowHookCommand = func() string { return "C:/a/atrium.exe hook --event now" }
-	raw, err := leanSettings([]byte(leanTestSettings), "", nil, hk)
+	raw, err := leanSettings([]byte(leanTestSettings), "", hk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestLeanSettingsPrintsOnlyTheTimeLineOnEachPrompt(t *testing.T) {
 func TestLeanSettingsAddsTheNoPollHook(t *testing.T) {
 	hk := testHooks()
 	hk.noPollHookCommand = func() string { return "C:/a/atrium.exe hook --event no-poll" }
-	raw, err := leanSettings([]byte(leanTestSettings), "", nil, hk)
+	raw, err := leanSettings([]byte(leanTestSettings), "", hk)
 	if err != nil {
 		t.Fatal(err)
 	}

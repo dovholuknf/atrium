@@ -249,3 +249,20 @@ func TestACheckRouteReadsOneRoomNow(t *testing.T) {
 		t.Fatalf("setup after the fix = %+v", s)
 	}
 }
+
+func TestFoldedRowsSayWhatTheFixReplaces(t *testing.T) {
+	b := newBench(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/hooks", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"missing":2,"card_guard":true,"fold_rows":["a hook --event permission","a hook --event tool-start"],` +
+			`"fold_into":"a hook --event pre-tool-all","hooks":[{"installed":true,"stale":true,"fold":true},{"installed":true,"stale":true,"fold":true}]}`))
+	})
+	mux.HandleFunc("/v1/health", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"ok":true}`)) })
+	b.attach("alpha", mux)
+	sweep(b)
+	s := setupOf(t, b, "alpha")
+	if len(s.Issues) != 1 || s.Issues[0].Text != "PreToolUse is in 2 rows, fix folds them into 1" ||
+		s.Issues[0].Tip != "fix takes out\n- a hook --event permission\n- a hook --event tool-start\nand writes\n+ a hook --event pre-tool-all" {
+		t.Fatalf("setup = %+v", s)
+	}
+}

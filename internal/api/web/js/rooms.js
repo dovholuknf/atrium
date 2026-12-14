@@ -245,7 +245,6 @@ function relCmp(a, b) {
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
   return 0;
 }
-const relDismissed = () => !!releaseInfo && localStorage.getItem("atrium.update.dismissed") === releaseInfo.latest;
 // relState says how one machine stands: behind, current, ahead, or unknown when there is no fresh answer to compare with.
 function relState(ver) {
   if (!releaseInfo || !ver) return "";
@@ -253,64 +252,50 @@ function relState(ver) {
   const c = relCmp(ver, releaseInfo.latest);
   return c < 0 ? "behind" : c > 0 ? "ahead" : "current";
 }
-function relRows() {
-  const out = [];
-  if (releaseInfo && releaseInfo.hub) out.push({ name: "hub", ver: releaseInfo.hub, hub: true });
-  for (const r of hubRooms) if (r.version) out.push({ name: r.name, ver: r.version });
-  return out;
-}
-const relBehind = () => relDismissed() ? [] : relRows().filter(r => relState(r.ver) === "behind");
+// relMark is the release half of a row's status. Ahead of the release is fine and reads as current.
 function relMark(ver) {
   const st = relState(ver);
   if (st === "checking") return `<span class="mk">&hellip;</span>`;
   if (st === "unknown") return `<span class="mk" data-tip="not checked against the latest release">&ndash;</span>`;
-  if (st === "ahead") return `<span class="mk">ahead of ${esc(releaseInfo.latest)}</span>`;
-  if (st === "behind") return relDismissed()
-    ? `<span class="mk">${esc(releaseInfo.latest)} dismissed</span><button class="ghost relundo">undo</button>`
-    : `<span class="mk warn" data-tip="update available">&#9888;&#xFE0E;</span>`;
+  if (st === "behind") return `<span class="mk" data-tip="update available">behind ${esc(releaseInfo.latest)}</span>`;
   return `<span class="ok">&#10003;</span>`;
 }
 // relGone is the rooms the hub has seen and that are not attached now.
 // relGoneItem says one thing about a room that is not attached: restarting when it said so before it went, else gone.
 const relGoneItem = r => r.restarting_at
-  ? `<div class="it"><span class="k">restarting</span><span class="tx">into the new build, ${esc(shortTime(r.restarting_at))}</span><span></span></div>`
-  : `<div class="it"><span class="k">not attached</span><span class="tx">last seen ${esc(shortTime(r.last_seen))}</span><span></span></div>`;
+  ? `<span class="it"><span class="k">restarting</span> <span class="tx">into the new build, ${esc(shortTime(r.restarting_at))}</span></span>`
+  : `<span class="it"><span class="k">not attached</span>, <span class="tx">last seen ${esc(shortTime(r.last_seen))}</span></span>`;
 const relGone = () => hubInventory.filter(r => r.transport !== "local" && (r.attached || r.first_seen) &&
   !roomExpected(r) && !hubRooms.some(h => h.name === r.name)).sort((a, b) => a.name.localeCompare(b.name));
 // relTotal is the one room count: the pill's denominator and the popup's "of N". The hub is not a room.
 const relTotal = () => Math.max(hubRooms.filter(r => !roomAway(r.name)).length, hubInventory.filter(r =>
   r.transport !== "local" && (r.attached || r.first_seen) && !roomExpected(r)).length);
-// relBehindRooms is relBehind without the hub, which keeps its row but is not a room that differs.
-const relBehindRooms = () => relBehind().filter(r => !r.hub && !roomAway(r.name));
+// relWarns is an issue that turns the pill: another build, or a red one. Behind the release, hooks to fix and not
+// attached are said on their rows in plain color and never warn.
+const relWarns = i => i.kind === "build" || relRedKinds.has(i.kind);
 // relDiffering is the names that differ, the one set the pill and the menu's summary line both count.
 function relDiffering(drift, gone) {
-  const behind = releaseInfo ? relBehindRooms().map(r => r.name) : [];
-  return new Set([...behind, ...gone.map(r => r.name), ...drift.map(d => d.name)]);
+  return new Set(drift.filter(d => d.issues.some(relWarns)).map(d => d.name));
 }
 const relKindLabel = { build: "other build", hooks: "hooks to fix", checklist: "setup to fix", login: "login needed", runner: "runner missing", hot: "hot" };
 const relRedKinds = new Set(["login", "runner", "hot"]);
 function relBlock(drift, gone) {
-  const behind = releaseInfo ? relBehindRooms().map(r => r.name) : [];
   const kinds = new Map();
-  for (const d of drift) for (const k of new Set(d.issues.map(i => i.kind))) kinds.set(k, (kinds.get(k) || new Set()).add(d.name));
+  for (const d of drift) for (const k of new Set(d.issues.filter(relWarns).map(i => i.kind))) kinds.set(k, (kinds.get(k) || new Set()).add(d.name));
   const differ = relDiffering(drift, gone);
   if (!differ.size) return "";
   const parts = [];
-  if (behind.length) parts.push(`${behind.length} behind ${esc(releaseInfo.latest)} &middot; <a href="${esc(releaseInfo.url)}" target="_blank" rel="noopener">release</a>`);
-  for (const [k, v] of [...kinds].sort((a, b) => relRedKinds.has(b[0]) - relRedKinds.has(a[0]))) parts.push(`${v.size} ${esc(k === "hooks" && v.size === 1 ? "hook to fix" : relKindLabel[k] || k)}`);
-  if (gone.length) parts.push(`${gone.length} not attached`);
+  for (const [k, v] of [...kinds].sort((a, b) => relRedKinds.has(b[0]) - relRedKinds.has(a[0]))) parts.push(`${v.size} ${esc(relKindLabel[k] || k)}`);
   const total = relTotal();
-  return `<div class="relblock"><div class="relhead"><span class="tx">${differ.size} of ${total} ${total === 1 ? "room" : "rooms"} differ: ${parts.join(", ")}</span>
-    ${behind.length ? `<button class="reldismiss">dismiss</button>` : ""}</div></div>`;
-}
-function relItems(ver) {
-  if (relState(ver) !== "behind" || relDismissed()) return "";
-  return `<div class="it"><span class="k">release</span><span class="tx">runs ${esc(ver)}, latest ${esc(releaseInfo.latest)}</span><span></span></div>`;
+  return `<div class="relblock"><div class="relhead"><span class="tx">${differ.size} of ${total} ${total === 1 ? "room" : "rooms"} differ: ${parts.join(", ")}</span></div></div>`;
 }
 const T = ' data-tip="click to focus"';
+// rmRow is the one shape every room takes: dot, name, one status cell, and at most one button at the right.
+const rmRow = (name, st, act, cls, room) => `<div class="rm${cls ? " " + cls : ""}"${room ? ` data-room="${esc(room)}"${T}` : ""}>` +
+  `<h5>${esc(name)}</h5><span class="st">${st}</span><span class="act">${act || ""}</span></div>`;
+const relVer = ver => releaseInfo && ver ? `<span class="ver">${esc(ver)}</span>${relMark(ver)}` : "";
 function relRowHtml(name, ver, hub) {
-  const bad = relState(ver) === "behind" && !relDismissed();
-  return `<div class="rm${bad ? " bad" : ""}"${hub ? "" : ` data-room="${esc(name)}"${T}`}><h5>${esc(name)}</h5><span class="ver">${esc(ver)}</span>${relMark(ver)}</div>` + relItems(ver);
+  return rmRow(name, relVer(ver), hub ? "" : awayBtn(name), "", hub ? "" : name);
 }
 function relLine() {
   if (!releaseInfo) return "";
@@ -328,28 +313,30 @@ function setupChecklistHtml(drift, hint) {
   const head = (hint ? `<div class="hint">${esc(hint)}</div>` : "") + relLine() + relBlock(drift, gone);
   const hubRow = releaseInfo && releaseInfo.hub ? relRowHtml("hub", releaseInfo.hub, true) : "";
   const awayRows = hubInventory.filter(r => r.transport !== "local" && roomExpected(r)).sort((a, b) => a.name.localeCompare(b.name))
-    .map(r => `<div class="rm away"><h5>${esc(r.name)}</h5><span class="awaytag">away</span><span class="help" tabindex="0" data-tip="${esc(r.expected_offline_note ? r.expected_offline_note + ". " + AWAY_HELP : AWAY_HELP)}">?</span><span class="grow"></span>${r.expected_offline_at ? `<span class="since">since ${esc(shortTime(r.expected_offline_at))}</span>` : ""}<button class="awaybtn" data-room="${esc(r.name)}" data-on="0">not away</button></div>`).join("");
+    .map(r => rmRow(r.name, `<span class="mk">away${r.expected_offline_at ? ` since ${esc(shortTime(r.expected_offline_at))}` : ""}</span><span class="help" tabindex="0" data-tip="${esc(r.expected_offline_note ? r.expected_offline_note + ". " + AWAY_HELP : AWAY_HELP)}">?</span>`,
+      `<button class="awaybtn" data-room="${esc(r.name)}" data-on="0">not away</button>`, "away")).join("");
   if (!rooms.length && !gone.length && !awayRows) return head + hubRow + `<div class="rm"><span class="none">no room has answered yet</span></div>`;
   const html = rooms.map(r => {
     const issues = (by.get(r.name) || []).slice().sort((a, b) => a.kind.localeCompare(b.kind) || a.text.localeCompare(b.text));
-    if (!issues.length) return releaseInfo && r.version ? relRowHtml(r.name, r.version) : `<div class="rm" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5>${awayBtn(r.name)}<span class="ok">&#10003;</span></div>`;
-    return `<div class="rm bad" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5>${r.version && releaseInfo ? `<span class="ver">${esc(r.version)}</span>${relMark(r.version)}` : ""}</div>` + relItems(r.version) + issues.map(i => {
-      const id = i.kind === "hooks" ? (r.setup.hooks_unreadable ? "" : "hooks") : i.fix ? i.id : "";
-      const fix = id ? `<button class="setupfix" data-room="${esc(r.name)}" data-id="${esc(id)}">fix</button>` : "";
-      const tail = id
-        ? `<span class="fixcell">${fix}</span>`
-        : setupWhyNot(r, i) ? `<span class="why">${esc(setupWhyNot(r, i))}</span>` : "<span></span>";
+    if (!issues.length) return releaseInfo && r.version ? relRowHtml(r.name, r.version) : rmRow(r.name, `<span class="ok">&#10003;</span>`, awayBtn(r.name), "", r.name);
+    const idOf = i => i.kind === "hooks" ? (r.setup.hooks_unreadable ? "" : "hooks") : i.fix ? i.id : "";
+    const ids = [...new Set(issues.map(idOf).filter(Boolean))];
+    const ask = issues.some(i => i.kind === "hooks") ? `<button class="hookswhy" data-room="${esc(r.name)}" data-tip="what ${esc(r.name)}'s settings.json has, what this build wants, and why each differs">why?</button>` : "";
+    const fix = ask + (ids.length ? `<button class="setupfix" data-room="${esc(r.name)}" data-id="${esc(ids.join(","))}">fix</button>` : "");
+    const st = issues.map(i => {
       const text = i.kind === "hooks" ? i.text.replace(/^atrium claude hooks: /, "") : i.text;
-      return `<div class="it"><span class="k${i.red ? " red" : ""}">${esc(i.kind)}</span><span class="tx">${esc(text)}</span>${tail}</div>`;
-    }).join("");
+      const why = idOf(i) ? "" : setupWhyNot(r, i);
+      return `<span class="it${i.red ? " red" : relWarns(i) ? " warn" : ""}"${i.tip ? ` data-tip="${esc(i.tip)}"` : ""}><span class="k">${esc(i.kind)}</span> <span class="tx">${esc(text)}</span>${why ? ` <span class="why">(${esc(why)})</span>` : ""}</span>`;
+    });
+    if (relVer(r.version)) st.unshift(["current", "ahead"].includes(relState(r.version)) ? `<span class="ver">${esc(r.version)}</span>` : relVer(r.version));
+    return rmRow(r.name, st.join(`<span class="sep"> &middot; </span>`), fix, issues.some(i => i.red) ? "bad red" : issues.some(relWarns) ? "bad" : "", r.name);
   }).join("");
-  const off = gone.map(r => `<div class="rm bad" data-room="${esc(r.name)}"${T}><h5>${esc(r.name)}</h5></div>` +
-    relGoneItem(r)).join("");
+  const off = gone.map(r => rmRow(r.name, relGoneItem(r), "", "", r.name)).join("");
   return head + hubRow + html + off + awayRows;
 }
 // awayBtn is the "mark away" control on a healthy row, only with the switch on and never on the hub's own machine.
 const awayBtn = name => flagOn("roomoff") && !(hubRooms.find(r => r.name === name) || {}).local
-  ? `<span class="grow"></span><button class="awaybtn" data-room="${esc(name)}" data-on="1">mark away</button>` : "";
+  ? `<button class="awaybtn" data-room="${esc(name)}" data-on="1">mark away</button>` : "";
 const AWAY_HELP = "An away room is left out of the count and of differ, and launches skip it. The mark clears by itself the moment the room reconnects.";
 
 function paintSetupPop(drift, hint) {
@@ -389,10 +376,9 @@ function paintSetupPop(drift, hint) {
     pop.addEventListener("click", e => {
       const t = e.target.closest && e.target.closest("button");
       if (!t) return;
-      if (t.classList.contains("reldismiss")) { localStorage.setItem("atrium.update.dismissed", releaseInfo.latest); paintRooms(); }
-      else if (t.classList.contains("relundo")) { localStorage.removeItem("atrium.update.dismissed"); paintRooms(); }
-      else if (t.classList.contains("awaybtn")) busyWhile(t, () => setRoomAway(t.dataset.room, t.dataset.on === "1"));
-      else if (t.classList.contains("setupfix")) busyWhile(t, () => fixOne(t.dataset.room, t.dataset.id), "fixing…");
+      if (t.classList.contains("awaybtn")) busyWhile(t, () => setRoomAway(t.dataset.room, t.dataset.on === "1"));
+      else if (t.classList.contains("hookswhy")) openHooksWhy(t.dataset.room);
+      else if (t.classList.contains("setupfix")) busyWhile(t, async () => { for (const id of t.dataset.id.split(",")) await fixOne(t.dataset.room, id); }, "fixing…");
     });
   }
   // Left alone when unchanged, so a repaint does not drop a selection.
@@ -466,8 +452,20 @@ async function fixRoomHooks(name) {
       headers: { "Content-Type": "application/json", "X-Atrium-Room": name },
       body: "{}",
     });
-    toast("hooks wired on " + name, res.backup
-      ? "the old settings were copied to " + res.backup : "the file was created");
+    if (!res.changes) {
+      toast("hooks wired on " + name, res.backup
+        ? "the old settings were copied to " + res.backup : "the file was created");
+      return;
+    }
+    const left = res.report && res.report.missing;
+    const saved = res.backup ? "The old file is saved as " + res.backup + "." : "";
+    const el = toast(left ? `hooks fixed on ${name}, ${left} still to fix` : `${name}'s hooks are up to date`,
+      [...res.changes, saved].filter(Boolean).join(" "));
+    const what = el && el.querySelector && el.querySelector(".what");
+    if (what && saved && !what.querySelector("small")) {
+      what.textContent = res.changes.join(" ") + " ";
+      what.append(Object.assign(document.createElement("small"), { textContent: saved }));
+    }
   } catch (e) {
     toast("nothing was changed on " + name, e.message);
   }
@@ -475,6 +473,40 @@ async function fixRoomHooks(name) {
   try { await plainFetch("/_hub/setup-check?room=" + encodeURIComponent(name), { method: "POST" }); } catch (e) {}
   if (typeof loadHubRooms === "function") { hubRead = 0; await loadHubRooms(); }
   if (typeof renderRooms === "function") renderRooms();
+}
+
+// openHooksWhy shows one room's hook rows as its settings.json has them, the rows this build wants, and the reason
+// for each difference. The reasons are the room's own (claudeconf), so the board only lays them out.
+async function openHooksWhy(name) {
+  const dlg = document.getElementById("hookswhy");
+  document.getElementById("hookswhy-title").textContent = name + "'s claude hooks";
+  const body = document.getElementById("hookswhy-body");
+  body.innerHTML = `<p class="hintline">reading ${esc(name)}'s settings.json…</p>`;
+  if (!dlg.open) dlg.showModal();
+  let rep;
+  try { rep = await api("/v1/hooks", { headers: { "X-Atrium-Room": name } }); }
+  catch (e) { body.innerHTML = `<p class="hintline">${esc(name)} did not answer: ${esc(e.message)}</p>`; return; }
+  body.innerHTML = hooksWhyHtml(rep);
+}
+
+// hooksWhyHtml lays out a room's hook report: found rows, wanted rows, and each reason once under the rows it covers.
+function hooksWhyHtml(rep) {
+  const path = `<p class="hintline">file <code class="hw-path">${esc(rep.path || "")}</code>${rep.exists ? "" : " (not there yet, the fix creates it)"}</p>`;
+  if (rep.unreadable) return path + `<p class="hw-reason">it does not parse, so atrium cannot check or fix its hooks: ${esc(rep.unreadable)}</p>`;
+  if (rep.refused) return path + `<p class="hw-reason">${esc(rep.refused)}</p>`;
+  const wantWhy = new Map((rep.hooks || []).filter(h => h.reason && !h.installed).map(h => [h.want, h.reason]));
+  const table = (rows, mark) => {
+    if (!rows || !rows.length) return `<p class="hintline">none</p>`;
+    const whyOf = r => r ? r.reason || (r.new ? wantWhy.get(r.command) || "" : "") : "";
+    return rows.map((r, n) => {
+      const why = whyOf(r);
+      return `<div class="hw-row${mark(r) ? " hw-diff" : ""}"><span class="hw-mark">${mark(r)}</span><span class="hw-hook">${esc(r.hook)}</span><code>${esc(r.command)}</code></div>` +
+        (why && why !== whyOf(rows[n + 1]) ? `<p class="hw-reason">${esc(why)}</p>` : "");
+    }).join("");
+  };
+  return path +
+    `<h4>as found</h4>` + table(rep.rows, r => r.out ? "&minus; fix takes out" : r.reason ? "~ fix corrects" : "") +
+    `<h4>what this build wants</h4>` + table(rep.wants, r => r.new ? "+ fix writes" : "");
 }
 
 // roomPickerRows builds the menu's rows from what is attached and known now.

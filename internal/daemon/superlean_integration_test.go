@@ -72,7 +72,7 @@ func TestSuperleanKeepsMercuriusOnlyWhenMCPNamesIt(t *testing.T) {
 	}
 }
 
-func TestSuperleanToolsGrowOnlyWithAgentsAndSkills(t *testing.T) {
+func TestSuperleanToolsGrowOnlyWithSkills(t *testing.T) {
 	hk, _, _, _ := kitDirs(t)
 	run := func(kit leanKit) string {
 		kit.Superlean = true
@@ -86,13 +86,13 @@ func TestSuperleanToolsGrowOnlyWithAgentsAndSkills(t *testing.T) {
 	if got := run(leanKit{}); got != base {
 		t.Fatalf("got %s", got)
 	}
-	if got := run(leanKit{Agents: []string{"codebase-steward"}}); got != base+",Agent" {
+	if got := run(leanKit{Agents: []string{"codebase-steward"}}); got != base {
 		t.Fatalf("got %s", got)
 	}
 	if got := run(leanKit{Skills: []string{"review-panel"}}); got != base+",Skill" {
 		t.Fatalf("got %s", got)
 	}
-	if got := run(leanKit{Agents: []string{"codebase-steward"}, Skills: []string{"review-panel"}}); got != base+",Agent,Skill" {
+	if got := run(leanKit{Agents: []string{"codebase-steward"}, Skills: []string{"review-panel"}}); got != base+",Skill" {
 		t.Fatalf("got %s", got)
 	}
 }

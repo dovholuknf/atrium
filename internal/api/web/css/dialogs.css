@@ -205,6 +205,7 @@
   @keyframes toastout { to { transform: translateY(8px); opacity: 0; } }
   .toast .body { flex: 1; min-width: 0; }
   .toast b { display: block; color: var(--head); font-size: var(--fs-base); margin-bottom: 3px; }
+  .toast .what small { display: block; margin-top: 4px; color: var(--dim); font-size: var(--fs-xs); overflow-wrap: anywhere; }
   /* How many times the same message arrived. Empty until the second one, so a
      toast that happened once says nothing about counting. */
   .toast .ntimes:not(:empty) {

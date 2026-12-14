@@ -8284,7 +8284,7 @@ async function awayRoomsSection(browser, base) {
     await p.waitForSelector("#stack-list .stackrow", { timeout: slow(15000) });
     const read = (away, attached) => p.evaluate(([away, attached]) => {
       flagSet("roomoff", true);
-      const issue = { answering: true, issues: [{ kind: "hooks", text: "atrium claude hooks: missing" }] };
+      const issue = { answering: true, issues: [{ kind: "build", text: "runs commit bbbbbbbb, hub aaaaaaaa" }] };
       const seen = "2026-12-01T00:00:00Z";
       hubIsHub = true;
       hubRooms = [{ name: "ap1", setup: { answering: true, issues: [] } }, { name: "sg4", setup: issue }];
@@ -8303,7 +8303,7 @@ async function awayRoomsSection(browser, base) {
     want("normal", await read(false, true), "3/3", "· 2 differ");
     want("away, still connected", await read(true, true), "2/2", "· 1 differ");
     want("away, disconnected", await read(true, false), "2/2", "· 1 differ");
-    want("disconnected, not away", await read(false, false), "2/3", "· 2 differ");
+    want("disconnected, not away", await read(false, false), "2/3", "· 1 differ");
     want("back", await read(false, true), "3/3", "· 2 differ");
     const note = "sgg off on purpose for about 6 weeks (from 2026-12-07)";
     const pop = await p.evaluate(note => {
@@ -26431,15 +26431,20 @@ async function yqTourFixesSection(browser, base) {
     await p.evaluate(() => { yqOpenAsk(yqAsks(lastTasks).find(x => x.key === "card:try")); yqView.mode = "term"; yqView.at = Date.now(); termTask = lastTasks.find(c => c.id === "try"); switchView("terms"); renderHeldStrip(); yqPaintAsk(true); });
     await p.waitForFunction(() => !!document.querySelector("#held-strip .held-row") && !document.getElementById("yq-back").hidden, null, { timeout: slow(8000) })
       .catch(() => fail("yqTourFixes: the held strip or the back pill did not show"));
-    const reach = await p.evaluate(() => {
+    await p.evaluate(() => { window.__measureReach = () => {
       const b = document.getElementById("yq-back"), r = b.getBoundingClientRect();
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       const rows = document.querySelector("#held-strip .held-rows").getBoundingClientRect();
       const bar = document.querySelector("#term-pane .term-bar").getBoundingClientRect();
       const list = document.getElementById("term-list").getBoundingClientRect();
       const cross = (a, c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top;
-      return { hit: top === b, overBar: cross(rows, bar), overList: cross(rows, list) };
-    });
+      const box = x => Math.round(x.left) + "," + Math.round(x.top) + " " + Math.round(x.width) + "x" + Math.round(x.height);
+      return { hit: top === b, overBar: cross(rows, bar), overList: cross(rows, list), top: top ? top.tagName + (top.id ? "#" + top.id : "") + "." + top.className : null,
+        back: box(r), rows: box(rows), bar: box(bar), list: box(list) };
+    }; });
+    // The pill is laid out a frame after it shows, so it is read until it is on top, and the last read is what a failure prints.
+    await p.waitForFunction(() => window.__measureReach().hit, null, { timeout: slow(3000) }).catch(() => {});
+    const reach = await p.evaluate(() => window.__measureReach());
     if (!reach.hit || reach.overBar || reach.overList) fail("yqTourFixes: the held strip covers the back pill, the bar or the list: " + JSON.stringify(reach));
 
     await p.evaluate(() => { yqView.mode = "ask"; switchView("queue"); yqPaintAsk(true); toast("sent", "to somewhere"); });

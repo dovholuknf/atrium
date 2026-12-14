@@ -70,6 +70,11 @@ type RoomSetup struct {
 	HooksUnreadable string `json:"hooks_unreadable,omitempty"`
 	// HooksTwoGates is true when the dotfiles gate and atrium's own are both registered. It is one of HooksMissing.
 	HooksTwoGates bool `json:"hooks_two_gates,omitempty"`
+	// HooksFolded counts the stale rows that are stale only because install folds them, and HooksFoldRows and
+	// HooksFoldInto are the PreToolUse commands the fix takes out and the one it writes in their place.
+	HooksFolded   int      `json:"hooks_folded,omitempty"`
+	HooksFoldRows []string `json:"hooks_fold_rows,omitempty"`
+	HooksFoldInto string   `json:"hooks_fold_into,omitempty"`
 	// NoCardGuard is a room that does not say its claude cards launch with atrium's subagent guard.
 	NoCardGuard bool   `json:"no_card_guard,omitempty"`
 	Build       string `json:"build,omitempty"`
@@ -94,6 +99,8 @@ type SetupIssue struct {
 	// ID names a checklist item to the room, and Fix says atrium can fix it itself. Both are empty on the other kinds.
 	ID  string `json:"id,omitempty"`
 	Fix bool   `json:"fix,omitempty"`
+	// Tip is the detail behind Text, shown on hover: the exact rows a fix replaces.
+	Tip string `json:"tip,omitempty"`
 }
 
 // RelayRequest is what a room asks its hub to carry.

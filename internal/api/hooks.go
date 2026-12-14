@@ -13,13 +13,14 @@ import (
 // counts and the message channel stay inert until five lines land in
 // settings.json.
 
-// Hook commands and the board must use the same room's binary to avoid reporting false drift.
+// Hook commands and the board must use the same room's binary to avoid reporting false drift, and a second room on
+// the machine answers with the machine room's binary because it shares settings.json.
 func atriumExe() (string, error) {
 	self, err := rolebin.Executable()
 	if exe := claudeconf.HookExe(self); exe != "" {
-		return exe, nil
+		return claudeconf.MachineExe(exe), nil
 	}
-	return filepath.ToSlash(self), err
+	return claudeconf.MachineExe(filepath.ToSlash(self)), err
 }
 
 // hookStatus reports which hooks are registered. Read only: it never touches
@@ -84,6 +85,6 @@ func (s *Server) installHooks(w http.ResponseWriter, r *http.Request) {
 		s.Broadcast("hooks", map[string]any{"missing": rep.Missing})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"report": rep, "backup": res.Backup, "changed": res.Changed,
+		"report": rep, "backup": res.Backup, "changed": res.Changed, "changes": res.Changes,
 	})
 }

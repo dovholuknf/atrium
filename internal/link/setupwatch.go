@@ -152,14 +152,17 @@ func steadySetup(s wire.RoomSetup) string {
 func (p *Proxy) readSetup(ctx context.Context, room string) *wire.RoomSetup {
 	f := &wire.RoomSetup{Checked: time.Now().UTC()}
 	var hooks struct {
-		Missing    int    `json:"missing"`
-		Unreadable string `json:"unreadable"`
-		TwoGates   bool   `json:"two_gates"`
-		CardGuard  bool   `json:"card_guard"`
+		Missing    int      `json:"missing"`
+		Unreadable string   `json:"unreadable"`
+		TwoGates   bool     `json:"two_gates"`
+		CardGuard  bool     `json:"card_guard"`
+		FoldRows   []string `json:"fold_rows"`
+		FoldInto   string   `json:"fold_into"`
 		Hooks      []struct {
 			Stale     bool `json:"stale"`
 			Installed bool `json:"installed"`
 			Optional  bool `json:"optional"`
+			Fold      bool `json:"fold"`
 		} `json:"hooks"`
 	}
 	var health struct {
@@ -189,10 +192,16 @@ func (p *Proxy) readSetup(ctx context.Context, room string) *wire.RoomSetup {
 	f.Answering = true
 	f.HooksMissing, f.HooksUnreadable = hooks.Missing, hooks.Unreadable
 	f.HooksTwoGates = hooks.TwoGates
+	if len(hooks.FoldRows) > 0 {
+		f.HooksFoldRows, f.HooksFoldInto = hooks.FoldRows, hooks.FoldInto
+	}
 	f.NoCardGuard = !hooks.CardGuard
 	for _, h := range hooks.Hooks {
 		if h.Stale {
 			f.HooksStale++
+		}
+		if h.Stale && h.Fold && len(hooks.FoldRows) > 0 {
+			f.HooksFolded++
 		}
 		if !h.Installed && !h.Optional {
 			f.HooksAbsent++
@@ -244,16 +253,23 @@ func (p *Proxy) setupIssues(ctx context.Context, f *wire.RoomSetup) []wire.Setup
 				Text: "two permission gates: atrium-perm-hook.ps1 and atrium hook. every tool call asks twice"})
 			missing--
 		}
+		if f.HooksFolded > 0 {
+			issues = append(issues, wire.SetupIssue{Kind: "hooks",
+				Text: fmt.Sprintf("PreToolUse is in %d rows, fix folds them into 1", len(f.HooksFoldRows)),
+				Tip:  "fix takes out\n- " + strings.Join(f.HooksFoldRows, "\n- ") + "\nand writes\n+ " + f.HooksFoldInto})
+			missing -= f.HooksFolded
+		}
+		stale := f.HooksStale - f.HooksFolded
 		if missing > 0 {
 			// Missing counts every row to fix, so a stale row is in it once already and is said only as stale.
 			var parts []string
 			if f.HooksAbsent > 0 {
 				parts = append(parts, fmt.Sprintf("%d missing", f.HooksAbsent))
 			}
-			if f.HooksStale > 0 {
-				parts = append(parts, fmt.Sprintf("%d stale", f.HooksStale))
+			if stale > 0 {
+				parts = append(parts, fmt.Sprintf("%d stale", stale))
 			}
-			if rest := missing - f.HooksAbsent - f.HooksStale; rest > 0 {
+			if rest := missing - f.HooksAbsent - stale; rest > 0 {
 				parts = append(parts, fmt.Sprintf("%d to fix", rest))
 			}
 			issues = append(issues, wire.SetupIssue{Kind: "hooks", Text: "atrium claude hooks: " + strings.Join(parts, ", ")})

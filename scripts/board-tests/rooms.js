@@ -1763,8 +1763,9 @@ async function roomsSetupSection(browser, base) {
       !document.getElementById("rooms").hidden, null, { timeout: slow(15000) });
     const pill = () => p.evaluate(() => { const e = document.getElementById("rooms");
       const pop = document.getElementById("setuppop");
-      return { warn: e.classList.contains("warn"), tip: [...pop.children].map(c => c.querySelector("h5") ? c.querySelector("h5").textContent
-        : "  " + (c.querySelector(".k") ? c.querySelector(".k").textContent + ": " : "") + (c.querySelector(".tx") ? c.querySelector(".tx").textContent : c.textContent)).join("\n") }; });
+      return { warn: e.classList.contains("warn"), tip: [...pop.children].map(c => c.querySelector("h5") ? [c.querySelector("h5").textContent,
+        ...[...c.querySelectorAll(".it")].map(i => "  " + i.querySelector(".k").textContent + ": " + i.querySelector(".tx").textContent)].join("\n")
+        : "  " + c.textContent).join("\n") }; });
     let s = await pill();
     has("the pill is not warning", s.warn, s);
     has("the tip does not name room-g's hooks", /room-g[^\n]*\n(  [^\n]*\n)*  hooks: 3 missing, 1 stale/.test(s.tip), s);
@@ -1775,6 +1776,23 @@ async function roomsSetupSection(browser, base) {
       fs.mkdirSync(shots, { recursive: true });
       await p.screenshot({ path: path.join(shots, "pill-after.png"), clip: { x: 900, y: 0, width: 500, height: 60 } });
     }
+    has("room-g's hooks have no why? in the menu", await p.evaluate(() => document.querySelectorAll('#setuppop .hookswhy[data-room="room-g"]').length === 1));
+    const fold = "since 12-04 atrium folds permission, pre-tool-use and tool-start into one pre-tool-all hook";
+    const askedRoom = [];
+    await p.route("**/v1/hooks", r => { askedRoom.push(r.request().headers()["x-atrium-room"]); r.fulfill({ contentType: "application/json", body: JSON.stringify({
+      path: "C:/Users/u/.claude/settings.json", exists: true, hooks: [], fold_why: fold,
+      rows: ["permission", "pre-tool-use", "tool-start"].map(e => ({ hook: "PreToolUse", command: "atrium hook --event " + e, out: true, reason: fold })),
+      wants: [{ hook: "PreToolUse", command: "atrium hook --event pre-tool-all", new: true }] }) }); });
+    await p.evaluate(() => openHooksWhy("room-g"));
+    await p.waitForFunction(() => document.querySelectorAll("#hookswhy .hw-row").length === 4, null, { timeout: slow(5000) })
+      .catch(() => fail("roomsSetup: the why view did not draw the rows"));
+    const why = await p.evaluate(() => ({ open: document.getElementById("hookswhy").open, text: document.getElementById("hookswhy-body").textContent,
+      reasons: [...document.querySelectorAll("#hookswhy .hw-reason")].map(e => e.textContent) }));
+    has("the why view did not ask room-g", askedRoom[0] === "room-g", askedRoom);
+    has("the why view does not say the reason once under the three rows", why.open && why.reasons.length === 1 && why.reasons[0] === fold &&
+      /settings\.json/.test(why.text) && /fix writes/.test(why.text), why);
+    await p.unroute("**/v1/hooks");
+    await p.evaluate(() => document.getElementById("hookswhy").close());
     await p.evaluate(() => switchView("runners")); // the tab may sit in the `...` menu at this width
     await p.waitForSelector("#room-list .roomrow", { timeout: slow(10000) });
     const rows = () => p.evaluate(() => [...document.querySelectorAll("#room-list .roomrow")].map(r => ({
@@ -1795,6 +1813,9 @@ async function roomsSetupSection(browser, base) {
     await p.waitForFunction(() => !document.querySelector('#room-list .setupfix'), null, { timeout: slow(10000) })
       .catch(() => fail("roomsSetup: the fix button stayed after the fix"));
     has("the fix did not post for room-g", mock.setupFixed.length === 1 && mock.setupFixed[0] === "room-g", mock.setupFixed);
+    const fixToast = await p.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map(t => t.textContent).join("\n"));
+    has("the fix toast does not say what changed with the backup last", /room-g's hooks are up to date/.test(fixToast) &&
+      /3 old rows \(permission, pre-tool-use, tool-start\) became 1 row \(pre-tool-all\)\. The old file is saved as \S+\.bak\.$/m.test(fixToast), fixToast);
     s = await pill();
     has("the tip still names room-g's hooks after the fix", !/room-g\n(  [^\n]*\n)*  hooks:/.test(s.tip), s);
     has("the pill stopped warning while alpha still has a build issue", s.warn, s);
@@ -2413,7 +2434,7 @@ async function recogniserRepoSection(browser, base) {
 }
 
 // roomsRelease: the rooms menu says which machines run an older release than GitHub's, the hub first, with the update
-// summary line and a release line each, and says nothing it cannot know: unchecked, offline, checking, ahead and dismissed.
+// release state on each row, which never warns, and says nothing it cannot know: unchecked, offline, checking and ahead.
 async function roomsReleaseSection(browser, base) {
   const wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
   mock.hubMode = true;
@@ -2451,15 +2472,12 @@ async function roomsReleaseSection(browser, base) {
 
     s = await show(ok, ["1.8.0", "1.7.2"]);
     has("the hub is not the first row", /^hub 1\.7\.4 /.test(s.rows[0]), s.rows);
-    has("the pill did not warn or count one behind", s.warn && /1/.test(s.count), s);
-    has("the room's release line is wrong", s.its.some(t => /release ?runs 1\.7\.4, latest v1\.8\.0/.test(t)) && s.its.some(t => /release ?runs 1\.7\.2, latest v1\.8\.0/.test(t)), s.its);
-    has("the summary line is wrong", /^1 of 2 rooms differ: 1 behind v1\.8\.0 · release/.test(s.sum), s.sum);
-    has("the pill and the popup count different rooms", /^\d+\/2 rooms$/.test(s.chip) && /^1 of 2 /.test(s.sum) && /1/.test(s.count), s);
-    has("the release link is wrong", /releases\/tag\/v1\.8\.0$/.test(s.link), s.link);
-    has("dismiss is missing or copy came back", s.buttons.includes("dismiss") && !s.buttons.includes("copy"), s.buttons);
+    has("behind the release warned or was counted", !s.warn && s.count === "" && !s.sum && /^\d+\/2 rooms$/.test(s.chip), s);
+    has("the room's release state is wrong", s.rows.includes("hub 1.7.4 behind v1.8.0") && s.rows.some(r => / 1\.7\.2 behind v1\.8\.0$/.test(r)) && !s.its.length, s);
+    has("a dismiss or copy button is offered", !s.buttons.includes("dismiss") && !s.buttons.includes("copy"), s.buttons);
 
     s = await show(ok, ["1.8.0", "1.8.0"]);
-    has("the hub behind alone counted as a room", !s.warn && s.count === "" && s.its.length === 1 && !s.sum && /^\d+\/2 rooms$/.test(s.chip), s);
+    has("the hub behind alone counted as a room", !s.warn && s.count === "" && s.rows.includes("hub 1.7.4 behind v1.8.0") && !s.sum && /^\d+\/2 rooms$/.test(s.chip), s);
 
     s = await show(Object.assign({}, ok, { hub: "v1.8.0" }), ["1.8.0", "v1.8.0"]);
     has("all current still warns or counts", !s.warn && s.count === "" && s.rows.every(r => /ok$/.test(r)) && !s.its.length && !s.sum, s);
@@ -2474,17 +2492,8 @@ async function roomsReleaseSection(browser, base) {
     has("checking drew a warning or missed its line", /checking github/.test(s.line) && !s.warn && s.rows.some(r => /…$/.test(r)), s);
 
     s = await show(Object.assign({}, ok, { hub: "1.9.0-dev" }), ["1.8.0", "1.9.0-dev"]);
-    has("ahead of the release warned", !s.warn && s.rows.some(r => /ahead of v1\.8\.0/.test(r)), s);
+    has("ahead of the release warned or said so", !s.warn && s.rows.some(r => / 1\.9\.0-dev ok$/.test(r)) && !s.rows.some(r => /ahead/.test(r)), s);
 
-    s = await show(ok, ["1.8.0", "1.7.2"], "v1.8.0");
-    has("a dismissed version still warned or kept its rows", !s.warn && s.count === "" && !s.its.length && !s.sum && s.buttons.includes("undo") &&
-      s.rows.some(r => /v1\.8\.0 dismissed/.test(r)), s);
-    await p.evaluate(() => document.querySelector("#setuppop .relundo").click());
-    s = await show(ok, ["1.8.0", "1.7.2"]);
-    has("undo did not bring the warning back", s.warn, s);
-
-    await p.evaluate(() => { document.querySelector("#setuppop .reldismiss").click(); });
-    has("dismiss did not remember the version", await p.evaluate(() => localStorage.getItem("atrium.update.dismissed")) === "v1.8.0");
     const red = await p.evaluate(() => {
       releaseInfo = null;
       hubRooms.forEach(r => { r.version = ""; });
@@ -2493,7 +2502,7 @@ async function roomsReleaseSection(browser, base) {
       paintRooms();
       const pill = document.getElementById("rooms"), pop = document.getElementById("setuppop");
       return { red: pill.classList.contains("red"), sum: (pop.querySelector(".relblock") || { textContent: "" }).textContent.replace(/\s+/g, " ").trim(),
-        ks: [...pop.querySelectorAll(".k.red")].map(e => e.textContent), color: getComputedStyle(pill).color };
+        ks: [...pop.querySelectorAll(".it.red .k")].map(e => e.textContent), color: getComputedStyle(pill).color };
     });
     has("a room with a login or runner problem did not turn the chip red", red.red, red);
     has("the popup does not list login and runner in red", red.ks.join() === "login,runner" || red.ks.join() === "runner,login", red);

@@ -370,6 +370,14 @@ func TestSplitPreToolRowsReadStaleAndTheFixFoldsThem(t *testing.T) {
 	if stale != 2 {
 		t.Fatalf("stale %d", stale)
 	}
+	for _, h := range rep.Hooks {
+		if h.Stale && !h.Fold {
+			t.Fatalf("%s row is stale for a reason other than the fold: %+v", h.Event, h)
+		}
+	}
+	if len(rep.FoldRows) != 3 || rep.FoldRows[0] != testExe+" hook --event permission" || rep.FoldInto != testExe+" hook --event "+foldedArg {
+		t.Fatalf("the report does not name the rows the fix replaces: %q into %q", rep.FoldRows, rep.FoldInto)
+	}
 
 	if _, _, err := Install(testExe); err != nil {
 		t.Fatal(err)
@@ -388,18 +396,88 @@ func TestSplitPreToolRowsReadStaleAndTheFixFoldsThem(t *testing.T) {
 	}
 }
 
-func TestSplitRowsOfTheMachineRoomAreNotStaleToASecondRoom(t *testing.T) {
+func TestSplitRowsSayWhyTheyAreStaleAndWhatTheFixLeaves(t *testing.T) {
 	withHome(t, `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[`+
-		`{"type":"command","command":"C:/m/atrium.exe hook --event permission","timeout":86400},`+
-		`{"type":"command","command":"C:/m/atrium.exe hook --event tool-start"}]}]}}`)
-	withMachineRoom(t, "C:/m/atrium.exe")
-	rep, err := Inspect("C:/s/atrium.exe")
+		`{"type":"command","command":"`+testExe+` hook --event permission","timeout":86400},`+
+		`{"type":"command","command":"`+testExe+` hook --event pre-tool-use"},`+
+		`{"type":"command","command":"`+testExe+` hook --event tool-start"}]}]}}`)
+	withMachineRoom(t, "")
+
+	rep, err := Inspect(testExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.FoldWhy != foldReason(3) || !strings.Contains(rep.FoldWhy, "instead of 3") {
+		t.Fatalf("fold reason %q", rep.FoldWhy)
+	}
+	for _, h := range rep.Hooks {
+		if h.Fold && h.Reason != rep.FoldWhy {
+			t.Fatalf("%s row says %q", h.Event, h.Reason)
+		}
+	}
+	var out []string
+	for _, r := range rep.Rows {
+		if r.Hook == "PreToolUse" {
+			if !r.Out || r.Reason != rep.FoldWhy {
+				t.Fatalf("found row %+v", r)
+			}
+			out = append(out, r.Command)
+		}
+	}
+	if len(out) != 3 {
+		t.Fatalf("found PreToolUse rows %q", out)
+	}
+	var want []HookRow
+	for _, r := range rep.Wants {
+		if r.Hook == "PreToolUse" {
+			want = append(want, r)
+		}
+	}
+	if len(want) != 1 || !want[0].New || want[0].Command != rep.FoldInto {
+		t.Fatalf("wanted PreToolUse rows %+v", want)
+	}
+}
+
+func TestARowForAnotherBinarySaysSo(t *testing.T) {
+	withHome(t, `{"hooks":{"PostToolUse":[{"matcher":"","hooks":[`+
+		`{"type":"command","command":"C:/src/old/atrium.exe hook --event tool-end"}]}]}}`)
+	withMachineRoom(t, "")
+
+	rep, err := Inspect(testExe)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, h := range rep.Hooks {
-		if h.Hook == "PreToolUse" && (!h.Installed || h.Stale) {
-			t.Fatalf("%s row reads stale to the second room: %+v", h.Event, h)
+		switch {
+		case h.Event == "tool-end" && !strings.Contains(h.Reason, "another program"):
+			t.Fatalf("tool-end says %q", h.Reason)
+		case !h.Installed && !h.Optional && !strings.HasPrefix(h.Reason, "not in the file"):
+			t.Fatalf("%s says %q", h.Event, h.Reason)
 		}
+	}
+}
+
+func TestAFixSaysWhatItChangedWithTheSameReasons(t *testing.T) {
+	withHome(t, `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[`+
+		`{"type":"command","command":"`+testExe+` hook --event permission","timeout":86400},`+
+		`{"type":"command","command":"`+testExe+` hook --event pre-tool-use"},`+
+		`{"type":"command","command":"`+testExe+` hook --event tool-start"}]}],`+
+		`"PostToolUse":[{"matcher":"","hooks":[`+
+		`{"type":"command","command":"C:/src/old/atrium.exe hook --event tool-end"}]}]}}`)
+	withMachineRoom(t, "")
+
+	_, res, err := Install(testExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(res.Changes, "\n")
+	if !strings.Contains(all, "3 old rows (permission, pre-tool-use, tool-start) became 1 row (pre-tool-all).") {
+		t.Fatalf("changes %q", res.Changes)
+	}
+	if !strings.Contains(all, "Replaced the PostToolUse row for tool-end: it runs another program") {
+		t.Fatalf("changes %q", res.Changes)
+	}
+	if !strings.Contains(all, "Added 8 missing rows (start, end, ") {
+		t.Fatalf("changes %q", res.Changes)
 	}
 }

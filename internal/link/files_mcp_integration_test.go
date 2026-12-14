@@ -508,3 +508,137 @@ func TestFilesToolGetAndListRelayedThroughHubAsk(t *testing.T) {
 		t.Fatalf("put answer = %+v", ans)
 	}
 }
+
+// oneCardRoom is one room of a two-room hub holding one card in dir: its card list, `GET .../files` as internal/api
+// answers it, and `PUT .../files/drop`, which writes into dir as the room does.
+func oneCardRoom(id, wireName, dir string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/v1/tasks":
+			_ = json.NewEncoder(w).Encode(map[string]any{"tasks": []map[string]any{
+				{"id": id, "wire_name": wireName, "status": "working", "worktree": dir}}})
+		case r.URL.Path == "/v1/tasks/"+id+"/files" && r.Method == http.MethodGet:
+			real, err := safepath.Contained(dir, r.URL.Query().Get("path"))
+			b, rerr := os.ReadFile(real)
+			if err != nil || rerr != nil {
+				w.WriteHeader(404)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "no such file"})
+				return
+			}
+			root, _ := safepath.Real(dir)
+			rel, _ := filepath.Rel(root, real)
+			w.Header().Set(docs.RealPathHeader, url.PathEscape(filepath.ToSlash(rel)))
+			_, _ = w.Write(b)
+		case r.URL.Path == "/v1/tasks/"+id+"/files/drop" && r.Method == http.MethodPut:
+			rel := ".atrium/incoming/" + r.URL.Query().Get("name")
+			b, _ := io.ReadAll(r.Body)
+			p := filepath.Join(dir, filepath.FromSlash(rel))
+			_ = os.MkdirAll(filepath.Dir(p), 0o700)
+			if err := os.WriteFile(p, b, 0o600); err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"path": filepath.ToSlash(p), "rel": rel})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// f-045: a card on alpha hands a worker on beta a hub document and a file in its own card as board links, and the
+// worker reads both with `atrium drop get <link>` relayed from beta, through a real hub with both rooms attached.
+func TestAWorkerOnAnotherRoomReadsTheBoardLinksItsLauncherHanded(t *testing.T) {
+	lead, worker := t.TempDir(), t.TempDir()
+	front, _, done := twoRoomsWith(t, func(name string) http.Handler {
+		if name == "alpha" {
+			return oneCardRoom("lead1", "lead", lead)
+		}
+		return oneCardRoom("work1", "worker", worker)
+	})
+	defer done()
+	st, err := hubstore.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	c := &controlMCP{board: front.URL, client: front.Client(), docs: func() *hubstore.Store { return st },
+		audit: func(string, string, string) {}}
+
+	mbox := "From 1111 Mon Sep 17 00:00:00 2001\nSubject: [PATCH 1/3] one\n\n--- a/x\n+++ b/x\n"
+	_, pub, err := c.docsMCP().PublishFor(context.Background(), "lead", "alpha", "lead@alpha",
+		docs.PublishInput{Title: "three patches", Content: mbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(lead, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lead, "out", "0002.patch"), []byte("patch two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lead, ".env"), []byte("X=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(link string) RelayAnswer {
+		body, _ := json.Marshal(map[string]any{"name": link})
+		return c.hubAsk(context.Background(), "beta", wire.RelayRequest{Op: "hub", From: "worker", Method: "POST",
+			Path: docs.DropGetPath, Body: body})
+	}
+	read := func(ans RelayAnswer) string {
+		t.Helper()
+		var got getOutput
+		if !ans.OK || json.Unmarshal(ans.Data, &got) != nil {
+			t.Fatalf("get answered %+v", ans)
+		}
+		if !strings.HasPrefix(got.Path, filepath.ToSlash(worker)) {
+			t.Fatalf("written to %s, outside the worker's card %s", got.Path, worker)
+		}
+		b, err := os.ReadFile(filepath.FromSlash(got.Path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	if got := read(get("http://atrium.ziti/d/" + pub.Slug)); got != mbox {
+		t.Fatalf("the document arrived as %q", got)
+	}
+	if got := read(get("http://atrium.ziti/room/alpha/lead1/files/out/0002.patch")); got != "patch two\n" {
+		t.Fatalf("the card's file arrived as %q", got)
+	}
+	if got := read(get("http://atrium.ziti/room/alpha/lead/files/out/0002.patch")); got != "patch two\n" {
+		t.Fatalf("the card's file by handle arrived as %q", got)
+	}
+	if ans := get("http://atrium.ziti/room/alpha/lead1/files/.env"); ans.OK || ans.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("a secret-named file answered %+v", ans)
+	}
+	if ans := get("http://atrium.ziti/d/no-such-doc"); ans.OK || ans.Code != http.StatusNotFound {
+		t.Fatalf("a missing document answered %+v", ans)
+	}
+}
+
+func TestParseBoardRefReadsEveryShape(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want docs.BoardRef
+		ok   bool
+	}{
+		{"http://atrium.ziti/d/three-patches", docs.BoardRef{Doc: "three-patches"}, true},
+		{"https://board.example/d/three-patches@2", docs.BoardRef{Doc: "three-patches", Ver: 2}, true},
+		{"/d/three-patches", docs.BoardRef{Doc: "three-patches"}, true},
+		{"http://h/_hub/docs/three-patches/raw?v=3", docs.BoardRef{Doc: "three-patches", Ver: 3}, true},
+		{"http://h/_hub/files/p%20q.txt/raw", docs.BoardRef{Drop: "p q.txt"}, true},
+		{"http://h/room/sg4/01a2-b/files/out/a%20b.patch", docs.BoardRef{Room: "sg4", Card: "01a2-b", Path: "out/a b.patch"}, true},
+		{"http://h/room/sg4/@lead/files/x.md", docs.BoardRef{Room: "sg4", Card: "lead", Path: "x.md"}, true},
+		{"http://h/room/sg4/lead/files/", docs.BoardRef{}, false},
+		{"p.txt", docs.BoardRef{}, false},
+		{"http://h/#card=x&walk=/a", docs.BoardRef{}, false},
+	} {
+		got, ok := docs.ParseBoardRef(c.in)
+		if ok != c.ok || got != c.want {
+			t.Errorf("%s: got %+v %v, want %+v %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
