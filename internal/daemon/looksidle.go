@@ -203,8 +203,10 @@ func (d *Daemon) trustEmptyPrompt(run *runner, now time.Time) {
 	phantom := !run.line.empty()
 	seq := run.keySeq
 	quiet := run.lastTyped.IsZero() || now.Sub(run.lastTyped) >= reattachQuiet
+	// A runner that has drawn nothing since the last key has not echoed it, so its screen cannot say the line is empty.
+	echoed := run.lastTyped.IsZero() || run.lastOut.Load() > run.lastTyped.UnixNano()
 	run.typeMu.Unlock()
-	if !phantom || !quiet || now.Sub(run.lastOutputAt()) < reattachQuiet {
+	if !phantom || !quiet || !echoed || now.Sub(run.lastOutputAt()) < reattachQuiet {
 		return
 	}
 	t, err := d.st.Get(run.taskID)

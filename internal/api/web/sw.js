@@ -102,7 +102,7 @@ self.addEventListener("message", event => {
   event.waitUntil(self.registration.showNotification(m.title, {
     body: m.body || "",
     icon: m.icon,
-    badge: m.icon,
+    badge: PUSH_BADGE,
     tag: m.tag || "atrium",
     renotify: true,
     requireInteraction: !!m.sticky,
@@ -230,6 +230,7 @@ async function openBoard(origin, goTo, taskFor, key, path) {
 // NO ACTION BUTTONS. An approval from a lock screen would be given without seeing the command, which the payload does
 // not carry and must not. A tap opens the card on `/m` and the answer is given there.
 const PUSH_ICON = "/m/icons/icon-192.png"
+const PUSH_BADGE = "/m/icons/badge-96.png"
 const PUSH_TITLE_MAX = 60
 
 // A path the worker will open from a push: the phone page and nothing else. A payload is the hub's, but what this
@@ -263,7 +264,7 @@ self.addEventListener("push", event => {
     await self.registration.showNotification(m.title, {
       body: m.body,
       icon: PUSH_ICON,
-      badge: PUSH_ICON,
+      badge: PUSH_BADGE,
       tag: m.tag,
       // A newer alert for the same card replaces the older and buzzes again.
       renotify: true,
@@ -338,7 +339,7 @@ self.addEventListener("notificationclick", event => {
         await self.registration.showNotification("atrium: too late", {
           body: String(err.message || err),
           icon: data.icon,
-          badge: data.icon,
+          badge: PUSH_BADGE,
           tag,
           renotify: true
         })

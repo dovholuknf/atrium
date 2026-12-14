@@ -93,6 +93,9 @@ func hashBatch(ctx context.Context, r *Runner, dir string, env []string, shas []
 		if err != nil {
 			return nil, err
 		}
+		if a == nil {
+			a = make(map[string]string, len(b))
+		}
 		for c, p := range b {
 			a[c] = p
 		}

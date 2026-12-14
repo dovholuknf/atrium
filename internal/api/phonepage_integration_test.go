@@ -87,7 +87,7 @@ func TestPhonePageRouteAndManifest(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "json") && !strings.Contains(ct, "manifest") {
 		t.Errorf("manifest content type %q", ct)
 	}
-	for _, p := range []string{"/m/icons/icon-192.png", "/m/icons/icon-512.png", "/m/icons/icon-maskable-512.png", "/m/icons/apple-touch-icon.png"} {
+	for _, p := range []string{"/m/icons/icon-192.png", "/m/icons/icon-512.png", "/m/icons/icon-maskable-512.png", "/m/icons/apple-touch-icon.png", "/m/icons/badge-96.png"} {
 		if r := get(p); r.Code != 200 || r.Header().Get("Content-Type") != "image/png" {
 			t.Errorf("%s answered %d %q", p, r.Code, r.Header().Get("Content-Type"))
 		}
