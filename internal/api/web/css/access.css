@@ -128,3 +128,43 @@
 #ac-checks > div { margin: 3px 0; }
 .pv-wrap { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 @media (max-width: 520px) { .ac-add .ac-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 4px 0; } .ac-add .ac-grid > label { margin-top: 8px; } }
+
+  /* Experimental features: titled groups of tiles, each tile its switch name over its toggle, and a find box. */
+  .s-one .xfind { width: 100%; box-sizing: border-box; margin: 2px 0 12px; }
+  .xgroup { margin: 0 0 14px; }
+  .xgroup[hidden], .xrow[hidden] { display: none; }
+  .ac-sub { margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--stroke-dim); color: var(--teal);
+    font: 600 var(--fs-xs)/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
+  .xgroup { display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: 8px; }
+  .xgroup > .ac-sub { grid-column: 1 / -1; margin-bottom: 0; }
+  .xrow { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px 10px; position: relative;
+    border: 1px solid var(--stroke-dim); border-radius: var(--r-md); background: rgba(var(--sink-rgb),.5); }
+  .xrow:has(#s-operatorpush) { grid-column: 1 / -1; }
+  .xrow > label:first-child { color: var(--head); font: 600 var(--fs-sm)/1.3 var(--sans); }
+  .xrow > label:first-child .help { margin-left: 4px; vertical-align: middle; }
+  .xrow > label:first-child { padding-right: 40px; }
+  .xrow .ac-check { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--dim); font-size: var(--fs-sm); }
+  .xrow .ac-check label { display: inline-flex; align-items: center; gap: 8px; }
+  .xrow input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; position: absolute; top: 9px; right: 10px; width: 28px; height: 16px;
+    margin: 0; padding: 0; border-radius: 8px; border: 1px solid var(--stroke); background: rgba(var(--chip-rgb),.9); cursor: pointer;
+    transition: background .15s, border-color .15s; }
+  .xrow input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--label); transition: transform .15s, background .15s; }
+  .xrow input[type=checkbox]:checked { background: var(--teal); border-color: var(--teal); }
+  .xrow input[type=checkbox]:checked::after { transform: translateX(12px); background: var(--on-teal); }
+  .xrow input[type=checkbox]:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .xrow.found { animation: xfound 2.2s ease-out; }
+  @keyframes xfound {
+    0%, 55% { box-shadow: 0 0 0 2px var(--teal), 0 0 14px rgba(var(--teal-rgb),.55); }
+    100% { box-shadow: 0 0 0 2px transparent, 0 0 0 transparent; }
+  }
+  .s-one > .ac-block:has(.xfind) { max-width: 780px; }
+  .s-one .xfind { padding: 7px 10px; border: 1px solid var(--stroke); border-radius: var(--r-md);
+    background: rgba(var(--sink-rgb),.8); color: var(--body); font: var(--fs-sm) var(--sans); }
+  .s-one .xfind:focus { outline: none; border-color: var(--teal); }
+  .xgroup > .ac-sub { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
+  .xgroup > .ac-sub::before { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: rotate(45deg); transition: transform .15s; margin: -3px 4px 0 2px; }
+  .xgroup.shut > .ac-sub::before { transform: rotate(-45deg); margin: 0 4px 0 0; }
+  .xgroup > .ac-sub:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .xgroup.shut > .xrow { display: none; }

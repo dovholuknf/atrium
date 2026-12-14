@@ -209,17 +209,87 @@ function pvCopy(url, btn) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => { btn.textContent = "copied"; }, () => {});
 }
 
-// A page header's Share publicly, when nothing is set up, lands here as /#settings=<pane>.
-(function () {
-  const m = /^#settings=(.+)$/.exec(location.hash);
-  if (!m) return;
-  let pane = "";
-  try { pane = decodeURIComponent(m[1]); } catch (e) { return; }
-  addEventListener("load", () => {
-    try { document.getElementById("gear").click(); showSettingsPane(pane); } catch (e) {}
-    history.replaceState(null, "", location.pathname + location.search);
+// A link of the form /#settings=<pane>&find=<switch> opens settings on that pane and lights the row. The gear's own handler
+// is called directly, so a modal that is open does not stop it: the settings dialog is shown last and sits on top.
+function settingsDeepLink() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const pane = q.get("settings");
+  if (!pane) return false;
+  const find = (q.get("find") || "").trim().toLowerCase();
+  try {
+    if (!settingsDlg.open) document.getElementById("gear").onclick();
+    showSettingsPane(pane);
+    const f = document.getElementById("s-xfind");
+    if (f && f.value) { f.value = ""; f.dispatchEvent(new Event("input")); }
+    if (find) {
+      const rows = Array.from(document.querySelectorAll("#settings .pane:not([hidden]) .xrow, #settings .pane:not([hidden]) .s-grid > label"));
+      const hit = rows.find(r => (r.dataset.xname || r.textContent.trim().toLowerCase()) === find
+        || (r.querySelector("[data-flag]") || {}).dataset?.flag === find) || rows.find(r => (r.dataset.xname || r.textContent.trim().toLowerCase()).startsWith(find));
+      if (hit) {
+        document.querySelectorAll("#settings .found").forEach(r => r.classList.remove("found"));
+        xOpen(hit.closest(".xgroup"));
+        hit.scrollIntoView({ block: "center" });
+        void hit.offsetWidth;
+        hit.classList.add("found");
+        setTimeout(() => hit.classList.remove("found"), 2400);
+      }
+    }
+  } catch (e) {}
+  history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+addEventListener("load", settingsDeepLink);
+addEventListener("hashchange", settingsDeepLink);
+
+// Each experimental group folds on its heading, and the folds are kept in this browser. A find or a deep link opens the group it lands in.
+const xShut = () => { try { return JSON.parse(localStorage.getItem("atrium.xgroups") || "[]"); } catch (e) { return []; } };
+const xName = (g) => g.querySelector(".ac-sub").textContent.trim();
+function xPaint() {
+  const shut = xShut();
+  document.querySelectorAll("#settings .xgroup").forEach(g => {
+    const on = shut.includes(xName(g));
+    g.classList.toggle("shut", on);
+    g.querySelector(".ac-sub").setAttribute("aria-expanded", String(!on));
   });
-})();
+}
+function xOpen(g) {
+  if (!g) return;
+  try { localStorage.setItem("atrium.xgroups", JSON.stringify(xShut().filter(n => n !== xName(g)))); } catch (e) {}
+  xPaint();
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("#settings .xgroup > .ac-sub").forEach(h => { h.tabIndex = 0; h.setAttribute("role", "button"); });
+  xPaint();
+});
+function xToggle(h) {
+  const g = h.closest(".xgroup"), n = xName(g), shut = xShut();
+  try { localStorage.setItem("atrium.xgroups", JSON.stringify(shut.includes(n) ? shut.filter(x => x !== n) : shut.concat(n))); } catch (e) {}
+  xPaint();
+}
+document.addEventListener("click", (ev) => { const h = ev.target.closest && ev.target.closest("#settings .xgroup > .ac-sub"); if (h) xToggle(h); });
+document.addEventListener("keydown", (ev) => {
+  const h = ev.target.closest && ev.target.closest("#settings .xgroup > .ac-sub");
+  if (h && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); xToggle(h); }
+});
+
+// The find box narrows the tiles as you type, opens every group that still has one, and a group with none left hides.
+document.addEventListener("input", (ev) => {
+  const f = ev.target;
+  if (!f || f.id !== "s-xfind") return;
+  const q = f.value.trim().toLowerCase();
+  document.querySelectorAll("#settings .xgroup").forEach(g => {
+    let any = false;
+    g.querySelectorAll(".xrow").forEach(r => {
+      const on = !q || r.textContent.toLowerCase().includes(q) || (r.dataset.xname || "").includes(q)
+        || Array.from(r.querySelectorAll("[data-flag]")).some(i => i.dataset.flag.includes(q));
+      r.hidden = !on;
+      if (on) any = true;
+    });
+    g.hidden = !any;
+  });
+  xPaint();
+  if (q) document.querySelectorAll("#settings .xgroup:not([hidden])").forEach(g => g.classList.remove("shut"));
+});
 
 // A form's ? bubble opens in the empty space right of the form block, never over a field, and docks at the bottom of a
 // narrow window. It is the board's own #tip panel.

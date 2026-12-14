@@ -1405,9 +1405,9 @@ function termChildInfo(t, pool) {
   all.forEach(c => by[bucket(c)].push(c));
   by.ended.sort((a, b) => cardIdleSeconds(a) - cardIdleSeconds(b));
   return { total: all.length, shown: shown.length, hidden: hidden.length, paused, dead: hidden.length - paused,
-    running: termKidsCount(t.id, workingNow, visible), waiting, by,
+    running: by.working.length, waiting, by,
     // What the popup lists: who needs you, who is working, whose move it is, then the last few that ended.
-    list: typeof flagOn === "function" && flagOn("kids") ? by.need.concat(by.working, by.move, by.ended.slice(0, 3)) : waiting.concat(shown.filter(c => !waiting.includes(c))) };
+    list: by.need.concat(by.working, by.move, by.ended.slice(0, 3)) };
 }
 // The cards under `id`, at any depth, that satisfy `pred`.
 function collectKids(id, pred, kids) {

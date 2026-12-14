@@ -2128,81 +2128,158 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <div class="field s-one">
       <div class="ac-block">
         <h4 class="ac-title">Experimental <span class="help" tabindex="0" data-tip="Not finished. Off hides every way in, and turning one on again brings it back as it was. Kept in this browser only.">?</span></h4>
-        <div class="ac-grid s-grid">
-          <label>atrium tools over HTTP <span class="help" tabindex="0" data-tip="A claude card gets atrium-control from this room over HTTP, with a proof only its own environment holds, in place of a control or relay process per session. Applies to cards launched or resumed after it is switched on. Saved on this room.">?</span></label>
-          <label class="ac-check"><input id="s-mcphttp" type="checkbox" data-saves="saveMcpHTTP"> serve atrium-control over HTTP, no process per card</label>
-          <label>attention queue <span class="help" tabindex="0" data-tip="The asks waiting on you as an N for you pill beside the terminals filter box, which lists them in place of the sessions, with the ask picked over its card's terminal. It takes the place of the queue tab and of the questions chip on a terminal row.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="attention" onchange="flagSet(this.dataset.flag, this.checked)"> use the attention queue</label>
-          <label>audit <span class="help" tabindex="0" data-tip="The audit tab, on a hub.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="audit" onchange="flagSet(this.dataset.flag, this.checked)"> show audit tab</label>
-          <label>away rooms <span class="help" tabindex="0" data-tip="Mark a room away from the rooms popover or the room's own pane. An away room is left out of the rooms count and of differ, and launches skip it. The mark lives on the hub and clears when the room reconnects.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="roomoff" onchange="flagSet(this.dataset.flag, this.checked)"> use away rooms</label>
-          <label>backlog <span class="help" tabindex="0" data-tip="The backlog tab, on a hub.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="backlog" onchange="flagSet(this.dataset.flag, this.checked)"> show backlog tab</label>
-          <label>board <span class="help" tabindex="0" data-tip="The board tab: cards laid out as a board.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="board" onchange="flagSet(this.dataset.flag, this.checked)"> show board tab</label>
-          <label>card links by name <span class="help" tabindex="0" data-tip="The file links atrium hands out, in the session start text and from atrium_link, name the room and the card, as /room/&lt;room&gt;/&lt;card name&gt;/files/..., not its id. Links with an id keep working. Applies to cards started or resumed after it is switched on. Saved on this room.">?</span></label>
-          <label class="ac-check"><input id="s-namelinks" type="checkbox" data-saves="saveNameLinks"> link cards by name, not id</label>
-          <label>chat filters <span class="help" tabindex="0" data-tip="The chat tab gets the terminals tab's show, sort by and group bar, with the same buttons and the same saved state.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="chatbar" onchange="flagSet(this.dataset.flag, this.checked)"> filter bar on the chat tab</label>
-          <label>children list <span class="help" tabindex="0" data-tip="The children section of a card's hover: a split bar, then the children grouped as waiting, working, idle and terminated, with the last three terminated.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="kids" onchange="flagSet(this.dataset.flag, this.checked)"> group the children by state</label>
-          <label>ci loop <span class="help" tabindex="0" data-tip="The ci loop tab: what the push loop may do per project, its queue, a dry run of a request and every refusal. Sample data for now.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="ciloop" onchange="flagSet(this.dataset.flag, this.checked)"> show ci loop tab</label>
-          <label>codex status line <span class="help" tabindex="0" data-tip="A codex card shows atrium's status line and posts its 5h, weekly and context percents to this room. Needs the Custom status line feature in codex 0.174 or later. Applies to cards launched or resumed after it is switched on. Saved on this room.">?</span></label>
-          <label class="ac-check"><input id="s-codexsl" type="checkbox" data-saves="saveCodexStatusline"> give codex cards atrium's status line</label>
-          <label>end or take over an outside session <span class="help" tabindex="0" data-tip="The dialog for a session running in a terminal atrium does not hold gets working end it and take it over buttons.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="takeover" onchange="flagSet(this.dataset.flag, this.checked)"> end it and take it over</label>
-          <label>gate bar <span class="help" tabindex="0" data-tip="The bar under a card's terminal that shows its open gate or ask with the queue's buttons.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="gatebar" onchange="flagSet(this.dataset.flag, this.checked)"> bar under the terminal</label>
-          <label>history <span class="help" tabindex="0" data-tip="The history tab.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="history" onchange="flagSet(this.dataset.flag, this.checked)"> show history tab</label>
-          <label>hub documents <span class="help" tabindex="0" data-tip="The hub documents on the files tab, and on the phone's files list.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="hubdocs" onchange="flagSet(this.dataset.flag, this.checked)"> show hub documents</label>
-          <label>items <span class="help" tabindex="0" data-tip="The items tab on a hub, and the items door on the phone.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="items" onchange="flagSet(this.dataset.flag, this.checked)"> show items tab</label>
-          <label>keep to the card folder <span class="help" tabindex="0" data-tip="With the guard on, a card may not write or make a folder in the card root outside its own folder, so nothing is left behind when it closes. Applies to cards started after it is switched on. Saved on this room.">?</span></label>
-          <label class="ac-check"><input id="s-guardroot" type="checkbox" data-saves="saveGuardRoot"> refuse writes outside the card's folder</label>
-          <label>live previews <span class="help" tabindex="0" data-tip="An open file preview checks its file every few seconds and redraws when it changes, keeping its place. A deleted file says so. Kept in this browser only.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="previewlive" onchange="flagSet(this.dataset.flag, this.checked)"> refresh previews when the file changes</label>
-          <label>mark up previews <span class="help" tabindex="0" data-tip="Draw arrows, circles and boxes on a card's preview page, a note on each, and send them to the card in one message: Mark up the page in the page's header. Needs share previews on. Kept in this browser only.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="markup" onchange="flagSet(this.dataset.flag, this.checked)"> mark up preview pages</label>
-          <label>mic lock <span class="help" tabindex="0" data-tip="While you dictate, the text box or terminal the words are going to is locked and marked, so typing cannot disturb them. With nothing to type into, a bubble offers the words with a Copy to clipboard button.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="miclock" onchange="flagSet(this.dataset.flag, this.checked)"> lock and mark the target while dictating</label>
-          <label>operator pushes <span class="help" tabindex="0" data-tip="Lets you push to the hub, main included, from your own shell with a token you make here. The hub keeps only its hash. Cards keep their own tokens and still cannot move main. Saved on the hub.">?</span></label>
-          <div class="ac-check"><label><input id="s-operatorpush" type="checkbox" data-saves="saveOperatorPush"> let me push to the hub with a token</label>
-            <span id="s-operatorpush-tok"><button type="button" onclick="newOperatorPushToken()">make a push token</button>
-              <button type="button" data-revoke hidden onclick="revokeOperatorPushToken()">revoke it</button></span>
-            <code id="s-operatorpush-out" hidden></code></div>
-          <label>pane chat toggle <span class="help" tabindex="0" data-tip="A chat and terminal toggle in each terminal pane's header. It flips that one card's pane between its terminal and its chat view, and remembers the choice per card.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="panechat" onchange="flagSet(this.dataset.flag, this.checked)"> chat or terminal in each pane</label>
-          <label>park <span class="help" tabindex="0" data-tip="A park item in a terminal row's right-click menu, which stops the card's process now so it uses no cpu and no memory. A parked card stays on the board and shows as asleep: faded and hatched, with a moon and a dormant chip. Resume starts the same conversation again.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="park" onchange="flagSet(this.dataset.flag, this.checked)"> use park and the asleep look</label>
-          <label>pulls <span class="help" tabindex="0" data-tip="The pulls tab.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="pulls" onchange="flagSet(this.dataset.flag, this.checked)"> show pulls tab</label>
-          <label>queue <span class="help" tabindex="0" data-tip="The queue tab and the count of asks waiting on you in the header.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="queue" onchange="flagSet(this.dataset.flag, this.checked)"> queue tab and its badge</label>
-          <label>reply timing <span class="help" tabindex="0" data-tip="The phone page times each reply, from the room storing it to its text on screen, and sends the steps to the room's log as [replytime] lines. This browser only. On the phone, open /m?replytime=1.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="replytime" onchange="flagSet(this.dataset.flag, this.checked)"> time replies on the phone page</label>
-          <label>repos <span class="help" tabindex="0" data-tip="The repos tab, on a hub.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="hubrepos" onchange="flagSet(this.dataset.flag, this.checked)"> show repos tab</label>
-          <label>restart heads-up <span class="help" tabindex="0" data-tip="A countdown with a pause button before a deploy restarts atrium, a cover while it is away and a note when it is back. Also the board updated notice with its Reload button.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="headsup" onchange="flagSet(this.dataset.flag, this.checked)"> use the restart heads-up</label>
-          <label>review <span class="help" tabindex="0" data-tip="Walking an agent's changes: the walk ready chip on a done card and its toast, Review the changes in the card menu, the review drawer beside the terminal, the review view in the chat tab, and a pull's walk page.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="walk" onchange="flagSet(this.dataset.flag, this.checked)"> use the review</label>
-          <label>share previews <span class="help" tabindex="0" data-tip="Share one markdown or html page with anyone through a zrok share: the Share publicly button in a page header, and Share previews with anyone under settings, accessing atrium. Off hides both. Kept in this browser only.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="previews" onchange="flagSet(this.dataset.flag, this.checked)"> use share previews</label>
-          <label>stack <span class="help" tabindex="0" data-tip="The stack tab.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="stack" onchange="flagSet(this.dataset.flag, this.checked)"> show stack tab</label>
-          <label>stalls</label>
-          <label class="ac-check"><input type="checkbox" data-flag="stalls" onchange="flagSet(this.dataset.flag, this.checked)"> record board stalls to the room log</label>
-          <label>stuck in a tool call <span class="help" tabindex="0" data-tip="A card whose tool call has run 15 minutes or more while its processes used almost no CPU is flagged stuck, and its launcher is told. Saved on this room.">?</span></label>
-          <label class="ac-check"><input id="s-stuckintool" type="checkbox" data-saves="saveStuckInTool"> flag a tool call that waits on nothing</label>
-          <label>trash <span class="help" tabindex="0" data-tip="Terminate moves the card to a trash for 7 days instead of deleting its folder and branch. A trash chip on the terminals tab lists what is there, with undo and delete now, and a toast offers undo. Off is the terminate that deletes.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="trash" onchange="flagSet(this.dataset.flag, this.checked)"> terminate moves to the trash</label>
-          <label>waiting-on-you chip <span class="help" tabindex="0" data-tip="A chip on a terminal row with the questions and approvals that card has waiting on you. Click it to open them.">?</span></label>
-          <label class="ac-check"><input type="checkbox" data-flag="waitchip" onchange="flagSet(this.dataset.flag, this.checked)"> chip on terminal rows</label>
-        </div>
+        <input type="search" id="s-xfind" class="xfind" placeholder="find a switch" aria-label="find an experimental switch" autocomplete="off">
+        <section class="xgroup">
+          <h5 class="ac-sub">tabs</h5>
+          <div class="xrow" data-xname="audit">
+            <label>audit <span class="help" tabindex="0" data-tip="The audit tab, on a hub.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="audit" onchange="flagSet(this.dataset.flag, this.checked)"> show audit tab</label>
+          </div>
+          <div class="xrow" data-xname="backlog">
+            <label>backlog <span class="help" tabindex="0" data-tip="The backlog tab, on a hub.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="backlog" onchange="flagSet(this.dataset.flag, this.checked)"> show backlog tab</label>
+          </div>
+          <div class="xrow" data-xname="board">
+            <label>board <span class="help" tabindex="0" data-tip="The board tab: cards laid out as a board.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="board" onchange="flagSet(this.dataset.flag, this.checked)"> show board tab</label>
+          </div>
+          <div class="xrow" data-xname="chat filters">
+            <label>chat filters <span class="help" tabindex="0" data-tip="The chat tab gets the terminals tab's show, sort by and group bar, with the same buttons and the same saved state.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="chatbar" onchange="flagSet(this.dataset.flag, this.checked)"> filter bar on the chat tab</label>
+          </div>
+          <div class="xrow" data-xname="ci loop">
+            <label>ci loop <span class="help" tabindex="0" data-tip="The ci loop tab: what the push loop may do per project, its queue, a dry run of a request and every refusal. Sample data for now.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="ciloop" onchange="flagSet(this.dataset.flag, this.checked)"> show ci loop tab</label>
+          </div>
+          <div class="xrow" data-xname="history">
+            <label>history <span class="help" tabindex="0" data-tip="The history tab.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="history" onchange="flagSet(this.dataset.flag, this.checked)"> show history tab</label>
+          </div>
+          <div class="xrow" data-xname="hub documents">
+            <label>hub documents <span class="help" tabindex="0" data-tip="The hub documents on the files tab, and on the phone's files list.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="hubdocs" onchange="flagSet(this.dataset.flag, this.checked)"> show hub documents</label>
+          </div>
+          <div class="xrow" data-xname="items">
+            <label>items <span class="help" tabindex="0" data-tip="The items tab on a hub, and the items door on the phone.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="items" onchange="flagSet(this.dataset.flag, this.checked)"> show items tab</label>
+          </div>
+          <div class="xrow" data-xname="pulls">
+            <label>pulls <span class="help" tabindex="0" data-tip="The pulls tab.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="pulls" onchange="flagSet(this.dataset.flag, this.checked)"> show pulls tab</label>
+          </div>
+          <div class="xrow" data-xname="queue">
+            <label>queue <span class="help" tabindex="0" data-tip="The queue tab and the count of asks waiting on you in the header.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="queue" onchange="flagSet(this.dataset.flag, this.checked)"> queue tab and its badge</label>
+          </div>
+          <div class="xrow" data-xname="repos">
+            <label>repos <span class="help" tabindex="0" data-tip="The repos tab, on a hub.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="hubrepos" onchange="flagSet(this.dataset.flag, this.checked)"> show repos tab</label>
+          </div>
+          <div class="xrow" data-xname="stack">
+            <label>stack <span class="help" tabindex="0" data-tip="The stack tab.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="stack" onchange="flagSet(this.dataset.flag, this.checked)"> show stack tab</label>
+          </div>
+        </section>
+        <section class="xgroup">
+          <h5 class="ac-sub">card and terminal</h5>
+          <div class="xrow" data-xname="attention queue">
+            <label>attention queue <span class="help" tabindex="0" data-tip="The asks waiting on you as an N for you pill beside the terminals filter box, which lists them in place of the sessions, with the ask picked over its card's terminal. It takes the place of the queue tab and of the questions chip on a terminal row.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="attention" onchange="flagSet(this.dataset.flag, this.checked)"> use the attention queue</label>
+          </div>
+          <div class="xrow" data-xname="end or take over an outside session">
+            <label>end or take over an outside session <span class="help" tabindex="0" data-tip="The dialog for a session running in a terminal atrium does not hold gets working end it and take it over buttons.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="takeover" onchange="flagSet(this.dataset.flag, this.checked)"> end it and take it over</label>
+          </div>
+          <div class="xrow" data-xname="gate bar">
+            <label>gate bar <span class="help" tabindex="0" data-tip="The bar under a card's terminal that shows its open gate or ask with the queue's buttons.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="gatebar" onchange="flagSet(this.dataset.flag, this.checked)"> bar under the terminal</label>
+          </div>
+          <div class="xrow" data-xname="pane chat toggle">
+            <label>pane chat toggle <span class="help" tabindex="0" data-tip="A chat and terminal toggle in each terminal pane's header. It flips that one card's pane between its terminal and its chat view, and remembers the choice per card.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="panechat" onchange="flagSet(this.dataset.flag, this.checked)"> chat or terminal in each pane</label>
+          </div>
+          <div class="xrow" data-xname="park">
+            <label>park <span class="help" tabindex="0" data-tip="A park item in a terminal row's right-click menu, which stops the card's process now so it uses no cpu and no memory. A parked card stays on the board and shows as asleep: faded and hatched, with a moon and a dormant chip. Resume starts the same conversation again.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="park" onchange="flagSet(this.dataset.flag, this.checked)"> use park and the asleep look</label>
+          </div>
+          <div class="xrow" data-xname="review">
+            <label>review <span class="help" tabindex="0" data-tip="Walking an agent's changes: the walk ready chip on a done card and its toast, Review the changes in the card menu, the review drawer beside the terminal, the review view in the chat tab, and a pull's walk page.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="walk" onchange="flagSet(this.dataset.flag, this.checked)"> use the review</label>
+          </div>
+          <div class="xrow" data-xname="trash">
+            <label>trash <span class="help" tabindex="0" data-tip="Terminate moves the card to a trash for 7 days instead of deleting its folder and branch. A trash chip on the terminals tab lists what is there, with undo and delete now, and a toast offers undo. Off is the terminate that deletes.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="trash" onchange="flagSet(this.dataset.flag, this.checked)"> terminate moves to the trash</label>
+          </div>
+          <div class="xrow" data-xname="waiting-on-you chip">
+            <label>waiting-on-you chip <span class="help" tabindex="0" data-tip="A chip on a terminal row with the questions and approvals that card has waiting on you. Click it to open them.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="waitchip" onchange="flagSet(this.dataset.flag, this.checked)"> chip on terminal rows</label>
+          </div>
+        </section>
+        <section class="xgroup">
+          <h5 class="ac-sub">board</h5>
+          <div class="xrow" data-xname="away rooms">
+            <label>away rooms <span class="help" tabindex="0" data-tip="Mark a room away from the rooms popover or the room's own pane. An away room is left out of the rooms count and of differ, and launches skip it. The mark lives on the hub and clears when the room reconnects.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="roomoff" onchange="flagSet(this.dataset.flag, this.checked)"> use away rooms</label>
+          </div>
+          <div class="xrow" data-xname="live previews">
+            <label>live previews <span class="help" tabindex="0" data-tip="An open file preview checks its file every few seconds and redraws when it changes, keeping its place. A deleted file says so. Kept in this browser only.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="previewlive" onchange="flagSet(this.dataset.flag, this.checked)"> refresh previews when the file changes</label>
+          </div>
+          <div class="xrow" data-xname="mark up previews">
+            <label>mark up previews <span class="help" tabindex="0" data-tip="Draw arrows, circles and boxes on a card's preview page, a note on each, and send them to the card in one message: Mark up the page in the page's header. Needs share previews on. Kept in this browser only.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="markup" onchange="flagSet(this.dataset.flag, this.checked)"> mark up preview pages</label>
+          </div>
+          <div class="xrow" data-xname="mic lock">
+            <label>mic lock <span class="help" tabindex="0" data-tip="While you dictate, the text box or terminal the words are going to is locked and marked, so typing cannot disturb them. With nothing to type into, a bubble offers the words with a Copy to clipboard button.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="miclock" onchange="flagSet(this.dataset.flag, this.checked)"> lock and mark the target while dictating</label>
+          </div>
+          <div class="xrow" data-xname="reply timing">
+            <label>reply timing <span class="help" tabindex="0" data-tip="The phone page times each reply, from the room storing it to its text on screen, and sends the steps to the room's log as [replytime] lines. This browser only. On the phone, open /m?replytime=1.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="replytime" onchange="flagSet(this.dataset.flag, this.checked)"> time replies on the phone page</label>
+          </div>
+          <div class="xrow" data-xname="restart heads-up">
+            <label>restart heads-up <span class="help" tabindex="0" data-tip="A countdown with a pause button before a deploy restarts atrium, a cover while it is away and a note when it is back. Also the board updated notice with its Reload button.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="headsup" onchange="flagSet(this.dataset.flag, this.checked)"> use the restart heads-up</label>
+          </div>
+          <div class="xrow" data-xname="share previews">
+            <label>share previews <span class="help" tabindex="0" data-tip="Share one markdown or html page with anyone through a zrok share: the Share publicly button in a page header, and Share previews with anyone under settings, accessing atrium. Off hides both. Kept in this browser only.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="previews" onchange="flagSet(this.dataset.flag, this.checked)"> use share previews</label>
+          </div>
+          <div class="xrow" data-xname="stalls">
+            <label>stalls</label>
+            <label class="ac-check"><input type="checkbox" data-flag="stalls" onchange="flagSet(this.dataset.flag, this.checked)"> record board stalls to the room log</label>
+          </div>
+        </section>
+        <section class="xgroup">
+          <h5 class="ac-sub">saved on this room</h5>
+          <div class="xrow" data-xname="atrium tools over http">
+            <label>atrium tools over HTTP <span class="help" tabindex="0" data-tip="A claude card gets atrium-control from this room over HTTP, with a proof only its own environment holds, in place of a control or relay process per session. Applies to cards launched or resumed after it is switched on. Saved on this room.">?</span></label>
+            <label class="ac-check"><input id="s-mcphttp" type="checkbox" data-saves="saveMcpHTTP"> serve atrium-control over HTTP, no process per card</label>
+          </div>
+          <div class="xrow" data-xname="card links by name">
+            <label>card links by name <span class="help" tabindex="0" data-tip="The file links atrium hands out, in the session start text and from atrium_link, name the room and the card, as /room/&lt;room&gt;/&lt;card name&gt;/files/..., not its id. Links with an id keep working. Applies to cards started or resumed after it is switched on. Saved on this room.">?</span></label>
+            <label class="ac-check"><input id="s-namelinks" type="checkbox" data-saves="saveNameLinks"> link cards by name, not id</label>
+          </div>
+          <div class="xrow" data-xname="codex status line">
+            <label>codex status line <span class="help" tabindex="0" data-tip="A codex card shows atrium's status line and posts its 5h, weekly and context percents to this room. Needs the Custom status line feature in codex 0.174 or later. Applies to cards launched or resumed after it is switched on. Saved on this room.">?</span></label>
+            <label class="ac-check"><input id="s-codexsl" type="checkbox" data-saves="saveCodexStatusline"> give codex cards atrium's status line</label>
+          </div>
+          <div class="xrow" data-xname="keep to the card folder">
+            <label>keep to the card folder <span class="help" tabindex="0" data-tip="With the guard on, a card may not write or make a folder in the card root outside its own folder, so nothing is left behind when it closes. Applies to cards started after it is switched on. Saved on this room.">?</span></label>
+            <label class="ac-check"><input id="s-guardroot" type="checkbox" data-saves="saveGuardRoot"> refuse writes outside the card's folder</label>
+          </div>
+          <div class="xrow" data-xname="operator pushes">
+            <label>operator pushes <span class="help" tabindex="0" data-tip="Lets you push to the hub, main included, from your own shell with a token you make here. The hub keeps only its hash. Cards keep their own tokens and still cannot move main. Saved on the hub.">?</span></label>
+            <div class="ac-check"><label><input id="s-operatorpush" type="checkbox" data-saves="saveOperatorPush"> let me push to the hub with a token</label>
+              <span id="s-operatorpush-tok"><button type="button" onclick="newOperatorPushToken()">make a push token</button>
+                <button type="button" data-revoke hidden onclick="revokeOperatorPushToken()">revoke it</button></span>
+              <code id="s-operatorpush-out" hidden></code></div>
+          </div>
+          <div class="xrow" data-xname="stuck in a tool call">
+            <label>stuck in a tool call <span class="help" tabindex="0" data-tip="A card whose tool call has run 15 minutes or more while its processes used almost no CPU is flagged stuck, and its launcher is told. Saved on this room.">?</span></label>
+            <label class="ac-check"><input id="s-stuckintool" type="checkbox" data-saves="saveStuckInTool"> flag a tool call that waits on nothing</label>
+          </div>
+        </section>
       </div>
 
       <div class="ac-block">

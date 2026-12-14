@@ -3,6 +3,8 @@
 package claudeconf
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -312,5 +314,92 @@ func TestAGateUnderANarrowMatcherIsNotFolded(t *testing.T) {
 	got := preToolCommands(t, path)
 	if len(got) != 2 || got[0] != testExe+" hook --event permission" || got[1] != testExe+" hook --event tool-start" {
 		t.Fatalf("a gate the operator narrowed was folded: %q", got)
+	}
+}
+
+func TestCopilotFoldsItsPreToolUseIntoOneHookAndOldRowsUpgrade(t *testing.T) {
+	withGitBash(t)
+	home := t.TempDir()
+	tg := CopilotAt(home)
+	path := filepath.Join(home, "hooks", "atrium.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[` +
+		`{"type":"command","command":"` + testExe + ` hook --event permission --runner copilot","timeout":86400},` +
+		`{"type":"command","command":"` + testExe + ` hook --event tool-start --runner copilot"}]}]}}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep, _, err := InstallOnlyTarget(tg, testExe, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := preToolCommands(t, path)
+	if len(got) != 1 || !strings.Contains(got[0], "--event "+foldedArg+" --runner copilot") {
+		t.Fatalf("wanted one folded copilot hook, got %q", got)
+	}
+	if rep.Missing != 0 {
+		t.Fatalf("missing %d after the upgrade: %+v", rep.Missing, rep.Hooks)
+	}
+}
+
+func TestSplitPreToolRowsReadStaleAndTheFixFoldsThem(t *testing.T) {
+	path := withHome(t, `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[`+
+		`{"type":"command","command":"`+testExe+` hook --event permission","timeout":86400},`+
+		`{"type":"command","command":"`+testExe+` hook --event pre-tool-use"},`+
+		`{"type":"command","command":"`+testExe+` hook --event tool-start"}]}]}}`)
+	withMachineRoom(t, "")
+
+	rep, err := Inspect(testExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := 0
+	for _, h := range rep.Hooks {
+		if h.Hook == "PreToolUse" && !h.Installed {
+			t.Fatalf("%s row reads missing on split rows: %+v", h.Event, h)
+		}
+		if h.Event == permissionEvent || h.Event == "tool-start" {
+			if !h.Stale {
+				t.Fatalf("%s row reads current on split rows: %+v", h.Event, h)
+			}
+			stale++
+		}
+	}
+	if stale != 2 {
+		t.Fatalf("stale %d", stale)
+	}
+
+	if _, _, err := Install(testExe); err != nil {
+		t.Fatal(err)
+	}
+	if got := preToolCommands(t, path); len(got) != 1 || got[0] != testExe+" hook --event "+foldedArg {
+		t.Fatalf("wanted the one folded row, got %q", got)
+	}
+	rep, err = Inspect(testExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range rep.Hooks {
+		if h.Hook == "PreToolUse" && (!h.Installed || h.Stale) {
+			t.Fatalf("%s row after the fix: %+v", h.Event, h)
+		}
+	}
+}
+
+func TestSplitRowsOfTheMachineRoomAreNotStaleToASecondRoom(t *testing.T) {
+	withHome(t, `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[`+
+		`{"type":"command","command":"C:/m/atrium.exe hook --event permission","timeout":86400},`+
+		`{"type":"command","command":"C:/m/atrium.exe hook --event tool-start"}]}]}}`)
+	withMachineRoom(t, "C:/m/atrium.exe")
+	rep, err := Inspect("C:/s/atrium.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range rep.Hooks {
+		if h.Hook == "PreToolUse" && (!h.Installed || h.Stale) {
+			t.Fatalf("%s row reads stale to the second room: %+v", h.Event, h)
+		}
 	}
 }

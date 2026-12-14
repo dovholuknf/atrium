@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
+	"github.com/dovholuknf/atrium/internal/base/testguard"
 	"github.com/dovholuknf/atrium/internal/base/testwait"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/runnerprofile"
@@ -617,6 +618,7 @@ func findCard(t *testing.T, humanAddr, name string) (boardCard, bool) {
 // never the machine's location file.
 func startTestDaemon(t *testing.T) (agentAddr, humanAddr string) {
 	t.Helper()
+	testguard.NoLeftovers(t)
 	old := log.Writer()
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(old) })
@@ -624,10 +626,12 @@ func startTestDaemon(t *testing.T) (agentAddr, humanAddr string) {
 	for attempt := 0; attempt < 5; attempt++ {
 		agentAddr, humanAddr = freeAddrs(t)
 		dir := t.TempDir()
+		dbPath := filepath.ToSlash(filepath.Join(dir, "atrium.db"))
+		ptyHostOff(t, dbPath)
 		d, err := daemon.New(daemon.Options{
 			AgentAddr:    agentAddr,
 			HumanAddr:    humanAddr,
-			DBPath:       filepath.ToSlash(filepath.Join(dir, "atrium.db")),
+			DBPath:       dbPath,
 			LongPoll:     2 * time.Second,
 			LocationFile: filepath.Join(dir, "daemon.json"),
 		})
@@ -673,6 +677,19 @@ func startTestDaemon(t *testing.T) (agentAddr, humanAddr string) {
 	}
 	t.Fatalf("test daemon never bound its ports: %v", lastErr)
 	return "", ""
+}
+
+// ptyHostOff turns the setting off before the daemon opens the database, so a test daemon never starts a pty host.
+func ptyHostOff(t *testing.T, dbPath string) {
+	t.Helper()
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SetSetting(store.SettingPtyHost, "off"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // freeAddrs holds both listeners open until both ports are chosen, so the two cannot be equal.

@@ -356,7 +356,8 @@ function peekKidWord(c, key) {
   }
   return key === "move" ? "idle" : "working";
 }
-function peekKidsHtmlGrouped(info) {
+function peekKidsHtml(info) {
+  if (!info) return "";
   const row = (c, key) => `<div class="peek-kidrow ${key}"><button type="button" class="peek-kid link" data-id="${esc(c.id)}" data-tip="open its card" onclick="peekOpenKid(this.dataset.id)">${
     esc(peekKidName(c, info.list))}</button><span class="peek-kidst">${esc(peekKidWord(c, key))}</span></div>`;
   const bar = ["need", "working", "move", "paused", "ended"].filter(k => info.by[k].length)
@@ -370,24 +371,6 @@ function peekKidsHtmlGrouped(info) {
   const left = [pz && pz + " paused", older && older + " more terminated"].filter(Boolean).join(" · ");
   const more = left ? `<div class="peek-kidmore">${esc(left)}</div>` : "";
   return `<div class="peek-sec kids" data-drawer="kids" data-label="children" data-sum="${esc(peekKidsSummary(info))}"><div class="peek-kidbar">${bar}</div>${groups}${more}</div>`;
-}
-function peekKidsSummaryPlain(info) {
-  const dead = info.hidden - info.paused;
-  return [info.total, info.waiting.length && info.waiting.length + " need you", info.running && info.running + " running",
-    info.paused && info.paused + " paused", dead && dead + " dead"].filter(Boolean).join(" · ");
-}
-function peekKidsHtmlPlain(info) {
-  if (!info) return "";
-  const lines = info.list.map(c => {
-    const st = typeof peekStatus === "function" ? peekStatus(c) : null;
-    return `<div class="peek-kidrow"><button type="button" class="peek-kid link" data-id="${esc(c.id)}" data-tip="open its card" onclick="peekOpenKid(this.dataset.id)">${
-      esc(peekKidName(c, info.list))}</button>${st ? `<span class="peek-kidst ${esc(st.cls)}">${esc(st.word)}</span>` : ""}</div>`;
-  }).join("");
-  return `<div class="peek-sec kids" data-drawer="kids" data-label="children" data-sum="${esc(peekKidsSummaryPlain(info))}">${lines}</div>`;
-}
-function peekKidsHtml(info) {
-  if (!info) return "";
-  return typeof flagOn === "function" && flagOn("kids") ? peekKidsHtmlGrouped(info) : peekKidsHtmlPlain(info);
 }
 // A child named in the section opens its card: attached where it has a terminal, its settings where it has not.
 function peekOpenKid(id) {

@@ -19,7 +19,7 @@ import (
 //   - err non-nil: it tried and could not read. The reader logs it once; the
 //     caller answers from the screen.
 //
-// A new runner (codex's rollout, gemini's chat log) is one more reader in
+// A new runner (gemini's chat log) is one more reader in
 // transcriptReaders. The reader owns its own bounds and cache.
 type transcriptReader interface {
 	page(t *store.Task, n int, before time.Time) (pg replyPage, ok bool, err error)
@@ -27,7 +27,7 @@ type transcriptReader interface {
 
 // transcriptReaders are tried in order, the first with an answer wins.
 func (d *Daemon) transcriptReaders() []transcriptReader {
-	return []transcriptReader{claudeReader{d}, opencodeSource(d)}
+	return []transcriptReader{claudeReader{d}, opencodeSource(d), codexReader{d}}
 }
 
 // claudeReader reads Claude Code's JSONL transcript. It is repliesPage's

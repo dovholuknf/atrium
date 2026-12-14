@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,9 @@ func TestMain(m *testing.M) {
 	rolebin.Executable = builtAtrium
 	before := testguard.Children()
 	code := m.Run()
-	if left := testguard.Leftovers(before, 10*time.Second); left != "" {
+	// the restart chain's helpers start the next generation detached on purpose, and Leftovers would kill it
+	chainHelper := len(os.Args) > 1 && strings.Contains(os.Args[1], "TestRestartChainHelper")
+	if left := leftovers(before, chainHelper); left != "" {
 		fmt.Fprintf(os.Stderr, "FAIL: processes the tests started outlived them, now stopped: %s\n", left)
 		code = 1
 	}
@@ -29,3 +32,10 @@ func TestMain(m *testing.M) {
 }
 
 func builtAtrium() (string, error) { return testguard.BuiltAtrium() }
+
+func leftovers(before map[int]string, chainHelper bool) string {
+	if chainHelper {
+		return ""
+	}
+	return testguard.Leftovers(before, 10*time.Second)
+}

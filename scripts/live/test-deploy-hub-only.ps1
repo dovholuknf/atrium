@@ -1,6 +1,7 @@
 # Proves deploy-hub-only.ps1 waits on nothing under -NoGate, whose caller already waited and already covered the boards,
 # and exits 3 with the hub untouched when a new context or the board holds it. Runs the real script beside a fake
-# live-common.ps1 that records each step.
+# live-common.ps1 that records each step. A run whose hub came up and held exits 0 to a caller in the same session,
+# whatever the last native command it ran exited with.
 # Usage: pwsh -NoProfile -File scripts/live/test-deploy-hub-only.ps1
 $ErrorActionPreference = 'Stop'
 $fail = 0
@@ -24,7 +25,7 @@ function Invoke-HeadsUp { Step 'heads-up'; $env:FAKE_BOARD -ne 'paused' }
 function Save-Revert { Step 'save-revert' }
 function Stop-Hub { Step 'stop-hub' }
 function Install-Atrium { Step 'install'; $true }
-function Start-Hub { Step 'start-hub' }
+function Start-Hub { Step 'start-hub'; $global:LASTEXITCODE = 1 }
 function Wait-Hub($s) { [pscustomobject]@{ build = 'b'; only = ''; rooms = 1 } }
 function Wait-RoomAttached($t) { [pscustomobject]@{ since = Get-Date } }
 function Get-RoomLink { 'up' }
@@ -51,6 +52,10 @@ function Get-RoomLink { 'up' }
 
   $r = Invoke-HubOnly @() '' 'paused'
   Check 'a board that pauses the restart exits 3 and the hub is never stopped' ($r.code -eq 3 -and $r.steps -eq 'wait-contexts,heads-up')
+
+  $env:FAKE_CONTEXTS = ''; $env:FAKE_BOARD = ''
+  & (Join-Path $tmp 'deploy-hub-only.ps1') -NoGate | Out-Null
+  Check 'a hub that came up and held is exit 0 to atrium-deploy, though quser exited 1 in Start-Hub' ($LASTEXITCODE -eq 0)
 
   $deploy = Get-Content -Raw "$PSScriptRoot\atrium-deploy.ps1"
   Check 'atrium-deploy calls the hub-only exit 3 held, not success' ($deploy -match "\`$code -eq 3\) \{ 'held - ")

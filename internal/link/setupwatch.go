@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -156,7 +157,9 @@ func (p *Proxy) readSetup(ctx context.Context, room string) *wire.RoomSetup {
 		TwoGates   bool   `json:"two_gates"`
 		CardGuard  bool   `json:"card_guard"`
 		Hooks      []struct {
-			Stale bool `json:"stale"`
+			Stale     bool `json:"stale"`
+			Installed bool `json:"installed"`
+			Optional  bool `json:"optional"`
 		} `json:"hooks"`
 	}
 	var health struct {
@@ -190,6 +193,9 @@ func (p *Proxy) readSetup(ctx context.Context, room string) *wire.RoomSetup {
 	for _, h := range hooks.Hooks {
 		if h.Stale {
 			f.HooksStale++
+		}
+		if !h.Installed && !h.Optional {
+			f.HooksAbsent++
 		}
 	}
 	f.Build, f.Go = health.Build, health.Go
@@ -239,11 +245,18 @@ func (p *Proxy) setupIssues(ctx context.Context, f *wire.RoomSetup) []wire.Setup
 			missing--
 		}
 		if missing > 0 {
-			text := fmt.Sprintf("atrium claude hooks: %d missing", missing)
-			if f.HooksStale > 0 {
-				text += fmt.Sprintf(", %d stale", f.HooksStale)
+			// Missing counts every row to fix, so a stale row is in it once already and is said only as stale.
+			var parts []string
+			if f.HooksAbsent > 0 {
+				parts = append(parts, fmt.Sprintf("%d missing", f.HooksAbsent))
 			}
-			issues = append(issues, wire.SetupIssue{Kind: "hooks", Text: text})
+			if f.HooksStale > 0 {
+				parts = append(parts, fmt.Sprintf("%d stale", f.HooksStale))
+			}
+			if rest := missing - f.HooksAbsent - f.HooksStale; rest > 0 {
+				parts = append(parts, fmt.Sprintf("%d to fix", rest))
+			}
+			issues = append(issues, wire.SetupIssue{Kind: "hooks", Text: "atrium claude hooks: " + strings.Join(parts, ", ")})
 		}
 	}
 	if f.NoCardGuard {

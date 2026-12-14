@@ -120,7 +120,7 @@ func TestCopilotHooksAreWiredIntoTheRowsCopilotHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"session --event start --runner copilot", "turn --event end --runner copilot",
-		"hook --event permission --runner copilot", `"timeout": 86400`} {
+		"hook --event pre-tool-all --runner copilot", `"timeout": 86400`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("atrium.json has no %q:\n%s", want, raw)
 		}

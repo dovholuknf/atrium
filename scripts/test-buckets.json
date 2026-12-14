@@ -316,7 +316,7 @@
       "file": "scripts/board-tests/settings.js",
       "page": "settings, themes and skins, providers, preferences",
       "units": [
-        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "previewLive", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "boardStalls", "dropdownsInstant", "dictBoop", "dictKeepsWords", "dictSurvivesReload", "dictNoDoubleSend", "dictLock", "dictLockBlocked", "dictLockShots", "prefsEverywhere", "alias", "parent"
+        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "previewLive", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "settingsDeepLink", "boardStalls", "dropdownsInstant", "dictBoop", "dictKeepsWords", "dictSurvivesReload", "dictNoDoubleSend", "dictLock", "dictLockBlocked", "dictLockShots", "prefsEverywhere", "alias", "parent"
       ],
       "sources": [
         "internal/api/web/js/alias.js",
