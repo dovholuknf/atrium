@@ -323,6 +323,7 @@ async function steps(browser, width, mobile, tabName) {
   s = await state(page);
   check(s && !s.open, `${tag} 2: typing did not open the drawer`);
   // Esc clears the text, a second one leaves the box.
+  await page.evaluate(() => hideTip());   // the box's styled tip takes the first Esc while it shows
   await page.keyboard.press("Escape");
   check((await page.$eval("#" + T.q, e => e.value)) === "", `${tag} 2: Esc in the box clears it`);
   s = await state(page);

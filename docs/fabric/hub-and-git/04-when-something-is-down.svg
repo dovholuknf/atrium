@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"
+     font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title>Atrium: when something is down</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1B2E"/>
+      <stop offset="55%" stop-color="#071322"/>
+      <stop offset="100%" stop-color="#040B14"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00E3B0"/>
+      <stop offset="100%" stop-color="#28C2FF"/>
+    </linearGradient>
+    <linearGradient id="cardFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#12293F" stop-opacity="0.97"/>
+      <stop offset="100%" stop-color="#0A1A2B" stop-opacity="0.97"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#00E3B0" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#00E3B0" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M60 0H0V60" fill="none" stroke="#1B3B5A" stroke-width="1" stroke-opacity="0.32"/>
+    </pattern>
+    <filter id="lift" x="-30%" y="-30%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#020609" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <ellipse cx="960" cy="560" rx="620" ry="460" fill="url(#glow)"/>
+  <ellipse cx="220" cy="1000" rx="520" ry="360" fill="url(#glow)" opacity="0.5"/>
+
+  <text x="120" y="140" fill="#7FA6C4" font-size="28" font-weight="600" letter-spacing="7">ATRIUM HUB · GIT</text>
+  <rect x="120" y="162" width="132" height="10" rx="5" fill="url(#accent)"/>
+  <text x="116" y="248" fill="#F2F8FF" font-size="68" font-weight="800" letter-spacing="-2">When a room, the hub or hub.db fails</text>
+
+  <g filter="url(#lift)">
+    <rect x="96" y="300" width="552" height="580" rx="26" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="684" y="300" width="552" height="580" rx="26" fill="url(#cardFill)" stroke="#00E3B0" stroke-width="2"/>
+    <rect x="1272" y="300" width="552" height="580" rx="26" fill="url(#cardFill)" stroke="#FFC64D" stroke-width="2"/>
+  </g>
+  <text x="132" y="356" fill="#F2F8FF" font-size="30" font-weight="800" letter-spacing="3">A ROOM GOES AWAY</text>
+  <text x="132" y="390" fill="#5E819C" font-size="20" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">off, asleep, or its link dropped</text>
+  <rect x="132" y="410" width="480" height="2" fill="#25506F"/>
+  <text x="132" y="456" fill="#FF6B6B" font-size="19" font-weight="700" letter-spacing="5">STOPS</text>
+  <circle cx="140" cy="491" r="7" fill="#FF6B6B"/>
+  <text x="162" y="498" fill="#9FBDD4" font-size="23" font-weight="500">its live branches: 503 not connected</text>
+  <circle cx="140" cy="531" r="7" fill="#FF6B6B"/>
+  <text x="162" y="538" fill="#9FBDD4" font-size="23" font-weight="500">its cards: dimmed, drawn from cache</text>
+  <circle cx="140" cy="571" r="7" fill="#FF6B6B"/>
+  <text x="162" y="578" fill="#9FBDD4" font-size="23" font-weight="500">merges wait, if it is the merge room</text>
+  <text x="132" y="644" fill="#00E3B0" font-size="19" font-weight="700" letter-spacing="5">KEEPS GOING</text>
+  <circle cx="140" cy="679" r="7" fill="#00E3B0"/>
+  <text x="162" y="686" fill="#9FBDD4" font-size="23" font-weight="500">what it pushed, safe on the hub</text>
+  <circle cx="140" cy="719" r="7" fill="#00E3B0"/>
+  <text x="162" y="726" fill="#9FBDD4" font-size="23" font-weight="500">claude/main and every other room</text>
+  <text x="132" y="792" fill="#28C2FF" font-size="19" font-weight="700" letter-spacing="5">COMES BACK</text>
+  <circle cx="140" cy="827" r="7" fill="#28C2FF"/>
+  <text x="162" y="834" fill="#9FBDD4" font-size="23" font-weight="500">attach: sync claude/main, collect</text>
+  <text x="720" y="356" fill="#F2F8FF" font-size="30" font-weight="800" letter-spacing="3">THE HUB GOES AWAY</text>
+  <text x="720" y="390" fill="#5E819C" font-size="20" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">restarted, or the machine is down</text>
+  <rect x="720" y="410" width="480" height="2" fill="#25506F"/>
+  <text x="720" y="456" fill="#FF6B6B" font-size="19" font-weight="700" letter-spacing="5">STOPS</text>
+  <circle cx="728" cy="491" r="7" fill="#FF6B6B"/>
+  <text x="750" y="498" fill="#9FBDD4" font-size="23" font-weight="500">pushes, merges, a new claude/main</text>
+  <circle cx="728" cy="531" r="7" fill="#FF6B6B"/>
+  <text x="750" y="538" fill="#9FBDD4" font-size="23" font-weight="500">say and launch across rooms</text>
+  <text x="720" y="604" fill="#00E3B0" font-size="19" font-weight="700" letter-spacing="5">KEEPS GOING</text>
+  <circle cx="728" cy="639" r="7" fill="#00E3B0"/>
+  <text x="750" y="646" fill="#9FBDD4" font-size="23" font-weight="500">every session, clone and worktree</text>
+  <circle cx="728" cy="679" r="7" fill="#00E3B0"/>
+  <text x="750" y="686" fill="#9FBDD4" font-size="23" font-weight="500">commits on the card’s own branch</text>
+  <circle cx="728" cy="719" r="7" fill="#00E3B0"/>
+  <text x="750" y="726" fill="#9FBDD4" font-size="23" font-weight="500">the room’s own board on :7781</text>
+  <text x="720" y="792" fill="#28C2FF" font-size="19" font-weight="700" letter-spacing="5">COMES BACK</text>
+  <circle cx="728" cy="827" r="7" fill="#28C2FF"/>
+  <text x="750" y="834" fill="#9FBDD4" font-size="23" font-weight="500">rooms redial, then sync and collect</text>
+  <text x="1308" y="356" fill="#F2F8FF" font-size="30" font-weight="800" letter-spacing="3">HUB.DB BREAKS</text>
+  <text x="1308" y="390" fill="#5E819C" font-size="20" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">storage fails under the hub</text>
+  <rect x="1308" y="410" width="480" height="2" fill="#25506F"/>
+  <text x="1308" y="456" fill="#FF6B6B" font-size="19" font-weight="700" letter-spacing="5">STOPS</text>
+  <circle cx="1316" cy="491" r="7" fill="#FF6B6B"/>
+  <text x="1338" y="498" fill="#9FBDD4" font-size="23" font-weight="500">the hub halts, never degrades</text>
+  <circle cx="1316" cy="531" r="7" fill="#FF6B6B"/>
+  <text x="1338" y="538" fill="#9FBDD4" font-size="23" font-weight="500">merge queue and push log with it</text>
+  <text x="1308" y="604" fill="#00E3B0" font-size="19" font-weight="700" letter-spacing="5">KEEPS GOING</text>
+  <circle cx="1316" cy="639" r="7" fill="#00E3B0"/>
+  <text x="1338" y="646" fill="#9FBDD4" font-size="23" font-weight="500">rooms it knew stay attached</text>
+  <circle cx="1316" cy="679" r="7" fill="#00E3B0"/>
+  <text x="1338" y="686" fill="#9FBDD4" font-size="23" font-weight="500">git refs: old or new, never half</text>
+  <circle cx="1316" cy="719" r="7" fill="#00E3B0"/>
+  <text x="1338" y="726" fill="#9FBDD4" font-size="23" font-weight="500">the rooms hold all the work</text>
+  <text x="1308" y="792" fill="#28C2FF" font-size="19" font-weight="700" letter-spacing="5">COMES BACK</text>
+  <circle cx="1316" cy="827" r="7" fill="#28C2FF"/>
+  <text x="1338" y="834" fill="#9FBDD4" font-size="23" font-weight="500">snapshots every 10 minutes, tiered</text>
+
+  <text x="96" y="1006" fill="#9FBDD4" font-size="30" font-weight="500">A hub that is down stops landing, never working. A room that is down is named, never faked.</text>
+
+  <text x="1800" y="1042" fill="#4E7391" font-size="30" font-weight="700" letter-spacing="4" text-anchor="end">ATRIUM</text>
+</svg>

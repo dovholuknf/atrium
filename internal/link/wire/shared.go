@@ -64,6 +64,8 @@ type RoomSetup struct {
 	// HooksMissing is the report's `missing` count, which includes stale hooks. HooksStale counts those alone.
 	HooksMissing int `json:"hooks_missing"`
 	HooksStale   int `json:"hooks_stale"`
+	// HooksAbsent counts the wanted rows not installed at all, which is what the board calls missing.
+	HooksAbsent int `json:"hooks_absent"`
 	// HooksUnreadable is the parse error when settings.json cannot be read. Nothing is written then, so no fix.
 	HooksUnreadable string `json:"hooks_unreadable,omitempty"`
 	// HooksTwoGates is true when the dotfiles gate and atrium's own are both registered. It is one of HooksMissing.

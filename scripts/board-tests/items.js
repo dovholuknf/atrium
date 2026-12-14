@@ -439,7 +439,6 @@ async function kidCountsSection(browser, base) {
     await p.goto(base + "/", { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => typeof termChildInfo === "function" && typeof peekBody === "function", null, { timeout: slow(15000) });
     const got = await p.evaluate(() => {
-      localStorage.setItem("atrium.flags", JSON.stringify({ kids: true }));
       const kid = (id, extra) => Object.assign({ id, display_title: id, status: "running", supervised: true, pid: 9, tags: ["atrium:subagent"],
         spawned_by_id: "P", worktree: "/w", activity: { what: "tool", tool: "Bash" } }, extra);
       const gone = (id, extra) => kid(id, Object.assign({ supervised: false, pid: 0, resume_id: "r", activity: null }, extra));
@@ -476,12 +475,9 @@ async function kidCountsSection(browser, base) {
       peekDrawers(box);
       const sec = box.querySelector(".peek-sec.kids");
       const btns = sec ? [...sec.querySelectorAll("button.peek-kid")].map(b => ({ id: b.dataset.id, text: b.textContent })) : [];
-      localStorage.setItem("atrium.flags", JSON.stringify({}));
-      const plain = document.createElement("div");
-      plain.innerHTML = peekBody(pool[0], null);
       const lone = document.createElement("div");
       lone.innerHTML = peekBody(pool[6], null);
-      return { plainBar: !!plain.querySelector(".peek-kidbar"), plainSum: (plain.querySelector(".peek-dsum") || {}).textContent || "", rows, text: (box.querySelector('.peek-drawer[data-key="kids"] .peek-dsum') || {}).textContent || null, btns, loneSection: !!lone.querySelector(".peek-sec.kids"), opens: typeof peekOpenKid };
+      return { rows, text: (box.querySelector('.peek-drawer[data-key="kids"] .peek-dsum') || {}).textContent || null, btns, loneSection: !!lone.querySelector(".peek-sec.kids"), opens: typeof peekOpenKid };
     });
     if (got.rows.shut.n !== "3") fail("kidCounts: the folded row counts " + got.rows.shut.n + ", want the 3 listed children");
     if (got.rows.open.drawn.length !== 3) fail("kidCounts: the open row draws " + JSON.stringify(got.rows.open.drawn) + ", want 3");
@@ -490,7 +486,6 @@ async function kidCountsSection(browser, base) {
     const t = got.text || "";
     if (t !== "7 · 1 waiting · 1 working · 1 idle · 2 paused · 2 terminated") fail("kidCounts: the children heading is " + JSON.stringify(t));
     if (got.btns.length !== 5 || got.btns[0].id !== "asker" || got.btns[0].text !== "asker" || got.btns[1].id !== "runner") fail("kidCounts: the need-you names are " + JSON.stringify(got.btns));
-    if (got.plainBar || /waiting|terminated/.test(got.plainSum)) fail("kidCounts: the children list changed with its switch off: " + got.plainSum);
     if (got.loneSection) fail("kidCounts: a card with no children has a children section");
     if (got.opens !== "function") fail("kidCounts: peekOpenKid is not defined");
     if (errors.length) fail("kidCounts: page errors: " + errors.join("; "));

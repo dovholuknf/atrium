@@ -1,0 +1,220 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"
+     font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title>Atrium: what lives where</title>
+  <style>
+    .dots { fill: none; stroke: #DFF9F2; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.1 18; animation: flow 1.2s linear infinite }
+    @keyframes flow { to { stroke-dashoffset: -36.2 } }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1B2E"/>
+      <stop offset="55%" stop-color="#071322"/>
+      <stop offset="100%" stop-color="#040B14"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00E3B0"/>
+      <stop offset="100%" stop-color="#28C2FF"/>
+    </linearGradient>
+    <linearGradient id="cardFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#12293F" stop-opacity="0.97"/>
+      <stop offset="100%" stop-color="#0A1A2B" stop-opacity="0.97"/>
+    </linearGradient>
+    <linearGradient id="shellFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D2135" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#081625" stop-opacity="0.7"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#00E3B0" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#00E3B0" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M60 0H0V60" fill="none" stroke="#1B3B5A" stroke-width="1" stroke-opacity="0.32"/>
+    </pattern>
+    <filter id="lift" x="-30%" y="-30%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#020609" flood-opacity="0.7"/>
+    </filter>
+    <marker id="arrowGrey" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8"
+            orient="auto-start-reverse">
+      <path d="M1 1 L11 6 L1 11 z" fill="#6E93B0"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8"
+            orient="auto-start-reverse">
+      <path d="M1 1 L11 6 L1 11 z" fill="#00E3B0"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8"
+            orient="auto-start-reverse">
+      <path d="M1 1 L11 6 L1 11 z" fill="#FFC64D"/>
+    </marker>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <ellipse cx="1000" cy="560" rx="620" ry="460" fill="url(#glow)"/>
+  <ellipse cx="220" cy="1000" rx="520" ry="360" fill="url(#glow)" opacity="0.5"/>
+
+  <text x="120" y="140" fill="#7FA6C4" font-size="28" font-weight="600" letter-spacing="7">ATRIUM HUB · GIT</text>
+  <rect x="120" y="162" width="132" height="10" rx="5" fill="url(#accent)"/>
+  <text x="116" y="248" fill="#F2F8FF" font-size="68" font-weight="800" letter-spacing="-2">What lives on a room, the hub and GitHub</text>
+
+  <!-- shells -->
+  <rect x="96" y="290" width="480" height="660" rx="30" fill="url(#shellFill)" stroke="#25506F" stroke-width="2"/>
+  <rect x="736" y="290" width="520" height="660" rx="30" fill="url(#shellFill)" stroke="#00E3B0" stroke-width="2"/>
+  <rect x="1416" y="290" width="408" height="660" rx="30" fill="url(#shellFill)" stroke="#25506F" stroke-width="2"/>
+  <g fill="#7FA6C4" font-size="25" font-weight="700" letter-spacing="5">
+    <text x="128" y="338">A ROOM</text>
+    <text x="768" y="338" fill="#8FE8D5">THE HUB</text>
+    <text x="1448" y="338">ORIGIN</text>
+  </g>
+  <g fill="#456C88" font-size="20" font-weight="600" text-anchor="end">
+    <text x="546" y="338">one per machine</text>
+    <text x="1226" y="338">the operator's machine</text>
+    <text x="1794" y="338">GitHub</text>
+  </g>
+
+  <!-- ROOM: git side -->
+  <rect x="112" y="360" width="448" height="256" rx="20" fill="none" stroke="#2C5F84" stroke-width="2" stroke-dasharray="8 7"/>
+  <text x="132" y="388" fill="#7FA6C4" font-size="18" font-weight="700" letter-spacing="4">GIT</text>
+  <g filter="url(#lift)">
+    <rect x="126" y="400" width="420" height="62" rx="14" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="126" y="472" width="420" height="62" rx="14" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="126" y="544" width="420" height="62" rx="14" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+  </g>
+  <g fill="#0B2A55" stroke="#1D4F96" stroke-width="2">
+    <circle cx="164" cy="431" r="21"/>
+    <circle cx="164" cy="503" r="21"/>
+    <circle cx="164" cy="575" r="21"/>
+  </g>
+  <g stroke="#8FBCFF" stroke-width="2.5" fill="none" stroke-linecap="round">
+    <circle cx="158" cy="423" r="4"/><circle cx="158" cy="440" r="4"/><circle cx="171" cy="428" r="4"/>
+    <path d="M158 427v9M171 432c0 5-8 5-11 8"/>
+    <path d="M154 495h20M154 503h20M154 511h13"/>
+    <path d="M155 567l7 8-7 8M166 583h10"/>
+  </g>
+  <g fill="#F2F8FF" font-size="23" font-weight="700">
+    <text x="198" y="427">the clone</text>
+    <text x="198" y="499">a worktree per card</text>
+    <text x="198" y="571">what a room serves</text>
+  </g>
+  <g fill="#5E819C" font-size="17" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">
+    <text x="198" y="451">&lt;scm&gt;/github/owner/repo</text>
+    <text x="198" y="523">claude/&lt;id&gt; off claude/main</text>
+    <text x="198" y="595">claude/* and live branches</text>
+  </g>
+
+  <!-- ROOM: runtime side -->
+  <rect x="112" y="630" width="448" height="196" rx="20" fill="none" stroke="#1C6B5A" stroke-width="2" stroke-dasharray="8 7"/>
+  <text x="132" y="658" fill="#00E3B0" font-size="18" font-weight="700" letter-spacing="4">RUNTIME · THE WORK ITSELF</text>
+  <g filter="url(#lift)">
+    <rect x="126" y="670" width="205" height="66" rx="14" fill="url(#cardFill)" stroke="#1C6B5A" stroke-width="2"/>
+    <rect x="341" y="670" width="205" height="66" rx="14" fill="url(#cardFill)" stroke="#00E3B0" stroke-width="2"/>
+    <rect x="126" y="746" width="205" height="66" rx="14" fill="url(#cardFill)" stroke="#1C6B5A" stroke-width="2"/>
+    <rect x="341" y="746" width="205" height="66" rx="14" fill="url(#cardFill)" stroke="#1C6B5A" stroke-width="2"/>
+  </g>
+  <g fill="#DFF9F2" font-size="22" font-weight="700">
+    <text x="146" y="699">room daemon</text>
+    <text x="361" y="699">pty host</text>
+    <text x="146" y="775">sessions</text>
+    <text x="361" y="775">sqlite</text>
+  </g>
+  <g fill="#5E819C" font-size="17" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">
+    <text x="146" y="723">atrium room</text>
+    <text x="361" y="723" fill="#00E3B0">atrium ptyhost</text>
+    <text x="146" y="799">the agents</text>
+    <text x="361" y="799">cards on disk</text>
+  </g>
+  <g fill="#456C88" font-size="18" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">
+    <text x="128" y="866">the pty host holds the terminals,</text>
+    <text x="128" y="890">so they outlive a room restart</text>
+    <text x="128" y="926">hub remote: :7777/git/hub/…</text>
+  </g>
+
+  <!-- HUB: git side -->
+  <rect x="752" y="360" width="488" height="330" rx="20" fill="none" stroke="#2C5F84" stroke-width="2" stroke-dasharray="8 7"/>
+  <text x="772" y="388" fill="#7FA6C4" font-size="18" font-weight="700" letter-spacing="4">GIT · THE BARE STORE</text>
+  <text x="772" y="420" fill="#5E819C" font-size="18"
+        font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">git/&lt;host&gt;/&lt;owner&gt;/&lt;repo&gt;.git</text>
+  <g font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="19" font-weight="600">
+    <rect x="772" y="438" width="84" height="36" rx="18" fill="#0E3D33" stroke="#1C6B5A" stroke-width="2"/>
+    <text x="814" y="462" fill="#8FE8D5" text-anchor="middle">main</text>
+    <rect x="868" y="438" width="160" height="36" rx="18" fill="#0E3D33" stroke="#1C6B5A" stroke-width="2"/>
+    <text x="948" y="462" fill="#8FE8D5" text-anchor="middle">claude/main</text>
+    <text x="1042" y="462" fill="#456C88" font-size="17" font-weight="500">no card pushes</text>
+
+    <rect x="772" y="486" width="160" height="36" rx="18" fill="#173A57"/>
+    <text x="852" y="510" fill="#A8C6DC" text-anchor="middle">claude/&lt;id&gt;</text>
+    <text x="946" y="510" fill="#456C88" font-size="17" font-weight="500">pushed by a card</text>
+
+    <rect x="772" y="534" width="270" height="36" rx="18" fill="#173A57"/>
+    <text x="907" y="558" fill="#A8C6DC" text-anchor="middle">refs/atrium/merge/&lt;n&gt;</text>
+    <text x="1056" y="558" fill="#456C88" font-size="17" font-weight="500">candidates</text>
+
+    <rect x="772" y="582" width="190" height="36" rx="18" fill="none" stroke="#3E5F7A" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="867" y="606" fill="#7FA6C4" text-anchor="middle">refs/forge/&lt;b&gt;</text>
+    <rect x="972" y="582" width="220" height="36" rx="18" fill="none" stroke="#3E5F7A" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="1082" y="606" fill="#7FA6C4" text-anchor="middle">refs/atrium/pr/&lt;N&gt;</text>
+
+    <rect x="772" y="630" width="316" height="36" rx="18" fill="none" stroke="#3E5F7A" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="930" y="654" fill="#7FA6C4" text-anchor="middle">refs/rooms/&lt;room&gt;/claude/*</text>
+    <text x="1102" y="654" fill="#456C88" font-size="17" font-weight="500">collected</text>
+  </g>
+
+  <!-- HUB: state side -->
+  <rect x="752" y="706" width="488" height="120" rx="20" fill="none" stroke="#2C5F84" stroke-width="2" stroke-dasharray="8 7"/>
+  <text x="772" y="734" fill="#7FA6C4" font-size="18" font-weight="700" letter-spacing="4">STATE · HUB.DB</text>
+  <g filter="url(#lift)">
+    <rect x="766" y="746" width="460" height="66" rx="14" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+  </g>
+  <text x="786" y="775" fill="#F2F8FF" font-size="22" font-weight="700">sqlite, beside the store</text>
+  <text x="786" y="799" fill="#5E819C" font-size="17"
+        font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">push log · merge queue · rooms</text>
+  <text x="768" y="900" fill="#00E3B0" font-size="20" font-weight="600" letter-spacing="1">NO SESSIONS · NO PTYS · NO AGENTS</text>
+
+  <!-- ORIGIN cards -->
+  <g filter="url(#lift)">
+    <rect x="1446" y="378" width="348" height="104" rx="18" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="1446" y="500" width="348" height="104" rx="18" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="1446" y="744" width="348" height="104" rx="18" fill="url(#cardFill)" stroke="#FFC64D" stroke-width="2"/>
+  </g>
+  <g fill="#F2F8FF" font-size="27" font-weight="700">
+    <text x="1474" y="422">origin/main</text>
+    <text x="1474" y="544">PRs and CI</text>
+    <text x="1474" y="788" fill="#FFE3A3">the operator</text>
+  </g>
+  <g fill="#5E819C" font-size="19" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">
+    <text x="1474" y="456">one commit a land</text>
+    <text x="1474" y="578">auto-merge, unless CI</text>
+    <text x="1474" y="822" fill="#FFC64D">push-to-github.ps1</text>
+  </g>
+  <path d="M1620 740 V612" fill="none" stroke="#FFC64D" stroke-width="4" marker-end="url(#arrowAmber)"/>
+  <text x="1640" y="684" fill="#FFC64D" font-size="20" font-weight="600">the only way in</text>
+  <text x="1448" y="900" fill="#456C88" font-size="20"
+        font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">no room talks to a forge</text>
+
+  <!-- room <-> hub: rides the link the room dialled -->
+  <path d="M548 440 H730" fill="none" stroke="#00E3B0" stroke-width="4" marker-end="url(#arrowTeal)"/>
+  <path class="dots" d="M552 440 H720"/>
+  <text x="656" y="422" fill="#00E3B0" font-size="21" font-weight="600" text-anchor="middle">push</text>
+  <text x="656" y="474" fill="#00E3B0" font-size="21" font-weight="600" text-anchor="middle">claude/&lt;id&gt;</text>
+
+  <path d="M732 560 H552" fill="none" stroke="#00E3B0" stroke-width="4" marker-end="url(#arrowTeal)"/>
+  <path class="dots" d="M728 560 H560"/>
+  <text x="656" y="542" fill="#00E3B0" font-size="21" font-weight="600" text-anchor="middle">sync</text>
+  <text x="656" y="594" fill="#00E3B0" font-size="21" font-weight="600" text-anchor="middle">claude/main</text>
+
+  <text x="656" y="790" fill="#7FA6C4" font-size="19" font-weight="600" text-anchor="middle">the room</text>
+  <text x="656" y="814" fill="#7FA6C4" font-size="19" font-weight="600" text-anchor="middle">dials out</text>
+  <text x="656" y="838" fill="#7FA6C4" font-size="19" font-weight="600" text-anchor="middle">mTLS link</text>
+
+  <!-- hub <-> origin -->
+  <path d="M1410 470 H1262" fill="none" stroke="#6E93B0" stroke-width="4" stroke-dasharray="12 10" marker-end="url(#arrowGrey)"/>
+  <text x="1336" y="452" fill="#6E93B0" font-size="21" font-weight="600" text-anchor="middle">hub</text>
+  <text x="1336" y="504" fill="#6E93B0" font-size="21" font-weight="600" text-anchor="middle">fetches</text>
+
+  <path d="M1242 640 C1330 640 1340 796 1438 796" fill="none" stroke="#FFC64D" stroke-width="4" marker-end="url(#arrowAmber)"/>
+  <text x="1336" y="600" fill="#FFC64D" font-size="21" font-weight="600" text-anchor="middle">claude/main</text>
+  <text x="1336" y="624" fill="#FFC64D" font-size="21" font-weight="600" text-anchor="middle">tree</text>
+
+  <text x="96" y="1006" fill="#9FBDD4" font-size="30" font-weight="500">Rooms keep the work. The hub keeps what is finished. GitHub hears only from the operator.</text>
+
+  <text x="1800" y="1042" fill="#4E7391" font-size="30" font-weight="700" letter-spacing="4" text-anchor="end">ATRIUM</text>
+</svg>

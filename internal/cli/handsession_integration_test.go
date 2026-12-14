@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/testguard"
 	"github.com/dovholuknf/atrium/internal/base/testwait"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/link"
@@ -31,10 +32,13 @@ type handRoom struct {
 // handRoomOn starts a real room daemon on scratch ports and attaches it to the hub at hubAddr.
 func handRoomOn(t *testing.T, ctx context.Context, name, hubAddr string, tm wire.Timings) *handRoom {
 	t.Helper()
+	testguard.NoLeftovers(t)
 	agent, human := freeAddrs(t)
 	dir := t.TempDir()
+	dbPath := filepath.ToSlash(filepath.Join(dir, "atrium.db"))
+	ptyHostOff(t, dbPath)
 	d, err := daemon.New(daemon.Options{AgentAddr: agent, HumanAddr: human,
-		DBPath: filepath.ToSlash(filepath.Join(dir, "atrium.db")), LongPoll: 2 * time.Second,
+		DBPath: dbPath, LongPoll: 2 * time.Second,
 		LocationFile: filepath.Join(dir, "daemon.json")})
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)

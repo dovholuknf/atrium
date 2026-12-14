@@ -138,11 +138,26 @@ func TestVisibleWindowFixIsCheckedAgain(t *testing.T) {
 	}
 }
 
+// panicEnv panics in Stat, so a check that reads a directory breaks by an explicit panic, not a hardware fault.
+type panicEnv struct {
+	fakeEnv
+	reached *bool
+}
+
+func (e panicEnv) Stat(string) (bool, bool) {
+	*e.reached = true
+	panic("env broke")
+}
+
 func TestVisibleWindowCheckThatBreaksAllows(t *testing.T) {
-	r := &Rule{Params: Params{Names: []string{"start-process"}}}
-	c := &evalCtx{in: call{tool: "PowerShell", cmd: "Start-Process x"}.input(), windowsRoom: true}
-	c.script = &Script{Cmds: []*Cmd{nil}}
-	if hit, _ := checkVisibleWindow(c, r); hit || c.rewrite != "" {
+	reached := false
+	r := &Rule{Params: Params{Names: []string{"cmd-start"}}}
+	c := &evalCtx{in: call{tool: "PowerShell", cmd: `cmd /c cd C:\x; start y`}.input(), windowsRoom: true, env: panicEnv{reached: &reached}}
+	hit, _ := checkVisibleWindow(c, r)
+	if !reached {
+		t.Fatal("the check never read a directory, so nothing broke")
+	}
+	if hit || c.rewrite != "" {
 		t.Fatal("a broken check answered")
 	}
 }

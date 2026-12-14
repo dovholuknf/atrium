@@ -45,8 +45,10 @@
 # Windows room is asked through the hub to restart into the copied build (POST /v1/restart-into) and swaps itself.
 #
 # THE SKEW CHECK ends every deploy: the hub is asked for every room it knows and the commit each runs, one line per room
-# (`<room>  <commit>  ok`, `<room>  <commit>  STALE (hub <commit>)`, `<room>  offline`). Any stale or offline room exits 1
-# and the exact command to deploy it is printed, so a room the -Rooms list left out is reported, never skipped silently.
+# (`<room>  <commit>  ok`, `<room>  <commit>  STALE (hub <commit>)`, `<room>  reattaching (last seen <n>s ago)`,
+# `<room>  offline`). Any stale, reattaching or offline room exits 1, and a stale or offline one gets the exact command to
+# deploy it, so a room the -Rooms list left out is reported, never skipped silently. A reattaching room is one the hub
+# heard within 5 minutes, such as a remote room on its way back after the hub restart, and gets 2 more minutes.
 # -CheckOnly runs just that check, from any shell, changing nothing.
 param([string[]]$Rooms = @('local'), [switch]$NoBuild, [switch]$WhatIf, [switch]$Immediate, [switch]$KillRunners, [switch]$Detached,
   [string]$ReportTo, [switch]$Control, [switch]$IKnowItKillsMyShell, [switch]$CheckOnly)
@@ -58,18 +60,23 @@ $LiveTag = 'DEPLOY'
 $LiveLog = if ($env:ATRIUM_LIVE_LOG) { $env:ATRIUM_LIVE_LOG } else { Join-Path $Base 'atrium-deploy.log' }
 
 # Test-RoomSkew says the check's lines and the next commands, and answers whether every room runs the hub's commit.
-# Rooms are given a minute to reattach after a deploy, since the hub may just have restarted.
-function Test-RoomSkew([string]$Fallback, [int]$WaitSeconds = 0) {
+# Rooms are given a minute to reattach after a deploy, since the hub may just have restarted, and a room still
+# reattaching is given $ReattachExtra more.
+function Test-RoomSkew([string]$Fallback, [int]$WaitSeconds = 0, [int]$ReattachExtra = 0) {
   $until = (Get-Date).AddSeconds($WaitSeconds)
   do {
     $rep = Get-RoomSkewReport $Fallback
-    if ($rep.Ok -or (Get-Date) -ge $until) { break }
+    $end = if ($rep.Reattaching.Count) { $until.AddSeconds($ReattachExtra) } else { $until }
+    if ($rep.Ok -or (Get-Date) -ge $end) { break }
     Start-Sleep -Seconds 10
   } while ($true)
   $rep.Lines | ForEach-Object { Say $_ }
   if (-not $rep.Ok -and $rep.Bad.Count) {
     Say 'rooms not on the hub''s commit. deploy them next with:'
     Get-DeployNext $rep.Bad $PSCommandPath | ForEach-Object { Say "  $_" }
+  }
+  if ($rep.Reattaching.Count) {
+    Say "not back on the hub yet, but heard from in the last 5 minutes: $($rep.Reattaching -join ', '). check again with -CheckOnly"
   }
   return $rep.Ok
 }
@@ -490,6 +497,6 @@ if ($want -contains 'sg4-control' -and -not (Get-ControlService)) {
 
 Say "commit $($commit.Substring(0, 8))"
 Report
-$skewOk = $WhatIf -or (Test-RoomSkew $commit 60)
+$skewOk = $WhatIf -or (Test-RoomSkew $commit 60 120)
 if ($results.Values | Where-Object { $_ -like 'failed*' }) { exit 1 }
 if (-not $skewOk) { exit 1 }

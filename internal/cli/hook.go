@@ -282,6 +282,8 @@ func newHook() *cobra.Command {
 			if warn := reportActivity(hubURL, event, name); warn != "" {
 				arg := strings.ToLower(strings.TrimSpace(event))
 				fmt.Fprintln(cmd.OutOrStdout(), string(hookWarning(activityHookEvents[arg], runner, warn)))
+			} else if strings.EqualFold(strings.TrimSpace(event), "prompt") {
+				fmt.Fprintln(cmd.OutOrStdout(), nowLine(time.Now()))
 			}
 			// Explain an interactive invocation because silence looks like a hang, without prompting inside hooks.
 			if interactive() {

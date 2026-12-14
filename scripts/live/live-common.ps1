@@ -1174,25 +1174,36 @@ function Test-RoomBackOnHub([string]$Name, [datetime]$After, [string]$Commit = '
 
 # Get-RoomSkew is one row per room the hub knows (the inventory, as the board's rooms tab reads it), judged against
 # $HubCommit by the commit each attached room says it runs (the same field the "set up inconsistently" tooltip compares).
-# A room never connected is inventory, not a room, and is left out. State is ok, STALE or offline.
-function Get-RoomSkew($Attached, $Inventory, [string]$HubCommit) {
+# A room never connected is inventory, not a room, and is left out. State is ok, STALE, reattaching or offline.
+# Reattaching is a room not attached that the hub heard within $RecentSeconds: a hub restart drops every remote room,
+# and each comes back on its own backoff, so right after a deploy it is on its way back, not down.
+function Get-RoomSkew($Attached, $Inventory, [string]$HubCommit, [int]$RecentSeconds = 300) {
   $live = @{}
   foreach ($a in @($Attached)) { $live[$a.name] = $a }
+  $seen = @{}
+  foreach ($i in @($Inventory)) { if ($i.last_seen) { $seen[$i.name] = ([datetime]$i.last_seen).ToUniversalTime() } }
+  $now = (Get-Date).ToUniversalTime()
   $names = @(@($Inventory) | Where-Object { $_.attached -or $_.first_seen } | ForEach-Object { $_.name }) + @($live.Keys)
   foreach ($n in ($names | Sort-Object -Unique)) {
     $a = $live[$n]
-    if (-not $a) { [pscustomobject]@{ Name = $n; Commit = ''; State = 'offline' }; continue }
+    if (-not $a) {
+      $ago = if ($seen.ContainsKey($n)) { [int]($now - $seen[$n]).TotalSeconds } else { -1 }
+      $state = if ($ago -ge 0 -and $ago -le $RecentSeconds) { 'reattaching' } else { 'offline' }
+      [pscustomobject]@{ Name = $n; Commit = ''; State = $state; Ago = $ago }; continue
+    }
     $c = if ($a.commit) { [string]$a.commit } elseif ($a.setup -and $a.setup.commit) { [string]$a.setup.commit } else { '' }
     $same = $c -and $HubCommit -and $c.StartsWith($HubCommit.Substring(0, [Math]::Min(7, $HubCommit.Length)))
     [pscustomobject]@{ Name = $n; Commit = $c; State = $(if ($same) { 'ok' } else { 'STALE' }) }
   }
 }
 
-# Format-RoomSkew is the line for one Get-RoomSkew row: `<room>  <commit>  ok`, `... STALE (hub <commit>)` or `<room>  offline`.
+# Format-RoomSkew is the line for one Get-RoomSkew row: `<room>  <commit>  ok`, `... STALE (hub <commit>)`,
+# `<room>  reattaching (last seen <n>s ago)` or `<room>  offline`.
 function Format-RoomSkew($Row, [string]$HubCommit) {
   $short = { param($c) if ($c) { $c.Substring(0, [Math]::Min(8, $c.Length)) } else { 'unknown' } }
   switch ($Row.State) {
     'offline' { "$($Row.Name)  offline" }
+    'reattaching' { "$($Row.Name)  reattaching (last seen $($Row.Ago)s ago)" }
     'ok' { "$($Row.Name)  $(& $short $Row.Commit)  ok" }
     default { "$($Row.Name)  $(& $short $Row.Commit)  STALE (hub $(& $short $HubCommit))" }
   }
@@ -1226,7 +1237,8 @@ function Get-RoomSkewReport([string]$Fallback = '') {
   [pscustomobject]@{
     Ok = -not ($rows | Where-Object { $_.State -ne 'ok' })
     Lines = @($rows | ForEach-Object { Format-RoomSkew $_ $hubCommit })
-    Bad = @($rows | Where-Object { $_.State -ne 'ok' } | ForEach-Object { $_.Name })
+    Bad = @($rows | Where-Object { $_.State -notin 'ok', 'reattaching' } | ForEach-Object { $_.Name })
+    Reattaching = @($rows | Where-Object { $_.State -eq 'reattaching' } | ForEach-Object { $_.Name })
   }
 }
 

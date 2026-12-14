@@ -20,6 +20,13 @@ this one and importing it back is a cycle. If the two ever disagree the symptom 
 is not the daemon's, which is the exact defect this file exists to fix, so `whichexe_test.go` asserts they
 agree.
 
+## Two rooms share one settings.json
+
+A second room on the machine (`--isolated`, or its own `ATRIUM_LOCATION`) reads the same settings.json as the room
+holding the default location file. The hooks there name the machine room's binary, and every hook finds its room
+through `ATRIUM_LOCATION`, so they serve both. `ownBinary` takes that binary as current, and `upsert` leaves the
+machine room's exact commands in place, so the second room neither reports them stale nor rewrites them.
+
 ## Installing keeps the operator's own hooks
 
 `InstallOnly` REPLACES an atrium entry rather than adding a second command beside it, and it leaves everything

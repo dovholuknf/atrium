@@ -3,6 +3,9 @@
 package daemon
 
 import (
+	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,5 +220,39 @@ func TestConcurrentLaunchesShareOneReadinessCheck(t *testing.T) {
 	wg.Wait()
 	if n := asked.Load(); n != 1 {
 		t.Fatalf("probed %d times, concurrent launches must share one check", n)
+	}
+}
+
+// sg4-control: claude auth status exits 1 (loggedIn false) while the room's sessions run on the credentials file.
+func TestALaunchTrustsTheCredentialsFileOverClaudeAuthStatus(t *testing.T) {
+	for _, n := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
+		t.Setenv(n, "")
+	}
+	d := testDaemon(t)
+	d.login.probe = nil
+	fe := &fakeExec{}
+	fe.install(t, d)
+	d.hk.preflightRun = func(_ context.Context, exe string, args []string, _ io.Writer) error {
+		fe.mu.Lock()
+		fe.runs = append(fe.runs, append([]string{exe}, args...))
+		fe.mu.Unlock()
+		return errors.New("exit status 1")
+	}
+	d.login.credsPath = credsAt(t, time.Now())
+	if err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"}); err != nil {
+		t.Fatalf("launch refused with the credentials file there: %v", err)
+	}
+	if len(fe.runs) != 0 {
+		t.Fatalf("ran %v, the credentials file is the answer", fe.runs)
+	}
+
+	d = testDaemon(t)
+	d.login.probe = nil
+	fe.install(t, d)
+	d.hk.preflightRun = func(context.Context, string, []string, io.Writer) error { return errors.New("exit status 1") }
+	d.login.credsPath = filepath.ToSlash(filepath.Join(t.TempDir(), ".credentials.json"))
+	err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"})
+	if err == nil || !strings.Contains(err.Error(), "runner claude is not signed in") {
+		t.Fatalf("launch answered %v, wanted not signed in with no file and claude saying out", err)
 	}
 }

@@ -18,11 +18,11 @@ func setupRoom(missing, stale int, build string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/hooks", func(w http.ResponseWriter, r *http.Request) {
 		hooks := ""
-		for i := 0; i < stale; i++ {
+		for i := 0; i < missing; i++ {
 			if hooks != "" {
 				hooks += ","
 			}
-			hooks += `{"stale":true}`
+			hooks += map[bool]string{true: `{"installed":true,"stale":true}`, false: `{"installed":false}`}[i < stale]
 		}
 		_, _ = w.Write([]byte(`{"missing":` + itoa(missing) + `,"card_guard":true,"hooks":[` + hooks + `]}`))
 	})
@@ -130,7 +130,16 @@ func TestAStaleHookIsCountedAndSaid(t *testing.T) {
 	b.attach("alpha", setupRoom(2, 2, ""))
 	sweep(b)
 	s := setupOf(t, b, "alpha")
-	if s.HooksStale != 2 || !strings.Contains(s.Issues[0].Text, "2 stale") {
+	if s.HooksStale != 2 || s.HooksAbsent != 0 || s.Issues[0].Text != "atrium claude hooks: 2 stale" {
+		t.Fatalf("setup = %+v", s)
+	}
+}
+
+func TestStaleAndAbsentHooksAreCountedApart(t *testing.T) {
+	b := newBench(t)
+	b.attach("alpha", setupRoom(3, 2, ""))
+	sweep(b)
+	if s := setupOf(t, b, "alpha"); s.Issues[0].Text != "atrium claude hooks: 1 missing, 2 stale" {
 		t.Fatalf("setup = %+v", s)
 	}
 }

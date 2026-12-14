@@ -53,3 +53,5 @@ if (-not $WhatIf) {
   if (-not $r) { Say "HUB DEPLOY FAILED: $RoomName is not back on the hub. room link: '$(Get-RoomLink)'"; exit 2 }
   Say "room $RoomName attached and held since $($r.since)"
 }
+# The caller reads $LASTEXITCODE, which otherwise still holds the last native exit, such as quser's 1 in Start-Hub.
+exit 0

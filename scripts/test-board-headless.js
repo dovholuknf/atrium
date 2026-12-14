@@ -2755,8 +2755,8 @@ async function gearFlagReloadSection(browser, base) {
     await p.goto(base, { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => typeof flagSet === "function" && typeof askUser === "function", null, { timeout: slow(15000) });
     await p.evaluate(() => document.getElementById("gear").onclick());
-    const labels = await p.evaluate(() => [...document.querySelectorAll("#settings .ac-block")]
-      .filter(b => b.querySelector("input[data-flag]")).map(b => [...b.querySelectorAll(":scope > .ac-grid > label:not(.ac-check)")]
+    const labels = await p.evaluate(() => [...document.querySelectorAll("#settings .xgroup")]
+      .filter(b => b.querySelector("input[data-flag]")).map(b => [...b.querySelectorAll(":scope > .xrow > label:not(.ac-check)")]
         .map(l => l.firstChild.textContent.trim())));
     labels.forEach((l, i) => {
       const want = l.slice().sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
@@ -7299,7 +7299,10 @@ async function termFitHeightSection(browser, base) {
       const hint = document.querySelector(".term-help").getBoundingClientRect();
       const screen = document.querySelector("#t-screen .xterm-screen").getBoundingClientRect();
       const cell = term._core._renderService.dimensions.css.cell.height;
-      return { lastBottom: screen.top + term.rows * cell, hintTop: hint.top, rows: term.rows };
+      const host = document.getElementById('t-screen'), st = getComputedStyle(host), d = termFit.proposeDimensions();
+      // what the fits() check compares, so a failure names which side moved
+      return { lastBottom: screen.top + term.rows * cell, hintTop: hint.top, rows: term.rows, cell, proposed: d && d.rows, inPane: d && rowsInPane(d.rows),
+        hostH: host.clientHeight, padT: st.paddingTop, padB: st.paddingBottom, fitRows: termFitRows, ptyRows: termPtyRows };
     });
     let feed = "\x1b[2J\x1b[H";
     for (let i = 1; i <= 80; i++) feed += "row " + i + " the quick brown fox\r\n";
@@ -7318,7 +7321,7 @@ async function termFitHeightSection(browser, base) {
         }, null, { timeout: slow(3000) });
       } catch (e) {
         const c = await gap();
-        fail("after " + what + " the last row ends at " + c.lastBottom.toFixed(1) + " but the hint bar starts at " + c.hintTop.toFixed(1) + " (" + c.rows + " rows)");
+        fail("after " + what + " the last row ends at " + c.lastBottom.toFixed(1) + " but the hint bar starts at " + c.hintTop.toFixed(1) + " (" + c.rows + " rows) " + JSON.stringify(c));
       }
       if (process.env.TERMFIT_SHOTS) {
         const hint = await p.locator(".term-help").boundingBox();
@@ -8511,6 +8514,66 @@ async function headerFoldSection(browser, base) {
   if (!bad) console.log("headerFold ok");
 }
 
+async function settingsDeepLinkSection(browser, base) {
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem("atrium.skipconfirm", JSON.stringify({ "width-floor": true })));
+  const p = await ctx.newPage();
+  p.on("pageerror", e => errors.push(String(e)));
+  let bad = false;
+  const no = (m) => { bad = true; fail("settingsDeepLink: " + m); };
+  try {
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector(".tab.on", { timeout: slow(15000) });
+    await p.evaluate(() => { document.getElementById("hooks").showModal(); });
+    await p.evaluate(() => { location.hash = "#settings=experimental%20features&find=park"; });
+    await p.waitForSelector("#settings[open] .xrow.found", { timeout: slow(5000) });
+    const st = await p.evaluate(() => {
+      const d = document.getElementById("settings"), r = d.querySelector(".xrow.found").getBoundingClientRect(), b = d.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + 5, r.top + 5);
+      return { flag: d.querySelector(".xrow.found input").dataset.flag, usable: d.contains(top), inView: r.top >= b.top && r.bottom <= b.bottom,
+        hash: location.hash };
+    });
+    if (st.flag !== "park" || !st.usable || !st.inView || st.hash) no("the link did not land on a usable park row: " + JSON.stringify(st));
+    await p.evaluate(() => { document.getElementById("settings").close(); document.getElementById("hooks").close(); });
+    await p.evaluate(() => { location.hash = "#settings=experimental%20features&find=audit"; });
+    await p.waitForSelector("#settings[open] .xrow.found");
+    if ((await p.evaluate(() => document.querySelector("#settings .xrow.found input").dataset.flag)) !== "audit") no("a second link did not move to audit");
+    await p.click("#settings .xgroup:nth-of-type(1) > .ac-sub");
+    if (!(await p.evaluate(() => document.querySelector("#settings .xgroup").classList.contains("shut") && localStorage.getItem("atrium.xgroups") === '["tabs"]'))) no("a heading did not fold its group and remember it");
+    await p.evaluate(() => { location.hash = "#settings=experimental%20features&find=audit"; });
+    await p.waitForFunction(() => !document.querySelector("#settings .xgroup").classList.contains("shut"));
+    await p.click("#settings .xgroup:nth-of-type(1) > .ac-sub");
+    await p.fill("#s-xfind", "audit");
+    if (await p.evaluate(() => document.querySelector("#settings .xgroup").classList.contains("shut"))) no("find left the group folded");
+    await p.fill("#s-xfind", "");
+    await p.click("#settings .xgroup:nth-of-type(1) > .ac-sub");
+    if (process.env.DEEPLINK_SHOT) {
+      for (const skin of ["harbour", "daylight", "graphite"]) {
+        mock.skinFor[""] = skin;
+        await p.evaluate(s => { document.getElementById("settings").close(); location.hash = "#settings=experimental%20features&find=park"; }, skin);
+        await p.waitForSelector("#settings[open] .xrow.found");
+        await p.waitForFunction(() => getComputedStyle(document.getElementById("settings")).opacity === "1");
+        if ((await p.evaluate(() => document.querySelector("#settings .xrow.found input").dataset.flag)) !== "park") no("find=park rang the wrong row under " + skin);
+        await p.screenshot({ path: process.env.DEEPLINK_SHOT.replace(".png", "-park-" + skin + ".png") });
+        await p.evaluate(() => { localStorage.setItem("atrium.xgroups", '["tabs"]'); xPaint(); document.getElementById("s-xfind").scrollIntoView({ block: "start" }); });
+        await p.waitForFunction(() => getComputedStyle(document.querySelector("#settings .xgroup > .ac-sub"), "::before").transform === "matrix(0.707107, -0.707107, 0.707107, 0.707107, 0, 0)");
+        await p.screenshot({ path: process.env.DEEPLINK_SHOT.replace(".png", "-folded-" + skin + ".png") });
+        await p.evaluate(() => { localStorage.removeItem("atrium.xgroups"); xPaint(); });
+      }
+      mock.skinFor[""] = "noir";
+    }
+    await p.evaluate(() => localStorage.removeItem("atrium.xgroups"));
+    await p.fill("#s-xfind", "ci loop");
+    const vis = await p.evaluate(() => [...document.querySelectorAll("#settings .xrow")].filter(r => !r.hidden).map(r => r.dataset.xname).join());
+    if (vis !== "ci loop") no("the find box left " + vis);
+    await p.screenshot({ path: process.env.DEEPLINK_SHOT || os.tmpdir() + "/deeplink-find.png" });
+  } finally {
+    await ctx.close();
+  }
+  if (errors.length) no("the page threw: " + errors.join(" | "));
+  if (!bad) console.log("settingsDeepLink ok");
+}
 async function emergingSwitchSection(browser, base) {
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 700 }, emerging: false });
@@ -8538,14 +8601,14 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (!flags.walk || !flags.box || !flags.chatBox || flags.off !== "queue attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat markup") fail("emergingSwitch: the review is not on with the rest by default: " + JSON.stringify(flags));
+    if (!flags.walk || !flags.box || !flags.chatBox || flags.off !== "queue attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup") fail("emergingSwitch: the review is not on with the rest by default: " + JSON.stringify(flags));
     await p.uncheck('input[data-flag="walk"]');
     if (!(await p.evaluate(() => !flagOn("walk") && JSON.parse(localStorage.getItem("atrium.flags")).walk === false))) fail("emergingSwitch: the review switch did not store off");
     await p.check('input[data-flag="walk"]');
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park kids takeover previews trash chatbar panechat markup") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -12404,7 +12467,7 @@ async function peekKidsSection(browser, base) {
   try {
     await p.goto(base, { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => typeof peekKidsHtml === "function" && typeof peekRows === "function", null, { timeout: slow(15000) });
-    await p.evaluate(() => { localStorage.removeItem("atrium.peekDrawers"); localStorage.setItem("atrium.flags", JSON.stringify({ kids: true })); });
+    await p.evaluate(() => { localStorage.removeItem("atrium.peekDrawers"); });
     // PEEKKIDS_SHOTS=<dir>: pictures of the peek's two sections as the real stylesheet draws them, for a review.
     if (process.env.PEEKKIDS_SHOTS) {
       for (const [name, kids] of [["many", 40], ["one", 1]]) {
@@ -12633,7 +12696,7 @@ async function detailsOneSection(browser, base) {
         seen: { answered: false, open_questions: ["Point 3: keep, retype, or cut?"] }, supervised: true, pid: 9 };
       const list = [kid("kid-a", "needs-permission"), kid("kid-b", "running")];
       lastTasks = [card, { id: "other-2", title: "other", wire_name: "other", status: "running" }].concat(list);
-      window.termChildInfo = () => ({ total: 2, shown: 2, hidden: 0, paused: 0, running: 1, waiting: [list[0]], list });
+      window.termChildInfo = () => ({ total: 2, by: { need: [list[0]], working: [list[1]], move: [], paused: [], ended: [] }, list });
       window.__sig = box => ({
         drawers: [...box.querySelectorAll(".peek-drawer")].map(d => d.dataset.key + "|" + d.querySelector(".peek-dh b").textContent + "|" +
           d.querySelector(".peek-dsum").textContent + "|" + d.classList.contains("open")),
@@ -31673,7 +31736,7 @@ async function main() {
       mPull: mPullSection, mPullUp: mPullUpSection, mNoSideways: mNoSidewaysSection, joinedLive: joinedLiveSection, termEnded: termEndedSection, joinedClick: joinedClickSection, joinedHeldTile: joinedHeldTileSection, heldStrip: heldStripSection,
       coverPoll: coverPollSection, coverSteps: coverStepsSection, termBox: termBoxSection, termRowBleed: termRowBleedSection,
       termDebug: termDebugSection, termDebugPerCard: termDebugPerCardSection, termLag: termLagSection, termHiddenRedraw: termHiddenRedrawSection, termLastRead: termLastReadSection, termFollowBottom: termFollowBottomSection, termSortStarted: termSortStartedSection, termActivityWorkingFirst: termActivityWorkingFirstSection, termGroupDropSort: termGroupDropSortSection,
-      childUnderParent: childUnderParentSection, awayRooms: awayRoomsSection, topNav: topNavSection, headerFold: headerFoldSection, tabsOrder: tabsOrderSection, emergingSwitch: emergingSwitchSection,
+      childUnderParent: childUnderParentSection, awayRooms: awayRoomsSection, topNav: topNavSection, headerFold: headerFoldSection, tabsOrder: tabsOrderSection, emergingSwitch: emergingSwitchSection, settingsDeepLink: settingsDeepLinkSection,
       groupMenus: groupMenusSection, mGroupMenus: mGroupMenusSection, docsPage: docsPageSection,
       u002: u002Section, childFold: childFoldSection, childFoldSticks: childFoldSticksSection, childRollupCount: childRollupCountSection, nineAgentCounts: nineAgentCountsSection, liveHome: liveHomeSection, toastsTop: toastsTopSection, heldLink: heldLinkSection, groupBridge: groupBridgeSection, collapsedBridge: collapsedBridgeSection, selectedFits: selectedFitsSection, selectedFitsLone: selectedFitsLoneSection, termBarNowrap: termBarNowrapSection, childFits: childFitsSection, revealFolds: revealFoldsSection, revealKeepsCollapse: revealKeepsCollapseSection, revealChip: revealChipSection,
       quickPaste: quickPasteSection, changeReq: changeReqSection, mChangeReq: mChangeReqSection, trayHead: trayHeadSection, emptyGroups: emptyGroupsSection, oneTooltip: oneTooltipSection, switchPrewarm: switchPrewarmSection, attachAtOnce: attachAtOnceSection, termDeadCard: termDeadCardSection, deadCardId: deadCardIdSection, fileView: fileViewSection, fileBack: fileBackSection, artifacts: artifactsSection, fileLinkDrawer: fileLinkDrawerSection, keepAlive: keepAliveSection, keptFileLink: keptFileLinkSection, switchBackCost: switchBackCostSection, keepMemory: keepMemorySection, gearFlagReload: gearFlagReloadSection, };
@@ -33972,6 +34035,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("headerFold", () => headerFoldSection(browser, base));
     await unit("tabsOrder", () => tabsOrderSection(browser, base));
     await unit("emergingSwitch", () => emergingSwitchSection(browser, base));
+    await unit("settingsDeepLink", () => settingsDeepLinkSection(browser, base));
     await unit("boardStalls", bu("boardStalls"));
     await unit("pullsMorePending", bu("pullsMorePending"));
     await unit("pullsLiveSteps", bu("pullsLiveSteps"));

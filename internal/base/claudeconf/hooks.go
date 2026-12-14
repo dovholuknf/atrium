@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -60,6 +61,9 @@ const gateTimeout = 86400
 
 // foldedArg is the --event that runs the permission gate, the guard and tool-start as one claude PreToolUse hook.
 const foldedArg = "pre-tool-all"
+
+// folds says the target runs claude's PreToolUse protocol, so its gate, guard and tool-start are one hook.
+func folds(t Target) bool { return t.ID == Claude.ID || t.ID == "copilot" }
 
 // guardArg is the --event of atrium's guard, which the folded hook runs too.
 const guardArg = "pre-tool-use"
@@ -314,6 +318,7 @@ func InspectTarget(t Target, exe string) (*HookReport, error) {
 		}
 	}
 	installed := registeredCommands(doc)
+	split := splitPreToolRows(t, doc, exe)
 
 	for _, w := range t.Wanted {
 		st := HookStatus{HookEvent: w, Want: hookCommand(t, exe, w)}
@@ -326,8 +331,8 @@ func InspectTarget(t Target, exe string) (*HookReport, error) {
 			}
 			st.Installed = true
 			st.Found = cmd
-			st.Stale = !sameBinary(cmd, exe) || !saysWhichRunner(t, cmd) ||
-				shellWrongFor(t, doc, w.Hook, cmd)
+			st.Stale = !ownBinary(cmd, exe) || !saysWhichRunner(t, cmd) ||
+				shellWrongFor(t, doc, w.Hook, cmd) || split && w.Hook == "PreToolUse" && !hasEventArg(strings.ToLower(cmd), foldedArg)
 			st.TimeoutShort = w.Timeout > 0 && timeoutOf(doc, w.Hook, cmd) < float64(w.Timeout)
 			if isDotfilesGate(cmd) {
 				st.Other = dotfilesGateNote
@@ -499,7 +504,7 @@ func applyInstall(t Target, doc map[string]json.RawMessage, exe string, events [
 // tool-start are both this binary's exact commands under catch-all entries, since a narrower matcher runs on fewer
 // calls than the folded hook would. The gate's entry is kept, with its timeout and shell.
 func foldPreToolUse(t Target, doc map[string]json.RawMessage, exe string) (bool, error) {
-	if t.ID != Claude.ID {
+	if !folds(t) {
 		return false, nil
 	}
 	const hook = "PreToolUse"
@@ -556,6 +561,18 @@ func foldPreToolUse(t Target, doc map[string]json.RawMessage, exe string) (bool,
 	gateHM["command"] = HookCommandForTarget(t, exe, foldedArg)
 	all[hook] = kept
 	return true, store(doc, all)
+}
+
+// splitPreToolRows is true when an install would fold this file's gate and tool-start rows into one, so the old split
+// rows read stale and the fix replaces them. A second room's rows name the machine room's binary, which the fold
+// does not match, so they stay current.
+func splitPreToolRows(t Target, doc map[string]json.RawMessage, exe string) bool {
+	probe := make(map[string]json.RawMessage, len(doc))
+	for k, v := range doc {
+		probe[k] = v
+	}
+	folded, err := foldPreToolUse(t, probe, exe)
+	return err == nil && folded
 }
 
 // catchAll reports whether a matcher entry runs on every tool.
@@ -654,12 +671,12 @@ func upsert(t Target, doc map[string]json.RawMessage, hook, exe, event string, t
 			}
 			if s, _ := hm["command"].(string); reportsEventFor(t, s, event) {
 				want := want
-				if t.ID == Claude.ID && hasEventArg(strings.ToLower(s), foldedArg) {
+				if folds(t) && hasEventArg(strings.ToLower(s), foldedArg) {
 					want = HookCommandForTarget(t, exe, foldedArg)
 				}
 				short := timeout > 0 && timeoutIn(hm) < float64(timeout)
 				// Already right: a rewrite would keep a backup of a file nothing changed in.
-				if s == want && !short && !shellWrong(t, hm) {
+				if (s == want || machineRoomOwns(t, s, exe, event)) && !short && !shellWrong(t, hm) {
 					if kind, _ := hm["type"].(string); kind == "command" {
 						return false, nil
 					}
@@ -854,7 +871,7 @@ func reportsEventFor(t Target, command, event string) bool {
 	if t.ID == Claude.ID && event == permissionEvent && isDotfilesGate(low) {
 		return true
 	}
-	if t.ID == Claude.ID && (event == permissionEvent || event == "tool-start") && hasEventArg(low, foldedArg) {
+	if folds(t) && (event == permissionEvent || event == "tool-start") && hasEventArg(low, foldedArg) {
 		return true
 	}
 	if w.Sub == "session" {
@@ -900,6 +917,60 @@ func sameBinary(command, exe string) bool {
 	return strings.Contains(
 		strings.ToLower(filepath.ToSlash(command)),
 		strings.ToLower(filepath.ToSlash(exe)))
+}
+
+// machineRoomExe is the binary of the room holding the machine's default location file, or empty.
+func machineRoomExe() string { return machineRoom.exe() }
+
+// machineRoom holds how machineRoomExe answers, so a test swaps it through swap and never assigns a package value.
+var machineRoom = machineRoomSource{fn: func() string { return runningDaemonExe(defaultLocationPath) }}
+
+type machineRoomSource struct {
+	mu sync.Mutex
+	fn func() string
+}
+
+func (m *machineRoomSource) exe() string {
+	m.mu.Lock()
+	fn := m.fn
+	m.mu.Unlock()
+	return fn()
+}
+
+// swap answers with fn until the returned func puts the old one back.
+func (m *machineRoomSource) swap(fn func() string) func() {
+	m.mu.Lock()
+	was := m.fn
+	m.fn = fn
+	m.mu.Unlock()
+	return func() {
+		m.mu.Lock()
+		m.fn = was
+		m.mu.Unlock()
+	}
+}
+
+// ownBinary is sameBinary that also takes the machine room's binary, because a second room on the machine reads the
+// same settings.json and the machine room's hooks are not drift to it.
+func ownBinary(command, exe string) bool {
+	if sameBinary(command, exe) {
+		return true
+	}
+	m := machineRoomExe()
+	return m != "" && sameBinary(command, m)
+}
+
+// machineRoomOwns is true when command is exactly what the machine room would write for event, which a second
+// room's install leaves alone.
+func machineRoomOwns(t Target, command, exe, event string) bool {
+	m := machineRoomExe()
+	if m == "" || sameBinary(m, exe) {
+		return false
+	}
+	if folds(t) && hasEventArg(strings.ToLower(command), foldedArg) {
+		return command == HookCommandForTarget(t, m, foldedArg)
+	}
+	return command == HookCommandForTarget(t, m, event)
 }
 
 // HookCommandFor is the command line for one event. It has to agree exactly

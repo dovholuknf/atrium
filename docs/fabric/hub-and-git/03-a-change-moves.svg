@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"
+     font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title>Atrium: a change, card to origin</title>
+  <style>
+    .dots { fill: none; stroke: #DFF9F2; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.1 18; animation: flow 1.2s linear infinite }
+    @keyframes flow { to { stroke-dashoffset: -36.2 } }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1B2E"/>
+      <stop offset="55%" stop-color="#071322"/>
+      <stop offset="100%" stop-color="#040B14"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00E3B0"/>
+      <stop offset="100%" stop-color="#28C2FF"/>
+    </linearGradient>
+    <linearGradient id="cardFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#12293F" stop-opacity="0.97"/>
+      <stop offset="100%" stop-color="#0A1A2B" stop-opacity="0.97"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#00E3B0" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#00E3B0" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M60 0H0V60" fill="none" stroke="#1B3B5A" stroke-width="1" stroke-opacity="0.32"/>
+    </pattern>
+    <filter id="lift" x="-30%" y="-30%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#020609" flood-opacity="0.7"/>
+    </filter>
+    <marker id="arrowTeal" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8"
+            orient="auto-start-reverse">
+      <path d="M1 1 L11 6 L1 11 z" fill="#00E3B0"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8"
+            orient="auto-start-reverse">
+      <path d="M1 1 L11 6 L1 11 z" fill="#FFC64D"/>
+    </marker>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <ellipse cx="1400" cy="620" rx="620" ry="460" fill="url(#glow)"/>
+  <ellipse cx="220" cy="1000" rx="520" ry="360" fill="url(#glow)" opacity="0.5"/>
+
+  <text x="120" y="140" fill="#7FA6C4" font-size="28" font-weight="600" letter-spacing="7">ATRIUM HUB · GIT</text>
+  <rect x="120" y="162" width="132" height="10" rx="5" fill="url(#accent)"/>
+  <text x="116" y="248" fill="#F2F8FF" font-size="68" font-weight="800" letter-spacing="-2">How a change gets from a card to GitHub</text>
+
+  <g filter="url(#lift)">
+    <rect x="96" y="310" width="500" height="240" rx="22" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="710" y="310" width="500" height="240" rx="22" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="1324" y="310" width="500" height="240" rx="22" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="1324" y="650" width="500" height="240" rx="22" fill="url(#cardFill)" stroke="#2C5F84" stroke-width="2"/>
+    <rect x="710" y="650" width="500" height="240" rx="22" fill="url(#cardFill)" stroke="#00E3B0" stroke-width="2"/>
+    <rect x="96" y="650" width="500" height="240" rx="22" fill="url(#cardFill)" stroke="#FFC64D" stroke-width="2"/>
+  </g>
+
+  <!-- step numbers -->
+  <g font-size="40" font-weight="800" fill="url(#accent)">
+    <text x="128" y="370">01</text>
+    <text x="742" y="370">02</text>
+    <text x="1356" y="370">03</text>
+    <text x="1356" y="710">04</text>
+    <text x="742" y="710">05</text>
+  </g>
+  <text x="128" y="710" font-size="40" font-weight="800" fill="#FFC64D">06</text>
+
+  <!-- where each step runs -->
+  <g font-size="19" font-weight="700" letter-spacing="3" text-anchor="end" fill="#7FA6C4">
+    <text x="564" y="362">ROOM</text>
+    <text x="1178" y="362">ROOM → HUB</text>
+    <text x="1792" y="362">HUB</text>
+    <text x="1792" y="702">MERGE ROOM</text>
+    <text x="1178" y="702" fill="#00E3B0">HUB</text>
+    <text x="564" y="702" fill="#FFC64D">OPERATOR</text>
+  </g>
+
+  <g fill="#F2F8FF" font-size="28" font-weight="700">
+    <text x="128" y="420">commit on claude/&lt;id&gt;</text>
+    <text x="742" y="420">git push hub claude/&lt;id&gt;</text>
+    <text x="1356" y="420">atrium_merge request</text>
+    <text x="1356" y="760">test the candidate</text>
+    <text x="742" y="760" fill="#DFF9F2">claude/main moves</text>
+    <text x="128" y="760" fill="#FFE3A3">the operator lands it</text>
+  </g>
+
+  <g fill="#5E819C" font-size="19" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace">
+    <text x="128" y="464">a worktree off claude/main</text>
+    <text x="128" y="496">the card's own branch</text>
+    <text x="128" y="528">and nothing else</text>
+
+    <text x="742" y="464">the room's forwarder adds</text>
+    <text x="742" y="496">the card's token</text>
+    <text x="742" y="528">hub checks owner, ff, names</text>
+
+    <text x="1356" y="464">one queue a repo, in order</text>
+    <text x="1356" y="496">merge-tree, no checkout</text>
+    <text x="1356" y="528"><tspan fill="#28C2FF">refs/atrium/merge/&lt;n&gt;</tspan></text>
+
+    <text x="1356" y="804">the merge room fetches it</text>
+    <text x="1356" y="836">runs scripts/test-touched.sh</text>
+    <text x="1356" y="868" fill="#FFC64D">red or conflict: told back</text>
+
+    <text x="742" y="804">update-ref from the tested base</text>
+    <text x="742" y="836">the branch is deleted</text>
+    <text x="742" y="868" fill="#00E3B0">rooms sync claude/main</text>
+
+    <text x="128" y="804">push-to-github, operator's shell</text>
+    <text x="128" y="836">one commit, force-push the branch</text>
+    <text x="128" y="868" fill="#FFC64D">PR to main, auto-merge unless CI</text>
+  </g>
+
+  <!-- flow -->
+  <path d="M600 430 H704" fill="none" stroke="#00E3B0" stroke-width="4" marker-end="url(#arrowTeal)"/>
+  <path class="dots" d="M604 430 H694"/>
+  <path d="M1214 430 H1318" fill="none" stroke="#00E3B0" stroke-width="4" marker-end="url(#arrowTeal)"/>
+  <path class="dots" d="M1218 430 H1308"/>
+  <path d="M1574 554 V644" fill="none" stroke="#00E3B0" stroke-width="4" marker-end="url(#arrowTeal)"/>
+  <path class="dots" d="M1574 558 V634"/>
+  <text x="1594" y="608" fill="#00E3B0" font-size="21" font-weight="600">green</text>
+  <path d="M1320 770 H1216" fill="none" stroke="#00E3B0" stroke-width="4" marker-end="url(#arrowTeal)"/>
+  <path class="dots" d="M1316 770 H1226"/>
+  <path d="M706 770 H602" fill="none" stroke="#FFC64D" stroke-width="4" stroke-dasharray="12 10" marker-end="url(#arrowAmber)"/>
+  <text x="654" y="752" fill="#FFC64D" font-size="21" font-weight="600" text-anchor="middle">later</text>
+
+  <text x="96" y="1006" fill="#9FBDD4" font-size="30" font-weight="500">No agent pushes claude/main or origin. The hub moves one, the operator's shell the other.</text>
+
+  <text x="1800" y="1042" fill="#4E7391" font-size="30" font-weight="700" letter-spacing="4" text-anchor="end">ATRIUM</text>
+</svg>
