@@ -130,6 +130,24 @@ func (d *Daemon) watchLooksIdle(now time.Time) error {
 		}
 		d.flagLooksIdle(t, run, silent, why, now)
 	}
+	return d.watchInterruptedNeedsInput(now)
+}
+
+// watchInterruptedNeedsInput ends the turn of a needs-input card still mid-turn under the interrupt line. Esc on a
+// permission dialog leaves the card needs-input with its activity thinking, and that holds every say (g-010).
+func (d *Daemon) watchInterruptedNeedsInput(now time.Time) error {
+	tasks, err := d.st.List(store.StatusNeedsInput)
+	if err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		if !strings.EqualFold(t.Runner, "claude") || !d.act.midTurn(t.ID) {
+			continue
+		}
+		if run := d.sup.get(t.ID); run != nil && run.buf != nil {
+			d.interruptedTurn(t, run, now)
+		}
+	}
 	return nil
 }
 

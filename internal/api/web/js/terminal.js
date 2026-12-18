@@ -640,6 +640,7 @@ function paintTermTitle(task) {
     ? label + " · " + (task.worktree || "")
     : (task.worktree || "");
   if (typeof paintTermAlias === "function") paintTermAlias(task, titleEl, label);
+  if (typeof paintAlsoOpen === "function") paintAlsoOpen();
 }
 
 // The runner's mark and the chips under the name. Its own function so a card that arrives a moment after the pane
@@ -1002,6 +1003,25 @@ function deadPaneShow(task) {
   fresh.onclick = () => launchRunnerHere(task.runner || "claude", task.worktree, null, task.room);
   document.getElementById("t-dead-cancel").onclick = () => forgetTerm();
   box.hidden = false;
+  deadPaneText(task, box);
+}
+
+// The card's last scrollback under the controls, read-only. A card with none keeps the centred box.
+async function deadPaneText(task, box) {
+  const pre = document.getElementById("t-dead-text");
+  if (!pre) return;
+  pre.hidden = true;
+  box.classList.remove("has-text");
+  let text = "";
+  try {
+    const res = await fetch("/v1/tasks/" + encodeURIComponent(task.id) + "/scrollback/text");
+    if (res.ok) text = await res.text();
+  } catch (e) {}
+  if (termDeadFor !== task.id || !text.trim()) return;
+  pre.textContent = text;
+  pre.hidden = false;
+  box.classList.add("has-text");
+  pre.scrollTop = pre.scrollHeight;
 }
 
 const deadPickTitleMax = 48;

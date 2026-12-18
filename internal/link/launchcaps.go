@@ -47,6 +47,8 @@ type LaunchCaps struct {
 	Default *int `json:"default,omitempty"`
 	// Rooms is keyed by room name, matched the way every room name is.
 	Rooms map[string]int `json:"rooms,omitempty"`
+	// Light names rooms a spread launch takes only when no other room can, such as a person's own desktop.
+	Light []string `json:"light,omitempty"`
 }
 
 // For is the cap for one room.

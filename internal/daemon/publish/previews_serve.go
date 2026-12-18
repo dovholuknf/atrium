@@ -250,13 +250,14 @@ func (p *Previews) serveLocal(w http.ResponseWriter, r *http.Request, pg Preview
 			previewNothing(w)
 			return
 		}
+		cut := sharedDir(pg.Path, pg.Files)
 		imgs := map[string]int{}
 		for k, n := range pg.Files {
 			if k != pg.Path {
-				imgs[k] = n
+				imgs[k[len(cut):]] = n
 			}
 		}
-		meta := jsonString(map[string]any{"path": pg.Path, "images": imgs})
+		meta := jsonString(map[string]any{"path": pg.Path[len(cut):], "images": imgs})
 		out := strings.Replace(string(page), "__SHARE_MAP__", html.EscapeString(meta), 1)
 		hd.Set("Content-Security-Policy", previewMDCSP)
 		send("text/html; charset=utf-8", []byte(out))
@@ -299,6 +300,26 @@ func (p *Previews) serveWrap(w http.ResponseWriter, r *http.Request, kind, name 
 	if r.Method == http.MethodGet {
 		_, _ = w.Write([]byte(out))
 	}
+}
+
+// sharedDir is the folder every file of a snapshot sits under, with its slash, which a public page leaves out because
+// it is where the files are on the machine.
+func sharedDir(doc string, files map[string]int) string {
+	dir := strings.Split(doc, "/")
+	dir = dir[:len(dir)-1]
+	for k := range files {
+		d := strings.Split(k, "/")
+		d = d[:len(d)-1]
+		n := 0
+		for n < len(dir) && n < len(d) && dir[n] == d[n] {
+			n++
+		}
+		dir = dir[:n]
+	}
+	if len(dir) == 0 {
+		return ""
+	}
+	return strings.Join(dir, "/") + "/"
 }
 
 func jsonString(v any) string {

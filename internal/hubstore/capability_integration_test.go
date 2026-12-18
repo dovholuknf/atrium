@@ -2,10 +2,15 @@
 
 package hubstore
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestCapabilityLatestIsTheNewestPerRoomAndCap(t *testing.T) {
 	s := open(t)
+	// a fixed clock, so the 30-day retention does not delete these rows as the calendar moves on
+	s.clock = func() time.Time { return time.Date(2026, 11, 16, 13, 0, 0, 0, time.UTC) }
 	row := func(state, reason, at string) CapabilityRow {
 		return CapabilityRow{Room: "room-d", Cap: "go", At: at, State: state, Reason: reason}
 	}

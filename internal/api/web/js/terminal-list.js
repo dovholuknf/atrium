@@ -279,11 +279,19 @@ async function joinedClick(id) {
       { label: "cancel", value: null },
       on ? { label: "end it", value: "end" } : { label: "end it", value: "end", disabled: "atrium holds no terminal to ask it to exit" },
       on ? { label: "take it over", value: "take" } : { label: "take it over", value: "take", disabled: "it cannot be ended from here, so it cannot be resumed here yet" },
+      { label: "open it here too", value: "here" },
       { label: "details", value: "details" },
       { label: "message it", value: "say", style: "go" }
     ]
   });
   if (pick === "details") { openTask(id); return; }
+  if (pick === "here") {
+    try { await api(`/v1/tasks/${id}/resume`, { method: "POST" }); }
+    catch (e) { toast("not opened", e.message); return; }
+    alsoOpenSet(id, true);
+    attachTask(id);
+    return;
+  }
   if (pick === "end" || pick === "take") {
     try { await api(`/v1/tasks/${id}/move-in` + (pick === "end" ? "?resume=0" : ""), { method: "POST" }); }
     catch (e) { toast(pick === "end" ? "not ended" : "not taken over", e.message); return; }
@@ -303,6 +311,22 @@ async function joinedClick(id) {
   } catch (e) { toast("not sent", e.message); return; }
   if (on && r && r.delivered === "undeliverable") { toast("not delivered", r.warning || "nothing can carry it to that session"); return; }
   toast("sent", t.display_title);
+}
+
+// Cards opened here while their outside terminal still runs, whose banner has not been dismissed. Per viewer, so localStorage.
+const ALSO_OPEN_KEY = "atrium.alsoOpen";
+function alsoOpenRead() {
+  try { return JSON.parse(localStorage.getItem(ALSO_OPEN_KEY) || "{}") || {}; } catch (e) { return {}; }
+}
+function alsoOpenSet(id, on) {
+  const m = alsoOpenRead();
+  if (on) m[bareId(id)] = 1; else delete m[bareId(id)];
+  try { localStorage.setItem(ALSO_OPEN_KEY, JSON.stringify(m)); } catch (e) {}
+  paintAlsoOpen();
+}
+function paintAlsoOpen() {
+  const el = document.getElementById("t-also");
+  if (el) el.hidden = !(termTask && alsoOpenRead()[bareId(termTask.id)]);
 }
 
 // Whether a chip being off is what would take this row out, and only the attached one is spared it: the pane is never
@@ -889,13 +913,13 @@ function termMenuItems(id, t) {
     typeof naCloneItem === "function" ? naCloneItem(id, t) : null,
     // What the board calls paused. It stops the runner and the card keeps its place, hidden from this list unless
     // the paused filter is on. Resume starts it again.
-    t.supervised && !over && flagOn("park") ? {
+    (t.supervised && !over || stopped && !t.supervised && !t.parked_at) && flagOn("park") ? {
       label: "park",
       help: "Stops this card's process now, so it uses no cpu and no memory. The card stays on the board, dormant, and " +
         "resume starts the same conversation again. Its prompt cache will be cold, so the first turn reads a full context.",
       act: () => oneAtATime("park:" + id, () => parkNow(id))
     } : null,
-    t.supervised && !over ? {
+    t.supervised && !over || t.parked_at && !stopped ? {
       label: "pause",
       help: "Pauses the agent so it can be resumed later. The card stays on the board, and is left out of this " +
         "list unless the paused filter is on.",
@@ -1182,15 +1206,6 @@ function termTone(root) {
     const m = grounds[i];
     if (m.length >= 3) c.classList.toggle("dk", 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2] < 140);
   });
-}
-
-// A ROW WHOSE NAME WOULD BE CUT DROPS ITS ROOM CHIP FIRST, and only then does the name shrink.
-function termRoomFit(root) {
-  const cards = [...root.querySelectorAll(".term-list .card")].filter(c => c.querySelector(".card-line > .chips .chip.room"));
-  // remove writes the class attribute even when the token is absent, so only a row that has it is touched
-  cards.filter(c => c.classList.contains("noroom")).forEach(c => c.classList.remove("noroom"));
-  cards.filter(c => { const n = c.querySelector(".tname"); return n && n.scrollWidth > n.clientWidth + 1; })
-    .forEach(c => c.classList.add("noroom"));
 }
 
 // THE ONE STATE SLOT, beside the runner mark: the spinner while it works, else the cache countdown pie while the cache is
@@ -2293,11 +2308,6 @@ async function renderTermList() {
   // later, so the measurement happens on the layout that was just written
   // rather than on the one being replaced.
   termTone(host);
-  termRoomFit(host);
-  if (!host.dataset.roomfit && typeof ResizeObserver === "function") {
-    host.dataset.roomfit = "1";
-    new ResizeObserver(() => termRoomFit(host)).observe(host);
-  }
   termHeadPlace();
   if (typeof yqAttn === "function" && yqAttn()) yqPaint();
   else if (typeof gbPaint === "function") gbPaint();

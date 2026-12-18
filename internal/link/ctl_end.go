@@ -32,7 +32,7 @@ const doneToolDesc = "End your work: it is finished. THIS IS HOW TO END. Nothing
 	"recorded). `artifact` is a path or URL to what you made, for work with no commit, and a path has to exist on " +
 	"your own room. Details go in REPORT.md, not here. Never end a turn while a command you started is still running. " +
 	"Stop after the call: say nothing more and do no more work. Write nothing else: the human sees the tool call. " +
-	"Answer a launcher's stop with this and your last sha." + leftoverDesc
+	"Answer a launcher's stop with this and your last sha." + limitsDesc + leftoverDesc
 
 const blockedToolDesc = "End your work: something stops you and you cannot go on. THIS IS HOW TO END. " +
 	"Nothing else is needed. Give `reason`, what stops you and what you need, in up to 50 words. A longer reason is " +
@@ -58,7 +58,7 @@ const itemDoneToolDesc = "End your work: it is finished. THIS IS HOW TO END. Not
 	"recorded). `artifact` is a path or URL to what you made, for work with no commit, and a path has to exist on " +
 	"your own room. Details go in REPORT.md, not here. Never end a turn while a command you started is still running. " +
 	"Stop after the call: say nothing more and do no more work. Write nothing else: the human sees the tool call. " +
-	"If you are asked to stop, answer with this and your last sha." + leftoverDesc
+	"If you are asked to stop, answer with this and your last sha." + limitsDesc + leftoverDesc
 
 const itemBlockedToolDesc = "End your work: something stops you and you cannot go on. THIS IS HOW TO END. " +
 	"Nothing else is needed. Give `reason`, what stops you and what you need, in up to 50 words. A longer reason is " +
@@ -87,6 +87,9 @@ const WhyMax = 1000
 
 // SkippedMax and UnverifiedMax are the longest `skipped` and `unverified` atrium_done takes, in bytes, as WhyMax is.
 const SkippedMax, UnverifiedMax = 1000, 1000
+
+const limitsDesc = " Limits, refused and not cut: `line` is up to 20 words, `why`, `skipped` and `unverified` are up to " +
+	"1000 bytes each, `learned` up to 1500 bytes."
 
 const leftoverDesc = " Fill `skipped` with anything the brief asked for that you left out and when it should be added, " +
 	"and `unverified` with anything you did not exercise and how to try it. Leave them out when there is none. A commit " +

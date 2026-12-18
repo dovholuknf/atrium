@@ -14,9 +14,10 @@ a checkout another card sits in, not the card root or a worktree root.
 - **Download takes one and resolves it through `safepath`,** which follows symlinks on BOTH sides.
 - **Everything outside the card answers 403 whether or not it exists,** unless it is under an `open_paths` folder,
   so the endpoint is not an oracle for what is on the machine.
-- **Only the read endpoints look past the card, and only to `open_paths`:** probe, view, list, download and
-  `diff?dir=`, through `containedOrOpen` in `openpaths.go`. Upload, text (read and write), delete, zip, `files/open`,
-  the doc share and the walk agent stay against the card alone. `twig` starts from the asking card's own folder
+- **Only the read endpoints look past the card, and only to `open_paths`:** probe, view, list, download,
+  `diff?dir=` and the doc share, through `containedOrOpen` in `openpaths.go`. The doc share follows the viewer: what
+  the board can show, Share publicly can copy, with the pictures and page assets it names resolved against the same
+  roots. Upload, text (read and write), delete, zip, `files/open` and the walk agent stay against the card alone. `twig` starts from the asking card's own folder
   (`spawned_by_id`) or an `open_paths` folder.
 - **A link into another card's files is made with that card's id.** `atrium_link` and the walk link line name the
   caller's own card. Never widen `openRoots` so one card can read another.

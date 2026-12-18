@@ -324,6 +324,29 @@ func TestChangeParentNestsRefusesACycleAndRecordsIt(t *testing.T) {
 	}
 }
 
+// A CARD LAUNCHED TOP-LEVEL NESTS UNDER ITS NEW PARENT: the tag that keeps it a top row goes with the change.
+func TestChangeParentDropsTheTopLevelTag(t *testing.T) {
+	oh := newOpenHarness(t, &fakeForge{})
+	st := oh.srv.st
+	reg := func(name string) *store.Task {
+		task, _, err := st.Register(store.Observed{WireName: name, Worktree: filepath.ToSlash(t.TempDir()), Runner: "claude"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	orch, kid := reg("orch"), reg("kid")
+	if err := st.SetTags(kid.ID, []string{"atrium:top-level", "keep"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(t, oh.h, "/v1/tasks/"+kid.ID+"/parent", map[string]any{"parent": orch.WireName}); rec.Code != 200 {
+		t.Fatalf("the change: %d %s", rec.Code, rec.Body)
+	}
+	if got, _ := st.Get(kid.ID); strings.Join(got.Tags, ",") != "keep" {
+		t.Errorf("tags after the change: %v", got.Tags)
+	}
+}
+
 // A PARENT ON ANOTHER ROOM IS TAKEN BY ITS HANDLE, name@room, and recorded as `spawned_by` the way a cross-room
 // launch records it. A handle naming this room still has to be a card here.
 func TestChangeParentTakesAParentOnAnotherRoom(t *testing.T) {

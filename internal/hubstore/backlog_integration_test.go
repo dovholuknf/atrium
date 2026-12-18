@@ -148,8 +148,11 @@ func TestAnItemFiledWithNoIDTakesTheNextNumberOfItsPrefix(t *testing.T) {
 			t.Errorf("%s: got %q, %v, want %s", c.dept, b.ID, err, c.want)
 		}
 	}
-	if _, err := s.ItemFile(newItem("", "nowhere")); err == nil || !IsRefusal(err) {
-		t.Errorf("a department with no prefix took an id: %v", err)
+	for _, c := range []struct{ dept, want string }{{"general", "g-001"}, {"nowhere", "g-002"}} {
+		b, err := s.ItemFile(newItem("", c.dept))
+		if err != nil || b.ID != c.want || b.Dept != c.dept {
+			t.Errorf("%s: got %q, %v, want %s", c.dept, b.ID, err, c.want)
+		}
 	}
 }
 

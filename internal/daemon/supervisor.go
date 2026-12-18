@@ -2490,6 +2490,8 @@ func (d *Daemon) awaitExit(r *runner) {
 		log.Printf("[atrium] lost the pty host link for %s, its runner may still be running", r.taskID)
 		return
 	}
+	// Kept on disk so the dead pane can still show it, bounded by the scrollback setting.
+	d.saveCarryover([]*runner{r})
 	reapLeft(pid, r.started)
 	// The runner is gone, and so is its right to push. Unless a newer start of the same card has already taken over:
 	// its token was minted after this one's runner began, and is not this exit's to revoke.

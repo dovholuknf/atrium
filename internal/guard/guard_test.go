@@ -59,13 +59,16 @@ func (c call) input() Input {
 var env0 = fakeEnv{
 	dirs: map[string]bool{
 		`C:\Users`: true, `D:\tmp`: true, `D:\worktrees`: true, `C:\Program Files`: true,
-		`D:\proj`: true, `D:\proj\CMakePresets.json`: false, `D:\plain`: true,
+		`D:\proj`: true, `D:\proj\sub`: true, `D:\proj\CMakePresets.json`: false, `D:\plain`: true,
 	},
 }
 
 // The rules the old hook had no tests for, case by case from its source, and
 // the misfires that involve no repository.
 var calls = []call{
+	{tool: "Bash", cmd: `cd D:/proj/sub && ls`, cwd: `D:\proj`, want: "", note: "a cd inside the cwd"},
+	{tool: "Bash", cmd: `cd D:/tmp && ls`, cwd: `D:\proj`, want: "compound-cd"},
+	{tool: "Bash", cmd: `cd D:/proj/sub && ls`, want: "compound-cd", note: "no cwd to judge by"},
 	// drive roots
 	{tool: "Bash", cmd: `mkdir D:/zz-new`, want: "drive-root"},
 	{tool: "Bash", cmd: `mkdir D:\zz-new`, want: "", note: "bash makes this D:zz-new, relative"},

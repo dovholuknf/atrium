@@ -50,6 +50,26 @@ func Apply(spec *Spec, a Adapter, host Host) Lock {
 	return lk
 }
 
+// SyncPacks installs each pack of the spec that is not current, and nothing else. It writes no lock, so the lock of a full
+// setup keeps its rows. A pack is current when its record names the commit the source has.
+func SyncPacks(spec *Spec, a Adapter, host Host) []Step {
+	var lk Lock
+	add := func(step, status, detail string) {
+		lk.Steps = append(lk.Steps, Step{Step: step, Status: status, Detail: detail})
+	}
+	v := host.View()
+	for _, pk := range spec.Packs {
+		n := len(lk.Steps)
+		packStep(spec, a, v, nil, pk, &lk, add)
+		if len(lk.Steps) > n && lk.Steps[n].Status == StatusOK {
+			continue
+		}
+		lk.Steps = lk.Steps[:n]
+		packStep(spec, a, v, &host, pk, &lk, add)
+	}
+	return lk.Steps
+}
+
 // LockPath is where the room keeps its lock.
 func LockPath(h Home) string { return h.Dir + "/.atrium/room.lock" }
 

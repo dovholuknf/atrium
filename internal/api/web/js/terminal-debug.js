@@ -374,6 +374,7 @@ function clearTermPane(switching) {
   termFit = null;
   termTask = null;
   deadPaneHide();
+  if (typeof paintAlsoOpen === "function") paintAlsoOpen();
   sayWhetherFocused();
   if (typeof dbgFollow === "function") dbgFollow();
   if (typeof tcomposeSync === "function") tcomposeSync();

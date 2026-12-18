@@ -420,3 +420,22 @@ func TestSweepDropsCarryoverForCardsThatAreGone(t *testing.T) {
 		t.Fatal("kept a half-written file nothing will ever read")
 	}
 }
+
+func TestAParkedCardsScrollbackIsServedByTheTextEndpoint(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	r := carryRunner("card1", 4096, 100)
+	r.buf.Write([]byte("left behind by the last process\r\n"))
+	if err := writeCarry(d.carryDir(), "card1", r.carryFrom(4096)); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/tasks/card1/scrollback/text", nil)
+	req.SetPathValue("id", "card1")
+	rec := httptest.NewRecorder()
+	d.handleTextScrollback(rec, req)
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "left behind by the last process") {
+		t.Fatalf("answered %d: %q", rec.Code, rec.Body.String())
+	}
+}

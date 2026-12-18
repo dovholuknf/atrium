@@ -262,3 +262,31 @@ func (l legacyListener) Accept() (net.Conn, error) {
 	}
 	return transport.NewLegacyConn(c, "ziti"), nil
 }
+
+// A ROOM READS THE HUB'S DEFAULT AGENT PACK as the board set it, and a hub that names none answers ErrNoRoomPack.
+func TestRoomFetchesTheHubsAgentPack(t *testing.T) {
+	h := newSpecHub(t, "room-d")
+	ctx := context.Background()
+	if _, err := FetchRoomPack(ctx, plain{h.addr}, "room-d"); !errors.Is(err, ErrNoRoomPack) {
+		t.Fatalf("before a pack: %v", err)
+	}
+	res, err := http.Post(h.front.URL+"/_hub/agent-pack", "application/json", strings.NewReader(`{"repo":"o/dotfiles","by":"t"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(b), `"o/dotfiles"`) {
+		t.Fatalf("the board's set = %d %s", res.StatusCode, b)
+	}
+	pk, err := FetchRoomPack(ctx, plain{h.addr}, "room-d")
+	if err != nil || pk != (RoomPack{Repo: "o/dotfiles", Branch: "main"}) {
+		t.Fatalf("pack = %+v %v", pk, err)
+	}
+	if err := h.st.SetAgentPack("", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FetchRoomPack(ctx, plain{h.addr}, "room-d"); !errors.Is(err, ErrNoRoomPack) {
+		t.Fatalf("after off: %v", err)
+	}
+}

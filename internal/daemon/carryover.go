@@ -16,6 +16,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/daemon/screen"
+	"github.com/dovholuknf/atrium/internal/store"
 )
 
 // Scrollback that survives a restart.
@@ -389,6 +390,16 @@ func (d *Daemon) handleTextScrollback(w http.ResponseWriter, r *http.Request) {
 	run := d.sup.get(taskID)
 	if r.URL.Query().Get("kind") == "shell" {
 		run = d.sup.getShell(taskID)
+	}
+	if run == nil && r.URL.Query().Get("kind") != "shell" {
+		// No runner: serve what the card's last process left on disk, for the dead pane.
+		if c := readCarry(d.carryDir(), taskID, api.ScrollbackBytes(d.st)); c != nil {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Content-Disposition", "inline")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(screen.StripSGR(screen.Flatten(screen.CollapseRedraws(c.bytes))))
+			return
+		}
 	}
 	if run == nil {
 		http.Error(w, "no supervised terminal on this card.", http.StatusNotFound)
@@ -915,7 +926,8 @@ func (d *Daemon) sweepCarryover() {
 			_ = os.Remove(path)
 			continue
 		}
-		if _, err := d.st.Get(id); errors.Is(err, sql.ErrNoRows) {
+		t, err := d.st.Get(id)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && t != nil && (t.Status == store.StatusDone || t.ArchivedAt != nil)) {
 			_ = os.Remove(path)
 		}
 	}

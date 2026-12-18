@@ -1345,7 +1345,7 @@ function termWait(say) {
 // The session's name, for a sentence about it. Falls back to something rather
 // than to nothing: "reconnecting to" with a blank after it reads as truncated.
 function waitName(t) {
-  return (t && (shortLabel(t) || t.display_title)) || "the session";
+  return (t && (t.alias || t.display_title || shortLabel(t))) || "the session";
 }
 
 // WHICH OF THE ATTACHED CARD'S TWO TERMINALS THE PANE IS SHOWING.

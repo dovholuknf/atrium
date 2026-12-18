@@ -82,6 +82,7 @@ function flagsLocal() {
 }
 
 async function flagsLoad() {
+  if (document.readyState === "loading") await new Promise(r => addEventListener("DOMContentLoaded", r, { once: true }));
   let v = null;
   try { const r = await fetch("/v1/flags", { cache: "no-store" }); if (r.ok) v = await r.json(); } catch (e) {}
   if (!v) return;

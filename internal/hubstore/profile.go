@@ -26,7 +26,7 @@ type OperatorProfile struct {
 // DefaultOperatorProfile is the hub machine's git config --global user.name and user.email, never a baked-in person.
 func DefaultOperatorProfile() (OperatorProfile, error) {
 	a, err := gitsync.OperatorAuthor(context.Background())
-	return OperatorProfile{Name: a.Name, Email: a.Email}, err
+	return OperatorProfile{Name: a.Name, Email: a.Email}, refuse(err)
 }
 
 // Shown is the name rules and briefs use for the operator.

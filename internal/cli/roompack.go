@@ -1,0 +1,90 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/dovholuknf/atrium/internal/link"
+	"github.com/dovholuknf/atrium/internal/link/wire"
+	"github.com/dovholuknf/atrium/internal/roomspec"
+)
+
+// packSyncEvery is how often a room asks whether its agent pack moved: one ls-remote through its own forwarder.
+const packSyncEvery = 10 * time.Minute
+
+// packSyncLoop keeps this room's agent pack in step with the hub: the packs of the room's own spec when it names any,
+// else the hub's default (`atrium rooms pack set`). A pack whose record names the commit the hub has is left alone.
+// It is fetched through the room's own hub forwarder on agent, as a read with no card, and installed by the same
+// step as `atrium room setup`. A pass that cannot be done is logged once per change and tried again.
+func packSyncLoop(ctx context.Context, room string, d wire.Dialer, agent string) {
+	t := time.NewTimer(30 * time.Second)
+	defer t.Stop()
+	last := ""
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		msg := packSyncOnce(cctx, room, d, agent)
+		cancel()
+		if msg != last {
+			log.Printf("[pack] %s", msg)
+			last = msg
+		}
+		t.Reset(packSyncEvery)
+	}
+}
+
+// packSyncOnce is one pass, and what it did as one line.
+func packSyncOnce(ctx context.Context, room string, d wire.Dialer, agent string) string {
+	packs, err := roomPacks(ctx, d, room)
+	if err != nil {
+		return err.Error()
+	}
+	if len(packs) == 0 {
+		return "the hub names no agent pack for this room. `atrium rooms pack set <owner>/<repo>` on the hub names one"
+	}
+	ad, err := roomspec.ForOS(runtime.GOOS)
+	if err != nil {
+		return err.Error()
+	}
+	spec := &roomspec.Spec{Version: 1, Name: room, OS: runtime.GOOS, Account: roomspec.OSFS{}.Login(), Packs: packs}
+	steps := roomspec.SyncPacks(spec, ad, roomspec.Host{FS: roomspec.OSFS{}, Env: roomspec.OSEnv{}, Tools: execTools{},
+		Fetch: packFetcher{hubAddr: agent, hidden: true}})
+	var parts []string
+	for _, s := range steps {
+		parts = append(parts, fmt.Sprintf("%s %s %s", s.Step, s.Status, s.Detail))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// roomPacks is the packs of the room's spec, or the hub's default pack for claude, or none.
+func roomPacks(ctx context.Context, d wire.Dialer, room string) ([]roomspec.Pack, error) {
+	raw, _, err := link.FetchRoomSpec(ctx, d, room)
+	switch {
+	case err == nil:
+		if spec, perr := roomspec.Parse(raw); perr == nil && len(spec.Packs) > 0 {
+			return spec.Packs, nil
+		}
+	case !errors.Is(err, link.ErrNoRoomSpec):
+		return nil, fmt.Errorf("could not ask the hub for this room's spec: %v", err)
+	}
+	pk, err := link.FetchRoomPack(ctx, d, room)
+	if errors.Is(err, link.ErrNoRoomPack) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("could not ask the hub for its agent pack: %v", err)
+	}
+	if why := roomspec.CheckPackArg(pk.Repo, pk.Branch); why != "" {
+		return nil, fmt.Errorf("the hub's agent pack %s is not used: %s", pk.Repo, why)
+	}
+	return []roomspec.Pack{{Runner: "claude", Repo: pk.Repo, Branch: pk.Branch}}, nil
+}

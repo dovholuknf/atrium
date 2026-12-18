@@ -53,6 +53,22 @@ async function bootCleanSection(browser, base) {
       if (errors.length) fail(tag + "threw while booting: " + errors.join(" | "));
     }
   }
+  // Hub flags that differ from the cache land while the later scripts are still loading, and must not run their code early.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(String(e && e.message || e)));
+    await p.route(/\/v1\/flags$/, r => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ set: true, flags: { walk: false, panechat: true } }) }));
+    await p.route(/\/js\/terminal-list\.js$/, async r => { await new Promise(x => setTimeout(x, 400)); await r.continue(); });
+    try {
+      await p.goto(base + "/raw", { waitUntil: "load" });
+      await frames(p, 2);
+    } finally {
+      await ctx.close();
+    }
+    if (errors.length) fail("bootClean early flags: threw while booting: " + errors.join(" | "));
+  }
   // The read page too: its width and skin code runs at load, and a throw there leaves a header with dead buttons.
   for (const v of views) {
     const ctx = await browser.newContext(v.phone

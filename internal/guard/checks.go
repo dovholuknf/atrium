@@ -225,15 +225,31 @@ func checkGoBuild(c *evalCtx, r *Rule) (bool, string) {
 }
 
 func checkCompoundCd(c *evalCtx, r *Rule) (bool, string) {
-	for _, l := range c.Script().Chain {
+	chain := c.Script().Chain
+	for i, l := range chain {
 		if l.Cmd != nil && l.Cmd.Name() == "cd" && l.Sep == "&&" {
-			if c.scriptHubOK() {
+			if c.scriptHubOK() || c.cdStaysInCWD(chain[i+1:]) {
 				return false, ""
 			}
 			return true, ""
 		}
 	}
 	return false, ""
+}
+
+// cdStaysInCWD says every command after a cd runs in a directory the guard resolved inside the session's cwd, so the
+// rules judge each one in that directory.
+func (c *evalCtx) cdStaysInCWD(rest []Link) bool {
+	cwd := strings.TrimSpace(c.in.CWD)
+	if cwd == "" || len(rest) == 0 {
+		return false
+	}
+	for _, l := range rest {
+		if l.Cmd == nil || l.Cmd.Dir == "" || !inside(foldPath(cwd), foldPath(l.Cmd.Dir)) {
+			return false
+		}
+	}
+	return true
 }
 
 func checkCommand(c *evalCtx, r *Rule) (bool, string) {

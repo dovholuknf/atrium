@@ -532,7 +532,7 @@ func (d *Daemon) handleTell(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if typed {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"typed": true, "to": to, "note": typedNote,
+			"typed": true, "to": to, "room": strings.TrimSpace(d.opts.Room), "note": typedNote,
 		})
 		return
 	}
@@ -560,7 +560,7 @@ func (d *Daemon) handleTell(w http.ResponseWriter, r *http.Request) {
 		note = d.DeployHoldNote()
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"queued": true, "to": to, "note": note, "reachable": reach, "when": whenWord(waitTurn), "resumed": woke,
+		"queued": true, "to": to, "room": strings.TrimSpace(d.opts.Room), "note": note, "reachable": reach, "when": whenWord(waitTurn), "resumed": woke,
 	})
 }
 

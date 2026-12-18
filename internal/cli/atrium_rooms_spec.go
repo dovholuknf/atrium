@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/daemon"
@@ -16,6 +18,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 	"github.com/dovholuknf/atrium/internal/link/transport"
 	"github.com/dovholuknf/atrium/internal/link/wire"
+	"github.com/dovholuknf/atrium/internal/roomspec"
 	"github.com/spf13/cobra"
 )
 
@@ -101,6 +104,64 @@ func roomSpecCmd(prefix string) *cobra.Command {
 	sf.bind(set, prefix)
 	sf.bindBoard(set, prefix)
 	c.AddCommand(get, set)
+	return c
+}
+
+// roomPackCmd is `rooms pack get|set|off`: the agent pack every room installs unless its own spec names its packs. It asks
+// the running hub's board, so the pack lands in the store that hub reads.
+func roomPackCmd(prefix string) *cobra.Command {
+	c := &cobra.Command{
+		Use:   "pack",
+		Short: "The agent pack every room installs: a repository's claude/agents and claude/skills",
+		Long: "Every room installs the claude/agents and claude/skills of this repository, from the hub's mirror, into\n" +
+			"its account's ~/.claude, and keeps them at the branch's commit. A room whose spec names packs installs those\n" +
+			"instead. The repository is <owner>/<repo> on the hub's github mirror. Run it on the hub's machine.",
+	}
+	var board string
+	c.PersistentFlags().StringVar(&board, prefix+"board-addr", "", "where the running hub's board listens (default "+defaultBoardAddr()+")")
+	ask := func(cmd *cobra.Command, method string, body any) error {
+		var pk link.RoomPack
+		if err := backlogCall(board, method, "/_hub/agent-pack", body, &pk); err != nil {
+			return err
+		}
+		if pk.Repo == "" {
+			fmt.Fprintln(cmd.OutOrStdout(), "the hub names no agent pack")
+			return nil
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", pk.Repo, pk.Branch)
+		return nil
+	}
+	get := &cobra.Command{
+		Use:   "get",
+		Short: "Print the agent pack",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return ask(cmd, http.MethodGet, nil)
+		},
+	}
+	var branch string
+	set := &cobra.Command{
+		Use:   "set <owner>/<repo>",
+		Short: "Name the agent pack every room installs, within ten minutes",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			repo := strings.TrimSpace(args[0])
+			if why := roomspec.CheckPackArg(repo, branch); why != "" {
+				return errors.New(why)
+			}
+			return ask(cmd, http.MethodPost, map[string]string{"repo": repo, "branch": branch, "by": reportsBy()})
+		},
+	}
+	set.Flags().StringVar(&branch, "branch", "main", "the branch the rooms follow")
+	off := &cobra.Command{
+		Use:   "off",
+		Short: "Name no agent pack. What the rooms installed stays",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return ask(cmd, http.MethodPost, map[string]string{"repo": "", "branch": "", "by": reportsBy()})
+		},
+	}
+	c.AddCommand(get, set, off)
 	return c
 }
 
