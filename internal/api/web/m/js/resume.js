@@ -353,7 +353,6 @@
     openFor = id;
     current = items(id, t);
     const o = openingState(id);
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const rows = current.map((it, i) => {
       if (it.sep) return '<div class="rmenu-sep"></div>';
       const label = it.label === "resume" && o && o.state === "opening" ? openingText + "…" : it.label;

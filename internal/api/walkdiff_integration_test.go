@@ -278,6 +278,33 @@ func TestWalkDiffWithNothingChangedSaysWhy(t *testing.T) {
 	}
 }
 
+// A DIFF THAT RUNS OUT OF TIME is the room's 504 naming the folder, said once in the log, before the hub's 503 (g-039).
+func TestWalkDiffOutOfTimeSaysSoOnce(t *testing.T) {
+	t.Parallel()
+	s, st, work := fileServer(t)
+	walkRepo(t, work, "feature")
+	task := cardIn(t, st, work)
+	key := task.ID + "\x00" + task.Worktree
+
+	s.walkWait = -time.Nanosecond
+	for range 2 {
+		code, _, body := walkDiffGet(t, s, task.ID)
+		if code != http.StatusGatewayTimeout || !strings.Contains(body, "git took longer than") {
+			t.Fatalf("%d %s", code, body)
+		}
+	}
+	if _, said := s.walkSlowSaid.Load(key); !said {
+		t.Error("the slow diff was not recorded as said")
+	}
+	s.walkWait = 0
+	if code, _, body := walkDiffGet(t, s, task.ID); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	if _, said := s.walkSlowSaid.Load(key); said {
+		t.Error("a diff that answered did not clear the slow mark")
+	}
+}
+
 // A FOLDER THAT IS NOT IN GIT HAS NO WALK.
 func TestWalkDiffOfAFolderNotInGitRefuses(t *testing.T) {
 	t.Parallel()

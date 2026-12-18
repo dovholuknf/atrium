@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 )
 
@@ -243,7 +244,7 @@ func rootStep(spec *Spec, a Adapter, st rootState, login string) (Step, []string
 		var why []string
 		var closed []string
 		for _, b := range st.bad {
-			if !contains(st.missing, b) {
+			if !slices.Contains(st.missing, b) {
 				closed = append(closed, b)
 			}
 		}

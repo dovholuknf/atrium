@@ -70,7 +70,7 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + server.address().port + "/";
-  const browser = await chromium.launch({ executablePath: exe });
+  const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 800 } });
   const p = await ctx.newPage();
   p.on("pageerror", e => fail("page error: " + e));

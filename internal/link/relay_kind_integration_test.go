@@ -3,10 +3,12 @@
 package link
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/dovholuknf/atrium/internal/daemon"
+	"github.com/dovholuknf/atrium/internal/link/ctl"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -25,8 +27,26 @@ func TestTheLaunchLineNamesDoneAndBlockedAndNotAtriumReport(t *testing.T) {
 	if itemReportLine != daemon.ItemEndingLine {
 		t.Errorf("the hub's item ending and the room's differ:\n%q\n%q", itemReportLine, daemon.ItemEndingLine)
 	}
+	if superleanItemReportLine != daemon.SuperleanItemEndingLine {
+		t.Errorf("the hub's superlean item ending and the room's differ:\n%q\n%q", superleanItemReportLine, daemon.SuperleanItemEndingLine)
+	}
 	if residentReportLine != daemon.ResidentEndingLine {
 		t.Errorf("the hub's resident ending and the room's differ:\n%q\n%q", residentReportLine, daemon.ResidentEndingLine)
+	}
+}
+
+func TestTheSuperleanItemEndingNamesNoToolItLacks(t *testing.T) {
+	if superleanItemReportLine == itemReportLine || !strings.Contains(superleanItemReportLine, "`skipped`") {
+		t.Fatalf("the superlean item ending does not send leftovers to atrium_done:\n%s", superleanItemReportLine)
+	}
+	for _, name := range regexp.MustCompile(`atrium_[a-z_]+`).FindAllString(superleanItemReportLine, -1) {
+		if !ctl.InClass(name, ctl.ClassWorkerItem) {
+			t.Errorf("the superlean item ending names %s, which an item worker does not have", name)
+		}
+	}
+	p := WithSuperleanItemReportLine("do it")
+	if !strings.HasSuffix(p, superleanItemReportLine) || WithSuperleanItemReportLine(p) != p {
+		t.Errorf("the ending goes last, once: %q", p)
 	}
 }
 

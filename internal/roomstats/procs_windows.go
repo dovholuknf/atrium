@@ -7,6 +7,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/dovholuknf/atrium/internal/base/winproc"
 )
 
 // procWindow is how long CPU is measured over. Windows keeps no recent rate.
@@ -110,35 +112,17 @@ func readPEB(p *Proc) {
 		return
 	}
 	var peb windows.PEB
-	if !readMem(h, uintptr(unsafe.Pointer(pbi.PebBaseAddress)), unsafe.Pointer(&peb), unsafe.Sizeof(peb)) {
+	if !winproc.ReadMem(h, uintptr(unsafe.Pointer(pbi.PebBaseAddress)), unsafe.Pointer(&peb), unsafe.Sizeof(peb)) {
 		return
 	}
 	var params windows.RTL_USER_PROCESS_PARAMETERS
-	if !readMem(h, uintptr(unsafe.Pointer(peb.ProcessParameters)), unsafe.Pointer(&params), unsafe.Sizeof(params)) {
+	if !winproc.ReadMem(h, uintptr(unsafe.Pointer(peb.ProcessParameters)), unsafe.Pointer(&params), unsafe.Sizeof(params)) {
 		return
 	}
-	if s, ok := readUnicode(h, params.CommandLine); ok && s != "" {
+	if s, ok := winproc.ReadUnicode(h, params.CommandLine); ok && s != "" {
 		p.Command = s
 	}
-	if s, ok := readUnicode(h, params.CurrentDirectory.DosPath); ok {
+	if s, ok := winproc.ReadUnicode(h, params.CurrentDirectory.DosPath); ok {
 		p.Cwd = s
 	}
-}
-
-func readMem(h windows.Handle, at uintptr, into unsafe.Pointer, n uintptr) bool {
-	if at == 0 {
-		return false
-	}
-	return windows.ReadProcessMemory(h, at, (*byte)(into), n, nil) == nil
-}
-
-func readUnicode(h windows.Handle, s windows.NTUnicodeString) (string, bool) {
-	if s.Length == 0 {
-		return "", true
-	}
-	buf := make([]uint16, s.Length/2)
-	if !readMem(h, uintptr(unsafe.Pointer(s.Buffer)), unsafe.Pointer(&buf[0]), uintptr(s.Length)) {
-		return "", false
-	}
-	return windows.UTF16ToString(buf), true
 }

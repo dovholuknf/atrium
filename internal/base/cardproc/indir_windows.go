@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/dovholuknf/atrium/internal/base/safepath"
+	"github.com/dovholuknf/atrium/internal/base/winproc"
 )
 
 // InDir is every process, bar this one and atrium's own, whose working directory or executable is under dir, or whose
@@ -99,27 +100,13 @@ func procPaths(pid int) (image, cwd, cmdline string) {
 	}
 	var peb windows.PEB
 	var params windows.RTL_USER_PROCESS_PARAMETERS
-	if !readMem(h, uintptr(unsafe.Pointer(pbi.PebBaseAddress)), unsafe.Pointer(&peb), unsafe.Sizeof(peb)) || peb.ProcessParameters == nil ||
-		!readMem(h, uintptr(unsafe.Pointer(peb.ProcessParameters)), unsafe.Pointer(&params), unsafe.Sizeof(params)) {
+	if !winproc.ReadMem(h, uintptr(unsafe.Pointer(pbi.PebBaseAddress)), unsafe.Pointer(&peb), unsafe.Sizeof(peb)) || peb.ProcessParameters == nil ||
+		!winproc.ReadMem(h, uintptr(unsafe.Pointer(peb.ProcessParameters)), unsafe.Pointer(&params), unsafe.Sizeof(params)) {
 		return image, "", ""
 	}
-	return image, readUnicode(h, params.CurrentDirectory.DosPath), readUnicode(h, params.CommandLine)
-}
-
-func readMem(h windows.Handle, addr uintptr, into unsafe.Pointer, size uintptr) bool {
-	var got uintptr
-	return windows.ReadProcessMemory(h, addr, (*byte)(into), size, &got) == nil && got == size
-}
-
-func readUnicode(h windows.Handle, s windows.NTUnicodeString) string {
-	if s.Length == 0 || s.Buffer == nil {
-		return ""
-	}
-	buf := make([]uint16, s.Length/2)
-	if !readMem(h, uintptr(unsafe.Pointer(s.Buffer)), unsafe.Pointer(&buf[0]), uintptr(s.Length)) {
-		return ""
-	}
-	return windows.UTF16ToString(buf)
+	cwd, _ = winproc.ReadUnicode(h, params.CurrentDirectory.DosPath)
+	cmdline, _ = winproc.ReadUnicode(h, params.CommandLine)
+	return image, cwd, cmdline
 }
 
 // StopInDir ends every process InDir finds, with the processes under it, and returns them for WaitGone.
@@ -210,8 +197,8 @@ func procEnv(pid int) (image string, env []uint16) {
 	}
 	var peb windows.PEB
 	var params windows.RTL_USER_PROCESS_PARAMETERS
-	if !readMem(h, uintptr(unsafe.Pointer(pbi.PebBaseAddress)), unsafe.Pointer(&peb), unsafe.Sizeof(peb)) || peb.ProcessParameters == nil ||
-		!readMem(h, uintptr(unsafe.Pointer(peb.ProcessParameters)), unsafe.Pointer(&params), unsafe.Sizeof(params)) {
+	if !winproc.ReadMem(h, uintptr(unsafe.Pointer(pbi.PebBaseAddress)), unsafe.Pointer(&peb), unsafe.Sizeof(peb)) || peb.ProcessParameters == nil ||
+		!winproc.ReadMem(h, uintptr(unsafe.Pointer(peb.ProcessParameters)), unsafe.Pointer(&params), unsafe.Sizeof(params)) {
 		return image, nil
 	}
 	size := params.EnvironmentSize / 2
@@ -219,7 +206,7 @@ func procEnv(pid int) (image string, env []uint16) {
 		return image, nil
 	}
 	env = make([]uint16, size)
-	if !readMem(h, uintptr(params.Environment), unsafe.Pointer(&env[0]), size*2) {
+	if !winproc.ReadMem(h, uintptr(params.Environment), unsafe.Pointer(&env[0]), size*2) {
 		return image, nil
 	}
 	return image, env

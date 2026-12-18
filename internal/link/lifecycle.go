@@ -1,6 +1,7 @@
 package link
 
 import (
+	"cmp"
 	"regexp"
 	"sort"
 	"strings"
@@ -259,12 +260,12 @@ func Derive(in DeriveIn) Lifecycle {
 		}
 		switch {
 		case !found:
-			approved.State, approved.Party, approved.SHA = hubstore.StepActive, hubstore.PartyHuman, firstNonEmpty(in.Doc.Latest, design.AtSHA)
+			approved.State, approved.Party, approved.SHA = hubstore.StepActive, hubstore.PartyHuman, cmp.Or(in.Doc.Latest, design.AtSHA)
 			approved.Reason = "waiting on you: approve the design at " + short(approved.SHA) + ", or send it back with a note"
 		case in.Doc.Known && in.Doc.Since > 0:
 			approved.State, approved.SHA, approved.EndedAt = hubstore.StepStale, ap.AtSHA, ap.At
 			approved.Reason = "approved at " + short(ap.AtSHA) + ", and the design doc has changed since, " + plural(in.Doc.Since, "commit") +
-				" on, at " + short(firstNonEmpty(in.Doc.Latest, ap.AtSHA))
+				" on, at " + short(cmp.Or(in.Doc.Latest, ap.AtSHA))
 		default:
 			approved.State, approved.SHA, approved.EndedAt = hubstore.StepDone, ap.AtSHA, ap.At
 		}
@@ -526,13 +527,6 @@ func itemState(l Lifecycle, as []hubstore.Item) (state, waiting string) {
 		return hubstore.ItemStateQueued, ""
 	}
 	return hubstore.ItemStateFinished, ""
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func plural(n int, w string) string {

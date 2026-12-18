@@ -724,9 +724,9 @@ func settleCarry(b []byte, cuts []screen.SizeCut, rows int) []byte {
 		}
 		end := len(b)
 		if j < len(cuts) {
-			end = screen.MinInt(screen.MaxInt(cuts[j].At, cuts[i].At), len(b))
+			end = min(max(cuts[j].At, cuts[i].At), len(b))
 		}
-		start := screen.MinInt(cuts[i].At, end)
+		start := min(cuts[i].At, end)
 		h := rows
 		if cuts[i].Rows > 0 {
 			h = cuts[i].Rows
@@ -752,11 +752,11 @@ func settleCarry(b []byte, cuts []screen.SizeCut, rows int) []byte {
 //
 // The carried buffer is folded back in when the width still agrees, so
 // scrollback survives a SECOND restart rather than only the one it was
-// written for. Bounded the same way the ring is: the tail, cut to `max`, and
+// written for. Bounded the same way the ring is: the tail, cut to `limit`, and
 // then to a line start, because a cut at an arbitrary byte can land inside an
 // escape sequence or a rune.
-func (r *runner) carryFrom(max int) *carryover {
-	if r == nil || r.buf == nil || max <= 0 {
+func (r *runner) carryFrom(limit int) *carryover {
+	if r == nil || r.buf == nil || limit <= 0 {
 		return nil
 	}
 	cols := r.buf.CurrentWidth()
@@ -780,7 +780,7 @@ func (r *runner) carryFrom(max int) *carryover {
 	}
 	if carried == nil {
 		for _, c := range liveCuts {
-			cols = screen.MaxInt(cols, c.Cols)
+			cols = max(cols, c.Cols)
 		}
 	}
 
@@ -799,13 +799,13 @@ func (r *runner) carryFrom(max int) *carryover {
 		// it, which is the only reason that works.
 		wrapped = false
 	}
-	if len(out) > max {
-		// ROOM FOR THE NOTICE INSIDE THE BUDGET, not on top of it. `max` is
+	if len(out) > limit {
+		// ROOM FOR THE NOTICE INSIDE THE BUDGET, not on top of it. `limit` is
 		// what a ring holds and what `readCarry` will accept, so a file that
 		// went over it by the length of its own explanation would be refused
 		// by the next daemon and the scrollback lost to the thing that exists
 		// to report scrollback being lost.
-		budget := max - len(carryCutNotice)
+		budget := limit - len(carryCutNotice)
 		if budget < 0 {
 			budget = 0
 		}

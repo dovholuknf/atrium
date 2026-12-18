@@ -14,7 +14,8 @@ const el = { dataset: { card: "", path: "/d/before-lab-png" }, isConnected: true
 const win = {};
 const doc = { addEventListener() {}, querySelectorAll: () => [el], createElement: () => ({}) };
 const blobs = [];
-const run = new Function("window", "document", "fetch", "URL", "Blob", fs.readFileSync(path.join(web, "m", "js", "md.js"), "utf8"));
+const run = new Function("window", "document", "fetch", "URL", "Blob",
+  fs.readFileSync(path.join(web, "js", "util-core.js"), "utf8") + fs.readFileSync(path.join(web, "m", "js", "md.js"), "utf8"));
 run(win, doc, async u => { fetched.push(u); return { ok: true, arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.length) }; },
   { createObjectURL: b => { blobs.push(b); return "blob:x"; }, revokeObjectURL() {} }, Blob);
 

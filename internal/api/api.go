@@ -123,6 +123,10 @@ type Server struct {
 	HubRefresh func(ctx context.Context, card, dir, hubRepo, branch string) error
 	// measureWait and refreshWait bound a close preview's size walk and hub refresh. Zero is the default, a test sets less.
 	measureWait, refreshWait time.Duration
+	// walkWait bounds one card diff. Zero is walkDiffWait, a test sets less.
+	walkWait time.Duration
+	// walkSlowSaid holds the card and folder whose diff ran out of time, so the room log says it once.
+	walkSlowSaid sync.Map
 	// StashRetentionDays is how long the hub keeps a stash before it removes it, for the expiry date a close names. Nil
 	// is 30, the hub's default. The room does not hear the hub's setting, so a hub set to another number removes it
 	// on its own date and this one is what the close could say. 0 is never.

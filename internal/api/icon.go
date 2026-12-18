@@ -67,13 +67,6 @@ func sniffIcon(b []byte) (string, string, bool) {
 	return "", "", false
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 func (s *Server) putIcon(w http.ResponseWriter, r *http.Request) {
 	task, err := s.st.Get(r.PathValue("id"))
 	if err != nil {

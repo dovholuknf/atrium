@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -237,7 +238,7 @@ func linkedParent(f ReadFS, dir, rel string) string {
 func PackVerdict(rec *PackRecord, have []string, latest string, need []string) (status, detail string) {
 	var missing []string
 	for _, n := range need {
-		if !contains(have, n) {
+		if !slices.Contains(have, n) {
 			missing = append(missing, n)
 		}
 	}

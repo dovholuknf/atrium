@@ -118,7 +118,7 @@ const capSrc =
   "\nlet hubGateP = null; const hubGateStatus = () => false; function hubGateTrip() {}\n" +
   // The slot wait has its own headless unit, apiSlots, so 0 leaves this about the cap.
   "\nconst API_READ_TIMEOUT = 0;\n" +
-  region("async function cappedFetch", "\nconst esc");
+  region("async function cappedFetch", "\n// A card's disk");
 
 const cap = new Function(`
   ${capSrc}

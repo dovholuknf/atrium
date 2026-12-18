@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/dovholuknf/atrium/internal/base/gitdisk"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"io"
 	"net/http"
@@ -79,32 +80,14 @@ func readRepoFacts(dir string) (f repoFacts, ok bool) {
 	}
 	for i := 0; i < 24; i++ {
 		dotgit := filepath.Join(dir, ".git")
-		if fi, err := os.Lstat(dotgit); err == nil {
+		if _, err := os.Lstat(dotgit); err == nil {
 			f.top = dir
-			gitdir, common := dotgit, dotgit
-			if !fi.IsDir() {
-				raw, err := os.ReadFile(dotgit)
-				if err != nil {
-					return f, false
-				}
-				line := strings.TrimSpace(string(raw))
-				if !strings.HasPrefix(line, "gitdir:") {
-					return f, false
-				}
-				gitdir = filepath.FromSlash(strings.TrimSpace(strings.TrimPrefix(line, "gitdir:")))
-				if !filepath.IsAbs(gitdir) {
-					gitdir = filepath.Join(dir, gitdir)
-				}
-				common = gitdir
-				if raw, err := os.ReadFile(filepath.Join(gitdir, "commondir")); err == nil {
-					common = filepath.FromSlash(strings.TrimSpace(string(raw)))
-					if !filepath.IsAbs(common) {
-						common = filepath.Join(gitdir, common)
-					}
-					common = filepath.Clean(common)
-				}
-				f.linked = true
+			gitdir, linked := gitdisk.GitDir(dir)
+			if gitdir == "" {
+				return f, false
 			}
+			common := gitdisk.CommonDir(gitdir)
+			f.linked = linked
 			f.root = f.top
 			if f.linked {
 				f.root = filepath.Dir(common)
@@ -112,7 +95,7 @@ func readRepoFacts(dir string) (f repoFacts, ok bool) {
 					f.root = f.top
 				}
 			}
-			f.branch = headBranchOf(gitdir)
+			f.branch = gitdisk.HeadBranch(gitdir)
 			f.slug = originSlug(filepath.Join(common, "config"))
 			return f, true
 		}
@@ -123,18 +106,6 @@ func readRepoFacts(dir string) (f repoFacts, ok bool) {
 		dir = parent
 	}
 	return f, false
-}
-
-func headBranchOf(gitdir string) string {
-	raw, err := os.ReadFile(filepath.Join(gitdir, "HEAD"))
-	if err != nil {
-		return ""
-	}
-	line := strings.TrimSpace(string(raw))
-	if !strings.HasPrefix(line, "ref:") {
-		return ""
-	}
-	return strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(line, "ref:")), "refs/heads/")
 }
 
 func originSlug(config string) string {

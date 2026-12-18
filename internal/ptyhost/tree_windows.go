@@ -8,6 +8,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/dovholuknf/atrium/internal/base/winproc"
 )
 
 var (
@@ -26,25 +28,8 @@ type tree struct {
 // Process Explorer's Job tab says whose the runner is.
 func newTree(pid int, label, runID string) *tree {
 	t := &tree{}
-	job, err := windows.CreateJobObject(nil, jobName(label, runID))
+	job, err := winproc.NewJob(uint32(pid), jobName(label, runID))
 	if err != nil {
-		return t
-	}
-	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
-		_ = windows.CloseHandle(job)
-		return t
-	}
-	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(pid))
-	if err != nil {
-		_ = windows.CloseHandle(job)
-		return t
-	}
-	defer windows.CloseHandle(h)
-	if err := windows.AssignProcessToJobObject(job, h); err != nil {
-		_ = windows.CloseHandle(job)
 		return t
 	}
 	adoptDescendants(job, pid)

@@ -235,7 +235,7 @@ func (g *restartGate) start(countdown, idle, wait time.Duration) *heldAsk {
 	}()
 	go func() {
 		defer cancel()
-		tick := time.NewTicker(maxDur(lease/4, 10*time.Millisecond))
+		tick := time.NewTicker(max(lease/4, 10*time.Millisecond))
 		defer tick.Stop()
 		for range tick.C {
 			g.mu.Lock()
@@ -399,7 +399,7 @@ func (g *restartGate) ask(ctx context.Context, countdown, idle, wait time.Durati
 		}
 		if quiet := now.Sub(last); quiet < idle {
 			takeDown()
-			if !sleep(minDur(idle-quiet, deadline.Sub(now))) {
+			if !sleep(min(idle-quiet, deadline.Sub(now))) {
 				return "", ctx.Err()
 			}
 			continue
@@ -473,20 +473,6 @@ func goAnswer(answer, why string) map[string]any {
 		out["why"] = why
 	}
 	return out
-}
-
-func minDur(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxDur(a, b time.Duration) time.Duration {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 // seconds reads one knob off the request, defaulted and clamped.

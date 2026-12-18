@@ -300,6 +300,9 @@ func launchBody(o launchOpts, cwd string) error {
 			fields["tags"] = append(append([]string{}, fields["tags"].([]string)...), link.ItemOwnerTag+so)
 		}
 		fields["prompt"] = link.WithItemReportLine(o.prompt)
+		if o.superlean {
+			fields["prompt"] = link.WithSuperleanItemReportLine(o.prompt)
+		}
 	}
 	if by, byID := cardLauncher(); by != "" {
 		fields["spawned_by"], fields["spawned_by_id"] = by, byID

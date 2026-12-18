@@ -12,10 +12,12 @@ import (
 )
 
 // THE ITEM AT THE TOP OF A BRIEF (item lifecycle L8). A card attached to an item starts with where the item stands: its
-// step lines and the folder that holds its logs, so "where are we" is answered by reading BRIEF.md and not by reading git.
+// body, its step lines and the folder that holds its logs, so "where are we" is answered by reading BRIEF.md and not by
+// reading git, and a worker with no backlog tool still has the item's words.
 // It replaces the change record's inventory handed to a new card, and `atrium_item show` prints the same lines, so a card
 // can ask again later and the brief is never the only copy. Nothing here is stored: the lines are made from the hub's
-// `GET /_hub/work/<id>` at launch. A hub that cannot answer costs the brief its header and nothing else.
+// `GET /_hub/work/<id>` at launch, or from the backlog item when no card has been attached to it yet. A hub that cannot
+// answer costs the brief its header, and one line says so.
 
 // ItemFolder is where an item's logs live on a machine, `~/.atrium/items/<backlog id>/`.
 func ItemFolder(id string) string { return "~/.atrium/items/" + strings.TrimSpace(id) + "/" }
@@ -37,7 +39,10 @@ type WorkDetail struct {
 const itemBriefWait = 5 * time.Second
 
 // itemBriefLate is the one line a brief carries when the hub did not answer in time.
-const itemBriefLate = "_Item steps unavailable: the hub did not answer in time. `atrium_item show` prints them when it does._\n"
+const itemBriefLate = "_Item body and steps unavailable: the hub did not answer in time. `atrium_item show` prints them when it does._\n"
+
+// itemBriefDown is the one line a brief carries when the hub could not say what the item is.
+const itemBriefDown = "_Item body unavailable: the hub could not be asked for it. Work from the brief below._\n"
 
 // FetchWorkDetail reads one item from the hub.
 func FetchWorkDetail(ctx context.Context, call HubCall, id string) (WorkDetail, error) {
@@ -52,8 +57,8 @@ func fetchWorkDetail(ctx context.Context, call HubCall, id string, wait time.Dur
 	return d, err
 }
 
-// ItemBrief is the text to put above a brief for a card attached to id, or "" when the hub cannot say. It never fails a
-// launch: a launch is not refused for a hub being slow.
+// ItemBrief is the text to put above a brief for a card attached to id, or one line when the hub cannot say. It never
+// fails a launch: a launch is not refused for a hub being slow.
 func ItemBrief(ctx context.Context, call HubCall, id string) string {
 	return itemBriefWithin(ctx, call, id, itemBriefWait)
 }
@@ -67,7 +72,13 @@ func itemBriefWithin(ctx context.Context, call HubCall, id string, wait time.Dur
 		return itemBriefLate
 	}
 	if err != nil || d.Work.BacklogID == "" {
-		return ""
+		var b hubstore.BacklogItem
+		bctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		if call(bctx, "GET", "/_hub/backlog/"+url.PathEscape(strings.TrimSpace(id)), nil, &b) != nil || !strings.EqualFold(b.ID, strings.TrimSpace(id)) {
+			return itemBriefDown
+		}
+		d = WorkDetail{Work: hubstore.Work{BacklogID: b.ID, Title: b.Title, Body: b.Body}}
 	}
 	return RenderItemBrief(d)
 }
@@ -82,7 +93,7 @@ func WithItemBrief(brief, header string) string {
 
 const itemBriefMark = "## Where this item stands"
 
-// RenderItemBrief is the header: the item, one line per step, and the folder.
+// RenderItemBrief is the header: the item, its body, one line per step, and the folder.
 func RenderItemBrief(d WorkDetail) string {
 	var b strings.Builder
 	b.WriteString(itemBriefMark + "\n\n")
@@ -99,6 +110,9 @@ func RenderItemBrief(d WorkDetail) string {
 		fmt.Fprintf(&b, "Branch: `%s`\n", d.Work.Branch)
 	}
 	b.WriteString("\n")
+	if body := strings.TrimSpace(d.Work.Body); body != "" {
+		b.WriteString(body + "\n\n")
+	}
 	for _, l := range StepLines(d) {
 		b.WriteString("- " + l + "\n")
 	}

@@ -42,6 +42,24 @@ func TestItemBriefAnswersWhereAreWe(t *testing.T) {
 	}
 }
 
+func TestItemBriefCarriesTheBody(t *testing.T) {
+	d := testedAndReviewed()
+	d.Work.Body = "what the item asks for"
+	if got := RenderItemBrief(d); !strings.Contains(got, "a thing (running, at landed)\nBranch: `claude/x`\n\nwhat the item asks for\n\n- ") {
+		t.Errorf("the body goes under the title, above the steps:\n%s", got)
+	}
+	unattached := func(_ context.Context, _, path string, _, out any) error {
+		if path != "/_hub/backlog/f-x" {
+			return errors.New("404 no such item")
+		}
+		*out.(*hubstore.BacklogItem) = hubstore.BacklogItem{ID: "f-x", Title: "a thing", Body: "what the item asks for"}
+		return nil
+	}
+	if got := ItemBrief(context.Background(), unattached, "f-x"); !strings.Contains(got, "Item `f-x`: a thing\n\nwhat the item asks for\n") {
+		t.Errorf("an item no card is attached to yet is read from the backlog:\n%s", got)
+	}
+}
+
 func TestItemBriefOnceAndNeverFailsALaunch(t *testing.T) {
 	h := RenderItemBrief(testedAndReviewed())
 	b := WithItemBrief("do it", h)
@@ -49,8 +67,8 @@ func TestItemBriefOnceAndNeverFailsALaunch(t *testing.T) {
 		t.Errorf("header goes first, once: %q", b)
 	}
 	down := func(context.Context, string, string, any, any) error { return errors.New("hub down") }
-	if got := ItemBrief(context.Background(), down, "f-x"); got != "" {
-		t.Errorf("a hub that cannot answer gives no header, got %q", got)
+	if got := ItemBrief(context.Background(), down, "f-x"); got != itemBriefDown || strings.Count(strings.TrimSpace(got), "\n") != 0 {
+		t.Errorf("a hub that cannot answer gives one line, got %q", got)
 	}
 	if WithItemBrief("do it", "") != "do it" {
 		t.Error("an empty header leaves the brief alone")

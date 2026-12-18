@@ -32,6 +32,27 @@ func TestItemEndingLineNeverNamesTheLauncher(t *testing.T) {
 	}
 }
 
+// A superlean item worker has no atrium_say and no backlog tool, so neither its ending nor its system prompt names one.
+func TestSuperleanItemEndingNamesNoToolItLacks(t *testing.T) {
+	for _, text := range []string{SuperleanItemEndingLine, superleanItemSystemPrompt} {
+		for _, lacked := range []string{"atrium_say", "atrium_peers", "atrium_backlog", "atrium_item", "atrium_launch"} {
+			if strings.Contains(text, lacked) {
+				t.Errorf("names %s:\n%s", lacked, text)
+			}
+		}
+		if !strings.Contains(text, "skipped") || !strings.Contains(text, "unverified") {
+			t.Errorf("does not send leftovers to atrium_done:\n%s", text)
+		}
+	}
+	p := SuperleanItemBriefPrompt("BRIEF.md", "do it\n\n"+SuperleanItemEndingLine)
+	if !strings.HasSuffix(p, SuperleanItemEndingLine) || strings.Count(p, SuperleanItemEndingLine) != 1 {
+		t.Errorf("the ending goes last, once: %q", p)
+	}
+	if lean, _, kit, _ := leanOptions(shared.LaunchRequest{Superlean: &[]bool{true}[0], Item: true}, nil, ""); !lean || !kit.Item {
+		t.Errorf("a superlean item launch is not marked as an item: %+v", kit)
+	}
+}
+
 // The opening prompt's sender is the launcher for an ordinary launch and atrium for an item.
 func TestOpeningSender(t *testing.T) {
 	for _, c := range []struct {

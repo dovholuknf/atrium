@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/dovholuknf/atrium/internal/runnersetup"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -102,15 +103,6 @@ func shWord(s string) string {
 	return ShellQuote(s)
 }
 
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // ── Windows ──────────────────────────────────────────────────────────────────
 
 type windowsAdapter struct{ base }
@@ -142,7 +134,7 @@ func (windowsAdapter) Parents(root string) []string {
 func (a windowsAdapter) GrantExamine(g Grant) []string {
 	var l []string
 	for _, p := range g.Bad {
-		if contains(g.Missing, p) {
+		if slices.Contains(g.Missing, p) {
 			l = append(l, "New-Item -ItemType Directory -Force "+psWord(a.Native(p)))
 		}
 	}
@@ -211,7 +203,7 @@ func (darwinAdapter) PackDir(runner string, h Home, env func(string) string) str
 func unixGrant(g Grant, acl func(account, parent string) string) []string {
 	var l []string
 	for _, p := range g.Bad {
-		if p != "/" && contains(g.Missing, p) {
+		if p != "/" && slices.Contains(g.Missing, p) {
 			l = append(l, "sudo install -d -m 755 "+shWord(p))
 		}
 	}

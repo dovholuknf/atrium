@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/gitdisk"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 )
 
@@ -98,7 +99,7 @@ func walkTreeKey(ctx context.Context, dir string) (string, bool) {
 	}
 	read(filepath.Join(filepath.FromSlash(dir), filepath.FromSlash(prBriefFile)))
 	stamp(filepath.Join(d.gitDir, "index"), false)
-	if ref, ok := strings.CutPrefix(read(filepath.Join(d.gitDir, "HEAD")), "ref: "); ok {
+	if ref := gitdisk.RefOf(read(filepath.Join(d.gitDir, "HEAD"))); ref != "" {
 		read(filepath.Join(d.common, filepath.FromSlash(ref)))
 	}
 	stamp(filepath.Join(d.common, "packed-refs"), true)

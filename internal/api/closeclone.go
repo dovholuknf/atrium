@@ -10,6 +10,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/store"
+	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
 // THE CLONE A CARD MADE: an open that found no checkout of the repo cloned one into the scm folder (repoCheckout), and
@@ -124,7 +125,7 @@ func (s *Server) freeClones(clones []*store.CardResource, steps *closeSteps, fai
 			_ = s.st.SetResourceBytes(r.Card, r.Seq, n)
 		}
 		steps.begin(key, "deleting the clone "+r.Ref+sizeNote(n))
-		if err := removeAllSoon(dir); err != nil {
+		if err := wtfree.RemoveAllSoon(dir); err != nil {
 			failed(r, err)
 			warn("the clone %s did not delete: %v", r.Ref, err)
 			steps.problem("%v", err)

@@ -1,6 +1,7 @@
 package link
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -389,7 +390,7 @@ func (p *Proxy) workAction(w http.ResponseWriter, r *http.Request, st *hubstore.
 			return
 		}
 		// THE APPROVAL NAMES THE COMMIT IT WAS SHOWN. A design that moved since is a 409, so what is approved is what was read.
-		want := firstNonEmpty(cur.Doc.Latest, design.AtSHA)
+		want := cmp.Or(cur.Doc.Latest, design.AtSHA)
 		if sha := strings.ToLower(strings.TrimSpace(in.SHA)); sha != "" && sha != want {
 			crFail(w, http.StatusConflict, "the design is now at "+short(want)+", not "+short(sha)+". read it again")
 			return

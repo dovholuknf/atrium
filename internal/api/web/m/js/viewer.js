@@ -44,34 +44,6 @@
   }
   const url = (card, path) => "/v1/tasks/" + encodeURIComponent(card) + "/files?path=" + encodeURIComponent(path);
 
-  // The body up to `cap` bytes and no further: a server that ignores a range, or a file with no known size, would otherwise be
-  // read whole before being cut. The read is cancelled at the cap. `over` says there was more.
-  async function readCapped(r, cap) {
-    if (!r.body || !r.body.getReader) {
-      const all = new Uint8Array(await r.arrayBuffer());
-      return { bytes: all.length > cap ? all.slice(0, cap) : all, over: all.length > cap };
-    }
-    const reader = r.body.getReader();
-    const parts = [];
-    let n = 0, over = false;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value);
-      n += value.length;
-      if (n > cap) { over = true; try { await reader.cancel(); } catch (e) {} break; }
-    }
-    const out = new Uint8Array(Math.min(n, cap));
-    let at = 0;
-    for (const c of parts) {
-      if (at >= out.length) break;
-      const part = at + c.length > out.length ? c.subarray(0, out.length - at) : c;
-      out.set(part, at);
-      at += part.length;
-    }
-    return { bytes: out, over };
-  }
-
   function size(n) {
     if (n == null) return "";
     if (n < 1024) return n + " B";

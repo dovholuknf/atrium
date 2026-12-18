@@ -137,14 +137,57 @@ func TestLaunchForwardsBriefToTheRoom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
-	if gotBrief != "read this" {
-		t.Errorf("the room got brief %q, want it forwarded", gotBrief)
+	if gotBrief != itemBriefDown+"\nread this" {
+		t.Errorf("the room got brief %q, want it forwarded below the line saying the item could not be read", gotBrief)
 	}
 	if gotRoom != "beta" {
 		t.Errorf("the room header was %q, want beta", gotRoom)
 	}
 	if out.Brief != "/work/dir/BRIEF.md" {
 		t.Errorf("out.Brief = %q, want the room path named back", out.Brief)
+	}
+}
+
+func TestLaunchPutsTheItemBodyAheadOfTheBrief(t *testing.T) {
+	var gotBrief string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/_hub/backlog/g-1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "g-1", "title": "the bug", "body": "the item's own words"})
+		case r.Method == http.MethodPost && r.URL.Path == "/_hub/backlog":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "g-2", "title": "filed now"})
+		case r.Method == http.MethodGet && r.URL.Path == "/_hub/backlog/g-2":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "g-2", "title": "filed now"})
+		case r.URL.Path == "/v1/launch":
+			var body struct {
+				Brief string `json:"brief"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			gotBrief = body.Brief
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "card1", "wire_name": "kid"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := &controlMCP{board: srv.URL, client: srv.Client()}
+
+	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
+		launchInput{Item: "g-1", Cwd: "/work/dir", Brief: "read this"}); err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	head, rest, ok := strings.Cut(gotBrief, "the item's own words")
+	if !ok || !strings.Contains(head, "Item `g-1`: the bug") || !strings.HasSuffix(rest, "\nread this") {
+		t.Errorf("want the item's title and body ahead of the brief, got %q", gotBrief)
+	}
+
+	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
+		launchInput{Item: "new:filed now", Cwd: "/work/dir2", Brief: "read this"}); err != nil {
+		t.Fatalf("launch new: %v", err)
+	}
+	if strings.Contains(gotBrief, "the item's own words") || strings.Contains(gotBrief, "unavailable") {
+		t.Errorf("a new: launch has no body to add, got %q", gotBrief)
 	}
 }
 

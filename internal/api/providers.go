@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/gitdisk"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -449,39 +450,10 @@ func checkoutsUnder(dir string) int {
 	return n
 }
 
-// branchOf reads `.git` without spawning anything.
-//
-// A worktree's `.git` is a FILE pointing at the repository's admin directory,
-// and a checkout's is a directory. Both hold a `HEAD` somewhere, and reading it
-// is cheaper and more reliable than a process per entry on a refusal path that
-// is already listing a directory.
+// branchOf reads `.git` without spawning anything, since a refusal path lists a whole directory.
 func branchOf(dir string) string {
-	head := filepath.Join(dir, ".git", "HEAD")
-	if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil && !info.IsDir() {
-		raw, err := os.ReadFile(filepath.Join(dir, ".git"))
-		if err != nil {
-			return ""
-		}
-		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(raw)), "gitdir:"))
-		if line == "" {
-			return ""
-		}
-		if !filepath.IsAbs(line) {
-			line = filepath.Join(dir, line)
-		}
-		head = filepath.Join(line, "HEAD")
-	}
-	raw, err := os.ReadFile(head)
-	if err != nil {
-		return ""
-	}
-	ref := strings.TrimSpace(string(raw))
-	if !strings.HasPrefix(ref, "ref:") {
-		// Detached. The commit is not a branch and saying so is more use than
-		// printing forty hex characters.
-		return ""
-	}
-	return strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(ref, "ref:")), "refs/heads/")
+	gitdir, _ := gitdisk.GitDir(dir)
+	return gitdisk.HeadBranch(gitdir)
 }
 
 // blockerMessage is the refusal, in the operator's terms.

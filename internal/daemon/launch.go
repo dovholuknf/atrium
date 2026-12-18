@@ -11,11 +11,13 @@ import (
 	"github.com/dovholuknf/atrium/internal/daemon/home"
 	"github.com/dovholuknf/atrium/internal/daemon/roomconf"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1090,7 +1092,9 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 		if small.HasTag(req.Tags, InterviewTag) || req.SourceKind != "" {
 			wanted = briefPromptEnding(briefName, wanted, "")
 		} else {
-			if req.Item || small.HasTag(req.Tags, ItemTag) {
+			if (req.Item || small.HasTag(req.Tags, ItemTag)) && req.Superlean != nil && *req.Superlean {
+				wanted = SuperleanItemBriefPrompt(briefName, wanted)
+			} else if req.Item || small.HasTag(req.Tags, ItemTag) {
 				wanted = ItemBriefPrompt(briefName, wanted)
 			} else if isResident(req.Tags) {
 				wanted = briefPromptEnding(briefName, wanted, ResidentEndingLine)
@@ -1798,7 +1802,7 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 		"lean": lean, "superlean": superlean, "superlean_own_tools": superleanOwnTools, "mcp": leanMCP, "lean_agents": kit.Agents, "lean_skills": kit.Skills,
 		// `cmd` carries the effort and extra args already. The env is keys
 		// only, because its values never leave the room's database.
-		"effort": effort, "env_keys": sortedKeys(extraEnv),
+		"effort": effort, "env_keys": slices.Sorted(maps.Keys(extraEnv)),
 		// What was named and the card it resolved to at launch. See reportto.go.
 		"report_to": reportTo, "report_to_id": reportedTo,
 		"item_made": madeItem,
@@ -2175,15 +2179,6 @@ func overEnv(harnessEnv, added map[string]string) map[string]string {
 	for k, v := range added {
 		out[k] = v
 	}
-	return out
-}
-
-func sortedKeys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }
 

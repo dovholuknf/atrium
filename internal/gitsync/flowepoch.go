@@ -1,6 +1,7 @@
 package gitsync
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -142,7 +143,7 @@ func (s *Store) EpochMove(ctx context.Context, name string, n int64, branch, exp
 		}
 	}
 	if lost > 0 {
-		return "", "", refuse("%d commits of claude/main are not on %s, and the move would lose them", lost, nameOr(branch, "main"))
+		return "", "", refuse("%d commits of claude/main are not on %s, and the move would lose them", lost, cmp.Or(branch, "main"))
 	}
 	if _, err := s.git(ctx, dir, gitexec.UpdateRef{Message: fmt.Sprintf("epoch %d", n),
 		Ref: fmt.Sprintf("%s%d", EpochRefPrefix, n), New: plan.OldTip}); err != nil {
@@ -153,11 +154,4 @@ func (s *Store) EpochMove(ctx context.Context, name string, n int64, branch, exp
 		return "", "", err
 	}
 	return plan.OldTip, next, nil
-}
-
-func nameOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

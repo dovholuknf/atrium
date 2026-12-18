@@ -81,7 +81,7 @@ func TestAnOrdinaryLaunchIsNotAnInterview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hasTag(got.Tags, InterviewTag) || got.Brief != "do it" || !strings.Contains(got.Prompt, "atrium_done") {
+	if hasTag(got.Tags, InterviewTag) || got.Brief != itemBriefDown+"\ndo it" || !strings.Contains(got.Prompt, "atrium_done") {
 		t.Errorf("an ordinary launch changed: %+v", got)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"path"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -388,7 +389,7 @@ func systemFolder(goos, first string) bool {
 	} else {
 		l = []string{"bin", "boot", "dev", "etc", "lib", "lib32", "lib64", "proc", "root", "run", "sbin", "sys", "usr", "system", "library", "applications", "cores"}
 	}
-	return contains(l, first)
+	return slices.Contains(l, first)
 }
 
 // ContainsHome is whether the work root is the account's home or holds it, which would make the whole home the work root's.

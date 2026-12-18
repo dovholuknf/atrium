@@ -1,11 +1,7 @@
-// Small pure helpers for the phone page. Copied in, not shared, so the board can change without touching this page.
+// Small pure helpers for the phone page. Copied in, not shared, so the board can change without touching this page. `esc` is
+// the one in js/util-core.js.
 (function () {
   "use strict";
-
-  const ENT = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ENT[c]);
-  }
 
   // Milliseconds since something, as a short quiet age. Compound past a minute is noise on a phone.
   function ago(ms) {
