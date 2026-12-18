@@ -2104,9 +2104,12 @@ async function uploadIntoTerm(files, task) {
   const prefs = pasteSettings();
   prefs.then(() => { up.settingsAt = performance.now(); });
   let res;
+  const ctl = pasteUploadStart();
   try {
-    res = await api(`/v1/tasks/${task.id}/files`, { method: "POST", body: form, headers: { "X-Atrium-Upload": up.id } });
+    res = await api(`/v1/tasks/${task.id}/files`, { method: "POST", body: form, headers: { "X-Atrium-Upload": up.id },
+      signal: ctl ? ctl.signal : undefined });
   } catch (e) {
+    if (ctl && ctl.signal.aborted) return;
     pasteEnd("the upload failing");
     toast("that did not go up", e.message);
     return;
@@ -2129,6 +2132,7 @@ async function uploadIntoTerm(files, task) {
   // when they mean "look at this", and it is not what they say.
   const pre = preambleForFiles(await prefs, files);
   uploadTimerEnd(up, task);
+  if (ctl && ctl.signal.aborted) return;
   if (paths && !pasteSameTerm(task)) {
     pasteEnd("the terminal changed");
     toast("not pasted: the terminal changed", "it went up to " + (task.title || task.id) + " as " + paths);

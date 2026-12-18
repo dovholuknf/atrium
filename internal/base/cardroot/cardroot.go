@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // WHERE EVERY CARD'S HOME GOES: one folder per room. See docs/runtime/card-home-design.md section 1.
@@ -197,11 +199,7 @@ func within(outer, inner string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	rel, err := filepath.Rel(o, i)
-	if err != nil {
-		return false
-	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	return safepath.Within(o, i)
 }
 
 // SystemEnv is this machine's Env.

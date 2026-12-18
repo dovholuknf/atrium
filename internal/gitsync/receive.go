@@ -563,7 +563,7 @@ func (rc *Receiver) push(w http.ResponseWriter, r *http.Request, ref Ref, exe st
 		refuseAll(busySentence(name))
 		return
 	}
-	defer l.Unlock()
+	defer rc.h.holding(l, "a push")()
 
 	dir, exists := rc.dir(ref)
 	cur := map[string]string{}
@@ -574,7 +574,7 @@ func (rc *Receiver) push(w http.ResponseWriter, r *http.Request, ref Ref, exe st
 				refuseAll(busySentence(name))
 				return
 			}
-			defer ml.Unlock()
+			defer rc.h.holding(ml, "a push")()
 		}
 		// NOBODY PUSHES WHAT AN ADOPTED MIRROR KEEPS IN STEP, the operator included: the mirror pass force-fetches
 		// over it. A card's work branch lands beside it (mirrorRefuses).
@@ -817,7 +817,7 @@ func (h *Hub) Reconcile(ctx context.Context) error {
 		func() {
 			l := h.lock("store:" + strings.ToLower(ref.Name()))
 			l.Lock()
-			defer l.Unlock()
+			defer h.holding(l, "settling pushes left pending")()
 			dir, ok := rc.dir(ref)
 			if !ok {
 				dir = ""

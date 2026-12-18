@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/dovholuknf/atrium/internal/base/address"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -42,9 +43,6 @@ import (
 // internal/api/api.go. A body past it is forwarded untouched, since the room
 // refuses it anyway.
 const launchBodyLimit = 1 << 20
-
-// notCards are the `/v1/tasks/<segment>` routes whose segment is not a card id.
-var notCards = map[string]bool{"prune": true, "pin-order": true, "archive-workers": true}
 
 // cardRoomKey carries the room the named card was placed on, ahead of every
 // other way `roomFor` has of choosing one.
@@ -87,7 +85,7 @@ func (p *Proxy) placeCard(w http.ResponseWriter, r *http.Request) (*http.Request
 		// goes to the only room. A segment that is not shaped like one may be a
 		// name the room cannot read, so it is looked for first, and a miss still
 		// goes to the room, which answers for itself.
-		if len(rooms) == 0 || looksLikeCardID(bare) {
+		if len(rooms) == 0 || wire.LooksLikeCardID(bare) {
 			return r, true
 		}
 		return p.placeByName(w, r, id, id, "", rooms)
@@ -95,7 +93,7 @@ func (p *Proxy) placeCard(w http.ResponseWriter, r *http.Request) (*http.Request
 	// AN ID GOES THE WAY EVERY BOARD REQUEST GOES. Anything not shaped like one
 	// is a name first, and only a name no list carries is asked for as an id
 	// (placeByName), so a name does not pay for a fan-out that can only miss.
-	if looksLikeCardID(bare) {
+	if wire.LooksLikeCardID(bare) {
 		if owner, ok := p.roomHolding(r, bare, rooms); ok {
 			return r.WithContext(context.WithValue(r.Context(), cardRoomKey{}, owner)), true
 		}
@@ -103,28 +101,6 @@ func (p *Proxy) placeCard(w http.ResponseWriter, r *http.Request) (*http.Request
 		return r, false
 	}
 	return p.placeByName(w, r, id, id, "", rooms)
-}
-
-// looksLikeCardID is the shape of an id a room mints, a UUID. A handle is a
-// name somebody chose and never has this shape. It spares the id path a name
-// lookup that could only miss.
-func looksLikeCardID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, c := range s {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // placeByName resolves a name on `target`, or on every attached room when
@@ -271,15 +247,11 @@ func rewriteCard(r *http.Request, seg, id string) bool {
 }
 
 // cardAnswer is the hub answering a card request itself, in JSON.
-func cardAnswer(w http.ResponseWriter, code int, body map[string]any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
-}
+func cardAnswer(w http.ResponseWriter, code int, body map[string]any) { jsonio.JSON(w, code, body) }
 
 // cardNamedIn is the card a request names, tagged or plain, or nothing.
 func cardNamedIn(r *http.Request) string {
-	if id := cardIDIn(r.URL.Path); id != "" && !notCards[id] {
+	if id := cardIDIn(r.URL.Path); id != "" && !wire.NotCardRoutes[id] {
 		return id
 	}
 	return launchCardIn(r)

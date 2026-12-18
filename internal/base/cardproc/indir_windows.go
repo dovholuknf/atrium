@@ -9,6 +9,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // InDir is every process, bar this one and atrium's own, whose working directory or executable is under dir, or whose
@@ -72,8 +74,7 @@ func resolved(p string) string {
 }
 
 func under(p, dir string) bool {
-	p = strings.ToLower(filepath.Clean(p))
-	return p != "." && (p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)))
+	return filepath.Clean(p) != "." && safepath.Within(dir, p)
 }
 
 func sameExe(a, b string) bool {

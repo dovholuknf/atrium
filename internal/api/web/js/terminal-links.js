@@ -2522,6 +2522,21 @@ function takeInRefused(data) {
 // it without a gap. Capped like a paste, so a clipboard prompt nobody answers
 // cannot leave it up.
 let pasteWaitTimer = 0;
+// The upload the bar is waiting on, so the cap and the bar's x can call it back instead of letting it land late.
+let pasteUpload = null;
+function pasteUploadStart() {
+  pasteUpload = typeof AbortController === "undefined" ? null : new AbortController();
+  return pasteUpload;
+}
+function pasteUploadAbort() {
+  const c = pasteUpload;
+  pasteUpload = null;
+  if (c) c.abort();
+}
+function pasteCancel() {
+  pasteUploadAbort();
+  pasteEnd("cancelled");
+}
 function pasteWaiting(say, how) {
   lagPasteStart(how);
   if (pasteFlights.size) return;
@@ -2530,7 +2545,7 @@ function pasteWaiting(say, how) {
   lagPasteMark("shown");
   pasteLog(pasteShownG, "bar shown", say);
   clearTimeout(pasteWaitTimer);
-  pasteWaitTimer = setTimeout(() => pasteEnd("cap"), pasteGiveUpMs);
+  pasteWaitTimer = setTimeout(() => { pasteUploadAbort(); pasteEnd("cap"); }, pasteGiveUpMs);
 }
 
 function pasteSize(n) {
@@ -2551,10 +2566,12 @@ function showPasting(say) {
     el.id = "t-pasting";
     el.setAttribute("role", "status");
     host.appendChild(el);
+    el.addEventListener("click", e => { if (e.target.closest(".pastex")) pasteCancel(); });
   }
   clearTimeout(pasteFailTimer);
   el.classList.remove("failed");
-  setHTML(el, `<span class="shspin"></span><span>${esc(say)}</span><span class="rail"><i></i></span>`);
+  setHTML(el, `<span class="shspin"></span><span>${esc(say)}</span><span class="rail"><i></i></span>` +
+    `<button type="button" class="pastex" aria-label="cancel the paste">\u00d7</button>`);
   el.hidden = false;
   host.classList.add("pasting");
   placeToasts();

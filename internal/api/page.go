@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/safepath"
+	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
 // pageSandbox makes a card's page run in an opaque origin, so its script cannot read or drive the board.
@@ -90,7 +91,7 @@ func pageDefault(dir string) (string, bool) {
 // serveRoomPage is servePage for the address atrium_link gives, reached on the room's own port rather than the hub's.
 func (s *Server) serveRoomPage(w http.ResponseWriter, r *http.Request) {
 	r.Header.Set(PagePrefixHeader, "/room/"+r.PathValue("room")+"/"+url.PathEscape(r.PathValue("id"))+"/files/")
-	if seg := r.PathValue("id"); !looksLikeID(seg) {
+	if seg := r.PathValue("id"); !wire.LooksLikeCardID(seg) {
 		if _, err := s.st.Get(seg); errors.Is(err, sql.ErrNoRows) {
 			name := strings.TrimPrefix(seg, "@")
 			t, err := s.st.GetByWireName(s.st.Qualify(name))

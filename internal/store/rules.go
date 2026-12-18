@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/mcprule"
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // Rule is a standing answer to a permission request. Deciding a request
@@ -136,14 +137,10 @@ func globRE(pattern string) (*regexp.Regexp, error) {
 var globCache sync.Map // pattern -> *regexp.Regexp
 
 // normalizePath puts a path in the form matching compares against: forward
-// slashes, lowercased, no surrounding quotes.
-//
-// Lowercased because Windows paths are case insensitive, and a rule failing
-// over a capital letter gives no visible reason.
+// slashes, no surrounding quotes. Case is left to safepath, which folds it where the machine does.
 func normalizePath(p string) string {
 	p = strings.ReplaceAll(p, `\`, "/")
-	p = strings.Trim(p, `"'`)
-	return strings.ToLower(p)
+	return strings.Trim(p, `"'`)
 }
 
 // under reports whether path names something inside dir, or dir itself. The
@@ -153,8 +150,7 @@ func under(dir, path string) bool {
 	if d == "" || p == "" {
 		return false
 	}
-	d = strings.TrimSuffix(d, "/")
-	return p == d || strings.HasPrefix(p, d+"/")
+	return safepath.Within(d, p)
 }
 
 // tokenize splits a command into arguments, keeping a quoted run whole.

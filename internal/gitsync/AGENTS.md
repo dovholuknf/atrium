@@ -60,7 +60,10 @@ header of the file you are in, not only the package comment.
   and every later git fails with "File exists". Everything else in a clone is the operator's, `packed-refs` included,
   and a stale lock there is reported, not removed.
 - **A push and the operator's delete WAIT for a repository's locks only a bounded time** (`lockWithin`), then are
-  refused with a sentence. A mirror pass or a merge holding the lock must never leave a request hanging.
+  refused with a sentence. A mirror pass or a merge holding the lock must never leave a request hanging. The wait is
+  in the lock's queue, never a poll of `TryLock`, which loses every handoff to jobs blocked in `Lock` (g-013). Every
+  holder names itself with `holding`, so a refusal logs who held the lock and for how long. No pass holds a
+  repository's lock across its loop: it takes it per ref it moves.
 - **Refusals must look like receive-pack's** (`remote: atrium: <sentence>`, `! [remote rejected]`), so a person's
   git shows them.
 - **Ref names pass a strict ASCII allowlist before git's own check** (`refname.go`), because a branch lands as a file

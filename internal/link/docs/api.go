@@ -19,6 +19,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/hubstore"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -113,11 +114,7 @@ func docOrigin(r *http.Request) string {
 	return "share"
 }
 
-func docJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
-}
+func docJSON(w http.ResponseWriter, code int, v any) { jsonio.JSON(w, code, v) }
 
 func docSay(w http.ResponseWriter, code int, msg string) {
 	docJSON(w, code, map[string]string{"error": msg})

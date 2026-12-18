@@ -1,9 +1,9 @@
 package settings
 
 import (
-	"encoding/json"
 	"net/http"
 
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -31,12 +31,7 @@ func (p *Service) store() Store {
 	return p.Store()
 }
 
-func writeJSON(w http.ResponseWriter, code int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
-}
+func writeJSON(w http.ResponseWriter, code int, body any) { jsonio.WriteJSONBody(w, code, body) }
 
 func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]any{"error": msg})

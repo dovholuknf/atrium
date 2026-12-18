@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -317,5 +318,12 @@ func TestLiveBoardFollowsFilesOnDisk(t *testing.T) {
 	l.at = time.Time{}
 	if v := l.get(m); v.Build != "2" {
 		t.Fatalf("an edited file left the version at %+v", v)
+	}
+}
+
+func TestViewsWithinFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
+	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	if got := within("/Work", "/work/x"); got != folds {
+		t.Errorf("within of two spellings = %v, this machine folds case = %v", got, folds)
 	}
 }

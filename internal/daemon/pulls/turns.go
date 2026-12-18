@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -416,7 +415,7 @@ func under(root, target string) (string, bool) {
 		return "", false
 	}
 	head := target[:len(root)]
-	if head != root && !(runtime.GOOS == "windows" && strings.EqualFold(head, root)) {
+	if head != root && !safepath.Same(head, root) {
 		return "", false
 	}
 	if target[len(root)] != filepath.Separator {

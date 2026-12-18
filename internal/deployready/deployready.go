@@ -716,19 +716,26 @@ func allReview(files []string) bool {
 // cover is the patch-ids a verdict spec covers: `<base>..<tip>` as a first-parent range, or one commit.
 // The note is set when the range was cut at the commit limit, so the commits past it are not covered.
 func (c *Checker) cover(ctx context.Context, spec string) (ids []string, note string, err error) {
-	if r, ok := c.coverCached(spec); ok {
-		return r.ids, r.note, nil
+	if r, ok := c.coverCached(spec); ok && (r.err == nil || time.Now().Before(r.until)) {
+		return r.ids, r.note, r.err
 	}
 	ids, note, err = c.coverRead(ctx, spec)
-	if err == nil && ctx.Err() == nil {
-		c.coverPut(spec, coverResult{ids, note})
+	if ctx.Err() == nil {
+		c.coverPut(spec, coverResult{ids: ids, note: note, err: err, until: time.Now().Add(coverFailFor)})
 	}
 	return ids, note, err
 }
 
+// coverFailFor is how long a range the checkout lacks is answered from memory. Every pass asked it again, and a
+// verdict naming a range that was never pushed failed the same way each time.
+const coverFailFor = 10 * time.Minute
+
 type coverResult struct {
 	ids  []string
 	note string
+	err  error
+	// until is when a failure is read again.
+	until time.Time
 }
 
 // pinnedSpec is a spec made only of commit names, which mean the same thing every time they are read. A branch name

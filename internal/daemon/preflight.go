@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -225,10 +226,7 @@ func (d *Daemon) preflightOne(ctx context.Context, key string, argv []string, lo
 	return item
 }
 
-func writeJSONBody(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
-}
+func writeJSONBody(w http.ResponseWriter, v any) { small.WriteJSON(w, http.StatusOK, v) }
 
 // preflightHooks are the seams of preflight.
 type preflightHooks struct {

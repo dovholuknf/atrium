@@ -65,24 +65,34 @@ func (h *Hub) ownerAskLimit() time.Duration {
 }
 
 // lockWithin takes l, giving up when ctx ends or the push's wait is out, so a pass that holds a repository for long
-// is answered with a refusal and never a request that hangs.
+// is answered with a refusal and never a request that hangs. It waits in l's queue: a poll of TryLock loses every
+// time to jobs that block in Lock, since an Unlock hands a starving mutex straight to the next of them (g-013).
 func (h *Hub) lockWithin(ctx context.Context, l *sync.Mutex) bool {
+	if l.TryLock() {
+		return true
+	}
 	wait := defaultLockWait
 	if h.hk.lockWait > 0 {
 		wait = h.hk.lockWait
 	}
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
-	tick := time.NewTicker(5 * time.Millisecond)
-	defer tick.Stop()
-	for !l.TryLock() {
-		select {
-		case <-ctx.Done():
-			return false
-		case <-deadline.C:
-			return false
-		case <-tick.C:
-		}
+	start := time.Now()
+	got := make(chan struct{})
+	go func() {
+		l.Lock()
+		close(got)
+	}()
+	select {
+	case <-got:
+		return true
+	case <-ctx.Done():
+	case <-deadline.C:
+		h.logBusy(l, time.Since(start))
 	}
-	return true
+	go func() {
+		<-got
+		l.Unlock()
+	}()
+	return false
 }

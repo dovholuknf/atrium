@@ -840,11 +840,7 @@ func (d *Service) AcrossRoom(w http.ResponseWriter, ctx context.Context, to stri
 
 func ErrBody(msg string) map[string]any { return map[string]any{"error": msg} }
 
-func WriteJSONCode(w http.ResponseWriter, code int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
-}
+func WriteJSONCode(w http.ResponseWriter, code int, body any) { small.WriteJSON(w, code, body) }
 
 // answerRecorder holds one handler's answer so a door can add to it.
 type AnswerRecorder struct {

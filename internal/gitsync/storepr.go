@@ -68,7 +68,7 @@ func (s *Store) FetchPR(ctx context.Context, name, remote, refspec, dst, base, h
 	}
 	l := s.h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
-	defer l.Unlock()
+	defer s.h.holding(l, "a PR head fetch")()
 
 	bound := s.SeedTimeout
 	if bound <= 0 {

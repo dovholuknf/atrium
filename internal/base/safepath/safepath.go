@@ -130,28 +130,13 @@ func containedWith(evalSymlinks func(string) (string, error), root, path string)
 }
 
 // within compares two already-resolved absolute paths.
-func within(root, target string) bool {
-	root = strings.TrimRight(root, string(filepath.Separator))
-	if eq(root, target) {
-		return true
-	}
-	// The separator is what stops `worktree-evil` counting as inside
-	// `worktree`.
-	return eq(root+string(filepath.Separator), target[:min(len(target), len(root)+1)])
-}
+func within(root, target string) bool { return Within(root, target) }
 
 func eq(a, b string) bool {
-	if runtime.GOOS == "windows" {
+	if foldsCase(runtime.GOOS) {
 		return strings.EqualFold(a, b)
 	}
 	return a == b
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // resolve follows symlinks as far as the path exists, then re-joins whatever

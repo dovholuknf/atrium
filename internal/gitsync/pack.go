@@ -42,12 +42,12 @@ func (h *Hub) pack(ctx context.Context, name string) {
 	if !h.lockWithin(ctx, l) {
 		return
 	}
-	defer l.Unlock()
+	defer h.holding(l, "the pack pass")()
 	if ml := h.Store().mirrorLock(dir); ml != nil {
 		if !h.lockWithin(ctx, ml) {
 			return
 		}
-		defer ml.Unlock()
+		defer h.holding(ml, "the pack pass")()
 	}
 	start := time.Now()
 	before := packStamp(dir)

@@ -2,10 +2,8 @@ package cli
 
 import (
 	"fmt"
-	"path/filepath"
-	"runtime"
-	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/link/transport"
 )
@@ -24,11 +22,7 @@ func runningRoomDir() string {
 }
 
 func sameDir(a, b string) bool {
-	a, b = filepath.Clean(a), filepath.Clean(b)
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(a, b)
-	}
-	return a == b
+	return safepath.Same(a, b)
 }
 
 func holdsRoomCert(dir string) bool {

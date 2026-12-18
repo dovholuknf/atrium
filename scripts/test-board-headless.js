@@ -6267,6 +6267,7 @@ async function htmlTabSection(browser, base) {
   const reqs = [];
   await ctx.route("**/files/view?*", route => {
     const p = new URL(route.request().url()).searchParams.get("path") || "";
+    if (p === "out/x") return route.fulfill({ status: 404, body: "no" }); // the page's own relative picture, read by the viewer
     if (p !== "out/topology.html") { reqs.push(route.request().url()); return route.fulfill({ status: 404, body: "no" }); }
     route.fulfill({ status: 200, contentType: "text/plain; charset=utf-8",
       headers: { "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" }, body: hostile });
@@ -18810,6 +18811,126 @@ async function pasteImageSlowSection(browser, base) {
     await ctx.close();
   }
   if (errors.length) fail("pasteImageSlow: the page threw: " + errors.join(" | "));
+  mock.landList = []; mock.landPerms = [];
+  mock.tasksMode = was;
+}
+// A rendered preview reads its own stylesheet and pictures into the frame, a request that hangs gives up, and a hidden
+// tab lets go of its watch stream, so a preview cannot starve the board of the browser's sockets (g-032).
+async function readerAssetsSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  landCard("land-live", { supervised: true, room: "room-e", created_at: "2026-09-19T12:00:00Z" });
+  mock.landList = [mock.LAND["land-live"]];
+  mock.landPerms = [];
+  const errors = [];
+  const ctx = await landContext(browser);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const deck = "<!DOCTYPE html><html><head><link rel=\"stylesheet\" href=\"style.css\"></head><body><h1>Deck</h1>" +
+    "<img id=logo src=\"img/logo.png\"><img id=hang src=\"hang.png\"></body></html>";
+  const held = [];
+  await ctx.route("**/files/view?*", route => {
+    const q = new URL(route.request().url()).searchParams.get("path") || "";
+    if (q === "slides/hang.png") { held.push(route); return; }
+    const files = { "slides/deck.html": ["text/plain", deck], "slides/style.css": ["text/plain", "h1{color:rgb(1,2,3)}"],
+      "slides/img/logo.png": ["image/png", png] };
+    const f = files[q];
+    if (!f) return route.fulfill({ status: 404, body: "no" });
+    route.fulfill({ status: 200, contentType: f[0], body: f[1] });
+  });
+  await ctx.route("**/v1/flags", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ flags: { previewlive: true } }) }));
+  await ctx.addInitScript(() => {
+    window.READ_ASSET_WAIT = 1500;
+    const Real = window.EventSource;
+    window.__es = [];
+    window.EventSource = function (url) {
+      const e = new Real(url);
+      const o = { url, closed: false };
+      const close = e.close.bind(e);
+      e.close = () => { o.closed = true; close(); };
+      window.__es.push(o);
+      return e;
+    };
+  });
+  try {
+    const v = await ctx.newPage();
+    v.on("pageerror", e => errors.push(String(e)));
+    const t0 = Date.now();
+    await v.goto(base + "/read.html?render#land-live/slides%2Fdeck.html", { waitUntil: "domcontentloaded" });
+    await v.waitForFunction(() => { const f = document.getElementById("html"); return !!f && !!f.srcdoc; }, null, { timeout: slow(20000), polling: 50 })
+      .catch(() => fail("readerAssets: the rendered frame never got its page"));
+    const frame = await (async () => {
+      for (let i = 0; i < 100; i++) { const f = v.frames().find(x => x.url() === "about:srcdoc"); if (f) return f; await v.waitForTimeout(50); } // wait: the frame attaches after srcdoc
+      return null;
+    })();
+    if (!frame) { fail("readerAssets: no rendered frame"); return; }
+    const got = await frame.evaluate(() => ({ color: getComputedStyle(document.querySelector("h1")).color,
+      logo: document.getElementById("logo").naturalWidth })).catch(() => ({}));
+    if (got.color !== "rgb(1, 2, 3)") fail("readerAssets: the rendered page has no stylesheet, h1 is " + got.color);
+    if (!(got.logo > 0)) fail("readerAssets: the relative picture did not draw");
+    if (Date.now() - t0 > 30000) fail("readerAssets: a hung picture held the render for " + (Date.now() - t0) + "ms");
+    if (held.length < 1) fail("readerAssets: the hanging picture was never asked for, so the test did not exercise it");
+
+    const es = n => v.evaluate(n => window.__es.slice(n).map(o => o.closed), 0);
+    if ((await es()).length !== 1) fail("readerAssets: want one watch stream, got " + JSON.stringify(await es()));
+    await v.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+    if ((await es())[0] !== true) fail("readerAssets: a hidden tab kept its watch stream open");
+    await v.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+    if ((await es()).length !== 2) fail("readerAssets: a tab shown again did not reopen its watch stream");
+    const thrown = errors.filter(e => !/lacks the 'allow-same-origin' flag/.test(e));
+    if (thrown.length) fail("readerAssets: the page threw: " + thrown.join(" | "));
+  } finally {
+    for (const r of held) await r.abort().catch(() => {});
+    mock.tasksMode = was;
+    await ctx.close();
+  }
+}
+
+// The paste bar's x calls the upload back, and so does the cap: nothing lands after the bar said it was over (g-032).
+async function pasteCancelSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  const errors = [];
+  const { ctx, p } = await pasteMockPage(browser, base, errors);
+  const failed = [];
+  const asked = [];
+  p.on("requestfailed", r => { if (/\/files$/.test(r.url())) failed.push(r.url()); });
+  const held = [];
+  await ctx.route("**/v1/tasks/*/files", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    asked.push(route.request().url());
+    held.push(route);
+  });
+  try {
+    const start = () => p.evaluate(() => {
+      window.__done = false;
+      window.__sent0 = window.__sent.length;
+      const f = new File([new Uint8Array([137, 80, 78, 71])], "pasted.png", { type: "image/png" });
+      uploadIntoTerm([f]).then(() => { window.__done = true; });
+    });
+    const vis = () => p.evaluate(() => { const el = document.getElementById("t-pasting"); return !!(el && !el.hidden); });
+    await start();
+    await p.waitForSelector("#t-pasting .pastex", { timeout: slow(5000) }).catch(() => fail("pasteCancel: the bar has no cancel control"));
+    if (await p.evaluate(() => document.querySelector("#t-pasting .pastex").textContent.trim() !== "\u00d7" || document.querySelector("#t-pasting .pastex").hasAttribute("title")))
+      fail("pasteCancel: the cancel control is not a bare x");
+    await until(() => asked.length === 1, slow(5000));
+    await p.click("#t-pasting .pastex");
+    await until(() => failed.length === 1, slow(5000)).catch(() => {});
+    if (failed.length !== 1) fail("pasteCancel: cancelling did not abort the upload request");
+    if (await vis()) fail("pasteCancel: the bar stayed up after cancel");
+    if (!await p.evaluate(() => window.__done)) fail("pasteCancel: the paste did not end on cancel");
+    if (await p.evaluate(() => window.__sent.length > window.__sent0)) fail("pasteCancel: something was typed after cancel");
+
+    failed.length = 0;
+    await start();
+    await until(() => asked.length === 2, slow(5000));
+    await p.evaluate(() => { pasteUploadAbort(); pasteEnd("cap"); });
+    await until(() => failed.length === 1, slow(5000)).catch(() => {});
+    if (failed.length !== 1) fail("pasteCancel: the cap did not abort the upload request");
+  } finally {
+    for (const r of held) await r.abort().catch(() => {});
+    await ctx.close();
+  }
+  if (errors.length) fail("pasteCancel: the page threw: " + errors.join(" | "));
   mock.landList = []; mock.landPerms = [];
   mock.tasksMode = was;
 }
@@ -31853,7 +31974,7 @@ async function main() {
   if (ONLY) {    const only = { ...bt.sections, closeOneDialog: closeOneDialogSection, boardDocs: boardDocsSection, boardFiles: boardFilesSection, phoneBoardCompact: phoneBoardCompactSection, termWear: termWearSection, bridge: bridgeSection, detailsHover: detailsHoverSection, detailsSide: detailsSideBySideSection, 
       groupRemove: groupRemoveSection, worn: wornSection, 
       toastStays: toastStaysSection, groupColor: groupColorSection,
-      groupDrag: groupDragSection, tooltip: tooltipSection, backtickPathLinks: backtickPathLinksSection, fileMenu: fileMenuSection, fileMenuHTML: fileMenuHTMLSection, htmlTab: htmlTabSection, markdownTab: markdownTabSection, readerRaw: readerRawSection, docShare: docShareSection, pageMark: pageMarkSection, termLinkLate: termLinkLateSection, termLinkFirstHover: termLinkFirstHoverSection, fileLinksView: fileLinksViewSection, termProbeStorm: termProbeStormSection, termFitHeight: termFitHeightSection,popoutTagFlip: popoutTagFlipSection, alertKinds: alertKindsSection, mPrefsEverywhere: (b) => mPrefsEverywhereSection(b), idleRate: idleRateSection, foldStill: foldStillSection, laneFold: laneFoldSection,
+      groupDrag: groupDragSection, tooltip: tooltipSection, backtickPathLinks: backtickPathLinksSection, fileMenu: fileMenuSection, fileMenuHTML: fileMenuHTMLSection, htmlTab: htmlTabSection, readerAssets: readerAssetsSection, pasteCancel: pasteCancelSection, markdownTab: markdownTabSection, readerRaw: readerRawSection, docShare: docShareSection, pageMark: pageMarkSection, termLinkLate: termLinkLateSection, termLinkFirstHover: termLinkFirstHoverSection, fileLinksView: fileLinksViewSection, termProbeStorm: termProbeStormSection, termFitHeight: termFitHeightSection,popoutTagFlip: popoutTagFlipSection, alertKinds: alertKindsSection, mPrefsEverywhere: (b) => mPrefsEverywhereSection(b), idleRate: idleRateSection, foldStill: foldStillSection, laneFold: laneFoldSection,
       untaggedSort: untaggedSortSection, newCard: newCardSection, reselect: reselectSection, walkLinkFresh: walkLinkFreshSection, walkLinkAlways: walkLinkAlwaysSection, walkTour: walkTourSection, clearKeepsPage: clearKeepsPageSection, clearMark: clearMarkSection, clearLine: clearLineSection,
       resumeSpinner: resumeSpinnerSection, relaunchAttach: relaunchAttachSection, toastsTop: toastsTopSection, sayWhen: sayWhenSection, cardSave: cardSaveSection, pasteSpinner: pasteSpinnerSection,
       pasteBig: pasteBigSection, termDragNotTyped: termDragNotTypedSection, pasteLands: pasteLandsSection, pasteEmpty: pasteEmptySection, pasteBusy: pasteBusySection, typing: typingSection, askAgain: askAgainSection, copySelect: copySelectSection, termFindSpeaker: termFindSpeakerSection, termFindTyping: termFindTypingSection, cleanCopy: cleanCopySection, cleanCopyDefault: cleanCopyDefaultSection, cleanCopyGesture: cleanCopyGestureSection, composePasteDefault: composePasteDefaultSection, cleanCopyTwo: cleanCopyTwoSection, busyGuard: busyGuardSection, keepalive: keepaliveSection, coldHandoff: coldHandoffSection, idlePark: idleParkSection, sshBadge: sshBadgeSection, 
@@ -33910,6 +34031,7 @@ async function main() {
     await unit("pasteBusyCursor", () => pasteBusyCursorSection(browser, base));
     await unit("pasteRightClick", () => pasteRightClickSection(browser, base));
     await unit("pasteImageSlow", () => pasteImageSlowSection(browser, base));
+    await unit("pasteCancel", () => pasteCancelSection(browser, base));
     await unit("pasteImageSwitch", () => pasteImageSwitchSection(browser, base));
     await unit("pasteEchoRepeat", () => pasteEchoRepeatSection(browser, base));
     await unit("pasteClose", () => pasteCloseSection(browser, base));
@@ -33975,6 +34097,7 @@ async function main() {
     await unit("fileMenu", () => fileMenuSection(browser, base));
     await unit("fileMenuHTML", () => fileMenuHTMLSection(browser, base));
     await unit("htmlTab", () => htmlTabSection(browser, base));
+    await unit("readerAssets", () => readerAssetsSection(browser, base));
     await unit("markdownTab", () => markdownTabSection(browser, base));
     await unit("readerRaw", () => readerRawSection(browser, base));
     await unit("docShare", () => docShareSection(browser, base));

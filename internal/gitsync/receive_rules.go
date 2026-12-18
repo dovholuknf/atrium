@@ -397,7 +397,7 @@ func (h *Hub) ReleaseBranch(ctx context.Context, repo, branch string) (string, e
 	}
 	l := h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
-	defer l.Unlock()
+	defer h.holding(l, "releasing a branch")()
 	room, card, ok, err := h.PushLog.Owner(ctx, ref.Name(), full)
 	if err != nil {
 		return "", err
@@ -440,12 +440,12 @@ func (h *Hub) DeleteBranch(ctx context.Context, repo, branch string, openMerge f
 	if !h.lockWithin(ctx, l) {
 		return "", refuse("%s", busySentence(ref.Name()))
 	}
-	defer l.Unlock()
+	defer h.holding(l, "deleting a branch")()
 	if ml := s.mirrorLock(dir); ml != nil {
 		if !h.lockWithin(ctx, ml) {
 			return "", refuse("%s", busySentence(ref.Name()))
 		}
-		defer ml.Unlock()
+		defer h.holding(ml, "deleting a branch")()
 		if r, ok := s.mirrorOf(dir); ok {
 			if why := mirrorRefuses(ref.Name(), full, r.Branch); why != "" {
 				return "", refuse("%s", why)

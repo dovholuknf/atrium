@@ -2,7 +2,10 @@
 
 package store
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 // The case that drove this. Expressing "let it touch anything in this folder"
 // as a command glob means writing a pattern that also accounts for the quoting
@@ -55,6 +58,9 @@ func TestPathRuleDoesNotMatchASiblingPrefix(t *testing.T) {
 // letter would look broken for no visible reason.
 func TestPathRuleIgnoresCase(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		t.Skip("this machine's paths keep their case")
+	}
 	s := open(t)
 	if _, err := s.AddPathRule("Bash", "D:/Git/Atrium", "approve", "", ""); err != nil {
 		t.Fatal(err)
@@ -375,5 +381,15 @@ func TestPathRuleIgnoresURLs(t *testing.T) {
 	}
 	if r == nil {
 		t.Fatal("a url was mistaken for a path outside the folder")
+	}
+}
+
+func TestPathRuleFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
+	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	if got := under("C:/Work", "c:/work/x"); got != folds {
+		t.Errorf("under of two spellings = %v, this machine folds case = %v", got, folds)
+	}
+	if under("C:/a", "C:/a/../b") {
+		t.Error("a path that climbs out of the folder was under it")
 	}
 }

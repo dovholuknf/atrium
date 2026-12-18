@@ -173,6 +173,11 @@
     pointer-events: none;
   }
   #t-pasting[hidden] { display: none; }
+  #t-pasting .pastex {
+    pointer-events: auto; cursor: pointer; flex: none; border: 0; background: none; color: inherit;
+    font: inherit; line-height: 1; padding: 0 4px; opacity: .7;
+  }
+  #t-pasting .pastex:hover { opacity: 1; }
   #t-pasting.failed { color: var(--danger); border-top-color: var(--danger); }
   #term-pane.pasting, #term-pane.pasting * { cursor: progress !important; }
   #t-pasting.failed .shspin { animation: none; border-color: var(--danger); }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/cardroot"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -110,8 +111,7 @@ func (s *Server) plainKeep(path string) string {
 		return "it is not a git worktree"
 	}
 	under := func(a, b string) bool {
-		rel, err := filepath.Rel(filepath.Clean(b), a)
-		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+		return safepath.Within(b, a)
 	}
 	state := strings.TrimSpace(s.StateDir)
 	if state != "" && under(dir, state) {

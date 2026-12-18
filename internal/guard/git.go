@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // The git policy: claude works only on its own claude/* branches and never
@@ -645,8 +646,7 @@ func (c *evalCtx) checkoutTarget(g *gitCall) (written, place string, ok bool) {
 
 // inside says whether p is home or under it.
 func inside(home, p string) bool {
-	rel, err := filepath.Rel(filepath.Clean(filepath.FromSlash(home)), p)
-	return err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return safepath.Within(home, p)
 }
 
 // checkCheckoutHome matches a git worktree, a clone or a gwt verb that makes a checkout outside the card's home, the
