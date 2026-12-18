@@ -588,7 +588,10 @@ if step go-test "go test"; then
     dir="$artefacts/go-test.$label"; mkdir -p "$dir"
     bash scripts/test.sh full -json -timeout 20m "$@" 2>&1 | tee "$dir/stream.json" | go run scripts/ci-report.go -dir "$dir"
     local codes=("${PIPESTATUS[@]}")
-    [ "${codes[0]}" = "0" ] && [ "${codes[2]}" = "0" ]
+    if [ "${codes[0]}" = "0" ] && [ "${codes[2]}" = "0" ]; then return 0; fi
+    # A package that passed every test can still fail the run, so the exit codes are named here.
+    echo "go test $label exited nonzero: test.sh ${codes[0]}, tee ${codes[1]}, ci-report ${codes[2]}" >&2
+    return 1
   }
   flaky_skip="$(node scripts/flaky-suite.js go-regex)"
   skip_flaky=(); [ -n "$flaky_skip" ] && skip_flaky=(-skip "$flaky_skip")
@@ -617,6 +620,7 @@ if step go-test "go test"; then
     go_test_run rest -p $((cpus - 1)) ${skip_flaky[@]+"${skip_flaky[@]}"} $rest; rest_ok=$?
     wait "$daemon_pid"; daemon_ok=$?
     go_ok=$(( rest_ok || daemon_ok ))
+    [ "$go_ok" = "0" ] || echo "go test part $part exited nonzero: rest $rest_ok, daemon $daemon_ok" >&2
     # The merged stream is what time-guard reads and the files the summary reads come from, so the reporter runs
     # once more over it, quietly: its text is in go-test.report.txt. The parts' own folders are then redundant.
     cat "$artefacts/go-test.daemon/stream.json" "$artefacts/go-test.rest/stream.json" > "$artefacts/go-test.json"
