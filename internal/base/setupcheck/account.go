@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -170,9 +171,9 @@ func Judge(f Facts, kind string, operators []string) Verdict {
 		for _, g := range strings.Split(f["groups"], ",") {
 			switch {
 			case g == "":
-			case contains(admin, g):
+			case slices.Contains(admin, g):
 				add("is in the group " + g)
-			case contains(rootGroups, g):
+			case slices.Contains(rootGroups, g):
 				add("is in the group " + g + " (root on this host)")
 			}
 		}
@@ -200,15 +201,6 @@ func Judge(f Facts, kind string, operators []string) Verdict {
 		}
 	}
 	return v
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func atoi(s string) int { n, _ := strconv.Atoi(s); return n }

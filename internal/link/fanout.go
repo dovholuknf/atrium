@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -883,7 +884,7 @@ func (p *Proxy) hubSkinClamped(stock Inventory, borrowed map[string]any) string 
 	}
 	skin = strings.TrimSpace(skin)
 	names := skinNames(borrowed)
-	if skin == "" || !contains(names, skin) {
+	if skin == "" || !slices.Contains(names, skin) {
 		if len(names) > 0 {
 			return names[0]
 		}
@@ -922,7 +923,7 @@ func (p *Proxy) saveHubSkin(w http.ResponseWriter, r *http.Request, payload []by
 	if name != "" {
 		if body := p.askRoomBody(r, p.firstRoom()); body != nil {
 			names := skinNames(body)
-			if len(names) > 0 && !contains(names, name) {
+			if len(names) > 0 && !slices.Contains(names, name) {
 				writeErrBody(w, http.StatusBadRequest,
 					fmt.Sprintf("no skin called %q. the ones there are: %s",
 						name, strings.Join(names, ", ")))
@@ -955,15 +956,6 @@ func skinNames(body map[string]any) []string {
 		}
 	}
 	return out
-}
-
-func contains(list []string, want string) bool {
-	for _, s := range list {
-		if s == want {
-			return true
-		}
-	}
-	return false
 }
 
 var (

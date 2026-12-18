@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/gitdisk"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
@@ -83,7 +84,7 @@ func ReadGitInfo(dir string) GitInfo {
 			var out GitInfo
 			if fi.IsDir() {
 				// An ordinary checkout. The repository is this directory.
-				out = GitInfo{Repo: filepath.Base(dir), Branch: headBranch(dotgit), Origin: remoteURL(dotgit)}
+				out = GitInfo{Repo: filepath.Base(dir), Branch: gitdisk.HeadBranch(dotgit), Origin: remoteURL(dotgit)}
 			} else {
 				// A linked worktree. `.git` is a file naming the real git
 				// directory, which lives inside the main repository, so the
@@ -121,24 +122,12 @@ func relativeTo(root, start string) string {
 // directory. The worktree directory is named for the branch, and using it is
 // the bug this exists to fix.
 func worktreeInfo(dotgitFile string) GitInfo {
-	raw, err := os.ReadFile(noNUL(dotgitFile))
-	if err != nil {
+	gitdir, linked := gitdisk.GitDir(filepath.Dir(dotgitFile))
+	if !linked || gitdir == "" {
 		return GitInfo{}
-	}
-	line := strings.TrimSpace(string(raw))
-	if !strings.HasPrefix(line, "gitdir:") {
-		return GitInfo{}
-	}
-	gitdir := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
-	if gitdir == "" {
-		return GitInfo{}
-	}
-	gitdir = filepath.FromSlash(gitdir)
-	if !filepath.IsAbs(gitdir) {
-		gitdir = filepath.Join(filepath.Dir(dotgitFile), gitdir)
 	}
 
-	out := GitInfo{Branch: headBranch(gitdir), Linked: true, Origin: remoteURL(commonDir(gitdir))}
+	out := GitInfo{Branch: gitdisk.HeadBranch(gitdir), Linked: true, Origin: remoteURL(gitdisk.CommonDir(gitdir))}
 
 	// .../<repo>/.git/worktrees/<name> -> <repo>. Walked by name rather than
 	// by counting segments, since a git directory can be somewhere else
@@ -156,26 +145,6 @@ func worktreeInfo(dotgitFile string) GitInfo {
 		dir = parent
 	}
 	return out
-}
-
-// commonDir is where a linked worktree's shared config lives, named by the `commondir` file in its git directory.
-func commonDir(gitdir string) string {
-	file, err := safepath.LocalDir(filepath.Join(gitdir, "commondir"))
-	if err != nil {
-		return gitdir
-	}
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return gitdir
-	}
-	common := filepath.FromSlash(strings.TrimSpace(string(raw)))
-	if common == "" {
-		return gitdir
-	}
-	if !filepath.IsAbs(common) {
-		common = filepath.Join(gitdir, common)
-	}
-	return filepath.Clean(common)
 }
 
 // remoteURL reads the remote a checkout came from out of a git directory's config: `origin`, else `hub`, else the
@@ -219,27 +188,6 @@ func remoteURL(gitdir string) string {
 		}
 	}
 	return ""
-}
-
-// headBranch reads the branch out of a git directory's HEAD.
-//
-// `ref: refs/heads/<branch>` for a branch, a bare commit id when detached. A
-// detached head answers empty, which is correct: there is no branch to name.
-func headBranch(gitdir string) string {
-	raw, err := os.ReadFile(noNUL(filepath.Join(gitdir, "HEAD")))
-	if err != nil {
-		return ""
-	}
-	line := strings.TrimSpace(string(raw))
-	const ref = "ref:"
-	if !strings.HasPrefix(line, ref) {
-		return ""
-	}
-	name := strings.TrimSpace(strings.TrimPrefix(line, ref))
-	// Only the last segment. `refs/heads/feature/thing` is the branch
-	// `feature/thing`, so the prefix is trimmed rather than the path split.
-	name = strings.TrimPrefix(name, "refs/heads/")
-	return name
 }
 
 // TitleFor names a card so it says which project and which piece of work.

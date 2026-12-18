@@ -28,6 +28,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
+	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
 // A CARD'S OWN ZITI OVERLAY: a throwaway network the card owns for a test, never the operator's network and never
@@ -619,7 +620,7 @@ func (s *Server) overlayFree(card, home string, st *overlayState, why string) er
 			_ = s.st.FreeResource(card, r.Seq, why)
 		}
 	}
-	if err := removeAllSoon(home); err != nil {
+	if err := wtfree.RemoveAllSoon(home); err != nil {
 		return fmt.Errorf("%s did not delete: %v", filepath.ToSlash(home), err)
 	}
 	s.freeIdentitiesOf(card, rows, home)
@@ -633,19 +634,6 @@ func (s *Server) freeIdentitiesOf(card string, rows []*store.CardResource, home 
 			_ = s.st.FreeResource(card, r.Seq, "")
 		}
 	}
-}
-
-// removeAllSoon deletes a folder, trying a few times: a process just stopped on Windows lets go of its files a moment
-// after it is gone.
-func removeAllSoon(dir string) error {
-	var err error
-	for i := 0; i < 10; i++ {
-		if err = os.RemoveAll(dir); err == nil {
-			return nil
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
-	return err
 }
 
 // freeTaken frees ports takePorts recorded for something that then did not start.

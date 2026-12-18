@@ -12,8 +12,6 @@
 (function () {
   "use strict";
 
-  const ENT = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-  const esc = s => String(s).replace(/[&<>"']/g, c => ENT[c]);
   const unesc = s => String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 

@@ -81,3 +81,27 @@ func TestALoopbackTabNeverDisplacesTheOperatorsOrigin(t *testing.T) {
 		t.Fatalf("a lone loopback origin was refused or spelled localhost: %q", got)
 	}
 }
+
+func TestLocalhostAndItsNumericSpellingAreOneHostAndLogOnce(t *testing.T) {
+	Reset()
+	t.Cleanup(func() { Reset(); LogFile("") })
+	path := filepath.Join(t.TempDir(), "human-host.log")
+	LogFile(path)
+	for i := 0; i < 4; i++ {
+		r := httptest.NewRequest("GET", "http://localhost:7778/seen", nil)
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+		Note(r)
+		NoteBase("http://127.0.0.1:7778")
+	}
+	b, _ := os.ReadFile(path)
+	if n := strings.Count(string(b), "the human's host is now"); n != 1 {
+		t.Fatalf("logged %d times: %q", n, b)
+	}
+	NoteBase("http://atrium.ziti")
+	r := httptest.NewRequest("GET", "http://localhost:7778/seen", nil)
+	r.Header.Set("Sec-Fetch-Mode", "navigate")
+	Note(r)
+	if got := Base("x"); got != "http://atrium.ziti" {
+		t.Fatalf("a localhost viewer displaced %q", got)
+	}
+}

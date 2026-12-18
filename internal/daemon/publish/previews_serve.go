@@ -31,7 +31,7 @@ var previewAssets = map[string]string{
 	"read.js": "text/javascript; charset=utf-8", "readview.js": "text/javascript; charset=utf-8",
 	"vendor/marked.js": "text/javascript; charset=utf-8", "vendor/purify.js": "text/javascript; charset=utf-8",
 	"css/tokens.css": "text/css; charset=utf-8", "css/themes.css": "text/css; charset=utf-8",
-	"read.css": "text/css; charset=utf-8",
+	"read.css": "text/css; charset=utf-8", "js/util-core.js": "text/javascript; charset=utf-8",
 }
 
 func previewNothing(w http.ResponseWriter) {

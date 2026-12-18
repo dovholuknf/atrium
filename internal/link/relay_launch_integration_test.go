@@ -59,7 +59,7 @@ func TestARelayedLaunchLandsOnTheTargetWithTheLaunchersLineage(t *testing.T) {
 	if got["spawned_by"] != "sa1@room-a" || got["spawned_by_id"] != "room-a~m1" {
 		t.Fatalf("lineage = %v / %v", got["spawned_by"], got["spawned_by_id"])
 	}
-	if got["brief"] != "the whole brief" || got["cwd"] != "/srv/atrium" || got["model"] != "opus" ||
+	if got["brief"] != itemBriefDown+"\nthe whole brief" || got["cwd"] != "/srv/atrium" || got["model"] != "opus" ||
 		got["lean"] != true || got["harness"] != "" {
 		t.Fatalf("room-e was sent %+v", got)
 	}

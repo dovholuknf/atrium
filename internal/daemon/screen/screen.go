@@ -129,7 +129,7 @@ func (s *Screen) region() (top, bot int) {
 	if !s.regSet {
 		return 0, len(s.cells) - 1
 	}
-	return s.regTop, MinInt(s.regBot, len(s.cells)-1)
+	return s.regTop, min(s.regBot, len(s.cells)-1)
 }
 
 // resetRegion puts the region back to the whole grid.
@@ -585,7 +585,7 @@ func (s *Screen) insertLines(n int) {
 	if s.row < top || s.row > bot {
 		return
 	}
-	n = MinInt(n, bot-s.row+1)
+	n = min(n, bot-s.row+1)
 	s.pushedLive = false
 	for k := 0; k < n; k++ {
 		copy(s.cells[s.row+1:bot+1], s.cells[s.row:bot])
@@ -600,7 +600,7 @@ func (s *Screen) deleteLines(n int) {
 	if s.row < top || s.row > bot {
 		return
 	}
-	n = MinInt(n, bot-s.row+1)
+	n = min(n, bot-s.row+1)
 	s.pushedLive = false
 	for k := 0; k < n; k++ {
 		// The line leaving is not history: it is being removed from a view the
@@ -1114,13 +1114,6 @@ func decodeRune(b []byte) (rune, int) {
 	return r, n
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 // escape consumes one escape sequence and returns the index after it.
 func (s *Screen) escape(b []byte, i int) int {
 	start := i
@@ -1259,17 +1252,17 @@ func (s *Screen) csi(b []byte, start, i int) int {
 	case 'H', 'f':
 		s.moveTo(arg(0, 1)-1, arg(1, 1)-1)
 	case 'A':
-		s.moveTo(MaxInt(0, s.row-arg(0, 1)), s.col)
+		s.moveTo(max(0, s.row-arg(0, 1)), s.col)
 	case 'B':
 		s.moveTo(s.row+arg(0, 1), s.col)
 	case 'C':
 		s.moveTo(s.row, s.col+arg(0, 1))
 	case 'D':
-		s.moveTo(s.row, MaxInt(0, s.col-arg(0, 1)))
+		s.moveTo(s.row, max(0, s.col-arg(0, 1)))
 	case 'E':
 		s.moveTo(s.row+arg(0, 1), 0)
 	case 'F':
-		s.moveTo(MaxInt(0, s.row-arg(0, 1)), 0)
+		s.moveTo(max(0, s.row-arg(0, 1)), 0)
 	case 'G', '`':
 		s.moveTo(s.row, arg(0, 1)-1)
 	case 'd':
@@ -1288,8 +1281,8 @@ func (s *Screen) csi(b []byte, start, i int) int {
 		r := s.cells[s.row]
 		k := arg(0, 1)
 		if s.col < len(r) {
-			copy(r[s.col:], r[MinInt(s.col+k, len(r)):])
-			for j := MaxInt(s.col, len(r)-k); j < len(r); j++ {
+			copy(r[s.col:], r[min(s.col+k, len(r)):])
+			for j := max(s.col, len(r)-k); j < len(r); j++ {
 				r[j] = blank
 			}
 			repairRow(r)
@@ -1300,8 +1293,8 @@ func (s *Screen) csi(b []byte, start, i int) int {
 		r := s.cells[s.row]
 		k := arg(0, 1)
 		if s.col < len(r) {
-			copy(r[MinInt(s.col+k, len(r)):], r[s.col:])
-			for j := s.col; j < MinInt(s.col+k, len(r)); j++ {
+			copy(r[min(s.col+k, len(r)):], r[s.col:])
+			for j := s.col; j < min(s.col+k, len(r)); j++ {
 				r[j] = blank
 			}
 			repairRow(r)
@@ -1310,15 +1303,15 @@ func (s *Screen) csi(b []byte, start, i int) int {
 		// Erase characters in place.
 		s.grow(s.row)
 		r := s.cells[s.row]
-		blankSpan(r, s.col, MinInt(s.col+arg(0, 1), len(r)))
+		blankSpan(r, s.col, min(s.col+arg(0, 1), len(r)))
 	case 'r':
 		s.setRegion(arg(0, 1), arg(1, 0))
 	case 'S':
-		for k := 0; k < MinInt(arg(0, 1), s.rows); k++ {
+		for k := 0; k < min(arg(0, 1), s.rows); k++ {
 			s.scroll()
 		}
 	case 'T':
-		for k := 0; k < MinInt(arg(0, 1), s.rows); k++ {
+		for k := 0; k < min(arg(0, 1), s.rows); k++ {
 			s.scrollDown()
 		}
 	case 'm':
@@ -1525,20 +1518,6 @@ func csiNums(params string) []int {
 		out = append(out, v)
 	}
 	return out
-}
-
-func MaxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func MinInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // RenderHistory is the entry point: bytes in, transcript out.

@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/gitdisk"
 )
 
 type limit struct {
@@ -335,27 +337,16 @@ func readCtxLimit(home, key, cwd string, now time.Time) int64 {
 // file pointing at its own HEAD. A detached HEAD reads "HEAD", as rev-parse --abbrev-ref prints it.
 func gitBranch(dir string) string {
 	for d := dir; d != ""; {
-		g := filepath.Join(d, ".git")
-		if fi, err := os.Stat(g); err == nil {
-			if !fi.IsDir() {
-				data, err := os.ReadFile(g)
-				rest, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
-				if err != nil || !ok {
-					return ""
-				}
-				g = strings.TrimSpace(rest)
-				if !filepath.IsAbs(g) {
-					g = filepath.Join(d, g)
-				}
-			}
-			head, err := os.ReadFile(filepath.Join(g, "HEAD"))
-			if err != nil {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			gitdir, _ := gitdisk.GitDir(d)
+			ref, ok := gitdisk.HeadRef(gitdir)
+			if !ok {
 				return ""
 			}
-			if ref, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: "); ok {
-				return strings.TrimPrefix(ref, "refs/heads/")
+			if ref == "" {
+				return "HEAD"
 			}
-			return "HEAD"
+			return strings.TrimPrefix(ref, "refs/heads/")
 		}
 		parent := filepath.Dir(d)
 		if parent == d {

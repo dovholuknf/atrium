@@ -788,7 +788,9 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 			if err != nil {
 				return nil, out, err
 			}
-			if in.Isolated {
+			if in.Isolated && in.Superlean {
+				prompt = daemon.SuperleanItemBriefPrompt(briefFile, prompt)
+			} else if in.Isolated {
 				prompt = daemon.ItemBriefPrompt(briefFile, prompt)
 			} else if in.Resident {
 				prompt = daemon.ResidentBriefPrompt(briefFile, prompt)
@@ -853,6 +855,9 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 			req["tags"] = append(req["tags"].([]string), link.ItemOwnerTag+o)
 		}
 		req["prompt"] = link.WithItemReportLine(prompt)
+		if in.Superlean {
+			req["prompt"] = link.WithSuperleanItemReportLine(prompt)
+		}
 		req["item"] = true
 	}
 	// A hand-run session has no name to attribute a launch to, and is left unattributed rather

@@ -48,6 +48,7 @@ func TestAReviewLaunchWritesTheRulesAndTheBaseAheadOfTheCallersBrief(t *testing.
 		t.Fatal(err)
 	}
 	brief, _ := got["brief"].(string)
+	brief = strings.TrimPrefix(brief, itemBriefDown+"\n")
 	rules, base, extra := strings.Index(brief, "# How to run this review"), strings.Index(brief, "Base branch: main"), strings.Index(brief, "look at the tests too")
 	if rules != 0 || base < rules || extra < base || !strings.Contains(brief, "atrium_review") {
 		t.Errorf("rules at %d, base at %d, brief at %d:\n%s", rules, base, extra, brief)

@@ -182,6 +182,9 @@ Report to your launcher, never to the operator, unless your launcher is the oper
 // superleanSystemPrompt is appended in place of leanSystemPrompt for a superlean worker.
 const superleanSystemPrompt = `You are a worker launched through atrium. BRIEF.md is your whole task. End with atrium_done (a sha or an artifact) when you finish, or atrium_blocked when something stops you: that is the one message your launcher gets. Ask with atrium_say. Commit on your own branch, never on claude/main or main, with a one-line subject and no trailer. Never restart atrium or deploy unless the brief says to. Run tests in one foreground call, scoped to what you touched. If you lack a skill, agent, tool or MCP server you need, call atrium_need with what and why, then end your turn.`
 
+// superleanItemSystemPrompt is superleanSystemPrompt for an item worker, which has no atrium_say and no backlog tool.
+const superleanItemSystemPrompt = `You are a worker launched through atrium. BRIEF.md is your whole task, and the item it is for is at its top. End with atrium_done (a sha or an artifact) when you finish, or atrium_blocked when something stops you. You have no backlog tool: put leftovers in atrium_done, what you left out in skipped and what you did not exercise in unverified. Ask the human with atrium_ask. Commit on your own branch, never on claude/main or main, with a one-line subject and no trailer. Never restart atrium or deploy unless the brief says to. Run tests in one foreground call, scoped to what you touched. If you lack a skill, agent, tool or MCP server you need, call atrium_need with what and why, then end your turn.`
+
 // superlean tools: the built-ins a superlean worker keeps. ToolSearch stays, or every MCP tool loads its full schema.
 var superleanBase = []string{"Read", "Edit", "Write", "Grep", "Glob", "Bash", "PowerShell", "ToolSearch"}
 
@@ -279,6 +282,7 @@ func leanOptions(req shared.LaunchRequest, task *store.Task, gateway string) (le
 	}
 	// kit is what leanArgs reads, so it carries the flag too.
 	kit.Superlean = superlean
+	kit.Item = req.Item || small.HasTag(req.Tags, ItemTag) || isItem(task)
 	return lean, cleanNames(mcp, gateway != ""), kit, superlean
 }
 
@@ -411,6 +415,9 @@ func leanArgs(args []string, userSettings []byte, stopHook string, mcp []string,
 	}
 	if kit.Superlean {
 		systemPrompt = superleanSystemPrompt
+	}
+	if kit.Superlean && kit.Item {
+		systemPrompt = superleanItemSystemPrompt
 	}
 	if kit.Chat {
 		systemPrompt = chatSystemPrompt

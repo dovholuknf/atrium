@@ -71,6 +71,17 @@ func ItemBriefPrompt(file, prompt string) string {
 	return briefPromptEnding(file, prompt, ItemEndingLine)
 }
 
+// SuperleanItemEndingLine is ItemEndingLine for a superlean item worker, which has no atrium_say and no backlog tool, so
+// its leftovers go in its done. Kept equal to link.superleanItemReportLine by a test in internal/link.
+var SuperleanItemEndingLine = strings.Replace(ItemEndingLine, "atrium_done, atrium_blocked and atrium_say refuse anything else.",
+	"atrium_done and atrium_blocked refuse anything else. You have no backlog tool, so never append to the item: put what "+
+		"you left out in atrium_done `skipped` and what you did not exercise in `unverified`.", 1)
+
+// SuperleanItemBriefPrompt is ItemBriefPrompt for a superlean item worker.
+func SuperleanItemBriefPrompt(file, prompt string) string {
+	return briefPromptEnding(file, strings.TrimSuffix(strings.TrimSpace(prompt), SuperleanItemEndingLine), SuperleanItemEndingLine)
+}
+
 // openingSender is who the opening prompt is recorded as coming from: the session that asked for the launch, which
 // is what makes the first turn owe it a report, and nobody for the operator's own launch. An item's is atrium, so
 // nothing the worker reads names a launcher. atrium is not the card's launcher, so the first turn owes nothing.

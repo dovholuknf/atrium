@@ -56,31 +56,6 @@
     try { body = await r.clone().json(); } catch (e) {}
     return { r, status: r.status, ok: r.ok, body };
   }
-  async function readCapped(r, cap) {
-    if (!r.body || !r.body.getReader) {
-      const all = new Uint8Array(await r.arrayBuffer());
-      return { bytes: all.length > cap ? all.slice(0, cap) : all, over: all.length > cap };
-    }
-    const reader = r.body.getReader();
-    const parts = [];
-    let n = 0, over = false;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value);
-      n += value.length;
-      if (n > cap) { over = true; try { await reader.cancel(); } catch (e) {} break; }
-    }
-    const out = new Uint8Array(Math.min(n, cap));
-    let at = 0;
-    for (const c of parts) {
-      if (at >= out.length) break;
-      const part = at + c.length > out.length ? c.subarray(0, out.length - at) : c;
-      out.set(part, at);
-      at += part.length;
-    }
-    return { bytes: out, over };
-  }
   // A cut can fall inside a character, which decodes to U+FFFD at the end. That is dropped only when something WAS cut: a
   // whole file that really ends in U+FFFD keeps it.
   const decode = (bytes, cut) => { const t = new TextDecoder("utf-8", { fatal: false }).decode(bytes); return cut ? t.replace(/\uFFFD+$/, "") : t; };

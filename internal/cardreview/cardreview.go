@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,7 +163,7 @@ func (s *Service) add(ctx context.Context, card, dir string, in FindingIn, state
 		return FindingOut{}, errors.New("start the review first")
 	}
 	cat := strings.ToUpper(strings.TrimSpace(in.Cat))
-	if !contains(Categories, cat) {
+	if !slices.Contains(Categories, cat) {
 		return FindingOut{}, fmt.Errorf("cat %q is not one of %s", in.Cat, strings.Join(Categories, ", "))
 	}
 	if len(in.Edits) == 0 {
@@ -406,13 +407,4 @@ func countChanged(diff string) int {
 		}
 	}
 	return n
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }

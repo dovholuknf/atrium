@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/gitdisk"
 )
 
 // ON AN IDLE HUB NO GIT RUNS. A process spawn is 50-100ms on Windows, and the timers that asked git whether a ref
@@ -39,35 +41,11 @@ func statPrint(w io.Writer, path string) {
 // commonDir is a checkout's git directory shared by its worktrees, read from the disk with no git. "" when it is
 // not found.
 func commonDir(checkout string) string {
-	g := filepath.Join(checkout, ".git")
-	fi, err := os.Stat(g)
-	if err != nil {
+	g, _ := gitdisk.GitDir(checkout)
+	if g == "" {
 		return ""
 	}
-	if fi.IsDir() {
-		return g
-	}
-	b, err := os.ReadFile(g)
-	if err != nil {
-		return ""
-	}
-	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:")
-	if !ok {
-		return ""
-	}
-	dir = strings.TrimSpace(dir)
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(checkout, dir)
-	}
-	c, err := os.ReadFile(filepath.Join(dir, "commondir"))
-	if err != nil {
-		return dir
-	}
-	common := strings.TrimSpace(string(c))
-	if !filepath.IsAbs(common) {
-		common = filepath.Join(dir, common)
-	}
-	return common
+	return gitdisk.CommonDir(g)
 }
 
 // mirrorPrint is every ref file a mirror pass of r reads: the checkout's branch and origin/main, and the bare's

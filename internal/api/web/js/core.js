@@ -515,9 +515,6 @@ async function cappedFetch(fetchFn, path, opts, read) {
   }
 }
 
-const esc = (s) => (s == null ? "" : String(s)).replace(/[&<>"]/g,
-  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
 // A card's disk, as the inventory measured it: "" for nothing measured, then KB, MB or GB.
 function diskLabel(n) {
   n = Number(n) || 0;

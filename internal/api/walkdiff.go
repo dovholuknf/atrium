@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -16,6 +18,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
+
+// walkDiffWait is under the hub's 12s room read wait, so a slow diff is this room's answer and not the hub's 503.
+const walkDiffWait = 10 * time.Second
 
 // maxWalkDiffBytes bounds the patch the walk is handed.
 const maxWalkDiffBytes = 4 << 20
@@ -101,8 +106,9 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("mode is unstaged, staged or branch"))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), durOr(s.walkWait, walkDiffWait))
 	defer cancel()
+	slow := func() bool { return s.walkSlow(ctx, w, r, task.ID, dir) }
 	top, err := gitIn(ctx, dir, gitexec.RevParseShowToplevel{})
 	if err == nil {
 		// A card inside a bigger repo would otherwise diff every sibling folder, so the top must be the card's or open.
@@ -111,6 +117,9 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
+		if slow() {
+			return
+		}
 		inner := walkOnlyRepo(dir)
 		if inner != "" && r.URL.Query().Get("dir") == "" {
 			// A .git file in the folder can point anywhere, so the inner repo's git dir must be the card's or open too.
@@ -137,6 +146,9 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out, status, err := walkCommitDiff(ctx, dir, sha)
+		if slow() {
+			return
+		}
 		if err != nil {
 			writeErr(w, status, err)
 			return
@@ -145,6 +157,10 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, status, err := walkModeDiff(ctx, dir, mode)
+	if slow() {
+		return
+	}
+	s.walkSlowSaid.Delete(task.ID + "\x00" + dir)
 	if err != nil {
 		writeErr(w, status, err)
 		return
@@ -153,6 +169,21 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 		out.Diff = ""
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// walkSlow answers 504 naming the folder when the diff ran out of time, and logs it once for the card and folder.
+func (s *Server) walkSlow(ctx context.Context, w http.ResponseWriter, r *http.Request, card, dir string) bool {
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) || r.Context().Err() != nil {
+		return false
+	}
+	wait := durOr(s.walkWait, walkDiffWait)
+	msg := fmt.Sprintf("git took longer than %s to diff %s, so its walk cannot be shown. "+
+		"a folder of many untracked files not in .gitignore is the usual cause", wait, filepath.ToSlash(dir))
+	if _, said := s.walkSlowSaid.LoadOrStore(card+"\x00"+dir, true); !said {
+		log.Printf("[atrium api walk] diff id=%s: %s", card, msg)
+	}
+	writeErr(w, http.StatusGatewayTimeout, errors.New(msg))
+	return true
 }
 
 // walkOnlyRepo is the one git checkout directly inside dir, "" when there are none or several.

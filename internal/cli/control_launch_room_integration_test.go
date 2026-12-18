@@ -152,7 +152,7 @@ func TestStdioLaunchOnThisRoomIsTheLocalPathUntouched(t *testing.T) {
 		if len(b.across) != 0 || len(b.local) != 1 {
 			t.Fatalf("room %q: /v1/launch got %d, /v1/peers/launch got %d", room, len(b.local), len(b.across))
 		}
-		if raw, err := os.ReadFile(filepath.Join(dir, "BRIEF.md")); err != nil || !strings.HasPrefix(string(raw), "hello") {
+		if raw, err := os.ReadFile(filepath.Join(dir, "BRIEF.md")); err != nil || !strings.HasSuffix(strings.TrimSpace(string(raw)), "\nhello") {
 			t.Fatalf("room %q: the local brief was not written: %v", room, err)
 		}
 	}

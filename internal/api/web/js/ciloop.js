@@ -65,7 +65,6 @@
   };
 
   const root = () => document.getElementById("ciloop");
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const help = t => '<span class="ci-help" tabindex="0" data-tip="' + esc(t) + '">?</span>';
   const fmtAge = m => m <= 0 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : Math.floor(m / 1440) + "d";
 

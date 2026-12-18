@@ -5,10 +5,6 @@
 const yqView = { ask: { key: "page", pages: [document.body.dataset.path] }, page: 0 };
 const pmark = { card: document.body.dataset.card, scroll: { x: 0, y: 0 }, events: new EventTarget(), asks: {}, n: 0, sent: "" };
 
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
 function yqCard() { return { id: pmark.card }; }
 function yqBoxVal() { return ""; }
 function yqClearBox() {}

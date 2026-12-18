@@ -161,7 +161,7 @@ func (r *RepairWatch) finish() {
 // snapshot's rows k+1 to k+M, with at least four of them non-blank and distinct.
 // `thin` is whether any k matched on text and failed only that last rule.
 func (r *RepairWatch) shifts() (ks []int, thin bool) {
-	m := MaxInt(6, r.rows/4)
+	m := max(6, r.rows/4)
 	if m > len(r.lines) {
 		return nil, false
 	}
@@ -195,7 +195,7 @@ func (r *RepairWatch) shifts() (ks []int, thin bool) {
 // last j rows of history followed by the snapshot, by the same rules as shifts.
 // None when the repaint starts where the snapshot does.
 func (r *RepairWatch) ups() []int {
-	m := MaxInt(6, r.rows/4)
+	m := max(6, r.rows/4)
 	if m > len(r.lines) || m > len(r.snap) {
 		return nil
 	}

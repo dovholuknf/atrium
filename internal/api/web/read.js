@@ -47,38 +47,6 @@ const EMBED = typeof location !== "undefined" && /(^|&)embed(=|&|$)/.test(locati
 // A tab never holds more text than this. The rest is a download, said so above the text.
 const READ_CAP = 1 << 20;
 
-// The first `cap` bytes of a response, and how large the whole file is. Asked for as a range, and cut here as well, so a
-// route that ignores the range still never puts sixty megabytes in a <pre>.
-async function readCapped(r, cap) {
-  const range = /\/(\d+)$/.exec(r.headers.get("Content-Range") || "");
-  const total = range ? Number(range[1]) : Number(r.headers.get("Content-Length")) || 0;
-  const parts = [];
-  let got = 0;
-  if (r.body && r.body.getReader) {
-    const rd = r.body.getReader();
-    while (got < cap) {
-      const { done, value } = await rd.read();
-      if (done) break;
-      parts.push(value);
-      got += value.length;
-    }
-    rd.cancel().catch(() => {});
-  } else {
-    const all = new Uint8Array(await r.arrayBuffer());
-    parts.push(all);
-    got = all.length;
-  }
-  const bytes = new Uint8Array(Math.min(got, cap));
-  let at = 0;
-  for (const p of parts) {
-    const take = Math.min(p.length, bytes.length - at);
-    bytes.set(p.subarray(0, take), at);
-    at += take;
-    if (at >= bytes.length) break;
-  }
-  return { bytes, total: Math.max(total, bytes.length), cut: Math.max(total, got) > bytes.length };
-}
-
 // A NUL in the first 8 KB is how git decides a file is binary, and it is right often enough here.
 function looksBinary(bytes) {
   const n = Math.min(bytes.length, 8192);

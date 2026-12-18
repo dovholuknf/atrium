@@ -38,6 +38,9 @@ func TestSuperleanFlagSetHasTheAllowListAndTheShortPrompt(t *testing.T) {
 	if flagValue(t, got, "--append-system-prompt") != superleanSystemPrompt || got[len(got)-1] != "go" {
 		t.Fatalf("prompt or position wrong: %q", got)
 	}
+	if item := superleanFlags(t, []string{"go"}, leanKit{Item: true}, ""); flagValue(t, item, "--append-system-prompt") != superleanItemSystemPrompt {
+		t.Fatalf("an item worker's prompt is %q", flagValue(t, item, "--append-system-prompt"))
+	}
 	if flagValue(t, got, "--disallowedTools") != strings.Join(leanDisallowedFor(leanKit{}), ",") {
 		t.Fatalf("disallowed changed: %q", got)
 	}

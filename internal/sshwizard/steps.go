@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -582,7 +583,7 @@ func checkInstall(ctx context.Context, r *Run) Result {
 	want, peers, known := r.wanted(ctx)
 	if !known {
 		// The hub cannot say what the set is, so only what is certain is compared: this room's own key.
-		if found && contains(have, r.PubKey) {
+		if found && slices.Contains(have, r.PubKey) {
 			res.Status, res.Found = OK, fmt.Sprintf("%s holds atrium's block with %d key(s). not compared with the hub's set, which cannot be read yet", path, len(have))
 			return res
 		}
@@ -591,13 +592,13 @@ func checkInstall(ctx context.Context, r *Run) Result {
 	}
 	missing := 0
 	for _, k := range want {
-		if !contains(have, k) {
+		if !slices.Contains(have, k) {
 			missing++
 		}
 	}
 	extra := 0
 	for _, k := range have {
-		if !contains(want, k) {
+		if !slices.Contains(want, k) {
 			extra++
 		}
 	}
@@ -622,15 +623,6 @@ func (res Result) withAdminGate(r *Run, admin bool) Result {
 		res.Detail = append(res.Detail, "run from an elevated PowerShell. the room is not elevated, so it cannot write this file")
 	}
 	return res
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // sshTest is the ssh a round trip runs. BatchMode so nothing prompts, and a bound so nothing hangs.
@@ -754,7 +746,7 @@ func checkConfig(ctx context.Context, r *Run) Result {
 	}
 	missing := 0
 	for _, w := range want {
-		if !contains(sh.Rooms, w) {
+		if !slices.Contains(sh.Rooms, w) {
 			missing++
 		}
 	}

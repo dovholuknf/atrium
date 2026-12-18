@@ -3,6 +3,7 @@
   "shared": {
     "internal/api/web/js/core.js": "state and helpers every page reads",
     "internal/api/web/js/fetchyield.js": "every fetch on the board and the walk gives way to an upload",
+    "internal/api/web/js/util-core.js": "esc and readCapped for the board, the phone page, the walk and the read view",
     "internal/api/web/js/boot.js": "starts the board",
     "internal/api/web/js/cards.js": "the card list every page hangs off",
     "internal/api/web/index.html": "the page every script is loaded by"

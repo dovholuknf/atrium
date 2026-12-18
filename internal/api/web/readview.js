@@ -324,7 +324,7 @@ if (document.body && document.body.dataset.source === "page" && document.getElem
     if (then) s.onload = then;
     document.body.append(s);
   };
-  load("js/yqmark.js", () => load("js/pagemark.js"));
+  load("js/util-core.js", () => load("js/yqmark.js", () => load("js/pagemark.js")));
 })();
 
 // The ? beside a share button explains it in a panel under the header, docked 12px from each side on a phone.

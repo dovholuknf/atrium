@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
+	"github.com/dovholuknf/atrium/internal/base/winproc"
 )
 
 // procTree is a job object holding one git child and everything it starts.
@@ -28,26 +29,8 @@ type procTree struct{ job windows.Handle }
 // and the caller falls back to killing the child alone, which is what happened before.
 func startTree(cmd *exec.Cmd) *procTree {
 	defer resume(uint32(cmd.Process.Pid))
-	job, err := windows.CreateJobObject(nil, nil)
+	job, err := winproc.NewJob(uint32(cmd.Process.Pid), nil)
 	if err != nil {
-		return nil
-	}
-	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
-	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
-		windows.CloseHandle(job)
-		return nil
-	}
-	proc, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false,
-		uint32(cmd.Process.Pid))
-	if err != nil {
-		windows.CloseHandle(job)
-		return nil
-	}
-	defer windows.CloseHandle(proc)
-	if err := windows.AssignProcessToJobObject(job, proc); err != nil {
-		windows.CloseHandle(job)
 		return nil
 	}
 	return &procTree{job: job}

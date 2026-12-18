@@ -22,6 +22,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
+	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
 // CLOSING A CARD: the operator's word that the work on a link is over, which frees what the card's inventory lists.
@@ -633,7 +634,7 @@ func (s *Server) closeCard(t *store.Task, pv *closePreview, answers map[string]s
 			continue
 		}
 		steps.begin("overlay:"+strconv.Itoa(r.Seq), "deleting the overlay "+r.Ref)
-		if err := removeAllSoon(home); err != nil {
+		if err := wtfree.RemoveAllSoon(home); err != nil {
 			failed(r, err)
 			warn("%s did not delete: %v", r.Ref, err)
 			steps.problem("%v", err)

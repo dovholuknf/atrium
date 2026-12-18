@@ -988,6 +988,21 @@ const itemReportLine = "Before you end your turn, call either:\n" +
 // ItemReportLine is itemReportLine for the stdio control server and the tests.
 const ItemReportLine = itemReportLine
 
+// superleanItemReportLine is itemReportLine for a superlean item worker: the same text as daemon.SuperleanItemEndingLine,
+// which a test keeps equal. It names no tool the worker lacks.
+var superleanItemReportLine = strings.Replace(itemReportLine, "atrium_done, atrium_blocked and atrium_say refuse anything else.",
+	"atrium_done and atrium_blocked refuse anything else. You have no backlog tool, so never append to the item: put what "+
+		"you left out in atrium_done `skipped` and what you did not exercise in `unverified`.", 1)
+
+// WithSuperleanItemReportLine is WithItemReportLine for a superlean item worker.
+func WithSuperleanItemReportLine(prompt string) string {
+	prompt = strings.TrimSpace(prompt)
+	if prompt != "" && !strings.HasSuffix(prompt, superleanItemReportLine) {
+		prompt += "\n\n" + superleanItemReportLine
+	}
+	return prompt
+}
+
 // WithItemReportLine is WithReportLine for an item.
 func WithItemReportLine(prompt string) string {
 	prompt = strings.TrimSpace(prompt)
@@ -1556,6 +1571,9 @@ func (c *controlMCP) LaunchOnRoom(ctx context.Context, in launchInput, harness, 
 		// ISOLATED: tagged, and told to end without a launcher in the words. See ItemTag.
 		tags = append(tags, ItemTag)
 		prompt = WithItemReportLine(in.Prompt)
+		if superlean {
+			prompt = WithSuperleanItemReportLine(in.Prompt)
+		}
 	}
 	brief := strings.TrimSpace(in.Brief)
 	if isInterview(in.Kind) {

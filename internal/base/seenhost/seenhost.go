@@ -43,7 +43,7 @@ func Note(r *http.Request) {
 	if f := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); f == "http" || f == "https" {
 		scheme = f
 	}
-	base := scheme + "://" + host
+	base := Loopback(scheme + "://" + host)
 	if old := seen.Load(); old != nil && loopback(base) && !loopback(*old) {
 		return
 	}
@@ -59,6 +59,7 @@ const HeaderName = "X-Atrium-Human-Base"
 
 // NoteBase records a base the hub already worked out.
 func NoteBase(base string) {
+	base = Loopback(base)
 	if strings.HasPrefix(base, "http://") || strings.HasPrefix(base, "https://") {
 		if old := seen.Load(); old != nil && loopback(base) && !loopback(*old) {
 			return

@@ -4,9 +4,6 @@
 
 let termTask = null;
 
-const esc = s => (s == null ? "" : String(s)).replace(/[&<>"]/g,
-  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-
 async function api(path, opts) {
   const res = await fetch(path, opts);
   const raw = await res.text();

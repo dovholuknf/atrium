@@ -5,9 +5,10 @@ package ptyhost
 import (
 	"os"
 	"strings"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/dovholuknf/atrium/internal/base/winproc"
 )
 
 // raise is internal/daemon/priority_windows.go's ptyRaise, for the ConPTYs the HOST opens now. The reasoning is
@@ -62,24 +63,4 @@ func raiseProcess(pid uint32) error {
 }
 
 // consoleHosts is every conhost.exe or OpenConsole.exe that is a child of this process.
-func consoleHosts() map[uint32]bool {
-	out := map[uint32]bool{}
-	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return out
-	}
-	defer windows.CloseHandle(snap)
-	var e windows.ProcessEntry32
-	e.Size = uint32(unsafe.Sizeof(e))
-	me := uint32(os.Getpid())
-	for err := windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
-		if e.ParentProcessID != me {
-			continue
-		}
-		name := strings.ToLower(windows.UTF16ToString(e.ExeFile[:]))
-		if name == "conhost.exe" || name == "openconsole.exe" {
-			out[e.ProcessID] = true
-		}
-	}
-	return out
-}
+func consoleHosts() map[uint32]bool { return winproc.ConsoleHosts() }
