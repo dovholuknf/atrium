@@ -178,8 +178,7 @@ function Invoke-Git {
 
 # ── the remote ──────────────────────────────────────────────────────────────
 
-function Quote-Ps { param([string] $s) "'" + ($s -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
-function Quote-Sh { param([string] $s) "'" + ($s -replace "'", "'\''") + "'" }
+. (Join-Path $PSScriptRoot 'room-common.ps1')
 
 $script:remoteOS = $null
 
@@ -187,42 +186,15 @@ $script:remoteOS = $null
 # and pwsh untouched. Unix gets the script on stdin to `sh -s`, so nothing in it meets the login shell's quoting.
 function Invoke-Remote {
     param([string] $script, [string] $sshTarget = $script:sshTarget)
-    if ($script:remoteOS -eq 'windows') {
-        $full = "`$ErrorActionPreference='Continue'; `$ProgressPreference='SilentlyContinue'`n" +
-            # PATH from the registry, so git is found whatever the ssh session inherited.
-            "`$env:Path = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), " +
-            "[Environment]::GetEnvironmentVariable('Path', 'User')) | Where-Object { `$_ }) -join ';'`n" +
-            # THE ROOM'S OWN TOOLCHAIN NEXT, when room-toolchain.ps1 recorded one, so this git is the git the room's
-            # workers run. The machine Path alone can put a Cygwin git first, and a worktree that git adds has a
-            # /cygdrive/c/... gitfile that Git for Windows cannot resolve (seen on sg3: `git status` failed in it).
-            "`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n" +
-            # git's own folder first, because git finds its children on PATH and a Cygwin git exits 127 without it.
-            "`$g = (Get-Command git -ErrorAction SilentlyContinue).Source; if (`$g) { `$env:Path = (Split-Path -Parent `$g) + ';' + `$env:Path }`n" + $script
-        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($full))
-        if ($enc.Length -gt 7800) { throw "remote script too long for cmd.exe ($($enc.Length))" }
-        $out = & $Ssh @sshBase $sshTarget "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" 2>&1
-    } else {
-        # The PATH a login shell has, so a Homebrew git is found. A COMMENT LAST, because PowerShell ends what it
-        # pipes to a native command with CRLF, and `fi` followed by a carriage return is not `fi`.
-        $full = "lp=`$(`"`${SHELL:-/bin/sh}`" -lc 'printf %s `"`$PATH`"' 2>/dev/null); [ -n `"`$lp`" ] && PATH=`"`$lp:`$PATH`"`n" + $script
-        $full = ($full -replace "`r", '') + "`n#"
-        $out = $full | & $Ssh @sshBase $sshTarget 'sh -s' 2>&1
-    }
-    # Windows PowerShell writes a CLIXML preamble to stderr for some hosts. It is noise here.
-    $lines = @($out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^#< CLIXML|^<Objs |^</Objs>' })
-    [pscustomobject]@{ Out = $lines; Code = $LASTEXITCODE }
+    # THE ROOM'S OWN TOOLCHAIN, when room-toolchain.ps1 recorded one, so this git is the git the room's workers run. The
+    # machine Path alone can put a Cygwin git first, and a worktree that git adds has a /cygdrive/c/... gitfile that Git
+    # for Windows cannot resolve (seen on sg3: `git status` failed in it). Then git's own folder first, because git finds
+    # its children on PATH and a Cygwin git exits 127 without it.
+    $pre = "`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n" +
+        "`$g = (Get-Command git -ErrorAction SilentlyContinue).Source; if (`$g) { `$env:Path = (Split-Path -Parent `$g) + ';' + `$env:Path }`n"
+    Invoke-RemoteScript -Script $script -Target $sshTarget -Os $script:remoteOS -WinPrefix $pre -ErrorPref 'Continue'
 }
 
-function ConvertFrom-KeyValue {
-    param($lines)
-    $h = @{}
-    foreach ($l in $lines) {
-        $s = "$l"
-        $i = $s.IndexOf('=')
-        if ($i -gt 0) { $h[$s.Substring(0, $i).Trim()] = $s.Substring($i + 1).TrimEnd() }
-    }
-    $h
-}
 
 # Get-RoomUrl is the room's git remote in this repository: the host part and the path on the remote, and what OS
 # that path says. `/C:/Users/x` is Windows, `/Users/x` or `/home/x` is not.

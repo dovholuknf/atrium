@@ -20,6 +20,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // File is the switch's name inside the room's key directory, and LogFile the room's record of streams.
@@ -167,38 +169,7 @@ func Save(dir string, s State) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, File+".*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	_, werr := f.Write(append(b, '\n'))
-	cerr := f.Close()
-	if werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Chmod(tmp, 0o600)
-	}
-	if werr == nil {
-		werr = renameRetrying(tmp, Path(dir))
-	}
-	if werr != nil {
-		os.Remove(tmp)
-	}
-	return werr
-}
-
-// renameRetrying retries a refusal because Windows denies a replace while a reader of the switch has it open.
-func renameRetrying(tmp, target string) error {
-	var err error
-	for i := 0; i < 10; i++ {
-		if err = os.Rename(tmp, target); err == nil {
-			return nil
-		}
-		time.Sleep(time.Duration(i+1) * 20 * time.Millisecond)
-	}
-	return err
+	return atomicfile.Write(Path(dir), append(b, '\n'), 0o600)
 }
 
 // Allows says whether caller may open the room's sshd: the switch is on and the list holds * or the name.

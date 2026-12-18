@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 )
 
@@ -129,21 +130,7 @@ func (s *Store) saveHeld() {
 }
 
 func writeHeld(path string, b []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(b)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(f.Name())
-	}
-	return err
+	return atomicfile.Write(path, b, 0o600)
 }
 
 // stillLacks says whether a no answered against a.At is still a no against at, without a merge-tree.

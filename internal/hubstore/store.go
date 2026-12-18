@@ -39,7 +39,6 @@
 package hubstore
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -48,14 +47,12 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/dblock"
+	"github.com/dovholuknf/atrium/internal/sqlguard"
 
 	"github.com/google/uuid"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // TimeFormat is how every timestamp column is written. RFC3339 in UTC with
@@ -92,13 +89,8 @@ type Store struct {
 	// a machine whose clock is behind.
 	gitPushClock func() time.Time
 
-	mu        sync.RWMutex
-	haltCause error
-
-	// closed is set by Close. See ErrClosed.
-	closed atomic.Bool
-	// inflight is the calls running an operation. Close waits for it to reach zero so no connection outlives it.
-	inflight atomic.Int64
+	// g is the halt and the retry loop. See internal/sqlguard.
+	g sqlguard.Guard
 
 	// OnHalt is called once, from the goroutine that hit the failure. The hub
 	// uses it to stop accepting rooms and to say on the board what broke. It
@@ -176,66 +168,22 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	// One writer at a time, the same settings the room's store runs on. WAL
-	// keeps readers off the writer's back and busy_timeout absorbs most
-	// contention before it reaches the retry loop below.
-	db.SetMaxOpenConns(1)
-	// auto_vacuum only takes on a database with no tables yet, so it is set on a
-	// FRESH file before migrations create the schema, and before WAL is turned
-	// on. The hub's own store is small, but the room_card cache is rewritten
-	// wholesale on every announce, which churns pages, and incremental mode is
-	// what lets that freed space go back to disk while the hub stays up. An
-	// existing file is left as it was: switching needs a full VACUUM.
-	//
-	// busy_timeout comes FIRST, ahead of every statement that takes a lock: two hubs
-	// started at the same moment on one file would otherwise meet "database is
-	// locked" here with no patience at all.
-	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("PRAGMA busy_timeout = 5000: %w", err)
-	}
-	if fresh {
-		_, err := db.Exec("PRAGMA auto_vacuum = INCREMENTAL")
-		for try := 0; try < 20 && err != nil && raceLost(err); try++ {
-			time.Sleep(25 * time.Millisecond)
-			_, err = db.Exec("PRAGMA auto_vacuum = INCREMENTAL")
-		}
-		if err != nil {
-			db.Close()
-			return nil, fmt.Errorf("PRAGMA auto_vacuum = INCREMENTAL: %w", err)
-		}
-	}
-	for _, pragma := range []string{
-		"PRAGMA journal_mode = WAL",
-		"PRAGMA busy_timeout = 5000",
-		"PRAGMA foreign_keys = ON",
-		"PRAGMA synchronous = NORMAL",
-	} {
-		// Switching to WAL while another opener holds the file answers SQLITE_BUSY
-		// without waiting, busy_timeout or not, so a lost race is asked again.
-		_, err := db.Exec(pragma)
-		for try := 0; try < 20 && err != nil && raceLost(err); try++ {
-			time.Sleep(25 * time.Millisecond)
-			_, err = db.Exec(pragma)
-		}
-		if err != nil {
-			db.Close()
-			return nil, fmt.Errorf("%s: %w", pragma, err)
-		}
+	if err := sqlguard.Pragmas(db, fresh); err != nil {
+		return nil, err
 	}
 	// A DATABASE THAT IS NOT ONE. `sql.Open` is lazy and the pragmas above pass
 	// on a file full of rubbish, so a truncated or corrupt store would only be
 	// found at the first query, which is after the board is up and a room has
 	// been told it may attach. Asked here instead, where the answer is still
 	// "refuse to start".
-	if err := integrity(db); err != nil {
+	if err := sqlguard.Integrity(db, "the hub"); err != nil {
 		db.Close()
 		return nil, err
 	}
 	// Read back the mode in force. A fresh file is now incremental; an existing
 	// one is whatever it was made as, and one not in incremental mode is left
 	// alone and said quietly so a file that never shrinks is not a mystery.
-	incremental, err := autoVacuumIncremental(db)
+	incremental, err := sqlguard.AutoVacuumIncremental(db)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("read auto_vacuum: %w", err)
@@ -245,15 +193,16 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	}
 	s := &Store{db: db, fresh: fresh, incrementalVacuum: incremental, lock: lock, docsDir: filepath.Join(filepath.Dir(path), "docs"),
 		filesDir: filepath.Join(filepath.Dir(path), "files")}
+	s.g = sqlguard.Guard{Halted: ErrHalted, Closed: ErrClosed, Tag: "[hub] store", Notify: func(cause error) {
+		if cb := s.OnHalt; cb != nil {
+			cb(cause)
+		}
+	}}
 	// Another hub opening this file at the same moment may create a table between
 	// our check and our CREATE, which SQLite reports as "already exists" even with
 	// IF NOT EXISTS. Every migration tolerates being there, so running again sees
 	// the winner's work and carries on.
-	err = s.migrate()
-	for try := 0; try < 5 && err != nil && raceLost(err); try++ {
-		time.Sleep(time.Duration(try+1) * 20 * time.Millisecond)
-		err = s.migrate()
-	}
+	err = sqlguard.Migrate(s.migrate)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
@@ -261,230 +210,31 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	return s, nil
 }
 
-// raceLost is whether a migration failed only because another opener of the same
-// file got there first.
-func raceLost(err error) bool {
-	m := strings.ToLower(err.Error())
-	return strings.Contains(m, "already exists") || strings.Contains(m, "database is locked") ||
-		strings.Contains(m, "database schema has changed")
-}
-
-// integrity asks SQLite whether the file is intact.
-//
-// `quick_check` rather than `integrity_check`: it reads the same structural
-// damage and does not walk every index on a store that will mostly be a few
-// dozen rows. The answer is the single word `ok` when there is nothing wrong.
-func integrity(db *sql.DB) error {
-	rows, err := db.Query("PRAGMA quick_check(1)")
-	if err != nil {
-		return fmt.Errorf("this does not open as a database: %w", err)
-	}
-	defer rows.Close()
-	var said []string
-	for rows.Next() {
-		var line string
-		if err := rows.Scan(&line); err != nil {
-			return fmt.Errorf("checking the database: %w", err)
-		}
-		said = append(said, line)
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("checking the database: %w", err)
-	}
-	if len(said) == 1 && strings.EqualFold(said[0], "ok") {
-		return nil
-	}
-	return fmt.Errorf("the hub's database is damaged and it will not start on it: %s",
-		strings.Join(said, "; "))
-}
-
 // Close releases the database once the calls already running have finished.
 func (s *Store) Close() error {
-	s.closed.Store(true)
-	s.waitInflight()
+	s.g.Shut()
 	err := s.db.Close()
 	s.lock.Release()
 	return err
 }
 
-// closeWait bounds Close's wait for calls in flight. Each is bounded by busy_timeout, so this is never reached.
-const closeWait = 10 * time.Second
-
-// waitInflight lets the calls that were mid-operation when Close set the flag finish, so db.Close finds the one
-// connection free and the file is released when Close returns.
-func (s *Store) waitInflight() {
-	deadline := time.Now().Add(closeWait)
-	for s.inflight.Load() != 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if n := s.inflight.Load(); n != 0 {
-		log.Printf("[hub] store: close: %d call(s) still running after %v", n, closeWait)
-	}
-}
-
 // Halted reports whether the store has halted, and why.
-func (s *Store) Halted() (bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.haltCause != nil, s.haltCause
-}
+func (s *Store) Halted() (bool, error) { return s.g.IsHalted() }
 
-// halt stops the store once and tells the hub.
-func (s *Store) halt(cause error) {
-	s.mu.Lock()
-	if s.haltCause != nil {
-		s.mu.Unlock()
-		return
-	}
-	s.haltCause = cause
-	cb := s.OnHalt
-	s.mu.Unlock()
-	if cb != nil {
-		cb(cause)
-	}
-}
+// guard runs one database operation, retrying contention and halting on anything else. Every method in this
+// package goes through it.
+func (s *Store) guard(op func() error) error { return s.g.Run(op) }
 
-// transient reports whether an error is mere contention, which clears in
-// milliseconds and must never reach a caller as a failure.
-func transient(err error) bool {
-	var se *sqlite.Error
-	if errors.As(err, &se) {
-		switch se.Code() {
-		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED,
-			sqlite3.SQLITE_BUSY_SNAPSHOT, sqlite3.SQLITE_LOCKED_SHAREDCACHE:
-			return true
-		}
-	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "database is locked") ||
-		strings.Contains(msg, "database table is locked")
-}
-
-// abandoned reports whether an error is a caller's context ending: cancelled, past its deadline, or the
-// interrupt the driver raises for either. The database said nothing about itself.
-func abandoned(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	var se *sqlite.Error
-	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_INTERRUPT
-}
-
-const (
-	retryAttempts = 12
-	retryBase     = 2 * time.Millisecond
-)
-
-// guard runs one database operation, retrying contention and halting on
-// anything else. Every method in this package goes through it.
-func (s *Store) guard(op func() error) error {
-	if s.closed.Load() {
-		return ErrClosed
-	}
-	if halted, cause := s.Halted(); halted {
-		return fmt.Errorf("%w: %v", ErrHalted, cause)
-	}
-	run := func() error {
-		s.inflight.Add(1)
-		defer s.inflight.Add(-1)
-		if s.closed.Load() {
-			return ErrClosed
-		}
-		return op()
-	}
-	delay := retryBase
-	var err error
-	for attempt := 0; attempt < retryAttempts; attempt++ {
-		err = run()
-		if err == nil {
-			return nil
-		}
-		if errors.Is(err, ErrClosed) {
-			return err
-		}
-		// ERRORS THAT ARE ANSWERS, not failures. A lookup that found nothing, a
-		// name already taken, a join string already spent: all of them are the
-		// database working exactly as asked, and halting on any of them would
-		// mean a typo or a stale paste took the hub down.
-		//
-		// Told apart by where they came from rather than by matching messages.
-		// Anything this package raises deliberately is wrapped by `refuse`;
-		// everything else arrived from the driver and is a real failure.
-		if errors.Is(err, sql.ErrNoRows) || isConstraint(err) || deliberate(err) {
-			return err
-		}
-		// A CALLER THAT GAVE UP IS NOT A BROKEN DISK. A request whose client went away cancels its context, and
-		// a query on that context answers "context canceled". Halting on it took every room down once (f-001).
-		if abandoned(err) {
-			return err
-		}
-		// Closed while this call was in flight. Late, not broken. See ErrClosed.
-		if s.closed.Load() {
-			return ErrClosed
-		}
-		if !transient(err) {
-			s.halt(err)
-			return fmt.Errorf("%w: %v", ErrHalted, err)
-		}
-		time.Sleep(delay)
-		if delay < 500*time.Millisecond {
-			delay *= 2
-		}
-	}
-	// Contention that never cleared is no longer contention.
-	s.halt(fmt.Errorf("contention did not clear after %d attempts: %w", retryAttempts, err))
-	return fmt.Errorf("%w: %v", ErrHalted, err)
-}
-
-// refusal marks an error this package raised on purpose from inside `guard`.
-//
-// WITHOUT IT, EVERY REFUSAL IS A HALT. `guard` cannot see the difference
-// between "this join string was already spent", which it should hand back, and
-// "the disk has gone", which has to stop the hub, because both arrive as an
-// error from the same closure. Wrapping the first kind is what makes the
-// distinction structural rather than a list of messages to keep matching.
-type refusal struct{ error }
-
-func (r refusal) Unwrap() error { return r.error }
-
-// refuse wraps an answer so `guard` hands it back instead of halting.
-func refuse(err error) error {
-	if err == nil {
-		return nil
-	}
-	return refusal{err}
-}
+// refuse wraps an answer so `guard` hands it back instead of halting. Without it, every refusal is a halt.
+func refuse(err error) error { return sqlguard.Refuse(err) }
 
 // IsRefusal reports whether an error is the store declining what the caller asked, which is the caller's to fix.
-func IsRefusal(err error) bool { return deliberate(err) }
+func IsRefusal(err error) bool { return sqlguard.IsRefusal(err) }
 
-func deliberate(err error) bool {
-	var r refusal
-	return errors.As(err, &r)
-}
+// isConstraint reports whether a failure is the schema refusing something the caller asked for.
+func isConstraint(err error) bool { return sqlguard.IsConstraint(err) }
 
-// isConstraint reports whether a failure is the schema refusing something the
-// caller asked for, rather than the database being broken.
-func isConstraint(err error) bool {
-	if err == nil {
-		return false
-	}
-	var se *sqlite.Error
-	if errors.As(err, &se) {
-		// The extended codes all share the primary one in their low byte.
-		if se.Code()&0xff == sqlite3.SQLITE_CONSTRAINT {
-			return true
-		}
-	}
-	return strings.Contains(strings.ToLower(err.Error()), "constraint failed")
-}
-
-// tx runs several statements as one.
-//
-// WHOLESALE REPLACEMENT NEEDS THIS. A room coming back announces its entire
-// state and the old rows are deleted before the new ones land, so a failure in
-// between would leave a room with no cards at all and no way to tell that from
-// a room that genuinely has none.
+// tx runs several statements as one, so a wholesale replacement never leaves half of itself.
 func (s *Store) tx(fn func(*sql.Tx) error) error {
 	return s.guard(func() error {
 		t, err := s.db.Begin()

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -114,4 +115,41 @@ func TestUninstallWithNoSettingsFileWritesNothing(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("uninstall created a settings file")
 	}
+}
+
+func TestRewritesKeepTheSettingsFileModeAndANewFileTakesTheDefault(t *testing.T) {
+	// Windows has no unix mode bits to check.
+	if runtime.GOOS == "windows" {
+		t.Skip("no unix modes")
+	}
+	path := withHome(t, userSettings)
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	mode := func(step string, want os.FileMode) {
+		t.Helper()
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != want {
+			t.Fatalf("after %s the mode is %v %v, want %v", step, fi.Mode().Perm(), err, want)
+		}
+	}
+	if _, _, err := Install("/opt/atrium/atrium.exe"); err != nil {
+		t.Fatal(err)
+	}
+	mode("install", 0o640)
+	if _, err := InstallStatusLine(filepath.Dir(filepath.Dir(path)), "/opt/atrium/atrium.exe"); err != nil {
+		t.Fatal(err)
+	}
+	mode("statusline", 0o640)
+	if _, err := UninstallTarget(Claude); err != nil {
+		t.Fatal(err)
+	}
+	mode("uninstall", 0o640)
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallStatusLine(filepath.Dir(filepath.Dir(path)), "/opt/atrium/atrium.exe"); err != nil {
+		t.Fatal(err)
+	}
+	mode("statusline on a new file", 0o644)
 }

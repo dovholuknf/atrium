@@ -15,9 +15,8 @@
 
 # ── quoting ─────────────────────────────────────────────────────────────────
 
-# A PowerShell single-quoted literal. U+2018..U+201B end a single-quoted string too, so they are doubled like '.
-function Quote-Ps { param([string] $s) "'" + ($s -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
-function Quote-Sh { param([string] $s) "'" + ($s -replace "'", "'\''") + "'" }
+# Quote-Ps and Quote-Sh come from room-common.ps1.
+. (Join-Path $PSScriptRoot 'room-common.ps1')
 
 function Compress-Text {
     param([string] $s)

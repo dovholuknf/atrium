@@ -31,6 +31,10 @@ Storage failure is not a degraded mode. Open or migration failure means the daem
 failure closes the agent listener and leaves it closed, so runners see connection-refused and park on the
 backoff they already have, burning nothing. The process stays alive and the board reports the cause.
 
+The loop, the classifiers and the open checks live in `internal/sqlguard`, shared with the hub's store. Open
+runs `quick_check` (0.3s on a 170 MB room). A cancelled caller, a constraint and anything wrapped by
+`sqlguard.Refuse` are answers, not a halt.
+
 Every call returns `ErrHalted` once halted. Running without durable state is worse than not running.
 
 ## Portability

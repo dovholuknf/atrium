@@ -2,7 +2,6 @@ package hubstore
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log"
 	"time"
@@ -16,20 +15,6 @@ import (
 // auto_vacuum mode (see Open), and PRAGMA incremental_vacuum hands those free
 // pages back a bounded batch at a time while the hub stays live. On an older
 // database not in that mode the call is a no-op.
-
-// autoVacuumModeIncremental is the value PRAGMA auto_vacuum reports for a
-// database in incremental mode. 0 is none, 1 is full, 2 is incremental.
-const autoVacuumModeIncremental = 2
-
-// autoVacuumIncremental reads back whether the open database is in incremental
-// auto_vacuum mode.
-func autoVacuumIncremental(db *sql.DB) (bool, error) {
-	var mode int
-	if err := db.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil {
-		return false, err
-	}
-	return mode == autoVacuumModeIncremental, nil
-}
 
 // VacuumEvery is how often the hub hands freed pages back to disk.
 //

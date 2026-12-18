@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // File is atrium's own file under ~/.ssh, and IncludeLine the one line added to the user's config.
@@ -385,24 +387,5 @@ func ensureInclude(home string) (Result, error) {
 // writeFile replaces a file through a temp file and a rename, so a reader never sees half of it. Mode 0600, which is
 // what ssh wants of its config.
 func writeFile(path string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	if _, err := tmp.Write(b); err != nil {
-		tmp.Close()
-		os.Remove(name)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(name)
-		return err
-	}
-	_ = os.Chmod(name, 0o600)
-	if err := os.Rename(name, path); err != nil {
-		os.Remove(name)
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, b, 0o600)
 }

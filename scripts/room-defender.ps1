@@ -109,7 +109,7 @@ function Fail {
     if ($output) { $output | ForEach-Object { Write-Host "    $_" } }
     Finish $code
 }
-function Quote-Ps { param([string] $s) "'" + ($s -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
+. (Join-Path $PSScriptRoot 'room-common.ps1')
 
 if (-not $Room) { Write-Host 'usage: room-defender.ps1 <room|local> [-Target user@host] [-Check] [-Runner account]'; exit 1 }
 if ($Room -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { Fail 'args' 1 "bad room name '$Room'" }
@@ -125,34 +125,10 @@ $checkout = Split-Path -Parent $PSScriptRoot
 # room-toolchain.ps1 put.
 function Invoke-Room {
     param([string] $script)
-    $full = "`$ErrorActionPreference='Continue'; `$ProgressPreference='SilentlyContinue'`n" +
-        $(if (-not $local) {
-            "`$env:Path = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), " +
-            "[Environment]::GetEnvironmentVariable('Path', 'User')) | Where-Object { `$_ }) -join ';'`n"
-        }) +
-        "`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n" + $script
-    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($full))
-    if ($enc.Length -gt 7800) { throw "room script too long for cmd.exe ($($enc.Length))" }
-    $cmd = "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc"
-    # BY ITS FULL PATH: a session's PATH need not hold System32's WindowsPowerShell (sg4's agents do not).
-    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $out = if ($local) { & $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc 2>&1 }
-           else { & $Ssh @sshBase $sshTarget $cmd 2>&1 }
-    $code = $LASTEXITCODE
-    $lines = @($out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^#< CLIXML|^<Objs |^</Objs>' })
-    [pscustomobject]@{ Out = $lines; Code = $code }
+    $pre = "`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n"
+    Invoke-RemoteScript -Script $script -Target $sshTarget -Os 'windows' -WinPrefix $pre -ErrorPref 'Continue' -Local:$local
 }
 
-function ConvertFrom-KeyValue {
-    param($lines)
-    $h = @{}
-    foreach ($l in $lines) {
-        $s = "$l"
-        $i = $s.IndexOf('=')
-        if ($i -gt 0) { $h[$s.Substring(0, $i).Trim()] = $s.Substring($i + 1).TrimEnd() }
-    }
-    $h
-}
 
 # ── ssh ─────────────────────────────────────────────────────────────────────
 

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // Reading and writing the hook entries in Claude Code's settings.json.
@@ -658,18 +660,12 @@ func InstallOnlyTarget(t Target, exe string, events []string) (*HookReport, Inst
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, none, err
 	}
-	// Written through a symlink rather than over it. `settings.json` is
-	// commonly a link into a dotfiles repo, and replacing the link with a
-	// plain file silently detaches the repo: every later edit on either side
-	// goes somewhere the other cannot see, and the divergence is only noticed
-	// much later. Resolved explicitly rather than relying on the write
-	// following the link, since that is platform behavior and this is a
-	// promise.
+	// Through a symlink, not over it: settings.json is often a link into a dotfiles repo the rename would detach.
 	target := path
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		target = real
 	}
-	if err := os.WriteFile(target, out, 0o600); err != nil {
+	if err := atomicfile.Write(target, out, keptMode(target, 0o600)); err != nil {
 		return nil, none, err
 	}
 
@@ -1337,4 +1333,12 @@ func unwritable(t Target, exe string) string {
 		"take quotes around it, so it cannot be pointed at %q, which has a space in it. "+
 		"put atrium somewhere without one, or set %s to a path that has none.",
 		t.Label, filepath.ToSlash(exe), HookExeEnv)
+}
+
+// keptMode is the mode path already has, so a rewrite leaves what the operator set, or def for a new file.
+func keptMode(path string, def os.FileMode) os.FileMode {
+	if fi, err := os.Stat(path); err == nil {
+		return fi.Mode().Perm()
+	}
+	return def
 }

@@ -243,45 +243,15 @@ if ($info) {
 
 # ── talking to the remote ───────────────────────────────────────────────────
 
-function Quote-Ps { param([string] $s) "'" + ($s -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
-function Quote-Sh { param([string] $s) "'" + ($s -replace "'", "'\''") + "'" }
-function ConvertFrom-KeyValue {
-    param($lines)
-    $h = @{}
-    foreach ($l in $lines) {
-        $s = "$l"; $i = $s.IndexOf('=')
-        if ($i -gt 0) { $h[$s.Substring(0, $i).Trim()] = $s.Substring($i + 1).TrimEnd() }
-    }
-    $h
-}
+. (Join-Path $PSScriptRoot 'room-common.ps1')
 
 # Windows gets -EncodedCommand (cmd, Windows PowerShell and pwsh all pass one token untouched), with the room's own
 # toolchain in front of PATH so `git` is the git the room runs. Unix gets the script on stdin, under the PATH a login
 # shell has. Over cmd.exe's line limit the script is deflated and a short loader inflates it.
 function Invoke-Remote {
     param([string] $script)
-    if ($script:remoteOS -eq 'windows') {
-        $full = "`$ErrorActionPreference='Stop'; `$ProgressPreference='SilentlyContinue'`n" +
-            "`$env:Path = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) | Where-Object { `$_ }) -join ';'`n" +
-            "`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n" + $script
-        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($full))
-        if ($enc.Length -gt 7800) {
-            $ms = New-Object IO.MemoryStream
-            $ds = New-Object IO.Compression.DeflateStream($ms, [IO.Compression.CompressionMode]::Compress, $true)
-            $bytes = [Text.Encoding]::UTF8.GetBytes($full); $ds.Write($bytes, 0, $bytes.Length); $ds.Dispose()
-            $loader = "`$m = New-Object IO.MemoryStream(,[Convert]::FromBase64String('$([Convert]::ToBase64String($ms.ToArray()))')); " +
-                "`$r = New-Object IO.StreamReader((New-Object IO.Compression.DeflateStream(`$m, [IO.Compression.CompressionMode]::Decompress)), [Text.Encoding]::UTF8); Invoke-Expression `$r.ReadToEnd()"
-            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($loader))
-            if ($enc.Length -gt 7800) { throw "remote script too long for cmd.exe ($($enc.Length))" }
-        }
-        $out = & $Ssh @sshBase $Target "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" 2>&1
-    } else {
-        $full = "lp=`$(`"`${SHELL:-/bin/sh}`" -lc 'printf %s `"`$PATH`"' 2>/dev/null); [ -n `"`$lp`" ] && PATH=`"`$lp:`$PATH`"`n" + $script
-        $full = ($full -replace "`r", '') + "`n#"
-        $out = $full | & $Ssh @sshBase $Target 'sh -s' 2>&1
-    }
-    $lines = @($out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^#< CLIXML|^<Objs |^</Objs>' })
-    [pscustomobject]@{ Out = $lines; Code = $LASTEXITCODE }
+    $pre = "`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n"
+    Invoke-RemoteScript -Script $script -Target $Target -Os $script:remoteOS -WinPrefix $pre
 }
 
 # The probe that decides exit 2. It needs no shell: `uname` on Unix, anything else is tried as Windows.

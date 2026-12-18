@@ -27,6 +27,7 @@ require (
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
+	github.com/dovholuknf/atrium/internal/sqlguard v0.0.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
@@ -134,5 +135,6 @@ replace (
 	github.com/dovholuknf/atrium/internal/gitsync => ./internal/gitsync
 	github.com/dovholuknf/atrium/internal/hubstore => ./internal/hubstore
 	github.com/dovholuknf/atrium/internal/ptyhost => ./internal/ptyhost
+	github.com/dovholuknf/atrium/internal/sqlguard => ./internal/sqlguard
 	github.com/dovholuknf/atrium/internal/store => ./internal/store
 )

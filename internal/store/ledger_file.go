@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // The ledger as a file anybody can read with the daemon down.
@@ -34,29 +36,7 @@ func (s *Store) WriteLedgerFile(path string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, []byte(RenderLedger(v)))
-}
-
-func writeFileAtomic(path string, body []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".work-ledger-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	if _, err := tmp.Write(body); err != nil {
-		tmp.Close()
-		os.Remove(name)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		os.Remove(name)
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, []byte(RenderLedger(v)), 0o600)
 }
 
 // RenderLedger is the list as markdown: what is not closed, the crash case

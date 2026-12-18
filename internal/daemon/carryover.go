@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 	"github.com/dovholuknf/atrium/internal/daemon/screen"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -210,11 +211,7 @@ func carryNameOK(id string) bool {
 
 func carryPath(dir, id string) string { return filepath.Join(dir, id+carrySuffix) }
 
-// writeCarry puts one card's scrollback on disk.
-//
-// Temporary name then rename, so a daemon killed part way through leaves the
-// previous file intact rather than a half one. The length check on the way
-// back in covers what is left of the case.
+// writeCarry puts one card's scrollback on disk, whole or not at all.
 func writeCarry(dir, id string, c *carryover) error {
 	if !carryNameOK(id) || c == nil || len(c.bytes) == 0 {
 		return nil
@@ -224,23 +221,7 @@ func writeCarry(dir, id string, c *carryover) error {
 	}
 	head := fmt.Sprintf("%s %d %d %d %d %s\n",
 		carryMagic, carryVersion, c.cols, len(c.bytes), time.Now().Unix(), id)
-	tmp := carryPath(dir, id) + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.WriteString(head)
-	if err == nil {
-		_, err = f.Write(c.bytes)
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return os.Rename(tmp, carryPath(dir, id))
+	return atomicfile.WriteFrom(carryPath(dir, id), io.MultiReader(strings.NewReader(head), bytes.NewReader(c.bytes)), 0o600)
 }
 
 // readCarry returns what was saved for a card, or nil.
