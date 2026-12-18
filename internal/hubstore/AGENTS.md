@@ -26,9 +26,10 @@ whether a room by that name was ever made.
 
 ## The halt, and the one way to refuse without causing it
 
-Storage failure halts the hub, exactly as `internal/store` halts a room. Every method goes through `guard`, which
-retries contention (12 attempts, backing off from 2ms) and halts on anything else. Contention that never clears halts
-too. Once halted, every call returns `ErrHalted` and `OnHalt` tells the hub.
+Storage failure halts the hub, exactly as `internal/store` halts a room. Every method goes through `guard` (the loop
+is `internal/sqlguard`, shared with the room), which retries contention (12 attempts, backing off from 2ms) and halts
+on anything else. Contention that never clears halts too. Once halted, every call returns `ErrHalted` and `OnHalt`
+tells the hub.
 
 **A caller that gave up is not a broken database.** `guard` hands back `context.Canceled`, `DeadlineExceeded` and
 SQLite's interrupt without halting (f-001: a dropped request once halted the hub and every room was let go). Writes

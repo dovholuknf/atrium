@@ -5,7 +5,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -102,26 +101,5 @@ func TestRoomsAddWithASpecStoresIt(t *testing.T) {
 	defer st.Close()
 	if sp, err := st.RoomSpecOf("room-d"); err != nil || sp.YAML != cliSpec {
 		t.Fatalf("spec = %+v %v", sp, err)
-	}
-}
-
-// The pulled spec is written 0600, atomically, and replaces what was there.
-func TestWriteFileAtomicIsPrivateAndReplaces(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "room.yaml")
-	os.WriteFile(path, []byte("old"), 0o644)
-	if err := writeFileAtomic(path, []byte("new")); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(path)
-	fi, _ := os.Stat(path)
-	if string(b) != "new" {
-		t.Fatalf("not replaced: %q", b)
-	}
-	// Windows has no unix mode bits to check.
-	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
-		t.Fatalf("mode %v", fi.Mode())
-	}
-	if es, _ := os.ReadDir(filepath.Dir(path)); len(es) != 1 {
-		t.Fatalf("a temp file was left: %v", es)
 	}
 }

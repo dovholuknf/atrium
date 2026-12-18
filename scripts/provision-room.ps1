@@ -425,18 +425,8 @@ if (-not $PSBoundParameters.ContainsKey('Scp')) {
     }
 }
 
-# Remote results come back as key=value lines, so they are read the same way
-# on every OS. A key that repeats keeps its last value.
-function ConvertFrom-KeyValue {
-    param($lines)
-    $h = @{}
-    foreach ($l in $lines) {
-        $s = "$l"
-        $i = $s.IndexOf('=')
-        if ($i -gt 0) { $h[$s.Substring(0, $i).Trim()] = $s.Substring($i + 1).TrimEnd() }
-    }
-    $h
-}
+# Remote results come back as key=value lines, so they are read the same way on every OS.
+. (Join-Path $PSScriptRoot 'room-common.ps1')
 
 # Invoke-Remote runs one script on the remote and returns its output and exit
 # code.
@@ -469,43 +459,19 @@ function Get-StopUrl {
 function Invoke-Remote {
     param([string] $script)
     if ($script:remoteOS -eq 'windows') {
-        $full = "`$ErrorActionPreference='Stop'; `$ProgressPreference='SilentlyContinue'`n$(if ($script -match '\b(Sch|Get-AT)\b') { $winHelpers })`n" +
+        $pre = "`n$(if ($script -match '\b(Sch|Get-AT)\b') { $winHelpers })`n" +
             "`$A = Join-Path `$HOME '.atrium'; `$Bin = Join-Path `$A 'bin\atrium.exe'; `$StopUrl = '$(Get-StopUrl)'`n" +
             "`$P = Join-Path `$A 'provision'; `$M = Join-Path `$P 'manifest.json'`n" +
-            "`$L = Join-Path `$env:LOCALAPPDATA 'atrium'`n" +
-            # PATH FROM THE REGISTRY, so a Path entry this run added is seen by the
-            # room it starts and the runner check, whatever the ssh server's
-            # session inherited.
-            "`$env:Path = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), " +
-            "[Environment]::GetEnvironmentVariable('Path', 'User')) | Where-Object { `$_ }) -join ';'`n" + $script
-        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($full))
-        if ($enc.Length -gt 7800) {
-            # TOO LONG FOR cmd.exe'S LINE, so the script goes deflated and a short
-            # loader inflates it and runs it. Base64 of UTF-8 deflate is a fraction
-            # of base64 of UTF-16, so the codex installer fits.
-            $ms = New-Object IO.MemoryStream
-            $ds = New-Object IO.Compression.DeflateStream($ms, [IO.Compression.CompressionMode]::Compress, $true)
-            $bytes = [Text.Encoding]::UTF8.GetBytes($full)
-            $ds.Write($bytes, 0, $bytes.Length); $ds.Dispose()
-            $loader = "`$m = New-Object IO.MemoryStream(,[Convert]::FromBase64String('$([Convert]::ToBase64String($ms.ToArray()))')); " +
-                "`$r = New-Object IO.StreamReader((New-Object IO.Compression.DeflateStream(`$m, [IO.Compression.CompressionMode]::Decompress)), [Text.Encoding]::UTF8); " +
-                "Invoke-Expression `$r.ReadToEnd()"
-            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($loader))
-            if ($enc.Length -gt 7800) { throw "remote script too long for cmd.exe ($($enc.Length))" }
-        }
-        $out = & $Ssh @sshBase $Target "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" 2>&1
+            "`$L = Join-Path `$env:LOCALAPPDATA 'atrium'`n"
+        Invoke-RemoteScript -Script $script -Target $Target -Os 'windows' -WinPrefix $pre
     } else {
-        $full = "A=`"`$HOME/.atrium`"; Bin=`"`$HOME/.local/bin/atrium`"; StopUrl='$(Get-StopUrl)'`n" +
+        $pre = "A=`"`$HOME/.atrium`"; Bin=`"`$HOME/.local/bin/atrium`"; StopUrl='$(Get-StopUrl)'`n" +
             "P=`"`$A/provision`"; M=`"`$P/manifest.json`"`n" +
             # Where the room writes its address and lastdb.json. internal/daemon/whereami.go.
             "if [ `"`$(uname -s)`" = Darwin ]; then L=`"`$HOME/Library/Caches/atrium`"; " +
-            "else L=`"`${XDG_RUNTIME_DIR:-`${XDG_STATE_HOME:-`$HOME/.local/state}}/atrium`"; fi`n" + $script
-        # A COMMENT LAST, because PowerShell ends what it pipes to a native
-        # command with CRLF, and `fi` followed by a carriage return is not `fi`.
-        $full = ($full -replace "`r", '') + "`n#"
-        $out = $full | & $Ssh @sshBase $Target 'sh -s' 2>&1
+            "else L=`"`${XDG_RUNTIME_DIR:-`${XDG_STATE_HOME:-`$HOME/.local/state}}/atrium`"; fi"
+        Invoke-RemoteScript -Script $script -Target $Target -Os 'unix' -UnixPrefix $pre
     }
-    [pscustomobject]@{ Out = @($out | ForEach-Object { "$_" }); Code = $LASTEXITCODE }
 }
 
 function Copy-ToRemote {
@@ -514,9 +480,6 @@ function Copy-ToRemote {
     [pscustomobject]@{ Out = @($out | ForEach-Object { "$_" }); Code = $LASTEXITCODE }
 }
 
-# Quote-Ps and Quote-Sh put a value inside a remote script as a literal.
-function Quote-Ps { param([string] $s) "'" + ($s -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
-function Quote-Sh { param([string] $s) "'" + ($s -replace "'", "'\''") + "'" }
 
 # ── the hub, which is this machine ──────────────────────────────────────────
 

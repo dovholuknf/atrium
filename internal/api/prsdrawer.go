@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 	"github.com/dovholuknf/atrium/internal/base/prreview/render"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -469,15 +470,7 @@ func replaceWalkLine(path, file, line string) error {
 	if !replaced {
 		out = append(out, line)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(strings.Join(out, "\n")+"\n"), 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, []byte(strings.Join(out, "\n")+"\n"), 0o644)
 }
 
 // POST /v1/prs/{id}/walker

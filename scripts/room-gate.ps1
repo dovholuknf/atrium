@@ -97,33 +97,11 @@ $ownRe = 'hook\s+--event\s+permission\b'
 
 # ── the remote ──────────────────────────────────────────────────────────────
 
+. (Join-Path $PSScriptRoot 'room-common.ps1')
+
 function Invoke-Remote {
     param([string] $script)
-    if ($script:remoteOS -eq 'windows') {
-        $full = "`$ErrorActionPreference='Continue'; `$ProgressPreference='SilentlyContinue'`n" + $script
-        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($full))
-        if ($enc.Length -gt 7800) { throw "remote script too long for cmd.exe ($($enc.Length))" }
-        $out = & $Ssh @sshBase $script:sshTarget "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" 2>&1
-    } else {
-        # A login shell's PATH. A COMMENT LAST: PowerShell ends what it pipes with CRLF.
-        $full = "lp=`$(`"`${SHELL:-/bin/sh}`" -lc 'printf %s `"`$PATH`"' 2>/dev/null); [ -n `"`$lp`" ] && PATH=`"`$lp:`$PATH`"`n" + $script
-        $full = ($full -replace "`r", '') + "`n#"
-        $out = $full | & $Ssh @sshBase $script:sshTarget 'sh -s' 2>&1
-    }
-    $code = $LASTEXITCODE
-    $lines = @($out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^#< CLIXML|^<Objs |^</Objs>' })
-    [pscustomobject]@{ Out = $lines; Code = $code }
-}
-
-function ConvertFrom-KeyValue {
-    param($lines)
-    $h = @{}
-    foreach ($l in $lines) {
-        $s = "$l"
-        $i = $s.IndexOf('=')
-        if ($i -gt 0) { $h[$s.Substring(0, $i).Trim()] = $s.Substring($i + 1).TrimEnd() }
-    }
-    $h
+    Invoke-RemoteScript -Script $script -Target $script:sshTarget -Os $script:remoteOS -ErrorPref 'Continue'
 }
 
 # Copy-ToRemote puts a local file at a path under the remote home, which scp resolves itself.

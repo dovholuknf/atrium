@@ -3,6 +3,7 @@ package sshwizard
 import (
 	"context"
 	"errors"
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 	"github.com/dovholuknf/atrium/internal/base/nowindow"
 	"os"
 	"os/exec"
@@ -193,25 +194,7 @@ func (LocalMachine) WriteFile(path string, data []byte, perm os.FileMode) error 
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	_, werr := tmp.Write(data)
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Chmod(name, perm)
-	}
-	if werr == nil {
-		werr = os.Rename(name, path)
-	}
-	if werr != nil {
-		os.Remove(name)
-	}
-	return werr
+	return atomicfile.Write(path, data, perm)
 }
 
 func (m LocalMachine) Publish(ctx context.Context, p PublishRecord) error {

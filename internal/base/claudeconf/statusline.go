@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // StatusLineIssues is what is wrong with the status line under home, empty when it is fine. exe is this room's atrium.
@@ -97,5 +99,10 @@ func InstallStatusLine(home, exe string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
-	return backup, os.WriteFile(path, out, 0o644)
+	// Through a symlink, not over it: settings.json is often a link into a dotfiles repo the rename would detach.
+	target := path
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		target = real
+	}
+	return backup, atomicfile.Write(target, out, keptMode(target, 0o644))
 }

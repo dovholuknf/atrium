@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 	"github.com/dovholuknf/atrium/internal/link"
@@ -267,7 +268,7 @@ func roomSpecPullCmd() *cobra.Command {
 					return errors.New("the spec that arrived does not match the sha256 the hub gave. nothing was written")
 				}
 			}
-			if err := writeFileAtomic(out, raw); err != nil {
+			if err := atomicfile.Write(out, raw, 0o600); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "wrote %s, sha256 %s\n", out, sum)
@@ -279,28 +280,4 @@ func roomSpecPullCmd() *cobra.Command {
 	c := &cobra.Command{Use: "spec", Short: "This room's spec, from the hub"}
 	c.AddCommand(pull)
 	return c
-}
-
-// writeFileAtomic writes to a temporary file beside path with mode 0600 and renames it into place, so a reader never
-// sees half a spec.
-func writeFileAtomic(path string, raw []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".room-spec-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	_, err = f.Write(raw)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(tmp, path)
-	}
-	if err != nil {
-		os.Remove(tmp)
-	}
-	return err
 }

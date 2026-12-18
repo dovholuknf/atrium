@@ -25,15 +25,13 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/dblock"
+	"github.com/dovholuknf/atrium/internal/sqlguard"
 
 	"github.com/google/uuid"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/dovholuknf/atrium/internal/base/rules"
 )
@@ -620,16 +618,12 @@ type Store struct {
 	// failpointHook, when set, can fail a change between two of its writes. A seam for tests.
 	failpointHook func(step string) error
 
-	mu        sync.RWMutex
-	haltCause error
-	// closed is set by Close. See ErrClosed.
-	closed atomic.Bool
+	// g is the halt and the retry loop. See internal/sqlguard.
+	g sqlguard.Guard
 	// hubAutoUntil is the hub's board-wide switch lease as unix nanos, memory only so a silent hub lapses it.
 	hubAutoUntil atomic.Int64
-	// inflight is the calls running an operation. Close waits for it to reach zero so no connection outlives it.
-	inflight atomic.Int64
-	memo     readMemo
-	holds    actHolds
+	memo         readMemo
+	holds        actHolds
 
 	// OnHalt is called once, from the goroutine that hit the failure. The
 	// daemon uses it to close the agent-facing listener and stop supervised
@@ -730,61 +724,19 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	// One writer at a time. WAL keeps readers from blocking behind it, and
-	// busy_timeout absorbs most contention before it ever reaches our retry
-	// loop.
-	db.SetMaxOpenConns(1)
-	// auto_vacuum only takes on a database with no tables yet, so it has to be
-	// set on a FRESH file before migrations create the schema, and before WAL is
-	// turned on. This is the half that gives freed space back to disk: pages a
-	// prune or an event roll-off releases are reclaimed incrementally while the
-	// room stays live, rather than sitting at the file's high water mark.
-	//
-	// An existing file is left exactly as it was. Switching an existing database
-	// to incremental needs a full VACUUM, which needs exclusive access a live
-	// room cannot give without taking its terminals down. It keeps whatever mode
-	// it was created with, and IncrementalVacuum below is a no-op on it.
-	//
-	// busy_timeout comes FIRST, ahead of every statement that takes a lock: two
-	// openers of one file started at the same moment would otherwise meet
-	// "database is locked" here with no patience at all.
-	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
+	if err := sqlguard.Pragmas(db, fresh); err != nil {
+		return nil, err
+	}
+	// A file that is not a database is refused here, while "refuse to start" is still the answer.
+	if err := sqlguard.Integrity(db, "the room"); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("PRAGMA busy_timeout = 5000: %w", err)
-	}
-	if fresh {
-		_, err := db.Exec("PRAGMA auto_vacuum = INCREMENTAL")
-		for try := 0; try < 20 && err != nil && raceLost(err); try++ {
-			time.Sleep(25 * time.Millisecond)
-			_, err = db.Exec("PRAGMA auto_vacuum = INCREMENTAL")
-		}
-		if err != nil {
-			db.Close()
-			return nil, fmt.Errorf("PRAGMA auto_vacuum = INCREMENTAL: %w", err)
-		}
-	}
-	for _, pragma := range []string{
-		"PRAGMA journal_mode = WAL",
-		"PRAGMA foreign_keys = ON",
-		"PRAGMA synchronous = NORMAL",
-	} {
-		// Switching to WAL while another opener holds the file answers SQLITE_BUSY
-		// without waiting, busy_timeout or not, so a lost race is asked again.
-		_, err := db.Exec(pragma)
-		for try := 0; try < 20 && err != nil && raceLost(err); try++ {
-			time.Sleep(25 * time.Millisecond)
-			_, err = db.Exec(pragma)
-		}
-		if err != nil {
-			db.Close()
-			return nil, fmt.Errorf("%s: %w", pragma, err)
-		}
+		return nil, err
 	}
 	// Read back the mode that is actually in force. A fresh file is now
 	// incremental; an existing one is whatever it was made as. An existing file
 	// not in incremental mode is left alone, and said quietly so it is not a
 	// mystery that the file never shrinks.
-	incremental, err := autoVacuumIncremental(db)
+	incremental, err := sqlguard.AutoVacuumIncremental(db)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("read auto_vacuum: %w", err)
@@ -793,6 +745,11 @@ func openStore(path string, hold bool) (st *Store, err error) {
 		log.Printf("store: %s is not in incremental auto_vacuum mode; freed pages will not shrink the file", path)
 	}
 	s := &Store{db: db, fresh: fresh, incrementalVacuum: incremental, lock: lock}
+	s.g = sqlguard.Guard{Halted: ErrHalted, Closed: ErrClosed, Tag: "store", Notify: func(cause error) {
+		if cb := s.OnHalt; cb != nil {
+			cb(cause)
+		}
+	}}
 	// The default hot sink is the event table, so a store is usable before the
 	// setting is read. configureSinks below may add cold sinks; it never
 	// replaces this with anything that fails Recent.
@@ -801,11 +758,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	// our check and our CREATE, which SQLite reports as "already exists" even
 	// with IF NOT EXISTS. Every migration tolerates being there, so running
 	// again sees the winner's work and carries on.
-	err = s.migrate()
-	for try := 0; try < 5 && err != nil && raceLost(err); try++ {
-		time.Sleep(time.Duration(try+1) * 20 * time.Millisecond)
-		err = s.migrate()
-	}
+	err = sqlguard.Migrate(s.migrate)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
@@ -832,19 +785,10 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	return s, nil
 }
 
-// raceLost is whether an open failed only because another opener of the same
-// file got there first.
-func raceLost(err error) bool {
-	m := strings.ToLower(err.Error())
-	return strings.Contains(m, "already exists") || strings.Contains(m, "database is locked") ||
-		strings.Contains(m, "database schema has changed")
-}
-
 // Close releases the database, after flushing and closing any cold sinks so a
 // buffered file sink writes what it is holding before the process exits.
 func (s *Store) Close() error {
-	s.closed.Store(true)
-	s.waitInflight()
+	s.g.Shut()
 	for _, c := range s.cold {
 		if cl, ok := c.(io.Closer); ok {
 			if err := cl.Close(); err != nil {
@@ -864,102 +808,11 @@ func (s *Store) NoSync() error {
 }
 
 // Halted reports whether the store has halted, and why.
-func (s *Store) Halted() (bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.haltCause != nil, s.haltCause
-}
+func (s *Store) Halted() (bool, error) { return s.g.IsHalted() }
 
-// halt stops the store once and notifies the daemon.
-func (s *Store) halt(cause error) {
-	s.mu.Lock()
-	if s.haltCause != nil {
-		s.mu.Unlock()
-		return
-	}
-	s.haltCause = cause
-	cb := s.OnHalt
-	s.mu.Unlock()
-	if cb != nil {
-		cb(cause)
-	}
-}
-
-// transient reports whether an error is mere contention. Contention is not a
-// failure: it clears in milliseconds and must never reach a caller.
-func transient(err error) bool {
-	var se *sqlite.Error
-	if errors.As(err, &se) {
-		switch se.Code() {
-		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED,
-			sqlite3.SQLITE_BUSY_SNAPSHOT, sqlite3.SQLITE_LOCKED_SHAREDCACHE:
-			return true
-		}
-	}
-	// The driver does not always wrap, so fall back to the message.
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "database is locked") || strings.Contains(msg, "database table is locked")
-}
-
-const (
-	retryAttempts = 12
-	retryBase     = 2 * time.Millisecond
-)
-
-// guard runs a database operation, retrying contention and halting on anything
-// else. Every store method goes through it.
-func (s *Store) guard(op func() error) error {
-	if s.closed.Load() {
-		return ErrClosed
-	}
-	if halted, cause := s.Halted(); halted {
-		return fmt.Errorf("%w: %v", ErrHalted, cause)
-	}
-	run := func() error {
-		s.inflight.Add(1)
-		defer s.inflight.Add(-1)
-		if s.closed.Load() {
-			return ErrClosed
-		}
-		return op()
-	}
-	delay := retryBase
-	var err error
-	for attempt := 0; attempt < retryAttempts; attempt++ {
-		err = run()
-		if err == nil {
-			return nil
-		}
-		if errors.Is(err, ErrClosed) {
-			return err
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		// A CONSTRAINT IS THE CALLER'S ERROR, not failed storage: a row naming a
-		// card that is not there, a duplicate, a CHECK. The database refused it
-		// exactly as designed, and halting the room over it turned a caller's
-		// mistake into an outage (r-new-review-c184ae8c, r-new-review-f4466ea0).
-		if constraint(err) {
-			return err
-		}
-		// Closed while this call was in flight. Late, not broken. See ErrClosed.
-		if s.closed.Load() {
-			return ErrClosed
-		}
-		if !transient(err) {
-			s.halt(err)
-			return fmt.Errorf("%w: %v", ErrHalted, err)
-		}
-		time.Sleep(delay)
-		if delay < 500*time.Millisecond {
-			delay *= 2
-		}
-	}
-	// Contention that never cleared is no longer contention.
-	s.halt(fmt.Errorf("contention did not clear after %d attempts: %w", retryAttempts, err))
-	return fmt.Errorf("%w: %v", ErrHalted, err)
-}
+// guard runs a database operation, retrying contention and halting on anything else. Every store method goes
+// through it.
+func (s *Store) guard(op func() error) error { return s.g.Run(op) }
 
 func newID() string { return uuid.Must(uuid.NewV7()).String() }
 
@@ -991,20 +844,6 @@ func tsOrEmpty(t *time.Time) string {
 
 func parseTS(s string) (time.Time, error) { return time.Parse(TimeFormat, s) }
 
-// autoVacuumModeIncremental is the value PRAGMA auto_vacuum reports for a
-// database in incremental mode. 0 is none, 1 is full, 2 is incremental.
-const autoVacuumModeIncremental = 2
-
-// autoVacuumIncremental reads back whether the open database is in incremental
-// auto_vacuum mode.
-func autoVacuumIncremental(db *sql.DB) (bool, error) {
-	var mode int
-	if err := db.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil {
-		return false, err
-	}
-	return mode == autoVacuumModeIncremental, nil
-}
-
 // IncrementalVacuumPages bounds how many free pages one vacuum tick hands back.
 // Small on purpose: the pragma takes the write lock while it runs, and this is
 // meant to trim the file gradually rather than block a request with a long
@@ -1032,15 +871,8 @@ func (s *Store) IncrementalVacuum() error {
 // file stays at its high water mark.
 func (s *Store) IncrementalVacuumOn() bool { return s.incrementalVacuum }
 
-// constraint reports whether an error is SQLite refusing a write on a
-// constraint: the SQLITE_CONSTRAINT family, told apart by its code, not its text.
-func constraint(err error) bool {
-	var se *sqlite.Error
-	if errors.As(err, &se) {
-		return se.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
-	}
-	return false
-}
+// constraint reports whether an error is the schema refusing a write.
+func constraint(err error) bool { return sqlguard.IsConstraint(err) }
 
 // LaunchCmd is what atrium ran to start a card's runner: the program, every argument in order, and the NAMES of the
 // environment variables it set. Values are never kept, and neither is the opening prompt.
@@ -1048,19 +880,4 @@ type LaunchCmd struct {
 	Exe     string   `json:"exe"`
 	Args    []string `json:"args"`
 	EnvKeys []string `json:"env_keys,omitempty"`
-}
-
-// closeWait bounds Close's wait for calls in flight. Each is bounded by busy_timeout, so this is never reached.
-const closeWait = 10 * time.Second
-
-// waitInflight lets the calls that were mid-operation when Close set the flag finish, so db.Close finds every
-// connection free and the file is released when Close returns.
-func (s *Store) waitInflight() {
-	deadline := time.Now().Add(closeWait)
-	for s.inflight.Load() != 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if n := s.inflight.Load(); n != 0 {
-		log.Printf("store: close: %d call(s) still running after %v", n, closeWait)
-	}
 }

@@ -269,16 +269,6 @@ if ($PlaywrightVersion -notmatch '^\d+\.\d+\.\d+$') { Fail 'args' 1 "bad -Playwr
 
 $sshBase = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=25') + $(if ($Profile -eq 'c') { @('-o', 'ServerAliveInterval=30') } else { @() }) + $SshOption
 
-function ConvertFrom-KeyValue {
-    param($lines)
-    $h = @{}
-    foreach ($l in $lines) {
-        $s = "$l"
-        $i = $s.IndexOf('=')
-        if ($i -gt 0) { $h[$s.Substring(0, $i).Trim()] = $s.Substring($i + 1).TrimEnd() }
-    }
-    $h
-}
 
 $script:remoteOS = $null   # windows | unix
 $script:kind = $null       # windows | mac | linux
@@ -298,17 +288,14 @@ function Invoke-Remote {
         } else {
             $out = & $Ssh @sshBase $Target "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" 2>&1
         }
+        $code = $LASTEXITCODE
+        $lines = @($out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^#< CLIXML|^<Objs |^</Objs>' })
+        [pscustomobject]@{ Out = $lines; Code = $code }
     } else {
-        # The PATH a login shell has, so what the room finds is what is found here. A COMMENT LAST, because PowerShell
-        # ends what it pipes to a native command with CRLF, and `fi` followed by a carriage return is not `fi`.
-        $full = "lp=`$(`"`${SHELL:-/bin/sh}`" -lc 'printf %s `"`$PATH`"' 2>/dev/null </dev/null); [ -n `"`$lp`" ] && PATH=`"`$lp`"`n" + $script
-        $full = ($full -replace "`r", '') + "`n#"
-        $out = if ($isLocal) { $full | & sh -s 2>&1 } else { $full | & $Ssh @sshBase $Target 'sh -s' 2>&1 }
+        # The PATH a login shell has, so what the room finds is what is found here.
+        $pre = "lp=`$(`"`${SHELL:-/bin/sh}`" -lc 'printf %s `"`$PATH`"' 2>/dev/null </dev/null); [ -n `"`$lp`" ] && PATH=`"`$lp`""
+        Invoke-RemoteScript -Script $script -Target $Target -Os 'unix' -UnixPrefix $pre -Local:$isLocal
     }
-    $code = $LASTEXITCODE
-    # Windows PowerShell writes a CLIXML preamble to stderr for some hosts. It is noise here.
-    $lines = @($out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^#< CLIXML|^<Objs |^</Objs>' })
-    [pscustomobject]@{ Out = $lines; Code = $code }
 }
 
 # ── the payloads ────────────────────────────────────────────────────────────

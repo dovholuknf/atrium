@@ -209,8 +209,8 @@ exit 0
 # replaced by one that runs the script on THIS machine under sh with a fake home, and Step, Save-Manifest and
 # Get-StateDirs record instead of print. The fake atrium keeps its list in a file, so a second call sees the first.
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'provision-room.ps1'), [ref]$null, [ref]$null)
-$lift = 'Invoke-RoomFolders', 'Get-RoomFolderList', 'Get-FoldersCommand', 'Get-FolderRemoteHome', 'Invoke-AllowedFolders',
-    'Quote-Sh', 'Quote-Ps', 'ConvertFrom-KeyValue'
+$lift = 'Invoke-RoomFolders', 'Get-RoomFolderList', 'Get-FoldersCommand', 'Get-FolderRemoteHome', 'Invoke-AllowedFolders'
+. (Join-Path $PSScriptRoot 'room-common.ps1')
 foreach ($n in $lift) {
     $fn = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
     if (-not $fn) { throw "provision-room.ps1 has no function $n" }

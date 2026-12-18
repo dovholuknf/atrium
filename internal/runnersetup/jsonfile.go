@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // Reading and writing a runner's own JSON config.
@@ -75,37 +76,8 @@ func writeJSONFile(path string, obj map[string]json.RawMessage, raw []byte) (App
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return Applied{}, err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(target), filepath.Base(target)+".atrium-*.tmp")
-	if err != nil {
-		return Applied{}, err
-	}
-	tmpName := tmp.Name()
-	if _, err := tmp.Write(out); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
-		return Applied{}, err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
-		return Applied{}, err
-	}
-	if err := renameRetrying(tmpName, target); err != nil {
-		os.Remove(tmpName)
+	if err := atomicfile.Write(target, out, 0o600); err != nil {
 		return Applied{}, err
 	}
 	return res, nil
-}
-
-// renameRetrying replaces target with tmp. Windows refuses the replace while
-// another process has the target open without delete sharing, which a runner
-// reading its own config does for a moment, so a refusal is tried again.
-func renameRetrying(tmp, target string) error {
-	var err error
-	for i := 0; i < 10; i++ {
-		if err = os.Rename(tmp, target); err == nil {
-			return nil
-		}
-		time.Sleep(time.Duration(i+1) * 20 * time.Millisecond)
-	}
-	return err
 }

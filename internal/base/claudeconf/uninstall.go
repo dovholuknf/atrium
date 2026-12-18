@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // UninstallResult is what an uninstall took out, one line per removed command.
@@ -123,7 +125,7 @@ func UninstallTarget(t Target) (UninstallResult, error) {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		target = real
 	}
-	return res, os.WriteFile(target, out, 0o600)
+	return res, atomicfile.Write(target, out, keptMode(target, 0o600))
 }
 
 // withoutAtrium drops atrium's commands from one hook name's matcher list. kept is nil when nothing is left, and an

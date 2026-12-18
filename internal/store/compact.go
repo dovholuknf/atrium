@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/dovholuknf/atrium/internal/sqlguard"
 )
 
 // CompactOptions are the optional trims Compact applies to the copy before it
@@ -156,7 +158,7 @@ func trimAndRebuild(path string, opt CompactOptions, res *CompactResult) error {
 	if _, err := db.Exec("VACUUM"); err != nil {
 		return fmt.Errorf("VACUUM: %w", err)
 	}
-	if on, err := autoVacuumIncremental(db); err != nil || !on {
+	if on, err := sqlguard.AutoVacuumIncremental(db); err != nil || !on {
 		return fmt.Errorf("copy did not switch to incremental auto_vacuum (err %v)", err)
 	}
 	var check string

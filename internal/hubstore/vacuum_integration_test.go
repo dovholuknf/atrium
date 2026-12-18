@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+
+	"github.com/dovholuknf/atrium/internal/sqlguard"
 )
 
 // A fresh hub store comes up in incremental auto_vacuum mode, the mode that can
@@ -19,8 +21,8 @@ func TestFreshHubStoreIsIncremental(t *testing.T) {
 	if err := s.db.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil {
 		t.Fatal(err)
 	}
-	if mode != autoVacuumModeIncremental {
-		t.Fatalf("PRAGMA auto_vacuum is %d, want %d (incremental)", mode, autoVacuumModeIncremental)
+	if mode != sqlguard.AutoVacuumModeIncremental {
+		t.Fatalf("PRAGMA auto_vacuum is %d, want %d (incremental)", mode, sqlguard.AutoVacuumModeIncremental)
 	}
 }
 

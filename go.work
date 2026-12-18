@@ -6,5 +6,6 @@ use (
 	./internal/gitsync
 	./internal/hubstore
 	./internal/ptyhost
+	./internal/sqlguard
 	./internal/store
 )

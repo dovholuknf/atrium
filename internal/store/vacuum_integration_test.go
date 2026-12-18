@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+
+	"github.com/dovholuknf/atrium/internal/sqlguard"
 )
 
 // A fresh database has to come up in incremental auto_vacuum mode, because the
@@ -24,8 +26,8 @@ func TestFreshDatabaseIsIncremental(t *testing.T) {
 	if err := s.db.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil {
 		t.Fatal(err)
 	}
-	if mode != autoVacuumModeIncremental {
-		t.Fatalf("PRAGMA auto_vacuum is %d, want %d (incremental)", mode, autoVacuumModeIncremental)
+	if mode != sqlguard.AutoVacuumModeIncremental {
+		t.Fatalf("PRAGMA auto_vacuum is %d, want %d (incremental)", mode, sqlguard.AutoVacuumModeIncremental)
 	}
 }
 
@@ -69,7 +71,7 @@ func TestExistingLegacyDatabaseIsLeftAlone(t *testing.T) {
 	if err := s.db.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil {
 		t.Fatal(err)
 	}
-	if mode == autoVacuumModeIncremental {
+	if mode == sqlguard.AutoVacuumModeIncremental {
 		t.Fatalf("legacy database is now in incremental mode; it should have been left as NONE")
 	}
 }

@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
 // `atrium move <card> --from <room> --to <room>`: the driver of a move between rooms, over the room routes of
@@ -223,11 +225,7 @@ func (r *Record) save(step string) error {
 		return err
 	}
 	raw, _ := json.MarshalIndent(r, "", "  ")
-	tmp := filepath.Join(dir, r.ID+".json.tmp")
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, r.ID+".json"))
+	return atomicfile.Write(filepath.Join(dir, r.ID+".json"), raw, 0o644)
 }
 
 // direct points an undo or a resume straight at the rooms, for when the hub it began through is gone.
