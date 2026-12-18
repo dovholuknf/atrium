@@ -579,6 +579,8 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	d.SetSSHWizard(sshWizardHandler(keys.Dir, dial))
 	// THE HUB'S SET OF SSH KEYS, kept current in this room's authorized_keys. Best effort, never makes a key.
 	go sshSyncLoop(ctx, keys.Dir, dial)
+	// THE AGENT PACK THE HUB NAMES, installed and kept in step. Best effort, never stops the room.
+	go packSyncLoop(ctx, saved.Room, dial, agent)
 	// THE HUB RUNS THE FORGE. This room asks it about pull requests and issues and never runs gh or bb itself.
 	d.SetHubForge(forge.NewRemote(room.Forge))
 	// The room's stable hub remote forwards over the same link's git kind.

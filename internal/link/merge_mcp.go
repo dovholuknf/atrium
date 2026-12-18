@@ -24,7 +24,7 @@ const mergeToolDesc = "The merge queue: land your claude/* branch on claude/main
 	"`merged <sha>`, or red with the failing tests, or a conflict, or refused with the reason. Never push claude/main " +
 	"yourself.\n\n" +
 	"action is one of:\n" +
-	"- `request {branch?, repo?, sha?}`: queue one. On a room's control the branch, the repository and the sha are " +
+	"- `request {branch, repo, sha?}`: queue one. `branch` and `repo` (<host>/<owner>/<repo>) are both required, and a refusal \"request needs branch and repo\" means neither was given nor found. On a room's control the branch, the repository and the sha are " +
 	"your worktree's current ones when left out. Asking again answers the open request.\n" +
 	"- `list {repo?, all?}`: the open requests first, then the latest. `all` is up to 500.\n" +
 	"- `show {n}`: one request with its test output.\n" +

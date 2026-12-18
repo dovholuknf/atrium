@@ -870,6 +870,10 @@ async function cardMenu(e, id) {
     // every request its session makes and has to be liftable wherever you find
     // it. Only its second half, starting the runner again, can fail.
     t.status === "paused" ? resumePausedItem(id, t)
+      : t.parked_at && !t.supervised
+        ? { label: "pause",
+            help: "Marks this parked card paused, so the board shows it paused and not dormant.",
+            act: () => oneAtATime("pause:" + id, () => patchTask(id, { status: "paused" }).then(refresh)) }
       : over ? null
         : t.supervised
           ? { label: "pause",

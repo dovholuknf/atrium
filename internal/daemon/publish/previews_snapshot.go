@@ -16,8 +16,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// A snapshot is a copy of what a card holds. It is read once, here, through the card's own containment, and nothing of
-// the card is read again once it is public.
+// A snapshot is a copy of what a card can show. It is read once, here, through the viewer's own containment, and
+// nothing of the card is read again once it is public.
 
 const DocShareSpeedBump = "this looks like it holds a secret, so it was not shared. That check is a speed bump, " +
 	"not a guarantee: it cannot see a secret in a picture or a password written as a sentence"
@@ -37,16 +37,24 @@ func RealRel(root, real, fallback string) string {
 	return fallback
 }
 
+// Contain resolves a path the board names for a card the way its viewer does. Nil is the card's folder alone.
+type Contain func(card, want string) (string, error)
+
 type snapBuilder struct {
-	root  string
-	total int64
-	files []PreviewFile
-	seen  map[string]bool
+	root    string
+	contain Contain
+	total   int64
+	files   []PreviewFile
+	seen    map[string]bool
 }
 
 // add reads one file of the card into the snapshot under key. A text file is held to the secret check.
 func (b *snapBuilder) add(key, rel, ct string, textual bool, limit int64) error {
-	real, err := safepath.Contained(b.root, rel)
+	contain := b.contain
+	if contain == nil {
+		contain = safepath.Contained
+	}
+	real, err := contain(b.root, rel)
 	if err != nil {
 		return DocShareErr(http.StatusForbidden, "%s", safepath.ErrOutside.Error())
 	}
@@ -57,7 +65,7 @@ func (b *snapBuilder) add(key, rel, ct string, textual bool, limit int64) error 
 	if fi.Size() > limit {
 		return DocShareErr(http.StatusBadRequest, "%s is over %d MiB", rel, limit>>20)
 	}
-	if docshare.SecretFileName(RealRel(b.root, real, rel)) {
+	if docshare.SecretFileName(RealRel(b.root, real, real)) {
 		return DocShareErr(http.StatusForbidden, "%s", DocShareSpeedBump)
 	}
 	if len(b.files) >= PreviewMaxFiles {
@@ -82,15 +90,15 @@ func (b *snapBuilder) add(key, rel, ct string, textual bool, limit int64) error 
 }
 
 // SnapshotMarkdown copies a markdown file and the images it drew.
-func SnapshotMarkdown(worktree, rel string, images []string) (PreviewSnapshot, error) {
-	b := &snapBuilder{root: filepath.FromSlash(worktree), seen: map[string]bool{}}
+func SnapshotMarkdown(worktree, rel string, images []string, contain Contain) (PreviewSnapshot, error) {
+	b := &snapBuilder{root: filepath.FromSlash(worktree), contain: contain, seen: map[string]bool{}}
 	if err := b.add(rel, rel, "text/plain; charset=utf-8", true, PreviewMaxDoc); err != nil {
 		return PreviewSnapshot{}, err
 	}
 	for _, im := range markdownImageRefs(b.files[0].Data, rel) {
 		if ct, ok := api.ViewImageType(path.Ext(im)); ok && !b.seen[im] {
 			if err := b.add(im, im, ct, false, PreviewMaxFile); err != nil {
-				if e, is := err.(*api.DocShareError); is && e.Code == http.StatusNotFound {
+				if e, is := err.(*api.DocShareError); is && (e.Code == http.StatusNotFound || e.Msg == safepath.ErrOutside.Error()) {
 					continue
 				}
 				return PreviewSnapshot{}, err
@@ -120,7 +128,7 @@ var (
 )
 
 // markdownImageRefs are the card paths of the pictures a markdown file names by a relative path, resolved the way the
-// reader resolves them, so a public copy draws them whoever pressed share. A path that leaves the card is dropped.
+// reader resolves them, so a public copy draws them whoever pressed share. A path that leaves the roots is dropped.
 func markdownImageRefs(md []byte, rel string) []string {
 	var out []string
 	dir := path.Dir(rel)
@@ -172,8 +180,8 @@ func previewTypeOf(ext string) (ct string, textual, ok bool) {
 // SnapshotHTML copies an html file and what it points at inside its own folder, so a page with a style sheet, a script
 // and a few pictures works. A reference that leaves the folder, or that names a type that is not a web file, is left
 // broken rather than followed.
-func SnapshotHTML(worktree, rel string) (PreviewSnapshot, error) {
-	b := &snapBuilder{root: filepath.FromSlash(worktree), seen: map[string]bool{}}
+func SnapshotHTML(worktree, rel string, contain Contain) (PreviewSnapshot, error) {
+	b := &snapBuilder{root: filepath.FromSlash(worktree), contain: contain, seen: map[string]bool{}}
 	dir := path.Dir(rel)
 	if dir == "." {
 		dir = ""
@@ -244,8 +252,8 @@ func SnapshotHTML(worktree, rel string) (PreviewSnapshot, error) {
 
 // SnapshotFile copies one pdf, picture or text file, served on the share as it is. Text and SVG are held to the secret
 // check.
-func SnapshotFile(worktree, rel string) (PreviewSnapshot, error) {
-	b := &snapBuilder{root: filepath.FromSlash(worktree), seen: map[string]bool{}}
+func SnapshotFile(worktree, rel string, contain Contain) (PreviewSnapshot, error) {
+	b := &snapBuilder{root: filepath.FromSlash(worktree), contain: contain, seen: map[string]bool{}}
 	ext := strings.ToLower(path.Ext(rel))
 	ct, textual, limit := "text/plain; charset=utf-8", true, int64(PreviewMaxDoc)
 	switch api.PageKind(ext) {
@@ -269,8 +277,8 @@ func SnapshotFile(worktree, rel string) (PreviewSnapshot, error) {
 
 // SnapshotDownload copies any other file, served on the share as a download under its own name. A file that reads as
 // text is held to the secret check.
-func SnapshotDownload(worktree, rel string) (PreviewSnapshot, error) {
-	b := &snapBuilder{root: filepath.FromSlash(worktree), seen: map[string]bool{}}
+func SnapshotDownload(worktree, rel string, contain Contain) (PreviewSnapshot, error) {
+	b := &snapBuilder{root: filepath.FromSlash(worktree), contain: contain, seen: map[string]bool{}}
 	if err := b.add(path.Base(rel), rel, "application/octet-stream", false, PreviewMaxDownload); err != nil {
 		return PreviewSnapshot{}, err
 	}

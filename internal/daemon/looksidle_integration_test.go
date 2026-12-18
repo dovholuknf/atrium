@@ -242,6 +242,27 @@ func TestAnInterruptedTurnEndsWithNoStopHook(t *testing.T) {
 	}
 }
 
+// g-010: Esc on a permission dialog leaves the card needs-input with its activity still thinking, and a say waits on it.
+func TestAnInterruptedTurnOnANeedsInputCardEnds(t *testing.T) {
+	t.Parallel()
+	frame := "\x1b[H\x1b[2J● Fetch(https://example.com)\r\n  ⎿  Interrupted · What should Claude do instead?\r\n\r\n" +
+		frameRule + "\r\n❯ \r\n" + frameRule + "\r\n  ? for shortcuts\r\n"
+	d := testDaemon(t)
+	task, _ := runningCard(t, d, frame, 5*time.Second)
+	if err := d.st.SetStatus(task.ID, store.StatusNeedsInput); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.watchLooksIdle(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if a := d.act.get(task.ID); a == nil || a.What != ActivityIdle {
+		t.Fatalf("activity %+v, wanted idle", a)
+	}
+	if d.act.midTurn(task.ID) {
+		t.Fatal("still mid-turn, so a say waits")
+	}
+}
+
 // A turn that starts on a card whose status is already running moves no status, so only the activity says it began.
 func TestATurnStartOnARunningCardReachesTheBoard(t *testing.T) {
 	t.Parallel()

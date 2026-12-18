@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 
 	"github.com/dovholuknf/atrium/internal/hubstore"
@@ -24,8 +25,11 @@ import (
 //	roomspec kind, on the room's mutual TLS link, one HTTP request on the connection:
 //	  GET  /_room/spec    the room's own room.yaml, as text, with its sha256 in X-Atrium-Spec-Sha256
 //	  POST /_room/lock    the room's room.lock, a JSON object, replacing the last
+//	  GET  /_room/pack    the hub's default agent pack, {repo, branch}, 404 when it has none
 //	GET /_hub/rooms/<name>/spec   the board's read of one room's spec, JSON
 //	GET /_hub/rooms/<name>/lock   the board's read of one room's latest lock, JSON
+//	GET /_hub/agent-pack          the hub's default agent pack, POST {repo, branch, by} sets it ("" repo unsets),
+//	                              from the hub's machine only
 //
 // ── identified by the certificate and nothing else ──────
 //
@@ -91,6 +95,17 @@ func (p *Proxy) serveRoomSpec(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
 		w.Header().Set(RoomSpecHashHeader, sp.SHA256)
 		_, _ = io.WriteString(w, sp.YAML)
+	case r.URL.Path == RoomSpecPrefix+"pack" && r.Method == http.MethodGet:
+		repo, branch, err := st.AgentPack()
+		if err != nil {
+			specFail(w, err, "pack")
+			return
+		}
+		if repo == "" {
+			crFail(w, http.StatusNotFound, "this hub names no agent pack")
+			return
+		}
+		crJSON(w, http.StatusOK, RoomPack{Repo: repo, Branch: branch})
 	case r.URL.Path == RoomSpecPrefix+"lock" && r.Method == http.MethodPost:
 		raw, err := io.ReadAll(io.LimitReader(r.Body, hubstore.MaxRoomLock+1))
 		if err != nil {
@@ -154,6 +169,45 @@ func (p *Proxy) serveRoomSpecBoard(w http.ResponseWriter, r *http.Request, sub s
 	crJSON(w, http.StatusOK, lk)
 }
 
+// serveAgentPackBoard is /_hub/agent-pack. The CLI sets the pack here, so it lands in the store the running hub reads,
+// whatever --db or state folder that hub was started with.
+func (p *Proxy) serveAgentPackBoard(w http.ResponseWriter, r *http.Request) {
+	st := p.roomSpecs()
+	if st == nil {
+		http.NotFound(w, r)
+		return
+	}
+	switch {
+	case r.Method == http.MethodGet || r.Method == http.MethodHead:
+	case r.Method != http.MethodPost:
+		crFail(w, http.StatusMethodNotAllowed, "that has to be a GET or a POST")
+		return
+	case wire.DocsCrossOrigin.Check(r) != nil:
+		crFail(w, http.StatusForbidden, "a page on another origin cannot write here")
+		return
+	case !edge.LocalOperator(r):
+		crFail(w, http.StatusForbidden, "the agent pack is set only from the machine the hub runs on"+edge.ProxyNote(r))
+		return
+	default:
+		var in struct{ Repo, Branch, By string }
+		if err := crDecode(r, &in); err != nil {
+			crFail(w, http.StatusBadRequest, "could not read that: "+err.Error())
+			return
+		}
+		if err := st.SetAgentPack(strings.TrimSpace(in.Repo), strings.TrimSpace(in.Branch)); err != nil {
+			specFail(w, err, "pack")
+			return
+		}
+		p.RecordAudit("", "agent-pack", in.Repo+" "+in.Branch+" by "+in.By)
+	}
+	repo, branch, err := st.AgentPack()
+	if err != nil {
+		specFail(w, err, "pack")
+		return
+	}
+	crJSON(w, http.StatusOK, RoomPack{Repo: repo, Branch: branch})
+}
+
 // ── the hub's side of the kind ──────────────────────────
 
 // ── the room's side ─────────────────────────────────────
@@ -210,6 +264,37 @@ func FetchRoomSpec(ctx context.Context, d Dialer, room string) (yaml []byte, sha
 		return nil, "", ErrNoRoomSpec
 	}
 	return nil, "", fmt.Errorf("the hub answered %d: %s", res.StatusCode, specSaid(b))
+}
+
+// RoomPack is the hub's default agent pack.
+type RoomPack struct {
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+}
+
+// ErrNoRoomPack is a hub that names no agent pack, or one older than the question.
+var ErrNoRoomPack = errors.New("the hub names no agent pack")
+
+// FetchRoomPack asks the hub for its default agent pack over the room link, or ErrNoRoomPack.
+func FetchRoomPack(ctx context.Context, d Dialer, room string) (RoomPack, error) {
+	var pk RoomPack
+	res, b, err := roomSpecDo(ctx, d, room, http.MethodGet, RoomSpecPrefix+"pack", nil, 4<<10)
+	if err != nil {
+		return pk, err
+	}
+	switch res.StatusCode {
+	case http.StatusOK:
+		if err := json.Unmarshal(b, &pk); err != nil || pk.Repo == "" {
+			return pk, fmt.Errorf("the hub's agent pack could not be read")
+		}
+		return pk, nil
+	case http.StatusNotFound:
+		if strings.Contains(specSaid(b), "names no agent pack") {
+			return pk, ErrNoRoomPack
+		}
+		return pk, fmt.Errorf("the hub does not answer %spack (%s): it is older than the agent pack", RoomSpecPrefix, specSaid(b))
+	}
+	return pk, fmt.Errorf("the hub answered %d: %s", res.StatusCode, specSaid(b))
 }
 
 // PostRoomLock sends this room's lock, a JSON object holding version 1, to the hub over the room link, where it

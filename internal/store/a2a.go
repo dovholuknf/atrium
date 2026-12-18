@@ -148,6 +148,24 @@ func (s *Store) ChangeParent(id string, parent *Task) error {
 	if err := s.SetReportTo(id, ""); err != nil {
 		return err
 	}
+	if parent != nil {
+		// A top-level tag keeps a card off the nest, so it would stay a top row under its new parent.
+		task, err := s.Get(id)
+		if err != nil {
+			return err
+		}
+		var keep []string
+		for _, g := range task.Tags {
+			if strings.ToLower(strings.TrimSpace(g)) != "atrium:top-level" {
+				keep = append(keep, g)
+			}
+		}
+		if len(keep) != len(task.Tags) {
+			if err := s.SetTags(id, keep); err != nil {
+				return err
+			}
+		}
+	}
 	return s.SetLauncher(id, handle, parentID)
 }
 

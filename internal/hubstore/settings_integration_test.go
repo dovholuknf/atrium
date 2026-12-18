@@ -3,6 +3,7 @@
 package hubstore
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/dovholuknf/atrium/internal/base/cardcolors"
@@ -115,6 +116,17 @@ func TestTheOperatorProfileIsTheMachinesGitIdentityUntilWrittenThenWhatWasWritte
 	}
 	if p, err := s.OperatorProfile(); err != nil || p.Name != "Ann" || p.Shown() != "Ann" || len(p.Reviewers) != 1 {
 		t.Fatalf("written: %+v %v", p, err)
+	}
+}
+
+func TestAnUnsetGitIdentityIsARefusalNotAStoreFailure(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, "none"))
+	for _, k := range []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME"} {
+		t.Setenv(k, home)
+	}
+	if _, err := open(t).OperatorProfile(); err == nil || !IsRefusal(err) {
+		t.Fatalf("an unset identity answered %v, want a refusal", err)
 	}
 }
 

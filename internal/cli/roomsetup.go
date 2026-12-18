@@ -238,6 +238,8 @@ func (execTools) Query(argv []string) (string, bool) {
 // packFetcher gets a pack from the hub's git mirror, or from a local checkout.
 type packFetcher struct {
 	hubAddr, dir string
+	// hidden runs git with no console window, for the room's own sync.
+	hidden bool
 }
 
 func setupFetcher(hubAddr, dir string) roomspec.Fetcher {
@@ -251,13 +253,17 @@ func (f packFetcher) url(repo string) string {
 	return "http://" + f.hubAddr + "/git/hub/github/" + repo + ".git"
 }
 
+func (f packFetcher) git(ctx context.Context, dir string, op gitexec.Op) ([]byte, error) {
+	return gitCmd(ctx, dir, op, !f.hidden)
+}
+
 // gitCmd runs git with prompts off for this child alone.
-func gitCmd(ctx context.Context, dir string, op gitexec.Op) ([]byte, error) {
+func gitCmd(ctx context.Context, dir string, op gitexec.Op, visible bool) ([]byte, error) {
 	if dir == "" {
 		dir = os.TempDir() // never the folder the command was typed in: a repo there would be read as config
 	}
 	var stderr bytes.Buffer
-	out, err := gitexec.Run(ctx, gitexec.Opts{Dir: dir, Env: []string{"GIT_TERMINAL_PROMPT=0"}, Stderr: &stderr, Visible: true}, op)
+	out, err := gitexec.Run(ctx, gitexec.Opts{Dir: dir, Env: []string{"GIT_TERMINAL_PROMPT=0"}, Stderr: &stderr, Visible: visible}, op)
 	if err != nil {
 		return out, fmt.Errorf("git %s: %v: %s", gitexec.Name(op), err, strings.TrimSpace(stderr.String()))
 	}
@@ -270,7 +276,7 @@ func (f packFetcher) Latest(repo, branch string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	out, err := gitCmd(ctx, "", gitexec.LsRemote{Remote: f.url(repo), Refs: []string{"refs/heads/" + branch}})
+	out, err := f.git(ctx, "", gitexec.LsRemote{Remote: f.url(repo), Refs: []string{"refs/heads/" + branch}})
 	if err != nil {
 		return "", err
 	}
@@ -291,11 +297,11 @@ func (f packFetcher) Fetch(repo, branch, from string) (*roomspec.PackSource, err
 		}
 		defer os.RemoveAll(tmp)
 		root = filepath.Join(tmp, "pack")
-		if _, err := gitCmd(ctx, "", gitexec.Clone{URL: f.url(repo), Dir: root, Branch: branch, Depth: 1}); err != nil {
+		if _, err := f.git(ctx, "", gitexec.Clone{URL: f.url(repo), Dir: root, Branch: branch}); err != nil {
 			return nil, err
 		}
 	}
-	head, err := gitCmd(ctx, root, gitexec.RevParse{Rev: "HEAD"})
+	head, err := f.git(ctx, root, gitexec.RevParse{Rev: "HEAD"})
 	if err != nil {
 		return nil, err
 	}

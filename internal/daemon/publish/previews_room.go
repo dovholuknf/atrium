@@ -99,19 +99,23 @@ func (d *Service) MakeDocShare(taskID string, req api.DocShareRequest) (any, err
 	if old := pv.Find(taskID, rel); old != nil && !req.Update {
 		return d.previewShown(*old), nil
 	}
+	var contain Contain
+	if d.ap != nil {
+		contain = d.ap.ContainedOrOpen
+	}
 	var snap PreviewSnapshot
 	if kind == "md" {
 		images := req.Images
 		if len(images) == 0 {
 			images = pv.ImagesOf(taskID, rel)
 		}
-		snap, err = SnapshotMarkdown(task.Worktree, rel, images)
+		snap, err = SnapshotMarkdown(task.Worktree, rel, images, contain)
 	} else if kind == "file" {
-		snap, err = SnapshotFile(task.Worktree, rel)
+		snap, err = SnapshotFile(task.Worktree, rel, contain)
 	} else if kind == "download" {
-		snap, err = SnapshotDownload(task.Worktree, rel)
+		snap, err = SnapshotDownload(task.Worktree, rel, contain)
 	} else {
-		snap, err = SnapshotHTML(task.Worktree, rel)
+		snap, err = SnapshotHTML(task.Worktree, rel, contain)
 	}
 	if err != nil {
 		return nil, err

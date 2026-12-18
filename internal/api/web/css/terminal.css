@@ -334,14 +334,9 @@
      the chips under a long path and made a parked row, with its resume chip, taller than a running one. The title
      already truncates, so it gives way and the chips stay beside it. */
   .term-list .card .card-line { flex-wrap: nowrap; }
-  /* Under 275px of row the room pill goes so the name keeps the space. A container is measured inside its padding
-     and border, so 249px of content is 275px of row at the default scale. The em form, 248px at the default scale,
-     raises it with the text size, since a bigger pill would not fit either. */
   .term-list .card { container-type: inline-size; }
   /* Narrow, the queued count goes before the cycle chip loses its label. */
   @container (max-width: 300px) { .term-list .card .card-line > .chips .chip.nq { display: none; } }
-  @container (max-width: 248px) or (max-width: 11.25em) { .term-list .card .card-line > .chips .chip.room { display: none; } }
-  .term-list .card.noroom .card-line > .chips .chip.room { display: none; }
   /* Under about 300px of list the row is two lines: the star and the name, then the path, the chips and the
      fold count, mini aside. Column 2 holds the state slot and is empty when it is, so the path lines up under the name. */
   @container (max-width: 260px) {
@@ -355,11 +350,12 @@
     :not(.tl-mini) > .term-list .card .title .tpath { grid-column: 3; grid-row: 2; }
     :not(.tl-mini) > .term-list .card .card-line > .chips { grid-column: 4; grid-row: 2; max-width: none; margin-left: 4px; }
     :not(.tl-mini) > .term-list .card .card-line > .tkidfold { grid-column: 5; grid-row: 2; margin-left: 4px; }
-    :not(.tl-mini) > .term-list .card .card-line > .chips .chip.room { display: none; }
     :not(.tl-mini) > .term-list .card.wyou .title .tname { grid-column: 3; }
     :not(.tl-mini) > .term-list .card.wyou .card-line > .chips { grid-row: 1; }
     :not(.tl-mini) > .term-list .card.wyou .card-line { grid-template-columns: auto auto minmax(0, 1fr) fit-content(60%) auto; }
     :not(.tl-mini) > .term-list .card.wyou .card-line > .chips { min-width: 0; }
+    /* Under the chips, so its column takes nothing from the name's line. */
+    :not(.tl-mini) > .term-list .card.wyou .card-line > .tkidfold { grid-column: 4 / -1; justify-self: end; }
   }
   /* Mini. These come after the single-line rules above so those do not undo them.
      The entry is an icon and a short name, so both are centred in the column rather than left-aligned against
@@ -544,6 +540,21 @@
     box-shadow: var(--shadow-pop); font-family: var(--sans);
   }
   .termdead[hidden] { display: none; }
+  /* With scrollback to show the box becomes the whole pane: the controls in a bar on top, the text under them. */
+  .termdead.has-text {
+    inset: 0; left: 0; top: 0; transform: none; width: auto; border-radius: 0; box-shadow: none;
+    display: flex; flex-direction: column; padding: 10px 14px 0;
+  }
+  .has-text .termdead-title { display: none; }
+  .has-text .termdead-say { margin-bottom: 8px; }
+  .has-text .termdead-pick { margin: 0 0 8px; }
+  .has-text .termdead-foot { margin-bottom: 8px; }
+  .termdead-text {
+    order: 9; flex: 1; min-height: 0; margin: 0; padding: 8px 0; overflow: auto; user-select: text;
+    border-top: 1px solid var(--stroke); font-family: var(--mono); font-size: var(--fs-base);
+    white-space: pre-wrap; overflow-wrap: anywhere; color: var(--body);
+  }
+  .termdead-text[hidden] { display: none; }
   .termdead-title { font-size: var(--fs-md); font-weight: 600; color: var(--head); margin-bottom: 8px; }
   .termdead-say { font-size: var(--fs-base); line-height: 1.55; margin-bottom: 18px; overflow-wrap: anywhere; }
   .termdead-pick {
@@ -859,6 +870,11 @@
     padding: 12px 14px; border-bottom: 1px solid var(--warn);
     background: linear-gradient(90deg, rgba(var(--warn-rgb),.16), rgba(var(--warn-rgb),.04));
   }
+  /* Opened here while its outside terminal still runs. */
+  .term-also { display: flex; align-items: center; gap: var(--sp-4); border-bottom: 1px solid var(--warn); background: rgba(var(--warn-rgb),.08); }
+  .term-also[hidden] { display: none; }
+  .term-also > span { flex: 1; min-width: 0; padding: 4px 12px; font-size: var(--fs-sm); color: var(--head); overflow-wrap: anywhere; }
+  .term-also > button { flex: 0 0 auto; margin-right: 6px; }
   /* A drive of the room under its warning level, or its critical one. */
   .term-disk { flex: 0 0 auto; }
   .term-disk[hidden] { display: none; }

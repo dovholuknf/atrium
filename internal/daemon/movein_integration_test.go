@@ -267,3 +267,31 @@ func TestMoveInEndOnlyEndsPinsAndDoesNotResume(t *testing.T) {
 		t.Fatalf("card pinned=%v status=%s, want pinned and done so the list keeps it", got.Pinned, got.Status)
 	}
 }
+
+// Open it here too: the board resumes a joined card with the outside session still running, and nothing ends it.
+func TestResumeOpensAJoinedCardHereWithoutEndingIt(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	h := slowHarness(t, d)
+	if err := d.onSession(SessionEvent{Agent: "outside", Event: "join", Cwd: t.TempDir(), PID: 4245, Runner: h}); err != nil {
+		t.Fatal(err)
+	}
+	card, err := d.st.GetByWireName("outside")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeProc{pid: 4245, started: "t0"}
+	d.mv = moveIn{startTime: f.startTime, stop: f.stop}
+	w := httptest.NewRecorder()
+	d.ap.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/tasks/"+card.ID+"/resume", nil))
+	if w.Code != http.StatusOK {
+		t.Skipf("could not spawn a test runner on this machine: %d %s", w.Code, w.Body)
+	}
+	t.Cleanup(func() { _ = d.StopRunner(card.ID) })
+	if d.sup.Get(card.ID) == nil {
+		t.Fatal("resume answered ok and atrium holds no terminal for the card")
+	}
+	if len(f.stopped) != 0 {
+		t.Fatalf("opening it here too stopped %v, want the outside session left running", f.stopped)
+	}
+}

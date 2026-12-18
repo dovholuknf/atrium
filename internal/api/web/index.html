@@ -536,6 +536,8 @@ Exports honor whatever filter is applied.">?</span>
           <button id="t-cog" class="icon" onclick="termSettings(event)"
             aria-label="how this terminal looks and behaves" data-tip="how this terminal looks and behaves">&#9881;</button>
         </div>
+        <div class="term-also" id="t-also" role="status" hidden><span>This conversation is also open in another terminal. What one side sends, the other does not see.</span><button
+          type="button" class="icon" aria-label="dismiss" onclick="alsoOpenSet(termTask.id, false)">&times;</button></div>
         <div class="term-perm" id="term-perm" hidden></div>
           <!-- What the session made, over the right of the pane. js/artifacts.js. -->
         <div class="term-files term-arts" id="t-arts-panel" hidden>
@@ -652,6 +654,7 @@ Exports honor whatever filter is applied.">?</span>
           <span class="spin"></span><span id="t-wait-say"></span>
         </div>
         <div class="termdead" id="t-dead" role="alertdialog" aria-labelledby="t-dead-title" hidden>
+          <pre class="termdead-text" id="t-dead-text" tabindex="0" hidden></pre>
           <div class="termdead-title" id="t-dead-title">this session is not running</div>
           <div class="termdead-say" id="t-dead-say"></div>
           <select class="termdead-pick" id="t-dead-pick" aria-label="which conversation to resume" hidden></select>

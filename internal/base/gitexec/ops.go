@@ -107,6 +107,12 @@ func (o DeleteRef) build(b *builder) {
 	}
 }
 
+// GcAuto is `git gc --auto --no-prune --quiet`: git packs only when the repository is past its own limits, and never
+// walks the loose objects to prune them.
+type GcAuto struct{}
+
+func (GcAuto) build(b *builder) { b.sub("gc", "--auto", "--no-prune", "--quiet") }
+
 // BundleCreate is `git bundle create`: File holds Ref and the commits under it that Exclude does not have.
 type BundleCreate struct {
 	File    string

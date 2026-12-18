@@ -40,6 +40,7 @@ func opCases() []opCase {
 			map[string]func(string) Op{"branch": func(v string) Op { return BranchDelete{Branch: v} }}},
 		{"update-ref -d", DeleteRef{Ref: "refs/heads/x"}, "update-ref -d --end-of-options refs/heads/x",
 			map[string]func(string) Op{"ref": func(v string) Op { return DeleteRef{Ref: v} }}},
+		{"gc --auto", GcAuto{}, "gc --auto --no-prune --quiet", nil},
 		{"remote add", RemoteAdd{Name: "hub", URL: "https://h/r.git"}, "remote add --end-of-options hub https://h/r.git",
 			map[string]func(string) Op{
 				"remote": func(v string) Op { return RemoteAdd{Name: v, URL: "u"} },

@@ -21917,6 +21917,18 @@ async function noResumeButtonSection(browser, base) {
     });
     if (park.off.menu.includes("park") || /dormant|dmark/.test(park.off.row)) fail("park: the park flag is off and the board still shows it: " + park.off.menu);
     if (!park.on.menu.includes("park")) fail("park: the flag is on and the menu has no park: " + park.on.menu);
+    const swap = await p.evaluate(() => {
+      const base = { supervised: false, tags: ["origin:agent"], resume_id: "r1", worktree: "w", display_title: "x", id: "x" };
+      const labels = t => termMenuItems(t.id, t).filter(Boolean).map(i => i.label);
+      flagSet("park", true);
+      const out = { paused: labels(Object.assign({ status: "paused" }, base)), parked: labels(Object.assign({ status: "done", parked_at: "2026-10-13T10:00:00Z" }, base)),
+        both: labels(Object.assign({ status: "paused", parked_at: "2026-10-13T10:00:00Z" }, base)) };
+      flagSet("park", false);
+      return out;
+    });
+    if (!swap.paused.includes("park")) fail("park: a paused card with no runner has no park: " + swap.paused);
+    if (!swap.parked.includes("pause")) fail("park: a parked card has no pause: " + swap.parked);
+    if (swap.both.includes("park")) fail("park: a paused card already parked offers park: " + swap.both);
     if (!/class="card tab[^"]*dormant/.test(park.on.row) || !park.on.row.includes("dchip")) fail("park: a parked row is not dormant ");
     if (/dormant|dmark/.test(park.on.live) || !park.on.slot.includes("dmark")) fail("park: the dormant look is on the wrong rows");
     if (!park.on.head.includes("tgdorm")) fail("park: a shut group does not count its dormant cards");
@@ -23918,7 +23930,7 @@ async function joinedClickSection(browser, base) {
     await p.evaluate(() => { window.__opened = []; openTask = id => window.__opened.push(id); joinedClick("jn"); });
     await p.waitForSelector("#ask[open]", { timeout: slow(5000) });
     const btns = await p.$$eval("#ask-actions button", bs => bs.map(b => b.textContent + (b.disabled ? ":off" : "")));
-    if (btns.join() !== "cancel,end it:off,take it over:off,details,message it") fail("joinedClick: buttons are " + btns.join());
+    if (btns.join() !== "cancel,end it:off,take it over:off,open it here too,details,message it") fail("joinedClick: buttons are " + btns.join());
     await p.click("#ask-actions button:has-text('details')");
     await p.waitForFunction(() => window.__opened.length === 1, null, { timeout: slow(5000) });
     await p.evaluate(() => { joinedClick("jn"); });
@@ -24936,6 +24948,63 @@ async function termNameClearsChipsSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
+// THE ROOM CHIP STAYS ON A ROW WITH A LONG TITLE, and so do the chips beside it: the title gives way, the chip is in the row,
+// whole, and nothing covers it. Nested worker rows carry a cycle pill and a held mail chip too.
+async function termRoomChipSurvivesSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 800 } });
+  const errors = [];
+  try {
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof termRow === "function", null, { timeout: slow(15000) });
+    for (const width of [240, 300, 340, 400, 520, 560]) {
+      const got = await p.evaluate((width) => {
+        const long = "openziti-mc: always-visible 'using zrok / OpenZiti' indicator in the server list and the in-game menu";
+        const mk = (id, extra) => Object.assign({ id, tags: ["origin:agent"], status: "running", supervised: true,
+          display_title: long, alias: long, cwd: "github/openziti/mc",
+          seen: { answered: false, open_questions: ["a", "b"], questions_at: "2026-11-10T10:00:00Z" } }, extra || {});
+        const cyc = { n: 2, of: 4, step: "clear", label: "clear" };
+        const held = { held_peer: "w", held_count: 2, held_seconds: 30, held_turn: "runner" };
+        const real = (id, title, extra) => mk(id, Object.assign({ display_title: title, alias: title, seen: null,
+          worktree: "github/dovholuknf/openziti-mc:claude/" + id }, extra || {}));
+        const kids = [mk("k1"), mk("k2", { new_context: cyc }), mk("k3", { activity: held }), mk("k4", { new_context: cyc, activity: held }),
+          real("r1", "openziti-mc: negative / failure-scenario test plan (0 of the checks run yet, and the rest wait on the build)"),
+          real("r2", "openziti-mc: compat with popular mods (Essential, Fabric API, Sodium, Iris, Mod Menu and the rest of the list)"),
+          real("r3", "openziti-mc: compat with popular mods (Essential, Fabric API, Sodium)", { status: "working", activity: { working: true } })];
+        const parent = mk("par");
+        setGrouping({ label: "alias" }, "terms");
+        termKidsPool = new Map();
+        termKids = new Map([["par", kids], ["k1", [mk("g1"), mk("g2", { new_context: cyc })]], ["g1", [mk("h1")]]]);
+        try { window.roomOf = () => "claude-sg4"; } catch (e) {}
+        if (termKidsShut(parent)) localStorage.setItem("atrium.folded", JSON.stringify(foldedColumns().concat(termKidsKey(parent))));
+        const old = document.getElementById("roomchip-host");
+        if (old) old.remove();
+        const host = document.createElement("div");
+        host.id = "roomchip-host";
+        host.style.cssText = "position:fixed;left:0;top:0;width:" + width + "px;z-index:99999;background:#fff";
+        host.innerHTML = '<div class="term-list" style="position:static;width:' + width + 'px;flex:none">' + termRow(parent, false, false) + "</div>";
+        document.body.appendChild(host);
+        if (typeof termRoomFit === "function") termRoomFit(host); // the old pass that dropped the chip from a cut name
+        return [...host.querySelectorAll(".card")].map(c => {
+          const chip = c.querySelector(".card-line > .chips .chip.room");
+          if (!chip) return { id: c.dataset.id, none: true };
+          const r = chip.getBoundingClientRect(), cr = c.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const box = chip.parentElement.getBoundingClientRect();
+          return { id: c.dataset.id, clipped: r.right > box.right + 0.5, chips: chip.parentElement.children.length, w: r.width, scroll: chip.scrollWidth, client: chip.clientWidth, inside: r.left >= cr.left && r.right <= cr.right + 0.5,
+            covered: !(top && (top === chip || chip.contains(top))), cover: top && top.className };
+        });
+      }, width);
+      for (const r of got) {
+        if (r.none) fail("termRoomChipSurvives " + width + "px: " + r.id + " has no room chip");
+        else if (!r.w || r.scroll > r.client || !r.inside || r.covered || r.clipped) fail("termRoomChipSurvives " + width + "px: the room chip is cut, outside or covered: " + JSON.stringify(r));
+      }
+    }
+    if (errors.length) fail("termRoomChipSurvives: page errors: " + errors.join("; "));
+  } finally { await ctx.close(); }
+}
+
 // A ROW'S TEXT ENDS BEFORE ITS FIRST CHIP on the stack, the board and the terminals list, at every board width, with the
 // fold count, the room chip, a star and a pin, at every text size. ROWCHIPS_SHOTS=<dir> saves the 240, 340 and 540 terminals
 // lists and the stack. On the terminals list there is no runner mark or badge, an empty state slot
@@ -24980,7 +25049,7 @@ async function rowTextClearsChipsSection(browser, base) {
                 if (!el.offsetWidth || !el.textContent.trim()) continue;
                 const r = el.getBoundingClientRect();
                 const beside = chips.map(c => c.getBoundingClientRect()).filter(c => c.top < r.bottom && c.bottom > r.top);
-                out.push({ kind, id: row.dataset.id, text: el.className || el.tagName, right: r.right,
+                out.push({ kind, w: Math.round(host.getBoundingClientRect().width), floor: el.clientWidth <= 41, id: row.dataset.id, text: el.className || el.tagName, right: r.right,
                   chipLeft: beside.length ? Math.min(...beside.map(c => c.left)) : Infinity });
               }
             }
@@ -25000,14 +25069,13 @@ async function rowTextClearsChipsSection(browser, base) {
           for (const w of [240, 260, 300, 340, 400, 460, 540]) {
             const h = host("rowchips-terms-" + w, w, '<div class="term-list" style="position:static;width:' + w + 'px;flex:none">' +
               rows.map(t => termRow(t, false, false)).join("") + "</div>", 0, kept[w]);
-            termRoomFit(h);
             measure("terms", h, ".card", ".card-line .tname, .card-line .tpath", ".card-line > .chips .chip, .card-line > .tkidfold");
             for (const c of h.querySelectorAll(".card")) {
               const name = c.querySelector(".tname").getBoundingClientRect();
               const room = c.querySelector(".chip.room");
               const lefts = [...c.querySelectorAll(".title .pin, .title .tstate")].filter(e => e.offsetWidth)
                 .map(e => e.getBoundingClientRect()).filter(e => e.top < name.bottom && e.bottom > name.top && e.right <= name.left + 0.5);
-              terms.push({ w, id: c.dataset.id, mark: !!c.querySelector(".rmark, .rbadge"), room: !!(room && room.offsetWidth),
+              terms.push({ w, id: c.dataset.id, mark: !!c.querySelector(".rmark, .rbadge"), room: !!(room && room.offsetWidth), hasRoom: !!room,
                 gap: Math.round(name.left - Math.max(...lefts.map(e => e.right))) });
             }
             if (!(w in kept)) h.remove();
@@ -25025,10 +25093,11 @@ async function rowTextClearsChipsSection(browser, base) {
         const tag = "rowTextClearsChips " + width + "px at " + scale + ": ";
         for (const r of terms) {
           if (r.mark) fail(tag + "a terminals row still draws the runner mark: " + JSON.stringify(r));
-          if (r.w <= 300 && r.room) fail(tag + "the room chip shows at 300px or under: " + JSON.stringify(r));
+          if (!r.room && r.hasRoom) fail(tag + "a row with a room lost its room chip: " + JSON.stringify(r));
           if (r.gap > 5) fail(tag + "a blank gap left of the name: " + JSON.stringify(r));
         }
-        for (const r of got.filter(r => r.right > r.chipLeft + 0.5)) fail(tag + r.kind + " text runs under a chip: " + JSON.stringify(r));
+        // a name at its 40px floor gives the rest to the room chip, which never goes. A list of 260px or less is two lines by design
+        for (const r of got.filter(r => r.right > r.chipLeft + 0.5 && !(r.kind === "terms" && (r.floor || r.w <= 260)))) fail(tag + r.kind + " text runs under a chip: " + JSON.stringify(r));
         for (const k of ["terms", "stack", "board"]) if (!got.some(r => r.kind === k)) fail(tag + "measured no " + k + " row");
       }
       if (shots) {
@@ -29989,6 +30058,20 @@ async function termDeadCardSection(browser, base) {
     st = await pane();
     if (st.dead || await wp.evaluate(() => !!termTask)) fail("termDeadCard: Cancel did not dismiss the pane (" + JSON.stringify(st) + ").");
 
+    await wp.route("**/v1/tasks/dc-dead2/scrollback/text", route =>
+      route.fulfill({ status: 200, contentType: "text/plain", body: "left on the screen\nby the last process\n" }));
+    await openDead("dc-dead2");
+    await idle(300);
+    const kept = await wp.evaluate(() => {
+      const pre = document.getElementById("t-dead-text"), foot = document.querySelector("#t-dead .termdead-foot");
+      return { shown: !pre.hidden, text: pre.textContent,
+        below: pre.getBoundingClientRect().top >= foot.getBoundingClientRect().bottom - 0.5,
+        buttons: Array.from(foot.querySelectorAll("button")).map(b => b.textContent.trim()).join("|") };
+    });
+    if (!kept.shown || !/by the last process/.test(kept.text) || !kept.below || kept.buttons !== "Resume|Launch new|Cancel") {
+      fail("termDeadCard: the dead pane did not show the scrollback under the controls (" + JSON.stringify(kept) + ").");
+    }
+    await wp.unroute("**/v1/tasks/dc-dead2/scrollback/text");
     await openDead("dc-dead2");
     await wp.click("#t-dead-new");
     await idle(300);
@@ -34086,6 +34169,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("unifiedCard", bu("unifiedCard"));
     await unit("termEnded", () => termEndedSection(browser, base));
     await unit("joinedClick", () => joinedClickSection(browser, base));
+    await unit("joinedHereToo", bu("joinedHereToo"));
     await unit("joinedHeldTile", () => joinedHeldTileSection(browser, base));
     await unit("heldStrip", () => heldStripSection(browser, base));
     await unit("coverPoll", () => coverPollSection(browser, base));
@@ -34162,6 +34246,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("homesProbeSilent", bu("homesProbeSilent"));
     await unit("termRowChips", () => termRowChipsSection(browser, base));
     await unit("termNameClearsChips", () => termNameClearsChipsSection(browser, base));
+    await unit("termRoomChipSurvives", () => termRoomChipSurvivesSection(browser, base));
     await unit("rowTextClearsChips", () => rowTextClearsChipsSection(browser, base));
   } catch (e) {
     // a listing has no browser, so a bare section call throws here, and the guard below names it

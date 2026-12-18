@@ -2020,6 +2020,13 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
+		// A card paused by hand is paused, not dormant, and the board reads dormant off parked_at alone.
+		if *body.Status == store.StatusPaused && before.ParkedAt != nil {
+			if _, err := s.st.Unpark(id, "pause"); err != nil {
+				s.fail(w, err)
+				return
+			}
+		}
 
 		// Coming back off the shelf starts the runner again. After the status
 		// change, so a relaunch that fails leaves the card where the operator

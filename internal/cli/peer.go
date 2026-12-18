@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -350,6 +352,10 @@ type peerAnswer struct {
 	Delivered string    `json:"delivered"`
 	Answered  bool      `json:"answered"`
 	Note      string    `json:"note"`
+	To        string    `json:"to"`
+	Room      string    `json:"room"`
+	When      string    `json:"when"`
+	Warning   string    `json:"warning"`
 	Error     string    `json:"error"`
 	Peers     []peerRow `json:"peers"`
 }
@@ -426,16 +432,36 @@ func sendToPeer(out io.Writer, hubURL, name, to, text, route, verb, when, kind s
 func tellPeer(out io.Writer, hubURL, name, to, text, when, kind string, wake bool) error {
 	answer, err := sendToPeer(out, hubURL, name, to, text, "/tell", "tell", when, kind, wake)
 	if err != nil {
-		return err
+		if errors.Is(err, errAlreadySaid) {
+			return err
+		}
+		return fmt.Errorf("failed to send to %s: %w", to, err)
 	}
-	if answer.Delivered == "parked" {
-		fmt.Fprintf(out, "not sent to %s.\n", to)
-		fmt.Fprintf(out, "  %s\n", answer.Note)
-		return nil
+	// A reroute of a bare name is named by the relay's "to", so the one line says where it went.
+	if answer.To != "" {
+		to = answer.To
 	}
-	fmt.Fprintf(out, "told %s.\n", to)
-	if answer.Note != "" {
-		fmt.Fprintf(out, "  %s\n", answer.Note)
+	if answer.Room != "" && !strings.Contains(to, "@") {
+		to = store.LocalName(to) + "@" + answer.Room
+	}
+	switch {
+	case answer.Delivered == "parked":
+		why := strings.TrimSpace(answer.Note + " " + answer.Warning)
+		if why == "" {
+			why = "its session is parked"
+		}
+		fmt.Fprintf(out, "failed to send to %s: %s\n", to, oneLine(why))
+		return alreadySaid("failed to send to %s", to)
+	case answer.Delivered == "unconfirmed":
+		fmt.Fprintf(out, "sent to %s: unconfirmed, it may not have arrived\n", to)
+	case answer.Delivered == "held":
+		fmt.Fprintf(out, "queued for %s: its room is not answering, held until it does\n", to)
+	case answer.Delivered == "terminal" || (answer.Delivered == "" && !answer.Queued):
+		fmt.Fprintf(out, "sent to %s\n", to)
+	case answer.When == "done":
+		fmt.Fprintf(out, "queued for %s: waits for the end of its turn\n", to)
+	default:
+		fmt.Fprintf(out, "queued for %s: typed when its terminal is free\n", to)
 	}
 	return nil
 }

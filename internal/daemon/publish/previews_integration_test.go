@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/store"
 )
 
 type fakePreviewBinder struct {
@@ -155,7 +156,7 @@ func TestPreviewsSnapshotStaysInsideTheCard(t *testing.T) {
 	_ = os.Symlink(filepath.Join(root, "outside.png"), filepath.Join(card, "link.png"))
 	_ = os.WriteFile(filepath.Join(card, "doc.md"), []byte("# x"), 0o644)
 
-	snap, err := SnapshotHTML(card, "m/index.html")
+	snap, err := SnapshotHTML(card, "m/index.html", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,19 +179,86 @@ func TestPreviewsSnapshotStaysInsideTheCard(t *testing.T) {
 	}
 
 	for _, im := range []string{"../outside.png", "../../outside.png", "/etc/passwd", "link.png", "../card/../outside.png"} {
-		if _, err := SnapshotMarkdown(card, "doc.md", []string{im}); err == nil {
+		if _, err := SnapshotMarkdown(card, "doc.md", []string{im}, nil); err == nil {
 			t.Errorf("an image at %q was taken into the snapshot", im)
 		}
 	}
-	if _, err := SnapshotMarkdown(card, "../outside.js", nil); err == nil {
+	if _, err := SnapshotMarkdown(card, "../outside.js", nil, nil); err == nil {
 		t.Error("a document outside the card was taken")
 	}
-	if _, err := SnapshotHTML(card, "../outside.js"); err == nil {
+	if _, err := SnapshotHTML(card, "../outside.js", nil); err == nil {
 		t.Error("an html file outside the card was taken")
 	}
 	_ = os.WriteFile(filepath.Join(card, "key.html"), []byte("-----BEGIN RSA PRIVATE KEY-----\nabc"), 0o644)
-	if _, err := SnapshotHTML(card, "key.html"); err == nil {
+	if _, err := SnapshotHTML(card, "key.html", nil); err == nil {
 		t.Error("the speed bump let a private key through")
+	}
+}
+
+func TestPreviewsSnapshotReachesWhatTheViewerReaches(t *testing.T) {
+	root := t.TempDir()
+	card, open, other := filepath.Join(root, "card"), filepath.Join(root, "open"), filepath.Join(root, "else")
+	for _, d := range []string{card, filepath.Join(open, "rep", "css"), other} {
+		_ = os.MkdirAll(d, 0o755)
+	}
+	_ = os.WriteFile(filepath.Join(open, "rep", "REPORT.md"), []byte("# r\n![p](pic.png) ![o](../../else/out.png)"), 0o644)
+	_ = os.WriteFile(filepath.Join(open, "rep", "pic.png"), []byte("PIC"), 0o644)
+	_ = os.WriteFile(filepath.Join(open, "rep", "index.html"), []byte(`<link href="css/a.css"><img src="../../else/out.png">`), 0o644)
+	_ = os.WriteFile(filepath.Join(open, "rep", "css", "a.css"), []byte("a{}"), 0o644)
+	_ = os.WriteFile(filepath.Join(open, "rep", "k.txt"), []byte("-----BEGIN RSA PRIVATE KEY-----\nabc"), 0o644)
+	_ = os.WriteFile(filepath.Join(other, "out.png"), []byte("OUT"), 0o644)
+	_ = os.WriteFile(filepath.Join(other, "x.md"), []byte("# x"), 0o644)
+	st, err := store.Open(filepath.Join(root, "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if err := st.SetSetting(api.SettingOpenPaths, open); err != nil {
+		t.Fatal(err)
+	}
+	in := api.New(st).ContainedOrOpen
+	rep := filepath.ToSlash(filepath.Join(open, "rep"))
+
+	snap, err := SnapshotMarkdown(card, rep+"/REPORT.md", nil, in)
+	if err != nil {
+		t.Fatalf("a markdown file under open_paths: %v", err)
+	}
+	got := map[string]string{}
+	for _, f := range snap.Files {
+		got[f.Rel] = string(f.Data)
+	}
+	if got[rep+"/pic.png"] != "PIC" || len(got) != 2 {
+		t.Errorf("the markdown snapshot holds %v", got)
+	}
+	if snap, err := SnapshotHTML(card, rep+"/index.html", in); err != nil || len(snap.Files) != 2 {
+		t.Errorf("an html page under open_paths: %v %v", err, snap.Files)
+	}
+	if _, err := SnapshotFile(card, rep+"/pic.png", in); err != nil {
+		t.Errorf("a picture under open_paths: %v", err)
+	}
+	if _, err := SnapshotDownload(card, rep+"/css/a.css", in); err != nil {
+		t.Errorf("a download under open_paths: %v", err)
+	}
+	if _, err := SnapshotFile(card, rep+"/k.txt", in); err == nil {
+		t.Error("the speed bump let a private key under open_paths through")
+	}
+	outside := filepath.ToSlash(filepath.Join(other, "x.md"))
+	for _, try := range []func() error{
+		func() error { _, err := SnapshotMarkdown(card, outside, nil, in); return err },
+		func() error {
+			_, err := SnapshotMarkdown(card, rep+"/REPORT.md", []string{filepath.ToSlash(filepath.Join(other, "out.png"))}, in)
+			return err
+		},
+		func() error {
+			_, err := SnapshotDownload(card, filepath.ToSlash(filepath.Join(other, "none.bin")), in)
+			return err
+		},
+		func() error { _, err := SnapshotMarkdown(card, "../open/rep/REPORT.md", nil, in); return err },
+	} {
+		var de *api.DocShareError
+		if err := try(); !errors.As(err, &de) || de.Code != http.StatusForbidden {
+			t.Errorf("a path outside the card and open_paths answered %v, want 403", err)
+		}
 	}
 }
 
@@ -418,7 +486,7 @@ func TestAPDFAPictureAndATextFileAreSharedAsThemselves(t *testing.T) {
 		if k, ok := previewKindOf(c.rel); !ok || k != "file" {
 			t.Fatalf("%s is kind %q", c.rel, k)
 		}
-		snap, err := SnapshotFile(card, c.rel)
+		snap, err := SnapshotFile(card, c.rel, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -447,7 +515,7 @@ func TestAPDFAPictureAndATextFileAreSharedAsThemselves(t *testing.T) {
 		}
 	}
 	_ = os.WriteFile(filepath.Join(card, "k.txt"), []byte("AKIAIOSFODNN7EXAMPLE aws_secret_access_key=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"), 0o644)
-	if _, err := SnapshotFile(card, "k.txt"); err == nil {
+	if _, err := SnapshotFile(card, "k.txt", nil); err == nil {
 		t.Error("a text file that holds a secret was shared")
 	}
 }
@@ -508,7 +576,7 @@ func TestAnyOtherFileIsSharedAsADownloadUnderItsNameAndACap(t *testing.T) {
 		t.Fatalf("out.zip is kind %q", k)
 	}
 	p := newPreviews(t)
-	snap, err := SnapshotDownload(card, "out.zip")
+	snap, err := SnapshotDownload(card, "out.zip", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,10 +595,10 @@ func TestAnyOtherFileIsSharedAsADownloadUnderItsNameAndACap(t *testing.T) {
 	if v.Kind != "download" {
 		t.Errorf("listed as %q", v.Kind)
 	}
-	if _, err := SnapshotDownload(card, "big.bin"); err == nil || !strings.Contains(err.Error(), "over 25 MiB") {
+	if _, err := SnapshotDownload(card, "big.bin", nil); err == nil || !strings.Contains(err.Error(), "over 25 MiB") {
 		t.Errorf("a file over the cap: %v", err)
 	}
-	if _, err := SnapshotDownload(card, "notes.cfg"); err == nil {
+	if _, err := SnapshotDownload(card, "notes.cfg", nil); err == nil {
 		t.Error("a text file that holds a secret was shared as a download")
 	}
 }
@@ -544,7 +612,7 @@ func TestAMarkdownCarriesThePicturesItNamesAndNothingElseOfTheFolder(t *testing.
 		_ = os.WriteFile(filepath.Join(card, "d", "img", n), []byte("PNG "+n), 0o644)
 	}
 	_ = os.WriteFile(filepath.Join(card, "d", "other.txt"), []byte("not named"), 0o644)
-	snap, err := SnapshotMarkdown(card, "d/a.md", nil)
+	snap, err := SnapshotMarkdown(card, "d/a.md", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +631,7 @@ func TestAMarkdownCarriesThePicturesItNamesAndNothingElseOfTheFolder(t *testing.
 	}
 	h := p.Handler()
 	page := get(h, http.MethodGet, "/p/"+v.ID+"/").Body.String()
-	if !strings.Contains(page, "d/img/chart one.png") {
+	if !strings.Contains(page, "img/chart one.png") {
 		t.Errorf("the page's map does not name the picture: %s", page)
 	}
 	pg := p.FindByID(v.ID)
@@ -589,5 +657,21 @@ func TestAPublicMarkdownPageHasTheBoardsRawButton(t *testing.T) {
 	}
 	if rec := get(h, http.MethodGet, "/p/"+v.ID+"/doc.md"); rec.Body.String() != "# a" {
 		t.Errorf("Raw answered %q", rec.Body.String())
+	}
+}
+
+func TestAPublicMarkdownPageNamesNoFolderOfTheMachine(t *testing.T) {
+	p := newPreviews(t)
+	v, err := p.Publish(PreviewSnapshot{Kind: "md", Path: "D:/worktrees/github/x/README.md", Card: "c", Files: []PreviewFile{
+		{Rel: "D:/worktrees/github/x/README.md", Type: "text/plain", Data: []byte("# a")},
+		{Rel: "D:/worktrees/github/x/img/a.png", Type: "image/png", Data: []byte("PNG")},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := get(p.Handler(), http.MethodGet, "/p/"+v.ID+"/").Body.String()
+	if strings.Contains(page, "worktrees") || !strings.Contains(page, "&#34;path&#34;:&#34;README.md&#34;") ||
+		!strings.Contains(page, "&#34;img/a.png&#34;") {
+		t.Errorf("the public page names where the files are: %s", page)
 	}
 }

@@ -62,7 +62,7 @@ const ItemEndingLine = "Before you end your turn, call either:\n" +
 	"- atrium_done <sha or artifact> [one line] when the work is finished\n" +
 	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need. When it waits on the human, set human=true so the board shows a real question, or call atrium_ask to ask the human and carry on.\n" +
 	"Then stop. Say nothing more.\n" +
-	"Run tests and builds in the foreground, with a longer command timeout if needed. If a command must run in the background, wait for it in the same turn. Never end a turn while a command you started is still running.\n" +
+	"Run tests and builds in the foreground, with a longer command timeout if needed. If a command must run in the background, wait for it in the same turn. Never end a turn while a command you started is still running. Shell rules the guard enforces: no `find` (use Glob), no `git -C` or `--git-dir` (cd there first, as its own command or as `cd <dir> && cmd` inside your working dirs), no sleep-and-poll.\n" +
 	"A link for the human is ALWAYS the url atrium_link answers, sent as it is, never one made by hand: no localhost, other port, file:// or new server. A mock is static files in your card with relative paths. Render it headless through that link and read the PNG before you report it. atrium_done, atrium_blocked and atrium_say refuse anything else.\n" +
 	"Your commit is read from your worktree or any hub branch, so never ask where to push and never offer a push to origin. If you are asked to stop, answer with atrium_done and your last sha."
 

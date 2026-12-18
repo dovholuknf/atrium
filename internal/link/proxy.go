@@ -1619,6 +1619,7 @@ func (p *Proxy) SetControl(boardAddr string) {
 	// takes effect on the next launch, and SetLaunchCaps may come later.
 	c.away = p.awayWords
 	c.capFor = func(room string) int { return p.launchCaps().For(room) }
+	c.spread, c.leaving = p.spreadLight, p.leavingOut
 	// Read at each launch too, so SetDeps may come later. See deps.go.
 	c.gate = p.launchGate
 	// The same store the launch caps are kept in. See deploy_mcp.go.
@@ -1800,6 +1801,10 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if sub == "sshkeys" {
 		p.hubRoutes().SSHKeysBoard(w, r)
+		return
+	}
+	if sub == "agent-pack" {
+		p.serveAgentPackBoard(w, r)
 		return
 	}
 	if sub == "firstrun" || strings.HasPrefix(sub, "firstrun/") {

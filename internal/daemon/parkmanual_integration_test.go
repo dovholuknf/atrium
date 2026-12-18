@@ -5,6 +5,7 @@ package daemon
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,5 +78,28 @@ func TestParkByHandKeepsLastActivity(t *testing.T) {
 	after, _ := d.st.Get(card.ID)
 	if !after.LastActivityAt.Equal(before.LastActivityAt) {
 		t.Fatalf("parking moved last activity from %v to %v", before.LastActivityAt, after.LastActivityAt)
+	}
+}
+
+func TestPausedAndParkedMoveToEachOther(t *testing.T) {
+	d := testDaemon(t)
+	card := peerCard(t, d, "sleeper")
+	if err := d.st.SetStatus(card.ID, store.StatusPaused); err != nil {
+		t.Fatal(err)
+	}
+	if w := postPark(d, card.ID); w.Code != http.StatusOK {
+		t.Fatalf("park a paused card: %d %s", w.Code, w.Body.String())
+	}
+	if got, _ := d.st.Get(card.ID); got.ParkedAt == nil || got.Status != store.StatusPaused {
+		t.Fatalf("parked_at %v status %s, want parked and still paused", got.ParkedAt, got.Status)
+	}
+	w := httptest.NewRecorder()
+	d.ap.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/v1/tasks/"+card.ID,
+		strings.NewReader(`{"status":"paused"}`)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("pause a parked card: %d %s", w.Code, w.Body.String())
+	}
+	if got, _ := d.st.Get(card.ID); got.ParkedAt != nil || got.Status != store.StatusPaused {
+		t.Fatalf("parked_at %v status %s, want paused and not parked", got.ParkedAt, got.Status)
 	}
 }

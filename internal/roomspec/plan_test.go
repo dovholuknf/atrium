@@ -502,3 +502,25 @@ func TestInstallRefusesNothingOutsideDirAndKeepsOtherFiles(t *testing.T) {
 		t.Errorf("apply=false wrote %d", m2.Writes)
 	}
 }
+
+// A room's sync installs a pack it lacks, leaves a current one alone with no fetch, takes a new commit, and writes no lock.
+func TestSyncPacksFetchesOnlyWhatMoved(t *testing.T) {
+	spec := &Spec{Version: 1, Name: "r", OS: Linux, Packs: []Pack{{Runner: "claude", Repo: "o/a"}}}
+	m := NewMemFS(linHome, "localai")
+	ff := &fakeFetcher{src: packFiles(), latest: "abcdef1234567890"}
+	host := Host{FS: m, Env: m, Fetch: ff}
+	if s := SyncPacks(spec, adapterFor(t, Linux), host); len(s) != 1 || s[0].Status != StatusDone {
+		t.Fatalf("first %+v", s)
+	}
+	if !m.Has("/home/localai/.claude/skills/s1/SKILL.md") || m.Has("/home/localai/.atrium/room.lock") {
+		t.Fatal("the pack goes in and no lock is written")
+	}
+	if s := SyncPacks(spec, adapterFor(t, Linux), host); len(s) != 1 || s[0].Status != StatusOK || ff.calls != 1 {
+		t.Fatalf("current %+v, %d fetches", s, ff.calls)
+	}
+	ff.latest = "fedcba0987654321"
+	ff.src = &PackSource{Commit: ff.latest, Files: map[string][]byte{"skills/s1/SKILL.md": []byte("skill 2")}}
+	if s := SyncPacks(spec, adapterFor(t, Linux), host); len(s) != 1 || s[0].Status != StatusDone || ff.calls != 2 {
+		t.Fatalf("moved %+v, %d fetches", s, ff.calls)
+	}
+}

@@ -907,6 +907,18 @@ func (h *Hub) Start(ctx context.Context, wait time.Duration) {
 		}
 	}()
 	go func() {
+		t := time.NewTicker(PackEvery)
+		defer t.Stop()
+		for {
+			h.PackAll(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	go func() {
 		t := time.NewTicker(collectEvery)
 		defer t.Stop()
 		var swept time.Time
