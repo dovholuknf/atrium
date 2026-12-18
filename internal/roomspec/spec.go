@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // Version is the one spec version this code reads and the lock it writes.
@@ -335,11 +337,7 @@ func sameFolderName(goos, a, b string) bool {
 
 // within is whether p is dir or lies under it, spelled with forward slashes.
 func within(goos, p, dir string) bool {
-	p, dir = path.Clean(slash(p)), path.Clean(slash(dir))
-	if goos != Linux {
-		p, dir = strings.ToLower(p), strings.ToLower(dir)
-	}
-	return p == dir || strings.HasPrefix(p, strings.TrimRight(dir, "/")+"/")
+	return safepath.WithinOn(goos, dir, slash(p))
 }
 
 // checkAnotherHome is why a work root lies inside a home that is not the account's own, or "". Under /home, /Users or C:/Users

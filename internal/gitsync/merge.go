@@ -307,15 +307,17 @@ func (s *Store) lockMerge(name, dir string) (func(), error) {
 	}
 	l := s.h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
+	job := callerJob(1)
+	unl := s.h.holding(l, job)
 	ml := s.mirrorLock(dir)
+	unml := func() {}
 	if ml != nil {
 		ml.Lock()
+		unml = s.h.holding(ml, job)
 	}
 	return func() {
-		if ml != nil {
-			ml.Unlock()
-		}
-		l.Unlock()
+		unml()
+		unl()
 	}, nil
 }
 

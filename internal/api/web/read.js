@@ -155,6 +155,60 @@ function isHTML(path) { return /\.html?$/i.test(path); }
 // Beside the empty sandbox, so a rendered page cannot even ask the room for another of the card's files.
 const HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
 
+const ASSET_WAIT = window.READ_ASSET_WAIT || 8000;
+const ASSET_MAX = 40;
+const ASSET_BYTES = 8 << 20;
+
+// One of the page's own files, or null: a hung or refused request gives up after ASSET_WAIT and never holds a socket.
+async function assetFetch(id, path, ref, as) {
+  const to = resolveRel(path, decodeURIComponentSafe(ref.split(/[?#]/)[0]));
+  const u = viewURL(id, to);
+  if (!u) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ASSET_WAIT);
+  try {
+    const r = await fetch(u, { signal: ctrl.signal });
+    if (!r.ok) return null;
+    if (as === "text") return await r.text();
+    const b = await r.blob();
+    if (b.size > ASSET_BYTES) return null;
+    return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); });
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The page's stylesheets and pictures, read here and written into it, since the sandboxed frame may fetch nothing.
+async function inlineAssets(body, id, path) {
+  const doc = new DOMParser().parseFromString(body, "text/html");
+  const rel = ref => ref && refScheme(ref) === "" && !/^\s*[#/]/.test(ref);
+  const jobs = [];
+  for (const l of doc.querySelectorAll('link[rel~="stylesheet"][href]')) {
+    const ref = l.getAttribute("href");
+    if (rel(ref)) jobs.push(async () => {
+      const css = await assetFetch(id, path, ref, "text");
+      if (css === null) return;
+      const st = doc.createElement("style");
+      st.textContent = css;
+      l.replaceWith(st);
+    });
+  }
+  for (const im of doc.querySelectorAll("img[src]")) {
+    const ref = im.getAttribute("src");
+    if (rel(ref)) jobs.push(async () => {
+      const d = await assetFetch(id, path, ref, "data");
+      if (d && /^data:image\//i.test(d)) im.setAttribute("src", d);
+    });
+  }
+  const work = jobs.slice(0, ASSET_MAX);
+  for (let i = 0; i < work.length; i += 4) await Promise.all(work.slice(i, i + 4).map(j => j()));
+  if (!jobs.length) return body;
+  const dt = doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "";
+  return dt + doc.documentElement.outerHTML;
+}
+
 function sandboxedHTML(body) {
   const meta = '<meta http-equiv="Content-Security-Policy" content="' + HTML_CSP + '">';
   // After the doctype, so a standards-mode page stays one.
@@ -163,7 +217,7 @@ function sandboxedHTML(body) {
 }
 
 // The source and the rendered page, one at a time, with `?render` in the address saying which.
-function htmlMain(body) {
+function htmlMain(body, id, path) {
   const text = document.getElementById("text");
   const btn = document.getElementById("html-mode");
   // Made here rather than in the markup, with the sandbox set before it has anything to load.
@@ -176,9 +230,11 @@ function htmlMain(body) {
   frame.setAttribute("aria-label", "the page, rendered");
   frame.hidden = true;
   text.textContent = body;
+  let loading = false;
   const show = render => {
-    if (render && !frame.srcdoc) {
-      frame.srcdoc = sandboxedHTML(body);
+    if (render && !frame.srcdoc && !loading) {
+      loading = true;
+      inlineAssets(body, id, path).catch(() => body).then(full => { frame.srcdoc = sandboxedHTML(full); });
       text.after(frame);
     }
     frame.hidden = !render;
@@ -395,7 +451,7 @@ function readMain() {
         rawMain(body);
         if (!SHARE) shareMain(id, path, () => readImages);
       } else if (isHTML(path) && !SHARE) {
-        htmlMain(body);
+        htmlMain(body, id, path);
         shareMain(id, path, () => []);
       } else {
         // textContent, never innerHTML.
@@ -448,7 +504,13 @@ async function readWatch() {
     document.getElementById("pdf").removeAttribute("src");
     Promise.resolve(readMain()).then(() => scrollTo(0, y));
   };
-  new EventSource(viewURL(id, path) + "&watch=1").onmessage = e => onSig(e.data);
+  // A hidden tab lets go of its stream: the browser gives a host six sockets across every tab, and each open preview held one.
+  let es = null;
+  const open = () => { if (!es) { es = new EventSource(viewURL(id, path) + "&watch=1"); es.onmessage = e => onSig(e.data); } };
+  const close = () => { if (es) { es.close(); es = null; } };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) close(); else open(); });
+  addEventListener("pagehide", close);
+  if (!document.hidden) open();
 }
 
 if (document.getElementById("md")) {

@@ -645,3 +645,10 @@ func TestGitGuard(t *testing.T) {
 		})
 	}
 }
+
+func TestInsideFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
+	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	if got := inside("C:/Work", "c:/work/x"); got != folds {
+		t.Errorf("inside of two spellings = %v, this machine folds case = %v", got, folds)
+	}
+}

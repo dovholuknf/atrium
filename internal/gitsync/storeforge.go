@@ -281,7 +281,7 @@ func (s *Store) fetchForge(ctx context.Context, ref Ref, dir, branch string) (st
 func (s *Store) forgeUpdate(ctx context.Context, ref Ref, dir, helper string, fetch, gone []string) error {
 	l := s.h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
-	defer l.Unlock()
+	defer s.h.holding(l, "a forge fetch")()
 	if len(fetch) > 0 {
 		specs := make([]string, 0, len(fetch))
 		for _, b := range fetch {
@@ -451,7 +451,7 @@ func (s *Store) followMain(ctx context.Context, ref Ref, dir, def string) {
 	}
 	l := s.h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
-	defer l.Unlock()
+	defer s.h.holding(l, "main following the forge")()
 	if _, err := s.git(ctx, dir, gitexec.UpdateRef{Message: "atrium: main follows the forge", Ref: MainRef, New: next,
 		Old: cur}); err != nil {
 		return

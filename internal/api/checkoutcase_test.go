@@ -3,6 +3,7 @@ package api
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -30,5 +31,18 @@ func TestFindProviderCheckoutIn(t *testing.T) {
 		if got := findProviderCheckoutIn("/r", c.org, c.repo, read, is); got != c.want {
 			t.Errorf("%s/%s = %q, want %q", c.org, c.repo, got, c.want)
 		}
+	}
+}
+
+func TestSameDirAndUnderFoldCaseOnlyWhereTheMachineDoes(t *testing.T) {
+	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	if got := sameDir("C:/Work", "c:/work"); got != folds {
+		t.Errorf("sameDir of two spellings = %v, this machine folds case = %v", got, folds)
+	}
+	if got := under("C:/Work", "c:/work/x") != ""; got != folds {
+		t.Errorf("under of two spellings = %v, this machine folds case = %v", got, folds)
+	}
+	if under("C:/a", "C:/ab/x") != "" {
+		t.Error("a sibling with the same prefix was under")
 	}
 }

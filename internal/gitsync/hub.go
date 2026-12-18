@@ -93,12 +93,14 @@ type Hub struct {
 	// to give it, when above zero. A test sets them. See lookup.go.
 	LookupTTL, LookupWait time.Duration
 
-	look   lookupState
-	mu     sync.Mutex
-	store  *Store
-	pass   *Pass
-	locks  map[string]*sync.Mutex
-	mirror map[string]MirrorState
+	look  lookupState
+	mu    sync.Mutex
+	store *Store
+	pass  *Pass
+	locks map[string]*sync.Mutex
+	// holders is who holds each lock that recorded itself, for a refused push to name.
+	holders map[*sync.Mutex]lockHolder
+	mirror  map[string]MirrorState
 	// printed is each repository's ref files as of its last mirror pass. See mirrorIdle.
 	printed map[string]printed
 	rooms   map[string]*RoomState
@@ -371,7 +373,7 @@ type mirrored struct {
 func (h *Hub) mirrorOne(ctx context.Context, r Repo) (mirrored, error) {
 	l := h.lock("mirror:" + r.Name)
 	l.Lock()
-	defer l.Unlock()
+	defer h.holding(l, "the mirror pass")()
 	run := h.runner()
 	bare := h.Bare(r.Name)
 	if _, err := os.Stat(filepath.Join(bare, "HEAD")); err != nil {

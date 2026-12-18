@@ -137,8 +137,14 @@ const probeWorkers = 8
 
 // under is an already-resolved path rebuilt from an already-resolved root it sits at or below, else "".
 func under(root, p string) string {
+	if !safepath.Within(root, p) {
+		return ""
+	}
 	rel, err := filepath.Rel(root, p)
 	if err != nil || !filepath.IsLocal(rel) {
+		rel = strings.TrimLeft(p[min(len(p), len(filepath.Clean(root))):], `/\`)
+	}
+	if !filepath.IsLocal(rel) {
 		return ""
 	}
 	return filepath.Join(root, rel)

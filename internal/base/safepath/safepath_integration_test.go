@@ -196,9 +196,9 @@ func TestCaseFoldsOnWindowsAndNotElsewhere(t *testing.T) {
 	lower := filepath.Join(dir, "work")
 
 	_, err := Contained(upper, filepath.Join(lower, "x.txt"))
-	if runtime.GOOS == "windows" {
+	if foldsCase(runtime.GOOS) {
 		if err != nil {
-			t.Fatalf("windows treated two spellings of one directory as two: %v", err)
+			t.Fatalf("a case-folding machine treated two spellings of one directory as two: %v", err)
 		}
 		return
 	}

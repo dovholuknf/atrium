@@ -211,8 +211,5 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 // comparison and not a second containment check, and writing it as one would
 // read as a bug the next time somebody looks.
 func sameDir(dir, root string) bool {
-	clean := func(s string) string {
-		return strings.ToLower(filepath.Clean(filepath.FromSlash(s)))
-	}
-	return clean(dir) == clean(root)
+	return safepath.Same(dir, root)
 }

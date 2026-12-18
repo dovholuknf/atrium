@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"html"
 	"io/fs"
 	"net"
@@ -17,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/base/webasset"
 )
 
@@ -313,14 +313,9 @@ func realDir(p string) (string, error) {
 	return filepath.Clean(real), nil
 }
 
-// within is whether dir is root or under it. Case-folded, which is right on the
-// two machines that run a hub today and only too strict elsewhere.
+// within is whether dir is root or under it.
 func within(root, dir string) bool {
-	rel, err := filepath.Rel(strings.ToLower(root), strings.ToLower(dir))
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	return safepath.Within(root, dir)
 }
 
 // sameHost compares two machine names by their first label, case-folded.

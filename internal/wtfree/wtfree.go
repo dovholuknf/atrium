@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // gitWait bounds the git command that lists worktrees.
@@ -61,10 +62,7 @@ func RemoveAllSoon(dir string) error {
 
 // EqPath compares two paths the way the platform does.
 func EqPath(a, b string) bool {
-	if filepath.Separator == '\\' {
-		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
-	}
-	return filepath.Clean(a) == filepath.Clean(b)
+	return safepath.Same(a, b)
 }
 
 // Listed is whether git still names path as a worktree of repo. A failure to ask reads as listed.
@@ -109,7 +107,7 @@ func RemoveLeftover(repo, path string) error {
 		return fmt.Errorf("%s was left on disk and is too close to the root to delete", path)
 	}
 	r := filepath.Clean(filepath.FromSlash(repo))
-	if EqPath(r, dir) || strings.HasPrefix(strings.ToLower(r), strings.ToLower(dir)+string(filepath.Separator)) {
+	if safepath.Within(dir, r) {
 		return fmt.Errorf("%s was left on disk and holds its repository, so it is not deleted", path)
 	}
 	if Listed(repo, path) {

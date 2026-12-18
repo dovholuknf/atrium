@@ -20,6 +20,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // Closing a card: the operator's word that the work on a link is over, which frees what the card's inventory lists.
@@ -199,7 +201,7 @@ func closeRerun(args []string) string {
 
 func samePath(a, b string) bool {
 	norm := func(p string) string { return strings.TrimRight(strings.ReplaceAll(p, `\`, "/"), "/") }
-	return strings.EqualFold(norm(a), norm(b))
+	return safepath.Same(norm(a), norm(b))
 }
 
 func closeCardCmd(card string, o closeOpts) error {

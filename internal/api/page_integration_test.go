@@ -279,7 +279,7 @@ func mdCommentsCheck(t *testing.T, script string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pre := "globalThis.marked = require(" + strconv.Quote(filepath.ToSlash(marked)) + ");\n" +
+	pre := "globalThis.window = globalThis;\nglobalThis.marked = require(" + strconv.Quote(filepath.ToSlash(marked)) + ");\n" +
 		"globalThis.DOMPurify = { sanitize: (s) => s };\nconst DOC = " + strconv.Quote(mdCommentsDoc) + ";\n"
 	out, err := exec.Command(node, "-e", pre+script).CombinedOutput()
 	if err != nil {

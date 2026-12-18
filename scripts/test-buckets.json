@@ -260,7 +260,7 @@
     },
     "docs-files": {
       "page": "docs, files, the reader, change requests",
-      "units": ["boardDocs", "boardFiles", "docsPage", "fileView", "fileBack", "artifacts", "fileLinkDrawer", "boardLive","fileMenu", "fileMenuHTML", "htmlTab", "fileLinksView", "keptFileLink", "markdownTab", "readerRaw", "docShare", "fileShareChip", "pageMark", "coverPoll", "coverSteps"],
+      "units": ["boardDocs", "boardFiles", "docsPage", "fileView", "fileBack", "artifacts", "fileLinkDrawer", "boardLive","fileMenu", "fileMenuHTML", "htmlTab", "readerAssets", "fileLinksView", "keptFileLink", "markdownTab", "readerRaw", "docShare", "fileShareChip", "pageMark", "coverPoll", "coverSteps"],
       "sources": [
         "internal/api/web/js/notes-files.js",
         "internal/api/web/js/previews.js",
@@ -461,7 +461,7 @@
     "link/transport": {"package": "./internal/link/transport", "sources": ["internal/link/transport/*.go"], "tests": ["internal/link/transport/*_test.go"]},
     "link/conn": {"package": "./internal/link/conn", "sources": ["internal/link/conn/*.go"], "tests": ["internal/link/conn/*_test.go"]},
     "hub/forgepkg": {"package": "./internal/link/forge", "sources": ["internal/link/forge/*.go"], "tests": ["internal/link/forge/*test.go"]},
-    "link/jsonio": {"package": "./internal/link/jsonio", "sources": ["internal/link/jsonio/*.go"], "tests": []},
+    "link/jsonio": {"package": "./internal/link/jsonio", "sources": ["internal/link/jsonio/*.go"], "tests": ["internal/link/jsonio/*_test.go"]},
     "link/wire": {"package": "./internal/link/wire", "sources": ["internal/link/wire/*.go"], "tests": ["internal/link/wire/*_test.go"]},
     "ptyhost": {"package": "./internal/ptyhost", "sources": ["internal/ptyhost/*.go"], "tests": ["internal/ptyhost/*_test.go"]},
     "cli": {"package": "./internal/cli", "sources": ["internal/cli/*.go"], "tests": ["internal/cli/*_test.go"]},

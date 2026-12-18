@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/small"
 )
@@ -122,5 +123,5 @@ func sameTop(a, b string) bool {
 }
 
 func sameDir(a, b string) bool {
-	return filepath.Clean(a) == filepath.Clean(b)
+	return safepath.Same(a, b)
 }

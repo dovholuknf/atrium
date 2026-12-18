@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/link/wire"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -25,30 +26,6 @@ import (
 //
 // A ROOM DOES NOT FORWARD. `name@room` naming another room is a 404 saying to
 // ask the hub, which is the one thing that sees every room.
-
-// cardRoutesNotCards are the `/v1/tasks/<segment>` routes whose segment is not
-// a card. The hub keeps the same set (`notCards` in internal/link/cardroute.go).
-var cardRoutesNotCards = map[string]bool{"prune": true, "pin-order": true, "archive-workers": true, "exist": true}
-
-// looksLikeID is the shape of an id this room mints, a UUID.
-func looksLikeID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, c := range s {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
-				return false
-			}
-		}
-	}
-	return true
-}
 
 // cardSegment is the `<segment>` of `/v1/tasks/<segment>...`, or empty.
 func cardSegment(path string) string {
@@ -74,7 +51,7 @@ func (s *Server) byName(next http.Handler) http.Handler {
 		if err != nil {
 			seg = segEsc
 		}
-		if seg == "" || cardRoutesNotCards[seg] || looksLikeID(seg) {
+		if seg == "" || wire.NotCardRoutes[seg] || wire.LooksLikeCardID(seg) {
 			next.ServeHTTP(w, r)
 			return
 		}

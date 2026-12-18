@@ -33,7 +33,7 @@ func holds(room string, ids ...string) http.Handler {
 		if id == "" {
 			id = body.TaskID
 		}
-		if id != "" && !notCards[id] && !has[id] {
+		if id != "" && !wire.NotCardRoutes[id] && !has[id] {
 			w.WriteHeader(http.StatusNotFound)
 			fmt.Fprintf(w, `{"error":"no card %s to start onto: sql: no rows in result set"}`, id)
 			return

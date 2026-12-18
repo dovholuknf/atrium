@@ -67,3 +67,26 @@ func SplitTag(id string) (room, bare string) {
 	}
 	return id[:i], id[i+1:]
 }
+
+// NotCardRoutes are the `/v1/tasks/<segment>` routes whose segment is not a card. The room and the hub both read it.
+var NotCardRoutes = map[string]bool{"prune": true, "pin-order": true, "archive-workers": true, "exist": true}
+
+// LooksLikeCardID is the shape of an id a room mints, a UUID. A handle is a name somebody chose and never has it.
+func LooksLikeCardID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+				return false
+			}
+		}
+	}
+	return true
+}

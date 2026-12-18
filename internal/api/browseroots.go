@@ -196,10 +196,7 @@ func (e browseErr) Error() string { return string(e) }
 
 // eqPath compares two paths the way the platform does.
 func eqPath(a, b string) bool {
-	if filepath.Separator == '\\' {
-		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
-	}
-	return filepath.Clean(a) == filepath.Clean(b)
+	return safepath.Same(a, b)
 }
 
 // insideARoot reports whether a path is inside any allowed root, and returns

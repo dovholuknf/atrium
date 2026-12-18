@@ -99,7 +99,7 @@ func (s *Store) EpochMove(ctx context.Context, name string, n int64, branch, exp
 	// THE REPOSITORY'S LOCK, the one every push holds, so no push lands between the checks and the move.
 	l := s.h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
-	defer l.Unlock()
+	defer s.h.holding(l, "the epoch reset")()
 	ctx, cancel := context.WithTimeout(ctx, s.readWithin())
 	defer cancel()
 

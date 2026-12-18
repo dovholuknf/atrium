@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -50,5 +51,15 @@ func TestCloseCwdMakesARelativePathAbsolute(t *testing.T) {
 	}
 	if got["cwd"] != want {
 		t.Fatalf("sent %v, want %s", got["cwd"], want)
+	}
+}
+
+func TestSamePathFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
+	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	if !samePath(`C:\Work\`, "C:/Work") {
+		t.Error("a trailing and a back slash made one folder two")
+	}
+	if got := samePath("C:/Work", "c:/work"); got != folds {
+		t.Errorf("samePath of two spellings = %v, this machine folds case = %v", got, folds)
 	}
 }

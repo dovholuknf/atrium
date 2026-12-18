@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
 // DefaultCullInto is the branch a worker's branch has to be merged into.
@@ -84,7 +85,7 @@ func SamePath(a, b string) bool {
 	if rb, err := filepath.EvalSymlinks(b); err == nil {
 		b = rb
 	}
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	return safepath.Same(a, b)
 }
 
 // Plural writes a count with its noun.

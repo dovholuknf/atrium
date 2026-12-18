@@ -459,10 +459,10 @@ func (s *Store) initRef(ctx context.Context, ref Ref) (InitResult, error) {
 	// is also under the mirror pass's own lock, because cleanLocks there works in the same directory.
 	l := s.h.lock("store:" + strings.ToLower(ref.Name()))
 	l.Lock()
-	defer l.Unlock()
+	defer s.h.holding(l, "making a repository")()
 	if ml := s.mirrorLock(dir); ml != nil {
 		ml.Lock()
-		defer ml.Unlock()
+		defer s.h.holding(ml, "making a repository")()
 	}
 
 	// ONE STORE-WIDE LOCK around the case check and the directories that make the check true.

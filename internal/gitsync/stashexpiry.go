@@ -76,9 +76,6 @@ func (h *Hub) ExpireStashes(ctx context.Context) ([]ExpiredStash, error) {
 
 func (h *Hub) expireStashesIn(ctx context.Context, e Entry, cut time.Time) ([]ExpiredStash, error) {
 	name := e.Ref.Name()
-	l := h.lock("store:" + strings.ToLower(name))
-	l.Lock()
-	defer l.Unlock()
 	run := h.runner()
 	text, err := run.Git(ctx, e.Dir, gitexec.ForEachRef{Format: "%(refname) %(objectname) %(committerdate:unix)",
 		Patterns: []string{stashPrefix}})
@@ -130,18 +127,29 @@ func (h *Hub) expireStashesIn(ctx context.Context, e Entry, cut time.Time) ([]Ex
 		if !h.Store().holdsAll(ctx, e.Dir, sha, ClaudeMainRef) {
 			continue
 		}
-		// The old sha is given, so a stash pushed again between the listing and here is not taken.
-		if err := h.Store().dropRef(ctx, e.Dir, name, ref, sha); err != nil {
+		// The old sha is given, so a stash pushed again between the listing and here is not taken. The lock is held
+		// for one stash at a time, never across the pass, so a push waits for one delete at most.
+		if err := h.expireOne(ctx, e.Dir, name, ref, sha); err != nil {
 			return out, fmt.Errorf("%s: %w", ref, err)
 		}
 		card, _, _ := strings.Cut(strings.TrimPrefix(ref, stashPrefix), "/")
-		if h.PushLog != nil {
-			_ = h.PushLog.Release(ctx, name, ref, "stash-expiry")
-		}
 		msg := fmt.Sprintf("%s %s card=%s sha=%s", name, ref, card, sha)
 		log.Printf("[hub] stash expired: %s", msg)
 		h.audit("", "git-stash-expired", msg)
 		out = append(out, ExpiredStash{Repo: name, Ref: ref, Card: card, SHA: sha})
 	}
 	return out, nil
+}
+
+func (h *Hub) expireOne(ctx context.Context, dir, name, ref, sha string) error {
+	l := h.lock("store:" + strings.ToLower(name))
+	l.Lock()
+	defer h.holding(l, "stash expiry")()
+	if err := h.Store().dropRef(ctx, dir, name, ref, sha); err != nil {
+		return err
+	}
+	if h.PushLog != nil {
+		_ = h.PushLog.Release(ctx, name, ref, "stash-expiry")
+	}
+	return nil
 }

@@ -137,3 +137,13 @@ func TestCheckRefusesARootWithAnUnreadableAncestor(t *testing.T) {
 		t.Fatal("a root under an unreadable folder was accepted")
 	}
 }
+
+func TestWithinFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
+	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	if got := within("C:/Work", "c:/work/x"); got != folds {
+		t.Errorf("within of two spellings = %v, this machine folds case = %v", got, folds)
+	}
+	if within("C:/a", "C:/ab") {
+		t.Error("a sibling with the same prefix was inside")
+	}
+}

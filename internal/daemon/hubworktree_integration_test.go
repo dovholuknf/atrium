@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -233,5 +234,12 @@ func TestScopeHubRemoteWorktreeAddedAfterTheMove(t *testing.T) {
 		if got := hubWtGit(t, dir, "config", "--get-all", "remote.hub.url"); got != want {
 			t.Fatalf("%s urls = %q, want %q", dir, got, want)
 		}
+	}
+}
+
+func TestSameDirFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
+	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	if got := sameDir("C:/Work", "c:/work"); got != folds {
+		t.Errorf("sameDir of two spellings = %v, this machine folds case = %v", got, folds)
 	}
 }
