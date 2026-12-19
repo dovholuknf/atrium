@@ -153,12 +153,39 @@ func (d *Daemon) cullProved(taskID, into, tip string, idle bool, prior *cullPlan
 		res.Kept = "the worktree could not be read after the exit: " + err.Error()
 		return d.culled(t, res), nil
 	}
+	// A merged worktree with uncommitted changes is stashed to the hub as stash/<card>/<branch>, never deleted. The
+	// stash is one WIP commit on the branch, so the branch no longer reads as merged and goes by force once it is safe.
+	stashed := false
 	if len(plan.dirty) > 0 {
-		res.Kept = "the worktree has uncommitted changes, so it and its branch were kept: " +
-			strings.Join(plan.dirty, ", ")
-		return d.culled(t, res), nil
+		// atrium's own BRIEF.md and linked dependency folders are not the work, and a stash would commit them.
+		if plan.brief {
+			_ = os.Remove(filepath.Join(plan.wt, briefFile))
+			plan.brief = false
+		}
+		for _, name := range plan.links {
+			if link := filepath.Join(plan.wt, name); isLink(link) {
+				_ = os.Remove(link)
+			}
+		}
+		plan.links = nil
+		ctx, cancel := context.WithTimeout(context.Background(), 2*cullGitTimeout)
+		stash := d.StashTo
+		if d.stashFn != nil {
+			stash = d.stashFn
+		}
+		hubBranch, hubRepo, err := stash(ctx, taskID, plan.wt, plan.branch)
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("%s was kept: its uncommitted changes (%s) did not stash to the hub: %w",
+				t.DisplayTitle(), strings.Join(plan.dirty, ", "), err)
+		}
+		if _, err := d.st.AddResource(taskID, store.ResStash, hubBranch, hubRepo); err != nil {
+			log.Printf("[atrium] the stash %s is on the hub, but %s did not record it: %v", hubBranch, t.DisplayTitle(), err)
+		}
+		res.Stash = hubBranch
+		stashed = true
 	}
-	if !plan.merged || plan.moved != "" {
+	if !stashed && (!plan.merged || plan.moved != "") {
 		res.Kept = "its branch moved on the way out and is no longer merged, so it and the worktree were kept"
 		return d.culled(t, res), nil
 	}
@@ -169,6 +196,14 @@ func (d *Daemon) cullProved(taskID, into, tip string, idle bool, prior *cullPlan
 		return d.culled(t, res), nil
 	}
 	res.WorktreeRemoved, res.BriefRemoved, res.BytesFreed = true, true, size
+	if stashed {
+		if _, err := gitInCommon(plan.common, gitexec.BranchDelete{Branch: plan.branch}); err != nil {
+			res.Kept = fmt.Sprintf("the worktree was stashed and removed and git kept branch %s: %v", plan.branch, err)
+			return d.culled(t, res), nil
+		}
+		res.BranchDeleted = true
+		return d.culled(t, res), nil
+	}
 	if err := deleteMergedBranch(plan, into); err != nil {
 		res.Kept = err.Error()
 		return d.culled(t, res), nil

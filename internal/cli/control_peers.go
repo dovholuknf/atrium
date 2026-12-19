@@ -141,7 +141,7 @@ func addPeerTools(s *mcp.Server) {
 			"that is not answering is refused and not held, so launch again when it is. A launch that " +
 			"may have started is `unconfirmed`: look at `atrium_peers` with `rooms` before launching " +
 			"again. Needs a hub that knows launching on another room.\n\n" +
-			"CLOSE WHEN DONE OR LEFT OPEN is the one choice to make. `close_when_done: true` is parallel work that ends in a merge or a report: atrium exits its runner once its branch merges or a few seconds after its final `atrium_done`, and `atrium_say` with `wake: true` resumes it for another round. Leave it out for an investigation, a long conversation, or anything the human said to leave open.\n\n" +
+			"CLOSE WHEN DONE OR LEFT OPEN is the one choice to make. `close_when_done: true` is parallel work that ends in a merge or a report: atrium exits its runner once its branch merges or a few seconds after its final `atrium_done`, and `atrium_say` with `wake: true` resumes it for another round. For an investigation, a long conversation, or anything the human said to leave open, pass `stay_open: true` instead. A launch that says neither is refused: the end of a card's life is never left to a default. A worker whose branch merged into claude/main is closed by atrium on its own either way, unless it is held, tagged atrium:keep-open or atrium:investigation, or has uncommitted changes.\n\n" +
 			"Returns the card id. Use it with `atrium task`, `atrium_say` and `atrium_exit`.",
 	}, launchHandler)
 
@@ -642,6 +642,7 @@ type LaunchInput struct {
 	// Resident marks a long-lived card. See link.ResidentTag.
 	Resident      bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
 	CloseWhenDone bool `json:"close_when_done,omitempty" jsonschema:"PARALLEL WORK that ends when its branch merges: once the branch is merged to claude/main atrium exits the runner, and also a few seconds after the worker's own final atrium_done, so a finished worker never holds a launch slot. a blocked worker keeps running, and the card and worktree stay. a card with no repo closes when it reports done. leave it out for an investigation, a long conversation or anything the human said to leave open"`
+	StayOpen      bool `json:"stay_open,omitempty" jsonschema:"the other answer to what happens when the work ends: it STAYS OPEN, an investigation or a long conversation the human will end. atrium never closes it, even when its branch merges. a launch from an agent must say this or close_when_done: true, or it is refused"`
 	TopLevel      bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
 	// Item names the backlog item the worker works on. See link.WorkTagPrefix.
 	Item string `json:"item,omitempty" jsonschema:"a strong suggestion: pass an item, leave it out only for a one-off. the backlog item this worker works on, by id (like f-new-thing), or new:<title> to file one under your department (general when you have none) as you launch, or rerun:<id> to launch again on an item that already has a result. work is named in the backlog, so find the id with atrium_backlog list. a launch with no item proceeds, and the reply says none was attached"`
@@ -734,8 +735,14 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 	*mcp.CallToolResult, LaunchOutput, error) {
 
 	out := LaunchOutput{}
+	if why := ctl.EndOfLifeRefusal(cardEnv(ctx, "ATRIUM_AGENT_NAME"), in.CloseWhenDone, in.StayOpen, in.Resident, in.Tags); why != "" {
+		return nil, out, &ctl.RefusedError{Msg: why}
+	}
 	if in.CloseWhenDone {
 		in.Lifetime = link.LifetimeWork
+	}
+	if in.StayOpen {
+		in.Tags = append(append([]string{}, in.Tags...), "atrium:keep-open")
 	}
 	atriumHome := strings.TrimSpace(in.Cwd) == ""
 	in.Home = atriumHome && strings.TrimSpace(in.Repo) == ""
@@ -778,9 +785,11 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 	// because it looks like the file was empty.
 	prompt := strings.TrimSpace(in.Prompt)
 	homeBrief := ""
-	if brief := strings.TrimSpace(in.Brief); brief != "" {
+	if brief := strings.TrimSpace(in.Brief); brief != "" || workID != "" {
 		// THE ITEM'S STEP LINES AND FOLDER GO FIRST (item lifecycle L8). A hub that cannot answer costs the header only.
-		brief = link.WithItemBrief(brief, link.ItemBrief(ctx, roomHubCall(strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))), workID))
+		if workID != "" {
+			brief = link.WithItemBrief(brief, link.ItemBrief(ctx, roomHubCall(strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))), workID))
+		}
 		if atriumHome {
 			homeBrief = brief
 		} else {

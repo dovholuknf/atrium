@@ -1478,6 +1478,7 @@ function connect() {
     loadGlobalAuto();
     if (typeof loadHubHosts === "function") loadHubHosts();
     if (typeof loadHubProfile === "function") loadHubProfile();
+    if (typeof loadHubPack === "function") loadHubPack();
     if (typeof loadHubTransports === "function") loadHubTransports();
     // Assume the daemon is coming up until it says otherwise.
     //

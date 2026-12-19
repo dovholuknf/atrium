@@ -84,6 +84,7 @@
 <link rel="stylesheet" href="/css/hubpush.css">
 <link rel="stylesheet" href="/css/topnav.css">
 <link rel="stylesheet" href="/css/hubhosts.css">
+<link rel="stylesheet" href="/css/hubpack.css">
 <link rel="stylesheet" href="/css/chat.css">
 <link rel="stylesheet" href="/css/review.css">
 <link rel="stylesheet" href="/css/growl.css">
@@ -1882,6 +1883,19 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
         <button type="button" id="s-hc-save" onclick="saveHubProfile()">save</button>
       </div>
       <span class="hintline" id="s-hc-msg"></span>
+    </div>
+
+    <!-- The agent pack the hub gives every room. Hidden until the hub answers. See js/hubpack.js. -->
+    <div class="field" id="s-ap-row" hidden>
+      <span class="eyebrow">agent pack
+        <span class="help" tabindex="0" data-tip="A git repository on the hub's github mirror, as owner/name. Every room installs its agents and skills, and what its atrium-pack.yaml names, and follows the branch. Empty turns the pack off. Saving tells every room to apply it at once.">?</span></span>
+      <div class="picker">
+        <input type="text" id="s-ap-repo" placeholder="owner/name" spellcheck="false">
+        <input type="text" id="s-ap-branch" placeholder="main" spellcheck="false">
+        <button type="button" id="s-ap-save" onclick="saveHubPack()">save</button>
+        <button type="button" id="s-ap-apply" onclick="applyHubPackNow()">apply to all rooms now</button>
+      </div>
+      <span class="hintline" id="s-ap-msg"></span>
     </div>
 
     <!-- `notifications`, not `alerts`. Everything under it is a notification:
@@ -3934,6 +3948,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/hubpush.js"></script>
 <script src="/js/hubhosts.js"></script>
 <script src="/js/hubprofile.js"></script>
+<script src="/js/hubpack.js"></script>
 <script src="/js/hubtransports.js"></script>
 <script src="/js/themes.js"></script>
 <script src="/js/look.js"></script>

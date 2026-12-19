@@ -133,7 +133,7 @@ func TestLaunchForwardsBriefToTheRoom(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, out, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir", Brief: "read this"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Brief: "read this"})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
@@ -145,6 +145,33 @@ func TestLaunchForwardsBriefToTheRoom(t *testing.T) {
 	}
 	if out.Brief != "/work/dir/BRIEF.md" {
 		t.Errorf("out.Brief = %q, want the room path named back", out.Brief)
+	}
+}
+
+func TestLaunchWithNoBriefStillCarriesTheItemBody(t *testing.T) {
+	var gotBrief string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/_hub/backlog/g-1" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "g-1", "title": "the bug", "body": "the item's own words"})
+			return
+		}
+		var body struct {
+			Brief string `json:"brief"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		gotBrief = body.Brief
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "card1", "wire_name": "kid"})
+	}))
+	defer srv.Close()
+	c := &controlMCP{board: srv.URL, client: srv.Client()}
+
+	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
+		launchInput{StayOpen: true, Item: "g-1", Cwd: "/work/dir"}); err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	if !strings.Contains(gotBrief, "the item's own words") {
+		t.Errorf("an item launch with no brief should still carry the item body, got %q", gotBrief)
 	}
 }
 
@@ -174,7 +201,7 @@ func TestLaunchPutsTheItemBodyAheadOfTheBrief(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "g-1", Cwd: "/work/dir", Brief: "read this"}); err != nil {
+		launchInput{StayOpen: true, Item: "g-1", Cwd: "/work/dir", Brief: "read this"}); err != nil {
 		t.Fatalf("launch: %v", err)
 	}
 	head, rest, ok := strings.Cut(gotBrief, "the item's own words")
@@ -183,7 +210,7 @@ func TestLaunchPutsTheItemBodyAheadOfTheBrief(t *testing.T) {
 	}
 
 	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "new:filed now", Cwd: "/work/dir2", Brief: "read this"}); err != nil {
+		launchInput{StayOpen: true, Item: "new:filed now", Cwd: "/work/dir2", Brief: "read this"}); err != nil {
 		t.Fatalf("launch new: %v", err)
 	}
 	if strings.Contains(gotBrief, "the item's own words") || strings.Contains(gotBrief, "unavailable") {
@@ -206,7 +233,7 @@ func TestLaunchForwardsThemeToTheRoom(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir", Theme: "tangent"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Theme: "tangent"})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
@@ -235,10 +262,10 @@ func TestLaunchIsLeanByDefaultAndForwardsTheMCPList(t *testing.T) {
 		in   launchInput
 		want sent
 	}{
-		{"default claude", launchInput{Item: "f-test", Cwd: "/w"}, sent{Lean: true}},
-		{"extra server", launchInput{Item: "f-test", Cwd: "/w", MCP: []string{"ziti"}}, sent{Lean: true, MCP: []string{"ziti"}}},
-		{"turned off", launchInput{Item: "f-test", Cwd: "/w", Lean: &off}, sent{}},
-		{"other runner", launchInput{Item: "f-test", Cwd: "/w", Runner: "codex"}, sent{}},
+		{"default claude", launchInput{StayOpen: true, Item: "f-test", Cwd: "/w"}, sent{Lean: true}},
+		{"extra server", launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", MCP: []string{"ziti"}}, sent{Lean: true, MCP: []string{"ziti"}}},
+		{"turned off", launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Lean: &off}, sent{}},
+		{"other runner", launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Runner: "codex"}, sent{}},
 	} {
 		if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"), tc.in); err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
@@ -275,7 +302,7 @@ func TestLaunchForwardsItsOptionsAndWarnsWhenARoomDropsThem(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
-	in := launchInput{Item: "f-test", Cwd: "/w", Model: "claude-haiku-4-5-20251001", Effort: "low",
+	in := launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Model: "claude-haiku-4-5-20251001", Effort: "low",
 		Args: []string{"--x"}, Env: map[string]string{"K": "v"}}
 
 	_, out, err := c.launchHandler(context.Background(), ctlReq("a", "beta"), in)
@@ -343,7 +370,7 @@ func TestLaunchRefusesAtTheCap(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err == nil {
 		t.Fatal("at the cap, launch should be refused")
 	}
@@ -371,7 +398,7 @@ func TestLaunchProceedsUnderTheCap(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, out, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err != nil {
 		t.Fatalf("under the cap, launch should proceed: %v", err)
 	}
@@ -399,7 +426,7 @@ func TestLaunchCapCountsOnlyAgentSessions(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err != nil {
 		t.Fatalf("unmarked human sessions must not consume the agent cap: %v", err)
 	}
@@ -439,7 +466,7 @@ func TestLaunchCapCountsOnlyRunningSubagents(t *testing.T) {
 		t.Fatalf("runningForCap = %d, %v; want only the %d mid-turn subagents", n, err, DefaultLaunchCap-1)
 	}
 	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"}); err != nil {
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"}); err != nil {
 		t.Fatalf("untagged and finished cards must not consume the cap: %v", err)
 	}
 	if !board.launched {
@@ -472,7 +499,7 @@ func TestLaunchStampsTheOriginTag(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir", Tags: []string{"ticket-42"}})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Tags: []string{"ticket-42"}})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
@@ -511,14 +538,14 @@ func TestLaunchTagsAWorkerUnlessADirectorIsAsked(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"}); err != nil {
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"}); err != nil {
 		t.Fatal(err)
 	}
 	if !hasTag(gotTags, SubagentTag) || hasTag(gotTags, DirectorTag) {
 		t.Errorf("plain launch tags = %v, want the subagent tag", gotTags)
 	}
 	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir", Tags: []string{DirectorTag}}); err != nil {
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Tags: []string{DirectorTag}}); err != nil {
 		t.Fatal(err)
 	}
 	if hasTag(gotTags, SubagentTag) || !hasTag(gotTags, DirectorTag) {
@@ -537,7 +564,7 @@ func TestLaunchCapEnvOverride(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err == nil {
 		t.Fatal("with the cap overridden to 1 and one session live, launch should refuse")
 	}
@@ -563,12 +590,12 @@ func TestLaunchReservationStopsTwoLaunchesOvershooting(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err1 := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err1 != nil {
 		t.Fatalf("first launch should fill the last slot: %v", err1)
 	}
 	_, _, err2 := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err2 == nil {
 		t.Fatal("second launch should be refused by the reservation the first took")
 	}
@@ -592,7 +619,7 @@ func TestLaunchReservationLapsesAfterTTL(t *testing.T) {
 	c.reservations = []reservation{{id: "stale", at: time.Now().Add(-2 * reservationTTL)}}
 
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err != nil {
 		t.Fatalf("a lapsed reservation must not hold the slot: %v", err)
 	}
@@ -625,7 +652,7 @@ func TestLaunchAllowsWhenCountLookupFails(t *testing.T) {
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir"})
 	if err != nil {
 		t.Fatalf("a failed count lookup should not block the launch: %v", err)
 	}
@@ -949,7 +976,7 @@ func TestTwoRepoLaunchesNameTheirOwnBriefPaths(t *testing.T) {
 	var got []string
 	for _, brief := range []string{"first job", "second job"} {
 		_, out, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-			launchInput{Item: "f-test", Repo: "github.com/o/r", Brief: brief})
+			launchInput{StayOpen: true, Item: "f-test", Repo: "github.com/o/r", Brief: brief})
 		if err != nil {
 			t.Fatalf("launch: %v", err)
 		}

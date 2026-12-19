@@ -1,10 +1,65 @@
 // terminals: the terminal view. Most of its units are still in scripts/test-board-headless.js.
 //
-// Units: joinedHereToo.
+// Units: joinedHereToo, termWordKeys.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/terminals.js` runs just these units, the way the full run would.
 const { slow } = require("../lib/browser.js");
 const { fail } = require("../lib/results.js");
+const { attachRetry, landContext } = require("../lib/helpers.js");
+const { mock, landCard } = require("../lib/mock.js");
+
+// Ctrl-Backspace and Ctrl-Delete delete a word in the terminal, as they do in Windows Terminal: the bytes the board
+// writes to the pty are Ctrl-W (word back) and ESC d (word forward). A plain Backspace stays DEL, a Mac's Cmd-Backspace
+// is left to the runner. Ctrl-Z on a claude card writes Ctrl-_ (undo) and never the suspend byte.
+async function termWordKeysSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  landCard("wk-a", { supervised: true, created_at: "2026-09-19T12:00:00Z" });
+  mock.landList = [mock.LAND["wk-a"]];
+  mock.landPerms = [];
+  const errors = [];
+  const ctx = await landContext(browser);
+  await ctx.addInitScript(() => {
+    const Real = window.WebSocket;
+    window.__socks = [];
+    window.WebSocket = function (url, protocols) {
+      if (!/\/attach(\?|$)/.test(url)) return new Real(url, protocols);
+      const s = { url, readyState: 0, binaryType: "arraybuffer", bufferedAmount: 0, sent: [],
+        onopen: null, onclose: null, onmessage: null, onerror: null,
+        send(d) { this.sent.push(String(d)); }, close() { this.readyState = 3; } };
+      window.__socks.push(s);
+      setTimeout(() => { s.readyState = 1; if (s.onopen) s.onopen({}); }, 0);
+      return s;
+    };
+    Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+  });
+  try {
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#stack-list .stackrow", { timeout: slow(15000) });
+    await attachRetry(p, { unit: "termWordKeys", id: "wk-a", check: () => termSock && termSock.readyState === 1 && termTask && termTask.id === "wk-a" });
+    const press = async key => {
+      await p.evaluate(() => { termSock.sent.length = 0; term.focus(); });
+      await p.keyboard.press(key);
+      await p.waitForTimeout(slow(150)); // wait: a key that sends nothing has no event
+      return p.evaluate(() => termSock.sent.map(f => { try { return JSON.parse(f); } catch (e) { return {}; } })
+        .filter(m => m.t === "in").map(m => m.d).join(""));
+    };
+    const want = { "Control+Backspace": "\x17", "Control+Delete": "\x1bd", "Backspace": "\x7f", "Delete": "\x1b[3~", "Control+z": "\x1f" };
+    for (const k of Object.keys(want)) {
+      const got = await press(k);
+      if (got !== want[k]) fail("termWordKeys: " + k + " wrote " + JSON.stringify(got) + " to the pty, wanted " + JSON.stringify(want[k]));
+    }
+    // Another runner keeps Ctrl-Z as it was: never the undo byte.
+    await p.evaluate(() => { termTask = Object.assign({}, termTask, { runner: "codex" }); });
+    const other = await press("Control+z");
+    if (other === "\x1f") fail("termWordKeys: Control+z on a codex card wrote the claude undo byte");
+  } finally { await ctx.close(); }
+  if (errors.length) fail("termWordKeys: page errors: " + errors.join(" | "));
+  mock.landList = []; mock.landPerms = [];
+  mock.tasksMode = was;
+}
 
 // The joined dialog's open it here too resumes the card without ending the outside one. The
 // banner over the terminal shows, its x dismisses it, it stays dismissed over a reload, and opening it that way again
@@ -62,8 +117,9 @@ async function joinedHereTooSection(browser, base) {
 
 const units = [
   { name: "joinedHereToo", run: ({ browser, base }) => joinedHereTooSection(browser, base) },
+  { name: "termWordKeys", run: ({ browser, base }) => termWordKeysSection(browser, base) },
 ];
-const sections = { joinedHereToo: joinedHereTooSection };
+const sections = { joinedHereToo: joinedHereTooSection, termWordKeys: termWordKeysSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

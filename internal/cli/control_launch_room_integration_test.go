@@ -78,7 +78,7 @@ func TestStdioLaunchOnAnotherRoomGoesToThePeersRouteAndTouchesNoDisk(t *testing.
 	here := t.TempDir()
 
 	for _, cwd := range []string{"/srv/not/on/this/machine", here} {
-		_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: cwd, Room: "claude-room-e",
+		_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: cwd, Room: "claude-room-e",
 			Brief: "the brief", Prompt: "go", Title: "rev", Model: "opus", Env: map[string]string{"A": "b"}})
 		if err != nil {
 			t.Fatalf("launch on %s: %v", cwd, err)
@@ -107,7 +107,7 @@ func TestStdioLaunchOnAnotherRoomCarriesEveryLaunchField(t *testing.T) {
 	b := &launchBoardFake{answer: farLaunch()}
 	launchAgainst(t, b, "room-a")
 	off := false
-	_, _, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Repo: "github.com/o/r", Branch: "claude/x",
+	_, _, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Repo: "github.com/o/r", Branch: "claude/x",
 		Base: "claude/main", Room: "claude-room-e", Resident: true, Scratch: true, Lean: &off, MCP: []string{"m"},
 		Theme: "dusk", Chat: true, Isolated: true, ItemOwner: "human"})
 	if err != nil || len(b.across) != 1 {
@@ -120,7 +120,7 @@ func TestStdioLaunchOnAnotherRoomCarriesEveryLaunchField(t *testing.T) {
 		t.Fatalf("the room was sent %+v", got)
 	}
 	b.across = nil
-	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Home: true, Room: "claude-room-e"}); err != nil ||
+	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Home: true, Room: "claude-room-e"}); err != nil ||
 		len(b.across) != 1 || b.across[0]["home"] != true {
 		t.Fatalf("home launch: %v, %+v", err, b.across)
 	}
@@ -132,7 +132,7 @@ func TestStdioLaunchOnAnotherRoomCarriesTheHubsWarning(t *testing.T) {
 	a["warning"] = "WARNING: the room is older than launch options, so model was NOT applied. "
 	b := &launchBoardFake{answer: a}
 	launchAgainst(t, b, "room-a")
-	_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: "/w", Room: "claude-room-e", Model: "opus"})
+	_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Room: "claude-room-e", Model: "opus"})
 	if err != nil || !strings.HasPrefix(out.Note, "WARNING: the room is older") || !strings.Contains(out.Note, "started.") {
 		t.Fatalf("note = %q, %v", out.Note, err)
 	}
@@ -145,7 +145,7 @@ func TestStdioLaunchOnThisRoomIsTheLocalPathUntouched(t *testing.T) {
 		b := &launchBoardFake{}
 		launchAgainst(t, b, "room-a")
 		dir := t.TempDir()
-		_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: dir, Room: room, Brief: "hello"})
+		_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: dir, Room: room, Brief: "hello"})
 		if err != nil || out.Card != "L1" {
 			t.Fatalf("room %q: %+v, %v", room, out, err)
 		}
@@ -164,7 +164,7 @@ func TestStdioLaunchTheDaemonCallsLocalCarriesOnHere(t *testing.T) {
 	b := &launchBoardFake{answer: map[string]any{"local": true}}
 	launchAgainst(t, b, "")
 	dir := t.TempDir()
-	_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: dir, Room: "room-a", Brief: "hello"})
+	_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: dir, Room: "room-a", Brief: "hello"})
 	if err != nil || out.Card != "L1" || len(b.across) != 1 || len(b.local) != 1 {
 		t.Fatalf("out = %+v, %v, across %d local %d", out, err, len(b.across), len(b.local))
 	}
@@ -189,7 +189,7 @@ func TestStdioLaunchRefusalsReachTheCallerInTheirWords(t *testing.T) {
 		b := &launchBoardFake{code: c.code, answer: map[string]any{"error": c.msg}}
 		launchAgainst(t, b, "room-a")
 		here := t.TempDir()
-		_, _, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: here, Room: "atlantis", Brief: "b"})
+		_, _, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: here, Room: "atlantis", Brief: "b"})
 		if err == nil {
 			t.Fatalf("%d: no error", c.code)
 		}
@@ -208,7 +208,7 @@ func TestStdioLaunchRefusalsReachTheCallerInTheirWords(t *testing.T) {
 func TestStdioLaunchOnARoomOlderThanTheRouteSaysSo(t *testing.T) {
 	b := &launchBoardFake{bare: true}
 	launchAgainst(t, b, "room-a")
-	_, _, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: "/w", Room: "claude-room-e"})
+	_, _, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Room: "claude-room-e"})
 	if err == nil || !strings.Contains(err.Error(), "this room is older than launching on another room") ||
 		!strings.Contains(err.Error(), "claude-room-e") || len(b.local) != 0 {
 		t.Fatalf("err = %v, local %d", err, len(b.local))

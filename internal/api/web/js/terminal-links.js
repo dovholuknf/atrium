@@ -122,12 +122,15 @@ async function provideFileLinks(t, id, y, done) {
   if (!termTask || bareId(termTask.id) !== bareId(id)) { done(undefined); return; }
 
   const links = [];
+  let folderLinked = false;
   for (const s of spans) {
     const hit = probeHit(probeKnown(id), s.token);
     // Only what the room will open is underlined. Anything else stays plain text.
-    // A directory underlines only its own name, as the folders above it do. A file underlines the whole path.
-    if (hit) links.push(fileLink(id, hit.dir && s.tail || s.range, hit));
+    // A directory underlines only its own name, as the folders above it do. A file underlines the whole path unless a
+    // folder of it is a link: xterm drops a link overlapping an earlier one, and a sideways move reuses that answer.
+    if (hit) links.push(fileLink(id, (hit.dir || folderLinked) && s.tail || s.range, hit));
     else if (!s.folder && docLinkPath(s.token)) links.push(docLink(s.range, s.token));
+    folderLinked = !!s.folder && (folderLinked || !!hit);
   }
   done(links.length ? links : undefined);
 }

@@ -143,7 +143,7 @@ func roomPackCmd(prefix string) *cobra.Command {
 	var branch string
 	set := &cobra.Command{
 		Use:   "set <owner>/<repo>",
-		Short: "Name the agent pack every room installs, within ten minutes",
+		Short: "Name the agent pack every room installs, and tell every room to apply it",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repo := strings.TrimSpace(args[0])

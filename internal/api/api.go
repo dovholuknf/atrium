@@ -485,8 +485,11 @@ type Server struct {
 	HubLink  func() any
 	// SSHWizard runs the read only checks for turning ssh on, `GET /v1/ssh/wizard`. A check only reads, so the
 	// route is served on every board including through the hub. Nothing on this surface writes. 404 on a daemon.
-	SSHWizard  func(r *http.Request) any
-	RoomForget func(w http.ResponseWriter, r *http.Request)
+	SSHWizard func(r *http.Request) any
+	// PackSync starts the room applying the hub's agent pack now, and PackSyncFailed is why the last apply failed, "" when it did not.
+	PackSync       func()
+	PackSyncFailed func() string
+	RoomForget     func(w http.ResponseWriter, r *http.Request)
 
 	// The other direction: work queued for another machine, which rides the
 	// reply to the check-in that room was already making. Unlike the room list
@@ -888,6 +891,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/setup", s.setupReport)
 	mux.HandleFunc("GET /v1/setup-check", s.setupCheck)
 	mux.HandleFunc("POST /v1/setup-check/fix", s.setupFix)
+	mux.HandleFunc("POST /v1/pack-sync", s.packSync)
 	mux.HandleFunc("GET /v1/harnesses", s.listHarnesses)
 	mux.HandleFunc("GET /v1/harnesses/discover", s.discoverRunners)
 	mux.HandleFunc("PUT /v1/harnesses/{id}", s.saveHarness)

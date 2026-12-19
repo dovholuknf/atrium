@@ -1,0 +1,4 @@
+/* The hub's agent pack row in the settings gear. See js/hubpack.js. */
+  #s-ap-row[hidden] { display: none; }
+  #s-ap-row input[type="text"] { width: 100%; max-width: 32ch; box-sizing: border-box; }
+  #s-ap-row .picker { flex-wrap: wrap; }

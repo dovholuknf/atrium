@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
+	"github.com/dovholuknf/atrium/internal/base/packlayout"
 )
 
 // Gemini, measured against gemini-cli 0.60.0 by reading the installed bundle
@@ -57,12 +58,7 @@ const (
 	doNotTrust  = "DO_NOT_TRUST"
 )
 
-func geminiDir(env Env) string {
-	if h := env.lookup("GEMINI_CLI_HOME"); h != "" {
-		return filepath.Join(h, ".gemini")
-	}
-	return filepath.Join(env.Home, ".gemini")
-}
+func geminiDir(env Env) string { return packlayout.GeminiDir(env.Home, env.lookup) }
 
 func geminiTrustPath(env Env) string {
 	if p := env.lookup("GEMINI_CLI_TRUSTED_FOLDERS_PATH"); p != "" {

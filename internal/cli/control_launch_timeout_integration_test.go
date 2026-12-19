@@ -68,10 +68,10 @@ func shortLaunchWait(t *testing.T) { t.Setenv("ATRIUM_LAUNCH_WAIT", "100ms") }
 // The room starts the card and answers after the caller's bound: the launch returns that card.
 func TestAStdioLaunchThatOutlastsItsBoundReturnsTheCardItStarted(t *testing.T) {
 	shortLaunchWait(t)
-	room := &slowRoom{hang: 400 * time.Millisecond, cwd: "/w/dir0"}
+	room := &slowRoom{hang: 400 * time.Millisecond, cwd: t.TempDir()}
 	room.serve(t, true)
 
-	_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: room.cwd})
+	_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: room.cwd})
 	if err != nil {
 		t.Fatalf("a launch that started was reported as failed: %v", err)
 	}
@@ -87,15 +87,15 @@ func TestAStdioLaunchThatOutlastsItsBoundReturnsTheCardItStarted(t *testing.T) {
 // without posting again.
 func TestARetryAfterATimedOutLaunchReturnsTheCardThatAppearedLate(t *testing.T) {
 	shortLaunchWait(t)
-	room := &slowRoom{hang: 400 * time.Millisecond, cwd: "/w/dir1"}
+	room := &slowRoom{hang: 400 * time.Millisecond, cwd: t.TempDir()}
 	room.serve(t, false)
 
-	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: room.cwd}); err == nil {
+	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: room.cwd}); err == nil {
 		t.Fatal("a launch with no card and no answer succeeded")
 	}
 	room.add() // the room finishes behind the caller
 
-	_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: room.cwd})
+	_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: room.cwd})
 	if err != nil || out.Card != "c9" {
 		t.Fatalf("retry = %+v, %v", out, err)
 	}
@@ -107,11 +107,11 @@ func TestARetryAfterATimedOutLaunchReturnsTheCardThatAppearedLate(t *testing.T) 
 // A card that was already in the directory is not mistaken for the launch.
 func TestACardAlreadyThereIsNotTakenForTheLaunch(t *testing.T) {
 	shortLaunchWait(t)
-	room := &slowRoom{hang: 400 * time.Millisecond, cwd: "/w/dir2"}
+	room := &slowRoom{hang: 400 * time.Millisecond, cwd: t.TempDir()}
 	room.serve(t, false)
 	room.add()
 
-	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: room.cwd}); err == nil {
+	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: room.cwd}); err == nil {
 		t.Fatal("an old card in the directory was taken for a launch that never made one")
 	}
 }
@@ -152,11 +152,11 @@ func TestARetryAfterALostAnswerSendsTheKeyAgain(t *testing.T) {
 	t.Setenv("ATRIUM_LOCATION", loc)
 	t.Setenv("ATRIUM_SHARED_LOCATION", "-")
 
-	cwd := "/w/keyed-dir"
-	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: cwd}); err == nil {
+	cwd := t.TempDir()
+	if _, _, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: cwd}); err == nil {
 		t.Fatal("a launch that outlasted its bound succeeded")
 	}
-	_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: cwd})
+	_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: cwd})
 	if err != nil || out.Card != "c9" || !strings.Contains(out.Note, "do NOT launch it again") {
 		t.Fatalf("retry = %+v, %v", out, err)
 	}
@@ -203,7 +203,7 @@ func TestTheFirstLaunchPostsAgainUnderItsKeyWhenItsAnswerIsLost(t *testing.T) {
 	t.Setenv("ATRIUM_LOCATION", loc)
 	t.Setenv("ATRIUM_SHARED_LOCATION", "-")
 
-	_, out, err := launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: "/w/first-call"})
+	_, out, err := launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: t.TempDir()})
 	if err != nil || out.Card != "c9" || !strings.Contains(out.Note, "do NOT launch it again") {
 		t.Fatalf("first call = %+v, %v", out, err)
 	}

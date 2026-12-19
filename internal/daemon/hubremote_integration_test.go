@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +21,7 @@ import (
 // launchDump launches the env-dump helper as a runner and answers its environment, upper-cased by name.
 func launchDump(t *testing.T, d *Daemon, req shared.LaunchRequest) map[string]string {
 	t.Helper()
-	t.Setenv("ATRIUM_TEST_ENV_DUMP", "1")
+	dump := dumpEnvTo(t, t.TempDir())
 	if _, err := d.st.SaveHarness(store.Harness{
 		ID: "envdump", Label: "env dump", Enabled: true, LaunchMode: store.LaunchPTY,
 		Cmd: os.Args[0], Args: []string{"-test.run=^TestHelperEnvDump$"}, Env: req.Env,
@@ -34,7 +33,7 @@ func launchDump(t *testing.T, d *Daemon, req shared.LaunchRequest) map[string]st
 	_, _ = d.Launch(req)
 	var raw []byte
 	testwait.Eventually(t, 10*time.Second, "the runner to write its environment", func() bool {
-		b, err := os.ReadFile(filepath.Join(dir, "env.txt"))
+		b, err := os.ReadFile(dump)
 		raw = b
 		return err == nil
 	})

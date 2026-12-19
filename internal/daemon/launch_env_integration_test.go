@@ -16,20 +16,38 @@ import (
 )
 
 // TestHelperEnvDump is the runner in TestALaunchedRunnerDoesNotInheritTheRoomsDebugSwitches.
-// It writes its own environment into its working directory and exits.
+// It writes its own environment to the absolute path ATRIUM_TEST_ENV_DUMP names, and exits.
+// It once wrote into its working directory, and a launch that started it in the package
+// directory left a dump of the whole environment, card token and all, in the source tree.
 func TestHelperEnvDump(t *testing.T) {
 	t.Parallel()
-	if os.Getenv("ATRIUM_TEST_ENV_DUMP") == "" {
+	path := os.Getenv(envDumpVar)
+	if path == "" {
 		t.Skip("not the helper")
 	}
+	if !filepath.IsAbs(path) {
+		os.Exit(3)
+	}
 	body := strings.Join(os.Environ(), "\n")
-	if err := os.WriteFile("env.txt.part", []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(path+".part", []byte(body), 0o600); err != nil {
 		os.Exit(4)
 	}
-	if err := os.Rename("env.txt.part", "env.txt"); err != nil {
+	if err := os.Rename(path+".part", path); err != nil {
 		os.Exit(5)
 	}
 	os.Exit(0)
+}
+
+// envDumpVar names the file TestHelperEnvDump writes its environment to.
+const envDumpVar = "ATRIUM_TEST_ENV_DUMP"
+
+// dumpEnvTo has the next TestHelperEnvDump runner write its environment into a file under dir,
+// a t.TempDir, and answers that file's path. Never the source tree.
+func dumpEnvTo(t *testing.T, dir string) string {
+	t.Helper()
+	path := filepath.Join(dir, "env.txt")
+	t.Setenv(envDumpVar, path)
+	return path
 }
 
 // The live scripts start the room with ATRIUM_DEBUG_INPUTLAG=1 for the room's
@@ -39,7 +57,7 @@ func TestHelperEnvDump(t *testing.T) {
 // ATRIUM_DEBUG_ switch, and still carry one its harness names.
 func TestALaunchedRunnerDoesNotInheritTheRoomsDebugSwitches(t *testing.T) {
 	d := testDaemon(t)
-	t.Setenv("ATRIUM_TEST_ENV_DUMP", "1")
+	dump := dumpEnvTo(t, t.TempDir())
 	t.Setenv(inputlag.Env, "1")
 	t.Setenv("ATRIUM_DEBUG_SOMETHING_ELSE", "1")
 	if _, err := d.st.SaveHarness(store.Harness{
@@ -56,7 +74,7 @@ func TestALaunchedRunnerDoesNotInheritTheRoomsDebugSwitches(t *testing.T) {
 
 	var raw []byte
 	testwait.Eventually(t, 10*time.Second, "the runner to write its environment", func() bool {
-		b, err := os.ReadFile(filepath.Join(dir, "env.txt"))
+		b, err := os.ReadFile(dump)
 		raw = b
 		return err == nil
 	})
@@ -74,7 +92,7 @@ func TestALaunchedRunnerDoesNotInheritTheRoomsDebugSwitches(t *testing.T) {
 	if seen["ATRIUM_DEBUG_ASKED_FOR"] != "yes" {
 		t.Error("a debug switch the harness named itself did not reach the runner")
 	}
-	if seen["ATRIUM_TEST_ENV_DUMP"] != "1" {
+	if seen[envDumpVar] != dump {
 		t.Error("an unrelated inherited variable was dropped")
 	}
 }
@@ -86,7 +104,6 @@ func TestALaunchedClaudeRunnerGetsTheStoredRoomAuthToken(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("ATRIUM_TEST_ENV_DUMP", "1")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "inherited")
 	dir := filepath.Join(home, ".atrium", "room-auth")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -107,10 +124,11 @@ func TestALaunchedClaudeRunnerGetsTheStoredRoomAuthToken(t *testing.T) {
 			t.Fatal(err)
 		}
 		cwd := t.TempDir()
+		dump := dumpEnvTo(t, t.TempDir())
 		_, _ = d.Launch(shared.LaunchRequest{Harness: id, Cwd: cwd, SpawnedBy: store.HumanLauncher})
 		var raw []byte
 		testwait.Eventually(t, 10*time.Second, "the runner to write its environment", func() bool {
-			b, err := os.ReadFile(filepath.Join(cwd, "env.txt"))
+			b, err := os.ReadFile(dump)
 			raw = b
 			return err == nil
 		})

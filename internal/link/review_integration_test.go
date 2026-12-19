@@ -43,7 +43,7 @@ func TestAReviewLaunchWritesTheRulesAndTheBaseAheadOfTheCallersBrief(t *testing.
 	defer srv.Close()
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/work/dir", Kind: "review", Base: "main", Brief: "look at the tests too"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Kind: "review", Base: "main", Brief: "look at the tests too"})
 	if err != nil {
 		t.Fatal(err)
 	}

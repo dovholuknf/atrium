@@ -79,7 +79,7 @@ func TestStdioLaunchSendsSuperleanAndWarnsWhenARoomDropsIt(t *testing.T) {
 	}
 	t.Setenv("ATRIUM_LOCATION", loc)
 	t.Setenv("ATRIUM_SHARED_LOCATION", "-")
-	in := LaunchInput{Item: "f-test", Cwd: "/w", Superlean: true}
+	in := LaunchInput{StayOpen: true, Item: "f-test", Cwd: t.TempDir(), Superlean: true}
 
 	_, out, err := launchHandler(context.Background(), nil, in)
 	if err != nil {
@@ -98,7 +98,7 @@ func TestStdioLaunchSendsSuperleanAndWarnsWhenARoomDropsIt(t *testing.T) {
 	}
 	// A launch that did not ask sends nothing and warns of nothing.
 	sent = "unset"
-	_, out, err = launchHandler(context.Background(), nil, LaunchInput{Item: "f-test", Cwd: "/w"})
+	_, out, err = launchHandler(context.Background(), nil, LaunchInput{StayOpen: true, Item: "f-test", Cwd: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

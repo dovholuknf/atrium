@@ -1034,12 +1034,15 @@ async function cleanUpTrashNow(id, t, asked) {
     // to go to the trash too. His main checkout and a folder atrium may not remove offer nothing.
     const own = !f || (f.tangent && !f.why);
     const theirs = !own && !f.main && !f.why;
-    const ok = await askUser({
+    // A throwaway holds nothing worth a trash. Work only its folder has still asks, with the box ticked.
+    const throwaway = own && !!(t && t.throwaway);
+    const quick = throwaway && !(f && (f.dirty || f.unpushed));
+    const ok = quick || await askUser({
       plain: true,
       title: `Terminate ${title}?`,
       body: own
         ? `Ends the session and the card, and moves them to the trash for ${TRASH_DAYS} days. The card's menu ` +
-          `restores it.<div class="field"><label class="check"><input type="checkbox" id="ask-skip-trash">` +
+          `restores it.<div class="field"><label class="check"><input type="checkbox" id="ask-skip-trash"${throwaway ? " checked" : ""}>` +
           `<span>delete it now instead (cannot be undone)</span></label></div>`
         : theirs
           ? `Ends the session and the card. Its files stay.<div class="field"><label class="check">` +
@@ -1049,7 +1052,7 @@ async function cleanUpTrashNow(id, t, asked) {
       buttons: [{ label: "cancel", value: null }, { label: own ? "move to the trash" : "terminate", value: true, style: "danger" }]
     });
     if (!ok) return;
-    const skipTrash = own && document.getElementById("ask-skip-trash").checked;
+    const skipTrash = own && (quick || document.getElementById("ask-skip-trash").checked);
     if (!skipTrash) { await trashCard(id, title, theirs && document.getElementById("ask-adopt").checked); return; }
     adopt = !!(f && !f.why && f.tangent);
     if (adopt && (f.dirty || f.unpushed)) {

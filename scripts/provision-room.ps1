@@ -77,16 +77,16 @@
 # usual one on a machine whose provision stopped early is that claude has no atrium-control tools, because the `mcp` step
 # never ran: rerun without -SmokeOnly.
 #
-# THE ACCOUNT. `-User localai` says the account the room must run as. It is
+# THE ACCOUNT. `-User agents` says the account the room must run as. It is
 # checked over the ssh login and never created: making an account needs admin, and
 # provisioning runs without it. A missing account prints the one command an
-# administrator runs (`net user localai /add`, `sysadminctl -addUser localai` or
-# `sudo useradd -m localai`) and stops with exit 11. An account that exists but is
-# not the ssh login is exit 1: target `localai@host`.
+# administrator runs (`net user agents /add`, `sysadminctl -addUser agents` or
+# `sudo useradd -m agents`) and stops with exit 11. An account that exists but is
+# not the ssh login is exit 1: target `agents@host`.
 #
-# THE LOCALAI ACCOUNT AND THE SHARED FOLDER (backlog 75), for a NEW machine, one with no manifest and no room.json.
-# With no -User, the account must be localai, checked exactly as -User is: missing prints the command and stops with
-# exit 11, and an ssh login that is not localai is exit 1. A machine that already is a room is left alone and the
+# THE AGENTS ACCOUNT AND THE SHARED FOLDER (backlog 75), for a NEW machine, one with no manifest and no room.json.
+# With no -User, the account must be agents, checked exactly as -User is: missing prints the command and stops with
+# exit 11, and an ssh login that is not agents is exit 1. A machine that already is a room is left alone and the
 # `account` line says `skip ... already provisioned under <login>` (sg3 stays on claude). `-KeepAccount` is the explicit
 # opt-out for a new machine that runs under its own login. Then `shared-folder` makes C:\Users\Public\atrium,
 # /Users/Shared/atrium or /srv/atrium, or when the login may not (usually /srv) fails with exit 12 and the one command an
@@ -95,7 +95,7 @@
 # points the room at it (`git-root`, a `warn` with the command when the room is already running).
 # `-Check` runs the steps up to here read only and ends, so it changes nothing and needs no admin. A rerun skips both.
 #
-# THE WORK ROOT. `-WorkRoot V:\localai` keeps everything an agent writes on the work drive, nothing of it on the system
+# THE WORK ROOT. `-WorkRoot V:\agents` keeps everything an agent writes on the work drive, nothing of it on the system
 # drive, and takes the place of the shared folder: <work>\git (git_root, scm_root and the clones with their -worktrees
 # folders), <work>\reviews (reviews_root), <work>\handoff (context_handoff_dir) and <work>\cache for npm, go (GOMODCACHE and
 # GOCACHE), pip and cargo, which are written as each tool's own user file (.npmrc, go env, pip.ini, CARGO_HOME), never a
@@ -238,13 +238,13 @@ param(
     [switch] $Restart,
     [switch] $Yes,
     [switch] $Force,
-    # The account the room must run as, for example localai. Checked, never created: see "the account".
+    # The account the room must run as, for example agents. Checked, never created: see "the account".
     [string] $User,
-    # A NEW machine must be provisioned as localai: see "the localai account". -KeepAccount is the explicit opt-out, for a
+    # A NEW machine must be provisioned as agents: see "the agents account". -KeepAccount is the explicit opt-out, for a
     # machine that runs under another account (sg3 on claude), and -NoSharedFolder keeps the clones in ~/git.
     [switch] $KeepAccount,
     [switch] $NoSharedFolder,
-    # An absolute folder on the work drive, such as V:\localai: the clones, reviews, hand-offs and the tool caches all go under
+    # An absolute folder on the work drive, such as V:\agents: the clones, reviews, hand-offs and the tool caches all go under
     # it, nothing of them on the system drive. See "the work root". Takes the place of the shared folder.
     [string] $WorkRoot,
     # The operator's agents and skills are installed from the hub's mirror of -AgentPackRepo into the account's ~/.claude,
@@ -533,6 +533,50 @@ function Get-HubRoom {
     $r.Out | Where-Object { $_ -match "^$([regex]::Escape($room))\s" } | Select-Object -First 1
 }
 
+# Select-JoinTransport picks the one transport a room joins over. A hub may serve several (`--transport direct,ziti`),
+# and $served is that list as the hub's command line has it. In order:
+#
+#   1. a hub that serves one transport: that one.
+#   2. what room.json says the remote joined over, when the hub serves it. A room that has joined keeps its transport on
+#      a rerun, -SmokeOnly and -Restart, so none of them needs -ZitiJwt again. Moving it takes -Remove first.
+#   3. ziti, when the operator gave -ZitiJwt or -ZitiJwtCommand and the hub serves it. A room on another subnet cannot
+#      dial the hub's direct link, and the JWT is how the operator says so.
+#   4. what the manifest records, when the hub serves it: a run that wrote the manifest and failed before the join.
+#   5. direct when the hub serves it, else the first.
+#
+# It answers the transport and, when it was not plain rule 1 or 5, why, for the hub step's line.
+function Select-JoinTransport {
+    param([string] $served, [bool] $zitiAsked, [string] $joined, [string] $recorded)
+    $tl = @("$served" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($tl.Count -eq 0) { return [pscustomobject]@{ Transport = 'direct'; Why = $null } }
+    if ($tl.Count -eq 1) { return [pscustomobject]@{ Transport = $tl[0]; Why = $null } }
+    $all = $tl -join ','
+    if ($joined -and $joined -in $tl) {
+        $why = "the hub serves $all, and the room already joined over $joined"
+        if ($zitiAsked -and $joined -ne 'ziti') { $why += '. the JWT is not used: -Remove the room first to move it to ziti' }
+        return [pscustomobject]@{ Transport = $joined; Why = $why }
+    }
+    if ($zitiAsked -and 'ziti' -in $tl) {
+        return [pscustomobject]@{ Transport = 'ziti'; Why = "the hub serves $all, and a ziti JWT was given" }
+    }
+    if ($recorded -and $recorded -in $tl) {
+        return [pscustomobject]@{ Transport = $recorded; Why = "the hub serves $all, and the manifest records $recorded" }
+    }
+    $t = if ('direct' -in $tl) { 'direct' } else { $tl[0] }
+    [pscustomobject]@{ Transport = $t; Why = $null }
+}
+
+# Get-StaleHubTransport reads the hub's `rooms ls` line for a room. When the room never connected and the hub holds it
+# over another transport than $transport, it answers that other transport, else $null. `rooms token` mints over the
+# transport the hub holds, so such an entry, left by a run that failed at the join, has to be added again. A room that
+# has connected is never answered here: it belongs to some machine.
+function Get-StaleHubTransport {
+    param([string] $line, [string] $transport)
+    if (-not $line -or $line -notmatch 'never connected') { return $null }
+    $held = @($line.Trim() -split '\s+')[1]
+    if ($held -and $held -ne $transport) { $held } else { $null }
+}
+
 # Get-HubLog names where the hub's log is, for an attach that did not happen. The hub's stderr goes wherever whoever
 # started it sent it, so this is the live layout's `hub.err` beside the hub dir when there is one.
 function Get-HubLog {
@@ -619,20 +663,20 @@ function Test-Account {
 }
 if ($User) { Test-Account $User $false }
 
-# THE LOCALAI ACCOUNT, for a machine added from now on (backlog 75). Once the state is read, a NEW machine, one with no
-# manifest and no room.json, must be provisioned as localai: the same check as -User, so a missing account prints the
+# THE AGENTS ACCOUNT, for a machine added from now on (backlog 75). Once the state is read, a NEW machine, one with no
+# manifest and no room.json, must be provisioned as agents: the same check as -User, so a missing account prints the
 # command and stops with 11. A machine that already is a room is left alone, whatever account it runs under (sg3 on
 # claude), and -KeepAccount is the explicit opt-out for a new machine that is meant to run under its own login.
 # Returns $true for a new machine that is to get the shared folder.
 function Invoke-LocalAiCheck {
     if ($User) { return -not ($manifest -or $state.joinedroom) }
-    if ($KeepAccount) { Step 'account' 'skip' '-KeepAccount, so the room runs as the ssh login and localai is not checked'; return $false }
+    if ($KeepAccount) { Step 'account' 'skip' '-KeepAccount, so the room runs as the ssh login and agents is not checked'; return $false }
     if ($manifest -or $state.joinedroom) {
         $who = (ConvertFrom-KeyValue (Invoke-Remote $(if ($os -eq 'windows') { "'login=' + `$env:USERNAME" } else { 'echo login=$(id -un)' })).Out).login
-        Step 'account' 'skip' "already provisioned$(if ($who) { " under $who" }), left alone. localai applies to new machines only"
+        Step 'account' 'skip' "already provisioned$(if ($who) { " under $who" }), left alone. agents applies to new machines only"
         return $false
     }
-    Test-Account 'localai' $true
+    Test-Account 'agents' $true
     $true
 }
 
@@ -653,37 +697,9 @@ if (-not $HubExe) { $HubExe = if ($hub.Exe) { $hub.Exe } else { (Get-Command atr
 if (-not $HubDir) { $HubDir = $hub.Dir }
 if (-not $HubAddr) { $HubAddr = if ($hub.Addr) { $hub.Addr } else { '127.0.0.1:7778' } }
 if (-not $HubExe) { Fail 'hub' 1 'no running hub and no atrium on PATH. pass -HubExe' }
-$transport = if ($hub.Transport) { $hub.Transport } else { 'direct' }
-# A hub may serve several (`--transport direct,ziti`). A room joins over one: direct when the hub has it, else the first.
-if ($transport -match ',') { $tl = @($transport -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }); $transport = if ('direct' -in $tl) { 'direct' } else { $tl[0] } }
 $zitiService = if ($hub.Service) { $hub.Service } else { 'atrium-hub' }
 if (-not $Link) { $Link = if ($hub.Link) { $hub.Link } else { '127.0.0.1:7779' } }
 if (-not $LinkAdvertise) { $LinkAdvertise = $hub.Advertise }
-
-switch ($transport) {
-    'direct' {
-        if (-not $LinkAdvertise) {
-            if ($Link -match '^(127\.|localhost|\[::1\])') {
-                Fail 'hub' 1 "the hub's link is on loopback ($Link), which no other machine can dial. start it with --link and --link-advertise"
-            }
-            $LinkAdvertise = $Link
-        }
-        $hubId = "direct:$LinkAdvertise"
-        $says = "direct, rooms dial $LinkAdvertise"
-    }
-    'ziti' { $hubId = "ziti:$zitiService"; $says = "ziti, rooms dial the service $zitiService" }
-    'zrok' { $hubId = 'zrok'; $says = 'zrok, rooms dial its private share' }
-    default { Fail 'hub' 1 "the hub links over $transport, which this script does not know" }
-}
-# zrok takes most of a minute to let a new access dial a share, measured
-# 2026-09-28, so its default wait is longer.
-if ($transport -eq 'zrok' -and -not $PSBoundParameters.ContainsKey('AttachTimeout')) { $AttachTimeout = 180 }
-try {
-    $h = Invoke-RestMethod -Uri "http://$HubAddr/_hub/health" -TimeoutSec 5
-    Step 'hub' 'ok' "$says, $($h.rooms) attached now"
-} catch {
-    Step 'hub' 'warn' "$says, but http://$HubAddr/_hub/health did not answer"
-}
 
 # ── 3. what the remote already has ──────────────────────────────────────────
 
@@ -762,6 +778,38 @@ if ($state.joinedroom) {
     $joinedId = switch ($jt) { 'direct' { "direct:$($state.joinedhub)" } 'ziti' { "ziti:$($state.joinedservice)" } default { $jt } }
 }
 
+# THE TRANSPORT THIS ROOM JOINS OVER, chosen here and not with the hub above, because a rerun takes it from what the
+# remote already is (room.json, then the manifest). See Select-JoinTransport.
+$joinedTransport = if ($state.joinedroom) { $jt } else { $null }
+$pick = Select-JoinTransport $hub.Transport ([bool] ($ZitiJwt -or $ZitiJwtCommand)) $joinedTransport "$($manifest.transport)"
+$transport = $pick.Transport
+
+switch ($transport) {
+    'direct' {
+        if (-not $LinkAdvertise) {
+            if ($Link -match '^(127\.|localhost|\[::1\])') {
+                Fail 'hub' 1 "the hub's link is on loopback ($Link), which no other machine can dial. start it with --link and --link-advertise"
+            }
+            $LinkAdvertise = $Link
+        }
+        $hubId = "direct:$LinkAdvertise"
+        $says = "direct, rooms dial $LinkAdvertise"
+    }
+    'ziti' { $hubId = "ziti:$zitiService"; $says = "ziti, rooms dial the service $zitiService" }
+    'zrok' { $hubId = 'zrok'; $says = 'zrok, rooms dial its private share' }
+    default { Fail 'hub' 1 "the hub links over $transport, which this script does not know" }
+}
+if ($pick.Why) { $says += " ($($pick.Why))" }
+# zrok takes most of a minute to let a new access dial a share, measured
+# 2026-09-28, so its default wait is longer.
+if ($transport -eq 'zrok' -and -not $PSBoundParameters.ContainsKey('AttachTimeout')) { $AttachTimeout = 180 }
+try {
+    $h = Invoke-RestMethod -Uri "http://$HubAddr/_hub/health" -TimeoutSec 5
+    Step 'hub' 'ok' "$says, $($h.rooms) attached now"
+} catch {
+    Step 'hub' 'warn' "$says, but http://$HubAddr/_hub/health did not answer"
+}
+
 # Save-Manifest writes the manifest as it now stands, and makes the folders
 # every later step writes into.
 function Save-Manifest {
@@ -838,7 +886,7 @@ function Set-ManifestStateDir {
 }
 
 # THE SHARED FOLDER, for a new machine (backlog 75): a local path that holds the repository clones, readable by the
-# operator's account and by localai. C:\Users\Public\atrium, /Users/Shared/atrium, /srv/atrium. Made when the ssh login
+# operator's account and by agents. C:\Users\Public\atrium, /Users/Shared/atrium, /srv/atrium. Made when the ssh login
 # may, and when it may not (usually /srv on Linux) the step fails with the one command an administrator runs, exit 12,
 # having changed nothing. -Check only reports. Returns the path, or $null when there is to be none.
 function Invoke-SharedFolder {
@@ -921,7 +969,7 @@ function Show-SetupRows {
 $sharedDir = $null
 if (-not ($Remove -or $Restart -or $SmokeOnly)) {
     $newMachine = Invoke-LocalAiCheck
-    $acctName = if ($User) { $User } else { 'localai' }
+    $acctName = if ($User) { $User } else { 'agents' }
     # THE WORK ROOT, from -WorkRoot, else the one a first run recorded. With one, it takes the place of the shared folder: the
     # clones, reviews, hand-offs and caches all go under it, so there is no shared folder to make.
     $workRoot = if ($WorkRoot) { $WorkRoot } elseif ($manifest -and $manifest.workroot) { "$($manifest.workroot)" } else { $null }
@@ -2138,6 +2186,14 @@ if ($state.joinedroom -eq $Name -and $joinedId -eq $hubId) {
     $mintFlags = @('--link', $Link)
     if ($LinkAdvertise) { $mintFlags += @('--link-advertise', $LinkAdvertise) }
     if ($transport -eq 'ziti') { $mintFlags += @('--service', $zitiService) }
+    $replaced = $null
+    $stale = Get-StaleHubTransport $line $transport
+    if ($stale) {
+        $rm = Invoke-Hub @('rooms', 'rm', $Name)
+        if ($rm.Code -ne 0) { Fail 'join' 4 "the hub holds $Name over $stale, it never connected, and it would not remove it to add it over $transport" $rm.Out }
+        $replaced = $stale
+        $line = $null
+    }
     if (-not $line) {
         $a = Invoke-Hub (@('rooms', 'add', $Name, '--transport', $transport) + $mintFlags)
         if ($a.Code -ne 0) { Fail 'join' 4 "the hub would not add $Name" $a.Out }
@@ -2189,6 +2245,7 @@ if ($state.joinedroom -eq $Name -and $joinedId -eq $hubId) {
     $detail = "joined as $Name over $transport"
     if ($transport -eq 'direct') { $detail += " to $LinkAdvertise" }
     if ($transport -eq 'ziti') { $detail += ", identity enrolled on the remote" }
+    if ($replaced) { $detail += ". the hub's entry for it over $replaced, which never connected, was added again over $transport" }
     Step 'join' 'done' $detail
 }
 # WHERE THE JOIN WROTE room.json, kept for -Restart (see Get-StateDirs).
@@ -2320,12 +2377,12 @@ $sources = @{
     opencode = 'https://registry.npmjs.org/opencode-ai'
     crush    = 'https://registry.npmjs.org/@charmland/crush'
     qwen     = 'https://registry.npmjs.org/@qwen-code/qwen-code'
-    pi       = 'https://registry.npmjs.org/@mariozechner/pi-coding-agent'
+    pi       = 'https://registry.npmjs.org/@earendil-works/pi-coding-agent'
     copilot  = 'https://registry.npmjs.org/@github/copilot'
     gemini   = 'https://registry.npmjs.org/@google/gemini-cli'
 }
 # These come from npm alone: node and npm must already be on the room's PATH.
-$npmPackage = @{ opencode = 'opencode-ai'; crush = '@charmland/crush'; qwen = '@qwen-code/qwen-code'; pi = '@mariozechner/pi-coding-agent'; copilot = '@github/copilot'; gemini = '@google/gemini-cli' }
+$npmPackage = @{ opencode = 'opencode-ai'; crush = '@charmland/crush'; qwen = '@qwen-code/qwen-code'; pi = '@earendil-works/pi-coding-agent'; copilot = '@github/copilot'; gemini = '@google/gemini-cli' }
 function Get-InstallScript {
     param([string] $runner)
     $url = $sources[$runner]

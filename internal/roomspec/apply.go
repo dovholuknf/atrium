@@ -3,12 +3,14 @@ package roomspec
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/dovholuknf/atrium/internal/runnersetup"
+	"github.com/dovholuknf/atrium/internal/base/packlayout"
 )
 
 // Host is a machine an apply may change: the plan's View, and the means to write.
@@ -315,6 +317,9 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 			}
 		}
 		st, d := PackVerdict(rec, have, latest, need)
+		if iss := ClaudeMDIssue(v.FS, dir); st == StatusOK && layout.Memory && iss != "" {
+			st, d = StatusWarn, iss+". run `atrium room setup --apply` to install it"
+		}
 		add(name, st, d)
 		return
 	}
@@ -328,7 +333,7 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 		add(name, StatusFail, fmt.Sprintf("could not get the pack %s: %v", full.Repo, err))
 		return
 	}
-	if src, err = forRunner(src, layout); err != nil {
+	if src, err = forRunner(src, pk.Runner, layout); err != nil {
 		add(name, StatusFail, fmt.Sprintf("the pack %s has nothing for %s: %v", full.Repo, pk.Runner, err))
 		return
 	}
@@ -348,6 +353,9 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 	if len(src.Skipped) > 0 {
 		notes = append(notes, "not given, a link in the repo: "+strings.Join(src.Skipped, ", "))
 	}
+	if len(src.Ignored) > 0 {
+		notes = append(notes, "the manifest names "+strings.Join(src.Ignored, " and ")+" for "+pk.Runner+", which has none")
+	}
 	extra := ""
 	if len(notes) > 0 {
 		extra = ". " + strings.Join(notes, ". ")
@@ -360,14 +368,54 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 	default:
 		add(name, StatusDone, fmt.Sprintf("the agent pack is at %s: %d files, %d written%s", short, res.Files, res.Changed, extra))
 	}
+	if len(res.Refused) == 0 && layout.Memory {
+		claudeMDSteps(host.FS, dir, src, res, res.Changed > 0 || res.Was != src.Commit, add)
+	}
 	if len(res.Refused) == 0 {
 		lk.Packs = append(lk.Packs, PackLock{Runner: pk.Runner, Repo: full.Repo, Commit: src.Commit, Files: res.Files})
 	}
 }
 
-// forRunner is the part of a pack a runner reads: agents only where it has them, skills only where it has them. A pack with
+// claudeMDSteps says what became of CLAUDE.md, and sets the env the pack's manifest names in the runner's settings.json.
+func claudeMDSteps(f FS, dir string, src *PackSource, res PackResult, moved bool, add func(step, status, detail string)) {
+	if _, ok := src.Files[ClaudeMDRel]; !ok {
+		if moved {
+			add("claude-md", StatusSkip, fmt.Sprintf("%s names no memory file for claude in %s, so no CLAUDE.md was installed", src.Repo, ManifestFile))
+		}
+	} else {
+		to := dir + "/" + ClaudeMDRel
+		switch fi, err := f.Lstat(to); {
+		case len(res.Kept) > 0:
+			add("claude-md", StatusWarn, to+" is a link whose target differs from the pack's memory file. it was left as it is")
+		case err == nil && IsLink(fi):
+			add("claude-md", StatusOK, to+" is a link and its target has the pack's content. it was left as it is")
+		default:
+			add("claude-md", StatusOK, to+" is the pack's memory file")
+		}
+	}
+	keys := make([]string, 0, len(src.Env))
+	for k := range src.Env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		changed, note, err := SetSettingsEnv(f, dir+"/settings.json", k, src.Env[k])
+		switch {
+		case err != nil:
+			add("claude-env", StatusWarn, err.Error())
+		case note != "":
+			add("claude-env", StatusWarn, note)
+		case changed:
+			add("claude-env", StatusDone, k+"="+src.Env[k]+" is in the env of "+dir+"/settings.json")
+		default:
+			add("claude-env", StatusOK, k+" is already set in "+dir+"/settings.json")
+		}
+	}
+}
+
+// forRunner is the part of a pack a runner reads: agents and skills where it has them, and what the manifest gives it. A pack with
 // none of what the runner reads is an error, so a repository with no folder for it is said and not installed as nothing.
-func forRunner(src *PackSource, l runnersetup.PackLayout) (*PackSource, error) {
+func forRunner(src *PackSource, runner string, l packlayout.Layout) (*PackSource, error) {
 	out := *src
 	out.Files = map[string][]byte{}
 	for rel, b := range src.Files {
@@ -376,6 +424,13 @@ func forRunner(src *PackSource, l runnersetup.PackLayout) (*PackSource, error) {
 			out.Files[rel] = b
 		}
 	}
+	if src.Manifest != nil {
+		files, env, ignored := src.Manifest.resolve(runner, l.Dir, l.Memory, src.Extra)
+		maps.Copy(out.Files, files)
+		out.Env, out.Ignored = env, ignored
+	}
+	_, has := out.Files[ClaudeMDRel]
+	out.NoClaudeMD = l.Memory && !has
 	if len(out.Files) == 0 {
 		return nil, errors.New("no agents or skills it reads")
 	}

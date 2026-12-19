@@ -791,7 +791,7 @@ async function yqSay(id, text, said) {
   }
   const d = String((r && r.delivered) || "queued");
   const how = d === "terminal" ? "typed into its terminal now" : d === "undeliverable" ? "queued, but nothing will read it until it runs again"
-    : d === "queued-unconfirmed" ? "queued, delivery is not confirmed" : "queued, it reaches the agent when its input is clear";
+    : d === "queued-unconfirmed" ? "queued, delivery is not confirmed" : "queued, the agent reads it at its next step";
   yqView.sent = { to, bad: d === "undeliverable", line: (said ? said[0].toUpperCase() + said.slice(1) : "Sent") + " to " + to + ": " + how + "." + (r && r.warning ? " " + r.warning : "") };
   toast(said || "sent", "to " + to + ": " + how);
   if (typeof refreshSoon === "function") refreshSoon();

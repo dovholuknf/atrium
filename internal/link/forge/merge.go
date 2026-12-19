@@ -1021,7 +1021,7 @@ func (p *Service) mergeLaunchMerger(ctx context.Context, m hubstore.MergeRequest
 	}
 	in := ctl.LaunchInput{
 		Title: title, Repo: mergerRepo(m.Repo), Branch: MergerBranch(m.N),
-		Item: spec, Superlean: relaySuperlean(true), Brief: MergerBrief(m, res), Prompt: "Read BRIEF.md and do what it says.",
+		Item: spec, Lifetime: "work", Superlean: relaySuperlean(true), Brief: MergerBrief(m, res), Prompt: "Read BRIEF.md and do what it says.",
 		Why:  fmt.Sprintf("merge request %d did not merge onto claude/main", m.N),
 		Tags: []string{"atrium:merger", "atrium:merge:" + strconv.FormatInt(m.N, 10)},
 	}

@@ -1747,7 +1747,8 @@ async function roomsSetupSection(browser, base) {
   const wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
   mock.hubMode = true;
   mock.roomGAttached = true;
-  const hooksIssue = { answering: true, hooks_missing: 3, hooks_stale: 1, issues: [{ kind: "hooks", text: "atrium claude hooks: 3 missing, 1 stale" }] };
+  const hooksIssue = { answering: true, hooks_missing: 3, hooks_stale: 1, issues: [{ kind: "hooks", text: "atrium claude hooks: 3 missing, 1 stale" },
+    { kind: "pack", text: "agent pack 66366ed, hub has 1a2b3c4" }] };
   mock.ALPHA.setup = { answering: true, hooks_missing: 0, issues: [{ kind: "build", text: "runs a different atrium build than the hub (bbbbbbbb, hub aaaaaaaa)" }] };
   mock["ROOM-G"].setup = hooksIssue;
   mock.ALPHA.local = true;
@@ -1770,6 +1771,8 @@ async function roomsSetupSection(browser, base) {
     let s = await pill();
     has("the pill is not warning", s.warn, s);
     has("the tip does not name room-g's hooks", /room-g[^\n]*\n(  [^\n]*\n)*  hooks: 3 missing, 1 stale/.test(s.tip), s);
+    has("the tip does not name room-g's old agent pack", /room-g[^\n]*\n(  [^\n]*\n)*  pack: agent pack 66366ed, hub has 1a2b3c4/.test(s.tip), s);
+    has("an old agent pack is not plain", await p.evaluate(() => [...document.querySelectorAll("#setuppop .it")].some(i => /agent pack 66366ed/.test(i.textContent) && !i.classList.contains("warn") && !i.classList.contains("red"))), s);
     has("the tip does not name alpha's build", /alpha[^\n]*\n  build: runs a different atrium build/.test(s.tip), s);
     has("the tip does not name room-g's commit as stale", /room-g[^\n]*\n(  [^\n]*\n)*  build: runs commit bbbbbbb2, hub aaaaaaa1/.test(s.tip), s);
     has("the hub's own room is called stale", /alpha[^\n]*\n  build: runs a different atrium build/.test(s.tip) && !/runs commit aaaaaaa1/.test(s.tip), s);
@@ -1803,7 +1806,8 @@ async function roomsSetupSection(browser, base) {
       text: r.textContent })));
     let r = await rows();
     const roomG = r.find(x => x.name === "room-g"), alpha = r.find(x => x.name === "alpha");
-    has("room-g's row does not show the hooks problem with a fix", roomG && roomG.lines.length === 1 && roomG.lines[0].kind === "hooks" && roomG.lines[0].fix, roomG);
+    has("room-g's row does not show the hooks problem with a fix", roomG && roomG.lines.length === 2 && roomG.lines[0].kind === "hooks" && roomG.lines[0].fix, roomG);
+    has("room-g's row does not say its old agent pack in plain text", roomG.lines[1].kind === "pack" && !roomG.lines[1].fix && /66366ed, hub has 1a2b3c4/.test(roomG.lines[1].text), roomG);
     has("alpha's row does not say the build differs, or it has a button", alpha && alpha.lines.length === 1 &&
       alpha.lines[0].kind === "build" && !alpha.lines[0].fix, alpha);
     if (shots) await (await p.$("#room-list")).screenshot({ path: path.join(shots, "row-after.png") });

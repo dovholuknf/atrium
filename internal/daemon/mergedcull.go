@@ -141,7 +141,7 @@ func (d *Daemon) exitMergedWork(items []*store.WorkItem, into string, branches [
 	var exited []string
 	for _, w := range items {
 		t, err := d.st.Get(w.TaskID)
-		if err != nil || t.Lifetime != store.LifetimeWork || !d.isWorker(t) || w.HeldBy != "" {
+		if err != nil || t.Lifetime != store.LifetimeWork || staysOpen(t) || !d.isWorker(t) || w.HeldBy != "" {
 			continue
 		}
 		if d.sup.Get(t.ID) == nil || strings.TrimSpace(t.Worktree) == "" {
@@ -182,7 +182,7 @@ func (d *Daemon) markIfMerged(w *store.WorkItem, into string, branches []string,
 	if !d.isWorker(t) {
 		return fail("not a worker")
 	}
-	if t.Lifetime != store.LifetimeWork {
+	if t.Lifetime != store.LifetimeWork || staysOpen(t) {
 		return fail("not a work card")
 	}
 	if w.HeldBy != "" {

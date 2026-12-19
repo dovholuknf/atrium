@@ -118,15 +118,6 @@ let swLoaded = false;
 
 function switcherDlg() { return document.getElementById("switcher"); }
 
-// The field on show: the query, or the worktree name on the name step.
-function swField() { return document.getElementById(repoNaming ? "sw-nm" : "sw-q"); }
-
-// Whether closing would lose something typed. A name step still on its default has lost nothing.
-function swDirty() {
-  const v = swField().value.trim();
-  return repoNaming ? v !== repoWorkBranch().slice("claude/".length) : v !== "";
-}
-
 function toggleSwitcher() {
   const dlg = switcherDlg();
   if (!dlg) return;
@@ -142,6 +133,8 @@ async function openSwitcher(opts) {
   if (!dlg) return;
   const link = !!(opts && opts.link);
   const url = (opts && opts.url) || "";
+  // A name step the last close has not ended yet (its close event is a task and may run after this) must not paint the list.
+  if (typeof repoNameEnd === "function") repoNameEnd();
   swQuery = url;
   swSel = 0;
   const q = document.getElementById("sw-q");

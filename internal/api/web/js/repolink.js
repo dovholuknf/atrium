@@ -319,5 +319,6 @@ function repoHowPaint(branch) {
     repoNaming.open = !repoNaming.open;
     paintSwitcher();
   });
-  switcherDlg().addEventListener("close", repoNameEnd);
+  // A close event that arrives after the bar has opened again belongs to the old one and must not end the new name step.
+  switcherDlg().addEventListener("close", () => { if (!switcherDlg().open) repoNameEnd(); });
 })();

@@ -132,7 +132,13 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 		if inner != "" && r.URL.Query().Get("dir") == "" {
 			dir = inner
 		} else {
-			writeErr(w, http.StatusConflict, errors.New(filepath.ToSlash(dir)+" is not a git checkout"))
+			why := filepath.ToSlash(dir) + " is not a git checkout"
+			if r.URL.Query().Get("summary") != "" && r.URL.Query().Get("probe") == "" {
+				// The board polls the summary for every card, and a card with no git has no changes.
+				writeJSON(w, http.StatusOK, walkDiffOut{Modes: map[string]int{}, Why: why})
+				return
+			}
+			writeErr(w, http.StatusConflict, errors.New(why))
 			return
 		}
 	}

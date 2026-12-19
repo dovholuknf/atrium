@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -18,6 +19,9 @@ import (
 // by either is read by both.
 const RecordFile = "atrium-agent-pack.json"
 
+// ClaudeMDRel is the operator's global CLAUDE.md inside the claude pack's folder, which the pack's manifest names a file for.
+const ClaudeMDRel = "CLAUDE.md"
+
 // PackSource is a pack as fetched: the commit, and each file as a path relative to the pack's folder ("agents/x.md",
 // "skills/n/SKILL.md") with its bytes. Pin repo and commit, never vendor.
 type PackSource struct {
@@ -25,6 +29,14 @@ type PackSource struct {
 	Files                map[string][]byte
 	// Skipped names what a pack is not given: a symlink in the repo (a skill that is a link into another repository).
 	Skipped []string
+	// Manifest is the pack's atrium-pack.yaml, nil when it has none, and Extra the files it names by their path in the pack.
+	Manifest *Manifest
+	Extra    map[string][]byte
+	// Env is what forRunner took from the manifest for the runner's settings, and Ignored what the runner has no use for.
+	Env     map[string]string
+	Ignored []string
+	// NoClaudeMD is a claude pack whose manifest names no memory file, said so the record can tell it from an older pack.
+	NoClaudeMD bool
 }
 
 // PackRecord is the record of what was installed and from where.
@@ -35,12 +47,15 @@ type PackRecord struct {
 	Agents      []string          `json:"agents"`
 	Skills      []string          `json:"skills"`
 	Files       map[string]string `json:"files"`
+	NoClaudeMD  bool              `json:"no_claude_md,omitempty"`
 	InstalledAt string            `json:"installed_at,omitempty"`
 }
 
 // PackResult is what an install did, or would do.
 type PackResult struct {
 	Files, Changed int
+	// Kept is CLAUDE.md when it is a link that was left alone and its target differs from the pack's.
+	Kept []string
 	// Refused are files not written because a folder on their way is a link: the write would leave the runner's folder.
 	Refused []string
 	// Edited are files that were there, differ from the pack, and are not what the last pack wrote: someone edited them. They
@@ -62,7 +77,7 @@ func Sha(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:
 
 // NewRecord is the record for a pack.
 func NewRecord(src *PackSource) PackRecord {
-	rec := PackRecord{Repo: src.Repo, Branch: src.Branch, Commit: src.Commit, Files: map[string]string{}, Agents: []string{}, Skills: []string{}}
+	rec := PackRecord{Repo: src.Repo, Branch: src.Branch, Commit: src.Commit, Files: map[string]string{}, Agents: []string{}, Skills: []string{}, NoClaudeMD: src.NoClaudeMD}
 	skills := map[string]bool{}
 	for rel, b := range src.Files {
 		rec.Files[rel] = Sha(b)
@@ -118,7 +133,8 @@ func (base) MakeDirs(f FS, dirs []string) (int, error) {
 // InstallPack puts each file of the pack in dir as a real file. Rules, each one a review finding:
 //   - a folder BELOW dir that is a link or a junction would send the write to wherever it points, possibly outside dir: the
 //     file is refused and named. dir itself may be a link (a dotfiles layout): it is the account's.
-//   - a file that is a link, or a folder where a file belongs, is replaced by the real file.
+//   - a file that is a link, or a folder where a file belongs, is replaced by the real file. CLAUDE.md is the exception: a link
+//     there is the operator's own layout, so it is never replaced, and Kept names it when its target differs.
 //   - a file that is there, differs from the pack, and is not what the previous record says the last pack wrote has been edited
 //     here: it is replaced, and named in Edited.
 //   - nothing else in dir is touched, and the record is written only when files changed or the commit differs, and never when a
@@ -149,12 +165,17 @@ func (base) InstallPack(f FS, dir string, src *PackSource, prev *PackRecord, app
 		want := Sha(src.Files[rel])
 		have := ""
 		fi, err := f.Lstat(to)
-		if err == nil && !IsLink(fi) && !fi.IsDir() {
+		linkedMD := rel == ClaudeMDRel && err == nil && IsLink(fi)
+		if err == nil && (linkedMD || !IsLink(fi) && !fi.IsDir()) {
 			if b, rerr := f.ReadFile(to); rerr == nil {
 				have = Sha(b)
 			}
 		}
 		if have == want {
+			continue
+		}
+		if linkedMD {
+			res.Kept = append(res.Kept, rel)
 			continue
 		}
 		if have != "" {
@@ -186,8 +207,8 @@ func (base) InstallPack(f FS, dir string, src *PackSource, prev *PackRecord, app
 			return res, fmt.Errorf("write %s: %w", to, werr)
 		}
 	}
-	if apply && len(res.Refused) == 0 && (res.Changed > 0 || prev == nil || prev.Commit != src.Commit) {
-		rec := NewRecord(src)
+	rec := NewRecord(src)
+	if apply && len(res.Refused) == 0 && (res.Changed > 0 || prev == nil || prev.Commit != src.Commit || !sameRecordFiles(prev, &rec)) {
 		rec.InstalledAt = time.Now().UTC().Format(time.RFC3339)
 		b, err := json.MarshalIndent(rec, "", "  ")
 		if err != nil {
@@ -202,6 +223,39 @@ func (base) InstallPack(f FS, dir string, src *PackSource, prev *PackRecord, app
 		res.RecordWritten = true
 	}
 	return res, nil
+}
+
+// sameRecordFiles is whether a record names the same files with the same hashes, so an older record that lacks CLAUDE.md is
+// rewritten at the same commit.
+func sameRecordFiles(a, b *PackRecord) bool {
+	return a.NoClaudeMD == b.NoClaudeMD && maps.Equal(a.Files, b.Files)
+}
+
+// ClaudeMDIssue is what is wrong with the installed CLAUDE.md, or "" when it is as the pack's record says, or when there is no
+// pack or the pack's repo has none. A link is read through, so a link into the operator's own checkout is ok while its target is
+// the pack's file.
+func ClaudeMDIssue(r ReadFS, dir string) string {
+	rec := ReadRecord(r, dir)
+	if rec == nil || rec.NoClaudeMD {
+		return ""
+	}
+	short := rec.Commit
+	if len(short) > 9 {
+		short = short[:9]
+	}
+	want := rec.Files[ClaudeMDRel]
+	b, err := r.ReadFile(dir + "/" + ClaudeMDRel)
+	switch {
+	case want == "" && err != nil:
+		return fmt.Sprintf("CLAUDE.md is missing, and the agent pack at %s was installed before it carried one", short)
+	case want == "":
+		return fmt.Sprintf("the agent pack at %s was installed before it carried CLAUDE.md, so this one is not known to match", short)
+	case err != nil:
+		return fmt.Sprintf("CLAUDE.md is missing, the agent pack at %s has one", short)
+	case Sha(b) != want:
+		return fmt.Sprintf("CLAUDE.md differs from the agent pack at %s", short)
+	}
+	return ""
 }
 
 // unsafeRel is a pack path that is absolute, has a drive or a backslash, or climbs: a fetcher is not trusted to have cleaned it.

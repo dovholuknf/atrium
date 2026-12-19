@@ -1803,7 +1803,7 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 		p.hubRoutes().SSHKeysBoard(w, r)
 		return
 	}
-	if sub == "agent-pack" {
+	if sub == "agent-pack" || sub == "agent-pack/apply" {
 		p.serveAgentPackBoard(w, r)
 		return
 	}

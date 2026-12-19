@@ -309,7 +309,7 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"WHAT IT WRITES GOES IN GIT. A `cwd` that is not a git checkout on a `claude/*` branch is " +
 			"REFUSED, with the reason, so a writeup is not lost in a scratch folder. Use `repo` and `branch`, or " +
 			"pass `scratch: true` for work that is throwaway.\n\n" +
-			"CLOSE WHEN DONE OR LEFT OPEN is the one choice to make. `close_when_done: true` is parallel work that ends in a merge or a report: atrium exits its runner once its branch merges or a few seconds after its final `atrium_done`, and `atrium_say` with `wake: true` resumes it for another round. Leave it out for an investigation, a long conversation, or anything the human said to leave open.\n\n" +
+			"CLOSE WHEN DONE OR LEFT OPEN is the one choice to make. `close_when_done: true` is parallel work that ends in a merge or a report: atrium exits its runner once its branch merges or a few seconds after its final `atrium_done`, and `atrium_say` with `wake: true` resumes it for another round. For an investigation, a long conversation, or anything the human said to leave open, pass `stay_open: true` instead. A launch that says neither is refused: the end of a card's life is never left to a default. A worker whose branch merged into claude/main is closed by atrium on its own either way, unless it is held, tagged atrium:keep-open or atrium:investigation, or has uncommitted changes.\n\n" +
 			"Returns the card id. Use it with `atrium_say`, `atrium_exit` and `atrium task` in a shell, on another room too.",
 	}, audited(c, "ctl-launch", describeLaunch, c.launchHandler))
 
@@ -343,7 +343,7 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"atrium:subagent, one tagged atrium:keep-open or atrium:investigation, and one whose branch is not merged " +
 			"into `into` (default claude/main). `tip` is a merge proof: the room reclaims only if the worktree is on " +
 			"it. A worktree with uncommitted changes is kept, and the answer says why.\n\n" +
-			"A room reclaims a landed worker on its own after merged_cull_grace (a day unless set, `off` opts out). " +
+			"A room reclaims a landed worker on its own once it has been idle for landed_reclaim_grace (five minutes unless set, `off` opts out). " +
 			"`hold: true` keeps a worker for good: only an explicit `merged: true` close removes it.",
 	}, c.closeOrReclaim(audited(c, "ctl-close", describeClose, c.closeHandler),
 		audited(c, "ctl-cull", describeCull, c.cullHandler), class))
@@ -982,7 +982,7 @@ const itemReportLine = "Before you end your turn, call either:\n" +
 	"- atrium_blocked <up to 50 words> when something stops you, such as a question you need answered, a tool you need installed, or a permission you need. When it waits on the human, set human=true so the board shows a real question, or call atrium_ask to ask the human and carry on.\n" +
 	"Then stop. Say nothing more.\n" +
 	"Run tests and builds in the foreground, with a longer command timeout if needed. If a command must run in the background, wait for it in the same turn. Never end a turn while a command you started is still running. Shell rules the guard enforces: no `find` (use Glob), no `git -C` or `--git-dir` (cd there first, as its own command or as `cd <dir> && cmd` inside your working dirs), no sleep-and-poll.\n" +
-	"A link for the human is ALWAYS the url atrium_link answers, sent as it is, never one made by hand: no localhost, other port, file:// or new server. A mock is static files in your card with relative paths. Render it headless through that link and read the PNG before you report it. atrium_done, atrium_blocked and atrium_say refuse anything else.\n" +
+	"A link for the human is ALWAYS the url atrium_link answers, sent as it is, never one made by hand: no localhost, other port, file:// or new server. A mock is static files in your card with relative paths. Render it headless through that link and read the PNG before you report it. atrium_done and atrium_blocked refuse anything else.\n" +
 	"Your commit is read from your worktree or any hub branch, so never ask where to push and never offer a push to origin. If you are asked to stop, answer with atrium_done and your last sha."
 
 // ItemReportLine is itemReportLine for the stdio control server and the tests.
@@ -990,7 +990,7 @@ const ItemReportLine = itemReportLine
 
 // superleanItemReportLine is itemReportLine for a superlean item worker: the same text as daemon.SuperleanItemEndingLine,
 // which a test keeps equal. It names no tool the worker lacks.
-var superleanItemReportLine = strings.Replace(itemReportLine, "atrium_done, atrium_blocked and atrium_say refuse anything else.",
+var superleanItemReportLine = strings.Replace(itemReportLine, "atrium_done and atrium_blocked refuse anything else.",
 	"atrium_done and atrium_blocked refuse anything else. You have no backlog tool, so never append to the item: put what "+
 		"you left out in atrium_done `skipped` and what you did not exercise in `unverified`.", 1)
 
@@ -1390,8 +1390,14 @@ func (c *controlMCP) launchHandler(ctx context.Context, req *mcp.CallToolRequest
 	*mcp.CallToolResult, launchOutput, error) {
 
 	out := launchOutput{}
+	if why := ctl.EndOfLifeRefusal(ctl.AgentOf(req), in.CloseWhenDone, in.StayOpen, in.Resident, in.Tags); why != "" {
+		return nil, out, &ctl.RefusedError{Msg: why}
+	}
 	if in.CloseWhenDone {
 		in.Lifetime = LifetimeWork
+	}
+	if in.StayOpen {
+		in.Tags = append(append([]string{}, in.Tags...), "atrium:keep-open")
 	}
 	in.Home = strings.TrimSpace(in.Cwd) == "" && strings.TrimSpace(in.Repo) == ""
 	if strings.TrimSpace(in.Cwd) != "" && strings.TrimSpace(in.Repo) != "" {
@@ -1595,7 +1601,7 @@ func (c *controlMCP) LaunchOnRoom(ctx context.Context, in launchInput, harness, 
 		brief = mockReviewBrief(in.Brief)
 		tags = append(tags, MockReviewTag)
 	}
-	if wid := WorkOfTags(tags); wid != "" && brief != "" && !isInterview(in.Kind) && in.Task == nil {
+	if wid := WorkOfTags(tags); wid != "" && !isInterview(in.Kind) && in.Task == nil {
 		brief = WithItemBrief(brief, ItemBrief(ctx, func(ctx context.Context, method, path string, body, out any) error {
 			return c.Ask(ctx, method, path, "", body, out)
 		}, wid))

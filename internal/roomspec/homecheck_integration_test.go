@@ -58,7 +58,7 @@ func TestASpecOfPacksAloneNeedsNoWorkRoot(t *testing.T) {
 	lk := Apply(spec, adapterFor(t, Windows), Host{FS: m, Env: m, Settings: &fakeSettings{vals: map[string]string{}}, Fetch: ff, Need: []string{"c-systems-reviewer"}})
 	wantStatus(t, lk, "agent-pack", StatusDone)
 	for _, s := range lk.Steps {
-		if s.Step != "agent-pack" {
+		if s.Step != "agent-pack" && s.Step != "claude-md" {
 			t.Errorf("a pack-only spec ran %+v", s)
 		}
 	}

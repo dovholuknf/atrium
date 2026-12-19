@@ -63,7 +63,7 @@ type Pack struct {
 	From   string `yaml:"from"`
 }
 
-// KnownRunners are the runner names a spec may list. Each has a pack adapter (internal/runnersetup.PackLayoutFor).
+// KnownRunners are the runner names a spec may list. Each has a pack adapter (internal/base/packlayout.For).
 var KnownRunners = []string{"claude", "codex", "gemini"}
 
 // secretKey is a key a spec may not carry, at any depth. Atrium holds the name of a command that has a credential, never one.
@@ -316,7 +316,7 @@ func ValidateWorkRoot(goos, dir, account string) error {
 }
 
 // ownHome is this process's home folder when account is the one it runs as, else "": the folder of a profile that is not named
-// like its login (al.SG3 for a domain account, a renamed profile) is still the account's own.
+// like its login (al.DOMAIN for a domain account, a renamed profile) is still the account's own.
 func ownHome(goos, account string) string {
 	if goos != runtime.GOOS {
 		return ""
@@ -343,7 +343,7 @@ func within(goos, p, dir string) bool {
 
 // checkAnotherHome is why a work root lies inside a home that is not the account's own, or "". Under /home, /Users or C:/Users
 // the folder after it is a person's, and only the account's own may hold the root: the one named like the account (a Windows
-// profile of a domain login carries the domain, al.SG3 for SG3\al) or, when the account is the one running this, its real home
+// profile of a domain login carries the domain, al.DOMAIN for DOMAIN\al) or, when the account is the one running this, its real home
 // folder (ownHome, "" when not known). root's own home (/var/root, /private/var/root) is never a work root's place, and /Users/Shared and C:/Users/Public
 // are folders everyone uses, not a home.
 func checkAnotherHome(goos, dir, account, ownHome string) string {

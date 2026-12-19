@@ -129,6 +129,8 @@ type cycleService = cycle.Service
 
 // Daemon owns the store and both listeners.
 type Daemon struct {
+	// stashFn replaces StashTo, for a test that has no hub to push to.
+	stashFn func(ctx context.Context, card, dir, branch string) (string, string, error)
 	// Service is the published board. See overlay_service.go.
 	*publish.Service
 	// roomconfService is the room's own configuration. See roomconf/roomconf_service.go.
@@ -1682,6 +1684,11 @@ func (d *Daemon) SetHubLink(f func() any) { d.ap.HubLink = f }
 
 // SetSSHWizard says how to run the ssh wizard's read only checks, for GET /v1/ssh/wizard.
 func (d *Daemon) SetSSHWizard(f func(r *http.Request) any) { d.ap.SSHWizard = f }
+
+// SetPackSync says how to start applying the hub's agent pack now, and why the last apply failed.
+func (d *Daemon) SetPackSync(start func(), failed func() string) {
+	d.ap.PackSync, d.ap.PackSyncFailed = start, failed
+}
 
 // ReconcilePRClaims asks the hub about the PR rows made while it could not be reached. The room's attach calls it.
 func (d *Daemon) ReconcilePRClaims() { d.ap.ReconcilePRClaims() }

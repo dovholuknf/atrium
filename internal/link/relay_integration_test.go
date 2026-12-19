@@ -499,7 +499,7 @@ func TestALaunchOntoAnotherRoomRecordsTheLauncherAcross(t *testing.T) {
 	x := newRelayPair(t)
 	defer x.stop()
 
-	_, out, err := x.control.launchHandler(relayCtx(t), ctlReq("sa1", "room-a"), launchInput{Item: "f-test", Cwd: "/w", Room: "room-e"})
+	_, out, err := x.control.launchHandler(relayCtx(t), ctlReq("sa1", "room-a"), launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Room: "room-e"})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
@@ -664,7 +664,7 @@ func TestACardLaunchedOnAnotherRoomCanBeExited(t *testing.T) {
 	x := newRelayPair(t)
 	defer x.stop()
 
-	_, launched, err := x.control.launchHandler(relayCtx(t), ctlReq("sa1", "room-a"), launchInput{Item: "f-test", Cwd: "/w", Room: "room-e"})
+	_, launched, err := x.control.launchHandler(relayCtx(t), ctlReq("sa1", "room-a"), launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Room: "room-e"})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}
