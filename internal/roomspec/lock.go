@@ -14,6 +14,7 @@ const (
 	StatusTodo  = "todo"
 	StatusFail  = "fail"
 	StatusHuman = "human"
+	StatusSkip  = "skip"
 )
 
 // Exit codes keep provision-room.ps1's.

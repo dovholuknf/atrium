@@ -23,8 +23,8 @@ import (
 // copy onto origin's main), so a branch whose every patch is on main is merged though it is not an ancestor. The proof
 // is against claude/main, the hub's copy of it and origin/main, and any one carrying the branch is enough.
 //
-// THE SWEEP reclaims an agent-launched worker that is landed, idle for merged_cull_grace and sitting at needs-input or
-// done, whether or not it ever said done. It is asked to leave, its worktree is removed only when clean and its branch
+// THE SWEEP reclaims an agent-launched worker that is landed, idle for landed_reclaim_grace and sitting at needs-input or
+// done, whether or not it ever said done. It is asked to leave, its worktree is removed (uncommitted changes are stashed to the hub first) and its branch
 // pruned, by the same cull an explicit atrium_close merged=true runs. A card the operator started is never in scope.
 // A landed card that is kept, by a tag, a hold, an open question or a dirty worktree, says so on the board through
 // landedKeptFor.
@@ -59,7 +59,9 @@ func (s *landedState) exitedAt(id string) time.Time {
 // `off`.
 const SettingLandedReclaimGrace = store.SettingLandedReclaimGrace
 
-// landedGrace is the prune grace, and whether pruning is on at all. merged_cull_grace `off` turns the whole of it off.
+// landedGrace is the prune grace, and whether the room's settings ask for pruning. merged_cull_grace `off` turns it off
+// for a card with no recorded launch choice, so a room that opted out before the sweep keeps those cards. A card
+// launched close_when_done is swept whatever this says, and one launched stay_open never is.
 func (d *Daemon) landedGrace() (time.Duration, bool) {
 	if _, on := d.mergedGrace(); !on {
 		return 0, false
@@ -273,18 +275,28 @@ func (d *Daemon) reclaimBlockIdle(t *store.Task) string {
 func (d *Daemon) sweepLandedIdle() {
 	grace, on := d.landedGrace()
 	if !on {
-		return
+		secs, err := time.ParseDuration(store.DefaultLandedReclaimGrace + "s")
+		if err != nil {
+			return
+		}
+		grace = secs
 	}
 	if !d.landedSweeping.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {
 		defer d.landedSweeping.Store(false)
-		d.landedPass(grace, time.Now())
+		d.landedPassFor(grace, time.Now(), on)
 	}()
 }
 
 func (d *Daemon) landedPass(grace time.Duration, now time.Time) {
+	d.landedPassFor(grace, now, true)
+}
+
+// landedPassFor is landedPass, where roomOn says the room's settings ask for the sweep. A card launched close_when_done is
+// swept whatever they say, and one with no recorded choice only when they ask.
+func (d *Daemon) landedPassFor(grace time.Duration, now time.Time, roomOn bool) {
 	tasks, err := d.st.List()
 	if err != nil {
 		return
@@ -298,6 +310,9 @@ func (d *Daemon) landedPass(grace time.Duration, now time.Time) {
 	}
 	for _, t := range tasks {
 		if t.ArchivedAt != nil || !launchedWork(t) || !d.isWorker(t) || strings.TrimSpace(t.Worktree) == "" {
+			continue
+		}
+		if !roomOn && (t.Lifetime != store.LifetimeWork || staysOpen(t)) {
 			continue
 		}
 		if t.Status != store.StatusDone && t.Status != store.StatusNeedsInput {
@@ -383,8 +398,6 @@ func (d *Daemon) landedHeld(t *store.Task, plan *cullPlan) string {
 		return "tagged " + InvestigationTag
 	case staysOpen(t):
 		return "tagged to stay open"
-	case len(plan.dirty) > 0:
-		return fmt.Sprintf("the worktree has %d uncommitted changes", len(plan.dirty))
 	}
 	if why := d.reclaimBlockIdle(t); why != "" {
 		return why

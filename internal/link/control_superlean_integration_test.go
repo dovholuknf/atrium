@@ -41,8 +41,8 @@ func TestHubLaunchSendsSuperleanAndRefusesItWithLeanOff(t *testing.T) {
 		in   launchInput
 		want sent
 	}{
-		{"default", launchInput{Item: "f-test", Cwd: "/w"}, sent{Lean: true}},
-		{"superlean", launchInput{Item: "f-test", Cwd: "/w", Superlean: relaySuperlean(true)}, sent{Lean: true, Superlean: true}},
+		{"default", launchInput{StayOpen: true, Item: "f-test", Cwd: "/w"}, sent{Lean: true}},
+		{"superlean", launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Superlean: relaySuperlean(true)}, sent{Lean: true, Superlean: true}},
 	} {
 		_, out, err := c.launchHandler(context.Background(), ctlReq("a", "beta"), tc.in)
 		if err != nil {
@@ -58,7 +58,7 @@ func TestHubLaunchSendsSuperleanAndRefusesItWithLeanOff(t *testing.T) {
 
 	before := posts
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/w", Superlean: relaySuperlean(true), Lean: &off})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Superlean: relaySuperlean(true), Lean: &off})
 	if err == nil || !strings.Contains(err.Error(), "lean: false") {
 		t.Fatalf("superlean with lean: false: err %v", err)
 	}
@@ -68,7 +68,7 @@ func TestHubLaunchSendsSuperleanAndRefusesItWithLeanOff(t *testing.T) {
 
 	applied = false
 	_, out, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/w", Superlean: relaySuperlean(true)})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Superlean: relaySuperlean(true)})
 	if err != nil {
 		t.Fatal(err)
 	}

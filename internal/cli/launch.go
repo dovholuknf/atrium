@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/endoflife"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/link"
 	"github.com/spf13/cobra"
@@ -49,6 +50,8 @@ type launchOpts struct {
 	item string
 	// isolated starts the card as an isolated item. See daemon.ItemTag.
 	isolated bool
+	// closeWhenDone and stayOpen say what happens when the work ends. See launchEndOfLife.
+	closeWhenDone, stayOpen bool
 	// itemOwner is who owns the item: empty, human, or a single-holder role. See daemon.ItemOwnerTag.
 	itemOwner string
 	// step is the step of its item the card is for: designed, approved, building and so on. See link.StepTagPrefix.
@@ -146,6 +149,10 @@ func newLaunch() *cobra.Command {
 	c.Flags().StringSliceVar(&o.leanAgents, "lean-agents", nil,
 		"agents a lean claude session may run, comma separated, each a file in ~/.claude/agents on the room. it has no Agent "+
 			"tool: it launches a card with that file's text as the brief. implies --lean. the card keeps the list")
+	c.Flags().BoolVar(&o.closeWhenDone, "close-when-done", false,
+		"parallel work: atrium closes the card once its branch merges or it reports done")
+	c.Flags().BoolVar(&o.stayOpen, "stay-open", false,
+		"an investigation or a long conversation: atrium never closes the card, the human does")
 	c.Flags().StringVar(&o.kind, "kind", "",
 		"review starts a slop review of the branch in the directory: atrium writes the review rules into BRIEF.md and tags "+
 			"the card atrium:review. --base is then the branch to measure against (default claude/main)")
@@ -212,6 +219,7 @@ func launchAgent(o launchOpts) error {
 
 // launchBody posts the launch. `cwd` empty onto a card means the card's own.
 func launchBody(o launchOpts, cwd string) error {
+	launchEndOfLife(&o)
 	env, err := parseEnvPairs(o.env)
 	if err != nil {
 		return err
@@ -246,6 +254,9 @@ func launchBody(o launchOpts, cwd string) error {
 		"theme":       o.theme,
 		"if_running":  o.ifRunning,
 		"report_to":   o.reportTo,
+	}
+	if o.closeWhenDone {
+		fields["lifetime"] = "work"
 	}
 	switch strings.ToLower(strings.TrimSpace(o.kind)) {
 	case "":
@@ -369,4 +380,12 @@ func hubBoardAddress(override string) string {
 		return "http://" + recordedBoard(hubDir())
 	}
 	return boardAddress(override)
+}
+
+// launchEndOfLife turns --stay-open into the keep-open tag. It never refuses: a script that sends neither flag launches as
+// it did before the flags existed.
+func launchEndOfLife(o *launchOpts) {
+	if o.stayOpen {
+		o.tags = append(append([]string{}, o.tags...), endoflife.KeepOpenTag)
+	}
 }

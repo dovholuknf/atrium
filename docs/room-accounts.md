@@ -1,7 +1,7 @@
 # Run a room as its own account
 
 Atrium does not recommend running a room as an administrator, or as your own everyday account. Give the room an account
-of its own that is a standard user, called `localai`, and let a separate administrator run the few commands that need
+of its own that is a standard user, called `agents`, and let a separate administrator run the few commands that need
 rights. You drive the agents from your own account through the board, which carries their terminals, files and
 permission requests to your browser.
 
@@ -120,11 +120,11 @@ it only runs for a provision, not for `-Remove`, `-Restart` or `-SmokeOnly`. `ro
 is only ever `ok` or `warn`, never fixed and never counted as unmet. Provisioning never creates an account, so it never
 makes an administrator one. Whoever creates the account decides, and the next section creates a standard one.
 
-## New machines: localai and the shared folder
+## New machines: agents and the shared folder
 
-A machine added from now on is provisioned as `localai`, with no flag. `provision-room.ps1` checks for the account on a
+A machine added from now on is provisioned as `agents`, with no flag. `provision-room.ps1` checks for the account on a
 new machine (no manifest, no room) and never creates it. When it is missing the `account` line prints the one command
-(`net user localai /add`, `sysadminctl -addUser localai` or `sudo useradd -m localai`) and the run stops with exit 11.
+(`net user agents /add`, `sysadminctl -addUser agents` or `sudo useradd -m agents`) and the run stops with exit 11.
 A machine that already is a room is left alone, whatever account it runs under, so sg3 stays on `claude`.
 `-KeepAccount` is the explicit opt-out for a new machine that should run under its own login.
 
@@ -148,9 +148,9 @@ folders. Run it in an elevated PowerShell on the room.
 
 ```powershell
 $pw = Read-Host -AsSecureString 'password for the new account'
-New-LocalUser -Name localai -Password $pw -FullName 'atrium room' -Description 'runs the atrium room, not an admin' -PasswordNeverExpires
-if (-not (Get-LocalGroupMember -SID S-1-5-32-545 | Where-Object Name -like '*\localai')) { Add-LocalGroupMember -SID S-1-5-32-545 -Member localai }
-icacls D:\worktrees /grant 'SG3\localai:(OI)(CI)M'
+New-LocalUser -Name agents -Password $pw -FullName 'atrium room' -Description 'runs the atrium room, not an admin' -PasswordNeverExpires
+if (-not (Get-LocalGroupMember -SID S-1-5-32-545 | Where-Object Name -like '*\agents')) { Add-LocalGroupMember -SID S-1-5-32-545 -Member agents }
+icacls D:\worktrees /grant 'SG3\agents:(OI)(CI)M'
 ```
 
 Then the work drive, if the machine has one. Do not grant on the drive's top folder the way you grant on `D:\worktrees`.
@@ -160,11 +160,11 @@ each parent, and must still be unable to list the drive or create anything at it
 time on a big drive, and should be left to finish.
 
 ```powershell
-# localai may read V:\'s attributes, cannot list it, cannot create in it, and nothing is inherited
-icacls V:\ /grant 'SG3\localai:(RA,REA)'
+# agents may read V:\'s attributes, cannot list it, cannot create in it, and nothing is inherited
+icacls V:\ /grant 'SG3\agents:(RA,REA)'
 # the agent folder, full control, inherited below
-New-Item -ItemType Directory V:\localai
-icacls V:\localai /grant 'SG3\localai:(OI)(CI)F'
+New-Item -ItemType Directory V:\agents
+icacls V:\agents /grant 'SG3\agents:(OI)(CI)F'
 ```
 
 Now ssh. Windows OpenSSH reads a standard user's keys from that user's own `.ssh`. The profile folder does not exist
@@ -175,13 +175,13 @@ down using SIDs, not names. Add the server first if the machine has none.
 Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
 Set-Service sshd -StartupType Automatic
 Start-Service sshd
-runas /user:SG3\localai "cmd /c exit"
-New-Item -ItemType Directory -Force C:\Users\localai\.ssh | Out-Null
-Set-Content C:\Users\localai\.ssh\authorized_keys 'ssh-ed25519 AAAA...the-hubs-public-key hub'
-icacls C:\Users\localai\.ssh\authorized_keys /inheritance:r /grant 'SG3\localai:F' /grant '*S-1-5-18:F' /grant '*S-1-5-32-544:F'
+runas /user:SG3\agents "cmd /c exit"
+New-Item -ItemType Directory -Force C:\Users\agents\.ssh | Out-Null
+Set-Content C:\Users\agents\.ssh\authorized_keys 'ssh-ed25519 AAAA...the-hubs-public-key hub'
+icacls C:\Users\agents\.ssh\authorized_keys /inheritance:r /grant 'SG3\agents:F' /grant '*S-1-5-18:F' /grant '*S-1-5-32-544:F'
 ```
 
-If a folder called `C:\Users\localai` already existed, Windows made the profile as `C:\Users\localai.SG3` instead. Use
+If a folder called `C:\Users\agents` already existed, Windows made the profile as `C:\Users\agents.SG3` instead. Use
 whatever path the profile landed at in the two lines that name it.
 
 This is where being a standard user saves trouble. For a member of Administrators, `sshd` ignores that file
@@ -195,8 +195,8 @@ costs section says, so settle how the room restarts first.
 Then the Defender line from `room-defender.ps1`, pasted by the administrator, and from the hub:
 
 ```powershell
-pwsh -File scripts\provision-room.ps1 localai@sg3 -Name sg3 -WorkRoot V:\localai
-pwsh -File scripts\room-toolchain.ps1 localai@sg3
+pwsh -File scripts\provision-room.ps1 agents@sg3 -Name sg3 -WorkRoot V:\agents
+pwsh -File scripts\room-toolchain.ps1 agents@sg3
 ```
 
 Drop `-WorkRoot` on a machine with one disk. With it, exit 13 prints the administrator's lines if the grants above were
@@ -208,12 +208,12 @@ This makes a standard user (no `-admin`), lets only chosen users in over ssh, an
 for the password so it stays out of your history.
 
 ```sh
-sudo sysadminctl -addUser localai -fullName 'atrium room' -password -
+sudo sysadminctl -addUser agents -fullName 'atrium room' -password -
 sudo dseditgroup -o create -q com.apple.access_ssh
-sudo dseditgroup -o edit -a localai -t user com.apple.access_ssh
+sudo dseditgroup -o edit -a agents -t user com.apple.access_ssh
 sudo dseditgroup -o edit -a "$(id -un)" -t user com.apple.access_ssh
 sudo systemsetup -setremotelogin on
-sudo -u localai sh -c 'umask 077 && mkdir -p /Users/localai/.ssh && echo "ssh-ed25519 AAAA...the-hubs-public-key hub" >> /Users/localai/.ssh/authorized_keys'
+sudo -u agents sh -c 'umask 077 && mkdir -p /Users/agents/.ssh && echo "ssh-ed25519 AAAA...the-hubs-public-key hub" >> /Users/agents/.ssh/authorized_keys'
 ```
 
 The third `dseditgroup` line adds you. Once `com.apple.access_ssh` exists only its members can log in over ssh, you
@@ -223,12 +223,12 @@ with your own account gets a group:
 
 ```sh
 sudo dseditgroup -o create work
-sudo dseditgroup -o edit -a localai -t user work
+sudo dseditgroup -o edit -a agents -t user work
 sudo chgrp -R work /Users/Shared/work && sudo chmod -R g+rwX /Users/Shared/work
 ```
 
-Then `pwsh -File scripts/provision-room.ps1 localai@m1mini -Name m1mini` from the hub. The room is a launchd user agent,
-and it loads into the account's desktop session, so `localai` needs one desktop login before it does. Until then the
+Then `pwsh -File scripts/provision-room.ps1 agents@m1mini -Name m1mini` from the hub. The room is a launchd user agent,
+and it loads into the account's desktop session, so `agents` needs one desktop login before it does. Until then the
 script leaves the agent written and says so.
 
 One caveat. macOS keeps `~/Desktop`, `~/Documents`, `~/Downloads` and external volumes behind privacy prompts that an
@@ -242,21 +242,24 @@ This makes a normal user with no sudo group and no password, keeps its user serv
 key in.
 
 ```sh
-sudo useradd -m -s /bin/bash localai
-id localai
-sudo loginctl enable-linger localai
-sudo install -d -m 700 -o localai -g localai /home/localai/.ssh
-echo 'ssh-ed25519 AAAA...the-hubs-public-key hub' | sudo -u localai tee -a /home/localai/.ssh/authorized_keys
-sudo chmod 600 /home/localai/.ssh/authorized_keys
+sudo useradd -m -s /bin/bash agents
+sudo usermod -p '*' agents
+sudo loginctl enable-linger agents
+sudo install -d -m 700 -o agents -g agents /home/agents/.ssh
+echo 'ssh-ed25519 AAAA...the-hubs-public-key hub' | sudo -u agents tee -a /home/agents/.ssh/authorized_keys
+sudo chmod 600 /home/agents/.ssh/authorized_keys
+id agents
 ```
 
-`id localai` should show no `sudo`, `wheel` or `admin`. If a distribution refuses key logins for an account with no
-password, that is `sshd` treating the account as locked, and `sudo usermod -p '*' localai` fixes it. Shared folders get
-a group:
+`id agents` should show only its own group, such as `groups=1001(agents)`, and no `sudo`, `wheel` or `admin`. The
+`usermod -p '*'` line is a normal step. Ubuntu's `sshd` treats an account with no password as locked and refuses its
+key, and `*` makes the password unusable without locking the account. From the hub, `ssh -o BatchMode=yes <host> id`
+should log in with no prompt, `sudo -n -l` there should say `user agents may not run sudo`, and
+`loginctl show-user agents` should say `Linger=yes`. Shared folders get a group:
 
 ```sh
 sudo groupadd work
-sudo usermod -aG work localai
+sudo usermod -aG work agents
 sudo chgrp -R work /srv/work && sudo chmod -R g+rwX /srv/work
 sudo find /srv/work -type d -exec chmod g+s {} +
 ```
@@ -264,8 +267,10 @@ sudo find /srv/work -type d -exec chmod g+s {} +
 The setgid bit goes on the directories only, so new files inherit the group. `chmod -R g+s` would put it on every file,
 and an executable that is setgid `work` runs as that group.
 
-Then `pwsh -File scripts/provision-room.ps1 localai@lab1 -Name lab1` from the hub installs the room as a systemd user
-unit for `localai`. `-Linger` on that command does the `enable-linger` step if you skipped it.
+Then `pwsh -File scripts/provision-room.ps1 agents@lab1 -Name lab1` from the hub installs the room as a systemd user
+unit for `agents`. The target may also be a bare `Host` alias in the hub account's ssh config that sets `User agents`,
+as in `provision-room.ps1 sg5 -Name sg5`, because the account check reads the login the remote reports and not the text
+of the target. `-Linger` on that command does the `enable-linger` step if you skipped it.
 
 ## Keep agent files off the system drive
 
@@ -290,22 +295,22 @@ rules nor auto mode can answer it. The cause on sg3 was that `claude` had full c
 at all to `V:\` or `V:\work`. Every parent folder of the agent folder has to be examinable by the room's account, which
 is the `(RA,REA)` grant in the Windows block above. It gives the account the attributes of `V:\` and nothing else: no
 listing, no creating, and nothing inherited. Check it as the room's account. Creating `V:\probe` must be refused,
-creating a folder under `V:\localai` must work, and a Claude Code session must write there with no prompt.
+creating a folder under `V:\agents` must work, and a Claude Code session must write there with no prompt.
 
 ### Let provisioning do it: `-WorkRoot`
 
-`provision-room.ps1 localai@sg3 -Name sg3 -WorkRoot V:\localai` sets up everything below as the room's own account, with
+`provision-room.ps1 agents@sg3 -Name sg3 -WorkRoot V:\agents` sets up everything below as the room's own account, with
 no admin. It takes the place of the shared folder, and it lays out one folder:
 
 | Folder | What goes there | How it is set |
 | --- | --- | --- |
-| `V:\localai\git` | the clones, and their `<clone>-worktrees` folders | `atrium room set git_root` and `scm_root`, and `room-git.ps1 init -GitRoot` |
-| `V:\localai\reviews` | review run folders | `atrium room set reviews_root` |
-| `V:\localai\handoff` | context hand-off files | `atrium room set context_handoff_dir` |
-| `V:\localai\cache\npm` | npm's cache | `cache=` in the account's `~/.npmrc` |
-| `V:\localai\cache\go-mod`, `go-build` | `GOMODCACHE` and `GOCACHE` | the file `go env -w` writes, under `%APPDATA%\go\env` |
-| `V:\localai\cache\pip` | pip's cache | `cache-dir` under `[global]` in `%APPDATA%\pip\pip.ini` |
-| `V:\localai\cache\cargo` | `CARGO_HOME` | a user environment variable, or a profile line on Unix |
+| `V:\agents\git` | the clones, and their `<clone>-worktrees` folders | `atrium room set git_root` and `scm_root`, and `room-git.ps1 init -GitRoot` |
+| `V:\agents\reviews` | review run folders | `atrium room set reviews_root` |
+| `V:\agents\handoff` | context hand-off files | `atrium room set context_handoff_dir` |
+| `V:\agents\cache\npm` | npm's cache | `cache=` in the account's `~/.npmrc` |
+| `V:\agents\cache\go-mod`, `go-build` | `GOMODCACHE` and `GOCACHE` | the file `go env -w` writes, under `%APPDATA%\go\env` |
+| `V:\agents\cache\pip` | pip's cache | `cache-dir` under `[global]` in `%APPDATA%\pip\pip.ini` |
+| `V:\agents\cache\cargo` | `CARGO_HOME` | a user environment variable, or a profile line on Unix |
 
 None of that is done by the script itself. `provision-room.ps1` writes a `room.yaml` for the machine
 (`scripts/room-spec.ps1`). It first asks the atrium on the machine it runs on whether the work root is one the
@@ -334,7 +339,7 @@ needs no flag. `-Remove` leaves the folder and the cache settings alone and says
 
 The `work-root` step reads every parent of the root as the room's account first. When one cannot be examined, or the root
 cannot be made or written, the step fails with exit 13, nothing else has changed, and the lines for an administrator are
-printed under it. For a root of `V:\localai` they are `icacls V:\ /grant 'SG3\localai:(RA,REA)'` and the two lines that
+printed under it. For a root of `V:\agents` they are `icacls V:\ /grant 'SG3\agents:(RA,REA)'` and the two lines that
 make the folder and give the account full control of it, and never anything that lets the account list the drive or
 create at its root. The drive line is the attributes only and is not inherited: do not widen it to `(OI)(CI)RX`, which
 would let the account list the drive and read all of it. A mapped drive belongs to one logon session and is not there over
@@ -347,8 +352,8 @@ parent is `human` there, and anything else is a `warn`.
 
 By hand, as the room's account, with the room stopped for the first:
 
-- `git.scm_root`: `atrium room set scm_root V:/localai/git`, and `atrium room get scm_root` to read it back.
-- The npm cache: `npm config set cache V:\localai\cache\npm`.
+- `git.scm_root`: `atrium room set scm_root V:/agents/git`, and `atrium room get scm_root` to read it back.
+- The npm cache: `npm config set cache V:\agents\cache\npm`.
 - The other tool caches the same way: Go's `GOMODCACHE` and `GOCACHE`, pip's cache folder, and cargo's `CARGO_HOME`.
 
 Do not use a symlink or a junction to make a short path lead to the work drive, or to get past the prompt above. A link
@@ -374,8 +379,61 @@ skills, the `claude/agents/*.md` files and every `claude/skills/<name>/` folder 
 (`-AgentPackBranch` picks the branch, `-NoAgentPack` skips it), into the account's `~/.claude` as real files. There is no
 default pack: atrium ships everything it needs itself. The commit they came from is recorded in `~/.claude/atrium-agent-pack.json` beside a SHA-256 for each file.
 A rerun at the same commit changes nothing, a file edited on the room is put back, and an agent that is not in the repo is
-left alone. A skill that is a link into another repository (two on sg3, `debug-ziti-desktop-edge-win` and
-`debug-ziti-edge-tunnel-log`) is not fetched and is named in a `skip` line.
+left alone. A skill that is a link into another repository (for example `skills/a`, a link to a sibling checkout, and
+`skills/b`) is not fetched and is named in a `skip` line.
+
+### The pack manifest
+
+Where a pack's other files go is the pack's own business, so atrium names none of them. A file `atrium-pack.yaml` at the
+root of the pack's repository says, per runner, which file becomes the runner's memory file, which files are copied where
+under the runner's folder, and which environment variables the runner's settings carry. Paths in it are relative to the
+repository root. A pack with no manifest installs agents and skills only.
+
+```yaml
+runners:
+  claude:
+    memory: claude/CLAUDE.global.md      # installed as ~/.claude/CLAUDE.md
+    files:
+      - from: claude/*.md                # a wildcard in the last part matches one folder's files
+        to: notes/claude                 # then `to` is the folder they go into
+      - from: tools/statusline.sh        # no wildcard: `to` is the file
+        to: hooks/statusline.sh
+    env:
+      MY_NOTES: "{dir}/notes"            # {dir} is the runner's folder, ~/.claude here
+```
+
+- `memory` and `env` are claude's. A runner with no memory file and no `settings.json` env gets `files` only, and the
+  step says what it ignored. A wildcard never copies the memory file a second time.
+- A path that is absolute, has a drive or a backslash, or holds `.` or `..` makes the whole manifest refused, and the
+  pack's step is a `fail` naming the manifest. `to` may not be the pack's record file. Nothing lands outside the runner's
+  folder. A folder on the way that is a link refuses the file, as for agents and skills.
+- The secret-looking file skip and the symlink skip apply to every file a manifest names, and the file is named in the
+  step's "not given" note.
+- Files are recorded with their SHA-256 in `atrium-agent-pack.json` and put back when edited on the room, like agents.
+  The memory file is the exception to links: a `~/.claude/CLAUDE.md` that is a symlink is never replaced. It is `ok`
+  when the link's target has the pack's content, else `warn`, and left as it is.
+- `env` is set in the `env` block of the account's `~/.claude/settings.json`: the operator's text is not rewritten,
+  other keys stay, a first change keeps `settings.json.atrium.bak`, and a variable already there with another value, or a
+  file that does not parse, is left alone and a `warn`. Steps `claude-md` and `claude-env` report it.
+- A manifest that names no memory file for claude installs no `CLAUDE.md` and says so in a `skip` line.
+
+The rooms pill checks the memory file too. Each room reads its own record and says, on its row in the pill's list,
+`checklist` `CLAUDE.md is missing, the agent pack at <commit> has one` or `CLAUDE.md differs from the agent pack at
+<commit>`. A pack recorded before CLAUDE.md was carried says so as well, and `atrium room setup --apply` clears it. The
+row is in plain color, like stale hooks: it is not counted in the pill's `differ` and does not turn it orange, because
+the pill warns only when rooms run different builds. A room with no pack record, or whose manifest names no memory file,
+shows nothing. The comparison is against the commit the room installed, so a room behind the hub's mirror is the
+`agent-pack` row's `stale`, not this one.
+
+### Setting the pack, and rooms following it
+
+The hub's pack is a repository (`owner/name` on the hub's github mirror) and a branch, set in the board's gear under
+`agent pack` or with `atrium rooms pack set`. An empty repository turns it off. Setting it is from the hub's machine only.
+Every attached room is told over the room link that the pack moved, and applies it at once. The hub also looks at the
+mirror's tip of the pack's branch every 15 seconds and tells the rooms when it moved, and `apply to all rooms now` in the
+gear tells them on demand and names a room that did not answer. A room that missed the notice (offline, reconnecting)
+applies it on its own every 5 minutes. A room whose apply fails says so on its row in the rooms pill, as
+`agent pack apply failed: ...`, until a later apply succeeds.
 
 A `room.yaml` may also list a `codex` and a `gemini` pack, each taken from its own folder of the repository (`codex/`,
 `gemini/`, or `from:`) and put where that runner reads it: gemini's `agents/*.md` and `skills/` in `~/.gemini`, and codex's
@@ -414,8 +472,10 @@ nowhere else. Then say so with `-IAcceptRunningAsMe`, so the warn stops and the 
 The detection and its verdicts are tested offline in `scripts/test-room-account.ps1`, including a fake ssh against
 `room-toolchain.ps1` and `provision-room.ps1`. The Windows group list is tested over `whoami /groups /fo csv /nh` output
 written in its documented format, a filtered token and a German one among it, and none of it was captured on a Windows
-machine. `sudo -n -l` is real on the Mac (it needs a password there) and a fixture elsewhere. Nothing here was run on a
-real Windows or Linux machine, so the Windows and Linux blocks were parsed for syntax and not executed. On the Mac, the
+machine. `sudo -n -l` is real on the Mac (it needs a password there) and a fixture elsewhere. The Linux block ran for real
+on Ubuntu 26.04 on 2026-12-15, as `agents` with the commands above: key login from the hub worked, `sudo -n -l` said
+`user agents may not run sudo`, and `Linger=yes`. Nothing here was run on a real Windows machine, so the Windows block
+was parsed for syntax and not executed. On the Mac, the
 key and group-folder commands ran against a temporary folder, and `sysadminctl` and `dseditgroup` were run for their
 usage text only. Account creation, the `com.apple.access_ssh` group, `systemsetup`, `New-LocalUser`, the OpenSSH
 capability, `runas` and `secpol.msc` were not run, and neither was `sysadminctl` taking its password from a prompt.

@@ -10,6 +10,7 @@ document.getElementById("gear").onclick = () => {
   if (typeof loadHubPush === "function") loadHubPush();
   if (typeof loadHubHosts === "function") loadHubHosts();
   if (typeof loadHubProfile === "function") loadHubProfile();
+  if (typeof loadHubPack === "function") loadHubPack();
   if (typeof loadHubTransports === "function") loadHubTransports();
   // Every field that saves itself, wired once. Here rather than at load
   // because the panes are cut up at runtime and this is the moment they are

@@ -18,6 +18,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 
 	"github.com/dovholuknf/atrium/internal/hubstore"
+	"github.com/dovholuknf/atrium/internal/roomspec"
 )
 
 // A room's spec and lock, over the room link. See internal/hubstore/roomspec.go for what is stored and why.
@@ -177,6 +178,17 @@ func (p *Proxy) serveAgentPackBoard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if strings.HasSuffix(r.URL.Path, "/apply") {
+		switch {
+		case r.Method != http.MethodPost:
+			crFail(w, http.StatusMethodNotAllowed, "that has to be a POST")
+		case wire.DocsCrossOrigin.Check(r) != nil:
+			crFail(w, http.StatusForbidden, "a page on another origin cannot write here")
+		default:
+			crJSON(w, http.StatusOK, p.notifyPackUpdated(r.Context()))
+		}
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet || r.Method == http.MethodHead:
 	case r.Method != http.MethodPost:
@@ -194,10 +206,19 @@ func (p *Proxy) serveAgentPackBoard(w http.ResponseWriter, r *http.Request) {
 			crFail(w, http.StatusBadRequest, "could not read that: "+err.Error())
 			return
 		}
-		if err := st.SetAgentPack(strings.TrimSpace(in.Repo), strings.TrimSpace(in.Branch)); err != nil {
+		repo, branch := strings.TrimSpace(in.Repo), strings.TrimSpace(in.Branch)
+		if branch == "" {
+			branch = "main"
+		}
+		if why := roomspec.CheckPackArg(repo, branch); repo != "" && why != "" {
+			crFail(w, http.StatusBadRequest, why)
+			return
+		}
+		if err := st.SetAgentPack(repo, branch); err != nil {
 			specFail(w, err, "pack")
 			return
 		}
+		go p.notifyPackUpdated(context.WithoutCancel(r.Context()))
 		p.RecordAudit("", "agent-pack", in.Repo+" "+in.Branch+" by "+in.By)
 	}
 	repo, branch, err := st.AgentPack()

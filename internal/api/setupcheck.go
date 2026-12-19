@@ -8,6 +8,9 @@ import (
 	"os/exec"
 
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
+	"github.com/dovholuknf/atrium/internal/link/wire"
+	"github.com/dovholuknf/atrium/internal/roomspec"
+	"github.com/dovholuknf/atrium/internal/runnersetup"
 )
 
 // The room's setup checklist, which the hub reads beside `/v1/hooks` and puts in the rooms pill's tooltip. Only what
@@ -23,16 +26,63 @@ type checkIssue struct {
 func (s *Server) setupCheck(w http.ResponseWriter, r *http.Request) {
 	issues := []checkIssue{}
 	if home, err := os.UserHomeDir(); err == nil {
+		if text := claudeMDIssue(home, os.Getenv); text != "" {
+			issues = append(issues, checkIssue{ID: "claudemd", Text: text})
+		}
 		if exe, err := atriumExe(); err == nil {
 			for _, text := range claudeconf.StatusLineIssues(home, exe) {
 				issues = append(issues, checkIssue{ID: "statusline", Text: text, Fix: true})
 			}
 		}
 	}
+	if s.PackSyncFailed != nil {
+		if text := s.PackSyncFailed(); text != "" {
+			issues = append(issues, checkIssue{ID: "packsync", Text: text})
+		}
+	}
 	if _, err := exec.LookPath("git"); err != nil {
 		issues = append(issues, checkIssue{ID: "git", Text: "git is not on the room's PATH"})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"issues": issues})
+	packs := []wire.PackVersion{}
+	if home, err := os.UserHomeDir(); err == nil {
+		packs = installedPacks(home, os.Getenv)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"issues": issues, "packs": packs})
+}
+
+// installedPacks is each runner's recorded agent pack. The hub compares them with its mirror, so the room only reports.
+func installedPacks(home string, getenv func(string) string) []wire.PackVersion {
+	out := []wire.PackVersion{}
+	for _, id := range []string{"claude", "gemini", "codex"} {
+		l, ok := runnersetup.PackLayoutFor(id, runnersetup.Env{Home: home, Getenv: getenv})
+		if !ok {
+			continue
+		}
+		if rec := roomspec.ReadRecord(roomspec.OSFS{}, l.Dir); rec != nil {
+			out = append(out, wire.PackVersion{Runner: id, Repo: rec.Repo, Branch: rec.Branch, Commit: rec.Commit})
+		}
+	}
+	return out
+}
+
+// claudeMDIssue is what the agent pack's record says is wrong with the account's CLAUDE.md, "" when nothing is. No fix: the
+// pack is installed by `atrium room setup --apply`, which fetches from the hub.
+func claudeMDIssue(home string, getenv func(string) string) string {
+	l, ok := runnersetup.PackLayoutFor("claude", runnersetup.Env{Home: home, Getenv: getenv})
+	if !ok {
+		return ""
+	}
+	return roomspec.ClaudeMDIssue(roomspec.OSFS{}, l.Dir)
+}
+
+// packSync is `POST /v1/pack-sync`: the hub saying its agent pack moved. The apply runs on its own and this answers at once.
+func (s *Server) packSync(w http.ResponseWriter, r *http.Request) {
+	if s.PackSync == nil {
+		writeErr(w, http.StatusNotFound, errors.New("this room does not follow the hub's agent pack"))
+		return
+	}
+	s.PackSync()
+	writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})
 }
 
 // setupFix is `POST /v1/setup-check/fix` with {"id": "..."}: fixes the one item it names, and only an item that says it

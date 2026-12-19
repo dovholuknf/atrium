@@ -91,6 +91,7 @@ func TestARelayedLaunchIsTheHubsOwnLaunchByAnotherDoor(t *testing.T) {
 	defer x.stop()
 
 	spec := launchSpec()
+	spec.Tags = append(spec.Tags, "atrium:keep-open")
 	ans, err := x.miniR.Relay(relayCtx(t), wire.RelayRequest{Op: RelayLaunch, From: "sa1", Room: "room-e", Launch: spec})
 	if err != nil || !ans.OK {
 		t.Fatalf("relay = %+v, %v", ans, err)

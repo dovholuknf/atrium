@@ -329,12 +329,12 @@ function setupChecklistHtml(drift, hint) {
       return `<span class="it${i.red ? " red" : relWarns(i) ? " warn" : ""}"${i.tip ? ` data-tip="${esc(i.tip)}"` : ""}><span class="k">${esc(i.kind)}</span> <span class="tx">${esc(text)}</span>${why ? ` <span class="why">(${esc(why)})</span>` : ""}</span>`;
     });
     if (relVer(r.version)) st.unshift(["current", "ahead"].includes(relState(r.version)) ? `<span class="ver">${esc(r.version)}</span>` : relVer(r.version));
-    return rmRow(r.name, st.join(`<span class="sep"> &middot; </span>`), fix, issues.some(i => i.red) ? "bad red" : issues.some(relWarns) ? "bad" : "", r.name);
+    return rmRow(r.name, st.join(`<span class="sep"> &middot; </span>`), fix + awayBtn(r.name), issues.some(i => i.red) ? "bad red" : issues.some(relWarns) ? "bad" : "", r.name);
   }).join("");
-  const off = gone.map(r => rmRow(r.name, relGoneItem(r), "", "", r.name)).join("");
+  const off = gone.map(r => rmRow(r.name, relGoneItem(r), awayBtn(r.name), "", r.name)).join("");
   return head + hubRow + html + off + awayRows;
 }
-// awayBtn is the "mark away" control on a healthy row, only with the switch on and never on the hub's own machine.
+// awayBtn is the "mark away" control on a remote row, only with the switch on and never on the hub's own machine.
 const awayBtn = name => flagOn("roomoff") && !(hubRooms.find(r => r.name === name) || {}).local
   ? `<button class="awaybtn" data-room="${esc(name)}" data-on="1">mark away</button>` : "";
 const AWAY_HELP = "An away room is left out of the count and of differ, and launches skip it. The mark clears by itself the moment the room reconnects.";

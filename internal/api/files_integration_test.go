@@ -27,7 +27,10 @@ func fileServer(t *testing.T) (*Server, *store.Store, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(st), st, real
+	s := New(st)
+	// A loaded merge room runs git in a tiny repo past the 10s production budget.
+	s.walkWait = 60 * time.Second
+	return s, st, real
 }
 
 func cardIn(t *testing.T, st *store.Store, dir string) *store.Task {

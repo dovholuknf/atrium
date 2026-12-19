@@ -21,6 +21,9 @@
 #   - the node scripts/test-*.js whose subject changed, a syntax check of changed scripts
 #   - the scripts/live/test-*.ps1 that name a changed scripts/live file, through pwsh on Windows only. Elsewhere, or
 #     for a test that needs arguments, each is said as SKIPPED
+#   - THE TREE IS AS IT WAS, last, as ci.sh's clean-tree step: a run that changed a tracked file or left a new one
+#     fails. A test once dumped its whole environment, card token and all, into internal/daemon/env.txt, and it was
+#     committed because no local run said so
 #
 # THE WHOLE SUITE IS NOT THIS SCRIPT'S JOB. It runs after landing, by whoever lands, with FULL_SUITE=1. A red there is
 # a follow-up, not a reason to run it all before handing back.
@@ -84,6 +87,9 @@ actions="$(printf '%s\n' "$files" | node scripts/test-touched-plan.js ${plan_arg
   echo "test-touched: the planner failed" >&2; exit 2; }
 if [ -z "$actions" ]; then echo "test-touched: nothing to run"; exit 0; fi
 [ "$plan_only" = 1 ] && exit 0
+# what git status said before the run, for the clean-tree check at the end. Compared, not required to be empty.
+tree_state() { git status --porcelain --untracked-files=all 2>/dev/null | grep -v ' build\.claude/' | sort; }
+git_before="$(tree_state)"
 
 fail=0; failed=(); skipped=()
 step() {
@@ -206,6 +212,14 @@ if [ -n "$units" ]; then
   fi
   rm -f "$out"
 fi
+
+# the tree is as it was: a test that rewrites a tracked file or leaves a new one behind is a bug
+tree_unchanged() {
+  local after; after="$(tree_state)"
+  [ "$git_before" = "$after" ] && return 0
+  echo "the run changed the working tree:"; diff <(echo "$git_before") <(echo "$after"); return 1
+}
+step "the tree is as it was" tree_unchanged
 
 echo
 echo "test-touched: $(( $(date +%s) - t0 ))s in all"

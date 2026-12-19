@@ -10,7 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/dovholuknf/atrium/internal/daemon/shared"
+	"github.com/dovholuknf/atrium/internal/base/launchreq"
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
 
@@ -56,7 +56,7 @@ func daemonLaunchArgs() []string {
 		"lean_defaulted": true, "superlean_defaulted": true,
 	}
 	var out []string
-	rt := reflect.TypeOf(shared.LaunchRequest{})
+	rt := reflect.TypeOf(launchreq.LaunchRequest{})
 	for i := 0; i < rt.NumField(); i++ {
 		name, _, _ := strings.Cut(rt.Field(i).Tag.Get("json"), ",")
 		if name == "" || name == "-" || notAgentFacing[name] {

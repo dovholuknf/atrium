@@ -32,6 +32,13 @@ func TestItemEndingLineNeverNamesTheLauncher(t *testing.T) {
 	}
 }
 
+// An isolated item worker has no atrium_say, lean or not, so its ending names only the tools it has.
+func TestItemEndingNamesNoAtriumSay(t *testing.T) {
+	if strings.Contains(ItemEndingLine, "atrium_say") {
+		t.Errorf("the item ending names atrium_say:\n%s", ItemEndingLine)
+	}
+}
+
 // A superlean item worker has no atrium_say and no backlog tool, so neither its ending nor its system prompt names one.
 func TestSuperleanItemEndingNamesNoToolItLacks(t *testing.T) {
 	for _, text := range []string{SuperleanItemEndingLine, superleanItemSystemPrompt} {

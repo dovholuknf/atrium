@@ -509,7 +509,7 @@ func TestSyncPacksFetchesOnlyWhatMoved(t *testing.T) {
 	m := NewMemFS(linHome, "localai")
 	ff := &fakeFetcher{src: packFiles(), latest: "abcdef1234567890"}
 	host := Host{FS: m, Env: m, Fetch: ff}
-	if s := SyncPacks(spec, adapterFor(t, Linux), host); len(s) != 1 || s[0].Status != StatusDone {
+	if s := SyncPacks(spec, adapterFor(t, Linux), host); len(s) != 2 || s[0].Status != StatusDone || s[1].Step != "claude-md" || s[1].Status != StatusSkip {
 		t.Fatalf("first %+v", s)
 	}
 	if !m.Has("/home/localai/.claude/skills/s1/SKILL.md") || m.Has("/home/localai/.atrium/room.lock") {
@@ -520,7 +520,7 @@ func TestSyncPacksFetchesOnlyWhatMoved(t *testing.T) {
 	}
 	ff.latest = "fedcba0987654321"
 	ff.src = &PackSource{Commit: ff.latest, Files: map[string][]byte{"skills/s1/SKILL.md": []byte("skill 2")}}
-	if s := SyncPacks(spec, adapterFor(t, Linux), host); len(s) != 1 || s[0].Status != StatusDone || ff.calls != 2 {
+	if s := SyncPacks(spec, adapterFor(t, Linux), host); len(s) != 2 || s[0].Status != StatusDone || ff.calls != 2 {
 		t.Fatalf("moved %+v, %d fetches", s, ff.calls)
 	}
 }

@@ -103,7 +103,7 @@ func TestCapabilitiesWhichAsksTheHubThroughTheRoom(t *testing.T) {
 func TestStdioLaunchWithNeedsGoesToARoomThatPasses(t *testing.T) {
 	b := &capBoard{passing: []string{"b"}}
 	cs := capSession(t, b)
-	out, msg := callTool(t, cs, "atrium_launch", map[string]any{"cwd": "/w", "title": "t", "needs": []string{"ssh:x"}})
+	out, msg := callTool(t, cs, "atrium_launch", map[string]any{"cwd": "/w", "title": "t", "stay_open": true, "needs": []string{"ssh:x"}})
 	if msg != "" {
 		t.Fatalf("%s %v", msg, out)
 	}
@@ -118,7 +118,7 @@ func TestStdioLaunchWithNeedsGoesToARoomThatPasses(t *testing.T) {
 func TestStdioLaunchWithNeedsNoRoomPassesIsRefusedWithReasons(t *testing.T) {
 	b := &capBoard{}
 	cs := capSession(t, b)
-	_, msg := callTool(t, cs, "atrium_launch", map[string]any{"cwd": "/w", "title": "t", "needs": []string{"ssh:x"}})
+	_, msg := callTool(t, cs, "atrium_launch", map[string]any{"cwd": "/w", "title": "t", "stay_open": true, "needs": []string{"ssh:x"}})
 	if !strings.Contains(msg, "no room can take this launch") || !strings.Contains(msg, "a: ssh:x fail: timeout") {
 		t.Errorf("msg = %q", msg)
 	}

@@ -33,10 +33,10 @@ $bin = if ($env:ATRIUM_TEST_BIN -and (Test-Path -LiteralPath $env:ATRIUM_TEST_BI
 
 # ── New-RoomSpecYaml ────────────────────────────────────────────────────────
 
-$y = New-RoomSpecYaml -Name 'room-d' -Os 'windows' -WorkRoot 'V:\localai' -PackRepo 'dovholuknf/dotfiles'
+$y = New-RoomSpecYaml -Name 'room-d' -Os 'windows' -WorkRoot 'V:\localai' -PackRepo 'acme/packs'
 Check 'yaml: the fields, in the contract names' ($y -split "`n" | Where-Object { $_ }) @(
     'version: 1', "name: 'room-d'", "os: 'windows'", "account: '@@ACCOUNT@@'", "work_root: 'V:\localai'",
-    'packs:', '  - runner: claude', "    repo: 'dovholuknf/dotfiles'", "    branch: 'main'")
+    'packs:', '  - runner: claude', "    repo: 'acme/packs'", "    branch: 'main'")
 $ym = New-RoomSpecYaml -Name 'r' -Os 'linux' -PackRepo 'o/r' -PackRunners 'claude', 'codex', 'gemini', 'codex'
 Check 'yaml: one pack entry for each runner, none twice' @(($ym -split "`n") | Where-Object { $_ -like '  - runner: *' }) @('  - runner: claude', '  - runner: codex', '  - runner: gemini')
 Check 'yaml: a runner with no pack is refused' ($(try { $null = New-RoomSpecYaml -Name 'r' -Os 'linux' -PackRepo 'o/r' -PackRunners 'x: y'; $false } catch { $true })) $true
@@ -103,7 +103,7 @@ Check 'pack row: a codex row is judged like the claude one' @($rows[0].Status, [
 
 # ── the second drive hint ───────────────────────────────────────────────────
 
-Check 'hint: a big second drive is named, with the flag to pass' ([bool](Get-WorkHintDetail @('drive=V:\|820') -like '*V:\ with 820 GB free*-WorkRoot V:\localai*')) $true
+Check 'hint: a big second drive is named, with the flag to pass' ([bool](Get-WorkHintDetail @('drive=V:\|820') -like '*V:\ with 820 GB free*-WorkRoot V:\agents*')) $true
 Check 'hint: a small drive says nothing' (Get-WorkHintDetail @('drive=E:\|8')) $null
 Check 'hint: no drive says nothing' (Get-WorkHintDetail @()) $null
 Check 'hint: the roomiest of two' ([bool](Get-WorkHintDetail @('drive=E:\|60', 'drive=V:\|820') -like '*V:\*')) $true
@@ -111,9 +111,9 @@ Check 'path: slashes forward, none at the end' @((Format-WorkPath 'V:\localai\')
 
 # ── the pack source arguments and the mirror url ────────────────────────────
 
-Check 'mirror url: the host is github, as in the hub''s own git urls' (Get-HubMirrorUrl '127.0.0.1:7778' 'dovholuknf/dotfiles') 'http://127.0.0.1:7778/git/hub/github/dovholuknf/dotfiles.git'
+Check 'mirror url: the host is github, as in the hub''s own git urls' (Get-HubMirrorUrl '127.0.0.1:7778' 'acme/packs') 'http://127.0.0.1:7778/git/hub/github/acme/packs.git'
 Check 'mirror url: slashes around the repo are dropped' (Get-HubMirrorUrl 'h:1' '/o/r/') 'http://h:1/git/hub/github/o/r.git'
-Check 'pack args: the default repo and branch' (Test-PackArg 'dovholuknf/dotfiles' 'main') $null
+Check 'pack args: the default repo and branch' (Test-PackArg 'acme/packs' 'main') $null
 Check 'pack args: a branch with a slash' (Test-PackArg 'o/r' 'feature/x-1') $null
 Check 'pack args: a branch that starts with - is refused (it would be a git option)' ([bool](Test-PackArg 'o/r' '--upload-pack=x')) $true
 Check 'pack args: a branch with .. is refused' ([bool](Test-PackArg 'o/r' 'a..b')) $true
@@ -217,7 +217,7 @@ if ($bin) {
     $goos = if ($isWin) { 'windows' } elseif ($IsMacOS) { 'darwin' } else { 'linux' }
     $login = if ($isWin) { ([Security.Principal.WindowsIdentity]::GetCurrent().Name -split '\\')[-1] } else { (& id -un).Trim() }
     $wrRoot = if ($isWin) { Join-Path $tmp 'work' } else { (Join-Path $tmp 'work') }
-    $spec = (New-RoomSpecYaml -Name 'rt' -Os $goos -WorkRoot $wrRoot -PackRepo 'dovholuknf/dotfiles') -replace '@@ACCOUNT@@', $login
+    $spec = (New-RoomSpecYaml -Name 'rt' -Os $goos -WorkRoot $wrRoot -PackRepo 'acme/packs') -replace '@@ACCOUNT@@', $login
     $o = $spec | & $bin room setup --spec - --plan 2>&1
     $code = $LASTEXITCODE
     $res = ConvertFrom-RoomSetup @($o | ForEach-Object { "$_" }) $code

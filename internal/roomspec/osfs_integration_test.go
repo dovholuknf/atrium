@@ -177,3 +177,45 @@ func TestRealFSExamineAndWritable(t *testing.T) {
 		t.Errorf("Writable left %v in the folder: it must read the permission, not make a file", entries)
 	}
 }
+
+func TestRealFSLinkedCLAUDEmdIsNeverReplaced(t *testing.T) {
+	tmp := filepath.ToSlash(t.TempDir())
+	h := Home{Dir: tmp + "/home", Config: tmp + "/home/cfg", AppSup: tmp + "/home/appsup"}
+	claude := filepath.FromSlash(h.Dir + "/.claude")
+	if err := os.MkdirAll(claude, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(tmp, "dotfiles-CLAUDE.global.md")
+	if err := os.WriteFile(target, []byte("global rules"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(claude, "CLAUDE.md")); err != nil {
+		t.Skipf("cannot make a symlink here: %v", err)
+	}
+	a := adapterFor(t, runtime.GOOS)
+	src := claudePack("abcdef1234567890")
+	src.Files[ClaudeMDRel] = src.Extra["notes/global.md"]
+	res, err := a.InstallPack(tempHome{home: h}, h.Dir+"/.claude", src, nil, true)
+	if err != nil || len(res.Kept) != 0 {
+		t.Fatalf("a link to the same content is ok: %+v %v", res, err)
+	}
+	if iss := ClaudeMDIssue(tempHome{home: h}, h.Dir+"/.claude"); iss != "" {
+		t.Errorf("a link whose target is the pack's is flagged: %q", iss)
+	}
+	if err := os.WriteFile(target, []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err = a.InstallPack(tempHome{home: h}, h.Dir+"/.claude", src, ReadRecord(tempHome{home: h}, h.Dir+"/.claude"), true)
+	if err != nil || len(res.Kept) != 1 {
+		t.Fatalf("a link to other content is kept: %+v %v", res, err)
+	}
+	if fi, _ := os.Lstat(filepath.Join(claude, "CLAUDE.md")); fi == nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced")
+	}
+	if b, _ := os.ReadFile(target); string(b) != "changed" {
+		t.Error("the link's target was written through")
+	}
+	if iss := ClaudeMDIssue(tempHome{home: h}, h.Dir+"/.claude"); !strings.Contains(iss, "differs") {
+		t.Errorf("a link to other content is not flagged: %q", iss)
+	}
+}

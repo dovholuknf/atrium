@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/endoflife"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
@@ -18,7 +19,7 @@ import (
 const DefaultCullInto = "claude/main"
 
 // KeepOpenTag is the tag that says a card is not closed by a done report and is never reclaimed.
-const KeepOpenTag = "atrium:keep-open"
+const KeepOpenTag = endoflife.KeepOpenTag
 
 // PreflightOutput caps what one preflight command may say.
 const PreflightOutput = 4 << 10
@@ -45,6 +46,8 @@ type CullResult struct {
 	// ScratchDirRemoved is the card's scratch_root folder, removed only when atrium made it.
 	ScratchDirRemoved bool   `json:"scratch_dir_removed,omitempty"`
 	Kept              string `json:"kept,omitempty"`
+	// Stash is the hub branch the worktree's uncommitted changes were pushed to before it was removed.
+	Stash string `json:"stash,omitempty"`
 }
 
 // GitIn runs op in dir and returns its trimmed output, or git's own reason.
@@ -135,3 +138,9 @@ func (l *LimitedWriter) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// EndOfLifeSaid is endoflife.Said, kept under its old name for the callers here.
+func EndOfLifeSaid(lifetime string, tags []string) bool { return endoflife.Said(lifetime, tags) }
+
+// EndOfLifeRefusalText is endoflife.RefusalText.
+const EndOfLifeRefusalText = endoflife.RefusalText

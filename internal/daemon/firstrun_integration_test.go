@@ -47,7 +47,7 @@ func TestALaunchedClaudeStartsOnTheClassicRenderer(t *testing.T) {
 	if err := os.WriteFile(bash, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ATRIUM_TEST_ENV_DUMP", "1")
+	dump := dumpEnvTo(t, t.TempDir())
 	// An inherited choice is not the operator's for this runner: the room's own
 	// CLAUDE_CODE_ variables are stripped, and the default goes on anyway.
 	t.Setenv("CLAUDE_CODE_NO_FLICKER", "1")
@@ -66,7 +66,7 @@ func TestALaunchedClaudeStartsOnTheClassicRenderer(t *testing.T) {
 
 	var raw []byte
 	testwait.Eventually(t, 10*time.Second, "the runner to write its environment", func() bool {
-		b, err := os.ReadFile(filepath.Join(dir, "env.txt"))
+		b, err := os.ReadFile(dump)
 		raw = b
 		return err == nil
 	})

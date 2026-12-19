@@ -56,7 +56,7 @@ func TestARetryAfterALostAnswerSendsTheSameKeyAndGetsTheSameCard(t *testing.T) {
 	room := &keyedRoom{}
 	srv := room.serve(t)
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
-	in := launchInput{Item: "f-test", Cwd: "c:/work/keyed-one"}
+	in := launchInput{StayOpen: true, Item: "f-test", Cwd: "c:/work/keyed-one"}
 
 	if _, err := c.LaunchOnRoom(context.Background(), in, "claude", "", "", "", "", ""); err == nil {
 		t.Fatal("a lost answer with no card to find succeeded")
@@ -81,7 +81,7 @@ func TestAnAnsweredLaunchDoesNotKeepItsKey(t *testing.T) {
 	room := &keyedRoom{}
 	srv := room.serve(t)
 	c := &controlMCP{board: srv.URL, client: srv.Client()}
-	in := launchInput{Item: "f-test", Cwd: "c:/work/keyed-two"}
+	in := launchInput{StayOpen: true, Item: "f-test", Cwd: "c:/work/keyed-two"}
 
 	_, _ = c.LaunchOnRoom(context.Background(), in, "claude", "", "", "", "", "") // lost, key kept
 	if _, err := c.LaunchOnRoom(context.Background(), in, "claude", "", "", "", "", ""); err != nil {
@@ -92,7 +92,7 @@ func TestAnAnsweredLaunchDoesNotKeepItsKey(t *testing.T) {
 		t.Fatalf("a finished launch kept its key: %v", room.keys)
 	}
 	// And another directory never shares one.
-	_, _ = c.LaunchOnRoom(context.Background(), launchInput{Item: "f-test", Cwd: "c:/work/keyed-three"}, "claude", "", "", "", "", "")
+	_, _ = c.LaunchOnRoom(context.Background(), launchInput{StayOpen: true, Item: "f-test", Cwd: "c:/work/keyed-three"}, "claude", "", "", "", "", "")
 	if last := room.keys[len(room.keys)-1]; last == room.keys[0] || last == room.keys[2] {
 		t.Fatalf("two directories shared a key: %v", room.keys)
 	}

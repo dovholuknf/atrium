@@ -7,6 +7,7 @@ import (
 	"log"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/link"
@@ -14,8 +15,30 @@ import (
 	"github.com/dovholuknf/atrium/internal/roomspec"
 )
 
-// packSyncEvery is how often a room asks whether its agent pack moved: one ls-remote through its own forwarder.
-const packSyncEvery = 10 * time.Minute
+// packSyncEvery is how often a room asks whether its agent pack moved: one ls-remote through its own forwarder. It is the
+// fallback for a room that missed the hub's notice, which starts a pass at once (kickPackSync).
+const packSyncEvery = 5 * time.Minute
+
+var (
+	packSyncKick   = make(chan struct{}, 1)
+	packSyncFailed atomic.Pointer[string]
+)
+
+// kickPackSync starts a pass now, and is a no-op while one is already waiting to run.
+func kickPackSync() {
+	select {
+	case packSyncKick <- struct{}{}:
+	default:
+	}
+}
+
+// packSyncFailure is why the last pass failed, "" when it did not, for the room's setup checklist.
+func packSyncFailure() string {
+	if p := packSyncFailed.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
 
 // packSyncLoop keeps this room's agent pack in step with the hub: the packs of the room's own spec when it names any,
 // else the hub's default (`atrium rooms pack set`). A pack whose record names the commit the hub has is left alone.
@@ -30,6 +53,7 @@ func packSyncLoop(ctx context.Context, room string, d wire.Dialer, agent string)
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-packSyncKick:
 		}
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		msg := packSyncOnce(cctx, room, d, agent)
@@ -46,23 +70,40 @@ func packSyncLoop(ctx context.Context, room string, d wire.Dialer, agent string)
 func packSyncOnce(ctx context.Context, room string, d wire.Dialer, agent string) string {
 	packs, err := roomPacks(ctx, d, room)
 	if err != nil {
+		noteFailure(err.Error())
 		return err.Error()
 	}
+	noteFailure("")
 	if len(packs) == 0 {
 		return "the hub names no agent pack for this room. `atrium rooms pack set <owner>/<repo>` on the hub names one"
 	}
 	ad, err := roomspec.ForOS(runtime.GOOS)
 	if err != nil {
+		noteFailure(err.Error())
 		return err.Error()
 	}
 	spec := &roomspec.Spec{Version: 1, Name: room, OS: runtime.GOOS, Account: roomspec.OSFS{}.Login(), Packs: packs}
 	steps := roomspec.SyncPacks(spec, ad, roomspec.Host{FS: roomspec.OSFS{}, Env: roomspec.OSEnv{}, Tools: execTools{},
 		Fetch: packFetcher{hubAddr: agent, hidden: true}})
-	var parts []string
+	var parts, failed []string
 	for _, s := range steps {
 		parts = append(parts, fmt.Sprintf("%s %s %s", s.Step, s.Status, s.Detail))
+		if s.Status == roomspec.StatusFail {
+			failed = append(failed, s.Detail)
+		}
 	}
+	noteFailure(strings.Join(failed, "; "))
 	return strings.Join(parts, "; ")
+}
+
+// noteFailure keeps why a pass failed for the setup checklist, "" for one that did not.
+func noteFailure(why string) {
+	if why == "" {
+		packSyncFailed.Store(nil)
+		return
+	}
+	why = "agent pack apply failed: " + why
+	packSyncFailed.Store(&why)
 }
 
 // roomPacks is the packs of the room's spec, or the hub's default pack for claude, or none.

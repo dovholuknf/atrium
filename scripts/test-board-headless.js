@@ -5996,10 +5996,10 @@ async function backtickPathLinksSection(browser, base) {
     };
     Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
   });
-  // Whatever has a separator is a file, so the only thing that can fail is what the board offers.
+  // Whatever names a file with an extension is a file and its folders are not found, so no folder link overlaps the whole path.
   await ctx.route("**/files/probe", route => {
     const paths = JSON.parse(route.request().postData() || "{}").paths || [];
-    const found = paths.filter(p => /[\/\\]/.test(p)).map(p => ({ path: p, rel: p, size: 1, dir: false }));
+    const found = paths.filter(p => /[\/\\][^\/\\]*\.\w+$/.test(p)).map(p => ({ path: p, rel: p, size: 1, dir: false }));
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ found }) });
   });
   const B = "`";
@@ -7135,7 +7135,7 @@ async function termFolderLinkSection(browser, base) {
     const got = [await linksOn(1), await linksOn(2), await linksOn(3), await linksOn(4)];
     // A folder underlines only its own name, wherever the pointer first meets the path.
     if (!got[0].includes("claude-exploring-mcp-connect") || got[0].includes(win)) fail("the card's folder on the prompt line was not a link on its own name: " + JSON.stringify(got[0]));
-    for (const d of ["scratch.claude", "survey", win + "\\scratch.claude\\survey\\Code.gs"]) if (!got[1].includes(d)) fail("a name in a file path was not a link, wanted " + d + ": " + JSON.stringify(got[1]));
+    for (const d of ["scratch.claude", "survey", "Code.gs"]) if (!got[1].includes(d)) fail("a name in a file path was not a link, wanted " + d + ": " + JSON.stringify(got[1]));
     if (got[2].length) fail("a folder outside the allowed places was a link: " + JSON.stringify(got[2]));
     if (!got[3].includes("sub")) fail("an open_paths folder was not a link: " + JSON.stringify(got[3]));
 
@@ -7161,6 +7161,23 @@ async function termFolderLinkSection(browser, base) {
     if (l[l.length - 1] !== ".") fail("the prompt line's folder listed " + JSON.stringify(l) + ", want the card's folder");
     l = await clickOpens(6 + win.length + 18, 1);
     if (l[l.length - 1] !== "scratch.claude/survey") fail("a folder in a file path listed " + JSON.stringify(l));
+
+    // xterm drops a link that overlaps an earlier one once every provider has answered, and a sideways move reuses
+    // that answer, so the file link must not overlap its folders (b-path-link-sideways-hover).
+    await p.evaluate(() => { setTermFiles(false); });
+    const survey = 6 + win.length + 18, name = 6 + win.length + 25;
+    const under = () => p.evaluate(() => {
+      const c = term._core.linkifier.currentLink;
+      return c ? c.link.text + "@" + c.link.range.start.x + "-" + c.link.range.end.x : "";
+    });
+    await p.mouse.move(...at(60, 8));
+    await p.mouse.move(...at(survey, 1), { steps: 3 });
+    await until(under, 5000, "a link under the pointer on the folder").catch(() => {});
+    if (!/^scratch\.claude\/survey@/.test(await under())) fail("the folder under the pointer was not its link: " + await under());
+    await p.mouse.move(...at(name, 1), { steps: name - survey });
+    const side = await until(under, 3000, "a link after moving sideways").catch(() => "");
+    if (side !== "scratch.claude/survey/Code.gs@" + (6 + win.length + 24) + "-" + (6 + win.length + 30))
+      fail("moving sideways onto the file name did not activate the file link on its name: " + JSON.stringify(side));
     if (errors.length) fail("the page threw: " + errors.join(" | "));
   } finally {
     mock.tasksMode = was;
@@ -8306,6 +8323,14 @@ async function awayRoomsSection(browser, base) {
     want("away, disconnected", await read(true, false), "2/2", "· 1 differ");
     want("disconnected, not away", await read(false, false), "2/3", "· 1 differ");
     want("back", await read(false, true), "3/3", "· 2 differ");
+    const awayBtns = await p.evaluate(() => {
+      hubInventory.push({ name: "gone1", transport: "direct", attached: false, first_seen: "2026-12-01T00:00:00Z" });
+      paintRooms();
+      const has = n => !!document.querySelector('#setuppop .rm[data-room="' + n + '"] .awaybtn[data-on="1"]');
+      return { ok: has("ap1"), issue: has("sg4"), gone: has("gone1") };
+    });
+    if (!awayBtns.ok || !awayBtns.issue || !awayBtns.gone) fail("awayRooms: mark away missing on a remote row: " + JSON.stringify(awayBtns));
+    await p.evaluate(() => { hubInventory = hubInventory.filter(x => x.name !== "gone1"); paintRooms(); });
     const note = "sgg off on purpose for about 6 weeks (from 2026-12-07)";
     const pop = await p.evaluate(note => {
       const r = hubInventory.find(x => x.name === "sgg");
@@ -10527,15 +10552,19 @@ async function cleanCopySection(browser, base) {
       quote: ccDerender("  ▎ On the twelfth day\n  ▎\n  ▎ ▎ my true love"),
       gutter: ccDerender("● Bash(git status)\n  ⎿  On branch main\n  - item"),
       nested: ccDerender("  Host a\n    HostName b\n    User c\n\n  Host d\n    Port 22  "),
+      reply: ccDerender("● `zrok2.dialer.Dialer` fails to connect.\n  The Python pastebin example hits it.\n\n  ```python\n  import openziti\n      nested = 1\n  ```"),
+      output: ccDerender("  ⎿  On branch main\n     Your branch is up to date.\n       nested"),
     }));
+    if (dr.reply !== "`zrok2.dialer.Dialer` fails to connect.\nThe Python pastebin example hits it.\n\n```python\nimport openziti\n    nested = 1\n```") fail("cleanCopy: a whole reply kept its reply indent after the ● line: " + JSON.stringify(dr.reply));
+    if (dr.output !== "On branch main\nYour branch is up to date.\n  nested") fail("cleanCopy: a ⎿ output block copied clean as " + JSON.stringify(dr.output));
     if (dr.nested !== "Host a\n  HostName b\n  User c\n\nHost d\n  Port 22") fail("cleanCopy: a nested block lost its relative indent: " + JSON.stringify(dr.nested));
     if (dr.hash !== "# 4. List the worktrees.") fail("cleanCopy: a # comment copied clean as " + JSON.stringify(dr.hash));
     if (dr.lines !== "$a = 1\n\n# 2. next\n- item\n  indented\n") fail("cleanCopy: a multi-line block copied clean as " + JSON.stringify(dr.lines));
     if (dr.crlf !== "a\r\nb") fail("cleanCopy: CRLF lines copied clean as " + JSON.stringify(dr.crlf));
     if (dr.prompt !== "git status" || dr.bare !== "ls -la") fail("cleanCopy: the prompt was not stripped: " + JSON.stringify([dr.prompt, dr.bare]));
     if (dr.box !== "╭────────╮\n│ output │\n╰────────╯") fail("cleanCopy: a box copied clean as " + JSON.stringify(dr.box));
-    if (dr.quote !== "On the twelfth day\n\nmy true love") fail("cleanCopy: a quoted block kept its bar: " + JSON.stringify(dr.quote));
-    if (dr.gutter !== "Bash(git status)\nOn branch main\n  - item") fail("cleanCopy: Claude Code's gutters copied clean as " + JSON.stringify(dr.gutter));
+    if (dr.quote !== "On the twelfth day\n\n  my true love") fail("cleanCopy: a quoted block kept its bar: " + JSON.stringify(dr.quote));
+    if (dr.gutter !== "Bash(git status)\n   On branch main\n- item") fail("cleanCopy: Claude Code's gutters copied clean as " + JSON.stringify(dr.gutter));
 
     // 4a2. A wide emoji takes two cells, so the 1 after it is not drawn inside it.
     await select("🎄1 What\r\n", [0, 0]);
@@ -16832,6 +16861,15 @@ async function termMenuSection(browser, base) {
     await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
     if (closes.length !== 1 || closes[0].confirm !== true || closes[0].trash || closes[0].adopt !== false) fail("termMenu: the skip-the-trash close posted " + JSON.stringify(closes));
     closes.length = 0;
+    // A throwaway asks nothing and deletes at once. A normal card, asked the same way, still gets the dialog.
+    await p.evaluate(() => { cleanUpNow("land-tm-run", { display_title: "tw", throwaway: true }, false); });
+    await until(() => closes.length >= 1, 5000, "the throwaway close").catch(() => {});
+    if (await dialogUp().count()) fail("termMenu: terminating a throwaway asked.");
+    if (closes.length !== 1 || closes[0].confirm !== true || closes[0].trash) fail("termMenu: the throwaway close posted " + JSON.stringify(closes));
+    closes.length = 0;
+    await p.evaluate(() => { cleanUpNow("land-tm-run", { display_title: "plain" }, false); });
+    await dialogUp().waitFor({ state: "visible", timeout: slow(5000) }).catch(() => fail("termMenu: a normal card did not ask."));
+    await dismiss();
     // His main checkout, or a folder atrium may not remove: no tick at all.
     for (const fo of [{ path: "/g/notes", why: "it is not a git worktree", dirty: 0, unpushed: 0 },
       { path: "/g/repo", repo: "/g", main: true, why: "it is the repository's main checkout", dirty: 0, unpushed: 0 }]) {
@@ -25407,7 +25445,15 @@ async function pasteRepoNameSection(browser, base) {
       await p.evaluate(() => document.querySelectorAll("dialog[open]").forEach(d => d.close()));
       await p.evaluate(u => { window.__clip = u; }, url);
       await p.keyboard.press("Control+Alt+KeyR");
-      await p.waitForSelector("#sw-open.seen", { timeout: slow(5000) });
+      // A timeout here says what the bar held, so a red run on a slow runner names where the open stopped.
+      await p.waitForSelector("#sw-open.seen", { timeout: slow(5000) }).catch(async e => {
+        const now = await p.evaluate(() => ({ open: document.getElementById("switcher").open, dialogs: document.querySelectorAll("dialog[open]").length,
+          row: !!document.getElementById("sw-open"), rowClass: (document.getElementById("sw-open") || {}).className || "",
+          naming: typeof repoNaming !== "undefined" && !!repoNaming, query: document.getElementById("sw-q").value,
+          known: typeof quickPasteKnown !== "undefined" && quickPasteKnown ? quickPasteKnown.url : null,
+          focus: document.activeElement ? document.activeElement.tagName + "#" + document.activeElement.id : "" })).catch(x => ({ evalError: String(x) }));
+        throw new Error(e.message.split("\n")[0] + " bar: " + JSON.stringify(now));
+      });
       await p.keyboard.press("Enter");
       await p.waitForSelector("#sw-nm", { state: "visible", timeout: slow(5000) });
     };
@@ -25436,17 +25482,6 @@ async function pasteRepoNameSection(browser, base) {
     if (hint.indexOf("claude/fix/thing") < 0 || hint.indexOf("worktrees/github.com/openziti-test-kitchen/zssh/claude-fix-thing") < 0)
       fail("pasteRepoName: the preview did not follow the typing: " + hint);
 
-    await p.mouse.click(5, 5);
-    if (process.env.DISMISSSHOTS) {
-      fs.mkdirSync(process.env.DISMISSSHOTS, { recursive: true });
-      await p.screenshot({ path: path.join(process.env.DISMISSSHOTS, "dirty-click-outside-" + (process.env.DISMISSTAG || "after") + ".png") });
-    }
-    await p.waitForSelector("#ask-actions button", { state: "visible", timeout: slow(5000) })
-      .catch(() => fail("pasteRepoName: a click on the backdrop with a typed name did not ask"));
-    await p.click("#ask-actions button:first-child");
-    const kept = await p.evaluate(() => ({ open: document.getElementById("switcher").open, value: document.getElementById("sw-nm").value }));
-    if (!kept.open || kept.value !== "fix/thing") fail("pasteRepoName: no did not keep the dialog and the name: " + JSON.stringify(kept));
-
     await p.keyboard.press("Escape");
     const back = await p.evaluate(() => ({ open: document.getElementById("switcher").open,
       q: document.getElementById("sw-q").checkVisibility(), name: document.getElementById("sw-name").checkVisibility(),
@@ -25462,6 +25497,12 @@ async function pasteRepoNameSection(browser, base) {
     await p.waitForFunction(() => !document.querySelector(".card.linkopen"), null, { timeout: slow(5000) }).catch(() => {});
     if (news.length !== 1 || news[0].name !== "claude/fix/thing" || news[0].repo !== "github.com/openziti-test-kitchen/zssh")
       fail("pasteRepoName: enter started " + JSON.stringify(news));
+
+    await ask();
+    await p.keyboard.type("fix/thing");
+    await p.mouse.click(5, 5);
+    if (await p.evaluate(() => document.getElementById("switcher").open))
+      fail("pasteRepoName: a click on the backdrop with a typed name did not close the dialog");
 
     await ask();
     await p.keyboard.type("edited");
@@ -27417,7 +27458,7 @@ async function switcherRankSection(browser, base) {
   if (!bad) console.log("switcherRank ok");
 }
 
-// THE SWITCHER CLOSES ON ESCAPE, EVEN WITH THE FIELD FOCUSED, AND ON A CLICK OUTSIDE ITS FORM. A click inside leaves it open, and outside a typed query it asks first.
+// THE SWITCHER CLOSES ON ESCAPE, EVEN WITH THE FIELD FOCUSED, AND ON A CLICK OUTSIDE ITS FORM. A click inside leaves it open.
 async function switcherDismissSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   try {
@@ -27451,17 +27492,8 @@ async function switcherDismissSection(browser, base) {
     await open();
     await p.keyboard.type("zz");
     await p.mouse.click(4, 4);
-    await p.waitForSelector("#ask-actions button", { state: "visible", timeout: slow(5000) })
-      .catch(() => fail("switcherDismiss: a click outside a typed query did not ask"));
-    if (!(await isOpen())) fail("switcherDismiss: a click outside a typed query closed the switcher before the answer");
-    await p.click("#ask-actions button:first-child");
-    const kept = await p.evaluate(() => ({ open: document.getElementById("switcher").open, value: document.getElementById("sw-q").value }));
-    if (!kept.open || kept.value !== "zz") fail("switcherDismiss: no did not keep the query: " + JSON.stringify(kept));
-    await p.mouse.click(4, 4);
-    await p.waitForSelector("#ask-actions button.go", { state: "visible", timeout: slow(5000) });
-    await p.click("#ask-actions button.go");
     await p.waitForFunction(() => !document.getElementById("switcher").open, null, { timeout: slow(5000) })
-      .catch(() => fail("switcherDismiss: yes did not close the switcher"));
+      .catch(() => fail("switcherDismiss: a click outside a typed query did not close the switcher"));
     if (errors.length) fail("switcherDismiss: page errors: " + errors.join(" | "));
   } finally { await ctx.close(); }
   if (!bad) console.log("switcherDismiss ok");
@@ -28177,6 +28209,86 @@ async function soundPhoneSection(browser, base) {
 
 // ── the bell on the phone board, in every view ───────────────────────────
 async function phoneBellSection(browser, base) {
+}
+
+// The gear's agent pack row: filled from /_hub/agent-pack, a save POSTs repo and branch, an empty repo turns it off, the
+// apply button POSTs /_hub/agent-pack/apply and says who was told, a 403 makes it read-only, and a board with no hub draws no row.
+async function hubPackSection(browser, base) {
+  const tag = "hubPack: ";
+  const open = async (mode) => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    const st = { posts: [], applies: 0 };
+    await ctx.route("**/_hub/rooms", route => route.fulfill(mode === "none" ? { status: 404, body: "" }
+      : { contentType: "application/json", body: JSON.stringify({ rooms: [{ name: "m1" }] }) }));
+    await ctx.route("**/_hub/agent-pack/apply", route => {
+      st.applies++;
+      route.fulfill({ contentType: "application/json", body: JSON.stringify({ told: ["r1", "r2"], unreached: ["r3"] }) });
+    });
+    await ctx.route("**/_hub/agent-pack", route => {
+      const req = route.request();
+      if (mode === "none") return route.fulfill({ status: 404, body: "" });
+      if (req.method() === "POST") {
+        if (mode === "remote") return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "only from the hub's machine" }) });
+        const b = JSON.parse(req.postData());
+        st.posts.push(b);
+        return route.fulfill({ contentType: "application/json", body: JSON.stringify({ repo: b.repo, branch: b.repo ? (b.branch || "main") : "" }) });
+      }
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ repo: "acme/packs", branch: "stable" }) });
+    });
+    const errors = [];
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#stack-list .stackrow, #term-list .card.tab", { state: "attached", timeout: slow(15000) });
+    await p.waitForFunction(() => new Promise(r => requestAnimationFrame(() => r(!!document.getElementById("gear").onclick))),
+      null, { timeout: slow(20000), polling: 10 });
+    await p.click("#gear");
+    await p.evaluate(() => showSettingsPane("atrium connections"));
+    return { ctx, p, st, errors };
+  };
+  let h = await open("hub");
+  try {
+    const { p, st } = h;
+    await p.waitForFunction(() => !document.getElementById("s-ap-row").hidden && document.getElementById("s-ap-repo").value, null, { timeout: slow(10000) });
+    const got = await p.evaluate(() => [document.getElementById("s-ap-repo").value, document.getElementById("s-ap-branch").value]);
+    if (got.join("|") !== "acme/packs|stable") fail(tag + "the row shows " + JSON.stringify(got));
+    if (!(await p.evaluate(() => !!document.querySelector("#s-ap-row .eyebrow .help[data-tip]")))) fail(tag + "the label has no circled-? help.");
+    await p.fill("#s-ap-repo", "acme/other");
+    await p.fill("#s-ap-branch", "");
+    await p.click("#s-ap-save");
+    await until(() => st.posts.length > 0, 5000, "the pack save").catch(() => {});
+    if (JSON.stringify(st.posts[0]) !== JSON.stringify({ repo: "acme/other", branch: "" })) fail(tag + "save POST " + JSON.stringify(st.posts));
+    await p.waitForFunction(() => /^saved/.test(document.getElementById("s-ap-msg").textContent), null, { timeout: slow(5000) });
+    await p.fill("#s-ap-repo", "");
+    await p.click("#s-ap-save");
+    await until(() => st.posts.length > 1, 5000, "the turn off").catch(() => {});
+    if (!st.posts[1] || st.posts[1].repo !== "") fail(tag + "an empty repo did not POST as off: " + JSON.stringify(st.posts));
+    await p.click("#s-ap-apply");
+    await until(() => st.applies > 0, 5000, "the apply").catch(() => {});
+    await p.waitForFunction(() => /told 2 rooms/.test(document.getElementById("s-ap-msg").textContent), null, { timeout: slow(5000) })
+      .catch(() => fail(tag + "the apply does not say how many rooms were told."));
+    if (!/r3/.test(await p.textContent("#s-ap-msg"))) fail(tag + "the room that was not reached is not named.");
+    if (h.errors.length) fail(tag + "page errors: " + h.errors.join(" | "));
+  } finally { await h.ctx.close(); }
+
+  h = await open("remote");
+  try {
+    const { p } = h;
+    await p.waitForFunction(() => !document.getElementById("s-ap-row").hidden && document.getElementById("s-ap-repo").value, null, { timeout: slow(10000) });
+    await p.click("#s-ap-save");
+    await p.waitForFunction(() => document.getElementById("s-ap-save").disabled, null, { timeout: slow(5000) })
+      .catch(() => fail(tag + "a 403 did not make the row read-only."));
+    if (!/hub's machine/.test(await p.textContent("#s-ap-msg"))) fail(tag + "the read-only row does not say where to set it.");
+  } finally { await h.ctx.close(); }
+
+  h = await open("none");
+  try {
+    const { p } = h;
+    await p.waitForResponse(r => r.url().endsWith("/_hub/agent-pack"), { timeout: slow(5000) }).catch(() => {});
+    await frames(p, 2);
+    if (!(await p.evaluate(() => document.getElementById("s-ap-row").hidden))) fail(tag + "a board with no hub draws the row.");
+  } finally { await h.ctx.close(); }
+  if (!bad) console.log("hubPack ok");
 }
 
 // ── a phone's board root lands on /m ─────────────────────────────────────
@@ -32007,7 +32119,7 @@ async function main() {
       gearTermList: gearTermListSection, growlLinks: growlLinksSection, growlChoiceOnce: growlChoiceOnceSection, ciGrowl: ciGrowlSection,
       mOutputAt: mOutputAtSection, mStickBottom: mStickBottomSection, mSendFree: mSendFreeSection, mCardUpload: mCardUploadSection, mCompact: mCompactSection, mPinch: mPinchSection, mPrompts: mPromptsSection, mMyMessages: mMyMessagesSection,
       cardUrlWinName: cardUrlWinNameSection, popoutRaise: popoutRaiseSection,
-      gearHosts: gearHostsSection, hubProfile: hubProfileSection,
+      gearHosts: gearHostsSection, hubProfile: hubProfileSection, hubPack: hubPackSection,
       mTypeSteady: mTypeSteadySection, mOlder: mOlderSection, mFollow: mFollowSection, mDocs: mDocsSection,
       mSwitcher: mSwitcherSection, mPickerDone: mPickerDoneSection, mHomePicker: mHomePickerSection,
       mPull: mPullSection, mPullUp: mPullUpSection, mNoSideways: mNoSidewaysSection, joinedLive: joinedLiveSection, termEnded: termEndedSection, joinedClick: joinedClickSection, joinedHeldTile: joinedHeldTileSection, heldStrip: heldStripSection,
@@ -34288,11 +34400,13 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("popoutRaise", () => popoutRaiseSection(browser, base));
     await unit("gearHosts", () => gearHostsSection(browser, base));
     await unit("hubProfile", () => hubProfileSection(browser, base));
+    await unit("hubPack", () => hubPackSection(browser, base));
     await unit("joinedLive", () => joinedLiveSection(browser, base));
     await unit("unifiedCard", bu("unifiedCard"));
     await unit("termEnded", () => termEndedSection(browser, base));
     await unit("joinedClick", () => joinedClickSection(browser, base));
     await unit("joinedHereToo", bu("joinedHereToo"));
+    await unit("termWordKeys", bu("termWordKeys"));
     await unit("joinedHeldTile", () => joinedHeldTileSection(browser, base));
     await unit("heldStrip", () => heldStripSection(browser, base));
     await unit("coverPoll", () => coverPollSection(browser, base));

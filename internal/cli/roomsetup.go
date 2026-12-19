@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -310,10 +311,76 @@ func (f packFetcher) Fetch(repo, branch, from string) (*roomspec.PackSource, err
 	if err := walkPack(base, src); err != nil {
 		return nil, err
 	}
-	if len(src.Files) == 0 {
+	if err := walkManifest(root, src); err != nil {
+		return nil, err
+	}
+	if len(src.Files)+len(src.Extra) == 0 {
 		return nil, fmt.Errorf("%s/%s has no agents or skills in %q", repo, branch, from)
 	}
 	return src, nil
+}
+
+// walkManifest reads <root>/atrium-pack.yaml, at the root of the repo, and into src.Extra every file it names, by its path in
+// the repo. A link is never followed and a secret-looking file is named in Skipped, as for agents and skills. A pack with no
+// manifest names nothing.
+func walkManifest(base string, src *roomspec.PackSource) error {
+	mp := filepath.Join(base, roomspec.ManifestFile)
+	fi, err := os.Lstat(mp)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a link, and a pack is not followed out of its repo", roomspec.ManifestFile)
+	}
+	b, err := os.ReadFile(mp)
+	if err != nil {
+		return err
+	}
+	if src.Manifest, err = roomspec.ParseManifest(b); err != nil {
+		return err
+	}
+	src.Extra = map[string][]byte{}
+	for _, from := range src.Manifest.Sources() {
+		dir, name := path.Split(from)
+		dir = strings.TrimSuffix(dir, "/")
+		if linkedInPack(base, dir) {
+			src.Skipped = append(src.Skipped, from)
+			continue
+		}
+		entries, _ := os.ReadDir(filepath.Join(base, filepath.FromSlash(dir)))
+		for _, e := range entries {
+			if ok, _ := path.Match(name, e.Name()); !ok || e.IsDir() {
+				continue
+			}
+			rel := path.Join(dir, e.Name())
+			if e.Type()&fs.ModeSymlink != 0 || docshare.SecretFileName(e.Name()) {
+				src.Skipped = append(src.Skipped, rel)
+				continue
+			}
+			if b, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(rel))); err == nil {
+				src.Extra[rel] = b
+			}
+		}
+	}
+	return nil
+}
+
+// linkedInPack is whether a folder of the pack, or one on its way from base, is a link.
+func linkedInPack(base, dir string) bool {
+	d := base
+	for _, seg := range strings.Split(dir, "/") {
+		if seg == "" {
+			continue
+		}
+		d = filepath.Join(d, seg)
+		if fi, err := os.Lstat(d); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // walkPack reads <base>/agents/*.md and <base>/skills/<n>/** (n holding a SKILL.md). A link is never followed: it is named in

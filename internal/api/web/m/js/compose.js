@@ -6,11 +6,12 @@
 // SEND is the button, and Enter too where there is a hardware keyboard: Enter sends and Shift+Enter is a newline.
 // On a touch-only device Enter inserts a newline, because a phone keyboard has no shift to say "this one is a
 // newline". The message goes through `POST /v1/tasks/{id}/message`, the same call the board's say box makes
-// (`sayNow` in js/settings-spine.js), and the answer is reported as the daemon gave it:
+// (the answer box in js/yourqueue.js), and the answer is reported as the daemon gave it:
 //
 //   terminal            typed into the session's terminal already. Says "sent".
 //   queued              the typing gate was shut (someone typing at the desk, a dialog open, a turn the runner
-//                       will not take input in). Says "queued, delivered when the line is clear". Never "sent".
+//                       will not take input in, a turn in progress). Says when the agent reads it: at its next
+//                       step, or when its turn ends (`when` is "done"). Never "sent".
 //   queued-unconfirmed  queued, and nothing is known to be able to drain it. Queued, plus the daemon's warning.
 //   parked, undeliverable
 //                       nothing was queued. The text stays in the box and the reason is shown.
@@ -133,7 +134,8 @@
     }
     // queued, queued-unconfirmed, or anything a newer daemon adds. Anything that is not a terminal write is
     // not "sent".
-    return { kind: "queued", text: "queued, delivered when the line is clear." + warn };
+    const when = res && res.when === "done" ? "when its turn ends" : "at its next step";
+    return { kind: "queued", text: "queued, the agent reads it " + when + "." + warn };
   }
 
   // HOLD TO TALK, shared by the composer and the phone's answer box. o is { id, say(kind, text), add(text), live() }.

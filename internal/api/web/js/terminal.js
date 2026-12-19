@@ -1388,6 +1388,22 @@ function openTerm(task) {
       }
     }
 
+    // CTRL-BACKSPACE AND CTRL-DELETE DELETE A WORD, as they do in Windows Terminal. xterm sends them as a bare ^H and
+    // ESC[3;5~, which Claude Code's input does not read as a word delete. Ctrl-W is word back and ESC d (alt-d) is word
+    // forward, so those are sent instead. ctrlKey only: a Mac's Cmd-Backspace is not this.
+    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "Backspace" || e.key === "Delete")) {
+      e.preventDefault();
+      sendInput(e.key === "Backspace" ? "\x17" : "\x1bd");
+      return false;
+    }
+
+    // Ctrl-Z would reach the pty as SIGTSTP and stop a claude with no shell to fg it. Claude's input undoes on 0x1F.
+    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.code === "KeyZ" && termTask && (termTask.runner || "claude") === "claude") {
+      e.preventDefault();
+      sendInput("\x1f");
+      return false;
+    }
+
     // ctrl-shift-c is Chrome's inspect-element shortcut and the browser takes
     // it before the page ever sees it, so binding copy there both copied and
     // opened dev tools. The insert pair is the older terminal convention and
@@ -1609,8 +1625,12 @@ function hideCleanCopy() {
 // The operator's rule: a clean copy drops only the `claude ❯` prompt, Claude Code's gutters (the `▎` quote bar, `⎿`, `●`)
 // and each line's trailing spaces and the leading spaces every line shares. Every other character and every line feed
 // stays, so a `# ` comment in a copied command block is still a comment and a nested indent (an ssh config) survives.
+// A prompt or gutter turns into spaces of its own width, so a reply's `● ` line shares the reply indent of the lines
+// under it and the whole reply comes out flush left.
 function ccDerender(sel) {
-  const bare = String(sel).replace(/[^\r\n]+/g, line => line.trimEnd().replace(/^\s*(claude\s*)?❯\s*/, "").replace(/^\s*(?:(?:▎\s*)+|[⎿●]\s*)/, ""));
+  const blank = m => " ".repeat(m.length);
+  const bare = String(sel).replace(/[^\r\n]+/g, line =>
+    line.replace(/^\s*(claude\s*)?❯\s*/, blank).replace(/^\s*(?:(?:▎\s*)+|[⎿●]\s*)/, blank).trimEnd());
   const shared = Math.min(...(bare.match(/^[ \t]*(?=\S)/gm) || [""]).map(s => s.length));
   return shared ? bare.replace(new RegExp("^[ \\t]{" + shared + "}", "gm"), "") : bare;
 }

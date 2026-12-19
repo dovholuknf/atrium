@@ -29,7 +29,7 @@ type ReadFS interface {
 	Resolve(path string) string
 	// Home is the account's files: profile, config, and the Mac's Application Support.
 	Home() Home
-	// Login is who this process runs as, as the OS spells it (SG3\localai, localai).
+	// Login is who this process runs as, as the OS spells it (DOMAIN\user, user).
 	Login() string
 }
 

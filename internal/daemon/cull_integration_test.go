@@ -3,6 +3,7 @@
 package daemon
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -272,8 +273,45 @@ func TestCullRefusesAnUnmergedBranch(t *testing.T) {
 	}
 }
 
-// Uncommitted changes keep the worktree and the branch, and say why.
-func TestCullKeepsADirtyWorktree(t *testing.T) {
+// A merged worktree with uncommitted changes is stashed to the hub as stash/<card>/<branch>, then removed with its branch.
+func TestCullStashesADirtyWorktreeThenRemovesIt(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	t.Parallel()
+	d := testDaemon(t)
+	r := newCullRepo(t, true)
+	if err := os.WriteFile(filepath.Join(r.wt, "notes.txt"), []byte("unsaved\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	task := cullCard(t, d, r.wt, OriginAgentTag, SubagentTag)
+	var gotCard, gotBranch string
+	d.stashFn = func(_ context.Context, card, dir, branch string) (string, string, error) {
+		gotCard, gotBranch = card, branch
+		stashCommit(t, dir)
+		return "stash/" + cardShortID(card) + "/" + branch, "hub/repo", nil
+	}
+
+	res, err := d.Cull(task.ID, "")
+	if err != nil {
+		t.Fatalf("cull: %v", err)
+	}
+	if gotCard != task.ID || gotBranch != r.branch {
+		t.Errorf("stashed %q on %q, want %q on %q", gotCard, gotBranch, task.ID, r.branch)
+	}
+	if want := "stash/" + cardShortID(task.ID) + "/" + r.branch; res.Stash != want {
+		t.Errorf("stash = %q, want %q", res.Stash, want)
+	}
+	if !res.WorktreeRemoved || !res.BranchDeleted {
+		t.Fatalf("result = %+v, want the worktree and branch removed", res)
+	}
+	if r.branchExists(t) {
+		t.Error("the branch is still there")
+	}
+}
+
+// When the stash does not land, nothing is removed and the card stays.
+func TestCullKeepsADirtyWorktreeWhenTheStashFails(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real ptys, processes and timers")
 	}
@@ -285,18 +323,18 @@ func TestCullKeepsADirtyWorktree(t *testing.T) {
 	}
 	task := cullCard(t, d, r.wt, OriginAgentTag, SubagentTag)
 
-	res, err := d.Cull(task.ID, "")
-	if err != nil {
-		t.Fatalf("cull: %v", err)
-	}
-	if res.WorktreeRemoved || res.BranchDeleted || !strings.Contains(res.Kept, "notes.txt") {
-		t.Fatalf("result = %+v, want both kept with notes.txt named", res)
+	_, err := d.Cull(task.ID, "")
+	if err == nil || !strings.Contains(err.Error(), "notes.txt") {
+		t.Fatalf("cull err = %v, want a refusal naming notes.txt", err)
 	}
 	if _, err := os.Stat(filepath.Join(r.wt, "notes.txt")); err != nil {
 		t.Errorf("the uncommitted file is gone: %v", err)
 	}
 	if !r.branchExists(t) {
 		t.Error("the branch was deleted")
+	}
+	if got, _ := d.st.Get(task.ID); got.ArchivedAt != nil {
+		t.Error("the card was closed though nothing was stashed")
 	}
 }
 

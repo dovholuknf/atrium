@@ -286,6 +286,7 @@ func TestWalkDiffOutOfTimeSaysSoOnce(t *testing.T) {
 	task := cardIn(t, st, work)
 	key := task.ID + "\x00" + task.Worktree
 
+	roomy := s.walkWait
 	s.walkWait = -time.Nanosecond
 	for range 2 {
 		code, _, body := walkDiffGet(t, s, task.ID)
@@ -296,7 +297,7 @@ func TestWalkDiffOutOfTimeSaysSoOnce(t *testing.T) {
 	if _, said := s.walkSlowSaid.Load(key); !said {
 		t.Error("the slow diff was not recorded as said")
 	}
-	s.walkWait = 0
+	s.walkWait = roomy
 	if code, _, body := walkDiffGet(t, s, task.ID); code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -314,6 +315,13 @@ func TestWalkDiffOfAFolderNotInGitRefuses(t *testing.T) {
 	code, _, body := walkDiffGet(t, s, task.ID)
 	if code != http.StatusConflict || !strings.Contains(body, "is not a git checkout") {
 		t.Errorf("%d %s", code, body)
+	}
+	if code, _, body := walkDiffQuery(t, s, task.ID, "?probe=1"); code != http.StatusConflict {
+		t.Errorf("probe %d %s", code, body)
+	}
+	code, out, body := walkDiffQuery(t, s, task.ID, "?mode=branch&summary=1")
+	if code != http.StatusOK || len(out.Modes) != 0 || !strings.Contains(out.Why, "is not a git checkout") {
+		t.Errorf("summary %d %s", code, body)
 	}
 }
 

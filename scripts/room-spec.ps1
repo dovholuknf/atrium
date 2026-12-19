@@ -35,7 +35,7 @@ function Get-WorkHintDetail {
     $c = @(@($lines) | ForEach-Object { "$_" } | Where-Object { $_ -match '^drive=(.+)\|(\d+)$' } | ForEach-Object { [pscustomobject]@{ Root = $Matches[1]; GB = [int]$Matches[2] } } | Where-Object { $_.GB -ge $minGB })
     if (-not $c.Count) { return $null }
     $b = $c | Sort-Object GB -Descending | Select-Object -First 1
-    "the machine has another fixed drive, $($b.Root) with $($b.GB) GB free, and no -WorkRoot was given, so agent files land on the system drive. pass -WorkRoot $($b.Root)localai to keep them off it"
+    "the machine has another fixed drive, $($b.Root) with $($b.GB) GB free, and no -WorkRoot was given, so agent files land on the system drive. pass -WorkRoot $($b.Root)agents to keep them off it"
 }
 
 # ── the spec ────────────────────────────────────────────────────────────────

@@ -46,7 +46,7 @@ func launchSeen(t *testing.T, in launchInput) (launchBody, error) {
 }
 
 func TestAnInterviewLaunchWritesTheRulesAheadOfTheTopic(t *testing.T) {
-	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Kind: "interview", Brief: "Topic: the new board"})
+	got, err := launchSeen(t, launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Kind: "interview", Brief: "Topic: the new board"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestAnInterviewLaunchWritesTheRulesAheadOfTheTopic(t *testing.T) {
 }
 
 func TestAnInterviewLaunchIsNeverAWorker(t *testing.T) {
-	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Kind: "interview", Brief: "Topic: x"})
+	got, err := launchSeen(t, launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Kind: "interview", Brief: "Topic: x"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestAnInterviewLaunchIsNeverAWorker(t *testing.T) {
 }
 
 func TestAnOrdinaryLaunchIsNotAnInterview(t *testing.T) {
-	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Brief: "do it", Prompt: "go"})
+	got, err := launchSeen(t, launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Brief: "do it", Prompt: "go"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,21 +87,21 @@ func TestAnOrdinaryLaunchIsNotAnInterview(t *testing.T) {
 }
 
 func TestAnUnknownKindIsRefused(t *testing.T) {
-	if _, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Kind: "poem"}); err == nil ||
+	if _, err := launchSeen(t, launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Kind: "poem"}); err == nil ||
 		!strings.Contains(err.Error(), "interview") {
 		t.Fatalf("err = %v, want a refusal naming the kind there is", err)
 	}
 }
 
 func TestScratchIsPassedToTheRoom(t *testing.T) {
-	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Scratch: true})
+	got, err := launchSeen(t, launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Scratch: true})
 	if err != nil || !got.Scratch {
 		t.Fatalf("scratch = %v, err = %v", got.Scratch, err)
 	}
 }
 
 func TestATopLevelLaunchIsTaggedAndStillAWorker(t *testing.T) {
-	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Brief: "do it", Prompt: "go", TopLevel: true})
+	got, err := launchSeen(t, launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Brief: "do it", Prompt: "go", TopLevel: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestATopLevelLaunchIsTaggedAndStillAWorker(t *testing.T) {
 }
 
 func TestAnOrdinaryLaunchIsNotTopLevel(t *testing.T) {
-	got, err := launchSeen(t, launchInput{Item: "f-test", Cwd: "/work/dir", Brief: "do it"})
+	got, err := launchSeen(t, launchInput{StayOpen: true, Item: "f-test", Cwd: "/work/dir", Brief: "do it"})
 	if err != nil {
 		t.Fatal(err)
 	}

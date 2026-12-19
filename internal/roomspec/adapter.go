@@ -2,7 +2,7 @@ package roomspec
 
 import (
 	"fmt"
-	"github.com/dovholuknf/atrium/internal/runnersetup"
+	"github.com/dovholuknf/atrium/internal/base/packlayout"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,7 +39,7 @@ type Adapter interface {
 
 // Grant is what GrantExamine is told.
 type Grant struct {
-	Account string   // the login, as the OS spells it (SG3\localai)
+	Account string   // the login, as the OS spells it (DOMAIN\user)
 	Root    string   // the work root
 	Bad     []string // parents the account cannot examine, including the missing ones
 	Missing []string // the parents that are not there (a subset of Bad)
@@ -224,14 +224,14 @@ func unixGrant(g Grant, acl func(account, parent string) string) []string {
 	return l
 }
 
-// packLayout is where a runner keeps agents and skills (internal/runnersetup knows each runner's folders and the variables that
+// packLayout is where a runner keeps agents and skills (internal/base/packlayout knows each runner's folders and the variables that
 // move them: CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_CLI_HOME). env reads a variable of the account's environment, nil for none.
 // ok is false for a runner with no pack adapter. The folder is spelled with forward slashes.
-func packLayout(runner string, h Home, env func(string) string) (runnersetup.PackLayout, bool) {
+func packLayout(runner string, h Home, env func(string) string) (packlayout.Layout, bool) {
 	if env == nil {
 		env = func(string) string { return "" }
 	}
-	l, ok := runnersetup.PackLayoutFor(runner, runnersetup.Env{Home: h.Dir, Getenv: env})
+	l, ok := packlayout.For(runner, h.Dir, env)
 	l.Dir = slash(l.Dir)
 	return l, ok
 }

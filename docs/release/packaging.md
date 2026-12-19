@@ -735,6 +735,14 @@ user's own logon task). **Linux PATH.** The user unit's ExecStart runs through a
 **The join.** It mints a join string with `atrium rooms add` and `atrium rooms token`, and the remote spends it with
 `atrium room join <string> --no-run`, which enrols and exits.
 
+A hub may serve several transports (`--transport direct,ziti`), and a room joins over one. A room that already joined
+keeps the transport its `room.json` names, so a rerun, `-SmokeOnly` and `-Restart` need no `-ZitiJwt`. Otherwise
+`-ZitiJwt` or `-ZitiJwtCommand` picks ziti when the hub serves it, which is how a room on another subnet that cannot
+dial the hub's direct link joins. Then the transport the manifest records, then direct, then the first. When the hub
+already holds the room over another transport and it never connected, which a run that failed at the join leaves, the
+script removes that entry and adds it again over the chosen one. A room that has connected is never touched.
+`scripts/test-provision-transport.ps1` pins the choice.
+
 - Direct: the string carries the one-time secret and the hub's fingerprint.
 - Ziti: the operator gives an enrollment JWT for the remote from their own network, as `-ZitiJwt <file>` or as
   `-ZitiJwtCommand '<command that prints one>'`. It reaches the remote as a file (stdin on Unix, scp on Windows),
@@ -763,10 +771,10 @@ room at the next logon. The run goes on to the git step, the room's tools, auth 
 fails too is it `start fail` (exit 3). A start problem never skips the steps after it. The script is
 `scripts/room-start.ps1`, tested in `scripts/test-room-start.ps1`.
 
-**The account.** `-User localai` names the account the room must run as. It is checked over the ssh login and never
-created, because making one needs admin. A missing account prints the command (`net user localai /add` on Windows,
-`sysadminctl -addUser localai` on macOS, `sudo useradd -m localai` on Linux) and stops with exit 11 before anything is
-changed. An account that exists but is not the ssh login is exit 1: target `localai@host`.
+**The account.** `-User agents` names the account the room must run as. It is checked over the ssh login and never
+created, because making one needs admin. A missing account prints the command (`net user agents /add` on Windows,
+`sysadminctl -addUser agents` on macOS, `sudo useradd -m agents` on Linux) and stops with exit 11 before anything is
+changed. An account that exists but is not the ssh login is exit 1: target `agents@host`.
 
 **Who the room runs as.** Provisioning does not create the account, so it is whatever the operator made, and atrium does
 not recommend that it be an administrator or the operator's own everyday login. `provision-room.ps1` (as

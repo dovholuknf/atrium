@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -51,6 +52,8 @@ const (
 type setupWatch struct {
 	mu    sync.Mutex
 	facts map[string]*wire.RoomSetup
+	// tip is the hub's agent pack and the mirror's tip of it at the last look, so a move is told to the rooms.
+	tip string
 }
 
 // setupFor is the facts to put on a room's row, or nil when none were read yet.
@@ -81,6 +84,7 @@ func (p *Proxy) RunSetupWatch(ctx context.Context) {
 
 // setupSweep checks every attached room that is due, and says `rooms` if anything a board draws changed.
 func (p *Proxy) setupSweep(ctx context.Context, now time.Time) {
+	p.watchPackTip(ctx)
 	var due []wire.Attached
 	live := map[string]bool{}
 	p.setup.mu.Lock()
@@ -185,10 +189,14 @@ func (p *Proxy) readSetup(ctx context.Context, room string) *wire.RoomSetup {
 	// A room too old to list its runners still has a setup worth checking.
 	_ = p.setupGet(ctx, room, "/v1/harnesses", &harnesses)
 	var check struct {
-		Issues []wire.SetupIssue `json:"issues"`
+		Issues []wire.SetupIssue   `json:"issues"`
+		Packs  *[]wire.PackVersion `json:"packs"`
 	}
 	_ = p.setupGet(ctx, room, "/v1/setup-check", &check)
 	f.Checklist = check.Issues
+	if check.Packs != nil {
+		f.Packs, f.PacksKnown = *check.Packs, true
+	}
 	f.Answering = true
 	f.HooksMissing, f.HooksUnreadable = hooks.Missing, hooks.Unreadable
 	f.HooksTwoGates = hooks.TwoGates
@@ -283,7 +291,57 @@ func (p *Proxy) setupIssues(ctx context.Context, f *wire.RoomSetup) []wire.Setup
 		c.Kind = "checklist"
 		issues = append(issues, c)
 	}
-	return issues
+	return append(issues, packIssues(ctx, f, p.packTip, p.hubNamesPack())...)
+}
+
+// packTip is the hub mirror's tip of a pack's branch, "" when the mirror cannot say.
+func (p *Proxy) packTip(ctx context.Context, repo, branch string) string {
+	g := p.git()
+	if g == nil || repo == "" {
+		return ""
+	}
+	sha, _, _ := g.Store().BranchSHA(ctx, repo, branch)
+	return sha
+}
+
+// hubNamesPack is whether this hub has a default agent pack, so a room without one is told so only where one is meant.
+func (p *Proxy) hubNamesPack() bool {
+	st := p.roomSpecs()
+	if st == nil {
+		return false
+	}
+	repo, _, err := st.AgentPack()
+	return err == nil && repo != ""
+}
+
+// packIssues compares a room's installed packs with the hub mirror's tips. The commit is the version, so there is nothing to
+// bump. It is plain information and is never a build difference.
+func packIssues(ctx context.Context, f *wire.RoomSetup, tip func(ctx context.Context, repo, branch string) string, hubNames bool) []wire.SetupIssue {
+	if !f.PacksKnown {
+		return nil
+	}
+	short := func(c string) string {
+		if len(c) > 7 {
+			return c[:7]
+		}
+		return c
+	}
+	if len(f.Packs) == 0 {
+		if hubNames && slices.Contains(f.Runners, "claude") {
+			return []wire.SetupIssue{{Kind: "pack", Text: "no agent pack installed. run atrium room setup --apply"}}
+		}
+		return nil
+	}
+	var out []wire.SetupIssue
+	for _, pk := range f.Packs {
+		want := tip(ctx, pk.Repo, pk.Branch)
+		if want == "" || want == pk.Commit {
+			continue
+		}
+		out = append(out, wire.SetupIssue{Kind: "pack",
+			Text: fmt.Sprintf("agent pack %s, hub has %s", short(pk.Commit), short(want))})
+	}
+	return out
 }
 
 // serveSetupCheck is `POST /_hub/setup-check?room=<name>`: read one room now. The board calls it after a fix, so the pill

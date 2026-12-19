@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/dovholuknf/atrium/internal/base/endoflife"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -108,6 +109,7 @@ type LaunchInput struct {
 	// Resident marks a long-lived card. See ResidentTag.
 	Resident      bool `json:"resident,omitempty" jsonschema:"a long-lived card: atrium_done and atrium_blocked report a task and leave it open, and it is never exited or culled for a done"`
 	CloseWhenDone bool `json:"close_when_done,omitempty" jsonschema:"PARALLEL WORK that ends when its branch merges: once the branch is merged to claude/main atrium exits the runner, and also a few seconds after the worker's own final atrium_done, so a finished worker never holds a launch slot. a blocked worker keeps running, and the card and worktree stay. a card with no repo closes when it reports done. leave it out for an investigation, a long conversation or anything the human said to leave open"`
+	StayOpen      bool `json:"stay_open,omitempty" jsonschema:"the other answer to what happens when the work ends: it STAYS OPEN, an investigation or a long conversation the human will end. atrium never closes it, even when its branch merges. a launch from an agent must say this or close_when_done: true, or it is refused"`
 	TopLevel      bool `json:"top_level,omitempty" jsonschema:"show the card on the board as its own top-level row instead of nested under you. its reports and notices still reach you"`
 	// Theme names the terminal palette the new session comes up in. Empty leaves
 	// it to the board, which colours a themeless card from its repo, so an
@@ -192,4 +194,14 @@ type Caller interface {
 	LaunchOnRoom(ctx context.Context, in LaunchInput, harness, room, callerRoom,
 		spawnedBy, spawnedByID, spawnedByDir string) (LaunchOutput, error)
 	Audit(room, kind, detail string)
+}
+
+// EndOfLifeRefusal is why an agent's launch is refused for not saying what happens when the work ends, or "". The end of
+// a card's life is never left to a default: close on merge (close_when_done), or stay open (stay_open, a long-lived
+// card, or a keep-open, investigation or director tag). A caller that is not an agent, a human at the CLI, is not asked.
+func EndOfLifeRefusal(agent string, closeWhenDone, stayOpen, resident bool, tags []string) string {
+	if strings.TrimSpace(agent) == "" || closeWhenDone || stayOpen || resident || endoflife.Said("", tags) {
+		return ""
+	}
+	return endoflife.RefusalText
 }

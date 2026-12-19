@@ -85,15 +85,27 @@ type RoomSetup struct {
 	Runners []string `json:"runners,omitempty"`
 	// Checklist is the lines the room's own `GET /v1/setup-check` listed as failed. They become issues of kind `checklist`.
 	Checklist []SetupIssue `json:"checklist,omitempty"`
+	// Packs is the agent packs the room says are installed. PacksKnown is false for a room too old to say, so it is never
+	// told it has no pack.
+	Packs      []PackVersion `json:"packs,omitempty"`
+	PacksKnown bool          `json:"packs_known,omitempty"`
 	// Issues is what is wrong, named once here so the pill and the row cannot disagree.
 	Issues []SetupIssue `json:"issues"`
 
 	Since time.Time `json:"-"`
 }
 
+// PackVersion is one runner's installed agent pack, from the room's own record of it. Commit is the version.
+type PackVersion struct {
+	Runner string `json:"runner"`
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+}
+
 // SetupIssue is one thing wrong with a room, in a line a person can read.
 type SetupIssue struct {
-	// Kind is `hooks`, `build` or `checklist`. Only `hooks` has a fix on the board.
+	// Kind is `hooks`, `build`, `pack` or `checklist`. Only `hooks` has a fix on the board.
 	Kind string `json:"kind"`
 	Text string `json:"text"`
 	// ID names a checklist item to the room, and Fix says atrium can fix it itself. Both are empty on the other kinds.

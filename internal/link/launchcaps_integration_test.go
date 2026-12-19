@@ -83,11 +83,11 @@ func TestTheLaunchCapIsPerRoom(t *testing.T) {
 		capFor: capsOf(nil, map[string]int{"beta": 10, "ROOM-D": 5})}
 
 	if _, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/w"}); err != nil {
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/w"}); err != nil {
 		t.Fatalf("7 of 10 on beta, with room-d full, refused a launch onto beta: %v", err)
 	}
 	_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-		launchInput{Item: "f-test", Cwd: "/w", Room: "room-d"})
+		launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Room: "room-d"})
 	if err == nil {
 		t.Fatal("a launch onto room-d with 5 of 5 running went through")
 	}
@@ -125,7 +125,7 @@ func TestAReservationHoldsItsOwnRoomOnly(t *testing.T) {
 
 	launch := func(room string) error {
 		_, _, err := c.launchHandler(context.Background(), ctlReq("a", "beta"),
-			launchInput{Item: "f-test", Cwd: "/w", Room: room})
+			launchInput{StayOpen: true, Item: "f-test", Cwd: "/w", Room: room})
 		return err
 	}
 	if err := launch("delta"); err != nil {
