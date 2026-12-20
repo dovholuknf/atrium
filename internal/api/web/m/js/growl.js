@@ -24,7 +24,10 @@
   let undo = null;
   const drafts = new Map();
 
-  function drawn() { return window.mStore.growls().filter(g => g.state === "open"); }
+  // One tied to no card has no row to carry it, so the bell counts it. The rest ride their card's row chip.
+  function loose(g) { return g.reason === "ci" || g.reason === "deploy-hold" || !(g.card || g.card_id); }
+  function open() { return window.mStore.growls().filter(g => g.state === "open"); }
+  function drawn() { return open().sort((a, b) => loose(b) - loose(a)); }
   function first(s) { return String(s || "").split("\n")[0]; }
 
   function say(text) {
@@ -389,5 +392,5 @@
     render();
   }
 
-  window.mGrowl = { init, render };
+  window.mGrowl = { init, render, loose, looseCount: () => open().filter(loose).length };
 })();

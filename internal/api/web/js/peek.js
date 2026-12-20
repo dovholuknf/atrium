@@ -837,6 +837,13 @@ function openPeek(id, anchor, mode) {
   const hue = anchor ? getComputedStyle(anchor).getPropertyValue("--ghue").trim() : "";
   el.classList.toggle("hued", !!hue);
   if (hue) el.style.setProperty("--ghue", hue); else el.style.removeProperty("--ghue");
+  const cs = anchor ? getComputedStyle(anchor) : null;
+  const themed = cs && cs.getPropertyValue("--tabc").trim();
+  const worn = cs && anchor.classList.contains("worn");
+  const tileBg = themed ? cs.getPropertyValue("--tabbg").trim() : worn ? cs.getPropertyValue("--card-1").trim() : "";
+  const tileFg = themed ? themed : worn ? cs.getPropertyValue("--body").trim() : "";
+  if (tileBg && tileFg) { el.style.setProperty("--peek-bg", tileBg); el.style.setProperty("--peek-fg", tileFg); }
+  else { el.style.removeProperty("--peek-bg"); el.style.removeProperty("--peek-fg"); }
   const box = el.querySelector(".peek-body");
   // Measured where the pointer was when it opened, and again from the same
   // point when the numbers land and it grows.

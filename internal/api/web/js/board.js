@@ -1160,7 +1160,7 @@ async function answerAsk(id) {
 // layout with its own conventions, so both the grouping and the ordering are
 // JavaScript they can replace. The defaults below work with no configuration.
 
-const GROUPING_KEY = "atrium.grouping";
+// GROUPING_KEY, GROUPING_DEFAULTS, UNTAGGED and the grouping prefs live in js/cardrules.js, which the phone page loads too.
 
 // Defaults, shown in the settings dialog as the starting point and used when
 // nothing has been written.
@@ -1175,11 +1175,7 @@ const GROUPING_KEY = "atrium.grouping";
 // `mode` is what a group IS: a project read out of the path, or a tag you
 // applied. `by` and `order` stay the escape hatch for anyone who wants
 // something neither of those describes.
-const GROUPING_DEFAULTS = { on: true, mode: "project", by: "", order: "", orderBy: "", picked: false, label: "title", hues: {}, groups: [], made: {} };
 
-// A card with no tags still has to land somewhere when grouping by tag, and
-// "" would sort it in with a group whose name is empty.
-const UNTAGGED = "untagged";
 
 // EVERY TAB KEEPS ITS OWN VIEW. On or off, the group mode, the group order and the typed code are saved per tab, in
 // `atrium.grouping.<tab>`, so choosing `by tag` on the stack leaves the terminals as they were. What stays in the shared
@@ -1187,11 +1183,8 @@ const UNTAGGED = "untagged";
 //
 // MIGRATION IS A FALLBACK, NOT A COPY. A tab with nothing of its own yet reads the view fields the shared key held before
 // the split, so nobody loses a setting, and the old key is never cleared. The first change on a tab writes its own copy.
-const GROUP_VIEWS = ["board", "stack", "terms"];
-const GROUP_VIEW_FIELDS = ["on", "mode", "by", "order", "orderBy", "picked", "label"];
 const GROUP_VIEW_NAMES = { board: "board", stack: "stack", terms: "terminals" };
 
-function groupViewKey(view) { return GROUPING_KEY + "." + view; }
 
 // The tab you are looking at, for the callers that are not drawing a particular one. The board is the fallback because
 // it is the page that is always there.
@@ -1200,35 +1193,14 @@ function groupView() {
   return GROUP_VIEWS.find(isViewing) || "board";
 }
 
-function readJSONKey(key) {
-  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; }
-}
 
 function groupingPrefs(view) {
-  view = GROUP_VIEWS.includes(view) ? view : groupView();
-  const shared = readJSONKey(GROUPING_KEY);
-  const own = readJSONKey(groupViewKey(view));
-  const mine = {};
-  GROUP_VIEW_FIELDS.forEach(f => { if (own[f] !== undefined) mine[f] = own[f]; });
-  const out = Object.assign({}, GROUPING_DEFAULTS, shared, mine);
-  if (out.mode === "window" || out.mode === "needs") out.mode = "project";
-  return out;
+  return cardGroupingPrefs(GROUP_VIEWS.includes(view) ? view : groupView());
 }
 
 function setGrouping(patch, view) {
   view = GROUP_VIEWS.includes(view) ? view : groupView();
-  const sharedPatch = {};
-  const viewPatch = {};
-  Object.keys(patch).forEach(k => (GROUP_VIEW_FIELDS.includes(k) ? viewPatch : sharedPatch)[k] = patch[k]);
-  if (Object.keys(sharedPatch).length) {
-    localStorage.setItem(GROUPING_KEY, JSON.stringify(Object.assign(readJSONKey(GROUPING_KEY), sharedPatch)));
-  }
-  if (Object.keys(viewPatch).length) {
-    const now = groupingPrefs(view);
-    const next = {};
-    GROUP_VIEW_FIELDS.forEach(f => { next[f] = now[f]; });
-    localStorage.setItem(groupViewKey(view), JSON.stringify(Object.assign(next, viewPatch)));
-  }
+  cardWriteGrouping(patch, view);
   repaintLists();
 }
 
@@ -1290,60 +1262,6 @@ function compiled(body, fallback, ...args) {
 
 // Builds the grouper and the sorter for one render, each already wrapped so a
 // throw on one card cannot stop the board drawing the rest.
-// The buckets, newest first. Dormant last, which is where it belongs both in
-// order and in how much of your attention it deserves.
-const RECENCY_ORDER = ["1h", "4h", "today", "yesterday", "this week", "this month", "dormant"];
-
-// The newest activity anywhere in a card's tree. A child row is drawn under its parent and never gets a group of its
-// own, so the parent's age alone hid a child worked on today.
-function treeActivityAt(t) {
-  let at = new Date(t.last_activity_at);
-  for (const k of (typeof termKids !== "undefined" && termKids.get(t.id)) || []) {
-    const kid = treeActivityAt(k);
-    if (isNaN(at) || kid > at) at = kid;
-  }
-  return at;
-}
-
-// Which bucket a card falls in, from when it was last active.
-//
-// Calendar boundaries, not rolling windows. Midnight is what makes something
-// "yesterday's work", and a rolling 24 hours would put this morning and last
-// night in the same bucket at 2am and different ones at 2pm.
-//
-// The buckets nest: "this week" means earlier this week and not today or
-// yesterday, since those have their own. That is what the operator asked for
-// and it is also the only way a card lands in exactly one place.
-function recencyBucket(t) {
-  const at = treeActivityAt(t);
-  if (isNaN(at)) return "dormant";
-
-  const now = Date.now();
-  if (now - at <= 3600000) return "1h";
-  if (now - at <= 4 * 3600000) return "4h";
-
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  if (at >= startOfToday) return "today";
-
-  const startOfYesterday = new Date(startOfToday);
-  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
-  if (at >= startOfYesterday) return "yesterday";
-
-  // Seven days back from the start of today, which is what "this week" means
-  // in conversation. Not the week containing Monday: on a Monday morning that
-  // bucket would be empty and everything from the week just worked would read
-  // as older than it is.
-  const weekAgo = new Date(startOfToday);
-  weekAgo.setDate(weekAgo.getDate() - 7);
-  if (at >= weekAgo) return "this week";
-
-  const monthAgo = new Date(startOfToday);
-  monthAgo.setMonth(monthAgo.getMonth() - 1);
-  if (at >= monthAgo) return "this month";
-
-  return "dormant";
-}
 
 // The group order the operator picked by name. Code when they typed a comparator or picked it, else a named order.
 function groupOrderChoice(p) {
@@ -1390,85 +1308,9 @@ function grouperByMode(view) {
   if (!p.on) return null;
   groupingFault = "";
 
-  // A named rule from js/cardrules.js. A rule may answer a list (a card under several prefixes).
-  if (GROUP_RULES[p.mode] && !usesCode(p)) {
-    const rule = GROUP_RULES[p.mode];
-    return { many: p.mode === "prefix", of: t => { const r = rule(t); return Array.isArray(r) ? (r.length ? r : [""]) : [r]; },
-      cmp: groupOrderCmp("name") };
-  }
-
-  // When you last touched it, in buckets rather than as a duration.
-  //
-  // "2h15m" answers how stale something is and does not answer the question
-  // actually being asked, which is whether this is work from today or work you
-  // walked away from. Calendar days rather than rolling hours, because that is
-  // what a person means: something from 11pm last night is yesterday's at 1am,
-  // not "two hours ago".
-  //
-  // Everything past a month is dormant and drawn greyed. That bucket is the
-  // point of the whole grouping: work you started and left, which is invisible
-  // in a list ordered by anything else.
-  if (p.mode === "recency" && !usesCode(p)) {
-    return {
-      // A LIST of one. Every caller iterates this, because grouping by tag
-      // puts a card under several names, and a bare string iterates as its
-      // characters: "today" became five groups called t, o, d, a and y, each
-      // holding every card.
-      of: t => [recencyBucket(t)],
-      cmp: (a, b) => RECENCY_ORDER.indexOf(a) - RECENCY_ORDER.indexOf(b)
-    };
-  }
-
-  // Grouping by tag needs no compiled function. A card can carry several, so
-  // this is the one grouper that puts a card in more than one place, and the
-  // callers have to handle a list rather than a name.
-  if (p.mode === "tag" && !usesCode(p)) {
-    return {
-      many: true,
-      of: t => (t.tags && t.tags.length ? t.tags : [UNTAGGED]),
-      // Untagged last, since it is the absence of an answer rather than one.
-      cmp: (a, b) => {
-        if (a === UNTAGGED) return 1;
-        if (b === UNTAGGED) return -1;
-        return a.localeCompare(b);
-      }
-    };
-  }
-
-  // The operator's own buckets, kept as an ORDERED list of tag names in
-  // localStorage. Membership is a tag on the card, so the state is durable and
-  // shared across browsers; the order and the choice of which tags are groups
-  // are local to this browser, the way every other view preference is.
-  //
-  // A card lands in every group it is tagged for, so a card carrying two of
-  // them appears in each, the same as `tag` mode. `UNTAGGED` catches cards
-  // with none of the named tags: the list is a curated view, so a tag that
-  // is not on the list draws no bucket of its own.
-  if (p.mode === "custom" && !usesCode(p)) {
-    const groups = Array.isArray(p.groups) ? p.groups : [];
-    const at = new Map(groups.map((n, i) => [n, i]));
-    return {
-      many: true,
-      // DRAWN EVEN WHEN EMPTY. A group you just made has no cards yet, and a
-      // view that only draws groups with cards in them never showed it, so
-      // there was nothing to look at to know the add had worked. Every view
-      // that groups seeds its buckets from this list. See `emptyGroupHint`.
-      always: groups.slice(),
-      // HELD TO RANK, not to the sort pill. A group you made is an order you
-      // set, the same as the pinned bucket, so the sort only reorders the
-      // groups the board makes for itself. See `byRank`.
-      handOrdered: true,
-      of: t => {
-        const mine = groups.filter(n => groupMatches(p, n, t.tags));
-        return mine.length ? mine : [UNTAGGED];
-      },
-      cmp: (a, b) => {
-        if (a === UNTAGGED) return 1;
-        if (b === UNTAGGED) return -1;
-        return (at.get(a) ?? 1e9) - (at.get(b) ?? 1e9);
-      }
-    };
-  }
+  // The named rules, age, tag and your own groups are js/cardrules.js `cardGrouperFor`, which the phone page shares.
+  const shared = cardGrouperFor(p);
+  if (shared) return shared;
 
   const by = compiled(usesCode(p) ? p.by : "", DEFAULT_GROUP_BY, "task");
   // The typed comparator only when it was picked. A named order is applied by withGroupOrder.
@@ -1509,12 +1351,6 @@ function groupHue(name) {
   return h;
 }
 
-// A group is its own tag plus the aliases set on it, so a launch path that tags a PR card `atrium:pr` and one that
-// tags it `prs` both land in the same group. A card matching two groups is drawn in each.
-function groupMatches(p, name, tags) {
-  const also = (p.aliases && p.aliases[name]) || [];
-  return (tags || []).some(x => x === name || also.includes(x));
-}
 
 async function aliasCustomGroup(name) {
   const p = groupingPrefs();
@@ -1766,19 +1602,13 @@ function byRank(a, b) {
 
 // THE EMPTY GROUPS CHIP of a tab's SHOW row. On is today's behavior and the default, so what is stored is the off. Kept
 // per tab like the other chips, so hiding them on the stack leaves the terminals as they were.
-const EMPTY_GROUPS_KEY = "atrium.emptygroups";
+// `EMPTY_GROUPS_KEY` and `emptyGroupsOn` moved to js/cardrules.js, which the phone list reads too.
 const EMPTY_GROUPS_TIP = "on: groups with no cards are listed, with a 0. off: they are left out, and one comes back when a card lands in it";
-function emptyGroupsOn(view) {
-  try { return localStorage.getItem(EMPTY_GROUPS_KEY + "." + view) !== "off"; } catch (e) { return true; }
-}
 function emptyGroupsChip(view) {
   return fdChip("empty groups", emptyGroupsOn(view), "toggleEmptyGroups('" + view + "')", EMPTY_GROUPS_TIP, "emptygroups");
 }
 function toggleEmptyGroups(view) {
-  try {
-    if (emptyGroupsOn(view)) localStorage.setItem(EMPTY_GROUPS_KEY + "." + view, "off");
-    else localStorage.removeItem(EMPTY_GROUPS_KEY + "." + view);
-  } catch (e) {}
+  emptyGroupsFlip(view);
   repaintEmptyGroups(view);
 }
 function repaintEmptyGroups(view) {

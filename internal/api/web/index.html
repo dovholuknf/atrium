@@ -110,7 +110,7 @@
      Only when a switch is in flight. An ordinary reload is not covered up,
      because an ordinary reload is not going anywhere. -->
 <!-- A PHONE LANDS ON THE PHONE PAGE. A touch screen (a coarse pointer, or any touch points) whose screen is under 600px on its shorter
-     side (the screen, not the window, so a small window on a big touch screen stays on the board), which a tablet and a desktop are not, sends the board root and a card's address to the matching
+     side (the screen, not the window, so a small window on a big touch screen stays on the board), which a tablet and a desktop are not, and whose browser asks for the mobile site (not "Desktop site"), sends the board root and a card's address to the matching
      /m page, with `replace` so Back does not loop. A pop-out window (it has a name made for its card, or an opener) is never
      sent, and neither is a tab that chose the desktop board: `atrium.m.desktop` lives in sessionStorage, so it is that tab's
      choice and a new tab or a restart goes to /m again. It is set by the "desktop board" link on /m and cleared by "phone
@@ -138,8 +138,15 @@
       if (/^atrium-term-/.test(window.name)) return why("not redirected, a pop-out window (" + window.name + ")");
       var coarse = matchMedia("(pointer: coarse)").matches, anyCoarse = matchMedia("(any-pointer: coarse)").matches;
       var touch = navigator.maxTouchPoints || 0, shortest = Math.min(screen.width, screen.height);
-      var seen = "coarse=" + coarse + " any-coarse=" + anyCoarse + " touch-points=" + touch + " shortest-side=" + shortest;
+      // Desktop-site mode on a phone keeps the touch screen and the small screen, so only what the browser asks for tells
+      // the two apart. Chromium (Chrome, Brave) answers userAgentData.mobile, false in desktop-site mode. Elsewhere the
+      // user agent decides: desktop-site mode sends no Mobile/Android/iPhone, and iOS sends Macintosh.
+      var uad = navigator.userAgentData, asksMobile = uad && typeof uad.mobile === "boolean" ? uad.mobile :
+        /Mobi|Android|iPhone|iPod/.test(navigator.userAgent);
+      var seen = "coarse=" + coarse + " any-coarse=" + anyCoarse + " touch-points=" + touch + " shortest-side=" + shortest +
+        " asks-mobile=" + asksMobile;
       if (!(coarse || anyCoarse || touch > 0) || shortest >= 600) return why("not redirected, not a phone (" + seen + ")");
+      if (!asksMobile) return why("not redirected, the browser asks for the desktop site (" + seen + ")");
       if (sessionStorage.getItem("atrium.m.desktop") === "1") {
         // The way back, a button in the notification drawer that this mark shows. Not drawn over the board, where it would
         // cover the terminal's keys.
@@ -1614,6 +1621,11 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
             <button onclick="openSkinLab()" data-tip="close this and try them against the real board"
               >try them &#9673;</button>
           </div>
+          <label for="s-cardthemes">card colours <span class="help" tabindex="0" data-tip="Standard draws every card, terminals list row and terminal in this skin's own colours, as if no card had a theme. For a demo. The cards keep their themes, and switching back brings them straight back. Kept in this browser only.">?</span></label>
+          <select id="s-cardthemes" onchange="setCardThemes(this.value)">
+            <option value="custom">customized colors</option>
+            <option value="standard">standard</option>
+          </select>
           <div class="s-pair" id="s-userstyles-field" hidden>
           <label>your styles <span class="help" tabindex="0" data-tip="Your own user.css, served after every other stylesheet. Safe mode opens the board without it.">?</span></label>
           <div class="picker"><code id="s-userstyles"></code>
@@ -1643,7 +1655,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           </select>
           <label>top bar <span class="help" tabindex="0" data-tip="Choose the order, and which tabs show in the bar, sit in the ... menu or are hidden.">?</span></label>
           <div class="picker"><button type="button" id="s-arrangetabs">arrange tabs...</button></div>
-          <label>card colours <span class="help" tabindex="0" data-tip="Every card on the stack and the board is drawn in its own terminal's theme, so you can find a session by its colour. Kept in this browser only.">?</span></label>
+          <label>board cards <span class="help" tabindex="0" data-tip="Every card on the stack and the board is drawn in its own terminal's theme, so you can find a session by its colour. Kept in this browser only.">?</span></label>
           <label class="ac-check"><input type="checkbox" id="s-cardcolors" onchange="toggleCardColors(this.checked)"> board cards wear their terminal colours</label>
           <label>terminals list <span class="help" tabindex="0" data-tip="Which rows in the terminals list are drawn in their terminal's colours. With every row in colour, the selected one keeps a heavy frame. An exited row is always faded, and with the last one off it is faded to grey. Kept in this browser only.">?</span></label>
           <div class="s-checks">
@@ -3886,6 +3898,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/cardurl.js"></script>
 <script src="/js/rooms.js"></script>
 <script src="/js/rooms-dash.js"></script>
+<script src="/js/rooms-views.js"></script>
 <script src="/js/loginrooms.js"></script>
 <script src="/js/audit.js"></script>
 <script src="/js/chatter.js"></script>

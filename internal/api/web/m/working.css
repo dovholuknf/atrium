@@ -187,3 +187,7 @@
 .mm-btn svg { width: 18px; height: 18px; }
 .mm-n { flex: 1; text-align: center; color: var(--label); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .reply.mm-hit { outline: 2px solid var(--teal); outline-offset: -2px; }
+.wkrow { flex: none; display: flex; align-items: center; min-width: 0; }
+#m-card .wkrow .working { flex: 1 1 0; min-width: 0; }
+#m-usageline { flex: none; margin: 0 max(16px, env(safe-area-inset-right, 0px)) 2px auto; font-size: 12px; line-height: 16px; color: var(--dim); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+#m-usageline[hidden] { display: none; }

@@ -87,14 +87,15 @@
   }
 
   function unread() { const s = seenAt(); return log().filter(t => t.at > s).length; }
+  function badge() { return unread() + (window.mGrowl ? window.mGrowl.looseCount() : 0); }
 
   function paint() {
     if (!els) return;
-    const n = unread(), m = !!prefs().muted;
+    const n = badge(), m = !!prefs().muted;
     els.n.textContent = n > 99 ? "99+" : n || "";
     els.bell.classList.toggle("has", n > 0);
     els.bell.classList.toggle("muted", m);
-    els.bell.setAttribute("aria-label", n ? n + " unread notifications" : "notifications");
+    els.bell.setAttribute("aria-label", n ? n + " notifications waiting" : "notifications");
     els.mute.textContent = m ? "sound off" : "sound on";
     els.mute.setAttribute("aria-pressed", String(m));
   }
@@ -192,6 +193,7 @@
     window.addEventListener("storage", e => { if (!e.key || e.key.indexOf("atrium.toastlog") === 0 || e.key === SOUND_KEY) paint(); });
     window.mStore.on("cards", onCards);
     window.mStore.on("perms", onPerms);
+    window.mStore.on("growls", paint);
     paint();
   }
 

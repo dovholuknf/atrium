@@ -59,3 +59,13 @@ func TestAnOperatorSayWhoseEnterWasEatenIsSubmittedAgain(t *testing.T) {
 	}
 	until(t, "a second Enter", func() bool { return strings.Count(f.written(), "\r") >= 2 })
 }
+
+// A codex whose Enter became a newline leaves the text in its composer: atrium presses Enter again.
+func TestACodexSayWhoseEnterWasANewlineIsSubmittedAgain(t *testing.T) {
+	rule := strings.Repeat("─", 40)
+	r, f := stuckRunner(t, rule+"\r\n› Hi codex\r\n"+rule+"\r\n  ? for shortcuts\r\n")
+	if ok, err := r.injectPeer("", "Hi codex"); err != nil || !ok {
+		t.Fatalf("injectPeer: %v %v", ok, err)
+	}
+	until(t, "a second Enter", func() bool { return strings.Count(f.written(), "\r") >= 2 })
+}

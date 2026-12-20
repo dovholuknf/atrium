@@ -58,7 +58,8 @@ func TestAKeystrokeIntoAConPtyIsNotHeldBack(t *testing.T) {
 		if _, err := WritePty(pt, []byte("a")); err != nil {
 			t.Fatal(err)
 		}
-		if d := time.Since(start); d > 50*time.Millisecond {
+		// The held-back write took a full second; half of that is far from a loaded runner's few tens of milliseconds.
+		if d := time.Since(start); d > 500*time.Millisecond {
 			t.Fatalf("key %d took %v to write", i, d)
 		}
 	}

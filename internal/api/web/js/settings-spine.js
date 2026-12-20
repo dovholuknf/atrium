@@ -145,6 +145,7 @@ function paintSettingsPrefs() {
   document.getElementById("s-termkeep").value = String(termKeepN());
   document.getElementById("s-termkeeplines").value = String(termKeepLines());
   document.getElementById("s-cardcolors").checked = cardColors;
+  document.getElementById("s-cardthemes").value = cardThemesPlain ? "standard" : "custom";
   document.querySelectorAll("input[data-flag]").forEach(b => { b.checked = flagOn(b.dataset.flag); });
   if (typeof lookPaint === "function") lookPaint();
   for (const k of ["selected", "idle", "exited"])

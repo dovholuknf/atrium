@@ -102,8 +102,8 @@ for (const mode of Object.keys(STACK_SORTS)) {
 // activity ordering itself is covered by the headless strip test). `workingNow`
 // reads the same live badge the sort now leads with; here it answers off a
 // fixture field so the tie fixtures, which carry none, all read as not working.
-const strip = new Function("isWaiting", "workingNow", "terminalLabel", "mode",
-  "var termSortStarted = false;\n" + tieBreak + "\n" + activity + "\n" + lift("function termOrder(", "\n}") +
+const strip = new Function("cardWaiting", "workingNow", "terminalLabel", "mode",
+  "var termSortStarted = false;\n" + tieBreak + "\n" + activity + "\n" + lift("function cardListOrder(", "\n}") + "\n" + lift("function termOrder(", "\n}") +
   "\nreturn (tasks) => { termSortStarted = mode.on === \"started\"; sortByActivity = mode.on === true; return termOrder(tasks); };")(
   (t) => t.status === "needs-input", (t) => !!t.working,
   (t) => t.label || "", (globalThis.__mode = { on: true }));

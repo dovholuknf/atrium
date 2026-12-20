@@ -1398,7 +1398,7 @@ async function roomsDashSection(browser, base) {
         open: !m.hidden,
         rooms: [...m.querySelectorAll(".rtile[data-room]")].map(t => t.dataset.room),
         all: m.querySelectorAll(".rtile.all").length,
-        allFirst: !!(m.firstElementChild && m.firstElementChild.classList.contains("all")),
+        allFirst: !!m.querySelector(":scope > :not(.rp-switch)")?.classList.contains("all"),
         off: [...m.querySelectorAll(".rtile-off")].map(b => b.dataset.room + (b.querySelector(".roomx") ? "+x" : "")),
         sparks: m.querySelectorAll("svg.rd-spark polyline").length,
         mini: /does not report them/.test((m.querySelector('.rtile[data-room="room-a"] .rd-band.machine') || {}).textContent || ""),
@@ -2468,7 +2468,7 @@ async function roomsReleaseSection(browser, base) {
           (r.querySelector(".ver") || { textContent: "" }).textContent + " " + (r.querySelector(".ok") ? "ok" : (r.querySelector(".mk") || { textContent: "" }).textContent) : ""),
         its: [...pop.querySelectorAll(".it")].map(r => r.textContent.replace(/\s+/g, " ").trim()),
         line: (pop.querySelector(".relline") || { textContent: "" }).textContent,
-        chip: document.getElementById("rooms-t").textContent, link: (pop.querySelector(".relblock a") || {}).href || "", sum: (pop.querySelector(".relblock") || { textContent: "" }).textContent.replace(/\s+/g, " ").trim(), buttons: [...pop.querySelectorAll("button")].map(b => b.textContent) };
+        chip: document.getElementById("rooms-t").textContent, hubHead: !!pop.querySelector(".pophead .rm h5"), sum: /rooms? differ/.test(pop.textContent) ? pop.textContent : "", buttons: [...pop.querySelectorAll("button")].map(b => b.textContent) };
     }, [info, versions, dismissed || ""]);
     const ok = { latest: "v1.8.0", url: "https://github.com/dovholuknf/atrium/releases/tag/v1.8.0", state: "ok", hub: "1.7.4", checked_at: new Date().toISOString() };
 
@@ -2476,7 +2476,7 @@ async function roomsReleaseSection(browser, base) {
     has("with no release answer the menu changed", s.count === "" && s.line === "" && s.rows.every(r => !/ver|v?1\.8/.test(r)), s);
 
     s = await show(ok, ["1.8.0", "1.7.2"]);
-    has("the hub is not the first row", /^hub 1\.7\.4 /.test(s.rows[0]), s.rows);
+    has("the hub is not in the header", s.hubHead && /^hub 1\.7\.4 /.test(s.rows[0]), s.rows);
     has("behind the release warned or was counted", !s.warn && s.count === "" && !s.sum && /^\d+\/2 rooms$/.test(s.chip), s);
     has("the room's release state is wrong", s.rows.includes("hub 1.7.4 behind v1.8.0") && s.rows.some(r => / 1\.7\.2 behind v1\.8\.0$/.test(r)) && !s.its.length, s);
     has("a dismiss or copy button is offered", !s.buttons.includes("dismiss") && !s.buttons.includes("copy"), s.buttons);
@@ -2506,12 +2506,12 @@ async function roomsReleaseSection(browser, base) {
       roomStats[n] = { alert: { runners_missing: ["codex"], logins_due: [{ runner: "claude" }] } };
       paintRooms();
       const pill = document.getElementById("rooms"), pop = document.getElementById("setuppop");
-      return { red: pill.classList.contains("red"), sum: (pop.querySelector(".relblock") || { textContent: "" }).textContent.replace(/\s+/g, " ").trim(),
+      return { red: pill.classList.contains("red"), sum: /rooms? differ/.test(pop.textContent) ? pop.textContent : "",
         ks: [...pop.querySelectorAll(".it.red .k")].map(e => e.textContent), color: getComputedStyle(pill).color };
     });
     has("a room with a login or runner problem did not turn the chip red", red.red, red);
     has("the popup does not list login and runner in red", red.ks.join() === "login,runner" || red.ks.join() === "runner,login", red);
-    has("the summary does not count them", /^1 of 2 rooms differ: 1 login needed, 1 runner missing/.test(red.sum) || /^1 of 2 rooms differ: 1 runner missing, 1 login needed/.test(red.sum), red);
+    has("the menu repeats the count the pill already shows", !red.sum, red);
     await p.evaluate(() => { roomStats[hubRooms[0].name] = {}; paintRooms(); });
     has("the chip stayed red with no problem", !(await p.evaluate(() => document.getElementById("rooms").classList.contains("red"))));
     await p.evaluate(() => localStorage.removeItem("atrium.update.dismissed"));

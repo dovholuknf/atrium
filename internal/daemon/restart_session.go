@@ -84,7 +84,7 @@ func (r *runner) inputLineHoldsText() bool {
 	cols, rows := r.buf.CurrentSize()
 	tail := r.buf.Tail(screen.FrameTailBytes)
 	idle, _ := screen.ClassifyFrame(tail, cols, rows)
-	return idle && !screen.FramePromptEmpty(tail, cols, rows)
+	return idle && !screen.FramePromptEmpty(tail, cols, rows) || screen.FrameCodexHoldsText(tail, cols, rows)
 }
 
 // RestartRunner asks a card's runner to exit, waits for it to be gone, and
