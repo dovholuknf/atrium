@@ -48,92 +48,11 @@ function windowTitle(task) {
   return lead ? lead + " - atrium" : "atrium terminal";
 }
 
-// Where a session lives and what it is on, kept apart.
-//
-// `terminalLabel` joins these with a colon and the strip's tree used to take
-// them apart again by splitting on the last one. That is fine until a field
-// carries a colon of its own, and one did: a card launched from a shell had
-// `main:desktop-edge-win` stored as its BRANCH, so the joined label was
-// `github/openziti/desktop-edge-win:main:desktop-edge-win`, the split kept
-// `desktop-edge-win:main` as a path segment, and the card got a heading of its
-// own beside the repo it belongs to.
-//
-// Nothing here validates the branch, deliberately. A branch is whatever git
-// says and atrium does not get to have opinions about it. What this fixes is
-// the round trip: the two halves are handed over as two values, so no amount
-// of punctuation in either can make the reader mistake one for the other.
-function terminalParts(task) {
-  if (!task) return { where: "", branch: "" };
-  const label = terminalLabel(task);
-  const branch = String(task.branch || "").trim();
-  // The label falls back to `display_title` when there is no path to show, and
-  // then there is no `where` to split off.
-  if (!branch || !label.endsWith(":" + branch)) {
-    return { where: "", branch: "", leaf: label };
-  }
-  return { where: label.slice(0, label.length - branch.length - 1), branch, leaf: branch };
-}
+// `terminalParts` moved to js/cardrules.js, which the phone list reads too.
 
-// A card home is `<card root>/cards/<slug>-<6>/work`, a path that names no project.
-function isCardHomePath(path) {
-  return /\/cards\/[^/]+\/work$/.test(path);
-}
+// `isCardHomePath` moved to js/cardrules.js, which the phone list reads too.
 
-function terminalLabel(task) {
-  if (!task) return "";
-  const path = String(task.worktree || "").replace(/\\/g, "/").replace(/\/+$/, "");
-  const segs = path.split("/").filter(Boolean);
-  // `display_repo` and not `repo`: the daemon resolves an override, then what
-  // the launcher recorded, then a guess read off the path. A card launched
-  // without a repo used to leave this empty, and with nothing to anchor on the
-  // label fell back to the last three path segments. For a worktree kept below
-  // its checkout that is three directories that mean nothing, which the strip
-  // then drew as three nested headings holding one row.
-  const repo = String(task.display_repo || task.repo || "").trim();
-  const branch = String(task.branch || "").trim();
-
-  // Last match, not first: a repo called `ziti` under `.../github/openziti/ziti`
-  // would otherwise anchor on the org when the two share a name.
-  let at = -1;
-  for (let i = 0; i < segs.length; i++) {
-    if (repo && segs[i] === repo) at = i;
-  }
-
-  let where = "";
-  // A card home's repo can read as its own `work` folder, which would anchor on `cards/<slug>/work` and hide the card's name.
-  if (at >= 0 && !isCardHomePath(path)) {
-    where = segs.slice(Math.max(0, at - 2), at + 1).join("/");
-  } else if (task.host && task.org && repo) {
-    where = [task.host, task.org, repo].join("/");
-  } else if (isCardHomePath(path)) {
-    where = "";
-  } else if (segs.length) {
-    // No repo on the card. That happens for a worktree atrium has not been
-    // able to ask git about, and for a directory that is not a checkout at
-    // all.
-    //
-    // The last segment is dropped when it IS the branch, or the name appears
-    // twice: `openziti/ziti/discourse-6036:discourse-6036` reads as two
-    // different things and is one. Dropping it leaves the repo as the last
-    // segment, which is what the branch should hang off.
-    let tail = segs;
-    if (branch && tail[tail.length - 1] === branch) tail = tail.slice(0, -1);
-    // Never the drive letter, which is the same on every card and says
-    // nothing.
-    where = tail.slice(Math.max(1, tail.length - 3)).join("/");
-  }
-
-  // `github.com` and `github` are one host: the heading, the filters and the repo colours all read this label.
-  if (where) {
-    const w = where.split("/");
-    w[0] = forgeHostLabel(w[0]);
-    where = w.join("/");
-  }
-
-  if (where && branch) return where + ":" + branch;
-  if (where) return where;
-  return task.display_title || "";
-}
+// `terminalLabel` moved to js/cardrules.js, which the phone list reads too.
 
 // popOutTerm opens whatever is attached here in its own window.
 function popOutTerm() {

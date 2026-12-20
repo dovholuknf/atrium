@@ -24,10 +24,7 @@ if (!["full", "mini", "off"].includes(termListMode)) termListMode = "full";
 // on one screen is wrong on the other. Those keys are namespaced by device
 // class so the two screens keep their own answers and neither writes over the
 // other. The break is the same 900px the phone stylesheet uses.
-function termNarrow() {
-  return !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
-}
-function termDeviceKey(base) { return termNarrow() ? base + ".mobile" : base; }
+// The list's show chips, row kinds and the cold test moved to js/cardrules.js, which the phone list reads too.
 
 // ── warming a card on hover ──────────────────────────────────────────────────
 //
@@ -113,11 +110,6 @@ const termClosedGone = t => !t.supervised && (t.tags || []).includes(CLOSED_TAG)
 // The attached session is never taken out by a chip, so turning one off cannot pull the pane out from under you.
 //
 // STORED per device (see `termDeviceKey`) as the list of chips that are ON, so no stored value is the default.
-const TERM_SHOW_KEY = "atrium.terms.show";
-//   - `minions`: off, the throwaway sessions an item launched are left out of every list (`cardHidden`). On, they are
-//     drawn like any session, with a `minion` chip. It is the debug toggle, and the board and stack read THIS key too,
-//     so there is one switch and not three (`minionShown`, js/cardrules.js).
-const TERM_CHIPS = ["paused", "dead", "subagents", "minions"];
 // The keys the old controls kept, cleared on load (both device variants) so a stale `hide inactive` does not outlive
 // the control that wrote it. `atrium.hidedoers` is older still.
 function clearLegacyHideKey() {
@@ -128,18 +120,8 @@ function clearLegacyHideKey() {
 }
 clearLegacyHideKey();
 
-function termShow() {
-  try {
-    const v = JSON.parse(localStorage.getItem(termDeviceKey(TERM_SHOW_KEY)) || "null");
-    // `shelved` was this chip's old name, and a device may still hold it.
-    if (Array.isArray(v)) return new Set(v.map(x => x === "shelved" ? "paused" : x).filter(x => TERM_CHIPS.includes(x)));
-  } catch (e) {}
-  return new Set();
-}
-function termSubsOn() { return termShow().has("subagents"); }
 // The one switch for hidden minions, read by `cardHidden` through the getter cardrules.js keeps. Read at call time, so
 // a click in this window or a change in another one is the next render's answer.
-setMinionShown(() => termShow().has("minions"));
 // The board and stack draw from the same key, so a change repaints the one on screen. The lists in the terminal views
 // are repainted by `renderTermList` already.
 function repaintMinionViews() {
@@ -150,17 +132,7 @@ function repaintMinionViews() {
 
 function toggleTermShow(id) {
   if (!TERM_CHIPS.includes(id)) return;
-  const on = termShow();
-  if (on.has(id)) on.delete(id); else on.add(id);
-  try {
-    if (on.size) localStorage.setItem(termDeviceKey(TERM_SHOW_KEY), JSON.stringify([...on]));
-    else localStorage.removeItem(termDeviceKey(TERM_SHOW_KEY));
-    // A parent's fold means the opposite on each side of the subagents chip (see `termRow`), so the entries written
-    // under the other meaning are dropped and every parent starts the way the chip says.
-    if (id === "subagents") {
-      localStorage.setItem("atrium.folded", JSON.stringify(foldedColumns().filter(k => !k.startsWith("kids:"))));
-    }
-  } catch (e) {}
+  termShowFlip(id, typeof foldedColumns === "function" ? foldedColumns() : null);
   paintTermShow();
   renderTermList();
   if (id === "minions") repaintMinionViews();
@@ -194,17 +166,7 @@ prefLive([TERM_SHOW_KEY + "*"], () => { paintTermShow(); renderTermList(); repai
 //   ``        not a row of the list.
 // The room files a parked card `dead` for the moment between its runner exiting and `parked_at` being set, and a dead
 // card falls out of the strip into the ended group. A card just parked by hand stays a paused row through that gap.
-const termParking = new Map();
-function termMarkParking(id) { termParking.set(id, Date.now() + 30000); }
-function termParkingNow(t) { return !t.parked_at && (termParking.get(t.id) || 0) > Date.now(); }
 
-function termRowKind(t) {
-  if (t.status === "paused") return "paused";
-  if (t.supervised || termJoined(t)) return "live";
-  if (t.parked_at || termParkingNow(t)) return "paused";
-  if (t.pinned) return "dead";
-  return "";
-}
 
 
 // IS THIS SESSION WORKING RIGHT NOW is `workingNow`, in js/cardrules.js.
@@ -223,15 +185,6 @@ function termRowKind(t) {
 // COLD MEANS GONE, NOT "ATRIUM DOES NOT OWN THE TERMINAL". A session joined from
 // the operator's own terminal (`atrium join`) is live and asking for input with
 // `supervised` false, so it counts as live by its status and stays out of the hide.
-const TERM_LIVE_STATUS = ["running", "needs-input", "needs-permission"];
-function termCold(t) {
-  if (t && t.supervised) return false;
-  // A parked card keeps its status but its process is gone.
-  if (t && t.parked_at) return true;
-  return !(t && TERM_LIVE_STATUS.includes(t.status)) || runnerGone(t);
-}
-
-// The request a card is held on, drawn under its row so it is answered from where the card is seen.
 function termHeldLine(t) {
   if (!t || t.status !== "needs-permission" || typeof permsLocal === "undefined") return "";
   const p = permsLocal.find(x => x.task_id === t.id);
@@ -253,7 +206,6 @@ function termLeftoverChip(t) {
     `><span class="tleft-i">&#9888;</span> ${parts.length}</span>`;
 }
 // Live but not attachable: joined from a terminal atrium does not hold.
-function termJoined(t) { return !!t && !t.supervised && !termCold(t); }
 
 // A click on a joined row asks what you want, because attaching is the one thing it cannot do. Only what the room
 // already does is live: its card and a message to it. Ending it and taking it over both need the terminal atrium
@@ -331,19 +283,8 @@ function paintAlsoOpen() {
 
 // Whether a chip being off is what would take this row out, and only the attached one is spared it: the pane is never
 // pulled out from under the operator. Such a row is drawn as it is, with a chip that says why it is still here.
-function termKept(t, show) {
-  if (!termTask || t.id !== termTask.id) return false;
-  const k = termRowKind(t);
-  return (k === "paused" && !show.has("paused")) || (k === "dead" && !show.has("dead"));
-}
 
 // Whether the list holds this card at all, given the chips. Live rows always, the rest by their chip.
-function termListed(t, show) {
-  if (cardHidden(t)) return false;
-  const k = termRowKind(t);
-  return k === "live" || dormantOn(t) || (k !== "" && (termKept(t, show) || (k === "paused" && show.has("paused")) ||
-    (k === "dead" && show.has("dead"))));
-}
 
 // ── the sort, and the gear's copy of it ──────────────────────────────────────
 //
@@ -1233,50 +1174,12 @@ function termStateSlot(t) {
 // A CHILD WITH NO COLOUR OF ITS OWN IS TINTED FROM ITS PARENT. `launcherColor` never hands a worker its launcher's theme, so a
 // child of a green orchestrator was the plain card. `inherit` is the parent's theme, with a thin white overlay (a dark one on a light
 // parent) so the child reads as a shade of its parent and keeps the parent's foreground.
-const TERM_SHADE = 0.1;
-function termTintOf(inherit) {
-  const own = hexRGB(inherit.background);
-  if (!own) return null;
-  const light = 0.299 * own.r + 0.587 * own.g + 0.114 * own.b > 150;
-  const layer = light ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
-  return Object.assign({}, inherit, { background: rgbHex(mixRGB(layer, own, TERM_SHADE)) });
-}
+// `termTintOf` moved to js/themes.js, which the phone list reads too.
 
-// The tint a nested child wears, from its nearest coloured launcher as `termNest` nests it, so its pane matches its row.
-function termInheritedTheme(t) {
-  const list = typeof lastTasks === "undefined" || !lastTasks ? [] : lastTasks;
-  const byBare = new Map(list.map(c => [bareId(c.id), c]));
-  const seen = new Set();
-  let depth = 1;
-  for (let c = byBare.get(bareId(t.id)) || t; c && nestsUnderLauncher(c) && !c.pinned && !seen.has(c.id);) {
-    seen.add(c.id);
-    const up = launcherOf(c, list, byBare);
-    const own = up && themeSource(up);
-    if (own) {
-      let th = own;
-      for (let i = 0; i < depth; i++) th = termTintOf(th);
-      return th;
-    }
-    c = up;
-    depth++;
-  }
-  return null;
-}
+// `termInheritedTheme` and `termRowWear` moved to js/themes.js, which the phone list reads too.
 
 // A parked card shows as asleep, and only with the park flag on. With it off a parked row fades as a cold one.
-function dormantOn(t) { return !!t.parked_at && flagOn("park"); }
 
-function termRowWear(t, inherit) {
-  // A row drawn with no parent passed in still wears what its pane wears: `themeFor` tints a nested card from its launcher.
-  const tint = themeSource(t) ? null : inherit ? termTintOf(inherit) : termInheritedTheme(t);
-  const given = themeSource(t) || tint;
-  const th = given || themeFor(t);
-  const on = termTask && t.id === termTask.id;
-  const wear = tint ? ((termCold(t) && !dormantOn(t) ? termWearOn.exited : termWearOn.idle) ? wearOf(tint) || NO_WEAR : NO_WEAR)
-    : given ? termWear(t, on, termCold(t) && !dormantOn(t)) : on ? { cls: " plain", style: "" } : NO_WEAR;
-  return { cls: wear.cls, vars: (given ? `--tabc:${th.cursor || th.foreground};` : "") + `--tabbg:${th.background}` +
-    (tint ? `;--tabedge:${tint.cursor || tint.foreground}` : "") + (wear.style ? ";" + wear.style : "") };
-}
 
 function termRow(t, deep, kid, inherit, plain) {
   // THE ENTRY WEARS ITS OWN TERMINAL'S COLOURS, so the list reads as a row of
@@ -1378,7 +1281,8 @@ function termKidTotal(t) { return termKidsCount(t.id, () => true); }
 // Like the groups it records what is NOT as it comes, and what it comes as is the subagents chip's say: off, a parent
 // comes folded and an entry means expanded, on, it comes expanded and an entry means folded. A chip change clears them
 // (see `toggleTermShow`).
-function termKidsKey(t) { return "kids:" + bareId(t.id); }
+// The phone list reads the same fold (`cardKidsShut`, js/cardrules.js).
+function termKidsKey(t) { return cardKidsKey(t); }
 function termKidsShut(t) { return termSubsOn() ? isFolded(termKidsKey(t)) : !isFolded(termKidsKey(t)); }
 
 // IS THE HUMAN OWED SOMETHING BY THIS CARD. The one predicate behind a folded parent's `N need you` chip, its hover line and
@@ -1392,10 +1296,7 @@ function termOwesHuman(t) {
 }
 
 // How many cards under this one, at any depth, satisfy `pred`.
-function termKidsCount(id, pred, kids) {
-  const map = kids || termKids;
-  return (map.get(id) || []).reduce((n, k) => n + (pred(k) ? 1 : 0) + termKidsCount(k.id, pred, map), 0);
-}
+function termKidsCount(id, pred, kids) { return cardKidsCount(id, pred, kids || termKids); }
 
 // WHAT THE ROW'S BADGES MEAN, for the popup's children section. `pool` is every card, `t` the parent. The visible tree is
 // the one the list draws: the cards the chips list, nested by `termNest`, so its counts are the row's. Everything else under
@@ -1448,11 +1349,7 @@ function termKidsToggle(t, total, hidden, shut) {
 }
 
 function toggleKids(id) {
-  const key = termKidsKey({ id });
-  const list = foldedColumns();
-  const i = list.indexOf(key);
-  if (i >= 0) list.splice(i, 1); else list.push(key);
-  localStorage.setItem("atrium.folded", JSON.stringify(list));
+  cardKidsToggle(id, foldedColumns());
   repaintLists();
 }
 
@@ -1461,32 +1358,8 @@ addEventListener("storage", e => {
   if (!e.key || e.key === "atrium.folded") repaintLists();
 });
 
-// SPAWNED CARDS FILE UNDER THEIR PARENT, whatever the sort or the grouping. A card tagged atrium:subagent with a
-// spawned_by_id whose parent is in the list is drawn inside the parent's row, so it cannot sit beside it under the
-// same name. Done on the sorted list before grouping, so every group mode sees only the top rows and the kids keep
-// the sort's order. A pinned card stays a row of its own because pinning is a deliberate placement. A child whose
-// parent is not in the list, or whose lineage loops, stays a normal row.
-function termNest(list) {
-  const byBare = new Map(list.map(t => [bareId(t.id), t]));
-  const parentOf = t => {
-    if (!nestsUnderLauncher(t) || t.pinned) return null;
-    return launcherOf(t, list, byBare);
-  };
-  const kids = new Map();
-  const nested = new Set();
-  for (const t of list) {
-    const p = parentOf(t);
-    if (!p) continue;
-    const seen = new Set([t]);
-    let up = p;
-    while (up && !seen.has(up)) { seen.add(up); up = parentOf(up); }
-    if (up) continue;
-    if (!kids.has(p.id)) kids.set(p.id, []);
-    kids.get(p.id).push(t);
-    nested.add(t.id);
-  }
-  return { kids, nested };
-}
+// SPAWNED CARDS FILE UNDER THEIR PARENT: `cardNest` in js/cardrules.js, which the phone list nests with too.
+function termNest(list) { return cardNest(list); }
 
 // What a row waits on you for, or null: its open questions (the last turn's and atrium asks) and its gate.
 function waitsOf(t) {
@@ -2086,43 +1959,15 @@ function termCount(node, kids) {
 // Sort the strip in place before grouping or rendering. Keeping this separate
 // lets test-sort-order.js check stability across different input orders.
 function termOrder(tasks) {
-  if (termSortStarted) {
-    // Instants, not strings: rooms stamp with different offsets, so the text order is not the time order.
-    const began = t => Date.parse(t.created_at) || 0;
-    tasks.sort((a, b) => began(b) - began(a) || (a.id || "").localeCompare(b.id || ""));
-  } else if (sortByActivity) {
-    // Working first, then the latest stamp as an instant (rooms differ in offset), waiting only breaks a tie.
-    const at = t => Date.parse(t.last_activity_at || t.created_at || "") || 0;
-    tasks.sort((a, b) => {
-      const act = (workingNow(b) ? 1 : 0) - (workingNow(a) ? 1 : 0);
-      if (act) return act;
-      const recent = at(b) - at(a);
-      if (recent) return recent;
-      const w = (isWaiting(b) ? 1 : 0) - (isWaiting(a) ? 1 : 0);
-      return w || cardTieBreak(a, b);
-    });
-  } else {
-    // The name the row leads with, display_title before the address.
-    const named = t => String(t.display_title || "").trim() || terminalLabel(t) || "";
-    tasks.sort((a, b) => named(a).localeCompare(named(b)) || cardTieBreak(a, b));
-  }
-  // By age there is no pinned bucket, so a pinned card sorts by its own age.
-  if (typeof termAgeOrder === "function" && termAgeOrder()) return tasks;
-  // The pinned bucket keeps its dragged order (rank) above the sort, and two tied ranks fall through to it.
-  tasks.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
-    (a.pinned && b.pinned ? (a.rank || 0) - (b.rank || 0) : 0));
-  return tasks;
+  // The rule is js/cardrules.js `cardListOrder`, which the phone list sorts by too. Name leads with display_title, then the address.
+  return cardListOrder(tasks, termSortStarted ? "started" : sortByActivity ? "activity" : "name",
+    typeof termAgeOrder === "function" && termAgeOrder(), terminalLabel);
 }
 
-// A launcher and everything it launched sort as one unit, on the first place any card in the group holds in the sorted
-// list. A pinned row keeps its own place, since its order is the one somebody dragged. By name nothing is fresher.
+// A launcher and everything it launched sort as one unit: `cardNestOrder` in js/cardrules.js, shared with the phone list.
 function termGroupOrder(sorted, top, kids) {
-  if (!termSortStarted && !sortByActivity) return top;
-  const at = new Map(sorted.map((t, i) => [t.id, i]));
-  const lead = t => termSortStarted ? at.get(t.id) : (kids.get(t.id) || []).reduce((n, k) => Math.min(n, lead(k)), at.get(t.id));
-  const byAge = typeof termAgeOrder === "function" && termAgeOrder();
-  const key = new Map(top.map(t => [t.id, t.pinned && !byAge ? at.get(t.id) : lead(t)]));
-  return top.slice().sort((a, b) => key.get(a.id) - key.get(b.id));
+  return cardNestOrder(sorted, top, kids, termSortStarted ? "started" : sortByActivity ? "activity" : "name",
+    typeof termAgeOrder === "function" && termAgeOrder());
 }
 
 // The line under the title bar, in words: `5 shown · activity · by project`. The chips say what is in the five.
@@ -2352,10 +2197,6 @@ async function renderTermList() {
 const TERM_ENDED_MAX = 30;
 const termEndedMore = new Set();
 
-function termEnded(t) {
-  return !!t && !t.offline && !t.supervised && !t.pinned && !t.parked_at && !termParkingNow(t) &&
-    (t.status === "done" || t.status === "dead");
-}
 
 function termEndedOpen() {
   try { return new Set(JSON.parse(localStorage.getItem(termDeviceKey(TERM_ENDED_KEY)) || "[]")); }

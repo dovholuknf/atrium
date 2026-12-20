@@ -8325,11 +8325,21 @@ async function awayRoomsSection(browser, base) {
     want("back", await read(false, true), "3/3", "· 2 differ");
     const awayBtns = await p.evaluate(() => {
       hubInventory.push({ name: "gone1", transport: "direct", attached: false, first_seen: "2026-12-01T00:00:00Z" });
+      hubRooms[0].local = true;
       paintRooms();
       const has = n => !!document.querySelector('#setuppop .rm[data-room="' + n + '"] .awaybtn[data-on="1"]');
-      return { ok: has("ap1"), issue: has("sg4"), gone: has("gone1") };
+      hubInventory.find(x => x.name === "sgg").expected_offline = true;
+      hubRooms = hubRooms.filter(x => x.name !== "sgg");
+      paintRooms();
+      const names = [...document.querySelectorAll("#setuppop > .rm h5")].map(h => h.textContent);
+      const back = document.querySelector('#setuppop .rm.away .awaybtn[data-room="sgg"][data-on="0"]');
+      return { ok: has("ap1"), issue: has("sg4"), gone: has("gone1"), names, tips: [...document.querySelectorAll("#setuppop .awaybtn")].map(b => b.dataset.tip),
+        back: back ? back.getAttribute("aria-pressed") + " " + back.dataset.tip : "" };
     });
     if (!awayBtns.ok || !awayBtns.issue || !awayBtns.gone) fail("awayRooms: mark away missing on a remote row: " + JSON.stringify(awayBtns));
+    if (awayBtns.names.join() !== "ap1,gone1,sg4,sgg") fail("awayRooms: the popover rooms are not one alphabetical list: " + JSON.stringify(awayBtns.names));
+    if (awayBtns.back !== "true sgg is away. click to bring it back" || !awayBtns.tips.includes("mark ap1 away: left out of the count until it reconnects"))
+      fail("awayRooms: the away icon buttons read " + JSON.stringify(awayBtns));
     await p.evaluate(() => { hubInventory = hubInventory.filter(x => x.name !== "gone1"); paintRooms(); });
     const note = "sgg off on purpose for about 6 weeks (from 2026-12-07)";
     const pop = await p.evaluate(note => {
@@ -19254,7 +19264,7 @@ async function mOwnMessagesSection(browser) {
 
 // A say to a card with no session is kept and typed once the woken session is ready, a minute or more later.
 async function mQueuedSaySection(browser) {
-  const st = mServer({});
+  const st = mServer({ store: { "atrium.terms.show.mobile": JSON.stringify(["dead"]) } });
   const c = mCard("qs-1", { alias: "woken", display_title: "woken", status: "done", seen: { turn_ended_at: mIso(20 * M_MIN) } });
   st.tasks = [c];
   st.replies["qs-1"] = { source: "transcript", replies: [{ at: mIso(30 * M_MIN), text: "Done earlier." }], prompts: [] };
@@ -21904,7 +21914,7 @@ async function phoneMinionHiddenSection(browser) {
       asking ? m(4, { status: "needs-input", waiting_since: mIso(3 * M_MIN), asks_open: 1 }) : m(4),
     ];
   };
-  const names = p => p.$$eval("#m-list .row .name b", e => e.map(x => x.textContent));
+  const names = p => p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent));
   try {
     fs.mkdirSync(imgs, { recursive: true });
     st.tasks = cards(false); st.perms = [];
@@ -23344,7 +23354,8 @@ async function borderColourLagSection(browser, base) {
 
 // ── the /m home order, grouping and filters ──────────────────────────────
 async function mHomeOrderSection(browser) {
-  const st = mServer({});
+  // The dead chip is on, so the finished card is listed as the unit expects; the unit turns it off below.
+  const st = mServer({ store: { "atrium.terms.show.mobile": JSON.stringify(["dead"]) } });
   await st.open();
   const cards = () => [
     mCard("a-1", { alias: "alpha", worktree: "/g/github/o/one", last_activity_at: mIso(5 * M_MIN) }),
@@ -23352,7 +23363,7 @@ async function mHomeOrderSection(browser) {
     mCard("c-1", { display_title: "charlie", worktree: "/g/github/o/one", tags: ["origin:agent", "atrium:subagent"], last_activity_at: mIso(30 * M_MIN) }),
     mCard("d-1", { alias: "delta", worktree: "/g/github/o/two", status: "needs-input", waiting_since: mIso(10 * M_MIN), last_activity_at: mIso(10 * M_MIN) }),
   ];
-  const names = p => p.$$eval("#m-list .row .name b", e => e.map(x => x.textContent));
+  const names = p => p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent));
   const heads = p => p.$$eval("#m-list h2.grp", e => e.map(x => x.textContent.replace(/\s+/g, " ").trim()));
   const pick = async (p, sel) => { await p.tap(sel); await frames(p, 2); };
   try {
@@ -23362,33 +23373,42 @@ async function mHomeOrderSection(browser) {
       const { ctx, p, errors } = await mPage(browser, st, vp, "");
       const tag = "mHomeOrder " + vp.width + ": ";
       await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
-      // newest first by default, in the needs list too
+      // the needs list is the queue, oldest wait first
       let n = await names(p);
       if (n.join(",") !== "delta") fail(tag + "needs list is " + n.join(","));
       await p.tap("#m-seg-all");
       await p.waitForSelector("#m-list h2.grp", { timeout: slow(5000) });
-      n = await names(p);
-      if (n.join(",") !== "alpha,charlie,delta,bravo") fail(tag + "default is not newest first inside each status group: " + n.join(","));
-      await p.tap("#m-opts-btn");
-      await pick(p, '[data-opt="order"][data-val="oldest"]');
-      n = await names(p);
-      if (n.join(",") !== "charlie,alpha,delta,bravo") fail(tag + "oldest first is " + n.join(","));
-      await pick(p, '[data-opt="group"][data-val="project"]');
+      // THE DESKTOP'S DEFAULTS: sorted by activity, grouped by project
       let h = await heads(p);
       n = await names(p);
-      if (h.length !== 2 || !/^o\/one/.test(h[0]) || !/^o\/two/.test(h[1])) fail(tag + "project groups are " + h.join("|"));
-      if (n.join(",") !== "charlie,alpha,delta,bravo") fail(tag + "project grouped oldest first is " + n.join(","));
-      await pick(p, '[data-opt="group"][data-val="room"]');
+      if (h.length !== 2 || !/^o\/one/.test(h[0]) || !/^o\/two/.test(h[1])) fail(tag + "default project groups are " + h.join("|"));
+      if (n.join(",") !== "alpha,charlie,bravo,delta") fail(tag + "default is not by activity inside each project: " + n.join(","));
+      await p.tap("#m-opts-btn");
+      await pick(p, '[data-opt="sort"][data-val="name"]');
+      n = await names(p);
+      if (n.join(",") !== "alpha,charlie,bravo,delta") fail(tag + "by name is " + n.join(","));
+      await pick(p, '[data-opt="sort"][data-val="started"]');
+      await pick(p, '[data-opt="group"][data-val="off"]');
       h = await heads(p);
-      if (h.length !== 1 || !/^no room/.test(h[0])) fail(tag + "room groups are " + h.join("|"));
-      await pick(p, '[data-opt="group"][data-val="none"]');
-      await pick(p, '[data-opt="order"][data-val="newest"]');
-      await pick(p, '[data-opt="hideSubs"]');
       n = await names(p);
-      if (n.indexOf("charlie") >= 0 || n.indexOf("bravo") >= 0 || n.length !== 2) fail(tag + "hide subagents left " + n.join(","));
-      await pick(p, '[data-opt="hideDone"]');
+      if (h.length) fail(tag + "off still has headings " + h.join("|"));
+      if (n.length !== 4) fail(tag + "off lists " + n.join(","));
+      await pick(p, '[data-opt="group"][data-val="recency"]');
+      h = await heads(p);
+      if (!h.length || !/^(1h|4h|today|yesterday|this week|this month|dormant)\b/.test(h[0])) fail(tag + "age groups are " + h.join("|"));
+      await pick(p, '[data-opt="group"][data-val="tag"]');
+      h = await heads(p);
+      if (h.length !== 3 || !/^atrium:subagent/.test(h[0]) || !/^origin:agent/.test(h[1]) || !/^untagged/.test(h[2])) fail(tag + "tag groups are " + h.join("|"));
+      await pick(p, '[data-opt="group"][data-val="custom"]');
+      h = await heads(p);
+      if (h.length !== 1 || !/^untagged/.test(h[0])) fail(tag + "your groups with none made are " + h.join("|"));
+      await pick(p, '[data-opt="sort"][data-val="activity"]');
+      await pick(p, '[data-opt="group"][data-val="off"]');
+      // THE DESKTOP'S SHOW CHIPS: the dead chip off takes the finished card out, as it does on the desktop list.
+      await pick(p, '[data-opt="show"][data-val="dead"]');
       n = await names(p);
-      if (n.indexOf("bravo") >= 0 || n.length !== 2) fail(tag + "hide finished left " + n.join(","));
+      if (n.indexOf("bravo") >= 0 || n.length !== 3) fail(tag + "dead off left " + n.join(","));
+      if (await p.evaluate(() => localStorage.getItem("atrium.terms.show.mobile")) !== null) fail(tag + "the dead chip off left a stored show list");
       await pick(p, '[data-opt="needsMe"]');
       n = await names(p);
       if (n.join(",") !== "delta") fail(tag + "needs me only left " + n.join(","));
@@ -23396,12 +23416,14 @@ async function mHomeOrderSection(browser) {
       await p.reload({ waitUntil: "domcontentloaded" });
       await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
       const o = await p.evaluate(() => window.mHome.opts());
-      if (!o.hideSubs || !o.hideDone || !o.needsMe || o.order !== "newest" || o.group !== "none") fail(tag + "the choice was not remembered: " + JSON.stringify(o));
+      if (!o.needsMe) fail(tag + "the choice was not remembered: " + JSON.stringify(o));
       await p.tap("#m-opts-btn");
-      await pick(p, '[data-opt="order"][data-val="oldest"]');
+      await pick(p, '[data-opt="sort"][data-val="started"]');
       await p.reload({ waitUntil: "domcontentloaded" });
       await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
-      if ((await p.evaluate(() => window.mHome.opts())).order !== "oldest") fail(tag + "oldest was not remembered");
+      // the desktop's own keys, so the choice is the desktop list's choice too
+      if (await p.evaluate(() => localStorage.getItem("atrium.termSort")) !== "started") fail(tag + "started was not stored in atrium.termSort");
+      if (await p.evaluate(() => JSON.parse(localStorage.getItem("atrium.grouping.terms") || "{}").on) !== false) fail(tag + "off was not stored in atrium.grouping.terms");
       if (await mNoSideways(p)) fail(tag + "the home scrolls sideways");
       if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
       await ctx.close();
@@ -28937,6 +28959,8 @@ async function hubProfileSection(browser, base) {
 // A coarse pointer and a short side under 600px is a phone. A tablet, a desktop, a pop-out window and a phone that opted
 // out are left alone, and the card paths map to their /m twins.
 async function phoneRedirectSection(browser, base) {
+  // A phone asks for the mobile site, which the redirect reads, and a plain emulated touch screen does not.
+  const PHONE_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36";
   const was = mock.tasksMode;
   mock.tasksMode = "land";
   mock.landList = [];
@@ -28944,7 +28968,7 @@ async function phoneRedirectSection(browser, base) {
   landCard("land-a", { alias: "rnd", room: "claude-room-e", wire_name: "sparta/rnd-director", supervised: true });
   const raw = fs.readFileSync(path.join(WEB_ROOT, "index.html"));
   const open = async (view, at, setup, fakeClock) => {
-    const ctx = await browser.newContext(view, { redirect: true });
+    const ctx = await browser.newContext(Object.assign(view.hasTouch ? { userAgent: PHONE_UA } : {}, view), { redirect: true });
     if (fakeClock) await ctx.clock.install();
     await ctx.addInitScript(() => localStorage.setItem("atrium.skipconfirm", JSON.stringify({ "width-floor": true })));
     if (setup) await ctx.addInitScript(setup);
@@ -28964,7 +28988,7 @@ async function phoneRedirectSection(browser, base) {
     const u = new URL(p.url());
     return { ctx, p, errors, where: u.pathname + u.hash, search: u.search };
   };
-  const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+  const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: PHONE_UA };
   try {
     const cases = [["/?land=land-a&view=stack&key=k1", "/m/#term=land-a"], ["/?land=a%20b", "/m/#term=a%20b"], ["/?view=perms&key=k2", "/m/"], ["/?land=land-a&x=1", "/m/?x=1#term=land-a"],
       ["/", "/m/"], ["/alias/rnd", "/m/alias/rnd"], ["/room/claude-room-e/rnd", "/m/room/claude-room-e/rnd"], ["/claude-room-e/terminal/rnd", "/m/claude-room-e/terminal/rnd"], ["/#term=land-a", "/m/#term=land-a"], ["/room/claude-room-e", "/m/"]];
@@ -29033,7 +29057,7 @@ async function phoneRedirectSection(browser, base) {
     }
     // touch points alone make a phone, when the media queries do not say coarse
     {
-      const x = await open({ viewport: { width: 390, height: 844 }, hasTouch: true }, "/");
+      const x = await open({ viewport: { width: 390, height: 844 }, hasTouch: true }, "/", () => Object.defineProperty(navigator, "userAgentData", { value: { mobile: true } }));
       if (x.where !== "/m/") fail("phoneRedirect: a touch screen with no coarse pointer ended on " + x.where);
       await x.ctx.close();
     }
@@ -29046,7 +29070,7 @@ async function phoneRedirectSection(browser, base) {
       return x;
     };
     await Promise.all([
-      reason({ viewport: { width: 1400, height: 900 } }, "/?why=1", null, /^redirect: not redirected, not a phone \(coarse=false any-coarse=false touch-points=0 shortest-side=900\)/),
+      reason({ viewport: { width: 1400, height: 900 } }, "/?why=1", null, /^redirect: not redirected, not a phone \(coarse=false any-coarse=false touch-points=0 shortest-side=900 asks-mobile=false\)/),
       reason(phone, "/?why=1#term=land-a", () => { window.name = "atrium-term-land-a"; }, /^redirect: not redirected, a pop-out window \(atrium-term-land-a\)/),
       reason(phone, "/?why=1", () => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); sessionStorage.setItem("atrium.m.desktop", "1"); } }, /^redirect: not redirected, this tab chose the desktop board/),
       reason(phone, "/raw?why=1", null, /^redirect: not redirected, no \/m page for \/raw/)]);
@@ -29075,7 +29099,7 @@ async function phoneRedirectSection(browser, base) {
     }
     // a desktop and a tablet are untouched, and so is a desktop browser window made narrow
     await Promise.all([["desktop", { viewport: { width: 1400, height: 900 } }], ["tablet", { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }],
-      ["narrow desktop", { viewport: { width: 400, height: 800 } }]].map(async ([name, v]) => {
+      ["narrow desktop", { viewport: { width: 400, height: 800 } }], ["desktop-site phone", { viewport: { width: 390, height: 844 }, hasTouch: true }]].map(async ([name, v]) => {
       const [x, y] = await Promise.all([open(v, "/"), open(v, "/alias/rnd")]);
       if (x.where !== "/") fail("phoneRedirect: a " + name + " was sent to " + x.where);
       if (y.where !== "/alias/rnd") fail("phoneRedirect: a " + name + " card address was sent to " + y.where);
@@ -29124,7 +29148,7 @@ async function mHiddenSection(browser) {
   try {
     for (const vp of M_VIEWS) {
       const tag = "mHidden " + vp.width + ": ";
-      const names = p => p.$$eval("#m-list .row .name b", e => e.map(x => x.textContent).sort());
+      const names = p => p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent).sort());
       const vis = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); return !!e && !e.hidden && e.getClientRects().length > 0; }, sel);
       // (1) scoped to a room
       let ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true });
@@ -29138,28 +29162,30 @@ async function mHiddenSection(browser) {
       if ((await names(p)).join() !== "far") fail(tag + "a scoped page lists " + (await names(p)).join());
       if (!(await vis(p, "#m-room-chip")) || !/room: other/.test(await p.textContent("#m-room-chip"))) fail(tag + "the scope is not said on the page");
       await p.tap("#m-room-all");
-      await p.waitForFunction(() => document.querySelectorAll("#m-list .row").length === 5, null, { timeout: slow(8000) })
+      // The finished card is the desktop's dead chip's, off by default, so four of the five are listed.
+      await p.waitForFunction(() => document.querySelectorAll("#m-list .row").length === 4, null, { timeout: slow(8000) })
         .catch(async () => fail(tag + "all rooms did not list every card: " + (await names(p)).join()));
       if (await vis(p, "#m-room-chip")) fail(tag + "the room chip stayed after all rooms");
       if (await p.evaluate(() => localStorage.getItem("atrium.room"))) fail(tag + "all rooms did not clear the stored room");
       await ctx.close();
       // (2) and (3) filters
       ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true });
-      await ctx.addInitScript(() => localStorage.setItem("atrium.m.homeopts", JSON.stringify({ order: "newest", group: "none", needsMe: false, hideDone: true, hideSubs: true })));
+      await ctx.addInitScript(() => localStorage.setItem("atrium.m.homeopts", JSON.stringify({ needsMe: true })));
       p = await ctx.newPage();
       p.on("pageerror", e => errors.push(String(e)));
       await p.goto(st.url + "/m/", { waitUntil: "domcontentloaded" });
       await p.tap("#m-seg-all");
-      await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
-      const n = await names(p);
-      if (n.indexOf("orchestrator") < 0) fail(tag + "hide subagents hid a running card that has an alias: " + n.join());
-      if (n.indexOf("helper") >= 0 || n.indexOf("launched") >= 0 || n.indexOf("finished") >= 0) fail(tag + "the filters did not hide what they name: " + n.join());
-      if (!/^3 hidden by filters/.test(await p.textContent("#m-hidden"))) fail(tag + "the hidden line says " + await p.textContent("#m-hidden"));
+      await p.waitForSelector("#m-hidden:not([hidden])", { timeout: slow(10000) });
+      // THE ONE FILTER THAT IS THE PHONE'S: needs me only. Nothing here needs the operator, so it hides the four rows the
+      // desktop's show chips list, says so, and a tap shows them until the filter changes.
+      if (!/^4 hidden by filters/.test(await p.textContent("#m-hidden"))) fail(tag + "the hidden line says " + await p.textContent("#m-hidden"));
       await p.tap("#m-hidden");
-      await p.waitForFunction(() => document.querySelectorAll("#m-list .row").length === 5, null, { timeout: slow(5000) })
+      await p.waitForFunction(() => document.querySelectorAll("#m-list .row").length === 4, null, { timeout: slow(5000) })
         .catch(async () => fail(tag + "the tap did not show the hidden rows: " + (await names(p)).join()));
+      const n = await names(p);
+      if (n.indexOf("orchestrator") < 0 || n.indexOf("finished") >= 0) fail(tag + "the revealed rows are " + n.join());
       await p.tap("#m-hidden");
-      await p.waitForFunction(() => document.querySelectorAll("#m-list .row").length === 2, null, { timeout: slow(5000) })
+      await p.waitForFunction(() => document.querySelectorAll("#m-list .row").length === 0, null, { timeout: slow(5000) })
         .catch(() => fail(tag + "the second tap did not hide them again"));
       if (await mNoSideways(p)) fail(tag + "the home scrolls sideways");
       if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
@@ -29368,108 +29394,71 @@ async function mHomeLiveSection(browser) {
     if (t.status === "needs-input" && !out.length && !idle) out.push(ms(t.waiting_since) || 0);
     return out.length ? Math.min(...out.filter(Boolean).concat(out.some(Boolean) ? [] : [Infinity])) : null;
   };
-  const NOT_SUB = ["atrium:director", "atrium:orchestrator", "orchestrators", "atrium:hold-notices", "atrium:context-ceiling"];
-  const has = (t, tag) => t.tags.some(x => x.trim().toLowerCase() === tag);
-  const nests = t => (has(t, "atrium:subagent") || !has(t, "atrium:director")) && !has(t, "atrium:interview");
-  const isSub = t => nests(t) && !(t.alias && t.status !== "done" && t.status !== "dead") && !t.tags.some(x => NOT_SUB.includes(x));
-  const project = t => {
-    const w = (t.worktree || "").replace(/\\/g, "/");
-    if (!w) return "";
-    const m = /\/(?:github|gitlab|bitbucket)[^/]*\/([^/]+)\/([^/]+)/i.exec(w);
-    if (m) return m[1] + "/" + m[2];
-    const parts = w.split("/").filter(Boolean);
-    return parts.length >= 2 ? parts.slice(-2).join("/") : parts[0] || "";
-  };
-  // newest first by when the card last did anything, ties by creation then id, and oldest is that whole order reversed
-  const newest = (a, b) => ms(b.last_activity_at) - ms(a.last_activity_at) || (a.created_at || "").localeCompare(b.created_at || "") || a.id.localeCompare(b.id);
-  const needSet = live.filter(t => needSince(t) !== null);
+  // WHICH CARDS THE DESKTOP TERMINAL LIST HOLDS, written here from its rules and not from the page's `termListed`: a card with a
+  // runner is a row, a paused or dead one needs its chip (both off here), a finished one with no runner is not a row at all.
+  const LIVE = ["running", "needs-input", "needs-permission"];
+  const gone = t => LIVE.includes(t.status) && t.supervised === false && !t.starting && !t.offline && !(t.pid > 0) &&
+    (t.parked_at || t.status !== "running" || (Date.now() - ms(t.last_activity_at || t.created_at)) / 1000 > 20 * 60);
+  const listedOnDesktop = t => !t.archived_at && !t.offline && t.status !== "paused" && (t.supervised || (LIVE.includes(t.status) && !gone(t)));
+  // The needs list is every wait owed, listed on the desktop or not: a wait the operator owes is never hidden.
+  const needSet = live.filter(t => needSince(t) !== null && !t.archived_at);
   const needIds = new Set(needSet.map(t => t.id));
-  const cls = t => t.status === "running" ? 0 : agentIdleOf(t) ? 2 : (t.status === "needs-input" || t.status === "needs-permission") ? 1 : 2;
+  const allSet = live.filter(listedOnDesktop);
   const expected = state => {
     const all = state.mode === "all";
-    const listed = all ? live.slice() : needSet.slice();
-    const kept = listed.filter(t => !(all && state.needsMe && !needIds.has(t.id)) && !(state.hideDone && (t.status === "done" || t.status === "dead")) && !(state.hideSubs && isSub(t)));
-    let rows;
-    if (all) { rows = kept.sort(newest); if (state.order === "oldest") rows.reverse(); }
-    else { rows = kept.sort((a, b) => needSince(a) - needSince(b) || a.id.localeCompare(b.id)); if (state.order === "newest") rows.reverse(); }
-    let secs;
-    if (state.group === "none") secs = all ? [0, 1, 2].map(c => ({ label: ["Working", "Waiting", "Idle"][c], rows: rows.filter(t => cls(t) === c) })).filter(x => x.rows.length) : [{ label: "", rows }];
-    else {
-      const key = state.group === "room" ? t => t.room : project;
-      const by = new Map();
-      rows.forEach(t => { const k = key(t); if (!by.has(k)) by.set(k, []); by.get(k).push(t); });
-      const names = [...by.keys()].sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b));
-      secs = names.map(k => ({ label: k || (state.group === "room" ? "no room" : "no project"), rows: by.get(k) }));
-    }
-    return { rows, secs, hidden: listed.length - kept.length, listed: listed.length };
+    const listed = all ? allSet : needSet;
+    const kept = listed.filter(t => !(all && state.needsMe && !needIds.has(t.id)));
+    return { ids: kept.map(t => t.id).sort(), hidden: listed.length - kept.length, listed: listed.length };
   };
   try {
     const vp = { width: 412, height: 915 };
     const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    // The subagents chip is on, so every parent is open and every listed card is drawn, nested under its launcher.
+    await ctx.addInitScript(() => localStorage.setItem("atrium.terms.show.mobile", JSON.stringify(["subagents"])));
     const p = await ctx.newPage();
     const errors = [];
     p.on("pageerror", e => errors.push(String(e)));
     await p.goto(st.url + "/m/", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#m-list .row", { timeout: slow(15000) });
-    await p.waitForFunction(n => /\d/.test(document.getElementById("m-seg-all").textContent) && document.getElementById("m-seg-all").textContent.includes(n), String(live.length), { timeout: slow(10000) });
+    await p.waitForFunction(n => /\d/.test(document.getElementById("m-seg-all").textContent) && document.getElementById("m-seg-all").textContent.includes(n), String(allSet.length), { timeout: slow(10000) });
     const shots = process.env.HOMEFIX_SHOTS;
     if (shots) fs.mkdirSync(shots, { recursive: true });
-    const cur = () => p.evaluate(() => ({ mode: window.mHome.mode(), o: window.mHome.opts() }));
+    const cur = () => p.evaluate(() => ({ mode: window.mHome.mode(), o: window.mHome.opts(), sort: cardSortMode(), group: cardGroupModeOf(cardGroupingPrefs("terms")) }));
     // each control by tapping it, only the ones that are not already as wanted
     const apply = async state => {
       let c = await cur();
       if (c.mode !== state.mode) { await p.tap(state.mode === "all" ? "#m-seg-all" : "#m-seg-needs"); c = await cur(); }
       if (await p.$eval("#m-opts", e => e.hidden)) await p.tap("#m-opts-btn");
-      const key = state.mode === "all" ? "order" : "orderNeeds";
-      if (c.o[key] !== state.order) await p.tap('[data-opt="order"][data-val="' + state.order + '"]');
-      if (c.o.group !== state.group) await p.tap('[data-opt="group"][data-val="' + state.group + '"]');
-      for (const f of ["needsMe", "hideDone", "hideSubs"]) { c = await cur(); if (!!c.o[f] !== !!state[f]) await p.tap('[data-opt="' + f + '"]'); }
+      if (c.sort !== state.sort) await p.tap('[data-opt="sort"][data-val="' + state.sort + '"]');
+      if (c.group !== state.group) await p.tap('[data-opt="group"][data-val="' + state.group + '"]');
+      for (const f of ["needsMe"]) { c = await cur(); if (!!c.o[f] !== !!state[f]) await p.tap('[data-opt="' + f + '"]'); }
       await frames(p, 2);
     };
     const check = async (name, state) => {
       const tag = "mHomeLive " + name + ": ";
       await apply(state);
       const exp = expected(state);
-      const got = await p.evaluate(() => [...document.querySelectorAll("#m-list > .rw:not(.leaving)")].map(w => w.classList.contains("head")
-        ? { head: w.textContent.replace(/\s+/g, " ").trim() } : { id: w.querySelector(".row").dataset.id }));
-      const gotIds = got.filter(x => x.id).map(x => x.id);
-      const wantIds = exp.secs.flatMap(sx => sx.rows.map(t => t.id));
-      if (gotIds.length !== wantIds.length) fail(tag + "the page lists " + gotIds.length + " rows, the independent sort " + wantIds.length);
-      const first = wantIds.findIndex((id, i) => gotIds[i] !== id);
-      if (first >= 0) fail(tag + "row " + first + " is " + gotIds[first] + ", the independent sort says " + wantIds[first]);
-      const wantHeads = exp.secs.filter(sx => sx.label).map(sx => sx.label + " " + sx.rows.length);
-      const gotHeads = got.filter(x => x.head).map(x => x.head);
-      if (wantHeads.join("|") !== gotHeads.join("|")) fail(tag + "headings are " + gotHeads.slice(0, 4).join("|") + ", wanted " + wantHeads.slice(0, 4).join("|"));
+      const gotIds = (await p.evaluate(() => [...document.querySelectorAll("#m-list .rw:not(.leaving) .row")].map(r => r.dataset.id))).sort();
+      if (gotIds.length !== exp.ids.length) fail(tag + "the page lists " + gotIds.length + " rows, the desktop's rules " + exp.ids.length);
+      const miss = exp.ids.filter(id => !gotIds.includes(id)), extra = gotIds.filter(id => !exp.ids.includes(id));
+      if (miss.length || extra.length) fail(tag + "missing " + miss.slice(0, 3).join(",") + " extra " + extra.slice(0, 3).join(","));
       const counts = await p.evaluate(() => [document.getElementById("m-seg-needs").textContent, document.getElementById("m-seg-all").textContent, (document.getElementById("m-hidden").hidden ? "" : document.getElementById("m-hidden").textContent)]);
-      if (!counts[0].includes(String(needSet.length)) || !counts[1].includes(String(live.length))) fail(tag + "the counts say " + counts.slice(0, 2).join(" / ") + ", wanted " + needSet.length + " / " + live.length);
+      if (!counts[0].includes(String(needSet.length)) || !counts[1].includes(String(allSet.length))) fail(tag + "the counts say " + counts.slice(0, 2).join(" / ") + ", wanted " + needSet.length + " / " + allSet.length);
       if (exp.hidden && !new RegExp("^" + exp.hidden + " hidden by filters").test(counts[2])) fail(tag + "the hidden line says '" + counts[2] + "', wanted " + exp.hidden);
       if (!exp.hidden && counts[2]) fail(tag + "a hidden line shows with nothing hidden: " + counts[2]);
-      if (state.mode === "all" && state.hideSubs && !state.needsMe && !gotIds.includes("room-e-control~01a0f2da-2455-7345-a4f5-629b06f7c109")) fail(tag + "the orchestrator is hidden by hide subagents");
-      if (state.mode === "all" && state.hideSubs && gotIds.some(id => isSub(live.find(t => t.id === id)))) fail(tag + "a subagent is listed with hide subagents on");
       if (await mNoSideways(p)) fail(tag + "the home scrolls sideways");
       if (shots) {
         await p.evaluate(() => { document.getElementById("m-opts").hidden = false; window.scrollTo(0, 0); });
         await p.screenshot({ path: path.join(shots, name + ".jpg"), type: "jpeg", quality: 55 });
       }
     };
-    const F = { needsMe: false, hideDone: false, hideSubs: false };
+    const F = { needsMe: false };
     const states = [];
     for (const mode of ["needs", "all"]) {
-      const dflt = mode === "needs" ? "oldest" : "newest", other = mode === "needs" ? "newest" : "oldest";
-      states.push([mode + "-default", Object.assign({ mode, order: dflt, group: "none" }, F)]);
-      states.push([mode + "-" + other, Object.assign({ mode, order: other, group: "none" }, F)]);
-      for (const g of ["room", "project"]) {
-        states.push([mode + "-" + dflt + "-by-" + g, Object.assign({ mode, order: dflt, group: g }, F)]);
-        states.push([mode + "-" + other + "-by-" + g, Object.assign({ mode, order: other, group: g }, F)]);
-      }
-      states.push([mode + "-hide-done", Object.assign({ mode, order: dflt, group: "none" }, F, { hideDone: true })]);
-      states.push([mode + "-hide-subagents", Object.assign({ mode, order: dflt, group: "none" }, F, { hideSubs: true })]);
-      states.push([mode + "-hide-done-and-subagents-" + other, Object.assign({ mode, order: other, group: "none" }, F, { hideDone: true, hideSubs: true })]);
-      states.push([mode + "-room-hide-subagents-" + other, Object.assign({ mode, order: other, group: "room" }, F, { hideSubs: true })]);
+      states.push([mode + "-default", Object.assign({ mode, sort: "started", group: "project" }, F)]);
+      states.push([mode + "-flat", Object.assign({ mode, sort: "started", group: "off" }, F)]);
     }
-    states.push(["all-needs-me-only", Object.assign({ mode: "all", order: "newest", group: "none" }, F, { needsMe: true })]);
-    states.push(["all-needs-me-and-hide-subagents", Object.assign({ mode: "all", order: "oldest", group: "project" }, F, { needsMe: true, hideSubs: true })]);
-    states.push(["all-everything-on", { mode: "all", order: "oldest", group: "room", needsMe: false, hideDone: true, hideSubs: true }]);
+    states.push(["all-needs-me-only", Object.assign({ mode: "all", sort: "started", group: "off" }, F, { needsMe: true })]);
     for (const [name, state] of states) await check(name, state);
     // the fixture's own truth, so a changed fixture is noticed here and not as a puzzling row
     if (live.length !== 183 || needSet.length < 20) fail("mHomeLive: the fixture is not the 183-card snapshot: " + live.length + " cards, " + needSet.length + " needing");
@@ -32127,7 +32116,7 @@ async function main() {
       termDebug: termDebugSection, termDebugPerCard: termDebugPerCardSection, termLag: termLagSection, termHiddenRedraw: termHiddenRedrawSection, termLastRead: termLastReadSection, termFollowBottom: termFollowBottomSection, termSortStarted: termSortStartedSection, termActivityWorkingFirst: termActivityWorkingFirstSection, termGroupDropSort: termGroupDropSortSection,
       childUnderParent: childUnderParentSection, awayRooms: awayRoomsSection, topNav: topNavSection, headerFold: headerFoldSection, tabsOrder: tabsOrderSection, emergingSwitch: emergingSwitchSection, settingsDeepLink: settingsDeepLinkSection,
       groupMenus: groupMenusSection, mGroupMenus: mGroupMenusSection, docsPage: docsPageSection,
-      u002: u002Section, childFold: childFoldSection, childFoldSticks: childFoldSticksSection, childRollupCount: childRollupCountSection, nineAgentCounts: nineAgentCountsSection, liveHome: liveHomeSection, toastsTop: toastsTopSection, heldLink: heldLinkSection, groupBridge: groupBridgeSection, collapsedBridge: collapsedBridgeSection, selectedFits: selectedFitsSection, selectedFitsLone: selectedFitsLoneSection, termBarNowrap: termBarNowrapSection, childFits: childFitsSection, revealFolds: revealFoldsSection, revealKeepsCollapse: revealKeepsCollapseSection, revealChip: revealChipSection,
+      u002: u002Section, childFold: childFoldSection, childFoldSticks: childFoldSticksSection, childRollupCount: childRollupCountSection, nineAgentCounts: nineAgentCountsSection, liveHome: liveHomeSection, phoneNest: phoneNestSection, toastsTop: toastsTopSection, heldLink: heldLinkSection, groupBridge: groupBridgeSection, collapsedBridge: collapsedBridgeSection, selectedFits: selectedFitsSection, selectedFitsLone: selectedFitsLoneSection, termBarNowrap: termBarNowrapSection, childFits: childFitsSection, revealFolds: revealFoldsSection, revealKeepsCollapse: revealKeepsCollapseSection, revealChip: revealChipSection,
       quickPaste: quickPasteSection, changeReq: changeReqSection, mChangeReq: mChangeReqSection, trayHead: trayHeadSection, emptyGroups: emptyGroupsSection, oneTooltip: oneTooltipSection, switchPrewarm: switchPrewarmSection, attachAtOnce: attachAtOnceSection, termDeadCard: termDeadCardSection, deadCardId: deadCardIdSection, fileView: fileViewSection, fileBack: fileBackSection, artifacts: artifactsSection, fileLinkDrawer: fileLinkDrawerSection, keepAlive: keepAliveSection, keptFileLink: keptFileLinkSection, switchBackCost: switchBackCostSection, keepMemory: keepMemorySection, gearFlagReload: gearFlagReloadSection, };
     try {
       const unknown = ONLY.split(",").filter(n => typeof only[n] !== "function");
@@ -34449,6 +34438,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("childRollupCount", () => childRollupCountSection(browser, base));
     await unit("childFoldSticks", () => childFoldSticksSection(browser, base));
     await unit("liveHome", () => liveHomeSection(browser, base));
+    await unit("phoneNest", () => phoneNestSection(browser, base));
     await unit("u002", () => u002Section(browser, base));
     await unit("switchPrewarm", () => switchPrewarmSection(browser, base));
     await unit("attachAtOnce", () => attachAtOnceSection(browser, base));
@@ -34591,7 +34581,7 @@ async function liveHomeSection(browser, base) {
   const st = mServer({});
   st.tasks = [
     mCard("lh-dir", { alias: "ui", display_title: "ui", status: "needs-input", waiting_since: mIso(2 * M_MIN), room: "room-e", tags: ["atrium:context-ceiling", "atrium:subagent", "origin:agent"], seen: { turn_ended_at: mIso(20 * M_MIN) } }),
-    mCard("lh-help", { display_title: "helper", status: "running", room: "room-e", tags: ["atrium:subagent", "origin:agent"] }),
+    mCard("lh-help", { display_title: "helper", status: "running", room: "room-e", spawned_by_id: "lh-dir", tags: ["atrium:subagent", "origin:agent"] }),
   ];
   st.replies["lh-dir"] = { source: "transcript", replies: [{ at: mIso(5 * M_MIN), text: "A reply." }] };
   const hub = mDocsHub();
@@ -34600,15 +34590,15 @@ async function liveHomeSection(browser, base) {
   await st.open();
   try {
     const tag = "liveHome: ";
-    // hide subagents keeps a director that carries only the context-ceiling tag, and still hides the helper
+    // a director that carries only the context-ceiling tag stays a row, and its subagent is folded under it
     {
       const ctx = await browser.newContext({ viewport: M_VIEWS[0], hasTouch: true, isMobile: true });
-      await ctx.addInitScript(() => localStorage.setItem("atrium.m.homeopts", JSON.stringify({ order: "newest", group: "none", needsMe: false, hideDone: false, hideSubs: true })));
+      await ctx.addInitScript(() => localStorage.setItem("atrium.m.homeopts", JSON.stringify({ needsMe: false })));
       const p = await ctx.newPage();
       await p.goto(st.url + "/m/", { waitUntil: "domcontentloaded" });
       await p.tap("#m-seg-all");
       await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
-      const n = await p.$$eval("#m-list .row .name b", e => e.map(x => x.textContent));
+      const n = await p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent));
       if (n.indexOf("ui") < 0) fail(tag + "hide subagents hid a live director: " + n.join());
       if (n.indexOf("helper") >= 0) fail(tag + "hide subagents kept the helper: " + n.join());
       await ctx.close();
@@ -34657,6 +34647,109 @@ async function liveHomeSection(browser, base) {
     }
   } finally { await st.close(); }
   if (!bad) console.log("liveHome ok");
+}
+
+// g-104. THE PHONE LIST NESTS LIKE THE DESKTOP TERMINAL LIST. The same cards drawn by the desktop's `termRow` over
+// `termNest` and by the phone's all list: the same rows in the same order, a launched card under its launcher, the same
+// count on a folded parent, and expanding the parent shows the same children on each. Grouping off and sort by name on
+// both, so the order is the nesting's and nothing else.
+async function phoneNestSection(browser, base) {
+  const tag = "phoneNest: ";
+  const pool = [
+    mCard("pn-orch", { display_title: "orch", status: "needs-input", waiting_since: mIso(3 * M_MIN), tags: [] }),
+    mCard("pn-w1", { display_title: "worker one", status: "running", spawned_by_id: "pn-orch", tags: ["origin:agent"] }),
+    mCard("pn-w2", { display_title: "worker two", status: "needs-input", waiting_since: mIso(2 * M_MIN), spawned_by_id: "pn-orch", tags: ["origin:agent", "atrium:subagent"],
+      seen: { answered: false, open_questions: ["which one?"], questions_at: mIso(2 * M_MIN) } }),
+    mCard("pn-deep", { display_title: "deep", status: "running", spawned_by_id: "pn-w1", tags: ["atrium:subagent"] }),
+    mCard("pn-dir", { display_title: "director", status: "running", spawned_by_id: "pn-orch", tags: ["atrium:director"] }),
+    mCard("pn-iv", { display_title: "interview", status: "running", spawned_by_id: "pn-orch", tags: ["atrium:interview"] }),
+    mCard("pn-pin", { display_title: "pinned kid", status: "running", spawned_by_id: "pn-orch", pinned: true, rank: 1, tags: ["atrium:subagent"] }),
+    mCard("pn-solo", { display_title: "solo", status: "running", tags: [] }),
+  ].map(t => Object.assign({ supervised: true, pid: 9, runner: "claude", worktree: "/w/" + t.id }, t));
+  const prefs = { "atrium.termSort": "0", "atrium.grouping.terms": JSON.stringify({ on: false }), "atrium.m.mode": "all" };
+  const desk = async (open) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    try {
+      const p = await ctx.newPage();
+      await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => typeof termNest === "function" && typeof termRow === "function", null, { timeout: slow(15000) });
+      return await p.evaluate(({ pool, prefs, open }) => {
+        for (const k in prefs) localStorage.setItem(k, prefs[k]);
+        localStorage.setItem("atrium.folded", JSON.stringify(open.map(id => "kids:" + id)));
+        localStorage.removeItem(termDeviceKey(TERM_SHOW_KEY));
+        // The desktop reads its sort at load, so the name sort is set as the pill would.
+        termSortStarted = false; sortByActivity = false;
+        const shown = pool.slice();
+        termOrder(shown);
+        const nest = termNest(shown);
+        termKids = nest.kids; termKidsPool = nest.kids;
+        const top = termGroupOrder(shown, shown.filter(t => !nest.nested.has(t.id)), nest.kids);
+        const host = document.createElement("div");
+        host.innerHTML = top.map(t => termRow(t, false, false)).join("");
+        const rows = [...host.querySelectorAll(".card[data-id]")].map(c => c.dataset.id);
+        const counts = {};
+        host.querySelectorAll(".card[data-id]").forEach(c => {
+          const n = c.querySelector(":scope > .card-line .tkidfold .tkidn");
+          const f = c.querySelector(":scope > .card-line .tkidfold");
+          if (f) counts[c.dataset.id] = (f.classList.contains("shut") ? "shut " : "open ") + (n ? n.textContent : "");
+        });
+        return { rows, counts };
+      }, { pool, prefs, open });
+    } finally { await ctx.close(); }
+  };
+  const st = mServer({});
+  st.tasks = pool;
+  await st.open();
+  const errors = [];
+  let ctx;
+  try {
+    ctx = await browser.newContext({ viewport: M_VIEWS[0], hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    await ctx.addInitScript(pr => { if (!sessionStorage.getItem("pn")) { for (const k in pr) localStorage.setItem(k, pr[k]); localStorage.removeItem("atrium.folded"); sessionStorage.setItem("pn", "1"); } }, prefs);
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(st.url + "/m/", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
+    const phone = () => p.evaluate(() => {
+      const rows = [...document.querySelectorAll("#m-list .rw:not(.leaving) .row")].map(r => r.dataset.id);
+      const counts = {}, depth = {};
+      document.querySelectorAll("#m-list .rw:not(.leaving)").forEach(w => {
+        const r = w.querySelector(".row"), f = w.querySelector(".tkidfold");
+        if (!r) return;
+        depth[r.dataset.id] = Number(w.style.getPropertyValue("--depth") || 0);
+        if (f) counts[r.dataset.id] = (f.classList.contains("shut") ? "shut " : "open ") + ((f.querySelector(".tkidn") || {}).textContent || "");
+      });
+      return { rows, counts, depth };
+    });
+    const same = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(tag + what + ": desktop " + JSON.stringify(a) + ", phone " + JSON.stringify(b)); };
+    // Folded: the launcher's workers are out of sight, and its chevron counts every card under it at any depth.
+    let d = await desk([]), m = await phone();
+    same("folded rows", d.rows, m.rows);
+    same("folded counts", d.counts, m.counts);
+    if (m.rows.includes("pn-w1")) fail(tag + "a folded parent still shows its worker: " + m.rows.join());
+    for (const id of ["pn-dir", "pn-iv", "pn-pin"]) if (!m.rows.includes(id)) fail(tag + id + " should stay a top row: " + m.rows.join());
+    if (m.counts["pn-orch"] !== "shut 3") fail(tag + "the folded launcher counts " + m.counts["pn-orch"] + ", want 3");
+    const wait = await p.$eval('#m-list .tkidfold[data-kids="pn-orch"]', f => (f.querySelector(".tkidwait") || {}).textContent || "");
+    if (!/^1/.test(wait)) fail(tag + "the folded launcher does not say one under it needs you: " + JSON.stringify(wait));
+    // Open: tap the fold on the launcher, then on the worker under it. The phone writes the desktop's fold.
+    await p.tap('#m-list .tkidfold[data-kids="pn-orch"]');
+    await p.waitForSelector('#m-list .row[data-id="pn-w1"]', { timeout: slow(5000) });
+    d = await desk(["pn-orch"]); m = await phone();
+    same("open rows", d.rows, m.rows);
+    same("open counts", d.counts, m.counts);
+    if (m.depth["pn-w1"] !== 1) fail(tag + "the worker is not drawn one step in: " + JSON.stringify(m.depth));
+    await p.tap('#m-list .tkidfold[data-kids="pn-w1"]');
+    await p.waitForSelector('#m-list .row[data-id="pn-deep"]', { timeout: slow(5000) });
+    d = await desk(["pn-orch", "pn-w1"]); m = await phone();
+    same("all open rows", d.rows, m.rows);
+    if (m.depth["pn-deep"] !== 2) fail(tag + "the grandchild is not drawn two steps in: " + JSON.stringify(m.depth));
+    const folded = await p.evaluate(() => JSON.parse(localStorage.getItem("atrium.folded") || "[]"));
+    if (JSON.stringify(folded.sort()) !== JSON.stringify(["kids:pn-orch", "kids:pn-w1"])) fail(tag + "the fold is not the desktop's key: " + JSON.stringify(folded));
+    // The needs list nests too: a waiting worker is a row, drawn under its launcher.
+    await p.tap("#m-seg-needs");
+    await p.waitForSelector('#m-list .row[data-id="pn-w2"]', { timeout: slow(5000) });
+  } finally { if (ctx) await ctx.close(); await st.close(); }
+  if (errors.length) fail(tag + "page errors: " + errors.join("; "));
+  else if (!bad) console.log("phoneNest ok");
 }
 
 function mCard(id, over) {
@@ -34813,7 +34906,7 @@ function mServer(state) {
     let file = null;
     if (p === "/m/" || p === "/m" || p === "/m/docs" || /^\/d\/[^/]*$/.test(p)) file = path.join(M_ROOT, "index.html");
     else if (p.startsWith("/m/")) file = path.join(M_ROOT, p.slice(3));
-    else if (p.startsWith("/css/") || /^\/js\/(util-core|cardrules|sounds|prefs-live|emerging|replies|changereq-core|changereq-mock|resume-opening)\.js$/.test(p)) file = path.join(WEB_ROOT, p);
+    else if (p.startsWith("/css/") || /^\/js\/(util-core|cardrules|themes|sounds|prefs-live|emerging|replies|changereq-core|changereq-mock|resume-opening)\.js$/.test(p)) file = path.join(WEB_ROOT, p);
     if (file && !path.relative(WEB_ROOT, file).startsWith("..") && fs.existsSync(file) && fs.statSync(file).isFile()) {
       res.writeHead(200, { "Content-Type": M_TYPES[path.extname(file)] || "application/octet-stream" });
       return res.end(fs.readFileSync(file));
@@ -34831,6 +34924,8 @@ async function mPage(browser, state, vp, skin) {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   if (skin) await ctx.addInitScript(s => { try { localStorage.setItem("atrium.skin", s); } catch (e) {} }, skin);
   if (state.flags) await ctx.addInitScript(f => { try { localStorage.setItem("atrium.flags", JSON.stringify(f)); } catch (e) {} }, state.flags);
+  // Stored settings a unit starts with, set once per page load so a reload keeps what the test changed afterwards.
+  if (state.store) await ctx.addInitScript(o => { try { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); for (const k in o) localStorage.setItem(k, o[k]); } } catch (e) {} }, state.store);
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", e => errors.push(String(e)));
@@ -34869,7 +34964,7 @@ async function mResumeSection(browser) {
   const tag = "mResume: ";
   const paused = over => mCard("shelf-1", Object.assign({ alias: "big conversation", display_title: "big conversation", status: "done",
     supervised: false, resume_id: "sess-1", runner: "claude", worktree: "/tmp/res" }, over || {}));
-  const st = mServer({});
+  const st = mServer({ store: { "atrium.terms.show.mobile": JSON.stringify(["dead"]) } });
   st.tasks = [paused(), mCard("live-1", { display_title: "already running", supervised: true }),
     mCard("done-live", { display_title: "done and still up", status: "done", supervised: true, resume_id: "sess-2", runner: "claude" })];
   await st.open();
@@ -34934,7 +35029,7 @@ async function mResumeSection(browser) {
     await p.evaluate(() => window.mResume.open("shelf-1"));
     await p.tap("#m-rmenu .rmenu-resume");
     await p.waitForSelector(sel + " .opening .m-spin", { timeout: slow(5000) });
-    const say = await p.$eval(sel + " .why", e => e.textContent.trim());
+    const say = await p.$eval(sel + " .opening", e => e.textContent.trim());
     if (!/opening the conversation/.test(say)) fail(tag + "the row says " + JSON.stringify(say));
     await shot("m3-opening");
     await p.evaluate(() => window.mResume.open("shelf-1"));
@@ -34966,7 +35061,7 @@ async function mResumeSection(browser) {
     const first = await p.evaluate(() => { RESUME_BOUND_MS = 400; window.mResume.resume("shelf-1"); return openingState("shelf-1").state; });
     if (first !== "opening") fail(tag + "the resume was " + first + " straight after it started");
     await p.waitForSelector(sel + " .opening.slow", { timeout: slow(5000) });
-    const slowSay = await p.$eval(sel + " .why", e => e.textContent.trim());
+    const slowSay = await p.$eval(sel + " .opening", e => e.textContent.trim());
     if (!/no output after/.test(slowSay)) fail(tag + "the bound did not give the reason: " + slowSay);
     await shot("m5-slow");
     const n0 = st.launches.length;
@@ -34979,7 +35074,7 @@ async function mResumeSection(browser) {
     st.launchFail = "no such runner";
     await p.evaluate(() => window.mResume.resume("shelf-1"));
     await p.waitForSelector(sel + " .opening.slow", { timeout: slow(5000) });
-    const failSay = await p.$eval(sel + " .why", e => e.textContent.trim());
+    const failSay = await p.$eval(sel + " .opening", e => e.textContent.trim());
     if (!/could not start it: .*no such runner/.test(failSay)) fail(tag + "a failed launch said " + failSay);
     await shot("m6-failed");
     if (await mNoSideways(p)) fail(tag + "the list scrolls sideways");
@@ -35143,7 +35238,7 @@ async function mAgentIdleSection(browser) {
     const { ctx, p, errors } = await mPage(browser, st, vp, "");
     await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
     await p.waitForFunction(() => window.mNet.loaded(), null, { timeout: slow(8000) });
-    const names = await p.$$eval("#m-list .row .name b", e => e.map(x => x.textContent).sort());
+    const names = await p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent).sort());
     if (names.join(",") !== "a-ask,a-idle,a-perm,op-wait") fail(tag + "the needs list is " + names.join(","));
     if (!/^\(4\)/.test(await p.title())) fail(tag + "the tab title count is " + (await p.title()));
     const said = await p.evaluate(() => {
@@ -35155,21 +35250,11 @@ async function mAgentIdleSection(browser) {
     const rows = await p.evaluate(() => ["a-idle", "a-ask", "op-wait", "a-gone", "op-gone"].map(id => runnerGone(window.mStore.card(id))));
     if (rows.join() !== "false,false,false,true,true") fail(tag + "the shared predicate says " + rows.join());
     await p.tap("#m-seg-all");
-    await p.waitForSelector("#m-list h2.grp", { timeout: slow(5000) });
-    const grp = await p.evaluate(() => {
-      const hs = [...document.querySelectorAll("#m-list h2.grp")];
-      const by = {};
-      document.querySelectorAll("#m-list .row").forEach(r => {
-        const h = hs.filter(x => x.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
-        const g = h ? h.textContent.trim().split(/\s/)[0] : "none";
-        by[g] = (by[g] || "") + " " + r.querySelector(".name b").textContent;
-      });
-      return Object.keys(by).map(g => g + ":" + by[g]);
-    });
-    const waitingGrp = grp.find(g => /^Waiting/.test(g)) || "", idleGrp = grp.find(g => /^Idle/.test(g)) || "";
-    if (!/a-idle/.test(waitingGrp) || /a-gone|op-gone/.test(waitingGrp)) fail(tag + "a live agent card is not under Waiting, or a gone one is: " + grp.join(" | "));
-    if (!/a-gone/.test(idleGrp) || !/op-gone/.test(idleGrp)) fail(tag + "a card with no runner is not under Idle: " + grp.join(" | "));
-    if (!/a-ask/.test(waitingGrp) || !/op-wait/.test(waitingGrp)) fail(tag + "a question or operator card left Waiting: " + grp.join(" | "));
+    // The all list holds what the desktop terminal list holds: a card with a runner is a row, one whose runner is gone is not
+    // (the desktop list has no Waiting or Idle heading to put it under).
+    await p.waitForFunction(() => document.querySelectorAll("#m-list .row").length >= 5, null, { timeout: slow(5000) }).catch(() => {});
+    const listed = (await p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent).sort())).join(",");
+    if (listed !== "a-ask,a-idle,a-perm,busy,op-wait") fail(tag + "the all list holds " + listed + ", the desktop's rules hold a-ask,a-idle,a-perm,busy,op-wait");
     // the bell: a card that goes idle rings nothing, an operator card and a question do
     // the permission ask above already rang once; what follows is counted from there
     const logged = () => p.evaluate(() => JSON.parse(localStorage.getItem("atrium.toastlog") || "[]").map(r => r.title + " " + r.body));
@@ -35292,8 +35377,8 @@ async function mPrefsEverywhereSection(browser) {
     await a.tap("#m-seg-all");
     try { await b.waitForFunction(() => document.getElementById("m-seg-all").getAttribute("aria-selected") === "true", null, { timeout: SPAN }); }
     catch (e) { fail("mPrefsEverywhere: the needs/all switch did not reach the other tab"); }
-    await a.evaluate(() => { document.querySelector('[data-opt="hideDone"]').click(); });
-    try { await b.waitForFunction(() => document.querySelector('[data-opt="hideDone"]').getAttribute("aria-pressed") === "true", null, { timeout: SPAN }); }
+    await a.evaluate(() => { document.querySelector('[data-opt="needsMe"]').click(); });
+    try { await b.waitForFunction(() => document.querySelector('[data-opt="needsMe"]').getAttribute("aria-pressed") === "true", null, { timeout: SPAN }); }
     catch (e) { fail("mPrefsEverywhere: a list filter did not reach the other tab"); }
     await a.evaluate(() => localStorage.setItem("atrium.mfs", "19"));
     try { await b.waitForFunction(() => document.getElementById("m-card").style.getPropertyValue("--m-fs") === "19px", null, { timeout: SPAN }); }
@@ -35319,14 +35404,14 @@ async function mHomeSection(browser) {
       const { ctx, p, errors } = await mPage(browser, st, vp, "");
       const tag = "mHome " + vp.width + ": ";
       await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
-      const names = await p.$$eval("#m-list .row .name b", e => e.map(x => x.textContent));
+      const names = await p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent));
       if (names.join(",") !== "oldest,reporter,read me,newest") fail(tag + "needs-you order is not oldest wait first: " + names.join(","));
-      const why = await p.$$eval("#m-list .row .why", e => e.map(x => x.textContent));
-      if (!/asks 2 questions/.test(why[0])) fail(tag + "first reason is " + why[0]);
-      if (!why.some(w => /wants to run go test \.\/\.\.\./.test(w))) fail(tag + "the permission reason is missing: " + why.join("|"));
-      if (!why.some(w => /finished 4m ago, not read/.test(w))) fail(tag + "the unread reason is missing");
-      if (!why.some(w => /report waiting/.test(w))) fail(tag + "the report reason is missing");
-      if (await p.$(".row .room")) fail(tag + "a room tag shows with one room");
+      // THE ROW IS THE DESKTOP'S: no reason sentence, the "? N" chip says what is asked and the held line names a permission.
+      const chip = await p.$$eval("#m-list .row", e => e.map(r => ((r.querySelector(".chip.wchip") || {}).textContent || "").replace(/\s+/g, " ").trim()));
+      if (chip[0] !== "? 2") fail(tag + "first row's wait chip is '" + chip[0] + "', want '? 2'");
+      const held = await p.$$eval("#m-list .row .theld", e => e.map(x => x.textContent));
+      if (!held.some(w => /go test \.\/\.\.\./.test(w))) fail(tag + "the permission line is missing: " + held.join("|"));
+      if (await p.$(".row .chip.room")) fail(tag + "a room tag shows with one room");
       if (await mNoSideways(p)) fail(tag + "the home scrolls sideways");
       const h = await p.$eval("#m-list .row", e => e.getBoundingClientRect().height);
       if (h < 44) fail(tag + "a row is " + h + "px tall");
@@ -35334,7 +35419,7 @@ async function mHomeSection(browser) {
       await p.tap("#m-seg-all");
       await p.waitForSelector("#m-list h2.grp", { timeout: slow(5000) });
       const grp = await p.$$eval("#m-list h2.grp", e => e.map(x => x.textContent.replace(/\s+/g, " ").trim()));
-      if (!/^Working/.test(grp[0]) || !/^Waiting/.test(grp[1]) || !/^Idle/.test(grp[2])) fail(tag + "all is not grouped working, waiting, idle: " + grp.join("|"));
+      if (!grp.length) fail(tag + "all has no project headings, the desktop's default grouping");
       if (await mNoSideways(p)) fail(tag + "all scrolls sideways");
       await mShot(p, "home-all-dark-" + vp.width);
       await p.tap("#m-seg-needs");
@@ -35342,8 +35427,8 @@ async function mHomeSection(browser) {
       // one stops needing you and leaves smoothly
       st.tasks = st.tasks.filter(t => t.id !== "old-1");
       st.send("task-removed", { id: "old-1" });
-      await p.waitForFunction(() => { const e = document.querySelector('[data-key="c:old-1"]'); return !e || e.classList.contains("leaving"); }, null, { timeout: slow(5000) });
-      await p.waitForFunction(() => !document.querySelector('[data-key="c:old-1"]'), null, { timeout: slow(5000) });
+      await p.waitForFunction(() => { const e = document.querySelector('[data-key$="old-1"]'); return !e || e.classList.contains("leaving"); }, null, { timeout: slow(5000) });
+      await p.waitForFunction(() => !document.querySelector('[data-key$="old-1"]'), null, { timeout: slow(5000) });
       if ((await p.$$("#m-list .row")).length !== 3) fail(tag + "the row that stopped needing you is still listed");
       // the designed empty state
       st.tasks = st.tasks.filter(t => t.id === "busy-1" || t.id === "idle-1");
@@ -36898,8 +36983,10 @@ async function repliesSurfaces(browser, base, sc, use) {
     await ctx.route("**/v1/tasks/*/message", route => { msgs.push(JSON.parse(route.request().postData() || "{}").text); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
     await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) });
     st.send("growls", { growls: [GR("c", "question", 1, { body: sc.body, fixed: !!sc.fixed })], perm_after_seconds: 120 });
+    await p.evaluate(() => window.mBell.openLog()); // a growler rides the bell
     await p.waitForFunction(() => !document.getElementById("m-growl").hidden && !!document.querySelector("#m-growl .gm-full"), null, { timeout: slow(4000) });
     await use("m-growl", p, "#m-growl", { messages: msgs, errors });
+    await p.tap("#m-log-close");
     // the card, with its compose
     await p.tap("#m-seg-all");
     await p.waitForSelector('#m-list .row[data-id="c"]', { timeout: slow(10000) });
@@ -37006,6 +37093,7 @@ async function repliesOfSection(browser, base) {
     if (msgs.join("|") !== "review the diffs first") fail("repliesOf: a press posted " + JSON.stringify(msgs));
     if ((await p.$eval("#m-compose .mc-box", t => t.value)) !== "half a thought") fail("repliesOf: a press ate the draft.");
     // the growlers read the same fields off their row
+    await p.evaluate(() => window.mBell.openLog()); // a growler tied to no card rides the bell
     st.send("growls", { growls: [GR("c", "question", 1, { body: "Which?", replies: ["one way", "another"], fixed: false })], perm_after_seconds: 120 });
     await p.waitForSelector("#m-growl .gm-full .rq-btn", { timeout: slow(4000) });
     const g = await p.$$eval("#m-growl .rq-btn", b => b.map(x => x.dataset.choice));
@@ -37313,7 +37401,7 @@ async function mGrowlQuestionSection(browser) {
     const { ctx, p, errors } = await mPage(browser, st, { width: 390, height: 844 }, "");
     const msgs = [];
     await ctx.route("**/v1/tasks/*/message", route => { msgs.push(JSON.parse(route.request().postData() || "{}").text); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
-    await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) });
+    await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) }); await p.evaluate(() => window.mBell.openLog());
     const body = GR_BIG_BODY + "\n\n{choices}\n1. Run it now\n2. Do not run it\n{/choices}";
     const q = GR("c", "question", 1, { body });
     st.send("growls", { growls: [q], perm_after_seconds: 120 });
@@ -37402,7 +37490,7 @@ async function mGrowlStackSection(browser) {
   const tag = "mGrowlStack: ";
   try {
     const { ctx, p, errors } = await mPage(browser, st, { width: 412, height: 892 }, "");
-    await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) });
+    await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) }); await p.evaluate(() => window.mBell.openLog());
     const rows = [GR("hub", "halt", 0, { title: "The hub cannot use bb for bitbucket.org", body: "the hub has no way to reach bitbucket.org with bb" })];
     for (let i = 1; i <= 8; i++) rows.push(GR("q" + i, "question", i, { title: "card-" + i + " asked a question", body: "which of the two layouts for card " + i + "?\n\nit matters because the other one is already half done and nobody remembers why." }));
     st.send("growls", { growls: rows, perm_after_seconds: 120 });
@@ -37456,14 +37544,12 @@ async function mGrowlSection(browser) {
     await ctx.route("**/v1/permissions/*/decide", route => { calls.decides.push({ url: new URL(route.request().url()).pathname, body: JSON.parse(route.request().postData() || "{}") }); return route.fulfill({ status: 204, body: "" }); });
     await ctx.route("**/v1/tasks/*/message", route => { calls.messages.push({ url: new URL(route.request().url()).pathname, body: JSON.parse(route.request().postData() || "{}") }); return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ delivered: "queued", when: "done" }) }); });
     await p.waitForFunction(() => document.getElementById("m-live").classList.contains("on"), null, { timeout: slow(8000) });
-    await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) });
+    await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) }); await p.evaluate(() => window.mBell.openLog());
     if (!(await p.$eval("#m-growl", e => e.hidden))) fail(tag + "a strip showed with no growlers.");
     const say = rows => { calls.rows = rows; st.send("growls", { growls: rows, perm_after_seconds: 120 }); };
     const perm = GR("a", "permission", 1), q = GR("c", "question", 2);
     say([perm, q]);
     await p.waitForFunction(() => !document.getElementById("m-growl").hidden, null, { timeout: slow(4000) });
-    const place = await p.evaluate(() => { const g = document.getElementById("m-growl").getBoundingClientRect(), l = document.getElementById("m-list").getBoundingClientRect(); return { g: g.bottom, l: l.top }; });
-    if (place.g > place.l + 1) fail(tag + "the strip is not above the list: " + JSON.stringify(place));
     const txt = await p.textContent("#m-growl");
     if (!/permission a/.test(txt) || !/\+1 more: 1 question/.test(txt)) fail(tag + "the strip read " + JSON.stringify(txt));
     if ((await p.$$("#m-growl .gm-full")).length !== 1) fail(tag + "more than one growler was drawn in full.");

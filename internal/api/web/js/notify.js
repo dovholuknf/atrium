@@ -343,48 +343,7 @@ if (soloBus) {
   };
 }
 
-// The bare card id, with any `room~` tag stripped. Mirrors the hub's splitTag
-// in internal/link/rooms.go: the aggregate view tags ids as `room~id` only
-// while MORE THAN ONE room is attached, so one card is `room~id` with two rooms
-// and bare with one. A room dropping (2 -> 1) flips every id at once, and a
-// diff on the raw id reads that as every card arriving. Diffing on the bare id
-// keeps a card's identity across the flip. Card ids are uuids and carry no `~`
-// of their own, so the first `~` is the tag join.
-function bareId(id) {
-  const s = String(id);
-  const i = s.indexOf("~");
-  return i > 0 ? s.slice(i + 1) : s;
-}
-
-// The room a card lives in, read off the tag the hub writes on its id. The other
-// half of `bareId`: the aggregate view addresses a card as `room~id` while MORE
-// THAN ONE room is attached and serves it bare with one (see the hub's tagFor /
-// splitTag in internal/link/rooms.go), so the tag is present EXACTLY when there
-// is more than one room and telling them apart matters. Answers "" for a bare id,
-// which is one room attached or scoped mode, and the badge that reads this then
-// draws nothing on its own. The tag is the room name, not an id.
-function roomOf(id) {
-  const s = String(id);
-  const i = s.indexOf("~");
-  return i > 0 ? s.slice(0, i) : "";
-}
-
-// A STABLE colour per room, so sg4 and sgg are told apart at a glance rather than
-// read letter by letter. Hashed from the name the same way `groupHue` colours a
-// project group, then landed on a curated wheel of hues spread far enough apart
-// that two rooms are always tellable, and offset from the group palette so a room
-// chip does not echo the group heading beside it. A given room always gets the
-// same hue and different rooms get different ones, with nothing configured. The
-// chip renders it through `--rhue` and the skin decides the rest, so it stays
-// legible on a paper board and a dark one alike (see `.chip.room` in cards.css).
-// The palette lives inside the function so the strip's harness can lift it whole.
-function roomHue(name) {
-  const hues = [205, 150, 285, 25, 175, 320, 95, 250, 45, 190, 130, 350];
-  const s = String(name || "");
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 2147483647;
-  return hues[h % hues.length];
-}
+// `roomHue` moved to js/cardrules.js, which the phone list reads too.
 
 // ── the master switch (item 79) ─────────────────────────
 //

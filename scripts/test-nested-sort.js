@@ -24,14 +24,16 @@ const src = `var termKids = new Map([["orch", kids]]);
 var termSortStarted = mode === "started", sortByActivity = mode === "activity";
 var RECENCY_ORDER = ["1h", "4h", "today", "yesterday", "this week", "this month", "dormant"];
 var termAgeOrder = () => true;
-var workingNow = () => false, isWaiting = () => false, terminalLabel = t => t.id;
+var workingNow = () => false, cardWaiting = () => false, terminalLabel = t => t.id;
 ${lift("treeActivityAt")}
 ${lift("recencyBucket")}
 ${lift("cardTieBreak")}
 ${lift("cardIdleSeconds")}
 ${lift("cardWaitSeconds")}
 ${lift("cardActivityCmp")}
+${lift("cardListOrder")}
 ${lift("termOrder")}
+${lift("cardNestOrder")}
 ${lift("termGroupOrder")}
 return { recencyBucket, termOrder, termGroupOrder };`;
 

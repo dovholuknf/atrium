@@ -473,6 +473,8 @@ func (d *Daemon) turnEnded(taskID string) { d.turnEndedBecause(taskID, "") }
 // Both landed in `ready` and read identically, so a question asked two minutes
 // ago sorted below twenty sessions that had merely finished overnight.
 func (d *Daemon) turnEndedBecause(taskID, reason string) {
+	// A codex card's usage limits are in its rollout, read once a turn.
+	go d.codexRateLimits(taskID)
 	// The late Stop a looks-idle guess was waiting for.
 	d.looksIdleGone(taskID, "", "hook turn-end")
 	// A peer message that waited out the turn retries about two seconds from

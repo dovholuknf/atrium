@@ -203,6 +203,32 @@ function nestsUnderLauncher(t) {
   return !!t && (isSubagent(t) || !has(DIRECTOR_TAG)) && !isInterview(t) && !has(TOP_LEVEL_TAG);
 }
 
+// The bare card id, with any `room~` tag stripped. Here rather than in js/notify.js because the phone page nests by it
+// too. Mirrors the hub's splitTag in internal/link/rooms.go: the aggregate view tags ids as `room~id` only
+// while MORE THAN ONE room is attached, so one card is `room~id` with two rooms
+// and bare with one. A room dropping (2 -> 1) flips every id at once, and a
+// diff on the raw id reads that as every card arriving. Diffing on the bare id
+// keeps a card's identity across the flip. Card ids are uuids and carry no `~`
+// of their own, so the first `~` is the tag join.
+function bareId(id) {
+  const s = String(id);
+  const i = s.indexOf("~");
+  return i > 0 ? s.slice(i + 1) : s;
+}
+
+// The room a card lives in, read off the tag the hub writes on its id. The other
+// half of `bareId`: the aggregate view addresses a card as `room~id` while MORE
+// THAN ONE room is attached and serves it bare with one (see the hub's tagFor /
+// splitTag in internal/link/rooms.go), so the tag is present EXACTLY when there
+// is more than one room and telling them apart matters. Answers "" for a bare id,
+// which is one room attached or scoped mode, and the badge that reads this then
+// draws nothing on its own. The tag is the room name, not an id.
+function roomOf(id) {
+  const s = String(id);
+  const i = s.indexOf("~");
+  return i > 0 ? s.slice(0, i) : "";
+}
+
 // THE CARD THAT LAUNCHED `t`, from `cards`, or null. Every list that nests a child under its launcher asks this one
 // function (terminals `termNest`, stack and board `subagentRollup`, reveal, the usage groups), so a child on another room
 // nests exactly like a same-room one. A launcher on the same room is named by `spawned_by_id`, matched on the bare id.
@@ -228,6 +254,73 @@ function launcherOf(t, cards, byBare) {
     }
   }
   return p && p !== t ? p : null;
+}
+
+// SPAWNED CARDS FILE UNDER THEIR PARENT, whatever the sort or the grouping. A card that nests under its launcher
+// (`nestsUnderLauncher`) whose launcher is in the list is drawn inside the launcher's row, so it cannot sit beside it under
+// the same name. Done on the sorted list before grouping, so every group mode sees only the top rows and the kids keep the
+// sort's order. A pinned card stays a row of its own because pinning is a deliberate placement. A child whose parent is
+// not in the list, or whose lineage loops, stays a normal row. The desktop terminal list (`termNest`) and the phone list
+// both nest with this, so a card nests the same on each.
+function cardNest(list) {
+  const byBare = new Map(list.map(t => [bareId(t.id), t]));
+  const parentOf = t => {
+    if (!nestsUnderLauncher(t) || t.pinned) return null;
+    return launcherOf(t, list, byBare);
+  };
+  const kids = new Map();
+  const nested = new Set();
+  for (const t of list) {
+    const p = parentOf(t);
+    if (!p) continue;
+    const seen = new Set([t]);
+    let up = p;
+    while (up && !seen.has(up)) { seen.add(up); up = parentOf(up); }
+    if (up) continue;
+    if (!kids.has(p.id)) kids.set(p.id, []);
+    kids.get(p.id).push(t);
+    nested.add(t.id);
+  }
+  return { kids, nested };
+}
+
+// A launcher and everything it launched sort as one unit, on the first place any card in the group holds in the sorted
+// list. A pinned row keeps its own place, since its order is the one somebody dragged. By name nothing is fresher.
+// `mode` is `cardSortMode`'s answer, `byAge` whether the list is cut by age (no pinned bucket there).
+function cardNestOrder(sorted, top, kids, mode, byAge) {
+  if (mode !== "started" && mode !== "activity") return top;
+  const at = new Map(sorted.map((t, i) => [t.id, i]));
+  const lead = t => mode === "started" ? at.get(t.id) : (kids.get(t.id) || []).reduce((n, k) => Math.min(n, lead(k)), at.get(t.id));
+  const key = new Map(top.map(t => [t.id, t.pinned && !byAge ? at.get(t.id) : lead(t)]));
+  return top.slice().sort((a, b) => key.get(a.id) - key.get(b.id));
+}
+
+// How many cards under this one, at any depth, satisfy `pred`. `kids` is `cardNest`'s map.
+function cardKidsCount(id, pred, kids) {
+  return (kids.get(id) || []).reduce((n, k) => n + (pred(k) ? 1 : 0) + cardKidsCount(k.id, pred, kids), 0);
+}
+
+// A PARENT'S FOLD lives in `atrium.folded` with the group folds, keyed by the bare id so a room-set change keeps it. It
+// records what is NOT as it comes, and what it comes as is the subagents chip's say (`subsOn`): off, a parent comes folded
+// and an entry means expanded; on, it comes expanded and an entry means folded.
+function cardKidsKey(t) { return "kids:" + bareId(t.id); }
+function cardFoldList() {
+  try {
+    const v = JSON.parse(localStorage.getItem("atrium.folded") || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) { return []; }
+}
+function cardKidsShut(t, subsOn) {
+  const marked = cardFoldList().includes(cardKidsKey(t));
+  return subsOn ? marked : !marked;
+}
+// Flips a parent's fold. `list` is the fold list to start from, so the board can pass its own migrated read of it.
+function cardKidsToggle(id, list) {
+  const key = cardKidsKey({ id });
+  list = (list || cardFoldList()).slice();
+  const i = list.indexOf(key);
+  if (i >= 0) list.splice(i, 1); else list.push(key);
+  try { localStorage.setItem("atrium.folded", JSON.stringify(list)); } catch (e) {}
 }
 
 // A CARD'S OPEN QUESTION, from the parsed list, an unparsed one, or a question put to the operator (asks_open).
@@ -281,6 +374,14 @@ function cardWaiting(t) {
 // A runner is up: being launched, or alive by its status with nothing saying it went.
 function cardLive(t) {
   return !!t && (!!t.starting || (LIVE_STATUSES.includes(t.status) && !runnerGone(t)));
+}
+// A card whose live activity mark is old news: dead, or over with nothing supervised. The comment on why is in git history
+// (it stood in js/core.js); the test is the runner rather than the column.
+function staleActivity(t) {
+  if (!t) return true;
+  if (t.status === "dead") return true;
+  if (t.supervised) return false;
+  return t.status === "done";
 }
 // IS THIS SESSION WORKING RIGHT NOW: a live `activity.what` that is not idle, on a card that is not waiting on the operator,
 // not paused, and whose activity is not stale. The board, the stack and the terminals all ask this one function.
@@ -379,4 +480,400 @@ function cardGroupCmp(a, b) {
 function cardTieBreak(a, b) {
   return (a.created_at || "").localeCompare(b.created_at || "") ||
     (a.id || "").localeCompare(b.id || "");
+}
+
+// ── THE TERMINAL LIST'S SORT AND GROUP, shared by the desktop strip (js/terminal-list.js, js/board.js) and the phone page
+// (m/js/home.js). One implementation and one stored setting: `atrium.termSort` and the `terms` view of `atrium.grouping`.
+// The settings live in the browser's localStorage, so a phone and a desktop share the keys and the format, and each
+// browser keeps its own values.
+
+const GROUPING_KEY = "atrium.grouping";
+const GROUPING_DEFAULTS = { on: true, mode: "project", by: "", order: "", orderBy: "", picked: false, label: "title", hues: {}, groups: [], made: {} };
+// A card with no tags still has to land somewhere when grouping by tag, and "" would sort it in with a group named "".
+const UNTAGGED = "untagged";
+const GROUP_VIEWS = ["board", "stack", "terms"];
+const GROUP_VIEW_FIELDS = ["on", "mode", "by", "order", "orderBy", "picked", "label"];
+function groupViewKey(view) { return GROUPING_KEY + "." + view; }
+
+function readJSONKey(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; }
+}
+
+// A tab's grouping: the shared key (named groups, colours) under the tab's own view fields.
+function cardGroupingPrefs(view) {
+  const shared = readJSONKey(GROUPING_KEY);
+  const own = readJSONKey(groupViewKey(view));
+  const mine = {};
+  GROUP_VIEW_FIELDS.forEach(f => { if (own[f] !== undefined) mine[f] = own[f]; });
+  const out = Object.assign({}, GROUPING_DEFAULTS, shared, mine);
+  if (out.mode === "window" || out.mode === "needs") out.mode = "project";
+  return out;
+}
+
+// Writes a patch the way `setGrouping` always has: view fields to the tab's key, the rest to the shared key.
+function cardWriteGrouping(patch, view) {
+  const sharedPatch = {};
+  const viewPatch = {};
+  Object.keys(patch).forEach(k => (GROUP_VIEW_FIELDS.includes(k) ? viewPatch : sharedPatch)[k] = patch[k]);
+  if (Object.keys(sharedPatch).length) {
+    localStorage.setItem(GROUPING_KEY, JSON.stringify(Object.assign(readJSONKey(GROUPING_KEY), sharedPatch)));
+  }
+  if (Object.keys(viewPatch).length) {
+    const now = cardGroupingPrefs(view);
+    const next = {};
+    GROUP_VIEW_FIELDS.forEach(f => { next[f] = now[f]; });
+    localStorage.setItem(groupViewKey(view), JSON.stringify(Object.assign(next, viewPatch)));
+  }
+}
+
+// ONE WORD FOR THE GROUP PILL ON SHOW: the mode, or "off".
+function cardGroupModeOf(p) {
+  return p.on ? (p.mode === "code" || (!p.picked && !!String(p.by || "").trim()) ? "code" : (p.mode || "project")) : "off";
+}
+
+// A group is its own tag plus the aliases set on it. A card matching two groups is drawn in each.
+function groupMatches(p, name, tags) {
+  const also = (p.aliases && p.aliases[name]) || [];
+  return (tags || []).some(x => x === name || also.includes(x));
+}
+
+// The buckets, newest first. Dormant last.
+const RECENCY_ORDER = ["1h", "4h", "today", "yesterday", "this week", "this month", "dormant"];
+
+// The newest activity anywhere in a card's tree. A child row is drawn under its parent and never gets a group of its own.
+function treeActivityAt(t) {
+  let at = new Date(t.last_activity_at);
+  for (const k of (typeof termKids !== "undefined" && termKids.get(t.id)) || []) {
+    const kid = treeActivityAt(k);
+    if (isNaN(at) || kid > at) at = kid;
+  }
+  return at;
+}
+
+// Which age bucket a card falls in. Calendar boundaries, not rolling windows, and the buckets nest so a card lands in one.
+function recencyBucket(t) {
+  const at = treeActivityAt(t);
+  if (isNaN(at)) return "dormant";
+  const now = Date.now();
+  if (now - at <= 3600000) return "1h";
+  if (now - at <= 4 * 3600000) return "4h";
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  if (at >= startOfToday) return "today";
+  const startOfYesterday = new Date(startOfToday);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+  if (at >= startOfYesterday) return "yesterday";
+  // Seven days back from the start of today, not the week containing Monday.
+  const weekAgo = new Date(startOfToday);
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  if (at >= weekAgo) return "this week";
+  const monthAgo = new Date(startOfToday);
+  monthAgo.setMonth(monthAgo.getMonth() - 1);
+  if (at >= monthAgo) return "this month";
+  return "dormant";
+}
+
+// The grouper for the modes that read nothing but the card and the saved prefs: a named rule, age, tag and your own
+// groups. Null for project and for typed code, which the board compiles. `of` answers a LIST of group names.
+function cardGrouperFor(p) {
+  const code = p.mode === "code" || (!p.picked && !!String(p.by || "").trim());
+  if (code) return null;
+  if (GROUP_RULES[p.mode]) {
+    const rule = GROUP_RULES[p.mode];
+    return { many: p.mode === "prefix", of: t => { const r = rule(t); return Array.isArray(r) ? (r.length ? r : [""]) : [r]; },
+      cmp: groupOrderCmp("name") };
+  }
+  if (p.mode === "recency") {
+    return { of: t => [recencyBucket(t)], cmp: (a, b) => RECENCY_ORDER.indexOf(a) - RECENCY_ORDER.indexOf(b) };
+  }
+  if (p.mode === "tag") {
+    return {
+      many: true,
+      of: t => (t.tags && t.tags.length ? t.tags : [UNTAGGED]),
+      cmp: (a, b) => a === UNTAGGED ? 1 : b === UNTAGGED ? -1 : a.localeCompare(b)
+    };
+  }
+  if (p.mode === "custom") {
+    const groups = Array.isArray(p.groups) ? p.groups : [];
+    const at = new Map(groups.map((n, i) => [n, i]));
+    return {
+      many: true,
+      // Drawn even when empty: a group you just made has no cards yet.
+      always: groups.slice(),
+      // Held to the rank you set, not to the sort.
+      handOrdered: true,
+      of: t => {
+        const mine = groups.filter(n => groupMatches(p, n, t.tags));
+        return mine.length ? mine : [UNTAGGED];
+      },
+      cmp: (a, b) => a === UNTAGGED ? 1 : b === UNTAGGED ? -1 : (at.get(a) ?? 1e9) - (at.get(b) ?? 1e9)
+    };
+  }
+  return null;
+}
+
+// The saved sort of the terminal list: "name", "activity" (the default) or "started".
+function cardSortMode() {
+  let v = null;
+  try { v = localStorage.getItem("atrium.termSort"); } catch (e) { /* the default */ }
+  return v === "started" ? "started" : v === "0" ? "name" : "activity";
+}
+function cardSortStore(mode) {
+  localStorage.setItem("atrium.termSort", mode === "started" ? "started" : mode === "activity" ? "1" : "0");
+}
+
+// Sorts `tasks` in place: by `mode`, then the pinned bucket above it unless the list is cut by age (no pinned bucket there).
+// `label` is the name a row leads with, for the name sort.
+function cardListOrder(tasks, mode, byAge, label) {
+  if (mode === "started") {
+    // Instants, not strings: rooms stamp with different offsets, so the text order is not the time order.
+    const began = t => Date.parse(t.created_at) || 0;
+    tasks.sort((a, b) => began(b) - began(a) || (a.id || "").localeCompare(b.id || ""));
+  } else if (mode === "activity") {
+    // Working first, then the latest stamp as an instant, waiting only breaks a tie.
+    const at = t => Date.parse(t.last_activity_at || t.created_at || "") || 0;
+    tasks.sort((a, b) => {
+      const act = (workingNow(b) ? 1 : 0) - (workingNow(a) ? 1 : 0);
+      if (act) return act;
+      const recent = at(b) - at(a);
+      if (recent) return recent;
+      const w = (cardWaiting(b) ? 1 : 0) - (cardWaiting(a) ? 1 : 0);
+      return w || cardTieBreak(a, b);
+    });
+  } else {
+    const named = t => String(t.display_title || "").trim() || (label ? label(t) : "") || "";
+    tasks.sort((a, b) => named(a).localeCompare(named(b)) || cardTieBreak(a, b));
+  }
+  if (byAge) return tasks;
+  // The pinned bucket keeps its dragged order (rank) above the sort, and two tied ranks fall through to it.
+  tasks.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
+    (a.pinned && b.pinned ? (a.rank || 0) - (b.rank || 0) : 0));
+  return tasks;
+}
+
+// The cards cut into headings, as [{name, cards}] in the grouper's order. A card with several tags is under each. Null
+// when grouping is off, so the caller draws one flat list. Project is the project the worktree path names.
+function cardListSections(cards, p) {
+  if (!p.on) return null;
+  const g = cardGrouperFor(p) || { of: t => [cardProjectOf(t)], cmp: groupOrderCmp("name") };
+  const by = new Map();
+  for (const t of cards) {
+    let names = [];
+    try { names = g.of(t) || []; } catch (e) { names = []; }
+    if (!names.length) names = [""];
+    for (const n of names) {
+      const key = String(n ?? "");
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(t);
+    }
+  }
+  for (const name of g.always || []) if (!by.has(name)) by.set(name, []);
+  let cmp = g.cmp;
+  const order = p.orderBy || "name";
+  if (!g.handOrdered && p.mode !== "recency" && (order === "recent" || order === "count")) {
+    cmp = groupOrderCmp(order, n => by.get(n) || []);
+  }
+  return [...by.keys()].sort((a, b) => { try { return cmp(a, b); } catch (e) { return a.localeCompare(b); } })
+    .map(name => ({ name, cards: by.get(name) }));
+}
+
+// ── the terminal list's show chips, row kinds and cold test ──────────────────────────────────────────────────────────────
+// Shared by the desktop terminal list (js/terminal-list.js) and the phone card list (m/js/home.js), so both list the same cards.
+// The explanations of each rule are with the code that draws the desktop list.
+function termNarrow() {
+  return !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
+}
+function termDeviceKey(base) { return termNarrow() ? base + ".mobile" : base; }
+
+const TERM_SHOW_KEY = "atrium.terms.show";
+//   - `minions`: off, the throwaway sessions an item launched are left out of every list (`cardHidden`). On, they are
+//     drawn like any session, with a `minion` chip. It is the debug toggle, and the board and stack read THIS key too,
+//     so there is one switch and not three (`minionShown`, js/cardrules.js).
+const TERM_CHIPS = ["paused", "dead", "subagents", "minions"];
+
+function termShow() {
+  try {
+    const v = JSON.parse(localStorage.getItem(termDeviceKey(TERM_SHOW_KEY)) || "null");
+    // `shelved` was this chip's old name, and a device may still hold it.
+    if (Array.isArray(v)) return new Set(v.map(x => x === "shelved" ? "paused" : x).filter(x => TERM_CHIPS.includes(x)));
+  } catch (e) {}
+  return new Set();
+}
+function termSubsOn() { return termShow().has("subagents"); }
+
+setMinionShown(() => termShow().has("minions"));
+
+const termParking = new Map();
+function termMarkParking(id) { termParking.set(id, Date.now() + 30000); }
+function termParkingNow(t) { return !t.parked_at && (termParking.get(t.id) || 0) > Date.now(); }
+
+function termRowKind(t) {
+  if (t.status === "paused") return "paused";
+  if (t.supervised || termJoined(t)) return "live";
+  if (t.parked_at || termParkingNow(t)) return "paused";
+  if (t.pinned) return "dead";
+  return "";
+}
+
+const TERM_LIVE_STATUS = ["running", "needs-input", "needs-permission"];
+function termCold(t) {
+  if (t && t.supervised) return false;
+  // A parked card keeps its status but its process is gone.
+  if (t && t.parked_at) return true;
+  return !(t && TERM_LIVE_STATUS.includes(t.status)) || runnerGone(t);
+}
+
+// The request a card is held on, drawn under its row so it is answered from where the card is seen.
+
+function termJoined(t) { return !!t && !t.supervised && !termCold(t); }
+
+function dormantOn(t) { return !!t.parked_at && flagOn("park"); }
+
+function termKept(t, show) {
+  if (typeof termTask === "undefined" || !termTask || t.id !== termTask.id) return false;
+  const k = termRowKind(t);
+  return (k === "paused" && !show.has("paused")) || (k === "dead" && !show.has("dead"));
+}
+
+function termListed(t, show) {
+  if (cardHidden(t)) return false;
+  const k = termRowKind(t);
+  return k === "live" || dormantOn(t) || (k !== "" && (termKept(t, show) || (k === "paused" && show.has("paused")) ||
+    (k === "dead" && show.has("dead"))));
+}
+
+function termEnded(t) {
+  return !!t && !t.offline && !t.supervised && !t.pinned && !t.parked_at && !termParkingNow(t) &&
+    (t.status === "done" || t.status === "dead");
+}
+
+// Where a session lives and what it is on, kept apart.
+//
+// `terminalLabel` joins these with a colon and the strip's tree used to take
+// them apart again by splitting on the last one. That is fine until a field
+// carries a colon of its own, and one did: a card launched from a shell had
+// `main:desktop-edge-win` stored as its BRANCH, so the joined label was
+// `github/openziti/desktop-edge-win:main:desktop-edge-win`, the split kept
+// `desktop-edge-win:main` as a path segment, and the card got a heading of its
+// own beside the repo it belongs to.
+//
+// Nothing here validates the branch, deliberately. A branch is whatever git
+// says and atrium does not get to have opinions about it. What this fixes is
+// the round trip: the two halves are handed over as two values, so no amount
+// of punctuation in either can make the reader mistake one for the other.
+function terminalParts(task) {
+  if (!task) return { where: "", branch: "" };
+  const label = terminalLabel(task);
+  const branch = String(task.branch || "").trim();
+  // The label falls back to `display_title` when there is no path to show, and
+  // then there is no `where` to split off.
+  if (!branch || !label.endsWith(":" + branch)) {
+    return { where: "", branch: "", leaf: label };
+  }
+  return { where: label.slice(0, label.length - branch.length - 1), branch, leaf: branch };
+}
+
+// A card home is `<card root>/cards/<slug>-<6>/work`, a path that names no project.
+function isCardHomePath(path) {
+  return /\/cards\/[^/]+\/work$/.test(path);
+}
+
+function terminalLabel(task) {
+  if (!task) return "";
+  const path = String(task.worktree || "").replace(/\\/g, "/").replace(/\/+$/, "");
+  const segs = path.split("/").filter(Boolean);
+  // `display_repo` and not `repo`: the daemon resolves an override, then what
+  // the launcher recorded, then a guess read off the path. A card launched
+  // without a repo used to leave this empty, and with nothing to anchor on the
+  // label fell back to the last three path segments. For a worktree kept below
+  // its checkout that is three directories that mean nothing, which the strip
+  // then drew as three nested headings holding one row.
+  const repo = String(task.display_repo || task.repo || "").trim();
+  const branch = String(task.branch || "").trim();
+
+  // Last match, not first: a repo called `ziti` under `.../github/openziti/ziti`
+  // would otherwise anchor on the org when the two share a name.
+  let at = -1;
+  for (let i = 0; i < segs.length; i++) {
+    if (repo && segs[i] === repo) at = i;
+  }
+
+  let where = "";
+  // A card home's repo can read as its own `work` folder, which would anchor on `cards/<slug>/work` and hide the card's name.
+  if (at >= 0 && !isCardHomePath(path)) {
+    where = segs.slice(Math.max(0, at - 2), at + 1).join("/");
+  } else if (task.host && task.org && repo) {
+    where = [task.host, task.org, repo].join("/");
+  } else if (isCardHomePath(path)) {
+    where = "";
+  } else if (segs.length) {
+    // No repo on the card. That happens for a worktree atrium has not been
+    // able to ask git about, and for a directory that is not a checkout at
+    // all.
+    //
+    // The last segment is dropped when it IS the branch, or the name appears
+    // twice: `openziti/ziti/discourse-6036:discourse-6036` reads as two
+    // different things and is one. Dropping it leaves the repo as the last
+    // segment, which is what the branch should hang off.
+    let tail = segs;
+    if (branch && tail[tail.length - 1] === branch) tail = tail.slice(0, -1);
+    // Never the drive letter, which is the same on every card and says
+    // nothing.
+    where = tail.slice(Math.max(1, tail.length - 3)).join("/");
+  }
+
+  // `github.com` and `github` are one host: the heading, the filters and the repo colours all read this label.
+  if (where) {
+    const w = where.split("/");
+    w[0] = forgeHostLabel(w[0]);
+    where = w.join("/");
+  }
+
+  if (where && branch) return where + ":" + branch;
+  if (where) return where;
+  return task.display_title || "";
+}
+
+// A STABLE colour per room, so sg4 and sgg are told apart at a glance rather than
+// read letter by letter. Hashed from the name the same way `groupHue` colours a
+// project group, then landed on a curated wheel of hues spread far enough apart
+// that two rooms are always tellable, and offset from the group palette so a room
+// chip does not echo the group heading beside it. A given room always gets the
+// same hue and different rooms get different ones, with nothing configured. The
+// chip renders it through `--rhue` and the skin decides the rest, so it stays
+// legible on a paper board and a dark one alike (see `.chip.room` in cards.css).
+// The palette lives inside the function so the strip's harness can lift it whole.
+function roomHue(name) {
+  const hues = [205, 150, 285, 25, 175, 320, 95, 250, 45, 190, 130, 350];
+  const s = String(name || "");
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 2147483647;
+  return hues[h % hues.length];
+}
+
+const EMPTY_GROUPS_KEY = "atrium.emptygroups";
+function emptyGroupsOn(view) {
+  try { return localStorage.getItem(EMPTY_GROUPS_KEY + "." + view) !== "off"; } catch (e) { return true; }
+}
+
+// Flips one show chip and stores the list. A parent's fold means the opposite on each side of the subagents chip, so the
+// entries written under the other meaning are dropped and every parent starts the way the chip says. `folds` is the
+// fold list to clean, which the board passes as its own migrated read of it.
+function termShowFlip(id, folds) {
+  const on = termShow();
+  if (on.has(id)) on.delete(id); else on.add(id);
+  try {
+    if (on.size) localStorage.setItem(termDeviceKey(TERM_SHOW_KEY), JSON.stringify([...on]));
+    else localStorage.removeItem(termDeviceKey(TERM_SHOW_KEY));
+    if (id === "subagents") {
+      localStorage.setItem("atrium.folded", JSON.stringify((folds || cardFoldList()).filter(k => !k.startsWith("kids:"))));
+    }
+  } catch (e) {}
+}
+
+function emptyGroupsFlip(view) {
+  try {
+    if (emptyGroupsOn(view)) localStorage.setItem(EMPTY_GROUPS_KEY + "." + view, "off");
+    else localStorage.removeItem(EMPTY_GROUPS_KEY + "." + view);
+  } catch (e) {}
 }

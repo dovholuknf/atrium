@@ -300,3 +300,52 @@ func classifyScreenPrompt(text string) (bool, string, string) {
 	}
 	return true, FrameIdle, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[top+1]), framePrompt))
 }
+
+const codexPrompt = "›"
+
+// CodexPlaceholder is what codex draws in an empty composer.
+const CodexPlaceholder = "Ask Codex to do anything"
+
+// FrameCodexHoldsText is whether the screen `tail` shows codex idle with text left in its composer, the box between
+// the last two rules whose first row starts with codex's prompt mark.
+func FrameCodexHoldsText(tail []byte, cols, rows int) bool {
+	sc := NewScreenSized(cols, rows)
+	sc.Apply(tail)
+	var lines []string
+	for _, ln := range strings.Split(FrameText(sc), "\n") {
+		if ln = strings.TrimRight(ln, " \r\t"); ln != "" {
+			lines = append(lines, ln)
+		}
+	}
+	n := len(lines)
+	for i := n - 1; i >= 0 && i >= n-12; i-- {
+		if strings.Contains(lines[i], frameInterrupt) {
+			return false
+		}
+	}
+	bottom := -1
+	for i := n - 2; i >= 0 && i >= n-1-frameFooterRows; i-- {
+		if IsRule(lines[i]) {
+			bottom = i
+			break
+		}
+	}
+	if bottom < 0 {
+		return false
+	}
+	top := -1
+	for i := bottom - 1; i >= 0 && i >= bottom-12; i-- {
+		if IsRule(lines[i]) {
+			top = i
+			break
+		}
+	}
+	if top < 0 || top+1 >= bottom || !strings.HasPrefix(strings.TrimSpace(lines[top+1]), codexPrompt) {
+		return false
+	}
+	body := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[top+1]), codexPrompt))
+	for _, ln := range lines[top+2 : bottom] {
+		body += strings.TrimSpace(ln)
+	}
+	return body != "" && body != CodexPlaceholder
+}

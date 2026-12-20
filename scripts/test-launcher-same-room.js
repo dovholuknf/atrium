@@ -16,8 +16,8 @@ function liftFn(name) {
 
 const launcherOf = new Function(["bareId", "roomOf", "launcherOf"].map(n => liftFn(n)).join("\n") + "\nreturn launcherOf;")();
 const termNest = new Function(page.match(/^const (SUBAGENT|INTERVIEW|RESIDENT|DIRECTOR|TOP_LEVEL)_TAG = .*$/gm).join("\n") + "\n" +
-  ["bareId", "roomOf", "launcherOf", "isSubagent", "isInterview", "nestsUnderLauncher", "termNest"].map(n => liftFn(n)).join("\n") +
-  "\nreturn termNest;")();
+  ["bareId", "roomOf", "launcherOf", "isSubagent", "isInterview", "nestsUnderLauncher", "cardNest"].map(n => liftFn(n)).join("\n") +
+  "\nreturn cardNest;")();
 
 let bad = 0;
 function is(got, want, what) {

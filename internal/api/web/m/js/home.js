@@ -15,16 +15,6 @@
   const MODE_KEY = "atrium.m.mode";
   const LEAVE_MS = 320;
 
-  const ICON = {
-    permission: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg>',
-    questions: '<svg viewBox="0 0 24 24"><path d="M9.2 9a3 3 0 115 2c-.9.7-2.2 1.3-2.2 3"/><circle cx="12" cy="17.6" r=".6"/></svg>',
-    report: '<svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>',
-    held: '<svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M4 8l8 6 8-6"/></svg>',
-    unseen: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" class="fill"/></svg>',
-    ready: '<svg viewBox="0 0 24 24"><path d="M6 12h11M13 7l5 5-5 5"/></svg>',
-    working: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 108 8" class="spin"/></svg>',
-    idle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" class="fill"/></svg>',
-  };
   // Most pressing first. A frozen agent costs time right now, a finished turn can wait a little.
   const ORDER = ["permission", "questions", "report", "held", "unseen", "ready"];
 
@@ -40,6 +30,21 @@
     if (!short) return "wants to use " + U.esc(p.tool || "a tool");
     if (!p.tool || p.tool === "Bash") return "wants to run <code>" + U.esc(short) + "</code>";
     return "wants to use " + U.esc(p.tool) + " <code>" + U.esc(short) + "</code>";
+  }
+
+  // What a card waits on you for, as the board's waitsOf counts it (js/terminal-list.js): the last turn's open questions
+  // and atrium asks, plus the card's own permission, halt and blocked growlers.
+  const CARD_GROWL = ["permission", "halt", "blocked"];
+  function waitCount(t) {
+    if (!t || t.archived_at || t.offline || runnerGone(t) || t.status === "dead" || t.status === "paused" || t.status === "backlog") return 0;
+    const s = t.seen;
+    const qs = s && s.answered === false ? s.open_questions || [] : [];
+    const unread = s && s.answered === false && !qs.length && s.questions_unparsed ? 1 : 0;
+    const mine = !!t.ask && !t.ask_peer;
+    const bare = window.mNet.bareId(t.id);
+    const gs = window.mStore.growls().filter(g => g.state === "open" && CARD_GROWL.indexOf(g.reason) >= 0 &&
+      window.mNet.bareId(g.card || g.card_id || "") === bare).length;
+    return qs.length + unread + (mine ? Math.max(1, Number(t.asks_open) || 1) : 0) + gs;
   }
 
   // The reasons this card needs the operator, each {kind, text (html), since (ms, 0 when unknown)}.
@@ -113,93 +118,86 @@
   // The device's view of the list: order, grouping and filters, remembered in localStorage. Sorting, grouping and the
   // subagent test are the board's own rules from js/cardrules.js.
   const OPTS_KEY = "atrium.m.homeopts";
-  const OPT_DEFAULTS = { order: "newest", orderNeeds: "oldest", group: "none", needsMe: false, hideDone: false, hideSubs: false, showMinions: false };
+  const OPT_DEFAULTS = { needsMe: false };
   function loadOpts() {
-    try {
-      const o = JSON.parse(localStorage.getItem(OPTS_KEY) || "{}");
-      return {
-        order: o.order === "oldest" ? "oldest" : "newest",
-        orderNeeds: o.orderNeeds === "newest" ? "newest" : "oldest",
-        group: o.group === "room" || o.group === "project" ? o.group : "none",
-        needsMe: o.needsMe === true, hideDone: o.hideDone === true, hideSubs: o.hideSubs === true,
-        showMinions: o.showMinions === true,
-      };
-    } catch (e) { return Object.assign({}, OPT_DEFAULTS); }
+    try { return { needsMe: JSON.parse(localStorage.getItem(OPTS_KEY) || "{}").needsMe === true }; }
+    catch (e) { return Object.assign({}, OPT_DEFAULTS); }
   }
   let opts = loadOpts();
-  // The debug toggle that lists hidden minions (`cardHidden`, js/cardrules.js). The phone keeps it with the rest of its view.
-  setMinionShown(() => opts.showMinions);
+  // The show chips (paused, dead, subagents, minions) are the desktop terminal list's own, read and written through
+  // `termShow` and `termShowFlip` in js/cardrules.js, so the phone lists the same cards the desktop does. Only "needs me
+  // only" is the phone's.
   function saveOpts() { try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (e) {} }
 
-  // Newest or oldest by last activity, with the board's tie break. Oldest is the whole newest order reversed.
+  // THE DESKTOP TERMINAL LIST'S SORT AND GROUP, not a copy: `cardListOrder` and `cardListSections` in js/cardrules.js, read
+  // from the same keys (`atrium.termSort`, the `terms` view of `atrium.grouping`). A browser keeps its own values, so a
+  // phone starts at the desktop's defaults (activity, by project) and keeps what it picks.
+  // The all list is sorted by the pill. The needs list is a queue of answers owed and keeps the order of when each wait began.
   function sortRows(rows) {
-    rows.sort((a, b) => cardActivityCmp(a.card, b.card) || cardTieBreak(a.card, b.card));
-    if (opts.order === "oldest") rows.reverse();
-    return rows;
+    const at = new Map(rows.map(r => [r.card, r]));
+    const cards = cardListOrder(rows.map(r => r.card), cardSortMode(), cardGroupModeOf(cardGroupingPrefs("terms")) === "recency",
+      t => U.cardName(t).title);
+    return cards.map(c => at.get(c));
   }
 
-  // Each list has its own order and the control shows the one on screen. The all list goes by last activity, newest first
-  // unless asked. The needs list is a queue of answers owed and goes by when each wait began, oldest first unless asked.
-  const orderKey = () => mode === "needs" ? "orderNeeds" : "order";
-
-  function isFinished(t) { return t.status === "done" || t.status === "dead"; }
-
-  // The filters that apply to a row. Needs-me only is how the needs list is already made, so it changes the all list.
-  // Hide subagents never hides a live card that has an alias: somebody named it, so it is not an anonymous helper.
-  // The board's isDoer stays the board's. Here a director and the orchestrator are not subagents either, whatever they are
-  // tagged, since they are who the operator talks to.
-  const NOT_SUB = ["atrium:director", "atrium:orchestrator", "orchestrators", "atrium:hold-notices", "atrium:context-ceiling"];
-  function isSub(t) {
-    const nested = nestsUnderLauncher(t);
-    if (!isSubagent(t) && !nested) return false;
-    if (t.alias && !isFinished(t)) return false;
-    return !(t.tags || []).some(x => NOT_SUB.indexOf(String(x).trim().toLowerCase()) >= 0);
-  }
-
-  // Whether the filters keep a row. `revealed` is the tap on "hidden by filters", which shows what they hide until the
-  // filters change.
+  // Whether the filter keeps a row. `revealed` is the tap on "hidden by filters", which shows what it hides until the filter
+  // changes. Needs me only is how the needs list is already made, so it changes the all list.
   let revealed = false;
   function keepRow(r, forAll) {
-    const t = r.card;
-    if (forAll && opts.needsMe && !r.reasons.length) return false;
-    if (opts.hideDone && isFinished(t)) return false;
-    if (opts.hideSubs && isSub(t)) return false;
-    return true;
+    return !(forAll && opts.needsMe && !r.reasons.length);
   }
 
-  function groupName(t) {
-    if (opts.group === "room") return window.mNet.roomOf(t.id) || t.room || "";
-    return cardProjectOf(t);
+  // The rows as [{key, label, rows}] sections. No label means no heading, which is grouping off.
+  function sections(rows) {
+    const p = cardGroupingPrefs("terms");
+    const by = new Map(rows.map(r => [r.card, r]));
+    const cut = cardListSections(rows.map(r => r.card), p);
+    if (!cut) return [{ key: "", label: "", rows }];
+    return cut.filter(g => g.cards.length || emptyGroupsOn("terms")).map(g => ({ key: "g:" + g.name, label: g.name || (p.mode === "tag" || p.mode === "custom" ? UNTAGGED : "uncategorized"),
+      rows: g.cards.map(c => by.get(c)), many: true }));
   }
 
-  // The rows as [{key, label, rows}] sections. No label means no heading.
-  function sections(rows, forAll) {
-    if (opts.group !== "none") {
-      const by = new Map();
-      rows.forEach(r => {
-        const g = groupName(r.card);
-        if (!by.has(g)) by.set(g, []);
-        by.get(g).push(r);
-      });
-      return [...by.keys()].sort(cardGroupCmp).map(g => ({ key: (opts.group === "room" ? "r:" : "p:") + g,
-        label: g || (opts.group === "room" ? "no room" : "no project"), rows: by.get(g) }));
-    }
-    if (!forAll) return [{ key: "", label: "", rows }];
-    return GROUPS.map(([g, label]) => ({ key: g, label, rows: rows.filter(r => groupOf(r.card) === g) })).filter(s => s.rows.length);
+  // THE DESKTOP TERMINAL LIST'S NESTING, not a copy: `cardNest`, `cardNestOrder`, `cardKidsCount` and the fold in
+  // js/cardrules.js. A card an agent launched is drawn under its launcher, a launcher and its cards sort as one unit, and
+  // grouping cuts the top rows only. A parent comes folded with a count of what is under it, as on the desktop with its
+  // subagents chip off (`termSubsOn`). The all list keeps the sort's order; the needs list is a queue of answers owed and keeps
+  // the order of when each wait began, so only its kids move under their launcher.
+  function nestRows(rows, forAll) {
+    const by = new Map(rows.map(r => [r.card, r]));
+    const cards = rows.map(r => r.card);
+    const nest = cardNest(cards);
+    const free = cards.filter(c => !nest.nested.has(c.id));
+    const byAge = cardGroupModeOf(cardGroupingPrefs("terms")) === "recency";
+    const top = forAll ? cardNestOrder(cards, free, nest.kids, cardSortMode(), byAge) : free;
+    return { top: top.map(c => by.get(c)), kids: nest.kids, by };
   }
 
-  // All mode: working, waiting, idle.
-  function groupOf(t) {
-    if (runnerGone(t)) return "idle";
-    if (t.status === "running") return "working";
-    if (t.status === "needs-input" || t.status === "needs-permission") return "waiting";
-    return "idle";
+  // The fold on a parent row, in the desktop's markup (`termKidsToggle`): the caret, and folded the count of what is under it at
+  // any depth, how many are working and how many need you. A button of its own, since the row is one already.
+  function foldHTML(t, kids, shut, perms, now) {
+    const total = cardKidsCount(t.id, () => true, kids);
+    if (!total) return "";
+    const run = shut ? cardKidsCount(t.id, workingNow, kids) : 0;
+    const wait = shut ? cardKidsCount(t.id, k => reasons(k, perms, now).length > 0, kids) : 0;
+    const say = [run && run + " running", wait && wait + " need" + (wait === 1 ? "s" : "") + " you"].filter(Boolean);
+    const tip = shut ? total + " under this one" + (say.length ? ": " + say.join(", ") : "") + ". tap to show them"
+      : "hide the cards this one launched";
+    return '<button type="button" class="tkidfold' + (shut ? " shut" : "") + (run ? " running" : "") + '" data-kids="' + U.esc(t.id) +
+      '" aria-expanded="' + String(!shut) + '" aria-label="' + U.esc(tip) + '"><span class="tcaret">' + (shut ? "&#9656;" : "&#9662;") + "</span>" +
+      (shut ? '<span class="chip tkidn">' + total + "</span>" +
+        (run ? '<span class="chip tkidrun"><i class="tkidspin"></i>' + run + "</span>" : "") +
+        (wait ? '<span class="chip warn tkidwait">' + wait + "&#8239;!</span>" : "") : "") + "</button>";
   }
-  const GROUPS = [["working", "Working"], ["waiting", "Waiting"], ["idle", "Idle"]];
 
+  // The all list is the desktop terminal list's own set of cards: `termListed` against the show chips, so paused, dead, minion
+  // and subagent cards are hidden the way the desktop hides them. With the dead chip on, the cards that ended come back too.
   function allList(cards, perms, now) {
+    const show = termShow();
     const rows = [];
-    cards.forEach(t => { if (!t.archived_at) rows.push({ card: t, reasons: reasons(t, perms, now) }); });
+    cards.forEach(t => {
+      if (t.archived_at) return;
+      if (termListed(t, show) || (show.has("dead") && termEnded(t) && !cardHidden(t))) rows.push({ card: t, reasons: reasons(t, perms, now) });
+    });
     return rows;
   }
 
@@ -211,26 +209,43 @@
 
   function q(id) { return document.getElementById(id); }
 
-  function rowHTML(item, forAll, many) {
-    const t = item.card;
-    const nm = U.cardName(t);
-    const r = item.reasons[0];
-    const kind = r ? r.kind : forAll ? groupOf(t) : "idle";
-    const extra = !openingState(t.id) && item.reasons.length > 1 ? '<span class="more">+' + (item.reasons.length - 1) + "</span>" : "";
-    let why;
+  // THE DESKTOP TERMINAL LIST'S ROW (`termRow`, js/terminal-list.js), in its markup and classes so css/cards.css and
+  // css/terminal.css draw it: the card's terminal colours as the row, the star, the title with its path under it, the chips.
+  // The status glyph and the age are not drawn. `inherit` is the launcher's theme, which tints a nested child with none of its own.
+  // The wait chip, the room chip, the fold and the freeze mark are the desktop's markup too, with the taps wired by the list.
+  function coldMark(t) {
+    // The title's snowflake once the cache is cold (`kaTitleMark`, js/keepalive.js, which needs the board's toast).
+    const k = t.keepalive;
+    if (!k || t.archived_at) return "";
+    const wu = Date.parse(k.warm_until || "") || 0;
+    const cold = k.state === "on" ? wu > 0 && wu <= Date.now() : (k.state === "off" || /^stopped/.test(String(k.state))) && wu <= Date.now();
+    return cold ? '<span class="kamark on" role="img" aria-label="cache is cold">\u2744</span>' : "";
+  }
+  function rowHTML(item, o) {
+    const t = item.card, cold = termCold(t);
+    const wear = termRowWear(t, o.inherit);
+    const full = terminalLabel(t) || t.display_title || "";
+    const path = (o.deep ? terminalParts(t).leaf : "") || full;
+    const main = U.cardName(t).main;
+    const named = main && main !== path;
     const op = openingState(t.id);
-    if (op) why = op.state === "slow" ? '<span class="opening slow">' + U.esc(op.why) + "</span>"
-      : '<span class="opening"><span class="m-spin" aria-hidden="true"></span>' + openingText + "…</span>";
-    else if (r) why = r.text;
-    else why = U.esc(U.activityText(t) || U.statusLabel(t));
-    const at = item.since || (forAll ? U.ts(t.last_activity_at) : 0);
-    const room = many ? window.mNet.roomOf(t.id) || t.room || "" : "";
-    return '<button type="button" class="row k-' + kind + '" data-id="' + U.esc(t.id) + '">' +
-      '<span class="glyph">' + (ICON[kind] || ICON.idle) + "</span>" +
-      '<span class="body"><span class="name"><b>' + U.esc(nm.main) + "</b>" +
-      (nm.sub ? "<i>" + U.esc(nm.sub) + "</i>" : "") + '</span><span class="why">' + why + extra + "</span></span>" +
-      '<span class="meta">' + (at ? '<span class="age">' + U.ago(Date.now() - at) + "</span>" : "") +
-      (room ? '<span class="room">' + U.esc(room) + "</span>" : "") + "</span></button>";
+    const w = op ? 0 : waitCount(t);
+    const wait = w ? '<span class="chip wchip wtip hasq" aria-label="waiting on you"><span class="wq">? ' + w + "</span></span>" : "";
+    const opening = op ? (op.state === "slow" ? '<span class="chip warn opening slow">' + U.esc(op.why) + "</span>"
+      : '<span class="chip opening"><span class="m-spin" aria-hidden="true"></span>' + openingText + "\u2026</span>") : "";
+    const room = o.many ? window.mNet.roomOf(t.id) || t.room || "" : "";
+    const roomChip = room ? '<span class="chip room" style="--rhue:' + roomHue(room) + '">' + U.esc(room) + "</span>" : "";
+    const chips = opening + wait + roomChip;
+    const slot = dormantOn(t) ? '<span class="tstate"><span class="dmark"></span></span>'
+      : workingNow(t) ? '<span class="tstate"><i class="tkidspin"></i></span>' : '<span class="tstate">' + coldMark(t) + "</span>";
+    const perm = !op && t.status === "needs-permission" ? permsFor(t, o.perms)[0] : null;
+    const held = perm ? '<div class="theld"><b>' + U.esc(perm.tool || "") + "</b> " + U.esc(String(perm.command || "").split("\n")[0]) + "</div>" : "";
+    return '<div class="card tab row' + (o.kid ? " kid" : "") + (cold ? " cold" : "") + (dormantOn(t) ? " dormant" : "") +
+      (w ? " wyou" : "") + wear.cls + '" data-id="' + U.esc(t.id) + '" style="' + U.esc(wear.vars) + '">' +
+      '<div class="card-line"><div class="title"><span class="pin ' + (t.pinned ? "on" : "") + '">' + (t.pinned ? "&#9733;" : "&#9734;") + "</span>" + slot +
+      '<span class="tstack"><span class="tname' + (named ? "" : " aspath") + '">' + U.esc(named ? main : path) + "</span>" +
+      (named ? '<span class="tpath">' + U.esc(path) + "</span>" : "") + "</span></div>" +
+      (chips ? '<div class="chips">' + chips + "</div>" : "") + (o.fold || "") + "</div>" + held + "</div>";
   }
 
   function makeWrap(key, cls) {
@@ -262,13 +277,16 @@
         el.classList.remove("leaving");
       }
       if (!el) {
-        el = makeWrap(e.key, e.head ? "head" : "card");
+        el = makeWrap(e.key, e.head ? "head" : "ent");
         nodes.set(e.key, el);
         el.classList.add("entering");
         el.addEventListener("animationend", () => el.classList.remove("entering"), { once: true });
       }
       const inner = el.firstChild;
       if (inner.dataset.sig !== e.sig) { inner.innerHTML = e.html; inner.dataset.sig = e.sig; }
+      // How deep under its launcher the row is drawn. 0 is a top row.
+      el.classList.toggle("kid", !!e.depth);
+      if (e.depth) el.style.setProperty("--depth", String(e.depth)); else el.style.removeProperty("--depth");
       // Placed after the previous entry, and only moved when it is not already there.
       const want = anchor ? anchor.nextSibling : host.firstChild;
       if (el !== want) host.insertBefore(el, want);
@@ -284,8 +302,11 @@
     // phone knows a permission by its card id, which `cardHidden` cannot see.
     const cards = store.cards().filter(c => !cardHidden(c) || permsFor(c, perms).length);
     const many = net.manyRooms();
+    // The theme code reads the card list to tint a nested child from its launcher (`launcherColor`, `termInheritedTheme`).
+    window.lastTasks = cards;
     const needs = needsList(cards, perms, now);
-    const all = cards.filter(c => !c.archived_at).length;
+    const everyRow = allList(cards, perms, now);
+    const all = everyRow.length;
 
     els.h1.textContent = mode === "needs" ? "Needs you" : "Every session";
     els.segNeeds.innerHTML = "needs you <em>" + needs.length + "</em>";
@@ -301,20 +322,32 @@
     let hidden = 0;
     if (loaded) {
       const forAll = mode === "all";
-      const listed = forAll ? allList(cards, perms, now) : needs;
+      const listed = forAll ? everyRow : needs;
       const passing = listed.filter(r => keepRow(r, forAll));
       hidden = listed.length - passing.length;
       const kept = revealed ? listed : passing;
-      const rows = forAll ? sortRows(kept) : (opts.orderNeeds === "newest" ? kept.slice().reverse() : kept);
-      sections(rows, forAll).forEach(s => {
+      const rows = forAll ? sortRows(kept) : kept;
+      const nest = nestRows(rows, forAll);
+      const subs = termSubsOn();
+      const deep = cardGroupModeOf(cardGroupingPrefs("terms")) === "project";
+      // A row, then the rows under it while it is open, at any depth. A heading counts them all, as the desktop's does.
+      // `inherit` is the theme a child with none of its own is tinted from, passed down as the desktop's `termRow` does.
+      const push = (n, sk, depth, inherit, under) => {
+        const kids = nest.kids.get(n.card.id) || [];
+        const shut = kids.length > 0 && cardKidsShut(n.card, subs);
+        const fold = kids.length ? foldHTML(n.card, nest.kids, shut, perms, now) : "";
+        const html = rowHTML(n, { kid: depth > 0, inherit, many, perms, deep: deep && under, fold });
+        entries.push({ key: "c:" + (sk ? sk + "|" : "") + n.card.id, html, sig: html, depth });
+        const down = themeSource(n.card) || (inherit && termTintOf(inherit)) || null;
+        if (!shut) kids.forEach(k => push(nest.by.get(k), sk, depth + 1, down, under));
+      };
+      sections(nest.top).forEach(s => {
         if (s.label) {
-          const html = '<h2 class="grp">' + U.esc(s.label) + " <em>" + s.rows.length + "</em></h2>";
+          const n = s.rows.length + s.rows.reduce((m, r) => m + cardKidsCount(r.card.id, () => true, nest.kids), 0);
+          const html = '<h2 class="grp">' + U.esc(s.label) + " <em>" + n + "</em></h2>";
           entries.push({ key: "h:" + s.key, html, sig: html, head: true });
         }
-        s.rows.forEach(n => {
-          const html = rowHTML(n, forAll, many);
-          entries.push({ key: "c:" + n.card.id, html, sig: html });
-        });
+        s.rows.forEach(n => push(n, s.key, 0, null, !!s.label));
       });
     }
     reconcile(entries);
@@ -335,12 +368,13 @@
   function paintOpts() {
     if (!els.opts) return;
     els.optsBtn.setAttribute("aria-expanded", String(!els.opts.hidden));
-    const on = (opts.order !== "newest" ? 1 : 0) + (opts.orderNeeds !== "oldest" ? 1 : 0) + (opts.group !== "none" ? 1 : 0) + (opts.needsMe ? 1 : 0) + (opts.hideDone ? 1 : 0) + (opts.hideSubs ? 1 : 0) + (opts.showMinions ? 1 : 0);
+    const gp = cardGroupingPrefs("terms");
+    const on = (cardSortMode() !== "activity" ? 1 : 0) + (cardGroupModeOf(gp) !== "project" ? 1 : 0) + (opts.needsMe ? 1 : 0) + termShow().size + (emptyGroupsOn("terms") ? 0 : 1);
     els.optsBtn.dataset.on = String(on);
     els.opts.querySelectorAll("[data-opt]").forEach(b => {
-      const v = b.dataset.val;
-      const key = b.dataset.opt === "order" ? orderKey() : b.dataset.opt;
-      const cur = v === undefined ? opts[key] : opts[key] === v;
+      const v = b.dataset.val, k = b.dataset.opt;
+      const cur = k === "sort" ? cardSortMode() === v : k === "group" ? cardGroupModeOf(gp) === v : k === "show" ? termShow().has(v) :
+        k === "emptyGroups" ? emptyGroupsOn("terms") : opts[k];
       b.setAttribute("aria-pressed", String(cur));
     });
   }
@@ -358,8 +392,11 @@
 
   function setOpt(k, v) {
     revealed = false;
-    opts[k === "order" ? orderKey() : k] = v;
-    saveOpts();
+    if (k === "sort") cardSortStore(v);
+    else if (k === "group") cardWriteGrouping(v === "off" ? { on: false } : { on: true, mode: v, picked: true }, "terms");
+    else if (k === "show") termShowFlip(v);
+    else if (k === "emptyGroups") emptyGroupsFlip("terms");
+    else { opts[k] = v; saveOpts(); }
     // A different order or grouping is a different arrangement, not a move, so rows are not animated across it.
     nodes.forEach(el => el.remove());
     nodes.clear();
@@ -367,7 +404,7 @@
   }
 
   // Another window of this browser changed the list's order, grouping, filters or its needs/all switch.
-  prefLive([OPTS_KEY, MODE_KEY], () => {
+  prefLive([OPTS_KEY, MODE_KEY, "atrium.termSort", "atrium.grouping*", "atrium.folded", "atrium.terms.show*", "atrium.emptygroups.*"], () => {
     opts = loadOpts();
     try { mode = localStorage.getItem(MODE_KEY) === "all" ? "all" : "needs"; } catch (e) {}
     nodes.forEach(el => el.remove());
@@ -414,11 +451,15 @@
     els.segNeeds.addEventListener("click", () => setMode("needs"));
     els.segAll.addEventListener("click", () => setMode("all"));
     els.list.addEventListener("click", e => {
+      // A fold opens or shuts in place, so the rows under it slide in and out rather than the list being redrawn.
+      const f = e.target.closest(".tkidfold");
+      if (f) { cardKidsToggle(f.dataset.kids); render(); return; }
       const b = e.target.closest(".row");
       if (b && window.mCard) window.mCard.open(b.dataset.id);
     });
     window.mStore.on("cards", render);
     window.mStore.on("perms", render);
+    window.mStore.on("growls", render);
     window.mNet.on("rooms", render);
     // Ages are the one thing that moves with the clock. Repainted, never fetched.
     setInterval(() => { if (document.visibilityState === "visible") render(); }, 30000);

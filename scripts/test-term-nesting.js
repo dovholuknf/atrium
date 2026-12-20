@@ -98,7 +98,7 @@ const names = ["shortLabel", "termPathOf", "termPlaceOf", "termExtraName", "term
 // Whatever sits between two functions comes along with the one above it, so
 // the key may already be in there. Declaring it twice is a syntax error, which
 // is a confusing way to be told the file was reordered.
-const lifted = [liftFn("bareId"), liftFn("roomOf"),liftFn("roomHue"), liftFn("forgeHostLabel"), liftFn("originParts"), ...names.map(lift)].join("\n");
+const lifted = [liftFn("bareId"), liftFn("roomOf"), liftFn("cardKidsCount"), liftFn("cardKidsKey"),liftFn("roomHue"), liftFn("forgeHostLabel"), liftFn("originParts"), ...names.map(lift)].join("\n");
 const forgeAt = page.indexOf("const FORGE_HOST_LABELS =");
 const forgeLabels = page.slice(forgeAt, page.indexOf("\n", forgeAt));
 const src = (lifted.includes("const TERM_FOLDED =") ? "" : foldKey + "\n") + forgeLabels + "\n" + lifted;

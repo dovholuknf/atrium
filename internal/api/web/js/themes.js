@@ -247,9 +247,13 @@ function plainTheme() {
 // The theme a card was GIVEN, by the card, its repo or the user's default, or null for a card nobody coloured.
 // A terminal still needs a palette and takes `themeFor`'s. A board card or row with null here wears the skin's own
 // plain look, so green never reads as a choice somebody made.
+// With card colours set to standard every card answers null, so rows, cards and terminals all take the skin's defaults.
+// A theme being TRIED still shows: it is in memory, on the attached card only, and asked for just now.
 function themeSource(t) {
   if (!t) return null;
-  const named = themeNamed(themePreview && t.id === themePreview.id ? themePreview.name : t.theme);
+  const trying = themePreview && t.id === themePreview.id;
+  if (cardThemesPlain && !trying) return null;
+  const named = themeNamed(trying ? themePreview.name : t.theme);
   if (named) return named;
   return themeNamed(repoColorName(t));
 }
@@ -390,6 +394,40 @@ prefLive("atrium.cardColors", () => {
   toggleCardColors(localStorage.getItem("atrium.cardColors") === "1");
   const box = document.getElementById("s-cardcolors");
   if (box) box.checked = cardColors;
+});
+
+// ── card colours: customized colors, or standard ────────
+//
+// For a demo. Standard draws every row, board card, stack card and terminal in the skin's own colours, as if no card had
+// a theme. Nothing on the cards changes: their themes stay stored, and "customized colors" brings them back at once.
+// Gated in `themeSource`, which every one of those asks. PER BROWSER, for the reason `cardColors` is: a demo laptop
+// going plain should not change the screens beside it. The phone page reads the same key.
+// Stored as "standard" or "custom". "plain" and "own" are what the first version wrote, and still read the same.
+const CARD_THEMES_KEY = "atrium.cardThemes";
+const cardThemesStandardStored = () => /^(standard|plain)$/.test(localStorage.getItem(CARD_THEMES_KEY) || "");
+let cardThemesPlain = cardThemesStandardStored();
+
+function setCardThemes(v) {
+  cardThemesPlain = v === "standard";
+  try { localStorage.setItem(CARD_THEMES_KEY, cardThemesPlain ? "standard" : "custom"); } catch (e) {}
+  applyCardThemes();
+}
+
+// The attached terminal takes its new palette live, as `previewTheme` does, then the lists and cards redraw.
+function applyCardThemes() {
+  const box = document.getElementById("s-cardthemes");
+  if (box) box.value = cardThemesPlain ? "standard" : "custom";
+  if (typeof term !== "undefined" && term && termTask) {
+    const th = themeFor(termTask);
+    term.options.theme = th;
+    paintPaneBg(th);
+  }
+  repaintWearers();
+  if (typeof chatPaint === "function") chatPaint();
+}
+prefLive(CARD_THEMES_KEY, () => {
+  cardThemesPlain = cardThemesStandardStored();
+  applyCardThemes();
 });
 
 // ── rows in the terminals list ──────────────────────────
@@ -1242,3 +1280,47 @@ async function bringThemes() {
     themeEditRestore = null;
   });
 })();
+
+// A nested child with no colour of its own wears its launcher's theme, lightened (darkened on a light one). Shared by the
+// desktop terminal list and the phone card list.
+const TERM_SHADE = 0.1;
+function termTintOf(inherit) {
+  const own = hexRGB(inherit.background);
+  if (!own) return null;
+  const light = 0.299 * own.r + 0.587 * own.g + 0.114 * own.b > 150;
+  const layer = light ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
+  return Object.assign({}, inherit, { background: rgbHex(mixRGB(layer, own, TERM_SHADE)) });
+}
+
+// The tint a nested child wears, from its nearest coloured launcher as `termNest` nests it, so its pane matches its row.
+function termInheritedTheme(t) {
+  const list = typeof lastTasks === "undefined" || !lastTasks ? [] : lastTasks;
+  const byBare = new Map(list.map(c => [bareId(c.id), c]));
+  const seen = new Set();
+  let depth = 1;
+  for (let c = byBare.get(bareId(t.id)) || t; c && nestsUnderLauncher(c) && !c.pinned && !seen.has(c.id);) {
+    seen.add(c.id);
+    const up = launcherOf(c, list, byBare);
+    const own = up && themeSource(up);
+    if (own) {
+      let th = own;
+      for (let i = 0; i < depth; i++) th = termTintOf(th);
+      return th;
+    }
+    c = up;
+    depth++;
+  }
+  return null;
+}
+
+function termRowWear(t, inherit) {
+  // A row drawn with no parent passed in still wears what its pane wears: `themeFor` tints a nested card from its launcher.
+  const tint = themeSource(t) ? null : inherit ? termTintOf(inherit) : termInheritedTheme(t);
+  const given = themeSource(t) || tint;
+  const th = given || themeFor(t);
+  const on = typeof termTask !== "undefined" && !!termTask && t.id === termTask.id;
+  const wear = tint ? ((termCold(t) && !dormantOn(t) ? termWearOn.exited : termWearOn.idle) ? wearOf(tint) || NO_WEAR : NO_WEAR)
+    : given ? termWear(t, on, termCold(t) && !dormantOn(t)) : on ? { cls: " plain", style: "" } : NO_WEAR;
+  return { cls: wear.cls, vars: (given ? `--tabc:${th.cursor || th.foreground};` : "") + `--tabbg:${th.background}` +
+    (tint ? `;--tabedge:${tint.cursor || tint.foreground}` : "") + (wear.style ? ";" + wear.style : "") };
+}

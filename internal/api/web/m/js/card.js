@@ -917,6 +917,7 @@
     if (window.mPerms && window.mPerms.mount) { try { window.mPerms.mount(els.perms, id); } catch (e) { console.error(e); } }
     if (window.mCompose && window.mCompose.mount) { try { window.mCompose.mount(els.compose, id); } catch (e) { console.error(e); } }
     mounted = id;
+    if (window.mUsageLine) window.mUsageLine();
   }
   function unmountAll() {
     if (!mounted) return;

@@ -219,12 +219,7 @@ addEventListener("focusin", e => leaveThisAlone(e.target));
 //
 // Both surfaces read this one function, so they cannot drift into two answers
 // about one card.
-function staleActivity(t) {
-  if (!t) return true;
-  if (t.status === "dead") return true;
-  if (t.supervised) return false;
-  return over(t);
-}
+// `staleActivity` is in js/cardrules.js now, so the phone page asks the same function.
 
 const detail = document.getElementById("detail");
 let current = null;

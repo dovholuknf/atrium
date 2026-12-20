@@ -77,6 +77,33 @@
     repaint("usage");
   }
 
+  // One line above the card view's composer. Usage belongs to a room's account and a runner, so it is read off the newest
+  // telemetry among the open card's room and runner, from what the cards already carry.
+  function usageLine() {
+    const n = document.getElementById("m-usageline");
+    if (!n) return;
+    const roomOf = t => window.mNet.roomOf(t.id) || t.room || "";
+    const open = window.mCard && window.mCard.current() && window.mStore.card(window.mCard.current());
+    const now = Date.now(), best = {};
+    if (open) {
+      for (const t of window.mStore.cards()) {
+        if (roomOf(t) !== roomOf(open) || (t.runner || "") !== (open.runner || "") || !t.telemetry) continue;
+        const secs = Number(t.telemetry.seconds) || 0;
+        for (const k of ["five_hour", "weekly"]) {
+          const l = t.telemetry[k], reset = l ? U.ts(l.resets_at) : 0;
+          if (!l || typeof l.pct !== "number" || (reset && reset < now)) continue;
+          if (!best[k] || secs < best[k].secs) best[k] = { pct: Math.round(l.pct), reset, secs };
+        }
+      }
+    }
+    const f = best.five_hour, w = best.weekly, parts = [];
+    if (f) parts.push("5h " + f.pct + "%");
+    if (w) parts.push("wk " + w.pct + "%");
+    n.textContent = parts.join(" \u00b7 ");
+    n.hidden = !parts.length;
+  }
+  window.mUsageLine = usageLine;
+
   function groups(now) {
     const by = new Map();
     const add = (kind, pct, reset, at) => {
@@ -216,7 +243,7 @@
     const q = document.getElementById("m-queue-btn"), u = document.getElementById("m-usage-btn");
     if (q) q.addEventListener("click", () => open("queue", "Queue", drawQueue));
     if (u) u.addEventListener("click", () => { open("usage", "Usage", drawUsage); loadReadings(); });
-    window.mStore.on("cards", () => { badge(); repaint("queue"); repaint("usage"); });
+    window.mStore.on("cards", () => { badge(); repaint("queue"); repaint("usage"); usageLine(); });
     window.mStore.on("perms", () => { badge(); repaint("queue"); });
     badge();
   }

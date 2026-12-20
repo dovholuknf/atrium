@@ -2,8 +2,9 @@
 const { boardScript } = require("./board-source.js");
 
 const page = boardScript();
-const at = page.indexOf("function termGroupOrder(");
-if (at < 0) { console.error("FAIL: the board has no termGroupOrder"); process.exit(1); }
+// The rule is cardrules.js `cardNestOrder`, which the terminal list's termGroupOrder and the phone list both call.
+const at = page.indexOf("function cardNestOrder(");
+if (at < 0) { console.error("FAIL: the board has no cardNestOrder"); process.exit(1); }
 const src = page.slice(at, page.indexOf("\n}\n", at) + 2);
 
 const mk = id => ({ id });
@@ -18,7 +19,8 @@ function is(got, want, what) {
   const g = got.map(t => t.id).join(","), w = want.join(",");
   if (g !== w) { console.error(`FAIL: ${what}: expected ${w}, got ${g}`); bad++; }
 }
-const run = (started, activity, list) => new Function("termSortStarted", "sortByActivity", src + "return termGroupOrder;")(started, activity)(sorted, list, kids);
+const run = (started, activity, list) => new Function(src + "return cardNestOrder;")()(sorted, list, kids,
+  started ? "started" : activity ? "activity" : "name", false);
 
 is(run(true, false, top), ["docprev", "qa", "orch"], "docprev and qa are fresher than the kid, so they stay on top");
 sorted.splice(0, sorted.length, kid, docprev, qa, orch, pin);

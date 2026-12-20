@@ -53,6 +53,7 @@ function onRoomStats(snap) {
 function paintRoomTile(name) {
   const menu = document.getElementById("rooms-menu");
   if (!menu || menu.hidden) return;
+  if (typeof rvView === "function" && rvView() !== "today") { rvRepaintSoon(); return; }
   const r = hubRooms.find(x => x.name === name);
   const tile = r && [...menu.querySelectorAll(".rtile[data-room]")]
     .find(el => el.dataset.room === name);

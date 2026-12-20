@@ -277,7 +277,9 @@
   let wornVars = [];
   window.addEventListener("message", e => {
     if (e.source !== window.parent || e.origin !== location.origin || !e.data || typeof e.data.atriumChatWear !== "object") return;
-    const vars = e.data.atriumChatWear || {};
+    // Card colours set to standard in this browser (js/themes.js `cardThemesPlain`; "plain" is the older spelling): the
+    // card's palette is not worn.
+    const vars = /^(standard|plain)$/.test(localStorage.getItem("atrium.cardThemes") || "") ? {} : e.data.atriumChatWear || {};
     for (const k of wornVars) if (!(k in vars)) document.body.style.removeProperty(k);
     for (const k of Object.keys(vars)) document.body.style.setProperty(k, vars[k]);
     wornVars = Object.keys(vars);
