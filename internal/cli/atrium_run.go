@@ -21,6 +21,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/apilog"
+	"github.com/dovholuknf/atrium/internal/base/boardflags"
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/daemon/publish"
@@ -555,6 +556,9 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	hubVersion, _, _ := versionInfo()
 	proxy.SetRelease(link.NewReleaseCheck(hubVersion))
 	proxy.SetDictation(link.NewHubDictation(func() (string, string) {
+		if raw, _ := store.HubSetting(boardflags.Setting); !boardflags.MicOn(raw) {
+			return "", ""
+		}
 		bin, _ := store.HubSetting("dictate_server")
 		model, _ := store.HubSetting("dictate_model")
 		return bin, model

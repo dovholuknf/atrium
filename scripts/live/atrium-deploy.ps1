@@ -5,9 +5,9 @@
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms sg3,m1mini,sgg   # remote rooms only
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms all -WhatIf      # say every step, change nothing
 #
-# -Rooms takes any of hub, claude-sg4, sg3, m1mini, oldmini-vm, sgg, sgg-zrok, or `local` (hub, claude-sg4, the default)
-# or `all`. The order is fixed whatever order they are given in: remote rooms first, because they touch no terminal
-# here, then claude-sg4, then the hub (deploy-hub-only.ps1), then sg4-control.
+# -Rooms takes any of hub, claude-sg4, sg3, m1mini, oldmini-vm, sg5vm, sgg, sgg-zrok, or `local` (hub, claude-sg4,
+# the default) or `all`. The order is fixed whatever order they are given in: remote rooms first, because they touch
+# no terminal here, then claude-sg4, then the hub (deploy-hub-only.ps1), then sg4-control.
 #
 # sgg-zrok is a second, --isolated room on sgg, as localai, in ~/.atrium-zrok, on 7787 and 7791, linking over zrok. It
 # is reached over sgg's ssh route, never its own name.
@@ -109,7 +109,7 @@ if ($why) { Stop-Early "refusing: $why" }
 $noGo = Find-Go
 if ($noGo) { Stop-Early $noGo }
 
-$remoteNames = 'sg3', 'm1mini', 'oldmini-vm', 'sgg', 'sgg-zrok'
+$remoteNames = 'sg3', 'm1mini', 'oldmini-vm', 'sg5vm', 'sgg', 'sgg-zrok'
 try { $want = Resolve-DeployRooms -Rooms $Rooms -Control:$Control -IKnowItKillsMyShell:$IKnowItKillsMyShell }
 catch { Stop-Early "FATAL: $($_.Exception.Message)" }
 $local = @($want | Where-Object { $_ -in 'hub', 'claude-sg4', 'sg4-control' })
@@ -315,6 +315,11 @@ $remote = @{
   # Linux, run by the systemd --user unit atrium.service, which waits for the old room to exit on stop. It runs the
   # same detached swap as mac (sh under nohup), so the ssh session may drop mid-swap.
   'oldmini-vm' = @{ GOOS = 'linux'; GOARCH = 'amd64'; Dest = '.local/bin/atrium.new'
+    Swap = 'systemctl --user stop atrium ; mv -f ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
+      'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium && systemctl --user restart atrium'
+    Retry = 'systemctl --user restart atrium'
+    Log = 'journalctl --user -u atrium -n 300 --no-pager' }
+  'sg5vm' = @{ GOOS = 'linux'; GOARCH = 'amd64'; Dest = '.local/bin/atrium.new'
     Swap = 'systemctl --user stop atrium ; mv -f ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
       'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium && systemctl --user restart atrium'
     Retry = 'systemctl --user restart atrium'

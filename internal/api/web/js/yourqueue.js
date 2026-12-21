@@ -674,7 +674,7 @@ function yqSignHTML(t, a) {
   return `<div class="yq-askbody"><div class="yq-q">${esc(t.display_title || "")}</div><p>${esc(a.why || "")}</p>
     <p class="yq-dim">${esc(String(t.recap || "").slice(0, 600))}</p>
     ${yqBox("s:" + t.id, "Send back: what to change", 2)}
-    <div class="yq-actions"><button class="yq-btn" data-yq-do="walk">Walk the change</button><button class="yq-btn primary" data-yq-do="sign">Sign</button>
+    <div class="yq-actions"><button class="yq-btn" data-yq-do="walk">Review the change</button><button class="yq-btn primary" data-yq-do="sign">Sign</button>
       <button class="yq-btn" data-yq-do="sendback">Send back</button></div></div>`;
 }
 

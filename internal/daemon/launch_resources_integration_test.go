@@ -62,6 +62,7 @@ func TestASessionStartIsToldTheRoomLinesAndAHubRoomIsNotToldGh(t *testing.T) {
 		t.Fatalf("a task with no id was told a walk link: %q", got)
 	}
 	d.opts.HumanAddr = "127.0.0.1:7781"
+	reviewSwitch(t, d, true)
 	if got := d.roomLines(&store.Task{ID: "c1"}); !strings.Contains(got, "http://127.0.0.1:7781/#card=c1&walk=") {
 		t.Fatalf("roomLines lacks the walk link: %q", got)
 	}

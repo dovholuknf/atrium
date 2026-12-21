@@ -26,7 +26,7 @@ const ART_ICONS = {
   tab: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5"/><path d="M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/>',
   get: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7"/><path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
-  walk: '<circle cx="4" cy="4" r="1.6"/><circle cx="12" cy="12" r="1.6"/><path d="M4 5.6V9a3 3 0 0 0 3 3h3.4M12 10.4V7a3 3 0 0 0-3-3H5.6"/>',
+  review: '<circle cx="4" cy="4" r="1.6"/><circle cx="12" cy="12" r="1.6"/><path d="M4 5.6V9a3 3 0 0 0 3 3h3.4M12 10.4V7a3 3 0 0 0-3-3H5.6"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>', group: '<path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11"/><path d="M1 3.5h.01M1 8h.01M1 12.5h.01" stroke-width="2.4"/>',
   unpick: '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.5 8h5"/>',
   globe: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.7 2.6 3.7 2.6 6S9.8 12.3 8 14c-1.8-1.7-2.6-3.7-2.6-6S6.2 3.7 8 2Z"/>',

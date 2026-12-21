@@ -113,7 +113,7 @@ function walkPrSave(now) {
   const put = () => {
     walkPr.timer = 0;
     api(`/v1/tasks/${id}/walk`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) })
-      .catch(e => toast("the walk was not saved", (e && e.message) || ""));
+      .catch(e => toast("the review was not saved", (e && e.message) || ""));
   };
   if (now) put(); else walkPr.timer = setTimeout(put, 400);
 }
@@ -163,7 +163,7 @@ function walkPrBubble(c) {
       walkPrLine(c) === 0 ? ` <span class="st" data-tip="that line has changed since, so the comment stays with the commit it was made on">made on ${esc(c.sha.slice(0, 7))}</span>`
         : c.sha && walkPrLine(c) !== c.line ? ` <span class="st">now line ${walkPrLine(c)}</span>` : ""}${
       c.post ? ` <span class="st">copied for ${esc(forge ? forge.f.label : "the forge")}</span>` : ""}${
-      walkPrHelp("Enter sends it to the walk agent, with the walk's scope in front. Shift+Enter or Ctrl+Enter is a new line.")}</div>
+      walkPrHelp("Enter sends it to the review agent, with the review's scope in front. Shift+Enter or Ctrl+Enter is a new line.")}</div>
     <div class="wk-said">${walkPrMd(c.text)}</div>${foot}${turns}${walkPrWaiting(c) ? walkPrSpin : ""}${
       walkPrReviewWaiting(c) ? `<div class="wk-wait">waiting for the review card to answer</div>` : ""}
     ${c.who === "agent" ? walkPrTwoBoxes(c, key) : walkPrAskBox(key)}
@@ -181,7 +181,7 @@ function walkPrAskBox(key) {
 // The ask goes to the walk agent in its terminal, the reply to the review card as a queued say (js/walk.js walkReviewSay).
 function walkPrTwoBoxes(c, key) {
   const rc = "rc:" + c.id;
-  return `<div class="wk-two"><div>${walkPrAskBox(key)}${walkPrHelp("to the walk agent")}</div>
+  return `<div class="wk-two"><div>${walkPrAskBox(key)}${walkPrHelp("to the review agent")}</div>
       <div><textarea data-wpk="${esc(rc)}" data-morph-key="${esc(rc)}" rows="2" spellcheck="true"
         placeholder="Reply to the review card about this finding">${esc(walkPr.drafts.get(rc) || "")}</textarea>${
         walkPrHelp("sent to the review card tagged with this finding. Its answer comes back here as a review card turn.")}</div></div>`;
@@ -227,7 +227,7 @@ function walkPrScope() {
 function walkPrScopeText() {
   const f = walkPrForge();
   const head = f ? f.repo + f.f.ref + f.num : (walkTenant.branch && walkTenant.branch.branch) || "branch";
-  return "[walk scope] " + head + " " + walkPrScope().filter(x => x.on).map(x => x.k + " " + x.v).join("  ");
+  return "[review scope] " + head + " " + walkPrScope().filter(x => x.on).map(x => x.k + " " + x.v).join("  ");
 }
 
 // One line into the card's terminal, the way walkAsk types: a single frame, then the Enter.
@@ -261,27 +261,27 @@ function walkPrRegion() {
 function walkPrBottomHtml() {
   const s = walkPr.s, mode = s.bottom === "terminal" ? "terminal" : "thread";
   const open = mode === "thread" && s.open;
-  const tip = walkPrHelp("For questions about the whole walk, not tied to a line. Enter sends, Shift+Enter or Ctrl+Enter is a new line.");
+  const tip = walkPrHelp("For questions about the whole review, not tied to a line. Enter sends, Shift+Enter or Ctrl+Enter is a new line.");
   const last = s.thread.length ? s.thread[s.thread.length - 1].q.split("\n")[0] : "";
   const sw = `<span class="wb-sw" role="group" aria-label="what the bottom shows"><button type="button" data-wp="mode" data-mode="thread" aria-pressed="${mode === "thread"}"
-    data-tip="the whole-walk thread with the walk agent">thread</button><button type="button" data-wp="mode" data-mode="terminal" aria-pressed="${mode === "terminal"}"
+    data-tip="the whole-review thread with the review agent">thread</button><button type="button" data-wp="mode" data-mode="terminal" aria-pressed="${mode === "terminal"}"
     data-tip="the agent's terminal, with a line to type in">terminal</button></span>`;
   const head = `<div class="wb-bar${open ? " open" : ""}"><button type="button" class="wb-toggle" data-wp="toggle" aria-expanded="${open}"
-      data-tip="${open ? "collapse the thread" : "open the whole-walk thread with the walk agent"}">${
+      data-tip="${open ? "collapse the thread" : "open the whole-review thread with the review agent"}">${
       mode === "terminal" ? "<b>the agent's terminal</b>"
-        : open ? `<b>chat with the agent about the whole walk</b>` : `<b>Ask the agent about the whole ${walkPrForge() ? "PR" : "change"}</b>`}</button>${tip}<span class="wb-last">${
+        : open ? `<b>chat with the agent about the whole review</b>` : `<b>Ask the agent about the whole ${walkPrForge() ? "PR" : "change"}</b>`}</button>${tip}<span class="wb-last">${
       open || mode === "terminal" ? "" : esc(last)}</span>${open || mode === "terminal" ? "" : `<span class="by">${s.thread.length} messages &#9652;</span>`}${sw}</div>`;
   if (!open) return head;
   const log = `<div class="wk-turn rv"><div class="wk-av">ag</div><div class="wk-bub"><div class="wk-said">Ask me anything about the whole change here.
-    The walk's scope goes in front of what you type, and the answer lands here.</div></div></div>` +
+    The review's scope goes in front of what you type, and the answer lands here.</div></div></div>` +
     s.thread.map(x => `<div class="wk-turn op"><div class="wk-av">you</div><div class="wk-bub"><div class="wk-said">${walkPrMd(x.q)}</div>
-      <div class="sctx">${esc(x.scope.replace(/^\[walk scope\] /, ""))}</div></div></div>${x.a
+      <div class="sctx">${esc(x.scope.replace(/^\[review scope\] /, ""))}</div></div></div>${x.a
         ? `<div class="wk-turn rv"><div class="wk-av">ag</div><div class="wk-bub"><div class="wk-said">${walkPrMd(x.a)}</div></div></div>` : ""}`).join("") +
     (walkPrWholeWaiting() ? walkPrSpin : "");
   const chips = walkPrScope().map(x => `<button type="button" class="sc ${x.on ? "onc" : "offc"}" data-wp="chip" data-k="${x.k}" aria-pressed="${x.on}"
     data-tip="${x.on ? "sent with your message. click to leave it out" : "not sent with your message. click to send it again"}"><i>${x.on ? "&#10003;" : "&#9675;"}</i><b>${x.k}</b> ${esc(x.v)}</button>`).join("");
   return head + `<div class="wb-body"><div class="chatlog" id="walk-chatlog">${log}</div><div class="chatin"><div class="scopechips"><span>sent with it</span>${chips}</div>
-    <div class="askrow"><textarea data-wpk="whole" data-morph-key="whole" rows="1" spellcheck="true" placeholder="Ask the agent about the whole walk">${esc(walkPr.drafts.get("whole") || "")}</textarea>
+    <div class="askrow"><textarea data-wpk="whole" data-morph-key="whole" rows="1" spellcheck="true" placeholder="Ask the agent about the whole review">${esc(walkPr.drafts.get("whole") || "")}</textarea>
     <button type="button" class="wk-btn go" data-wp="whole-send">Send &#9166;</button></div></div></div>`;
 }
 
@@ -519,7 +519,7 @@ function walkPrExport() {
 
 // What a walker starts with on a PR it has never seen: the comments and threads, as plain text.
 function walkPrContext(doc) {
-  const out = ["Somebody walked this PR and sent you their walk. Their comments and threads are below, anchored file:line. Use them as your context, and do not post anything."];
+  const out = ["Somebody reviewed this PR and sent you their review. Their comments and threads are below, anchored file:line. Use them as your context, and do not post anything."];
   (doc.comments || []).forEach(c => {
     out.push(`- ${c.who} comment at ${c.file}:${c.line}: ${c.text}`);
     (c.turns || []).forEach(t => out.push(`    ${t.who}: ${t.text}`));
@@ -547,17 +547,17 @@ async function walkPrImportText(text) {
   let doc;
   try { doc = JSON.parse(text); } catch (e) { doc = null; }
   if (!doc || doc.atrium !== "walk" || !Array.isArray(doc.comments)) {
-    toast("that is not a walk", "a walk.json has atrium: walk and a list of comments");
+    toast("that is not a review", "a review.json holds a list of comments");
     return;
   }
   const here = dock.open && walkPr.s ? walkPrForge() : null;
   if (walkPr.s && dock.open && (!doc.pr || !doc.pr.url || (here && here.url === doc.pr.url))) {
     const n = walkPrTake(doc);
-    toast("walk imported", n + " new comments, " + (doc.comments.length - n) + " already here");
+    toast("review imported", n + " new comments, " + (doc.comments.length - n) + " already here");
     dockPaint();
     return;
   }
-  if (!doc.pr || !doc.pr.url) { toast("no PR in that walk", "open the card it was made on, then import it"); return; }
+  if (!doc.pr || !doc.pr.url) { toast("no PR in that review", "open the card it was made on, then import it"); return; }
   const id = typeof linkOpeningId === "function" ? linkOpeningId() : "";
   if (id) linkOpeningBegin(id, doc.pr.url);
   let out;
@@ -575,7 +575,7 @@ async function walkPrImportText(text) {
   const state = Object.assign(walkPrBlank(), { comments: doc.comments, thread: doc.thread || [], off: doc.off || [] });
   try {
     await api(`/v1/tasks/${out.card}/walk`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
-  } catch (e) { toast("the walk was not kept", (e && e.message) || ""); }
+  } catch (e) { toast("the review was not kept", (e && e.message) || ""); }
   dock.want = out.card;
   await attachTask(out.card);
 }
@@ -585,13 +585,13 @@ function walkShareToggle(on) {
   if (!pop) {
     pop = document.createElement("div");
     pop.id = "walk-share-pop"; pop.className = "walk-share-pop"; pop.hidden = true;
-    pop.innerHTML = `<p>Send this walk to another dev. It is one file, <code>walk.json</code>: your comments, their threads and the
-      whole-PR thread, with the PR it is about. Opening it on any atrium shows the walk and starts a walker on that PR with all of it as context.</p>
-      <div class="row2"><button type="button" data-wp="share-save">Download walk.json</button><button type="button" data-wp="share-copy">Copy it</button></div>
-      <p>Open a walk somebody sent you, or your own saved one:</p>
-      <div class="row2"><input type="file" id="walk-share-file" accept=".json,application/json" aria-label="a walk.json">
+    pop.innerHTML = `<p>Send this review to another dev. It is one file, <code>review.json</code>: your comments, their threads and the
+      whole-PR thread, with the PR it is about. Opening it on any atrium shows the review and starts a reviewer on that PR with all of it as context.</p>
+      <div class="row2"><button type="button" data-wp="share-save">Download review.json</button><button type="button" data-wp="share-copy">Copy it</button></div>
+      <p>Open a review somebody sent you, or your own saved one:</p>
+      <div class="row2"><input type="file" id="walk-share-file" accept=".json,application/json" aria-label="a review.json">
       <button type="button" data-wp="share-import">Import</button></div>
-      <textarea id="walk-share-paste" rows="3" spellcheck="false" placeholder="or paste the walk.json here"></textarea>`;
+      <textarea id="walk-share-paste" rows="3" spellcheck="false" placeholder="or paste the review.json here"></textarea>`;
     document.getElementById("walk-drawer").appendChild(pop);
     pop.addEventListener("click", walkShareClick);
   }
@@ -604,10 +604,10 @@ async function walkShareClick(e) {
   const a = b.dataset.wp;
   if (a === "share-save" || a === "share-copy") {
     const text = JSON.stringify(walkPrExport(), null, 2);
-    if (a === "share-copy") { await walkCopy(text, "walk.json copied"); return; }
+    if (a === "share-copy") { await walkCopy(text, "review.json copied"); return; }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    link.download = "walk.json";
+    link.download = "review.json";
     link.click();
     URL.revokeObjectURL(link.href);
     return;
@@ -616,7 +616,7 @@ async function walkShareClick(e) {
     const file = document.getElementById("walk-share-file").files[0];
     const paste = document.getElementById("walk-share-paste").value.trim();
     const text = file ? await file.text() : paste;
-    if (!text) { toast("nothing to import", "choose a walk.json or paste one"); return; }
+    if (!text) { toast("nothing to import", "choose a review.json or paste one"); return; }
     walkShareToggle(false);
     walkPrImportText(text);
   }

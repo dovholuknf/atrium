@@ -164,6 +164,8 @@ type Server struct {
 	DictateFirst func() bool
 	// DictateOff answers why dictation cannot work here, or nil when it can, so the board asks before it records.
 	DictateOff func() error
+	// MicChanged follows the voice switch: off ends this room's whisper-server, on loads it again.
+	MicChanged func(on bool)
 	// CancelPending answers every outstanding request on a task with a block.
 	// Moving a card out of a waiting state has to answer the question rather
 	// than hide it, or the agent stays frozen with nobody coming.

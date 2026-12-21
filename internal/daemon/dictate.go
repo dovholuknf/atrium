@@ -8,11 +8,15 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/boardflags"
 	"github.com/dovholuknf/atrium/internal/daemon/dictate"
 )
 
 // dictateConf is the whisper-server and model from the room's settings, read on every call so a change takes.
 func (d *Daemon) dictateConf() (string, string) {
+	if raw, _ := d.st.Setting(boardflags.Setting); !boardflags.MicOn(raw) {
+		return "", ""
+	}
 	bin, _ := d.st.Setting(api.SettingDictateServer)
 	model, _ := d.st.Setting(api.SettingDictateModel)
 	return strings.TrimSpace(bin), strings.TrimSpace(model)
@@ -72,6 +76,15 @@ func (d *Daemon) dictateText(ctx context.Context, wav []byte, words []string) (s
 		return "", err
 	}
 	return dictate.Clean(raw, words), nil
+}
+
+// micChanged follows the voice switch: off ends the whisper-server this room started, on loads it again.
+func (d *Daemon) micChanged(on bool) {
+	if on {
+		d.dictateWarm(context.Background())
+		return
+	}
+	d.dict.Stop()
 }
 
 // dictateWarm loads the model at start, so the first clip does not wait for it.

@@ -2480,7 +2480,7 @@ async function walkTourSection(browser, base) {
     await p.waitForFunction(() => dock.open && document.querySelector("#walk-drawer .wk-row"), null, { timeout: slow(10000) })
       .catch(() => fail("walkTour: the first click on a done card's walk chip did not open the walk"));
     const labels = await p.evaluate(x => termMenuItems(x, cardRows.get(x)).filter(Boolean).map(i => i.label), id);
-    if (!labels.includes("walk this card's changes")) fail("walkTour: the terminal menu has no walk entry: " + labels.join());
+    if (!labels.includes("review this card's changes")) fail("walkTour: the terminal menu has no walk entry: " + labels.join());
     await p.evaluate(() => walkCommitSet("aaaaaaa"));
     await p.waitForFunction(() => walkTenant.branch && walkTenant.branch.mode === "commit" && !dock.loading, null, { timeout: slow(10000) });
     if (await p.evaluate(() => document.getElementById("walk-commit").hidden)) fail("walkTour: one commit picked hides the picker");
@@ -2566,7 +2566,7 @@ async function walkLinkAlwaysSection(browser, base) {
         await p.goto(base + "/" + c.hash, { waitUntil: "domcontentloaded" });
       }
       if (c.bad) {
-        await p.waitForFunction(() => /could not open that walk/.test(document.body.innerText), null, { timeout: slow(15000) })
+        await p.waitForFunction(() => /could not open that review/.test(document.body.innerText), null, { timeout: slow(15000) })
           .catch(async () => fail("walkLink " + c.name + ": no toast, " + JSON.stringify(await ask())));
       } else {
         await p.waitForFunction(([d, id]) => typeof dock !== "undefined" && dock.open && walkTenant.dir === d &&
@@ -8647,7 +8647,10 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (!flags.walk || !flags.box || !flags.chatBox || flags.off !== "queue attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup") fail("emergingSwitch: the review is not on with the rest by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup") fail("emergingSwitch: the review is not off with the experimental switches by default: " + JSON.stringify(flags));
+    await p.check('input[data-flag="walk"]');
+    if (!(await p.evaluate(() => flagOn("walk"))) || !(await until(() => hub && hub.walk === true, 3000, "the hub took walk on").catch(() => false)))
+      fail("emergingSwitch: the review switch did not store on on the hub: " + JSON.stringify(hub));
     await p.uncheck('input[data-flag="walk"]');
     if (!(await p.evaluate(() => !flagOn("walk"))) || !(await until(() => hub && hub.walk === false, 3000, "the hub took walk off").catch(() => false)))
       fail("emergingSwitch: the review switch did not store off on the hub: " + JSON.stringify(hub));
@@ -13805,7 +13808,7 @@ async function walkSection(browser, base) {
       if (r.filter(x => x.leak).length !== leaks) fail(nm + "leak marks " + r.filter(x => x.leak).length + " vs " + leaks);
       if (!r.every(x => /^(HIGH|MED|LOW|NIT|BLOCKING)/.test(x.sev))) fail(nm + "a severity chip is missing: " + JSON.stringify(r.map(x => x.sev)));
       const lab = await p.textContent("#t-walk");
-      if (lab.trim() !== "walk " + s.n + (s.n === 1 ? " finding" : " findings")) fail(nm + "the walk button reads " + lab);
+      if (lab.trim() !== "review " + s.n + (s.n === 1 ? " finding" : " findings")) fail(nm + "the walk button reads " + lab);
       if (await p.$("#t-walk i, #walk-bar")) fail(nm + "a segment bar is drawn.");
 
       // The code comes from pr.diff, with context around the anchored line.
@@ -14714,12 +14717,12 @@ async function walkHubBranchSection(browser, base) {
     }, col);
     await until(() => p.evaluate(() => walkHubBranches.has("github.com/o/r") && walkHubBranches.get("github.com/o/r").names.size > 0), 5000, "the hub's branch names");
     let r = await fireAt(12);
-    if (r.pasted || r.labels.join("|") !== "Walk claude/secfix-v0.5.2|Paste") fail("walkHubBranch: a branch name's menu is " + JSON.stringify(r));
+    if (r.pasted || r.labels.join("|") !== "Review claude/secfix-v0.5.2|Paste") fail("walkHubBranch: a branch name's menu is " + JSON.stringify(r));
     if (r.opened !== "/walk.html#repo=github.com%2Fo%2Fr&branch=claude%2Fsecfix-v0.5.2") fail("walkHubBranch: walk opened " + r.opened);
     r = await fireAt(39);
     if (r.pasted !== 1 || r.labels.length) fail("walkHubBranch: a path that is no branch did not paste: " + JSON.stringify(r));
     r = await fireAt(55);
-    if (r.labels[0] !== "Walk feature/x") fail("walkHubBranch: a branch the hub lists has no walk: " + JSON.stringify(r));
+    if (r.labels[0] !== "Review feature/x") fail("walkHubBranch: a branch the hub lists has no walk: " + JSON.stringify(r));
     const link = await p.evaluate(() => hubReposBrRow({ name: "claude/x", repo: "github/o/r", status: "open", uncarried: 1, commits: 1 }, false));
     if (!link.includes('href="/walk.html#repo=github%2Fo%2Fr&amp;branch=claude%2Fx"')) fail("walkHubBranch: a branch row has no walk link: " + link);
     await p.close();
@@ -14983,7 +14986,7 @@ async function walkReviewBoxSection(browser, base) {
     await p.click("#t-walk");
     await p.waitForSelector(B + ".wk-two", { timeout: slow(10000) }).catch(() => fail("walkReviewBox: the agent's comment has no second box"));
     const boxes = await p.$$eval(B + ".wk-two > div", ds => ds.map(d => d.querySelector("textarea").placeholder + "|" + (d.querySelector(".help") || {}).dataset.tip));
-    if (boxes.length !== 2 || !/^Ask the agent about this line\|to the walk agent$/.test(boxes[0]) ||
+    if (boxes.length !== 2 || !/^Ask the agent about this line\|to the review agent$/.test(boxes[0]) ||
       !/^Reply to the review card about this finding\|sent to the review card/.test(boxes[1])) fail("walkReviewBox: the boxes are " + JSON.stringify(boxes));
     if (await p.$('#walk-drawer .cmt[data-cid="me1"] .wk-two') || await p.$$eval('#walk-drawer .cmt[data-cid="me1"] textarea', t => t.length) !== 1)
       fail("walkReviewBox: your own comment got a review card box");
@@ -16796,7 +16799,7 @@ async function termMenuSection(browser, base) {
 
     // a running card: the whole menu, in order.
     let m = await openMenu("land-tm-run");
-    const want = ["restart", "new context", "walk this card's changes", "---", "settings", "look…", "---", "duplicate agent", "pause", "terminate"];
+    const want = ["restart", "new context", "review this card's changes", "---", "settings", "look…", "---", "duplicate agent", "pause", "terminate"];
     if (JSON.stringify(m.labels) !== JSON.stringify(want)) fail("termMenu: a running card's menu is " + JSON.stringify(m.labels));
     // settings has no (?) in the interview's table, so it is the only item allowed without one.
     if (m.noHelp.some(l => l !== "settings")) fail("termMenu: items without their (?): " + JSON.stringify(m.noHelp));
@@ -22072,6 +22075,12 @@ async function noResumeButtonSection(browser, base) {
       return termMenuItems(t.id, t).filter(Boolean).map(i => i.label);
     });
     if (!liveMenu.includes("restart") || !liveMenu.includes("look…")) fail("noResumeButton: a running card's menu lost restart or look: " + liveMenu);
+    const twSub = await p.evaluate(() => {
+      const mk = throwaway => termMenuItems("tw", { id: "tw", status: "needs-input", supervised: true, tags: ["origin:agent"],
+        resume_id: "r1", worktree: "w", display_title: "tw", throwaway }).filter(Boolean).find(i => i.danger);
+      return { tw: !!(mk(true).sub), plain: !!(mk(false).sub) };
+    });
+    if (twSub.tw || !twSub.plain) fail("throwaway: terminate submenu on a throwaway " + twSub.tw + ", on a plain card " + twSub.plain);
     const park = await p.evaluate(() => {
       const base = { supervised: true, tags: ["origin:agent"], resume_id: "r1", worktree: "w", status: "needs-input" };
       const live = Object.assign({ id: "lv", display_title: "lv" }, base);

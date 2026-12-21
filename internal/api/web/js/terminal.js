@@ -1785,7 +1785,7 @@ function wireTerminalPaste(screen) {
     if (branch && typeof showMenu === "function") {
       const repo = termTask.repo;
       showMenu(e, [
-        { label: "Walk " + branch, act: () => walkHubOpen(repo, branch) },
+        { label: "Review " + branch, act: () => walkHubOpen(repo, branch) },
         { label: "Paste", act: () => pasteIntoTerm() },
       ]);
       return;

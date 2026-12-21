@@ -200,7 +200,7 @@
       <div class="tab" data-view="items" hidden>items<span class="count zero" id="c-items"
            data-tip="items blocked on you"></span></div>
       <div class="tab" data-view="pulls" hidden>pulls<span class="count zero" id="c-pulls"
-           data-tip="reviews that are ready to walk or failed"></span></div>
+           data-tip="reviews that are ready to review or failed"></span></div>
       <div class="tab" data-view="history">history</div>
       <div class="tab" data-view="usage">usage</div>
       <div class="tab" data-view="files" hidden>files</div>
@@ -523,7 +523,7 @@ Exports honor whatever filter is applied.">?</span>
             aria-label="what the board has told you" data-tip="what the board has told you"><span class="glyph">&#128276;</span><span class="count"></span></button>
           <!-- Only when the card's directory holds findings, a pull request or a work branch's changes. -->
           <button id="t-walk" hidden onclick="toggleWalk()"
-            data-tip="walk this card's findings, or its branch's changes, beside the terminal"><span id="t-walk-label">walk</span></button>
+            data-tip="review this card's findings, or its branch's changes, beside the terminal"><span id="t-walk-label">review</span></button>
           <button id="t-arts" class="icon" type="button" aria-pressed="false" onclick="toggleArts()"
             aria-label="what this session made" data-tip="what this session made"><svg viewBox="0 0 16 16" width="15"
             height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
@@ -706,29 +706,29 @@ Exports honor whatever filter is applied.">?</span>
         <!-- The walk drawer sits BESIDE the one terminal and never replaces it: a second xterm on a card is the
              re-entry that spun the board. `.term-body` is only a row to hold both. See js/walk.js. -->
         <div class="term-body">
-          <aside id="walk-drawer" class="walk" hidden tabindex="-1" aria-label="walk the findings">
+          <aside id="walk-drawer" class="walk" hidden tabindex="-1" aria-label="review the findings">
             <div class="walk-head term-bar">
               <a id="walk-pr" class="wk-pr" target="_blank" rel="noopener"><strong id="walk-title"></strong></a>
               <a id="walk-ghlink" target="_blank" rel="noopener" hidden></a>
               <span class="by" id="walk-note"></span>
-              <span class="wk-mode" id="walk-mode" role="group" aria-label="what the walk compares" hidden>
+              <span class="wk-mode" id="walk-mode" role="group" aria-label="what the review compares" hidden>
                 <button type="button" data-mode="unstaged" data-tip="the working tree against the index">unstaged <span class="n"></span></button>
                 <button type="button" data-mode="staged" data-tip="the index against HEAD">staged <span class="n"></span></button>
                 <button type="button" data-mode="branch"
                   data-tip="HEAD plus edits against the merge base with the branch's base">branch <span class="n"></span></button>
               </span>
-              <select id="walk-commit" class="wk-commit" aria-label="walk one commit of the branch" hidden></select>
+              <select id="walk-commit" class="wk-commit" aria-label="review one commit of the branch" hidden></select>
               <span class="by" id="walk-count"></span>
               <span class="walk-pending" id="walk-more" hidden></span>
               <span class="grow"></span>
               <button type="button" id="walk-share" hidden onclick="walkShareToggle()"
-                data-tip="export this walk so another dev can open it, or open one you were sent">share walk</button>
+                data-tip="export this review so another dev can open it, or open one you were sent">share review</button>
               <button type="button" id="walk-popout" class="icon" onclick="walkPopOut()" aria-label="pop out"
-                data-tip="open the walk in a tab of its own"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
+                data-tip="open the review in a tab of its own"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
                 fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path
                 d="M13 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3.5"/><path d="M9.5 2H14v4.5"/><path d="M14 2 7.5 8.5"/></svg></button>
               <button type="button" class="walk-close go" onclick="walkBackToTerm()"
-                data-tip="close the walk and go back to the terminal (Esc)">back to terminal</button>
+                data-tip="close the review and go back to the terminal (Esc)">back to terminal</button>
             </div>
             <div class="wk-banner" id="walk-banner" hidden></div>
             <div class="walk-nav" id="walk-nav" hidden>
@@ -739,7 +739,7 @@ Exports honor whatever filter is applied.">?</span>
               <nav id="walk-rail" class="walk-rail" role="listbox" aria-label="findings"></nav>
               <section id="walk-item" class="walk-item"></section>
             </div>
-            <button type="button" class="walk-grip" aria-label="resize the walk drawer"
+            <button type="button" class="walk-grip" aria-label="resize the review drawer"
               data-tip="drag to resize" onpointerdown="walkGripDown(event)"></button>
           </aside>
           <div id="t-screen"></div>
@@ -780,7 +780,7 @@ Exports honor whatever filter is applied.">?</span>
             <button onclick="closeFind()" aria-label="close (escape)" data-tip="close (escape)">&times;</button>
           </div>
           <button type="button" id="walk-sheet" class="walk-sheet" aria-expanded="false" onclick="walkSheet()"
-            data-tip="pull the terminal up to talk to the walker">▴ terminal</button>
+            data-tip="pull the terminal up to talk to the reviewer">▴ terminal</button>
           <!-- "Messages waiting, clear the line". Absolute, never focused. See js/heldline.js. -->
           <div class="heldline" id="t-heldline" role="status" aria-live="polite" hidden></div>
         </div>
@@ -947,7 +947,7 @@ Tokens only, except the turns atrium caused, which carry an estimated dollar fig
       <div id="pulls-pop" class="pulls-pop" hidden>
         <input id="pulls-pop-url" type="text" placeholder="https://github.com/org/repo/pull/123" aria-label="pull request URL">
         <input id="pulls-pop-why" type="text" placeholder="why (optional)" aria-label="why">
-        <div class="pulls-pop-row"><label class="pulls-pop-walk" data-tip="open a walk.json somebody sent you: it starts a walker on that PR with their comments as context">open a walk.json<input type="file" id="pulls-pop-walk" accept=".json,application/json" hidden></label><button id="pulls-pop-cancel" type="button">cancel</button><button id="pulls-pop-go" type="button" class="go">Open</button></div>
+        <div class="pulls-pop-row"><label class="pulls-pop-walk" data-tip="open a review.json somebody sent you: it starts a reviewer on that PR with their comments as context">open a review.json<input type="file" id="pulls-pop-walk" accept=".json,application/json" hidden></label><button id="pulls-pop-cancel" type="button">cancel</button><button id="pulls-pop-go" type="button" class="go">Open</button></div>
       </div>
     </div>
     <div id="pulls-attn" class="pulls-attn" role="group" aria-label="what needs doing">
@@ -2241,7 +2241,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
             <label class="ac-check"><input type="checkbox" data-flag="park" onchange="flagSet(this.dataset.flag, this.checked)"> use park and the asleep look</label>
           </div>
           <div class="xrow" data-xname="review">
-            <label>review <span class="help" tabindex="0" data-tip="Walking an agent's changes: the walk ready chip on a done card and its toast, Review the changes in the card menu, the review drawer beside the terminal, the review view in the chat tab, and a pull's walk page.">?</span></label>
+            <label>review <span class="help" tabindex="0" data-tip="Reviewing an agent's changes: the review ready chip on a done card and its toast, Review the changes in the card menu, the review drawer beside the terminal, the review view in the chat tab, and a pull's review page.">?</span></label>
             <label class="ac-check"><input type="checkbox" data-flag="walk" onchange="flagSet(this.dataset.flag, this.checked)"> use the review</label>
           </div>
           <div class="xrow" data-xname="trash">

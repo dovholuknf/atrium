@@ -945,7 +945,7 @@ async function cardMenu(e, id) {
     typeof walkPrOf === "function" && walkPrOf(id) && prMoveOffered() ? {
       label: "move to another room",
       help: "Moves this PR's review to another room and starts a new card there on the PR's worktree, set as " +
-        "its walker. This card is left where it is.",
+        "its reviewer. This card is left where it is.",
       act: () => prMoveAsk(e, walkPrOf(id), t)
     } : null,
     // The name to mention this card by. See js/alias.js.
@@ -977,7 +977,7 @@ async function cardMenu(e, id) {
     // js/sharing.js.
     typeof isLinkCard === "function" && (isLinkCard(t) || t.disk_bytes) ? {
       label: "close…",
-      help: "Stops the session, archives the review (its findings and walk stay) and removes the worktree, its " +
+      help: "Stops the session, archives the review (its findings stay) and removes the worktree, its " +
         "branch and the fetched PR ref. A worktree with work nowhere else is asked about first: keep, stash or " +
         "delete. The card goes to done.",
       act: () => closeCardAsk(id, t)
