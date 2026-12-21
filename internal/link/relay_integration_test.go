@@ -41,6 +41,8 @@ type relayRoom struct {
 	// exited is the card ids asked to exit, and exitBodies the JSON each was asked with.
 	exited     []string
 	exitBodies []map[string]any
+	// leaves is the park and pause paths asked of this room, with the body each carried.
+	leaves []string
 	// posts is every POST body a cull route received, keyed by path, verbatim.
 	// noCull is a room older than the cull, answering those routes bare 404.
 	posts  map[string][]string
@@ -105,6 +107,11 @@ func (f *relayRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		http.NotFound(w, r)
+	case strings.HasPrefix(r.URL.Path, "/v1/tasks/") && r.Method == http.MethodPost &&
+		(strings.HasSuffix(r.URL.Path, "/park") || strings.HasSuffix(r.URL.Path, "/pause")):
+		raw, _ := io.ReadAll(r.Body)
+		f.leaves = append(f.leaves, r.URL.Path+" "+strings.TrimSpace(string(raw)))
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	case strings.HasPrefix(r.URL.Path, "/v1/tasks/") && strings.HasSuffix(r.URL.Path, "/exit") &&
 		r.Method == http.MethodPost:
 		f.exited = append(f.exited, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/tasks/"), "/exit"))
@@ -763,5 +770,34 @@ func TestACrossRoomExitCarriesWhoIsAskingToTheTarget(t *testing.T) {
 	}
 	if asks := x.roomE.exitAsks(); len(asks) != before+1 || asks[len(asks)-1]["from"] != nil {
 		t.Fatalf("an ask with no asker arrived as %v", asks[len(asks)-1])
+	}
+}
+
+// atrium_exit with mode park or pause asks the owning room's park or pause route with the same from, foreign and
+// force the exit carries, so the room's guard decides. An unknown mode is refused before anything is asked.
+func TestAHubSideExitModeParkAndPauseAskTheirOwnRoute(t *testing.T) {
+	x := newRelayPair(t)
+	defer x.stop()
+
+	for _, c := range []struct{ mode, route string }{{"park", "/park"}, {"pause", "/pause"}} {
+		_, out, err := x.control.exitHandler(relayCtx(t), ctlReq("sa1", "room-a"),
+			exitInput{Card: "room-e~s1", Mode: c.mode, Force: true})
+		if err != nil || !out.Asked {
+			t.Fatalf("%s = %+v, %v", c.mode, out, err)
+		}
+		x.roomE.mu.Lock()
+		got := x.roomE.leaves[len(x.roomE.leaves)-1]
+		x.roomE.mu.Unlock()
+		if !strings.Contains(got, "/v1/tasks/s1"+c.route+" ") || !strings.Contains(got, `"from":"sa1@room-a"`) ||
+			!strings.Contains(got, `"foreign":true`) || !strings.Contains(got, `"force":true`) {
+			t.Fatalf("%s asked %q", c.mode, got)
+		}
+	}
+	if got := x.roomE.exits(); len(got) != 0 {
+		t.Fatalf("park and pause also asked an exit: %v", got)
+	}
+	if _, _, err := x.control.exitHandler(relayCtx(t), ctlReq("sa1", "room-a"),
+		exitInput{Card: "room-e~s1", Mode: "nap"}); err == nil || !strings.Contains(err.Error(), "exit, park or pause") {
+		t.Fatalf("an unknown mode answered %v", err)
 	}
 }

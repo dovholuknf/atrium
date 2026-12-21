@@ -22,11 +22,13 @@ type Host struct {
 	Fetch    Fetcher // nil: no pack source
 	Now      func() time.Time
 	Need     []string
+	// Checkout says whether a runner's folder is linked into a checkout of a pack, so nothing is written there. nil: no.
+	Checkout func(dir string) (Checkout, bool)
 }
 
 // View is the read-only face of a Host, which is what a step reads through.
 func (h Host) View() View {
-	v := View{FS: h.FS, Env: h.Env, Tools: h.Tools, Need: h.Need}
+	v := View{FS: h.FS, Env: h.Env, Tools: h.Tools, Need: h.Need, Checkout: h.Checkout}
 	if h.Settings != nil {
 		v.Settings = h.Settings
 	}
@@ -301,6 +303,19 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 	full, _ := spec.PackFor(pk.Runner)
 	rec := ReadRecord(v.FS, dir)
 
+	// a folder linked into a checkout of this pack runs it live: nothing is written, and it is installed at the checkout's commit
+	if rec == nil && v.Checkout != nil {
+		if co, ok := v.Checkout(dir); ok && SameRepo(co.Repo, full.Repo) {
+			latest := ""
+			if v.Latest != nil {
+				latest, _ = v.Latest(full.Repo, full.Branch)
+			}
+			st, d := linkedStatus(co, full.Repo, full.Branch, latest)
+			add(name, st, d)
+			return
+		}
+	}
+
 	if host == nil {
 		latest := ""
 		if v.Latest != nil {
@@ -328,7 +343,13 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 		add(name, StatusWarn, "no pack source (pass --hub-addr or --pack-dir)")
 		return
 	}
-	src, err := host.Fetch.Fetch(full.Repo, full.Branch, full.From)
+	var src *PackSource
+	var err error
+	if mf, ok := host.Fetch.(ManifestFetcher); ok && full.Manifest != "" {
+		src, err = mf.FetchWith(full.Repo, full.Branch, full.From, []byte(full.Manifest))
+	} else {
+		src, err = host.Fetch.Fetch(full.Repo, full.Branch, full.From)
+	}
 	if err != nil {
 		add(name, StatusFail, fmt.Sprintf("could not get the pack %s: %v", full.Repo, err))
 		return
@@ -361,6 +382,11 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 		extra = ". " + strings.Join(notes, ". ")
 	}
 	switch {
+	case len(res.Refused) > 0 && host.Checkout != nil && linkedHere(host.Checkout, dir, full.Repo):
+		co, _ := host.Checkout(dir)
+		st, d := linkedStatus(co, full.Repo, full.Branch, src.Commit)
+		add(name, st, d)
+		return
 	case len(res.Refused) > 0:
 		add(name, StatusWarn, fmt.Sprintf("%d files not written, a folder on their way is a link: %s. the record was not written, so a rerun tries again%s", len(res.Refused), strings.Join(res.Refused, ", "), extra))
 	case res.Changed == 0 && res.Was == src.Commit:
@@ -435,4 +461,24 @@ func forRunner(src *PackSource, runner string, l packlayout.Layout) (*PackSource
 		return nil, errors.New("no agents or skills it reads")
 	}
 	return &out, nil
+}
+
+func linkedHere(f func(string) (Checkout, bool), dir, repo string) bool {
+	co, ok := f(dir)
+	return ok && SameRepo(co.Repo, repo)
+}
+
+// linkedStatus is the step for a pack run live from a checkout: ok at the hub's commit, a warn when the checkout is elsewhere.
+func linkedStatus(co Checkout, repo, branch, tip string) (string, string) {
+	short := func(c string) string {
+		if len(c) > 9 {
+			return c[:9]
+		}
+		return c
+	}
+	if tip != "" && tip != co.Commit {
+		return StatusWarn, fmt.Sprintf("the agent pack is linked from a checkout of %s at %s, and %s is at %s. nothing was written",
+			repo, short(co.Commit), branch, short(tip))
+	}
+	return StatusOK, fmt.Sprintf("the agent pack is linked from a checkout of %s at %s. nothing was written", repo, short(co.Commit))
 }

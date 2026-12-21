@@ -424,22 +424,6 @@ func (c *evalCtx) hubShape(git *Cmd) bool {
 	return false
 }
 
-// scriptHubOK says the script is an allowed hub op, which is the one place a
-// `cd x && git ...` is allowed.
-func (c *evalCtx) scriptHubOK() bool {
-	if c.hub == nil {
-		ok := false
-		for _, g := range c.Gits() {
-			if g.sub == "push" || g.sub == "fetch" {
-				ok = c.hubOK(g, []string{"hub", "atrium-hub"})
-				break
-			}
-		}
-		c.hub = &ok
-	}
-	return *c.hub
-}
-
 func checkGitPlainCheckout(c *evalCtx, r *Rule) (bool, string) {
 	for _, g := range c.Gits() {
 		if g.sub == "checkout" && !hasCreate(g.args, "-b", "-B") {

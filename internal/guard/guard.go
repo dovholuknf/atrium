@@ -74,6 +74,41 @@ func Builtin() (*Rules, error) {
 	return Load(builtinRules)
 }
 
+// Layer is the built-in rules with the user's rules on top. A user rule whose id is a built-in's takes that rule's
+// place, and every other user rule goes ahead of the built-ins, since the first match answers.
+func Layer(raw []byte) (*Rules, error) {
+	base, err := Builtin()
+	if err != nil {
+		return nil, err
+	}
+	user, err := Load(raw)
+	if err != nil {
+		return nil, err
+	}
+	over := map[string]*Rule{}
+	for _, r := range user.List {
+		over[r.ID] = r
+	}
+	var list []*Rule
+	used := map[string]bool{}
+	for _, b := range base.List {
+		if r, ok := over[b.ID]; ok {
+			list = append(list, r)
+			used[b.ID] = true
+		} else {
+			list = append(list, b)
+		}
+	}
+	var first []*Rule
+	for _, r := range user.List {
+		if !used[r.ID] {
+			first = append(first, r)
+		}
+	}
+	base.List = append(first, list...)
+	return base, nil
+}
+
 // Load reads and checks rule data. Every problem is an error: a rule set the
 // guard only half understands is not loaded at all. See the failure posture in
 // docs/changes/r-hooks-all-in-atrium.md.
@@ -225,7 +260,6 @@ type evalCtx struct {
 	script      *Script
 	gits        []*gitCall
 	gitsOK      bool
-	hub         *bool
 	windowsRoom bool
 	// rewrite is the command a rewrite rule's check fixed, and note the
 	// sentence that says what it changed.

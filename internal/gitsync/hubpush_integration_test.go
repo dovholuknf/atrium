@@ -137,7 +137,7 @@ func TestAHubRemotePointingElsewhereIsLeftAloneAndAtriumHubIsAdded(t *testing.T)
 	}
 }
 
-func TestEnsureRemotesAddsHubFollowsAPortChangeAndLeavesOriginAlone(t *testing.T) {
+func TestEnsureRemotesAddsHubLeavesAnotherRoomsHubAndOriginAlone(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: git subprocesses and a real smart-HTTP rig")
 	}
@@ -164,12 +164,46 @@ func TestEnsureRemotesAddsHubFollowsAPortChangeAndLeavesOriginAlone(t *testing.T
 	if out, err := rawGit(c, nil, nil, "config", "--get", "remote.origin.pushurl"); err == nil {
 		t.Fatalf("origin was given a pushurl: %s", out)
 	}
-	// The agent port moved: atrium's own remote follows, and it is not "elsewhere".
+	// A second room (or a moved port) syncs the same clone: it must not rewrite the first room's remote, or the
+	// guard denies the first room's push. It is not reported as "elsewhere" either.
 	if note := ensureRemotes(bg, Default, c, u2); note != "" {
-		t.Fatalf("a port change was reported: %q", note)
+		t.Fatalf("a second room's sync was reported: %q", note)
 	}
-	if got := git(t, c, "remote", "get-url", "hub"); got != u2 {
-		t.Fatalf("hub is %s after the port moved", got)
+	if got := git(t, c, "remote", "get-url", "hub"); got != u1 {
+		t.Fatalf("hub is %s after a second room synced the clone", got)
+	}
+	if out, err := rawGit(c, nil, nil, "config", "--get", "remote.atrium-hub.url"); err == nil {
+		t.Fatalf("atrium-hub was added: %s", out)
+	}
+}
+
+// Two rooms on one clone, as scopeHubRemote leaves it: the shared url is gone and each worktree has its own. A sync
+// by either room must not add a shared url back, which would give every worktree two urls and a denied push.
+func TestEnsureRemotesDoesNotAddASharedUrlBackOverScopedWorktrees(t *testing.T) {
+	t.Parallel()
+	a := "http://127.0.0.1:7787/git/hub/github/o/r.git"
+	b := "http://127.0.0.1:7777/git/hub/github/o/r.git"
+	c := t.TempDir()
+	git(t, c, "init", "-q", "-b", "main")
+	commit(t, c, "a.txt", "a")
+	git(t, c, "remote", "add", "hub", a)
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(t, c, "worktree", "add", "-q", "-b", "w", wt)
+	git(t, c, "config", "extensions.worktreeConfig", "true")
+	git(t, c, "config", "--worktree", "remote.hub.url", a)  // the main worktree keeps room A's
+	git(t, wt, "config", "--worktree", "remote.hub.url", b) // room B's card worktree
+	git(t, c, "config", "--unset-all", "remote.hub.url")    // the shared one is gone
+
+	for _, u := range []string{b, a} {
+		if note := ensureRemotes(bg, Default, c, u); note != "" {
+			t.Fatalf("a sync had something to say: %q", note)
+		}
+		if got := git(t, wt, "config", "--get-all", "remote.hub.url"); got != b {
+			t.Fatalf("the card worktree has urls %q", got)
+		}
+		if got := git(t, c, "config", "--get-all", "remote.hub.url"); got != a {
+			t.Fatalf("the main worktree has urls %q", got)
+		}
 	}
 }
 

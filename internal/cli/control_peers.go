@@ -153,6 +153,10 @@ func addPeerTools(s *mcp.Server) {
 			"card and its whole history stay on the board.\n\n" +
 			"Say something first if the work is not finished. A session asked to leave mid-task " +
 			"leaves mid-task.\n\n" +
+			"`mode: \"park\"` or `mode: \"pause\"` is for when you are asked to PARK or PAUSE a card: use it, not " +
+			"exit, because an exited card ends done and cannot be parked after. Park puts it to sleep so it shows " +
+			"dormant, and works on a card that already exited. Pause stops it until it is resumed. Same rule as " +
+			"exit: yourself or a card you launched, `force` for another.\n\n" +
 			"A card on ANOTHER ROOM is `name@room`, `alias@room` or `room~id`, as `atrium_say` " +
 			"takes it, asked of this room's hub.",
 	}, exitHandler)
@@ -1250,6 +1254,7 @@ func localAfterAll(ctx context.Context, who, local string, err error) (string, e
 type ExitInput struct {
 	Card  string `json:"card,omitempty" jsonschema:"the card to exit: an id, handle or alias, name@room or room~id on another room. LEAVE IT OUT TO EXIT YOURSELF. never copy it from an atrium_say reply: that names who you spoke to"`
 	Force bool   `json:"force,omitempty" jsonschema:"exit a card that is neither you nor one you launched. recorded on that card. a director cannot be exited by an agent at all"`
+	Mode  string `json:"mode,omitempty" jsonschema:"exit (the default), park or pause. park puts the card to sleep so it shows dormant and a say with wake resumes it. pause stops it until resumed. use park or pause, never exit, when asked to park or pause a card"`
 }
 
 type ExitOutput struct {
@@ -1263,6 +1268,10 @@ func exitHandler(ctx context.Context, _ *mcp.CallToolRequest, in ExitInput) (
 	*mcp.CallToolResult, ExitOutput, error) {
 
 	out := ExitOutput{}
+	verb, err := leaveVerb(in.Mode)
+	if err != nil {
+		return nil, out, err
+	}
 	// NO CARD IS YOU. See the hub's exitHandler.
 	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	who := strings.TrimSpace(in.Card)
@@ -1271,6 +1280,10 @@ func exitHandler(ctx context.Context, _ *mcp.CallToolRequest, in ExitInput) (
 			return nil, out, fmt.Errorf("say which card to exit. this session has no ATRIUM_AGENT_NAME to mean itself by")
 		}
 		who = me
+	}
+	if isAcross(who) && verb != "exit" {
+		return nil, out, fmt.Errorf("%s of a card on another room goes through the hub's atrium_exit, or `atrium %s %s` in a shell",
+			verb, verb, who)
 	}
 	if isAcross(who) {
 		// ANOTHER ROOM, by way of this room's hub. See item 68 in
@@ -1301,11 +1314,11 @@ func exitHandler(ctx context.Context, _ *mcp.CallToolRequest, in ExitInput) (
 		body = map[string]any{"from": me, "force": in.Force}
 	}
 	if err := ask(ctx, http.MethodPost,
-		"/v1/tasks/"+url.PathEscape(id)+"/exit", body, nil); err != nil {
+		"/v1/tasks/"+url.PathEscape(id)+"/"+verb, body, nil); err != nil {
 		return nil, out, err
 	}
 	out.Asked = true
-	out.Note = exitNote
+	out.Note = leaveNote(verb)
 	return nil, out, nil
 }
 
@@ -1320,3 +1333,25 @@ func aliasBeats(s, c, bs, bc string) bool {
 }
 
 const exitNote = "asked to leave with its harness's exit keys. the card and its history stay."
+
+// leaveVerb is the route verb for atrium_exit's mode.
+func leaveVerb(mode string) (string, error) {
+	switch m := strings.ToLower(strings.TrimSpace(mode)); m {
+	case "", "exit":
+		return "exit", nil
+	case "park", "pause":
+		return m, nil
+	default:
+		return "", fmt.Errorf("mode is exit, park or pause, not %q", mode)
+	}
+}
+
+func leaveNote(verb string) string {
+	switch verb {
+	case "park":
+		return "parked: no process, the card shows dormant and a say with wake resumes it."
+	case "pause":
+		return "paused: no process until it is resumed."
+	}
+	return exitNote
+}

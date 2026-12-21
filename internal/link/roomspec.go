@@ -106,7 +106,12 @@ func (p *Proxy) serveRoomSpec(w http.ResponseWriter, r *http.Request) {
 			crFail(w, http.StatusNotFound, "this hub names no agent pack")
 			return
 		}
-		crJSON(w, http.StatusOK, RoomPack{Repo: repo, Branch: branch})
+		mf, err := st.AgentPackManifest()
+		if err != nil {
+			specFail(w, err, "pack")
+			return
+		}
+		crJSON(w, http.StatusOK, RoomPack{Repo: repo, Branch: branch, Manifest: mf})
 	case r.URL.Path == RoomSpecPrefix+"lock" && r.Method == http.MethodPost:
 		raw, err := io.ReadAll(io.LimitReader(r.Body, hubstore.MaxRoomLock+1))
 		if err != nil {
@@ -201,7 +206,11 @@ func (p *Proxy) serveAgentPackBoard(w http.ResponseWriter, r *http.Request) {
 		crFail(w, http.StatusForbidden, "the agent pack is set only from the machine the hub runs on"+edge.ProxyNote(r))
 		return
 	default:
-		var in struct{ Repo, Branch, By string }
+		var in struct {
+			Repo, Branch, By string
+			// Manifest is the layout text. Absent keeps what the hub holds, "" removes it.
+			Manifest *string
+		}
 		if err := crDecode(r, &in); err != nil {
 			crFail(w, http.StatusBadRequest, "could not read that: "+err.Error())
 			return
@@ -214,9 +223,24 @@ func (p *Proxy) serveAgentPackBoard(w http.ResponseWriter, r *http.Request) {
 			crFail(w, http.StatusBadRequest, why)
 			return
 		}
+		if in.Manifest != nil {
+			if err := roomspec.CheckManifestText(*in.Manifest); err != nil {
+				crFail(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
 		if err := st.SetAgentPack(repo, branch); err != nil {
 			specFail(w, err, "pack")
 			return
+		}
+		if repo == "" && in.Manifest == nil {
+			in.Manifest = new(string)
+		}
+		if in.Manifest != nil {
+			if err := st.SetAgentPackManifest(*in.Manifest); err != nil {
+				specFail(w, err, "pack")
+				return
+			}
 		}
 		go p.notifyPackUpdated(context.WithoutCancel(r.Context()))
 		p.RecordAudit("", "agent-pack", in.Repo+" "+in.Branch+" by "+in.By)
@@ -226,7 +250,12 @@ func (p *Proxy) serveAgentPackBoard(w http.ResponseWriter, r *http.Request) {
 		specFail(w, err, "pack")
 		return
 	}
-	crJSON(w, http.StatusOK, RoomPack{Repo: repo, Branch: branch})
+	mf, err := st.AgentPackManifest()
+	if err != nil {
+		specFail(w, err, "pack")
+		return
+	}
+	crJSON(w, http.StatusOK, RoomPack{Repo: repo, Branch: branch, Manifest: mf})
 }
 
 // ── the hub's side of the kind ──────────────────────────
@@ -291,6 +320,8 @@ func FetchRoomSpec(ctx context.Context, d Dialer, room string) (yaml []byte, sha
 type RoomPack struct {
 	Repo   string `json:"repo"`
 	Branch string `json:"branch"`
+	// Manifest is the layout the hub holds for the pack, "" when it holds none and the repo's own file is used.
+	Manifest string `json:"manifest,omitempty"`
 }
 
 // ErrNoRoomPack is a hub that names no agent pack, or one older than the question.
@@ -299,7 +330,7 @@ var ErrNoRoomPack = errors.New("the hub names no agent pack")
 // FetchRoomPack asks the hub for its default agent pack over the room link, or ErrNoRoomPack.
 func FetchRoomPack(ctx context.Context, d Dialer, room string) (RoomPack, error) {
 	var pk RoomPack
-	res, b, err := roomSpecDo(ctx, d, room, http.MethodGet, RoomSpecPrefix+"pack", nil, 4<<10)
+	res, b, err := roomSpecDo(ctx, d, room, http.MethodGet, RoomSpecPrefix+"pack", nil, 64<<10)
 	if err != nil {
 		return pk, err
 	}

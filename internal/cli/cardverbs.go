@@ -279,11 +279,27 @@ func newCdCmd() *cobra.Command {
 }
 
 func newExitCmd() *cobra.Command {
+	return newLeaveCmd("exit", "Ask a card's runner to leave, the way atrium_exit does. The card stays down across a restart.",
+		"asked %s to exit\n")
+}
+
+func newParkCmd() *cobra.Command {
+	return newLeaveCmd("park", "Put a card to sleep so it shows dormant, the way the board's park does. Works on a card that "+
+		"already exited too.", "parked %s\n")
+}
+
+func newPauseCmd() *cobra.Command {
+	return newLeaveCmd("pause", "Pause a card, the way the board's pause does: its runner stops and it waits for a resume.",
+		"paused %s\n")
+}
+
+// newLeaveCmd is exit, park and pause: one card, one POST, the same guard on the room.
+func newLeaveCmd(verb, short, done string) *cobra.Command {
 	var boardURL string
 	var force bool
 	c := &cobra.Command{
-		Use:   "exit <who>",
-		Short: "Ask a card's runner to leave, the way atrium_exit does. The card stays down across a restart.",
+		Use:   verb + " <who>",
+		Short: short,
 		Long: "Run by an agent (ATRIUM_AGENT_NAME set), it may exit itself or a card it launched. Any other card " +
 			"needs --force, which is recorded on that card, and a director cannot be exited by an agent at all. " +
 			"Run by the operator, with no ATRIUM_AGENT_NAME, there is no limit.",
@@ -301,16 +317,16 @@ func newExitCmd() *cobra.Command {
 					}
 				}
 			}
-			got, err := callCard(boardURL, http.MethodPost, args[0], "exit", body)
+			got, err := callCard(boardURL, http.MethodPost, args[0], verb, body)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "asked %s to exit\n", got.reached())
+			fmt.Fprintf(cmd.OutOrStdout(), done, got.reached())
 			return nil
 		},
 	}
 	c.Flags().StringVar(&boardURL, "url", "", "atrium board address (default: $ATRIUM_BOARD_URL or the running daemon's)")
-	c.Flags().BoolVar(&force, "force", false, "exit a card that is neither you nor one you launched (recorded on it)")
+	c.Flags().BoolVar(&force, "force", false, "act on a card that is neither you nor one you launched (recorded on it)")
 	return c
 }
 

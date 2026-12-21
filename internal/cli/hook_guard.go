@@ -24,7 +24,7 @@ import (
 // preToolUseEvent is the --event value that selects the guard.
 const preToolUseEvent = "pre-tool-use"
 
-// guardRulesEnv names a rules file that replaces the built-in rules.
+// guardRulesEnv names a rules file that adds to the built-in rules.
 const guardRulesEnv = "ATRIUM_GUARD_RULES"
 
 // guardOn reads ATRIUM_GUARD. Anything but on, 1, true or yes is off.
@@ -77,7 +77,7 @@ func guardRuleHook(stdin []byte, env guard.Env, only string) (out []byte) {
 		}
 		return guardOutput(guard.Decision{Action: "deny",
 			Reason: fmt.Sprintf("atrium's guard rules in %s do not load (%v), so this is refused. "+
-				"Fix that file with Write or Edit, or unset %s to use the built-in rules.", path, err, guardRulesEnv)})
+				"Fix that file with Write or Edit, or unset %s to use the built-in rules alone.", path, err, guardRulesEnv)})
 	}
 	if only != "" {
 		one := *rules
@@ -126,8 +126,7 @@ func guardRewriteOutput(d guard.Decision, silent bool, stdin []byte) []byte {
 	return b
 }
 
-// guardRules is the override file when one is named, the built-in rules
-// otherwise.
+// guardRules is the built-in rules, with the rules file layered on top when one is named.
 func guardRules(env guard.Env) (*guard.Rules, error) {
 	path := strings.TrimSpace(env.Getenv(guardRulesEnv))
 	if path == "" {
@@ -137,7 +136,7 @@ func guardRules(env guard.Env) (*guard.Rules, error) {
 	if err != nil {
 		return nil, err
 	}
-	return guard.Load(raw)
+	return guard.Layer(raw)
 }
 
 // guardFixesRules says whether this call is a Write or Edit of the broken

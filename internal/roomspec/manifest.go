@@ -45,6 +45,18 @@ type ManifestCopy struct {
 // IsGlob is whether From names many files.
 func (c ManifestCopy) IsGlob() bool { return strings.ContainsAny(c.From, "*?[") }
 
+// MaxManifest is the most text a manifest the hub holds may be.
+const MaxManifest = 16 << 10
+
+// CheckManifestText is why the text cannot be a manifest, nil when it can: the rules of the file, and a size.
+func CheckManifestText(s string) error {
+	if len(s) > MaxManifest {
+		return fmt.Errorf("the manifest is over %d bytes", MaxManifest)
+	}
+	_, err := ParseManifest([]byte(s))
+	return err
+}
+
 // ParseManifest reads and checks a manifest. A path that is absolute, climbs, or holds a backslash or a drive is refused, so
 // nothing lands outside the runner's folder.
 func ParseManifest(b []byte) (*Manifest, error) {

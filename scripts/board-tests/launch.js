@@ -1,6 +1,6 @@
 // launch: starting work: the launch dropdowns, the new work dialog, throwaway runners.
 //
-// Units: launchNewAgent, launchGroupPlus, launchNewAgentGroups, launchRepoUrls, launchLink, launchThrowaway, launchSetup, launchPresets, newWorkDialog, launchNewAgentPath, launchResumeFromDetail.
+// Units: launchNewAgent, launchGroupPlus, launchNewAgentGroups, launchRepoUrls, launchLink, launchThrowaway, launchSetup, launchPresets, newWorkDialog, launchNewAgentPath, launchResumeFromDetail, detailDormantHead.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/launch.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -1019,6 +1019,63 @@ async function launchResumeFromDetailSection(browser, base) {
   }
 }
 
+// A DORMANT CARD'S DIALOG SAYS WHICH CARD AND THAT IT SLEEPS (backlog u-096). The head is the card's switcher row in
+// its own colours with the dormant or paused chip, the `@alias` pill and the path chip carry the copy glyph and never
+// the word "copy", the runner panel says what resume does, and the head's buttons sit above the dormant stripes.
+async function detailDormantHeadSection(browser, base) {
+  for (const width of [1400, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+    try {
+      const p = await ctx.newPage();
+      const errors = [];
+      p.on("pageerror", e => errors.push(e.message));
+      const cards = {
+        "sgx~d1": { id: "sgx~d1", runner: "claude", resume_id: "conv-1", worktree: "D:/w/dormant", status: "ready", pid: 0,
+          parked_at: new Date().toISOString(), alias: "mm-flow", room: "sgx", theme: "arctic-blue",
+          title: "fix-fips", display_title: "Post each event once", tags: [] },
+        "sgx~p1": { id: "sgx~p1", runner: "claude", resume_id: "conv-2", worktree: "D:/w/paused", status: "paused", pid: 0,
+          alias: "pz", room: "sgx", title: "p", display_title: "Paused one", tags: [] },
+        "sgx~l1": { id: "sgx~l1", runner: "claude", resume_id: "conv-3", worktree: "D:/w/live", status: "running", pid: 41,
+          supervised: true, room: "sgx", title: "l", display_title: "Live one", tags: [] }
+      };
+      await p.route(/\/v1\/tasks\/sgx~[a-z0-9]+$/, r => r.fulfill({ status: 200, contentType: "application/json",
+        body: JSON.stringify(cards[decodeURIComponent(r.request().url().split("/").pop())]) }));
+      await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => typeof openTask === "function" && typeof paintDetailHead === "function");
+      const look = id => p.evaluate(async id => {
+        await openTask(id);
+        const row = document.getElementById("d-row"), btn = document.querySelector("#detail .d-headbtns button:last-child");
+        const r = btn.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { row: row.className, worn: detail.classList.contains("worn"), style: detail.getAttribute("style") || "",
+          chips: document.getElementById("d-chips").textContent, pills: document.getElementById("d-pills").textContent.trim(),
+          glyphs: document.querySelectorAll("#d-pills .copybit svg").length,
+          says: document.getElementById("d-says").hidden ? "" : document.getElementById("d-says").textContent,
+          closeOnTop: !!top && (top === btn || btn.contains(top)), head: document.querySelector("#detail .dlg-head").textContent };
+      }, id);
+      const d = await look("sgx~d1");
+      const asleep = await p.evaluate(() => flagOn("park"));
+      if (!new RegExp(asleep ? "\\bdormant\\b" : "\\bpaused\\b").test(d.row) || !/dormant|paused/.test(d.chips))
+        fail("detailDormantHead@" + width + ": the head does not say the card sleeps " + JSON.stringify(d));
+      if (!d.worn || !/--card-0/.test(d.style)) fail("detailDormantHead@" + width + ": the dialog does not wear the card's colours " + JSON.stringify(d));
+      if (!/@mm-flow/.test(d.pills) || d.glyphs !== 2) fail("detailDormantHead@" + width + ": no @alias and path pills with copy glyphs " + JSON.stringify(d));
+      if (/\bcopy\b/i.test(d.head)) fail("detailDormantHead@" + width + ": the head shows the word copy " + JSON.stringify(d.head));
+      if (!/[Rr]esume/.test(d.says)) fail("detailDormantHead@" + width + ": the runner panel does not say what resume does " + JSON.stringify(d));
+      if (!d.closeOnTop) fail("detailDormantHead@" + width + ": the head's buttons are under the row " + JSON.stringify(d));
+      const pz = await look("sgx~p1");
+      if (!/\bpaused\b/.test(pz.row) || !/paused/.test(pz.chips) || !pz.says || !pz.closeOnTop)
+        fail("detailDormantHead@" + width + ": a paused card does not read as paused " + JSON.stringify(pz));
+      if (pz.worn) fail("detailDormantHead@" + width + ": a card with no colour kept the last card's " + JSON.stringify(pz));
+      const live = await look("sgx~l1");
+      if (/dormant|paused/.test(live.row + live.chips) || live.says)
+        fail("detailDormantHead@" + width + ": a live card reads as asleep " + JSON.stringify(live));
+      if (errors.length) fail("detailDormantHead@" + width + ": page errors " + errors.join(" | "));
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
 const units = [
   { name: "launchNewAgent", run: ({ browser, base }) => launchNewAgentSection(browser, base) },
   { name: "launchGroupPlus", run: ({ browser, base }) => launchGroupPlusSection(browser, base) },
@@ -1031,8 +1088,9 @@ const units = [
   { name: "newWorkDialog", run: ({ browser, base }) => newWorkDialogSection(browser, base) },
   { name: "launchNewAgentPath", run: ({ browser, base }) => launchNewAgentPathSection(browser, base) },
   { name: "launchResumeFromDetail", run: ({ browser, base }) => launchResumeFromDetailSection(browser, base) },
+  { name: "detailDormantHead", run: ({ browser, base }) => detailDormantHeadSection(browser, base) },
 ];
-const sections = { launchNewAgent: launchNewAgentSection, launchGroupPlus: launchGroupPlusSection, launchNewAgentGroups: launchNewAgentGroupsSection, launchRepoUrls: launchRepoUrlsSection, launchLink: launchLinkSection, launchThrowaway: launchThrowawaySection, launchSetup: launchSetupSection, launchPresets: launchPresetsSection, newWorkDialog: newWorkDialogSection, launchNewAgentPath: launchNewAgentPathSection, launchResumeFromDetail: launchResumeFromDetailSection };
+const sections = { launchNewAgent: launchNewAgentSection, launchGroupPlus: launchGroupPlusSection, launchNewAgentGroups: launchNewAgentGroupsSection, launchRepoUrls: launchRepoUrlsSection, launchLink: launchLinkSection, launchThrowaway: launchThrowawaySection, launchSetup: launchSetupSection, launchPresets: launchPresetsSection, newWorkDialog: newWorkDialogSection, launchNewAgentPath: launchNewAgentPathSection, launchResumeFromDetail: launchResumeFromDetailSection, detailDormantHead: detailDormantHeadSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

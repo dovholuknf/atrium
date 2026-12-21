@@ -537,7 +537,6 @@ var gitCases = []gitCase{
 	{cmd: "cd C:hub-repo\ngit fetch hub", repo: "hub", expect: "block"},
 	{cmd: "cd \"FileSystem::{hub}\"\ngit fetch hub", repo: "main", expect: "block", tool: "PowerShell"},
 	{cmd: "cd (\"{hub}\")\ngit fetch hub", repo: "main", expect: "block", tool: "PowerShell"},
-	{cmd: "cd {hub} && git status", repo: "main", expect: "block"},
 
 	// --- aliases anywhere in the command, and in any repo it changes into ---
 	{cmd: "echo hi\ngit p origin main", repo: "claude", expect: "block", tool: "PowerShell"},
@@ -650,5 +649,54 @@ func TestInsideFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
 	folds := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
 	if got := inside("C:/Work", "c:/work/x"); got != folds {
 		t.Errorf("inside of two spellings = %v, this machine folds case = %v", got, folds)
+	}
+}
+
+// Two rooms on one clone, as daemon.scopeHubRemote leaves it: no shared `hub` url, the main worktree keeps room A's in
+// its config.worktree, and room B's card worktree has its own. Each room's guard allows `git push hub` in its own
+// worktree and refuses the other room's.
+func TestHubPushTwoRoomsShareOneClone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: a real git subprocess")
+	}
+	rules, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := t.TempDir()
+	initRepo(t, template(t), main, "")
+	const path = "/git/hub/github/o/r.git"
+	roomA, roomB := "http://127.0.0.1:7787", "http://127.0.0.1:7777"
+	git(t, main, "remote", "add", "hub", roomA+path)
+	wtB := filepath.Join(t.TempDir(), "b")
+	git(t, main, "worktree", "add", "-q", "-b", "claude/b", wtB)
+	wtA := filepath.Join(t.TempDir(), "a")
+	git(t, main, "worktree", "add", "-q", "-b", "claude/a", wtA)
+	git(t, main, "config", "extensions.worktreeConfig", "true")
+	git(t, main, "config", "--worktree", "remote.hub.url", roomA+path)
+	git(t, wtA, "config", "--worktree", "remote.hub.url", roomA+path)
+	git(t, wtB, "config", "--worktree", "remote.hub.url", roomB+path)
+	git(t, main, "config", "--unset-all", "remote.hub.url")
+
+	for _, c := range []struct {
+		dir, agent, branch string
+		want               string
+	}{
+		{wtA, roomA, "claude/a", "allow"},
+		{main, roomA, "main", "allow"},
+		{wtB, roomB, "claude/b", "allow"},
+		{wtB, roomA, "claude/b", "block"},
+		{wtA, roomB, "claude/a", "block"},
+	} {
+		in := Input{ToolName: "Bash", CWD: c.dir}
+		in.ToolInput.Command = "git push hub " + c.branch
+		d := rules.Evaluate(in, testEnv{agent: c.agent})
+		got := "allow"
+		if d.Action == "deny" {
+			got = "block"
+		}
+		if got != c.want {
+			t.Errorf("%s as room %s: want %s, got %s (%s: %s)", c.dir, c.agent, c.want, got, d.Rule, d.Reason)
+		}
 	}
 }

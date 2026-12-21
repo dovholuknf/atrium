@@ -121,7 +121,7 @@ func newRoot() *cobra.Command {
 	root.AddCommand(newDaemon(), newZrokCmd(),
 		newRestartCmd(), newDeployCmd(), dropCmd(), newRecordCmd(), newPromptCmd(), newProcCmd(), newPortCmd(), newOwnCmd(),
 		newOverlayCmd(), newAliasCmd(), newModelCmd(), newPRSyncCmd(), flowCmd(),
-		newJoin(), newLeave(), newStop(), newRestartPtyHost(), newLaunch(), newTaskCmd(), newCdCmd(), newExitCmd(), newNewContextCmd(), newPreview(), newHook(), newSession(), newTurn(),
+		newJoin(), newLeave(), newStop(), newRestartPtyHost(), newLaunch(), newTaskCmd(), newCdCmd(), newExitCmd(), newParkCmd(), newPauseCmd(), newNewContextCmd(), newPreview(), newHook(), newSession(), newTurn(),
 		newName(), newFinish(), newReady(), newWait(), newPeers(), newTell(), newControl(), newMCPRelay(), newVersion(), newAsk(),
 		newAnswer(), newOpen(), newTangent(), newNew(), newMove(), newTwig(), newClose(), newDispatch(), newReplayCmd(), newRequirements(), newMerged(), newLandCheck(), newArchiveWorkers(),
 		newPtyHost(), newLogs(), newResources(), newSSH(), newSSHProxy(), backlogCmd(), reportsCmd(), newMetrics(), newShepherd(), ciCmd(), capabilitiesCmd(), statusCmd(), mergeCmd(), newWorktree(), newUpdate(), newStatusline(), newAdopt(), newUninstall(), newDoctor())
@@ -156,7 +156,7 @@ func helpGroup(name string) string {
 	switch name {
 	case "run", "launch", "adopt", "doctor", "stop", "uninstall", "version":
 		return "start"
-	case "new", "open", "tangent", "twig", "move", "close", "exit", "new-context", "task", "cd", "dispatch", "preview", "alias", "model", "pr-sync",
+	case "new", "open", "tangent", "twig", "move", "close", "exit", "park", "pause", "new-context", "task", "cd", "dispatch", "preview", "alias", "model", "pr-sync",
 		"archive-workers":
 		return "cards"
 	case "join", "leave", "peers", "tell", "ask", "answer", "finish", "ready", "subscribe", "unsubscribe",

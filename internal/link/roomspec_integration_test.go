@@ -290,3 +290,45 @@ func TestRoomFetchesTheHubsAgentPack(t *testing.T) {
 		t.Fatalf("after off: %v", err)
 	}
 }
+
+// THE HUB HOLDS THE PACK'S LAYOUT and hands it to a room with the pack. A later set that names no layout keeps it, an empty
+// one removes it, turning the pack off clears it, and a layout that breaks the manifest's rules is refused.
+func TestHubHoldsThePacksLayoutAndHandsItToTheRoom(t *testing.T) {
+	h := newSpecHub(t, "room-m")
+	ctx := context.Background()
+	const layout = "runners:\n  claude:\n    memory: claude/CLAUDE.global.md\n"
+	post := func(body string) (int, string) {
+		return postStatus(t, h.front.URL+"/_hub/agent-pack", body)
+	}
+	lay, _ := json.Marshal(layout)
+	if code, body := post(`{"repo":"o/dotfiles","manifest":` + string(lay) + `}`); code != 200 || !strings.Contains(body, "CLAUDE.global.md") {
+		t.Fatalf("set = %d %s", code, body)
+	}
+	pk, err := FetchRoomPack(ctx, plain{h.addr}, "room-m")
+	if err != nil || pk.Manifest != strings.TrimSpace(layout) || pk.Repo != "o/dotfiles" {
+		t.Fatalf("pack = %+v %v", pk, err)
+	}
+	if code, _ := post(`{"repo":"o/dotfiles","branch":"dev"}`); code != 200 {
+		t.Fatal(code)
+	}
+	if pk, _ = FetchRoomPack(ctx, plain{h.addr}, "room-m"); pk.Manifest != strings.TrimSpace(layout) || pk.Branch != "dev" {
+		t.Fatalf("a set with no layout lost it: %+v", pk)
+	}
+	if code, body := post(`{"repo":"o/dotfiles","manifest":"runners:\n  claude:\n    memory: ../x\n"}`); code != 400 {
+		t.Fatalf("an unsafe layout = %d %s", code, body)
+	}
+	if pk, _ = FetchRoomPack(ctx, plain{h.addr}, "room-m"); pk.Manifest != strings.TrimSpace(layout) {
+		t.Fatalf("a refused layout changed the held one: %+v", pk)
+	}
+	if code, _ := post(`{"repo":"o/dotfiles","manifest":""}`); code != 200 {
+		t.Fatal(code)
+	}
+	if pk, _ = FetchRoomPack(ctx, plain{h.addr}, "room-m"); pk.Manifest != "" {
+		t.Fatalf("an empty layout did not remove it: %+v", pk)
+	}
+	post(`{"repo":"o/dotfiles","manifest":` + string(lay) + `}`)
+	post(`{"repo":""}`)
+	if m, _ := h.st.AgentPackManifest(); m != "" {
+		t.Fatalf("off left the layout: %q", m)
+	}
+}

@@ -45,8 +45,9 @@ the answer go), and it corrects rather than prevents, since the reply is written
    `updatedInput`. It allows when Claude Code would have run the original silently (`permission_mode` `auto` or
    `bypassPermissions`, or a settings allow rule matches it and no deny or ask rule might), and asks otherwise, so a
    fix never adds a prompt and never gets more than the original would (`internal/cli/hook_guard_silent.go`).
-4. **`ATRIUM_GUARD_RULES` REPLACES the built-in set, it does not add to it.** A personal rules file has to carry
-   atrium's own rules too, copied from `rules.json`.
+4. **`ATRIUM_GUARD_RULES` ADDS to the built-in set** (`Layer`). A user rule with a built-in's id overrides that one
+   rule, in the built-in's place. Any other user rule goes ahead of all the built-ins, so a user allow answers before
+   a built-in deny. Ids are unique within the file, and the file is checked as strictly as the built-ins.
 5. **A rule sees parsed commands, never raw text.** Bash goes through `mvdan.cc/sh`, the PowerShell tool through the
    tokenizer in `pwsh.go`, and both produce the same `Script` model. A word inside quotes is an argument, `2>&1` is
    a redirection and never a branch name, and `;` inside a sed expression is part of an argument. A bash script that

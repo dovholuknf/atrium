@@ -121,7 +121,7 @@
     "launch": {
       "file": "scripts/board-tests/launch.js",
       "page": "starting work: the launch dropdowns, the new work dialog, throwaway runners",
-      "units": ["launch*", "newWorkDialog"],
+      "units": ["launch*", "newWorkDialog", "detailDormantHead"],
       "sources": [
         "internal/api/web/js/launchrepo.js",
         "internal/api/web/js/newcard.js",

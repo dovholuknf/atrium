@@ -130,6 +130,9 @@ func roomPackCmd(prefix string) *cobra.Command {
 			return nil
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", pk.Repo, pk.Branch)
+		if pk.Manifest != "" {
+			fmt.Fprintf(cmd.OutOrStdout(), "layout held by the hub:\n%s", pk.Manifest)
+		}
 		return nil
 	}
 	get := &cobra.Command{
@@ -140,7 +143,7 @@ func roomPackCmd(prefix string) *cobra.Command {
 			return ask(cmd, http.MethodGet, nil)
 		},
 	}
-	var branch string
+	var branch, manifestFile string
 	set := &cobra.Command{
 		Use:   "set <owner>/<repo>",
 		Short: "Name the agent pack every room installs, and tell every room to apply it",
@@ -150,10 +153,44 @@ func roomPackCmd(prefix string) *cobra.Command {
 			if why := roomspec.CheckPackArg(repo, branch); why != "" {
 				return errors.New(why)
 			}
-			return ask(cmd, http.MethodPost, map[string]string{"repo": repo, "branch": branch, "by": reportsBy()})
+			body := map[string]string{"repo": repo, "branch": branch, "by": reportsBy()}
+			if manifestFile != "" {
+				m, err := readManifestFile(manifestFile)
+				if err != nil {
+					return err
+				}
+				body["manifest"] = m
+			}
+			return ask(cmd, http.MethodPost, body)
 		},
 	}
 	set.Flags().StringVar(&branch, "branch", "main", "the branch the rooms follow")
+	set.Flags().StringVar(&manifestFile, "manifest", "", "an atrium-pack.yaml the hub holds as the pack's layout, in place of one in the repo")
+	manifest := &cobra.Command{
+		Use:   "manifest <file>|off",
+		Short: "Set the pack's layout the hub holds, or remove it, keeping the repository",
+		Long: "The layout is an atrium-pack.yaml: per runner, the memory file, the files and the env. The hub holds it and\n" +
+			"gives it to every room, so the pack's repository is only the files. It wins over an atrium-pack.yaml in the\n" +
+			"repository, which is used only while the hub holds none. `off` removes it.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var cur link.RoomPack
+			if err := backlogCall(board, http.MethodGet, "/_hub/agent-pack", nil, &cur); err != nil {
+				return err
+			}
+			if cur.Repo == "" {
+				return errors.New("the hub names no agent pack yet: run `rooms pack set <owner>/<repo> --manifest <file>`")
+			}
+			m := ""
+			if args[0] != "off" {
+				var err error
+				if m, err = readManifestFile(args[0]); err != nil {
+					return err
+				}
+			}
+			return ask(cmd, http.MethodPost, map[string]string{"repo": cur.Repo, "branch": cur.Branch, "manifest": m, "by": reportsBy()})
+		},
+	}
 	off := &cobra.Command{
 		Use:   "off",
 		Short: "Name no agent pack. What the rooms installed stays",
@@ -162,8 +199,20 @@ func roomPackCmd(prefix string) *cobra.Command {
 			return ask(cmd, http.MethodPost, map[string]string{"repo": "", "branch": "", "by": reportsBy()})
 		},
 	}
-	c.AddCommand(get, set, off)
+	c.AddCommand(get, set, manifest, off)
 	return c
+}
+
+// readManifestFile reads a layout file and checks it by the rules the hub applies, so a mistake is caught here.
+func readManifestFile(name string) (string, error) {
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return "", err
+	}
+	if err := roomspec.CheckManifestText(string(b)); err != nil {
+		return "", err
+	}
+	return string(b), nil
 }
 
 // roomLockCmd is `rooms lock get`.

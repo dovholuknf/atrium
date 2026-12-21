@@ -305,9 +305,9 @@ func (d *Daemon) handlePark(w http.ResponseWriter, r *http.Request) {
 		small.WriteJSONErr(w, http.StatusNotFound, err)
 		return
 	}
-	if !small.IsParked(t) && t.Status == store.StatusPaused && d.sup.get(id) == nil {
-		// A paused card has no runner to wind down: the mark is the whole park, and the status stays paused so a say
-		// still waits for an explicit wake.
+	if !small.IsParked(t) && (t.Status == store.StatusPaused || t.Status == store.StatusDone) && d.sup.get(id) == nil {
+		// A paused or done card has no runner to wind down: the mark is the whole park, and the status is kept, so a
+		// say to a paused one still waits for an explicit wake and an exited one shows dormant.
 		if err := d.parkCard(id, "", map[string]any{"by": "operator"}); err != nil {
 			small.WriteJSONErr(w, http.StatusInternalServerError, err)
 			return

@@ -8157,10 +8157,10 @@ async function cardRowChipsSection(browser, base) {
       if (w > 270) await p.waitForFunction(px => {
         const lay = document.getElementById("term-layout");
         if (lay.style.getPropertyValue("--termw") !== px + "px") { lay.style.setProperty("--termw", px + "px"); return false; }
-        const cards = [...document.querySelectorAll(".term-list .card.tab")];
+        const cards = [...document.querySelectorAll("#term-layout .term-list .card.tab")];
         return cards.length >= 2 && cards.every(c => c.querySelector(".title").getBoundingClientRect().width > 0);
       }, w, { timeout: slow(15000) });
-      const m = await p.evaluate(() => [...document.querySelectorAll(".term-list .card.tab")].map(card => {
+      const m = await p.evaluate(() => [...document.querySelectorAll("#term-layout .term-list .card.tab")].map(card => {
         const r = (e) => e.getBoundingClientRect();
         const k = r(card);
         const titles = [...card.querySelectorAll(".tname, .tpath")].filter(e => r(e).width > 0);
@@ -23823,6 +23823,7 @@ async function mMarkdownSection(browser) {
           await p.mouse.up();
         } else await p.click(sel, { clickCount: 3 });
         await p.keyboard.press("ControlOrMeta+c");
+        await p.waitForFunction(async () => (await navigator.clipboard.readText()) !== "", null, { timeout: slow(5000) }).catch(() => {});
         return p.evaluate(() => navigator.clipboard.readText());
       };
       const codeText = await copied("#m-replies p code", "drag");
@@ -28264,7 +28265,7 @@ async function hubPackSection(browser, base) {
         st.posts.push(b);
         return route.fulfill({ contentType: "application/json", body: JSON.stringify({ repo: b.repo, branch: b.repo ? (b.branch || "main") : "" }) });
       }
-      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ repo: "acme/packs", branch: "stable" }) });
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ repo: "acme/packs", branch: "stable", manifest: "runners:\n  claude:\n    memory: CLAUDE.md\n" }) });
     });
     const errors = [];
     const p = await ctx.newPage();
@@ -28286,9 +28287,10 @@ async function hubPackSection(browser, base) {
     if (!(await p.evaluate(() => !!document.querySelector("#s-ap-row .eyebrow .help[data-tip]")))) fail(tag + "the label has no circled-? help.");
     await p.fill("#s-ap-repo", "acme/other");
     await p.fill("#s-ap-branch", "");
+    if ((await p.inputValue("#s-ap-manifest")) !== "runners:\n  claude:\n    memory: CLAUDE.md\n") fail(tag + "the layout the hub holds is not shown.");
     await p.click("#s-ap-save");
     await until(() => st.posts.length > 0, 5000, "the pack save").catch(() => {});
-    if (JSON.stringify(st.posts[0]) !== JSON.stringify({ repo: "acme/other", branch: "" })) fail(tag + "save POST " + JSON.stringify(st.posts));
+    if (JSON.stringify(st.posts[0]) !== JSON.stringify({ repo: "acme/other", branch: "", manifest: "runners:\n  claude:\n    memory: CLAUDE.md\n" })) fail(tag + "save POST " + JSON.stringify(st.posts));
     await p.waitForFunction(() => /^saved/.test(document.getElementById("s-ap-msg").textContent), null, { timeout: slow(5000) });
     await p.fill("#s-ap-repo", "");
     await p.click("#s-ap-save");
@@ -34319,6 +34321,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("launchPresets", bu("launchPresets"));
     await unit("newWorkDialog", bu("newWorkDialog"));
     await unit("launchResumeFromDetail", bu("launchResumeFromDetail"));
+    await unit("detailDormantHead", bu("detailDormantHead"));
     await unit("mWorking", () => mWorkingSection(browser));
     await unit("mReload", () => mReloadSection(browser));
     await unit("mReconnect", () => mReconnectSection(browser));

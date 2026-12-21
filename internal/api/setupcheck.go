@@ -60,6 +60,9 @@ func installedPacks(home string, getenv func(string) string) []wire.PackVersion 
 		}
 		if rec := roomspec.ReadRecord(roomspec.OSFS{}, l.Dir); rec != nil {
 			out = append(out, wire.PackVersion{Runner: id, Repo: rec.Repo, Branch: rec.Branch, Commit: rec.Commit})
+		} else if co, ok := roomspec.LinkedCheckout(l.Dir); ok {
+			// run live from a checkout of the pack: installed at its HEAD, and the hub compares that with its tip
+			out = append(out, wire.PackVersion{Runner: id, Repo: co.Repo, Branch: co.Branch, Commit: co.Commit})
 		}
 	}
 	return out
