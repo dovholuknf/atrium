@@ -63,6 +63,7 @@ func TestANonClaudeRunnersBriefCarriesItsCardsWalkLink(t *testing.T) {
 	}
 	d, _, cancel, _ := startDaemon(t)
 	defer cancel()
+	reviewSwitch(t, d, true)
 	dir := t.TempDir()
 	_, _ = d.Launch(shared.LaunchRequest{Harness: briefHarness(t, d), Cwd: dir, Brief: "the task"})
 	raw, _ := os.ReadFile(filepath.Join(dir, briefFileName))
@@ -205,6 +206,7 @@ func TestANonClaudeLaunchWithAPromptAndNoBriefCarriesTheWalkLinkOnce(t *testing.
 	t.Parallel()
 	d := testDaemon(t)
 	d.opts.HumanAddr = "127.0.0.1:7781"
+	reviewSwitch(t, d, true)
 	got := promptSeenBy(t, d, shared.LaunchRequest{Prompt: "just do it"})
 	all, err := d.st.List()
 	if err != nil || len(all) != 1 {

@@ -58,3 +58,9 @@ func Pages(raw string) (previews, markup, live bool) {
 	f := Read(raw).Flags
 	return f["previews"], f["markup"], f["previewlive"]
 }
+
+// MicOn is whether voice is on. Voice is on unless the flags say it is off.
+func MicOn(raw string) bool {
+	on, set := Read(raw).Flags["mic"]
+	return on || !set
+}

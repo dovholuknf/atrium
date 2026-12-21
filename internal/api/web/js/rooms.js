@@ -1160,8 +1160,13 @@ function paintRoomFacts(r) {
     note.hidden = expected;
     note.value = "";
     const btn = document.getElementById("rc-eo-btn");
-    btn.textContent = expected ? "not away" : "mark away";
-    btn.className = expected ? "go" : "no";
+    // The same moon and hover tip as the rooms popover's away button. Open moon marks away, filled moon brings it back.
+    const tip = expected ? `${r.name} is away. click to bring it back` : `mark ${r.name} away: left out of the count until it reconnects`;
+    btn.innerHTML = awayIcon(expected);
+    btn.className = (expected ? "go" : "no") + " ico";
+    btn.dataset.tip = tip;
+    btn.setAttribute("aria-label", tip);
+    btn.setAttribute("aria-pressed", expected ? "true" : "false");
     if (expected && r.expected_offline_note) state.innerHTML += ` <b>Away:</b> ${esc(r.expected_offline_note)}`;
   }
 }

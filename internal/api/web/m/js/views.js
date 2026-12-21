@@ -84,17 +84,9 @@
     if (!n) return;
     const roomOf = t => window.mNet.roomOf(t.id) || t.room || "";
     const open = window.mCard && window.mCard.current() && window.mStore.card(window.mCard.current());
-    const now = Date.now(), best = {};
-    if (open) {
-      for (const t of window.mStore.cards()) {
-        if (roomOf(t) !== roomOf(open) || (t.runner || "") !== (open.runner || "") || !t.telemetry) continue;
-        const secs = Number(t.telemetry.seconds) || 0;
-        for (const k of ["five_hour", "weekly"]) {
-          const l = t.telemetry[k], reset = l ? U.ts(l.resets_at) : 0;
-          if (!l || typeof l.pct !== "number" || (reset && reset < now)) continue;
-          if (!best[k] || secs < best[k].secs) best[k] = { pct: Math.round(l.pct), reset, secs };
-        }
-      }
+    let best = {};
+    if (open && window.mNet.fresh()) {
+      best = U.newestLimits(window.mStore.cards().filter(t => roomOf(t) === roomOf(open) && (t.runner || "") === (open.runner || "")), Date.now());
     }
     const f = best.five_hour, w = best.weekly, parts = [];
     if (f) parts.push("5h " + f.pct + "%");
@@ -118,7 +110,7 @@
     for (const t of window.mStore.cards()) {
       const c = t.telemetry;
       if (!c) continue;
-      const at = now - (Number(c.seconds) || 0) * 1000;
+      const at = U.observed(c) || now - (Number(c.seconds) || 0) * 1000;
       for (const [kind, key] of [["five_hour", "five_hour"], ["weekly", "weekly"]]) {
         const l = c[key];
         if (l && typeof l.pct === "number") add(kind, Math.round(l.pct), U.ts(l.resets_at), at);

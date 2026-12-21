@@ -46,6 +46,7 @@ func (p *Proxy) hubFlags(w http.ResponseWriter, r *http.Request) bool {
 			writeErrBody(w, http.StatusInternalServerError, err.Error())
 			return true
 		}
+		go p.micChanged(v)
 		writeJSONBody(w, http.StatusOK, boardflags.Read(v))
 	default:
 		writeErrBody(w, http.StatusMethodNotAllowed, "GET or PUT")

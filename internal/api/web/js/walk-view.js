@@ -83,7 +83,7 @@ addEventListener("DOMContentLoaded", async () => {
   if (!walkTenant.prId && !walkTenant.dir && task.worktree) await walkTenant.probe(task).catch(() => {});
   await walkTenant.opened(dock);
   await dockLoad();
-  document.title = "walk · " + (task.display_title || task.title || id);
+  document.title = "review · " + (task.display_title || task.title || id);
   drawer.focus({ preventScroll: true });
   setInterval(() => dockResync(), WALK_VIEW_EVERY_MS);
   // The card's own events say a finding or a change landed, so the walk reads on the event and the timer is the net.
@@ -108,6 +108,6 @@ async function walkViewHub(repo, branch) {
   drawer.hidden = false;
   await walkTenant.opened(dock);
   await dockLoad();
-  document.title = "walk · " + branch;
+  document.title = "review · " + branch;
   drawer.focus({ preventScroll: true });
 }

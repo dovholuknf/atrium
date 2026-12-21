@@ -883,7 +883,7 @@ function termMenuItems(id, t) {
           "created them. A folder it did not create stays, and it says so first. It asks about changes that exist " +
           "nowhere else.",
       act: () => cleanUpCard(id, t),
-      sub: [{
+      sub: t && t.throwaway ? undefined : [{
         label: "and don't clean up",
         help: "Stops the session and ends the card. The folder, the branch and any hub branch are left untouched.",
         act: () => endCardKeeping(id, t)

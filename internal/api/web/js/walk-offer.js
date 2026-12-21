@@ -46,8 +46,8 @@ function walkOfferRead(t) {
 
 function walkOfferText(t) {
   const o = walkOffers.get(t.id);
-  if (!o || o.n < 0) return "walk";
-  if (!o.n) return o.landed ? "merged" : "nothing to walk";
+  if (!o || o.n < 0) return "review";
+  if (!o.n) return o.landed ? "merged" : "nothing to review";
   return o.n + (o.n === 1 ? " file" : " files");
 }
 
@@ -59,8 +59,8 @@ function walkChip(t) {
   if (o && o.n === 0 && !o.landed) return "";
   const ready = walkOffered(t) && (o || {}).n !== 0;
   return `<span class="chip walkchip${ready ? " ready" : ""}" role="button" data-tip="${
-    ready ? "the agent finished: walk what it changed" : "walk this card's changes"}" onclick="event.stopPropagation();walkOfferOpen('${
-    esc(t.id)}')">${ready ? "walk ready · " : "walk · "}${esc(walkOfferText(t))}</span>`;
+    ready ? "the agent finished: review what it changed" : "review this card's changes"}" onclick="event.stopPropagation();walkOfferOpen('${
+    esc(t.id)}')">${ready ? "review ready · " : "review · "}${esc(walkOfferText(t))}</span>`;
 }
 
 async function walkOfferOpen(id) {
@@ -83,7 +83,7 @@ function walkOfferEvent(d, was) {
   if ((d.spawned_by_id || d.spawned_by) && d.spawned_by !== "@human") return true;
   if ((d.tags || []).includes(CLOSED_TAG)) return true;
   const name = d.title || d.wire_name || "a card";
-  toast(name + " is done", "its changes are ready to walk", "", "", d.id);
+  toast(name + " is done", "its changes are ready to review", "", "", d.id);
   return true;
 }
 
@@ -92,8 +92,8 @@ function walkMenuItem(t) {
   if (!t || !t.worktree || !flagOn("walk")) return null;
   const o = walkOffers.get(t.id);
   return {
-    label: "walk this card's changes",
-    help: "Opens the walk beside the terminal: the branch against its base, a file at a time, with the uncommitted work marked.",
+    label: "review this card's changes",
+    help: "Opens the review beside the terminal: the branch against its base, a file at a time, with the uncommitted work marked.",
     note: o && o.n > 0 ? o.n + (o.n === 1 ? " file" : " files") : "",
     act: () => walkOfferOpen(t.id)
   };

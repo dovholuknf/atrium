@@ -235,6 +235,8 @@
   #setuppop .pophead .rm .act:empty { display: none; }
   #setuppop button.ico { display: inline-flex; align-items: center; justify-content: center; padding: 1px 5px; }
   #setuppop button.ico svg { display: block; }
+  #rc-eo-btn.ico { display: inline-flex; align-items: center; justify-content: center; padding: 1px 5px; }
+  #rc-eo-btn.ico svg { display: block; }
   #setuppop .awaybtn[data-on="0"] { color: var(--teal); border-color: var(--chip-accent-stroke); }
   .rooms .upn { font: 600 var(--fs-xs)/1 var(--sans); color: var(--warn); }
   .rooms .upn[hidden] { display: none; }

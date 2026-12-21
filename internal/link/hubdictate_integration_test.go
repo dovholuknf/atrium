@@ -153,3 +153,29 @@ func TestHubWarmsDictationAtStart(t *testing.T) {
 		t.Fatal("a hub with speech to text off started whisper")
 	}
 }
+
+type stopDict struct {
+	warmDict
+	stopped int
+}
+
+func (s *stopDict) Stop() { s.stopped++ }
+
+// The voice switch off ends the whisper-server the hub started, and on loads it again.
+func TestVoiceSwitchStopsAndWarmsTheHubWhisper(t *testing.T) {
+	d := &stopDict{warmDict: warmDict{fakeDict: fakeDict{on: true}}}
+	p := &Proxy{}
+	p.SetDictation(d)
+	p.micChanged(`{"mic":false}`)
+	if d.stopped != 1 || d.warmed != 0 {
+		t.Fatalf("switch off: stopped %d warmed %d", d.stopped, d.warmed)
+	}
+	p.micChanged(`{"mic":true}`)
+	if d.stopped != 1 || d.warmed != 1 {
+		t.Fatalf("switch on: stopped %d warmed %d", d.stopped, d.warmed)
+	}
+	p.micChanged("")
+	if d.warmed != 2 {
+		t.Fatalf("a hub that never set the flag has voice on: warmed %d", d.warmed)
+	}
+}

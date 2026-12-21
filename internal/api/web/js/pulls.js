@@ -64,7 +64,7 @@ function pullsRecount() {
     })), i => ({
       title: i.row.state === "failed"
         ? `${i.display_title} review failed`
-        : `${i.display_title} is ready to walk`,
+        : `${i.display_title} is ready to review`,
       body: i.row.state === "failed" ? i.row.run_error : (i.row.title || "")
     }));
   }
@@ -316,13 +316,13 @@ function pullPrimary(r) {
     case "queued": return { act: "start", label: "Start review", tone: "mute", tip: "start the review of this PR" };
     case "fetching":
     case "running":
-      return r.walker_task ? { act: "open", label: "Open card", tone: "blue", tip: "open the walker's terminal" } : null;
+      return r.walker_task ? { act: "open", label: "Open card", tone: "blue", tip: "open the reviewer's terminal" } : null;
     case "failed":
     case "aborted": return { act: "retry", label: "Retry", tone: "mute", tip: "run the review again" };
     case "ready":
-      if (pullReviewed(r) && r.walker_task) return { act: "open", label: "Open card", tone: "blue", tip: "open the walker's terminal" };
+      if (pullReviewed(r) && r.walker_task) return { act: "open", label: "Open card", tone: "blue", tip: "open the reviewer's terminal" };
       return { act: "walk", label: pullSeen(r) > 0 ? "Continue review" : "Post review", tone: "",
-        tip: r.walker_task ? "open the walker's terminal with the findings beside it" : "start a walker session and open the findings beside it" };
+        tip: r.walker_task ? "open the reviewer's terminal with the findings beside it" : "start a reviewer session and open the findings beside it" };
   }
   return null;
 }

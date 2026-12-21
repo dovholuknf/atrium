@@ -199,8 +199,8 @@ async function dockLoad() {
       clearTimeout(dock.retryTimer);
       dock.retryTimer = setTimeout(() => { dock.retryAt = 0; if (gen === dock.gen) dockResync(); }, dock.retryWait);
     }
-    dock.error = (e && e.message) || "the walk could not be read";
-    if (dock.linkDir && t === walkTenant && t.dir === dock.linkDir) { dock.linkDir = ""; toast("could not open that walk", dock.error); }
+    dock.error = (e && e.message) || "the review could not be read";
+    if (dock.linkDir && t === walkTenant && t.dir === dock.linkDir) { dock.linkDir = ""; toast("could not open that review", dock.error); }
     if (!dock.items.length) dockPaint();
     return;
   }
@@ -244,7 +244,7 @@ function walkEmptyHtml(d, t) {
   if (d.tenant === walkTenant && l && !walkTenant.commit) {
     return `<div class="wk-empty"><h3>Already merged</h3>${esc(b.branch)} was merged into <code>${esc(walkShort(b.base))}</code> by <code>${
       esc(l.sha)} ${esc(l.subject)}</code>, so nothing is ahead of it and nothing is uncommitted.<div class="acts"><button type="button" class="wk-btn go" data-wk="landed" data-sha="${
-      esc(l.sha)}">walk the merge</button></div></div>`;
+      esc(l.sha)}">review the merge</button></div></div>`;
   }
   if (d.error) return `<div class="empty err">${esc(d.error)}<div class="acts"><button type="button" class="wk-btn go" data-wk="close">back to terminal</button></div></div>`;
   return `<div class="empty">${esc(t.empty)}</div>`;
@@ -710,7 +710,7 @@ function walkBannerPaint() {
   if (!bar) return;
   let text = "", act = "", mode = "";
   if (live && walkTenant.mode === "unstaged" && b.modes.branch > 0) {
-    text = `This card also has ${b.modes.branch} committed ${b.modes.branch === 1 ? "file" : "files"}, not shown while you walk the uncommitted changes.`;
+    text = `This card also has ${b.modes.branch} committed ${b.modes.branch === 1 ? "file" : "files"}, not shown while you review the uncommitted changes.`;
     act = "show the branch"; mode = "branch";
   } else if (live && walkTenant.mode === "branch" && (b.dirty || []).length) {
     text = `${b.dirty.length} of these ${b.dirty.length === 1 ? "file is" : "files are"} uncommitted, marked in the list.`;
@@ -774,13 +774,13 @@ function walkLinkOf(url) {
 async function walkLinkOpen(id, dir) {
   try {
     if (/@/.test(id)) {
-      try { id = (await api("/v1/tasks/" + encodeURIComponent(id))).id; } catch (e) { toast("could not open that walk", "no card " + id + ": " + e.message); return; }
+      try { id = (await api("/v1/tasks/" + encodeURIComponent(id))).id; } catch (e) { toast("could not open that review", "no card " + id + ": " + e.message); return; }
     }
     if (!termTask || !sameCard(termTask.id, id)) await landOnAlert(id, "", "");
     if (termTask && sameCard(termTask.id, id)) walkDirOpen(dir);
-    else toast("could not open that walk", "card " + id + " is not on this board or has no terminal to walk in");
+    else toast("could not open that review", "card " + id + " is not on this board or has no terminal to review in");
   } catch (e) {
-    toast("could not open that walk", (e && e.message) || String(e));
+    toast("could not open that review", (e && e.message) || String(e));
   }
 }
 
@@ -850,7 +850,7 @@ const walkTenant = {
     if (br.mode === "commit" && was) Object.assign(br, { modes: was.modes, commits: was.commits, dirty: was.dirty });
     this.branch = br;
     if (!this.hub && br.mode) this.mode = br.mode;
-    if (!this.hub && !br.diff) throw new Error(br.why || "nothing to walk");
+    if (!this.hub && !br.diff) throw new Error(br.why || "nothing to review");
     if (this.hub) { if (typeof walkPr !== "undefined" && !walkPr.s) walkPr.s = walkPrBlank(); }
     else if (typeof walkPrLoad === "function") await walkPrLoad(task.id);
     return { items: walkSplitDiff(br.diff).map(walkFileItem) };
@@ -956,7 +956,7 @@ const walkTenant = {
 
   header(d) {
     const first = d.items[0];
-    if (!first && d.error) return { title: this.branch && this.branch.branch ? `${this.branch.branch} vs ${walkShort(this.branch.base)}` : "nothing to walk", note: "", more: "" };
+    if (!first && d.error) return { title: this.branch && this.branch.branch ? `${this.branch.branch} vs ${walkShort(this.branch.base)}` : "nothing to review", note: "", more: "" };
     let title = "findings";
     if (first && first.kind === "file") {
       const b = this.branch || {};
@@ -994,10 +994,10 @@ const walkTenant = {
   label(d) {
     const n = d.items.length;
     const row = walkPrOf(d.taskId);
-    if (row) return "walk PR #" + row.number;
-    if (n && d.items[0].kind === "file") return "walk " + n + (n === 1 ? " changed file" : " changed files");
-    if (!n && d.error) return walkTenant.branch && walkTenant.branch.landed ? "walk · merged" : "walk";
-    return "walk " + n + (n === 1 ? " finding" : " findings");
+    if (row) return "review PR #" + row.number;
+    if (n && d.items[0].kind === "file") return "review " + n + (n === 1 ? " changed file" : " changed files");
+    if (!n && d.error) return walkTenant.branch && walkTenant.branch.landed ? "review · merged" : "review";
+    return "review " + n + (n === 1 ? " finding" : " findings");
   },
 
   railRow(it, i, d) {

@@ -33,6 +33,9 @@ func (s *Server) putFlags(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	if s.MicChanged != nil {
+		go s.MicChanged(boardflags.MicOn(v))
+	}
 	writeJSON(w, http.StatusOK, boardflags.Read(v))
 }
 

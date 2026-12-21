@@ -23,3 +23,11 @@ func TestFlagsReadEncodeAndPages(t *testing.T) {
 		t.Fatal("a bad name was taken")
 	}
 }
+
+func TestMicOnUnlessSetOff(t *testing.T) {
+	for raw, want := range map[string]bool{"": true, `{}`: true, `{"mic":true}`: true, `{"mic":false}`: false, `{"walk":false}`: true} {
+		if got := MicOn(raw); got != want {
+			t.Errorf("MicOn(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}

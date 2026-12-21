@@ -208,7 +208,8 @@ func (d *Daemon) roomLines(t *store.Task) string {
 	return strings.Join(lines, "\n")
 }
 
-// walkLinkLine tells a session how to print the link that opens a walk of a checkout in its own card's pane.
+// walkLinkLine tells a session how to print the link that opens a review of a checkout in its own card's pane. The
+// review sentences are left out when the review switch is off.
 func (d *Daemon) walkLinkLine(t *store.Task) string {
 	board := roomconf.AddressOf(d.opts.HumanAddr)
 	if t == nil || t.ID == "" || board == "" || strings.TrimSpace(d.opts.HumanAddr) == "-" {
@@ -221,14 +222,20 @@ func (d *Daemon) walkLinkLine(t *store.Task) string {
 			card, walkCard = url.PathEscape(n), url.PathEscape(n)+"@"+url.PathEscape(d.opts.Room)
 		}
 	}
-	return "Links for the human come from atrium with the host they reach the board on. When they ask for a rendering, mock, " +
+	review := d.reviewOn()
+	line := "Links for the human come from atrium with the host they reach the board on. When they ask for a rendering, mock, " +
 		"preview or example, or to see a file, hand the url atrium_link answers, never one made by hand: no localhost, other port, file:///, a zrok share, " +
 		"a new ziti service or a new server. Call atrium_link with the path of the file in your card and send the url it answers: " +
-		board + "/room/" + d.opts.Room + "/" + card + "/files/<path of the html file, relative to your working directory, no work/ prefix>\n" +
-		"When you finish changes someone should read or sign, print the walk link on its own line: " +
-		board + "/#card=" + walkCard + "&walk=<absolute path of the checkout in your own card's folder, forward slashes, spaces as %20>\n" +
-		"To link a card, call atrium_link with card set to its id or handle@room and send the url it answers. " +
-		"Never send #card= without &walk=."
+		board + "/room/" + d.opts.Room + "/" + card + "/files/<path of the html file, relative to your working directory, no work/ prefix>\n"
+	if review {
+		line += "When you finish changes someone should read or sign, print the review link on its own line: " +
+			board + "/#card=" + walkCard + "&walk=<absolute path of the checkout in your own card's folder, forward slashes, spaces as %20>\n"
+	}
+	line += "To link a card, call atrium_link with card set to its id or handle@room and send the url it answers."
+	if review {
+		line += " Never send #card= without &walk=."
+	}
+	return line
 }
 
 func (d *Daemon) onSession(in SessionEvent) error {

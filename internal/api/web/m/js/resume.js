@@ -132,8 +132,8 @@
           ? "Stops the agent and moves the card to the trash for 7 days. A tick in the dialog deletes the folder and branch it was working in now instead. It asks about changes that exist nowhere else."
           : "Stops the agent and removes the folder and branch it was working in, when atrium created them. A folder it did not create stays, and it says so first. It asks about changes that exist nowhere else.",
         act: () => cleanUp(id, t),
-        both: true,
-        pick: [{ label: "and don't clean up",
+        both: !(t && t.throwaway),
+        pick: t && t.throwaway ? undefined : [{ label: "and don't clean up",
           help: "Stops the session and ends the card. The folder, the branch and any hub branch are left untouched.",
           act: () => endKeeping(id) }]
       }

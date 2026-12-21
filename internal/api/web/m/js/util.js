@@ -57,5 +57,28 @@
     return w;
   }
 
-  window.mUtil = { esc, ago, ts, cardName, statusLabel, activityText };
+  // When a telemetry figure was observed. `seconds` is an age stamped when the room last sent the card, so it stops
+  // aging in the phone's store, and `since` is the absolute time the room received the figure.
+  function observed(tel) {
+    const s = ts(tel && tel.since);
+    return s || 0;
+  }
+
+  // The newest 5h and weekly reading among these cards, by when each was observed. On a tie the higher percent wins, as
+  // a limit only climbs until its reset.
+  function newestLimits(cards, now) {
+    const best = {};
+    for (const t of cards) {
+      if (!t || !t.telemetry) continue;
+      const at = observed(t.telemetry);
+      for (const k of ["five_hour", "weekly"]) {
+        const l = t.telemetry[k], reset = l ? ts(l.resets_at) : 0;
+        if (!l || typeof l.pct !== "number" || (reset && reset < now)) continue;
+        if (!best[k] || at > best[k].at || (at === best[k].at && l.pct > best[k].pct)) best[k] = { pct: Math.round(l.pct), reset, at };
+      }
+    }
+    return best;
+  }
+
+  window.mUtil = { esc, ago, ts, cardName, statusLabel, activityText, observed, newestLimits };
 })();

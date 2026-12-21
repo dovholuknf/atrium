@@ -13,7 +13,7 @@ import (
 var hashCardLink = regexp.MustCompile(`https?://[^\s/]+/?#card=[^\s)>\]"'` + "`" + `]*`)
 
 // cardLinkGuard refuses a reply that hands the human a bare `#card=<id>` link, which reads as nothing, and names the
-// readable link to send instead. A walk link keeps its `#card=`. Any failure lets the reply through.
+// readable link to send instead. A review link keeps its `#card=`. Any failure lets the reply through.
 func cardLinkGuard(in turnInput) (out string) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -44,7 +44,7 @@ func cardLinkGuard(in turnInput) (out string) {
 		why += ", here " + strings.Join(cards, ", ")
 	}
 	why += ") and send the url it answers, the readable <board>/<room>/terminal/<handle>, in place of each. " +
-		"A walk link (#card=...&walk=...) is fine as it is."
+		"A review link (#card=...&walk=...) is fine as it is."
 	b, err := json.Marshal(map[string]string{"decision": "block", "reason": why})
 	if err != nil {
 		return keepGoing

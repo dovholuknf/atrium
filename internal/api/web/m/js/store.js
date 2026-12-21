@@ -17,6 +17,9 @@
   let perms = [];
   let live = false;
   let loaded = false;
+  // True from a page coming back to the front until the list read after it lands. What the store holds then is whatever
+  // it held when the page went away, so a figure drawn from it (the usage line) waits rather than flashing old.
+  let stale = false, hiddenAt = 0;
   let hub = false;
   let rooms = [];
   // The hub's growlers, whole set each time. Nothing is fetched: the hub says the set when a stream opens and on
@@ -113,6 +116,7 @@
       cards.clear();
       next.forEach((v, k) => cards.set(k, v));
       loaded = true;
+      stale = false;
       tasksFails = 0;
       if (window.mTime) window.mTime.src("list-read");
       mark("cards");
@@ -268,7 +272,9 @@
     permsSoon(0);
   }, RESYNC_MS);
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") hiddenAt = Date.now();
     if (document.visibilityState !== "visible" || parked) return;
+    if (loaded && hiddenAt && Date.now() - hiddenAt > 5000) stale = true;
     if (!es) { attempt = 0; connect(); }
     tasksSoon(0);
     permsSoon(0);
@@ -339,6 +345,7 @@
     api,
     live() { return live; },
     loaded() { return loaded; },
+    fresh() { return !stale; },
     hub() { return hub; },
     rooms() { return rooms.slice(); },
     room: roomNow,

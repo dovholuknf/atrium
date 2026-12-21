@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/boardflags"
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/daemon/dictate"
 	"github.com/dovholuknf/atrium/internal/link/conn"
@@ -67,6 +68,17 @@ func (p *Proxy) WarmDictation(ctx context.Context) {
 		log.Printf("[hub] speech to text: %v", err)
 	} else {
 		log.Printf("[hub] speech to text: whisper-server warm in %d ms", time.Since(t0).Milliseconds())
+	}
+}
+
+// micChanged follows the voice switch: off ends the whisper-server the hub started, on loads it again.
+func (p *Proxy) micChanged(raw string) {
+	if boardflags.MicOn(raw) {
+		p.WarmDictation(context.Background())
+		return
+	}
+	if d, ok := p.dictation().(interface{ Stop() }); ok {
+		d.Stop()
 	}
 }
 
@@ -202,6 +214,9 @@ func NewHubDictation(conf func() (string, string), url ...func() string) HubDict
 
 // Warm starts the server now, so the first clip does not wait for the model.
 func (h *hubWhisper) Warm(ctx context.Context) error { return h.eng.Warm(ctx) }
+
+// Stop ends the whisper-server this hub started. A shared one is not the hub's to stop.
+func (h *hubWhisper) Stop() { h.eng.Stop() }
 
 func (h *hubWhisper) FirstClip() bool { return h.eng.FirstClip() }
 
