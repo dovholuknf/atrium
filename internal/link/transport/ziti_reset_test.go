@@ -168,9 +168,7 @@ func TestProvenForwardsResetAndClose(t *testing.T) {
 type panicZiti struct{ fakeZiti }
 
 func (*panicZiti) DialWithOptions(string, *ziti.DialOptions) (edge.Conn, error) {
-	var s *struct{ n int }
-	_ = s.n
-	return nil, nil
+	panic("sdk fault")
 }
 
 func TestZitiDialPanicInTheSDKIsAnErrorNotACrash(t *testing.T) {
