@@ -585,6 +585,7 @@ async function contextCycleSection(browser, base) {
     await wp.evaluate(() => document.getElementById("t-ctxbox-in").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     await wp.waitForFunction(() => !composeOpen(), null, { timeout: slow(5000) });
     if (composed.length !== 1 || composed[0].text !== "hello after the cycle") fail("Enter did not queue the text: " + JSON.stringify(composed));
+    await wp.waitForFunction(() => !composeSending, null, { timeout: slow(5000) });
     // ONE CLICK QUEUES ONCE (clint 2026-12-01: four clicks typed his line four times). A slow answer must not leave
     // the text in the box to be queued again, and the next held row must not bring the box back as if nothing went.
     let slowGo = null;

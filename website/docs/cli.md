@@ -42,6 +42,8 @@ passive: it does not start fixtures or open shares, so it is a place to look, ne
 | `atrium replay [file]` | Render a captured terminal stream the way an attach would. |
 | `atrium task [who]` | One card, named by handle, alias, `name@room` or id, or with none your own: `--events`, `--says`, `--notices` (an orchestrator's held notices, marked read), `--dismiss <worker>`, and a `seen` block for your last turn. |
 | `atrium exit <who>` | Ask a card's runner to leave, as `atrium_exit` does. `--force` for a card that is not yours. |
+| `atrium park <who>` | Put a card to sleep so it shows dormant: its runner stops, its conversation is kept and a say with `wake` resumes it. A card that already exited (done, no runner) is marked parked too. A card that is working is refused. An agent may park itself or a card it launched, `--force` for another. |
+| `atrium pause <who>` | Pause a card as the board's pause does: its runner stops and it waits for an explicit resume. Same rule for agents as `exit`. |
 | `atrium new-context <who>` | Cycle a card onto a fresh context, as the board's new-context does. |
 | `atrium alias [card [alias]]` | Read or set a card's alias, or with none your own. `--clear` removes it. |
 | `atrium model <card> <model>` | Switch a live claude session's model now, by typing `/model` when its line is clear. |

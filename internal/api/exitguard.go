@@ -1,7 +1,11 @@
 package api
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/store"
@@ -82,6 +86,45 @@ func (s *Server) guardExit(target *store.Task, in exitAsk) (forced bool, err err
 	}
 	return false, fmt.Errorf("%s is not you or a card you launched, so it was not asked to exit. "+
 		"to exit yourself, give no card. a card you do not own needs force, which is recorded on it", target.DisplayTitle())
+}
+
+// guardedLeave reads the ask of an exit, a park or a pause and runs guardExit on it. False means it has answered.
+func (s *Server) guardedLeave(w http.ResponseWriter, r *http.Request) (exitAsk, bool) {
+	// An agent's ask names itself in `from`. See guardExit.
+	var in exitAsk
+	// NO BODY is the operator's (what the board and the older callers send). A body
+	// that does not parse is a 400, never the operator: a truncated one would
+	// otherwise lose its `from` and run unguarded.
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("the request is not valid JSON: %w", err))
+		return in, false
+	}
+	if strings.TrimSpace(in.From) != "" {
+		t, err := s.st.Get(r.PathValue("id"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return in, false
+		}
+		forced, err := s.guardExit(t, in)
+		if err != nil {
+			writeErr(w, http.StatusForbidden, err)
+			return in, false
+		}
+		if forced {
+			_ = s.st.AppendEvent(t.ID, store.EventNotified, map[string]any{
+				"by": strings.TrimSpace(in.From), "forced_exit": true})
+		}
+	}
+	return in, true
+}
+
+// pauseCard is `POST /v1/tasks/{id}/pause`: the board's pause, for a caller that names itself.
+func (s *Server) pauseCard(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.guardedLeave(w, r); !ok {
+		return
+	}
+	r.Body = io.NopCloser(strings.NewReader(`{"status":"paused"}`))
+	s.patchTask(w, r)
 }
 
 // callerCard finds the card a sender name means on this room: handle, alias,

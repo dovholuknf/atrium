@@ -384,10 +384,24 @@ left alone. A skill that is a link into another repository (for example `skills/
 
 ### The pack manifest
 
-Where a pack's other files go is the pack's own business, so atrium names none of them. A file `atrium-pack.yaml` at the
-root of the pack's repository says, per runner, which file becomes the runner's memory file, which files are copied where
-under the runner's folder, and which environment variables the runner's settings carry. Paths in it are relative to the
-repository root. A pack with no manifest installs agents and skills only.
+Where a pack's other files go is the pack's own business, so atrium names none of them. A manifest says, per runner,
+which file becomes the runner's memory file, which files are copied where under the runner's folder, and which
+environment variables the runner's settings carry. Paths in it are relative to the repository root. A pack with no
+manifest installs agents and skills only.
+
+The manifest is part of room setup on the hub, so the pack's repository is only the files. The hub holds the text of an
+`atrium-pack.yaml` beside the pack's repository and branch, and hands it to each room with them. Set it in the board's
+gear under `agent pack` (the layout box), with `atrium rooms pack set <owner>/<repo> --manifest <file>`, or alone with
+`atrium rooms pack manifest <file>` (`off` removes it). A `room.yaml` pack entry may carry the same text as `manifest:`.
+The hub checks it by the rules below when it is set, and a room checks it again. Which one a room uses:
+
+1. the manifest the hub holds, or the pack entry's `manifest:` in the room's own spec;
+2. else the `atrium-pack.yaml` at the root of the pack's repository, as before;
+3. else none.
+
+The hub's wins when both exist, and the repository's file is read only while the hub holds none. Setting or changing it
+tells every room, like setting the pack. Turning the pack off removes the held manifest. It is plain text a board reader
+sees, like the rest of the spec, so it holds paths and names and no credential.
 
 ```yaml
 runners:
@@ -424,6 +438,15 @@ row is in plain color, like stale hooks: it is not counted in the pill's `differ
 the pill warns only when rooms run different builds. A room with no pack record, or whose manifest names no memory file,
 shows nothing. The comparison is against the commit the room installed, so a room behind the hub's mirror is the
 `agent-pack` row's `stale`, not this one.
+
+### A folder linked into a checkout of the pack
+
+An operator may run the pack live, with `~/.claude` links (CLAUDE.md, settings.json, each skill) into a checkout of the
+pack's own repository. A room never writes through a link, so it writes nothing there. When every link in the runner's
+folder, and in its `agents` and `skills` folders, points into one git checkout whose origin is the pack's repository, the
+room reports the pack installed at that checkout's HEAD commit, and the step says `linked from a checkout`. The rooms pill
+then warns only when that commit differs from the branch tip the hub names, as for any room. A link anywhere else is
+refused as before.
 
 ### Setting the pack, and rooms following it
 

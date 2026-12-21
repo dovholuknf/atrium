@@ -4,6 +4,7 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,5 +95,41 @@ func TestWalkManifestRefusesABadManifest(t *testing.T) {
 	}
 	if err := walkManifest(base, &roomspec.PackSource{Files: map[string][]byte{}}); err == nil || !strings.Contains(err.Error(), "atrium-pack.yaml") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// THE HUB'S LAYOUT WINS over the repo's atrium-pack.yaml, the repo's is used when the hub holds none, and a layout that
+// breaks the rules is refused before any file is read.
+func TestFetchWithUsesTheHubsLayoutOverTheReposFile(t *testing.T) {
+	base := t.TempDir()
+	for rel, body := range map[string]string{
+		"atrium-pack.yaml": "runners:\n  claude:\n    memory: repo.md\n",
+		"repo.md":          "from the repo file", "hub.md": "from the hub", "claude/agents/a.md": "agent",
+	} {
+		p := filepath.Join(base, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"}} {
+		c := exec.Command("git", append([]string{"-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + t.TempDir()}, args...)...)
+		c.Dir = base
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	f := packFetcher{dir: base}
+	src, err := f.FetchWith("o/p", "main", "claude", []byte("runners:\n  claude:\n    memory: hub.md\n"))
+	if err != nil || src.Manifest.Runners["claude"].Memory != "hub.md" || string(src.Extra["hub.md"]) != "from the hub" || len(src.Extra) != 1 {
+		t.Fatalf("hub layout: %+v %v", src, err)
+	}
+	if src, err = f.Fetch("o/p", "main", "claude"); err != nil || src.Manifest.Runners["claude"].Memory != "repo.md" || string(src.Extra["repo.md"]) != "from the repo file" {
+		t.Fatalf("fallback: %+v %v", src, err)
+	}
+	if _, err = f.FetchWith("o/p", "main", "claude", []byte("runners:\n  claude:\n    memory: /etc/passwd\n")); err == nil {
+		t.Fatal("an unsafe hub layout was used")
 	}
 }

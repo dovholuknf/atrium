@@ -104,3 +104,23 @@ func TestLaunchOntoACardByName(t *testing.T) {
 		t.Fatalf("the launch body was %v, want task_id rnd and no cwd", body)
 	}
 }
+
+// park and pause name a card the way exit does, and each asks its own route.
+func TestParkAndPauseNameACardLikeExit(t *testing.T) {
+	srv, seen, _ := cardBoard(t)
+	out, err := runCmd(t, "park", "rnd@claude-room-e", "--url", srv.URL)
+	if err != nil || !strings.Contains(out, "parked rnd-director@claude-room-e (claude-room-e~01a0)") {
+		t.Fatalf("park printed %q (%v)", out, err)
+	}
+	if out, err = runCmd(t, "pause", "@rnd", "--url", srv.URL); err != nil ||
+		!strings.Contains(out, "paused rnd-director@claude-room-e") {
+		t.Fatalf("pause printed %q (%v)", out, err)
+	}
+	want := []string{"POST /v1/tasks/rnd@claude-room-e/park", "POST /v1/tasks/@rnd/pause"}
+	if got := seen(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("asked %v, want %v", got, want)
+	}
+	if _, err := runCmd(t, "park", "twice", "--url", srv.URL); err == nil || !strings.Contains(err.Error(), "twice@b (b~2)") {
+		t.Fatalf("an ambiguous name answered %v", err)
+	}
+}

@@ -103,3 +103,21 @@ func TestPausedAndParkedMoveToEachOther(t *testing.T) {
 		t.Fatalf("parked_at %v status %s, want paused and not parked", got.ParkedAt, got.Status)
 	}
 }
+
+// A card that exited, done with no runner, is parked by the same call and shows dormant.
+func TestParkACardThatAlreadyExited(t *testing.T) {
+	d := testDaemon(t)
+	card := peerCard(t, d, "exited")
+	if err := d.st.SetStatus(card.ID, store.StatusDone); err != nil {
+		t.Fatal(err)
+	}
+	if w := postPark(d, card.ID); w.Code != http.StatusOK {
+		t.Fatalf("park a done card: %d %s", w.Code, w.Body.String())
+	}
+	if got, _ := d.st.Get(card.ID); got.ParkedAt == nil || got.Status != store.StatusDone {
+		t.Fatalf("parked_at %v status %s, want parked and still done", got.ParkedAt, got.Status)
+	}
+	if w := postPark(d, card.ID); w.Code != http.StatusOK {
+		t.Fatalf("a second park: %d", w.Code)
+	}
+}

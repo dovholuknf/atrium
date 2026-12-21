@@ -39,6 +39,8 @@ type View struct {
 	Latest func(repo, branch string) (string, error)
 	// Need are the agents something relies on (the review panel's).
 	Need []string
+	// Checkout is Host.Checkout, read only.
+	Checkout func(dir string) (Checkout, bool)
 }
 
 // settingsOrder is the room settings a spec sets, in order, with the step each reports as.

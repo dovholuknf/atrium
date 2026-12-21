@@ -321,6 +321,10 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 			"card and its whole history stay on the board.\n\n" +
 			"Say something first if the work is not finished. A session asked to leave mid-task " +
 			"leaves mid-task.\n\n" +
+			"`mode: \"park\"` or `mode: \"pause\"` is for when you are asked to PARK or PAUSE a card: use it, not " +
+			"exit, because an exited card ends done and cannot be parked after. Park puts it to sleep so it shows " +
+			"dormant, and works on a card that already exited. Pause stops it until it is resumed. Same rule as exit: " +
+			"yourself or a card you launched, `force` for another.\n\n" +
 			"A card on ANOTHER ROOM is `name@room`, `alias@room` or `room~id`, as `atrium_say` " +
 			"takes it and as `atrium_launch` with `room` hands it back.",
 	}, audited(c, "ctl-exit", describeExit, c.exitHandler))
@@ -1817,6 +1821,7 @@ func LaunchDroppedWarning(missed []string) string {
 type exitInput struct {
 	Card  string `json:"card,omitempty" jsonschema:"the card to exit: an id, handle or alias, name@room or room~id on another room. LEAVE IT OUT TO EXIT YOURSELF. never copy it from an atrium_say reply: that names who you spoke to"`
 	Force bool   `json:"force,omitempty" jsonschema:"exit a card that is neither you nor one you launched. recorded on that card. a director cannot be exited by an agent at all"`
+	Mode  string `json:"mode,omitempty" jsonschema:"exit (the default), park or pause. park puts the card to sleep so it shows dormant and a say with wake resumes it. pause stops it until resumed. use park or pause, never exit, when asked to park or pause a card"`
 }
 
 type exitOutput struct {
@@ -1832,6 +1837,10 @@ func (c *controlMCP) exitHandler(ctx context.Context, req *mcp.CallToolRequest, 
 	out := exitOutput{}
 	room := ctl.RoomOf(req)
 	me := ctl.AgentOf(req)
+	verb, err := leaveVerb(in.Mode)
+	if err != nil {
+		return nil, out, err
+	}
 	// NO CARD IS YOU. The id an atrium_say reply gives is the recipient's, and a
 	// worker once took it for its own and exited the director that launched it.
 	who := strings.TrimSpace(in.Card)
@@ -1856,12 +1865,34 @@ func (c *controlMCP) exitHandler(ctx context.Context, req *mcp.CallToolRequest, 
 		}
 	}
 	if err := c.Ask(ctx, http.MethodPost,
-		"/v1/tasks/"+url.PathEscape(id)+"/exit", scope, body, nil); err != nil {
+		"/v1/tasks/"+url.PathEscape(id)+"/"+verb, scope, body, nil); err != nil {
 		return nil, out, err
 	}
 	out.Asked = true
-	out.Note = "asked to leave with its harness's exit keys. the card and its history stay."
+	out.Note = leaveNote(verb)
 	return nil, out, nil
+}
+
+// leaveVerb is the route verb for atrium_exit's mode.
+func leaveVerb(mode string) (string, error) {
+	switch m := strings.ToLower(strings.TrimSpace(mode)); m {
+	case "", "exit":
+		return "exit", nil
+	case "park", "pause":
+		return m, nil
+	default:
+		return "", fmt.Errorf("mode is exit, park or pause, not %q", mode)
+	}
+}
+
+func leaveNote(verb string) string {
+	switch verb {
+	case "park":
+		return "parked: no process, the card shows dormant and a say with wake resumes it."
+	case "pause":
+		return "paused: no process until it is resumed."
+	}
+	return "asked to leave with its harness's exit keys. the card and its history stay."
 }
 
 // aliasBeats says whether a card of status `s` created at `c` is the better

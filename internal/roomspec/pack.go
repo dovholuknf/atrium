@@ -72,6 +72,11 @@ type Fetcher interface {
 	Latest(repo, branch string) (string, error)
 }
 
+// ManifestFetcher is a Fetcher that can take the pack's layout from the caller, in place of the repo's atrium-pack.yaml.
+type ManifestFetcher interface {
+	FetchWith(repo, branch, from string, manifest []byte) (*PackSource, error)
+}
+
 // Sha is a file's SHA-256 in hex, the form the record uses.
 func Sha(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 

@@ -67,8 +67,6 @@ var env0 = fakeEnv{
 // the misfires that involve no repository.
 var calls = []call{
 	{tool: "Bash", cmd: `cd D:/proj/sub && ls`, cwd: `D:\proj`, want: "", note: "a cd inside the cwd"},
-	{tool: "Bash", cmd: `cd D:/tmp && ls`, cwd: `D:\proj`, want: "compound-cd"},
-	{tool: "Bash", cmd: `cd D:/proj/sub && ls`, want: "compound-cd", note: "no cwd to judge by"},
 	// drive roots
 	{tool: "Bash", cmd: `mkdir D:/zz-new`, want: "drive-root"},
 	{tool: "Bash", cmd: `mkdir D:\zz-new`, want: "", note: "bash makes this D:zz-new, relative"},
@@ -554,5 +552,41 @@ func TestTargetPathsOfWritingCommands(t *testing.T) {
 		if d := rules.Evaluate(call{tool: c.tool, cmd: c.cmd, cwd: c.cwd}.input(), e); d.Rule != c.want {
 			t.Errorf("%s %q in %s: want %q, got %q (%s)", c.tool, c.cmd, c.cwd, c.want, d.Rule, d.Reason)
 		}
+	}
+}
+
+func TestLayerAddsToTheBuiltInRules(t *testing.T) {
+	rs, err := Layer([]byte(`{"rules":[
+		{"id":"no-echo","check":"command","tools":["shell"],"reason":"no {name}","params":{"names":["echo"]}},
+		{"id":"no-find","check":"command","tools":["shell"],"decision":"allow","reason":"find is fine","params":{"names":["find"]}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, _ := Builtin()
+	if len(rs.List) != len(base.List)+1 {
+		t.Fatalf("%d rules, want %d", len(rs.List), len(base.List)+1)
+	}
+	if rs.List[0].ID != "no-echo" {
+		t.Errorf("a new rule is not first: %s", rs.List[0].ID)
+	}
+	pos := func(l []*Rule, id string) int {
+		for i, r := range l {
+			if r.ID == id {
+				return i
+			}
+		}
+		return -1
+	}
+	if got, was := pos(rs.List, "no-find"), pos(base.List, "no-find"); got != was+1 || rs.List[got].Decision != "allow" {
+		t.Errorf("no-find at %d (was %d) or not the user's: %+v", got, was, rs.List[got])
+	}
+	if pos(rs.List, "no-perl") < 0 {
+		t.Error("a built-in rule is gone")
+	}
+}
+
+func TestLayerFailsOnABrokenFile(t *testing.T) {
+	if _, err := Layer([]byte(`{"rules": [`)); err == nil {
+		t.Fatal("a broken file loaded")
 	}
 }

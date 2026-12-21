@@ -99,14 +99,14 @@ Exit codes: 0 everything is as the spec says, 13 an administrator must run the l
 			if plan {
 				// The plan is handed the read-only faces only, so nothing it is given can write even by a type assertion.
 				v := roomspec.View{FS: readOnlyFS{roomspec.OSFS{}}, Env: readOnlyEnv{roomspec.OSEnv{}}, Tools: execTools{},
-					Settings: roomSettings{db: db, readOnly: true}, Need: panelAgents()}
+					Settings: roomSettings{db: db, readOnly: true}, Need: panelAgents(), Checkout: roomspec.LinkedCheckout}
 				if fetch != nil {
 					v.Latest = fetch.Latest
 				}
 				lk = roomspec.Plan(spec, ad, v)
 			} else {
 				lk = roomspec.Apply(spec, ad, roomspec.Host{FS: roomspec.OSFS{}, Env: roomspec.OSEnv{}, Tools: execTools{},
-					Settings: roomSettings{db: db}, Fetch: fetch, Need: panelAgents()})
+					Settings: roomSettings{db: db}, Fetch: fetch, Need: panelAgents(), Checkout: roomspec.LinkedCheckout})
 			}
 			if err := printSetup(cmd.OutOrStdout(), lk, asJSON); err != nil {
 				return err
@@ -288,6 +288,12 @@ func (f packFetcher) Latest(repo, branch string) (string, error) {
 }
 
 func (f packFetcher) Fetch(repo, branch, from string) (*roomspec.PackSource, error) {
+	return f.FetchWith(repo, branch, from, nil)
+}
+
+// FetchWith is Fetch with the layout given by the caller, the hub's, in place of the repo's atrium-pack.yaml. nil reads
+// the repo's file.
+func (f packFetcher) FetchWith(repo, branch, from string, manifest []byte) (*roomspec.PackSource, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	root := f.dir
@@ -311,7 +317,12 @@ func (f packFetcher) Fetch(repo, branch, from string) (*roomspec.PackSource, err
 	if err := walkPack(base, src); err != nil {
 		return nil, err
 	}
-	if err := walkManifest(root, src); err != nil {
+	if manifest != nil {
+		err = walkManifestText(root, src, manifest)
+	} else {
+		err = walkManifest(root, src)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if len(src.Files)+len(src.Extra) == 0 {
@@ -339,6 +350,13 @@ func walkManifest(base string, src *roomspec.PackSource) error {
 	if err != nil {
 		return err
 	}
+	return walkManifestText(base, src, b)
+}
+
+// walkManifestText is walkManifest for a manifest already in hand: it is parsed and checked, and the files it names are read
+// from the repo at base.
+func walkManifestText(base string, src *roomspec.PackSource, b []byte) error {
+	var err error
 	if src.Manifest, err = roomspec.ParseManifest(b); err != nil {
 		return err
 	}

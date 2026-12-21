@@ -167,12 +167,6 @@
       "reason": "claude may only run that git verb on a claude/* branch ({name}). Switch to a claude/* branch, or hand the command to the user."
     },
     {
-      "id": "compound-cd",
-      "check": "compound-cd",
-      "tools": ["shell"],
-      "reason": "Do not use compound 'cd /path && command' patterns. Run 'cd /path' as a standalone command first, then run subsequent commands without cd prefixes."
-    },
-    {
       "id": "no-find",
       "check": "command",
       "tools": ["shell"],

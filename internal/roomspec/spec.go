@@ -61,6 +61,9 @@ type Pack struct {
 	Repo   string `yaml:"repo"`
 	Branch string `yaml:"branch"`
 	From   string `yaml:"from"`
+	// Manifest is the pack's layout, the text of an atrium-pack.yaml, kept here so the pack repo is only files. It is used
+	// in place of the repo's own file.
+	Manifest string `yaml:"manifest"`
 }
 
 // KnownRunners are the runner names a spec may list. Each has a pack adapter (internal/base/packlayout.For).
@@ -197,6 +200,11 @@ func (s *Spec) Validate(goos string) error {
 		}
 		if why := checkFrom(p.From); why != "" {
 			return bad(f+".from", "%q %s", p.From, why)
+		}
+		if p.Manifest != "" {
+			if err := CheckManifestText(p.Manifest); err != nil {
+				return bad(f+".manifest", "%v", err)
+			}
 		}
 	}
 	return nil

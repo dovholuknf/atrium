@@ -508,6 +508,13 @@ function cardWear(t) {
   return cardColors ? wearFor(t) : null;
 }
 
+// The card details dialog's palette: the card's own theme, or the one it is tinted from, worn whether or not it is
+// running, since a dormant card is still that card. Null for a card with no colour, or with card themes off.
+function detailWear(t) {
+  const th = themeSource(t) || termInheritedTheme(t);
+  return th ? wearOf(th) : null;
+}
+
 // Cached per theme object, so a list of a hundred rows in five themes works
 // out five palettes.
 function wearFor(t) {

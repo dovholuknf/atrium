@@ -106,9 +106,9 @@ func TestGuardHookOverride(t *testing.T) {
 	if got := guardDecision(t, guardHook(guardCall("Bash", map[string]any{"command": "echo hi"}), env)); got != "deny" {
 		t.Errorf("override not used: %q", got)
 	}
-	// The override replaces the built-in rules, so a general-purpose agent is fine.
-	if got := guardDecision(t, guardHook(guardCall("Agent", map[string]any{"subagent_type": "general-purpose"}), env)); got != "" {
-		t.Errorf("built-in rules still applied: %q", got)
+	// The file adds to the built-in rules, so a general-purpose agent is still refused.
+	if got := guardDecision(t, guardHook(guardCall("Agent", map[string]any{"subagent_type": "general-purpose"}), env)); got != "deny" {
+		t.Errorf("built-in rules not applied: %q", got)
 	}
 
 	env.files[path] = `{"rules":[{"id":"x","check":"no-such-check","tools":["shell"],"reason":"r"}]}`

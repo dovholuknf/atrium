@@ -260,12 +260,15 @@ var OwnForwarderURL = regexp.MustCompile(`^http://127\.0\.0\.1:[0-9]+/git/hub/`)
 
 const movedNote = "this clone's own `hub` remote points somewhere else and was left alone, so atrium's is `atrium-hub`"
 
+// The url is read as git sees it, config.worktree included: a room that scoped its worktrees (daemon.scopeHubRemote)
+// moved the shared url there, and reading only .git/config would add a second, shared one back.
+//
 // ensureHubRemote adds `hub` pointing at url. A `hub` that already points at url is left as it is, and one that is
 // atrium's own from another agent port is moved to url. A `hub` pointing anywhere else is left ALONE and reported,
 // and atrium's remote goes in as `atrium-hub`.
 func ensureHubRemote(ctx context.Context, g *Runner, dir, url string) (name, note string, err error) {
 	for _, n := range []string{HubRemote, HubRemoteAtrium} {
-		have, gerr := g.Git(ctx, dir, gitexec.ConfigGet{Key: "remote." + n + ".url", Local: true})
+		have, gerr := g.Git(ctx, dir, gitexec.ConfigGet{Key: "remote." + n + ".url"})
 		have = strings.TrimSpace(have)
 		switch {
 		case gerr != nil || have == "":
@@ -274,9 +277,9 @@ func ensureHubRemote(ctx context.Context, g *Runner, dir, url string) (name, not
 			}
 		case have == url:
 		case OwnForwarderURL.MatchString(have):
-			if _, err := g.Git(ctx, dir, gitexec.RemoteSetURL{Name: n, URL: url}); err != nil {
-				return "", "", fmt.Errorf("%s", firstLine(err))
-			}
+			// Another room's forwarder, or this room's from an earlier port. It is NOT rewritten: rooms share one
+			// clone and one `hub` url, and a rewrite denies the other room's push. A card launch scopes its own
+			// worktree to its room (daemon.scopeHubRemote), and a sync fetches from its own URL.
 		default:
 			continue
 		}

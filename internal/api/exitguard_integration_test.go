@@ -200,3 +200,39 @@ func TestExitGuardLauncherIsMatchedByIDWhenThereIsOne(t *testing.T) {
 		t.Fatalf("a card reusing the launcher's name answered %d, want 403", rec.Code)
 	}
 }
+
+// Park and pause take the same guard as exit: yourself or a card you launched, force for another.
+func TestParkAndPauseFollowTheExitGuard(t *testing.T) {
+	t.Parallel()
+	srv, st, _ := exitGuardRoom(t)
+	var parked []string
+	srv.Park = func(w http.ResponseWriter, r *http.Request) { parked = append(parked, r.PathValue("id")) }
+	srv.NewContext = func(http.ResponseWriter, *http.Request) {}
+	me, kid, stranger := exitCard(t, st, "me"), exitCard(t, st, "kid"), exitCard(t, st, "stranger")
+	if err := st.SetLineage(kid.ID, "me", me.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"park", "pause"} {
+		for _, c := range []struct {
+			target, body string
+			want         int
+		}{{kid.ID, `{"from":"me"}`, 200}, {stranger.ID, `{"from":"me"}`, 403}, {stranger.ID, `{"from":"me","force":true}`, 200},
+			{stranger.ID, ``, 200}} {
+			req := httptest.NewRequest(http.MethodPost, "/v1/tasks/"+c.target+"/"+verb, strings.NewReader(c.body))
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("%s %s with %q answered %d %s, want %d", verb, c.target, c.body, rec.Code, rec.Body.String(), c.want)
+			}
+		}
+	}
+	if len(parked) != 3 {
+		t.Fatalf("parked %v, want the three allowed asks", parked)
+	}
+	if got, _ := st.Get(kid.ID); got.Status != store.StatusPaused {
+		t.Fatalf("kid is %s after pause, want paused", got.Status)
+	}
+	if got, _ := st.Get(stranger.ID); got.Status != store.StatusPaused {
+		t.Fatalf("stranger is %s after a forced pause, want paused", got.Status)
+	}
+}

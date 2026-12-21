@@ -496,12 +496,7 @@ async function openTask(id) {
   if (typeof revealCard === "function") revealCard(id);
   current = await api(`/v1/tasks/${id}`);
   if (typeof loadHomes === "function") await loadHomes();
-  document.getElementById("d-title").textContent = current.display_title;
-  document.getElementById("d-chips").innerHTML = [
-    `<span class="chip">${esc(current.runner || "?")}</span>`,
-    (typeof homePathChips === "function" && homePathChips(current)) ||
-      (current.worktree ? `<span class="chip">${esc(current.worktree)}</span>` : "")
-  ].join("");
+  paintDetailHead(current);
   // The session's own account, when there is one. Editable, because deciding
   // an account was wrong is the operator's call, and read-only text somebody
   // disagrees with is worse than no text.
@@ -551,6 +546,42 @@ async function openTask(id) {
       : `<span class="dis"><button class="no small" disabled>terminate</button>${helpTip("Nothing is running under atrium, so there is nothing to stop. If the agent runs in a terminal of its own, close it there.")}</span>`
   ].join("");
   detail.showModal();
+}
+
+// THE HEAD IS THE CARD, NOT A FORM ABOUT IT (u-096). A dormant card opened from the switcher showed a plain dialog: no
+// name to copy, nothing saying it was asleep, none of its colours. So the dialog wears the card's palette, the head is
+// its switcher row with the dormant or paused chip, the `@alias` pill and the path chip carry the copy glyph the
+// terminal bar carries, and the runner panel says what resume will do.
+function paintDetailHead(t) {
+  const asleep = dormantOn(t);
+  const paused = !asleep && cardPaused(t);
+  const wear = detailWear(t);
+  detail.className = "wide" + (wear ? wear.cls : "");
+  detail.setAttribute("style", wear ? wear.style : "");
+  const row = document.getElementById("d-row");
+  row.className = "card tab dt-row" + (wear ? wear.cls : "") + (asleep ? " dormant" : "") + (paused ? " paused" : "");
+  document.getElementById("d-title").textContent = t.display_title;
+  document.getElementById("d-where").textContent = terminalLabel(t) || t.worktree || "";
+  document.getElementById("d-state").innerHTML = asleep ? `<span class="dmark"></span>`
+    : paused ? `<span class="pmark"></span>` : workingNow(t) ? `<i class="tkidspin"></i>` : "";
+  document.getElementById("d-chips").innerHTML = `<span class="chip">${esc(t.runner || "?")}</span>` +
+    (asleep ? `<span class="chip dchip">dormant</span>` : paused ? `<span class="chip pchip">paused</span>` : "");
+  const pathChip = (typeof homePathChips === "function" && homePathChips(t)) || (t.worktree
+    ? `<span class="chip path" data-path="${esc(t.worktree)}"><button type="button" class="copybit" data-tip="copy this path"
+        onclick="event.stopPropagation();copyPath(this.parentNode)">${copyIcon()}</button><span class="ptext">${esc(t.worktree)}</span></span>`
+    : "");
+  const handle = t.alias ? fullHandle(t) : "";
+  document.getElementById("d-pills").innerHTML = (t.alias
+    ? `<span class="tname"><strong class="as-alias">${aliasText(t).replace(/^@/, `<span class="at">@</span>`)}</strong
+        ><button type="button" class="copybit" data-tip="copy ${esc(handle)}" aria-label="copy ${esc(handle)}"
+        onclick="copyAliasHandle(this, '${esc(t.alias)}', '${esc(handle)}')">${copyIcon()}</button></span>`
+    : "") + `<span class="chips d-pathchips">${pathChip}</span>`;
+  const says = document.getElementById("d-says");
+  says.hidden = !asleep && !paused;
+  says.textContent = asleep
+    ? "Parked " + (firstSeen(t.parked_at) ? firstSeen(t.parked_at) + " " : "") + "after sitting idle. Nothing is running: no cpu, no memory. " +
+      "Resume wakes it and picks the same conversation up."
+    : paused ? "Paused. Nothing is running: no cpu, no memory. Resume starts it again on the same conversation." : "";
 }
 
 // Reads its arguments off `current` rather than carrying a worktree path

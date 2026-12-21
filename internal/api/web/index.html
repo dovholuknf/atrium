@@ -1900,13 +1900,15 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <!-- The agent pack the hub gives every room. Hidden until the hub answers. See js/hubpack.js. -->
     <div class="field" id="s-ap-row" hidden>
       <span class="eyebrow">agent pack
-        <span class="help" tabindex="0" data-tip="A git repository on the hub's github mirror, as owner/name. Every room installs its agents and skills, and what its atrium-pack.yaml names, and follows the branch. Empty turns the pack off. Saving tells every room to apply it at once.">?</span></span>
+        <span class="help" tabindex="0" data-tip="A git repository on the hub's github mirror, as owner/name. Every room installs its agents and skills, and what its atrium-pack.yaml names, and follows the branch. Empty turns the pack off. Saving tells every room to apply it at once. The layout below is held by the hub and used in place of the repository's own file.">?</span></span>
       <div class="picker">
         <input type="text" id="s-ap-repo" placeholder="owner/name" spellcheck="false">
         <input type="text" id="s-ap-branch" placeholder="main" spellcheck="false">
         <button type="button" id="s-ap-save" onclick="saveHubPack()">save</button>
         <button type="button" id="s-ap-apply" onclick="applyHubPackNow()">apply to all rooms now</button>
       </div>
+      <textarea id="s-ap-manifest" rows="8" spellcheck="false"
+        placeholder="layout (atrium-pack.yaml): runners: claude: memory: ..., files: ..., env: ... Empty uses the repository's own file, when it has one."></textarea>
       <span class="hintline" id="s-ap-msg"></span>
     </div>
 
@@ -3767,13 +3769,26 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
      of the card itself, each on its own panel: the runner, its tags, its bell
      and its mark. `.dlg-cols` in css/dialogs.css. -->
 <dialog id="detail" class="wide">
-  <div class="dlg-head">
+  <!-- THE HEAD IS THE CARD'S OWN SWITCHER ROW, edge to edge: its state mark, its name, where it lives, and the
+       dormant or paused chip, in the card's colours (u-096). Under it the name to mention it by and its path, drawn
+       as the terminal bar draws them, each with the copy glyph inside. The buttons sit on a plate of their own over
+       the row's corner, so a dormant row's stripes never run under them. -->
+  <div class="dlg-head d-head">
     <div class="grow">
-      <div class="d-titlerow"><h2 id="d-title"></h2><div class="chips" id="d-chips"></div></div>
+      <div class="term-list dt-rowwrap"><div class="card tab dt-row" id="d-row">
+        <div class="card-line">
+          <div class="title"><span class="tstate" id="d-state"></span><span class="tstack"
+            ><h2 id="d-title" class="tname"></h2><span class="tpath" id="d-where"></span></span></div>
+          <span class="chips" id="d-chips"></span>
+        </div>
+      </div></div>
+      <div class="term-bar d-pills" id="d-pills"></div>
     </div>
-    <button type="button" class="no" onclick="forgetCurrent()">forget this card</button>
-    <button onclick="detail.close()"
-      data-tip="every field here is written when you leave it, so this only closes">close</button>
+    <div class="d-headbtns">
+      <button type="button" class="no" onclick="forgetCurrent()">forget this card</button>
+      <button onclick="detail.close()"
+        data-tip="every field here is written when you leave it, so this only closes">close</button>
+    </div>
   </div>
   <div class="dlg-body">
    <div class="dlg-cols">
@@ -3857,6 +3872,8 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <section class="dlg-sec">
     <div class="field">
       <label class="eyebrow">runner</label>
+      <!-- What a dormant or paused card is doing, which is nothing, and what resume does about it. -->
+      <p class="d-says" id="d-says" hidden></p>
       <div class="toolbar" id="d-runner"></div>
     </div>
     </section>

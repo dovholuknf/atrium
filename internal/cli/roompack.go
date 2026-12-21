@@ -62,7 +62,12 @@ func packSyncLoop(ctx context.Context, room string, d wire.Dialer, agent string)
 			log.Printf("[pack] %s", msg)
 			last = msg
 		}
-		t.Reset(packSyncEvery)
+		// a pass that failed (the hub restarting, a clone that did not finish) is tried again soon, not in five minutes
+		if packSyncFailure() != "" {
+			t.Reset(time.Minute)
+		} else {
+			t.Reset(packSyncEvery)
+		}
 	}
 }
 
@@ -83,12 +88,14 @@ func packSyncOnce(ctx context.Context, room string, d wire.Dialer, agent string)
 		return err.Error()
 	}
 	spec := &roomspec.Spec{Version: 1, Name: room, OS: runtime.GOOS, Account: roomspec.OSFS{}.Login(), Packs: packs}
-	steps := roomspec.SyncPacks(spec, ad, roomspec.Host{FS: roomspec.OSFS{}, Env: roomspec.OSEnv{}, Tools: execTools{},
+	steps := roomspec.SyncPacks(spec, ad, roomspec.Host{FS: roomspec.OSFS{}, Env: roomspec.OSEnv{}, Tools: execTools{}, Checkout: roomspec.LinkedCheckout,
 		Fetch: packFetcher{hubAddr: agent, hidden: true}})
 	var parts, failed []string
 	for _, s := range steps {
 		parts = append(parts, fmt.Sprintf("%s %s %s", s.Step, s.Status, s.Detail))
-		if s.Status == roomspec.StatusFail {
+		// a pack step that only warned wrote no record (a folder on its way is a link, or no source), so the room would
+		// otherwise say "no agent pack installed" with no reason. Say why on its row.
+		if s.Status == roomspec.StatusFail || (s.Status == roomspec.StatusWarn && strings.HasPrefix(s.Step, "agent-pack")) {
 			failed = append(failed, s.Detail)
 		}
 	}
@@ -127,5 +134,8 @@ func roomPacks(ctx context.Context, d wire.Dialer, room string) ([]roomspec.Pack
 	if why := roomspec.CheckPackArg(pk.Repo, pk.Branch); why != "" {
 		return nil, fmt.Errorf("the hub's agent pack %s is not used: %s", pk.Repo, why)
 	}
-	return []roomspec.Pack{{Runner: "claude", Repo: pk.Repo, Branch: pk.Branch}}, nil
+	if err := roomspec.CheckManifestText(pk.Manifest); err != nil {
+		return nil, fmt.Errorf("the hub's agent pack layout is not used: %v", err)
+	}
+	return []roomspec.Pack{{Runner: "claude", Repo: pk.Repo, Branch: pk.Branch, Manifest: pk.Manifest}}, nil
 }
