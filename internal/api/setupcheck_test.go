@@ -78,6 +78,25 @@ func TestTheSetupCheckReportsEachInstalledPacksCommit(t *testing.T) {
 	}
 }
 
+func TestAMissingToolchainIsOnTheSetupCheck(t *testing.T) {
+	s := &Server{ToolchainMissing: func() map[string]any { return map[string]any{"tools": []string{"go", "make"}} }}
+	rec := httptest.NewRecorder()
+	s.setupCheck(rec, httptest.NewRequest("GET", "/v1/setup-check", nil))
+	var out struct {
+		Issues []checkIssue `json:"issues"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, i := range out.Issues {
+		found = found || i.ID == "toolchain" && strings.Contains(i.Text, "go and make")
+	}
+	if !found {
+		t.Errorf("the missing tools are not listed: %+v", out.Issues)
+	}
+}
+
 func TestAFailedPackApplyIsOnTheSetupCheckAndThePackSyncRouteStartsOne(t *testing.T) {
 	started := 0
 	why := "agent pack apply failed: could not get the pack o/a"
@@ -112,5 +131,14 @@ func TestAFailedPackApplyIsOnTheSetupCheckAndThePackSyncRouteStartsOne(t *testin
 	(&Server{}).packSync(rec, httptest.NewRequest("POST", "/v1/pack-sync", nil))
 	if rec.Code != 404 {
 		t.Errorf("a room that does not follow = %d", rec.Code)
+	}
+}
+
+func TestAClaudeSettingsIssueIsOnTheSetupCheck(t *testing.T) {
+	s := &Server{ClaudeSettingsIssues: func(string) []string { return []string{"autoCompactWindow is not set"} }}
+	rec := httptest.NewRecorder()
+	s.setupCheck(rec, httptest.NewRequest("GET", "/v1/setup-check", nil))
+	if !strings.Contains(rec.Body.String(), `"id":"claudesettings"`) {
+		t.Errorf("not listed: %s", rec.Body.String())
 	}
 }

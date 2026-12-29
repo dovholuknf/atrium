@@ -1,21 +1,12 @@
 #!/usr/bin/env bash
-# What scripts/cut-release.sh REFUSES, asserted rather than believed.
+# What scripts/cut-release.sh refuses, tested against a throwaway git repository.
 #
 #   scripts/check-release.sh
 #
-# The valuable half of a release script is the half that says no, and that half
-# is only ever exercised on the day it matters, which is the day you least want
-# to find out it was wrong. So the refusals are tested here, against a throwaway
-# git repository that holds nothing but the script itself.
+# Each refusal has its own exit code and the test asserts it, so a refusal for the wrong reason fails.
 #
-# THE TEST ASSERTS THE EXIT CODE, not just a failure. `cut-release.sh` gives
-# each refusal its own number for exactly this reason: a test that only checks
-# for non-zero passes when the script refuses for the wrong reason, which is how
-# a dirty-tree check quietly becomes a syntax error nobody noticed.
-#
-# `--preflight` is what makes this cheap. It runs the refusals and stops before
-# anything is built, so the whole file takes about a second and needs neither a
-# Go toolchain nor the network.
+# `--preflight` runs the refusals and stops before anything is built, so this needs neither a Go toolchain nor the
+# network.
 
 set -uo pipefail
 
@@ -38,10 +29,7 @@ for v in v0.1.0 v0.1.0-rc1 v0.1.1 v0.2.0 v0.3.0 v0.5.0; do echo "notes for $v" >
 git add -A
 git commit -qm "the commit under test"
 
-# Every case runs the script and compares the code it exited with to the code
-# the refusal is documented as. The output is kept and only shown when a case
-# fails, because a passing suite that prints forty lines per case is a suite
-# nobody reads the end of.
+# Runs the script and compares its exit code to the documented one. The output is shown only when a case fails.
 expect() {
   local want="$1" label="$2"
   shift 2

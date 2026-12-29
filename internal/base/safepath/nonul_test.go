@@ -12,8 +12,4 @@ func TestNoNULKeepsAPathAndRefusesANUL(t *testing.T) {
 	if got := NoNUL("/a\x00b"); got != "\x00" {
 		t.Fatalf("got %q", got)
 	}
-	got := NoNULs([]string{"x", "y\x00"})
-	if len(got) != 2 || got[0] != "x" || got[1] != "\x00" {
-		t.Fatalf("got %q", got)
-	}
 }

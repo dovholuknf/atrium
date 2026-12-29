@@ -114,7 +114,7 @@ func Describe(path, version, goos, arch string) (Build, error) {
 	if err != nil {
 		return Build{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	st, err := f.Stat()
 	if err != nil {
 		return Build{}, err
@@ -171,7 +171,7 @@ func forRoom(builds []Build, hi hello) *Build {
 // the room naming a file. A room asking for a path would be a room reading the
 // hub's disk.
 func (h *Hub) serveUpgrade(conn net.Conn, hi hello) {
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	h.mu.Lock()
 	builds := h.builds
 	h.mu.Unlock()
@@ -187,7 +187,7 @@ func (h *Hub) serveUpgrade(conn net.Conn, hi hello) {
 		_ = writeJSON(conn, welcome{OK: false, Error: err.Error()})
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	// STILL THE FILE THAT WAS DESCRIBED? Hashed at startup, and a release
 	// directory is a place somebody drops new files into while the hub runs.
 	// The room's own check is what makes this safe, so this exists to SAY so:
@@ -338,7 +338,7 @@ func (r *Room) fetchUpgrade(ctx context.Context, o Offer) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	br := bufio.NewReader(conn)
 	if _, err := sayHello(conn, br, hello{
@@ -363,7 +363,7 @@ func (r *Room) fetchUpgrade(ctx context.Context, o Offer) error {
 	// Removed on every failure path. A half written binary left beside the
 	// real one is the kind of litter somebody eventually runs by accident.
 	defer func() {
-		f.Close()
+		_ = f.Close()
 		if _, err := os.Stat(tmp); err == nil {
 			_ = os.Remove(tmp)
 		}

@@ -139,9 +139,7 @@ func TestFakeRunnerDrivesTheCardThroughEveryHook(t *testing.T) {
 	}
 }
 
-// A message delivered at turn end continues the turn, and the Stop that ends
-// the continued turn carries `stop_hook_active`. That Stop still reaches the
-// room, so the card goes back to needs-input instead of staying running.
+// The Stop that ends a continued turn carries `stop_hook_active`, and must still reach the room.
 func TestFakeRunnerContinuedTurnStillEnds(t *testing.T) {
 	for _, r := range runnerShapes {
 		if r.rename != nil {
@@ -199,9 +197,7 @@ func TestFakeRunnerContinuedTurnStillEnds(t *testing.T) {
 	}
 }
 
-// A peer's say with `when: "done"` waits out the turn and is carried by that
-// runner's real Stop hook, which continues the turn with it. See
-// internal/daemon/saywhen.go.
+// See internal/daemon/saywhen.go.
 func TestFakeRunnerDoneSayRidesTheStopHook(t *testing.T) {
 	for _, r := range runnerShapes {
 		if r.rename != nil {
@@ -287,13 +283,8 @@ func TestFakeRunnerDoneSayRidesTheStopHook(t *testing.T) {
 	}
 }
 
-// A review panel: the parent starts two subagents in the background and its
-// turn ends with both still working. Each report wakes the parent, which reads
-// it and stops again. Only the Stop that leaves nothing running moves the card
-// to needs-input, which is what rings the board.
-//
-// Claude only. The payloads are the ones a live Claude Code sent on 2026-09-28:
-// the parent's Stop lists `background_tasks`. Codex sends no such field.
+// A parent's turn ends with two subagents still working, and each report wakes it. Only the Stop that leaves nothing
+// running moves the card to needs-input. The payloads are from a live Claude Code.
 func TestFakeRunnerSubagentsDoNotEndTheTurn(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real work")
@@ -392,10 +383,7 @@ func TestFakeRunnerSubagentsDoNotEndTheTurn(t *testing.T) {
 		status: store.StatusNeedsInput, activity: daemon.ActivityIdle})
 }
 
-// Every runner profile that names a hooks target has payloads here, and every
-// hooks target belongs to a profile. Gemini and ollama have none, so there is
-// nothing of theirs to fire, and the day one gets a target this fails until it
-// gets a row in runnerShapes.
+// A new hooks target fails here until it has a row in runnerShapes.
 func TestFakeRunnerCoversEveryHooksTarget(t *testing.T) {
 	covered := map[string]bool{}
 	for _, r := range runnerShapes {
@@ -425,11 +413,7 @@ func TestFakeRunnerCoversEveryHooksTarget(t *testing.T) {
 	}
 }
 
-// Every flag atrium writes into a hooks file is one the subcommand declares.
-//
-// The fake runner cannot see this on its own: a hook command ignores a flag it
-// does not know rather than fail the session, so a dropped flag would pass
-// there and quietly lose what it carried.
+// A hook command ignores a flag it does not know, so a dropped flag would pass everywhere else.
 func TestEveryWrittenHookFlagIsDeclared(t *testing.T) {
 	root := newRoot()
 	for _, target := range claudeconf.Targets {
@@ -472,7 +456,7 @@ func TestAHookNeverExitsNonZeroOnABadLine(t *testing.T) {
 	was := os.Stderr
 	if devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
 		os.Stderr = devnull
-		defer func() { os.Stderr = was; devnull.Close() }()
+		defer func() { os.Stderr = was; _ = devnull.Close() }()
 	}
 	if code := run([]string{"hook", "install", "--no-such-flag"}); code == 0 {
 		t.Error("a typo on `hook install` exited 0, and a person typed that")
@@ -554,7 +538,7 @@ func runHookLine(t *testing.T, line, payload string) int {
 	if err == nil {
 		was := os.Stdout
 		os.Stdout = devnull
-		defer func() { os.Stdout = was; devnull.Close() }()
+		defer func() { os.Stdout = was; _ = devnull.Close() }()
 	}
 	return run(hookArgs(t, line))
 }
@@ -649,7 +633,7 @@ func startTestDaemon(t *testing.T) (agentAddr, humanAddr string) {
 			<-done
 			d.WaitActivity()
 			d.WaitCapabilities()
-			d.Close()
+			_ = d.Close()
 		}
 		up, died := false, false
 		testwait.Poll(5*time.Second, func() bool {
@@ -667,7 +651,7 @@ func startTestDaemon(t *testing.T) (agentAddr, humanAddr string) {
 		})
 		if died {
 			lastErr = runErr
-			d.Close()
+			_ = d.Close()
 			continue
 		}
 		if !up {
@@ -688,7 +672,7 @@ func ptyHostOff(t *testing.T, dbPath string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if err := st.SetSetting(store.SettingPtyHost, "off"); err != nil {
 		t.Fatal(err)
 	}
@@ -703,7 +687,7 @@ func freeAddrs(t *testing.T) (string, string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer l.Close()
+		defer func() { _ = l.Close() }()
 		addrs = append(addrs, l.Addr().String())
 	}
 	return addrs[0], addrs[1]

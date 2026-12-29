@@ -73,14 +73,6 @@ func (s *rigSnap) publish(t *testing.T, root string, names, sha []string) {
 	s.mu.Unlock()
 }
 
-func removeSnapshots() {
-	snaps.mu.Lock()
-	defer snaps.mu.Unlock()
-	for _, d := range snaps.dirs {
-		_ = os.RemoveAll(d)
-	}
-}
-
 // copyTree copies a folder of files, keeping their modes.
 func copyTree(t *testing.T, src, dst string) {
 	t.Helper()
@@ -101,13 +93,13 @@ func copyTree(t *testing.T, src, dst string) {
 		if err != nil {
 			return err
 		}
-		defer in.Close()
+		defer func() { _ = in.Close() }()
 		out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm()|0o200)
 		if err != nil {
 			return err
 		}
 		if _, err := io.Copy(out, in); err != nil {
-			out.Close()
+			_ = out.Close()
 			return err
 		}
 		return out.Close()

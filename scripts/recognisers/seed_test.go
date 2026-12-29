@@ -7,8 +7,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/rules"
 )
 
-// THE BUILT-IN ROWS READ AND RECOGNISE A PULL REQUEST however it was copied: the PR page, its changes tab, its files
-// tab, a comment anchor.
+// The built-in rows recognise a pull request however it was copied: the PR page, its changes tab, its files tab, a
+// comment anchor.
 func TestTheSeedRecognisesAGitHubPullRequest(t *testing.T) {
 	seed, err := Seed()
 	if err != nil {

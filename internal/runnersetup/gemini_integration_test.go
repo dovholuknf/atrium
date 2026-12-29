@@ -176,7 +176,9 @@ func TestGeminiTrustFollowsGeminiCLIHome(t *testing.T) {
 func TestGeminiLaunchTrustsAWorktreeInsideARoot(t *testing.T) {
 	env, root := geminiHome(t)
 	wt := filepath.Join(root, "repo", "branch")
-	os.MkdirAll(wt, 0o700)
+	if err := os.MkdirAll(wt, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	note, err := geminiLaunch(env, wt)
 	if err != nil || note == "" {
 		t.Fatalf("a launch inside a root should trust the folder, note %q err %v", note, err)
@@ -197,7 +199,9 @@ func TestGeminiLaunchLeavesOutsideFoldersAndNosAlone(t *testing.T) {
 		t.Fatal("a launch outside every root must write nothing")
 	}
 	wt := filepath.Join(root, "no")
-	os.MkdirAll(wt, 0o700)
+	if err := os.MkdirAll(wt, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	writeFile(t, trustFile(env), `{"`+filepath.ToSlash(wt)+`": "DO_NOT_TRUST"}`)
 	if note, _ := geminiLaunch(env, wt); note != "" {
 		t.Fatal("a launch overrode a DO_NOT_TRUST rule")

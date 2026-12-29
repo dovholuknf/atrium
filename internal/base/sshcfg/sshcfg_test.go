@@ -237,7 +237,7 @@ func TestBlockHubWritesHubIntoTheProxyCommand(t *testing.T) {
 	}
 }
 
-// THE LOGIN THE ROOM PUBLISHED GOES INTO ITS BLOCK, so `ssh room-d` needs no user, and a room with none gets no line.
+// The login the room published goes into its block, so `ssh room-d` needs no user. A room with none gets no line.
 func TestAddHubUsersWritesTheUserIntoTheBlock(t *testing.T) {
 	h := home(t)
 	_, err := AddHubUsers(h, exeNix, "linux", "", []string{"room-d", "room-g", "room-e"}, map[string]string{"room-d": "claude", "room-g": "localai"})
@@ -255,7 +255,9 @@ func TestAddHubUsersWritesTheUserIntoTheBlock(t *testing.T) {
 	if res, _ := AddHubUsers(h, exeNix, "linux", "", []string{"room-d"}, map[string]string{"room-d": "claude"}); res.Changed {
 		t.Fatal("the same input changed the file")
 	}
-	AddHubUsers(h, exeNix, "linux", "", []string{"room-d"}, map[string]string{"room-d": "other"})
+	if _, err := AddHubUsers(h, exeNix, "linux", "", []string{"room-d"}, map[string]string{"room-d": "other"}); err != nil {
+		t.Fatal(err)
+	}
 	if text = read(t, own); !strings.Contains(text, "Host room-d.atrium\n  User other\n") || strings.Contains(text, "User claude") {
 		t.Fatalf("not replaced:\n%s", text)
 	}
@@ -289,7 +291,7 @@ func TestAddMigratesAnOldHostBlockToTheNameAsTyped(t *testing.T) {
 	}
 }
 
-// A BLOCK WRITTEN BEFORE THE SUFFIX IS RENAMED when the file is rewritten, and one already renamed is left alone.
+// A block written without the suffix is renamed when the file is rewritten, and one already renamed is left alone.
 func TestBareHostLineGainsTheSuffix(t *testing.T) {
 	b := block{room: "room-d", text: "Host room-d\n  HostKeyAlias room-d.atrium\n"}
 	want := "Host room-d.atrium\n  HostKeyAlias room-d.atrium\n"

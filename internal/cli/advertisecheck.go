@@ -7,20 +7,11 @@ import (
 	"time"
 )
 
-// advertiseEvery is how often a running hub looks again. A DHCP lease moves the machine
-// under a hub that is still up, and the address in every join string and in `room.json`
-// is then wrong with nothing to say so.
+// advertiseEvery is how often a running hub looks again, since a DHCP lease can move the machine.
 const advertiseEvery = 5 * time.Minute
 
-// advertiseProblem says why `adv` (host:port, what rooms are told to dial) does not name this machine,
-// or "" when it does or when that cannot be told.
-//
-// A WARNING, NEVER A REFUSAL. A name or an address can legitimately belong to a forwarder or a
-// load balancer in front of this machine, so the hub starts anyway. What it must not do is
-// stay quiet: a stale address looks exactly like a room that never tries.
-//
-// `local` lists this machine's interface addresses and `lookup` resolves a name, both passed
-// in so a test needs neither a network nor a DHCP lease.
+// advertiseProblem says why `adv` does not name this machine, or "" when it does or that cannot be told. A warning
+// only: the address may belong to a forwarder.
 func advertiseProblem(adv string, local func() ([]net.IP, error), lookup func(string) ([]string, error)) string {
 	host, _, err := net.SplitHostPort(adv)
 	if err != nil || host == "" {
@@ -84,9 +75,7 @@ func interfaceIPs() ([]net.IP, error) {
 	return out, nil
 }
 
-// watchAdvertise checks the advertised address now and every advertiseEvery, saying so LOUDLY
-// when it is not this machine and again when it is right once more. Said on a change and
-// not on every tick, so a hub left wrong for a week is not a week of the same line.
+// watchAdvertise checks the advertised address now and every advertiseEvery, and logs only a change.
 func watchAdvertise(ctx context.Context, adv string) {
 	wrong := false
 	check := func(first bool) {

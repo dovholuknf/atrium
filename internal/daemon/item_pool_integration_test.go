@@ -3,6 +3,7 @@
 package daemon
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -291,4 +292,36 @@ func learningsAlerts(t *testing.T, d *Daemon, taskID string) int {
 		}
 	}
 	return n
+}
+
+// A FAILED SEND UNDOES THE RECORD: the item is queued again, with no card, so the next pass can hand it over.
+func TestAFailedPoolSendPutsTheItemBackInTheQueue(t *testing.T) {
+	d := testDaemon(t)
+	peerCard(t, d, "orchestrator")
+	card := poolCard(t, d, "rev1", "reviewer")
+	db, err := sql.Open("sqlite", d.opts.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.Exec(`CREATE TRIGGER no_msgs BEFORE INSERT ON message BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Skipf("cannot make the send fail: %v", err)
+	}
+
+	a := submit(t, d, "reviewer", "review it", "", "orchestrator")
+	if got := itemState(t, d, a.ID); got.State != store.ItemQueued || got.TaskID != "" {
+		t.Fatalf("a failed send left the item assigned: %+v", got)
+	}
+	queued, err := d.st.ItemsQueued("reviewer")
+	if err != nil || len(queued) != 1 || queued[0].ID != a.ID {
+		t.Fatalf("queue %v %v, want the item back", queued, err)
+	}
+
+	if _, err := db.Exec(`DROP TRIGGER no_msgs`); err != nil {
+		t.Fatal(err)
+	}
+	d.feedPool("reviewer")
+	if got := itemState(t, d, a.ID); got.State != store.ItemRunning || got.TaskID != card.ID {
+		t.Fatalf("the next pass did not hand it over: %+v", got)
+	}
 }

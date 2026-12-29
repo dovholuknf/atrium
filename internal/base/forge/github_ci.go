@@ -213,13 +213,12 @@ func (g *github) Download(ctx context.Context, ref Ref, runID int64, name, dest 
 	if rel, err := filepath.Rel(dest, dir); err != nil || strings.HasPrefix(rel, "..") {
 		return nil, fmt.Errorf("that artifact name does not make a folder under the hub's download folder")
 	}
-	// ONE DOWNLOAD OF A FOLDER AT A TIME, so two asks for the same artifact do not unpack over each other. The second
+	// One download of a folder at a time, so two asks for the same artifact do not unpack over each other. The second
 	// finds the first's folder and reads it.
 	mu := dirLock(dir)
 	mu.Lock()
 	defer mu.Unlock()
-	// IN USE FROM HERE UNTIL THE CALLER RELEASES IT, so no prune, this one's or another download's, takes the folder
-	// while it is scanned or read.
+	// In use from here until the caller releases it, so no prune takes the folder while it is scanned or read.
 	release := acquire(dir)
 	kept := false
 	defer func() {
@@ -244,7 +243,7 @@ func (g *github) Download(ctx context.Context, ref Ref, runID int64, name, dest 
 	if err != nil {
 		return nil, fmt.Errorf("the hub could not make a folder under %s: %w", filepath.Dir(dir), err)
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	// gh never unpacks: it writes the zip to a file, bounded to the compressed size the forge listed plus a margin, and
 	// atrium unpacks it below with its own bounds.
 	zipPath := filepath.Join(tmp, ".artifact.zip")
@@ -259,9 +258,12 @@ func (g *github) Download(ctx context.Context, ref Ref, runID int64, name, dest 
 	args = append(args, fmt.Sprintf("repos/%s/%s/actions/artifacts/%d/zip", ref.Org, ref.Repo, found.ID))
 	_, err = g.run(ctx, Cmd{Name: g.cmd, Args: args, Timeout: ghDownloadTimeout, Limit: int(min(maxBytes, found.Size+(1<<20))),
 		Sink: zf})
-	zf.Close()
+	cerr := zf.Close()
 	if err != nil {
 		return nil, access(g.cmd, host(ref), err)
+	}
+	if cerr != nil {
+		return nil, fmt.Errorf("the hub could not write %s: %w", zipPath, cerr)
 	}
 	if err := unzipBounded(zipPath, tmp, maxBytes); err != nil {
 		return nil, err
@@ -322,7 +324,7 @@ func ReadFile(d *CIDownload, rel string, lines int) error {
 	if err != nil {
 		return fmt.Errorf("the artifact has no file %q. its files are listed in `files`", rel)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if st, err := f.Stat(); err != nil || st.IsDir() {
 		return fmt.Errorf("%q is a folder, not a file", rel)
 	}
@@ -402,15 +404,15 @@ func dirLock(dir string) *sync.Mutex {
 	return m.(*sync.Mutex)
 }
 
-// unzipBounded unpacks a zip into dir, counting the bytes of every entry AS IT IS WRITTEN, so an entry that says it is
-// small and is not, or a zip of many small ones, stops at maxBytes in all. An entry name that is absolute or leaves
-// dir, and anything that is not a plain file or folder, is refused.
+// unzipBounded unpacks a zip into dir. It counts the bytes of every entry as they are written, because a header may lie
+// about the size, and stops at maxBytes in all. It refuses an entry name that is absolute or leaves dir, and anything
+// that is not a plain file or folder.
 func unzipBounded(zipPath, dir string, maxBytes int64) error {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return fmt.Errorf("the artifact is not a readable zip: %w", err)
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	if len(zr.File) > maxZipEntries {
 		return fmt.Errorf("the artifact has %d entries, over the %d the hub unpacks", len(zr.File), maxZipEntries)
 	}
@@ -447,13 +449,16 @@ func unzipBounded(zipPath, dir string, maxBytes int64) error {
 		}
 		n, err := io.Copy(out, io.LimitReader(in, maxBytes-total+1))
 		in.Close()
-		out.Close()
+		cerr := out.Close()
 		total += n
 		if total > maxBytes {
 			return fmt.Errorf("the artifact is over the %d byte cap once unpacked, so it was stopped and removed", maxBytes)
 		}
 		if err != nil {
 			return err
+		}
+		if cerr != nil {
+			return cerr
 		}
 	}
 	return nil
@@ -527,10 +532,9 @@ func globDepth(root string, depth int) []string {
 
 var reservedName = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])$`)
 
-// safeEntryName says whether a zip entry's name is a plain relative path, JUDGED THE SAME ON EVERY OS, since the hub
-// may run on Windows and a zip made anywhere unpacks there. No colon (a drive or a stream), no backslash, no control
-// character, no empty, `.` or `..` part, no part ending in a dot or a space, and no Windows reserved device name with
-// or without an extension.
+// safeEntryName says whether a zip entry's name is a plain relative path. It judges the same on every OS, since the hub
+// may run on Windows. No colon (a drive or a stream), no backslash, no control character, no empty, `.` or `..` part,
+// no part ending in a dot or a space, and no Windows reserved device name with or without an extension.
 func safeEntryName(name string) bool {
 	if name == "" || strings.HasPrefix(name, "/") || strings.ContainsAny(name, ":\\") {
 		return false

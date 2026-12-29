@@ -24,10 +24,16 @@ func TestToolPathsIncludesBashCommand(t *testing.T) {
 
 func TestRepoDirsOfAFolderTheCommandEnteredIncludesItself(t *testing.T) {
 	repo := t.TempDir()
-	os.Mkdir(filepath.Join(repo, ".git"), 0o755)
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	sub := filepath.Join(repo, "slides")
-	os.Mkdir(sub, 0o755)
-	os.WriteFile(filepath.Join(sub, "a.md"), nil, 0o644)
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "a.md"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if got := heldBy("a.md", repoDirs(sub)); got != filepath.ToSlash(sub) {
 		t.Fatalf("held by %q", got)
 	}

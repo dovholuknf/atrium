@@ -27,7 +27,7 @@ func transcriptReply(t *testing.T, path, id string, at time.Time, sidechain bool
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(b))
 }
 
@@ -81,13 +81,13 @@ func TestTurnsOfReadsOnlyWhatTheTranscriptGained(t *testing.T) {
 	fh, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
 	b, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": changesBase.Add(time.Hour).Format(time.RFC3339Nano),
 		"message": map[string]any{"id": "half", "content": []map[string]any{toolUse("Edit", "/work/half.txt")}}})
-	fh.Write(b[:len(b)/2])
+	_, _ = fh.Write(b[:len(b)/2])
 	if x, _ = TurnsOf(path); len(x.edits) != 50 {
 		t.Fatalf("a half line was read: %d", len(x.edits))
 	}
-	fh.Write(b[len(b)/2:])
-	fh.WriteString("\n")
-	fh.Close()
+	_, _ = fh.Write(b[len(b)/2:])
+	_, _ = fh.WriteString("\n")
+	_ = fh.Close()
 	if x, _ = TurnsOf(path); len(x.edits) != 51 {
 		t.Fatalf("the finished line was not read: %d", len(x.edits))
 	}

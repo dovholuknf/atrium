@@ -93,7 +93,9 @@ func TestReattachLosesAndRepeatsNothing(t *testing.T) {
 	seen := append([]byte(nil), s1.all...)
 	next := s1.next
 	// the client dies mid-output
-	c1.Close()
+	if err := c1.Close(); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, 3*time.Second, "the host to notice", func() bool {
 		pc := dialT(t, addr)
 		p, err := pc.Probe()
@@ -152,12 +154,8 @@ func TestWrappedRingIsTruncatedWithRebasedCuts(t *testing.T) {
 	_, addr := testHost(t, Options{})
 	c := daemonT(t, addr)
 	sp := spawnT(t, c, "c", KindRunner, 4096, "burst", "64")
-	// THE WHOLE BURST LANDS BEFORE THE RESIZE. The claim is that a cut older than the ring is rebased to the ring
-	// start with the width in force there, which needs bytes written at 100x30 still in the ring at the attach. A
-	// resize placed while the burst is still landing can have 4096 bytes follow it before the attach, and then the
-	// ring holds only 80x24 bytes and one cut, which is right. Polling the offset past 20000 did that under load
-	// (sixteen busy processes, once in ten runs): the burst lands in one read when the box is quiet and in several
-	// when it is not. READY is what the runner prints after its burst, so the stream is read until it shows.
+	// Read the stream until READY, which the runner prints after its burst, so the whole burst lands before the resize.
+	// Otherwise 4096 bytes may follow the resize, and the ring then holds only 80x24 bytes and no older cut to rebase.
 	a0, err := c.Attach(sp.RunID, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +200,9 @@ func TestResizeAfterReattachCutsBeforeNewSizeBytes(t *testing.T) {
 	s1 := newStream(a1)
 	s1.until(t, 20*time.Second, has("T000003"))
 	next := s1.next
-	c1.Close()
+	if err := c1.Close(); err != nil {
+		t.Fatal(err)
+	}
 	c2 := daemonT(t, addr)
 	a2, err := c2.Attach(sp.RunID, next)
 	if err != nil {
@@ -331,7 +331,9 @@ func TestExitWithNoClientIsKeptAndCollected(t *testing.T) {
 			if err := c1.Write(sp.RunID, []byte(tc.cmd+"\r")); err != nil {
 				t.Fatal(err)
 			}
-			c1.Close()
+			if err := c1.Close(); err != nil {
+				t.Fatal(err)
+			}
 			time.Sleep(700 * time.Millisecond) // wait: nobody may be connected when it exits, so there is nothing to poll
 			c2 := daemonT(t, addr)
 			info := infoOf(t, c2, sp.RunID)
@@ -411,7 +413,7 @@ func TestSlowReaderIsClosedAndTheDrainCarriesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	// c is the daemon, so this raw one must take over to attach, then it never reads again.
 	pc := dialT(t, addr)
 	_ = pc
@@ -478,7 +480,9 @@ func TestIdleExit(t *testing.T) {
 		h, addr := testHost(t, Options{IdleExit: 300 * time.Millisecond})
 		c := daemonT(t, addr)
 		sp := spawnT(t, c, "c", KindRunner, 0, "echo")
-		c.Close()
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
 		select {
 		case <-h.Done():
 			t.Fatal("exited with a runner alive")
@@ -487,7 +491,9 @@ func TestIdleExit(t *testing.T) {
 		d := daemonT(t, addr)
 		_ = d.Write(sp.RunID, []byte("quit\r"))
 		waitFor(t, 10*time.Second, "exit", func() bool { return infoOf(t, d, sp.RunID).Exited })
-		d.Close()
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
 		select {
 		case <-h.Done():
 			t.Fatal("exited holding an exit nobody collected")
@@ -497,7 +503,9 @@ func TestIdleExit(t *testing.T) {
 		if err := e.Collect(sp.RunID); err != nil {
 			t.Fatal(err)
 		}
-		e.Close()
+		if err := e.Close(); err != nil {
+			t.Fatal(err)
+		}
 		select {
 		case <-h.Done():
 		case <-time.After(5 * time.Second):
@@ -534,7 +542,7 @@ func TestConcurrentCloseOfConnectionAndHost(t *testing.T) {
 		for n := 0; n < 2; n++ {
 			wg.Add(2)
 			go func() { defer wg.Done(); <-start; h.Close() }()
-			go func() { defer wg.Done(); <-start; c.Close() }()
+			go func() { defer wg.Done(); <-start; _ = c.Close() }()
 		}
 		close(start)
 		done := make(chan struct{})

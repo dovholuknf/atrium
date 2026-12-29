@@ -69,7 +69,7 @@ func hubStart(t *testing.T, keys transport.Keys, api transport.ZrokAPI) (token s
 	if err != nil {
 		t.Fatal(err)
 	}
-	return j.ShareToken, func() { ln.Close(); side.release() }
+	return j.ShareToken, func() { _ = ln.Close(); side.release() }
 }
 
 func TestAHubRestartKeepsItsZrokShareAndItsRoomsToken(t *testing.T) {
@@ -170,7 +170,7 @@ func TestAZrokFirstHubStartsWithTheControllerDownAndRebindsWhenItsShareGoes(t *t
 	first := <-api.bound
 
 	delete(api.live, "old")
-	first.Close()
+	_ = first.Close()
 	<-waited
 	goOn <- struct{}{}
 	<-api.bound

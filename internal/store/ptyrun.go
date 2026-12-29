@@ -6,11 +6,8 @@ import (
 	"time"
 )
 
-// One row per terminal start, so an exit can be filed exactly once.
-//
-// The key is the START, not the card: a card that is started again gets a new
-// run_id, so the exit of a later start is never taken for an earlier one. A pid
-// is reused and two clocks disagree, which is why neither is the key.
+// One row per terminal start, so an exit is filed exactly once. The key is the start and not the card, because a card
+// is started many times.
 
 const (
 	// RunKindRunner is a card's runner, and RunKindShell is the plain shell
@@ -154,17 +151,12 @@ type ExitFiling struct {
 	Why string
 }
 
-// FileExit records an exit AT MOST ONCE per (task_id, run_id) and reports
-// whether this call was the one that did.
+// FileExit records an exit at most once per (task_id, run_id) and reports whether this call did it.
 //
-// The row's mark, the `why` and the `exited` event commit together, so a crash
-// between them cannot file twice or lose the exit. A second call for the same
-// pair changes nothing and returns false with no error. A run that was never
-// recorded (a terminal a crashed daemon started before its row landed) gets a
-// row here, already marked, so it too can only be filed once.
+// The row's mark, the `why` and the `exited` event commit together. A second call for the same pair changes nothing and
+// returns false with no error. A run that was never recorded gets a row here, already marked.
 //
-// An empty RunID is the one exception: it has no identity to be idempotent on,
-// so it files every time, exactly as an exit did before runs had ids.
+// An empty RunID has no identity, so it files every time.
 func (s *Store) FileExit(f ExitFiling) (bool, error) {
 	filed := false
 	err := s.inTx(func(tx *Tx) error {

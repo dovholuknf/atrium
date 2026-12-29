@@ -4,18 +4,12 @@
 // Loading this installs the clock into Node and finds Chromium. If Playwright or its browser is missing it prints why and
 // exits 0: the headless check skips rather than fails, the same way check-board.sh treats node itself.
 
-// One clock for the whole suite, so no section depends on the time of day the
-// run happens to start. A fixture built from Date.now() and checked as HH:MM
-// broke whenever the real time sat near midnight, because the board then
-// rightly says "tomorrow 00:04". So the run is SHIFTED, not frozen: Date.now()
-// and a no-argument `new Date()` answer real time plus a constant, which keeps
-// timers, debounces and performance.now working while every run starts at noon,
-// twelve hours from either midnight. Node and every browser context take the
-// same offset, so a fixture built in Node agrees with the page reading it.
-//   HEADLESS_CLOCK=real    no shift at all, for debugging against the real time
+// One clock for the whole suite, so no section depends on the time of day. It is shifted and not frozen: Date.now() and
+// a no-argument `new Date()` answer real time plus a constant, so timers and performance.now work and every run starts
+// at noon. Node and every browser context take the same offset.
+//   HEADLESS_CLOCK=real    no shift at all
 //   HEADLESS_CLOCK=23:58   start the run at that local time instead of noon
-// A context that must see the real clock says so: newContext(o, { realClock: true }).
-// Workers do not get it, and no section here runs one that reads the time.
+// A context that must see the real clock says so: newContext(o, { realClock: true }). Workers do not get the shift.
 function clockOffset() {
   const spec = process.env.HEADLESS_CLOCK || "12:00";
   if (spec === "real") return 0;
@@ -29,11 +23,9 @@ function clockOffset() {
   return target.getTime() - now.getTime();
 }
 const CLOCK_OFFSET = clockOffset();
-// Written as a function so the very same text runs in Node and, stringified, in
-// the page. A Proxy rather than a subclass keeps Date.prototype, instanceof and
-// Date.name exactly as they were: only construct, apply and now are answered here.
-// A section that replaces Date.now (to jump past a cap) replaces the proxy's `now`, never the real one, or the
-// shifted clock would call the replacement that calls it back.
+// Written as a function so the same text runs in Node and, stringified, in the page. A Proxy keeps Date.prototype,
+// instanceof and Date.name as they were: only construct, apply and now are answered here. A section that replaces
+// Date.now replaces the proxy's `now`, never the real one.
 function installClock(offset) {
   if (!offset) return;
   const Real = Date;
@@ -61,9 +53,8 @@ installClock(CLOCK_OFFSET);
 // and the page against Node's clock now.
 const RUN_T0 = Date.now();
 const CLOCK_INIT = "(" + installClock.toString() + ")(" + CLOCK_OFFSET + ");";
-// Wrap the browser so no section can forget the clock: it is the first init
-// script of every context, ahead of any a section adds. browser.newPage() makes
-// its own context, so it goes through the same door.
+// Wrap the browser so no section can forget the clock: it is the first init script of every context. browser.newPage()
+// makes its own context, so it goes through the same door.
 function retryGoto(page) {
   const on = page.on.bind(page);
   // A goto that failed lands on chrome-error://, where an init script reading localStorage throws before the retry.
@@ -242,11 +233,8 @@ function withTrace(browser, who) {
   return browser;
 }
 
-// Every Playwright timeout here goes through slow(). A loaded machine, a
-// `go test` beside this run say, can take longer than the budgets below, which
-// were set on an idle one. HEADLESS_SLOW=3 gives every wait three times as long
-// without editing the file. Sleeps are not scaled: a sleep that proves something
-// stays put has to keep its length.
+// Every Playwright timeout here goes through slow(). HEADLESS_SLOW=3 gives every wait three times as long, for a loaded
+// machine. Sleeps are not scaled: a sleep that proves something stays put has to keep its length.
 const SLOW = Number(process.env.HEADLESS_SLOW) > 0 ? Number(process.env.HEADLESS_SLOW) : 1;
 const slow = ms => Math.round(ms * SLOW);
 // A normal UI step takes well under a second, so Playwright's 30 s default only hides a stuck one. A wait that is slow on

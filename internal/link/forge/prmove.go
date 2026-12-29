@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
@@ -102,13 +103,13 @@ func (p *Service) MovePRClaimWith(ctx context.Context, key, to, walker string) (
 	}
 	out.Review, out.PRID = "moved", newID
 	if err := p.roomJSON(ctx, old.Room, http.MethodPost, "/v1/prs/"+oldID+"/archive", nil, nil); err != nil {
-		log.Printf("[hub] pr %s moved to %s but %s did not archive its row %s: %v", logLine(key), logLine(to), old.Room, oldID, err)
+		log.Printf("[hub] pr %s moved to %s but %s did not archive its row %s: %v", text.LogLine(key), text.LogLine(to), old.Room, oldID, err)
 		p.RecordAudit(old.Room, "pr-review-archive-failed", key+" row "+oldID+": "+err.Error())
 	}
 	if walker != "" {
 		body := map[string]string{"action": "set", "task": walker}
 		if err := p.roomJSON(ctx, to, http.MethodPost, "/v1/prs/"+newID+"/walker", body, nil); err != nil {
-			log.Printf("[hub] pr %s: %s did not take walker %s: %v", logLine(key), logLine(to), logLine(walker), logLine(err))
+			log.Printf("[hub] pr %s: %s did not take walker %s: %v", text.LogLine(key), text.LogLine(to), text.LogLine(walker), text.LogLine(err))
 		}
 	}
 	return out, nil

@@ -1,8 +1,6 @@
-// The usage tab's past pages, and the chart that lays tokens and percent used on one time axis.
-//
-// A page is the range stepped back UC.off times: a week by the weekly resets, a calendar day on 24h, and 1h, 6h
-// and 7d by their own span. The percents are the readings cards reported (GET /v1/usage/limits?since=&until=,
-// internal/api/limits.go). They are the account's, so ticking a room off changes the tokens and never them.
+// The usage tab's past pages, and the chart of tokens and percent used on one time axis. A page is the range stepped
+// back UC.off times: a week by the weekly resets, a calendar day on 24h, and the rest by their own span. The percents
+// are the account's, so ticking a room off changes only the tokens.
 
 const UH_DAY = 86400000;
 const UH_BACK = 30 * UH_DAY;   // store.UsageMaxBack: no page starts further back than the room answers
@@ -212,9 +210,8 @@ function ucCorBins(okRooms) {
 
 // ---- the chart ----
 
-// Counted tokens since the page began, stacked by room under the total, against the 5h and weekly percent on a
-// second axis. On the live week the tokens and the week run on to the reset at this pace. UC.cor keeps what the
-// hover needs (ucCorAt, ucCorHover).
+// Counted tokens since the page began, stacked by room, against the 5h and weekly percent on a second axis. On the live
+// week both run on to the reset at this pace. UC.cor keeps what the hover needs (ucCorAt, ucCorHover).
 function ucCorrelate(okRooms) {
   const L = UC.lines, ms = UC.bw * 1000, live = !UC.until;
   const nowMs = live ? ucNow() : UC.until, from = UC.since;

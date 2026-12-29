@@ -1,7 +1,6 @@
 //go:build windows
 
-// Package detach starts a process that survives this one dying. It was internal/cli's startDetached and moved here
-// so the pty host's Start can use the same code, not a copy of it.
+// Package detach starts a process that survives this one dying.
 package detach
 
 import (
@@ -64,12 +63,6 @@ func Start(exe string, args []string, log string) (*os.Process, error) {
 		return start(base)
 	}
 	return p, err
-}
-
-// StartOutsideJob starts exe through WMI so it is in no job object, which the caller wants when it already knows it
-// is in one that would end it.
-func StartOutsideJob(exe string, args []string, log string) (*os.Process, error) {
-	return startOutsideJob(exe, args, log)
 }
 
 func logFallback(exe, why string, err error) {

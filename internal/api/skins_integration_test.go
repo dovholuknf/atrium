@@ -77,13 +77,7 @@ func TestClearingTheSkinIsARequest(t *testing.T) {
 	}
 }
 
-// A name stored by a build that shipped a skin this one does not.
-//
-// Written straight to the store rather than through the endpoint, because the
-// endpoint is what stops it. The case is a downgrade, or a skin withdrawn, and
-// the wrong answer is to keep reporting the missing name: the board would set
-// an attribute nothing matches and look exactly like the default while the
-// picker showed something else.
+// Written straight to the store, because the endpoint refuses it.
 func TestASkinThatIsNoLongerShippedReadsAsTheDefault(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -112,9 +106,7 @@ func TestTheSkinListIsSentToTheBoard(t *testing.T) {
 	if len(raw) != len(Skins) {
 		t.Fatalf("sent %d skins, there are %d", len(raw), len(Skins))
 	}
-	// The default has to be first. The board decides whether to set the body
-	// attribute at all by comparing against the head of this list, so a
-	// reordering here would make the default the one skin that cannot be worn.
+	// The board compares against the head of this list to decide whether to set the body attribute.
 	if raw[0] != DefaultSkin {
 		t.Fatalf("the list starts with %v, not the default", raw[0])
 	}

@@ -16,7 +16,7 @@ func TestAHandResumeOfADeadCardsConversationLandsOnThatCard(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	card := resumeCard(t, d, "worker", "conv-abcdef12")
 	if err := d.st.SetStatus(card.ID, store.StatusDead); err != nil {
@@ -48,7 +48,7 @@ func TestAHandResumeDoesNotTakeACardWithALiveRunner(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	card := resumeCard(t, d, "worker", "conv-abcdef12")
 	d.sup.runners[card.ID] = &runner{taskID: card.ID, pid: 100}
@@ -72,7 +72,7 @@ func TestAStartUnderAFinishedCardsNameGetsItsOwnCard(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	done := resumeCard(t, d, "atriumx", "")
 	if err := d.st.SetStatus(done.ID, store.StatusDone); err != nil {
@@ -106,5 +106,46 @@ func TestAStartUnderAFinishedCardsNameGetsItsOwnCard(t *testing.T) {
 	got, _ := d.st.Get(done.ID)
 	if got.Status != store.StatusDone || got.PID == 778 {
 		t.Fatalf("the finished card was touched: status %s, pid %d", got.Status, got.PID)
+	}
+}
+
+// b-first-install-1222 point 25: a message queued to a session started by hand reaches it when its turn ends, though a
+// finished card holds the name its hooks made up from the directory.
+func TestAMessageReachesAnOutsideSessionWhoseNameAFinishedCardHolds(t *testing.T) {
+	t.Parallel()
+	const cwd, conv = "D:/atrium/home/agents/test-agent", "34f5e0ba-1af5-4164-9ec4-1bddb509d827"
+	for name, stop := range map[string]map[string]any{
+		"by conversation": {"resume": conv},
+		"by pid":          {"pid": 778},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := testDaemon(t)
+			done, _, err := d.st.Register(store.Observed{WireName: "test-agent", Worktree: cwd, Runner: "claude"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := d.st.SetStatus(done.ID, store.StatusDone); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.onSession(SessionEvent{Agent: "test-agent", NameSource: store.NameFromDir, Event: "start", Cwd: cwd,
+				PID: 778, Resume: conv}); err != nil {
+				t.Fatal(err)
+			}
+			own, err := d.st.GetByResumeID(conv)
+			if err != nil || own.ID == done.ID {
+				t.Fatalf("the session has no card of its own: %+v, %v", own, err)
+			}
+			if _, err := d.st.QueuePeerKind(own.ID, "hi", "", "", true); err != nil {
+				t.Fatal(err)
+			}
+			body := map[string]any{"agent": "test-agent", "name_source": "dir", "cwd": cwd}
+			for k, v := range stop {
+				body[k] = v
+			}
+			if got := stopBody(t, d, body); !strings.Contains(got, "hi") {
+				t.Fatalf("the turn ended without the message: %s", got)
+			}
+		})
 	}
 }

@@ -28,19 +28,19 @@ func TestLocalRoomDialerCarriesTheRoomsConnectionAndTouchesNoContext(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		c, err := ln.Accept()
 		if err != nil {
 			return
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		br := bufio.NewReader(c)
 		req, err := http.ReadRequest(br)
 		if err != nil || req.URL.Path != "/hubdial" || req.Header.Get("Upgrade") != "atrium-hubdial" {
 			return
 		}
-		io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: atrium-hubdial\r\n\r\nhello")
+		_, _ = io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: atrium-hubdial\r\n\r\nhello")
 	}()
 	d, err := newLocalRoomDialer(func() (daemon.Location, bool) {
 		return daemon.Location{Agent: "http://" + ln.Addr().String()}, true
@@ -52,7 +52,7 @@ func TestLocalRoomDialerCarriesTheRoomsConnectionAndTouchesNoContext(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	buf := make([]byte, 5)
 	if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "hello" {
 		t.Fatalf("read %q, %v", buf, err)
@@ -67,16 +67,16 @@ func TestLocalRoomDialerRelaysTheRoomsSentence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		c, err := ln.Accept()
 		if err != nil {
 			return
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		_, _ = http.ReadRequest(bufio.NewReader(c))
 		body := `{"error":"this room is not attached to a hub right now"}`
-		io.WriteString(c, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: "+
+		_, _ = io.WriteString(c, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: "+
 			string(rune('0'+len(body)/10))+string(rune('0'+len(body)%10))+"\r\n\r\n"+body)
 	}()
 	d := &localRoomDialer{agent: "http://" + ln.Addr().String()}

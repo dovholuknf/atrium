@@ -109,7 +109,7 @@ func (p *Proxy) roomCards(room string) []ctl.Card {
 	return out
 }
 
-// markedRooms is the rooms that start nothing new.
+// markedRooms is the rooms that start nothing new, or nothing new without approval (draining).
 func (p *Proxy) markedRooms() map[string]bool {
 	out := map[string]bool{}
 	stock := p.inventory()
@@ -121,7 +121,7 @@ func (p *Proxy) markedRooms() map[string]bool {
 		return out
 	}
 	for _, k := range known {
-		if k.State == "marked-for-deletion" {
+		if k.State == "marked-for-deletion" || k.Draining {
 			out[wire.KeyOf(k.Name)] = true
 		}
 	}

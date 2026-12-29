@@ -176,9 +176,7 @@ func (d *Daemon) handlePermission(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).Flush()
 	select {
 	case dec := <-pp.reply:
-		_ = json.NewEncoder(w).Encode(PermissionResponse{
-			Decision: dec.Decision, Reason: dec.Reason, Command: dec.Command,
-		})
+		_ = json.NewEncoder(w).Encode(PermissionResponse(dec))
 	case <-r.Context().Done():
 		// Removing a disconnected caller lets the orphan reaper see that it has gone.
 		pw.mu.Lock()

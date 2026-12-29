@@ -1,6 +1,6 @@
 // launch: starting work: the launch dropdowns, the new work dialog, throwaway runners.
 //
-// Units: launchNewAgent, launchGroupPlus, launchNewAgentGroups, launchRepoUrls, launchLink, launchThrowaway, launchSetup, launchPresets, newWorkDialog, launchNewAgentPath, launchResumeFromDetail, detailDormantHead.
+// Units: launchNewAgent, launchGroupPlus, launchNewAgentGroups, launchRepoUrls, launchLink, launchThrowaway, launchSetup, launchPresets, newWorkDialog, launchNewAgentPath, launchResumeFromDetail, detailDormantHead, launchFirstInstall.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/launch.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -8,9 +8,9 @@ const { slow, frames } = require("../lib/browser.js");
 const { mock } = require("../lib/mock.js");
 const { fail } = require("../lib/results.js");
 
-// THE TEMPORARY-DIRECTORY TICK in the new-agent dialog: ticked, the path box goes quiet and the launch carries
-// throwaway:true with no directory (and no clean-up tick, a throwaway has nothing of a link's to clean up). Unticked, the
-// path is back and is what is sent. A resume does not offer it. THROWAWAY_SHOTS=<dir> writes the dialog, light and dark.
+// The temporary-directory tick in the new-agent dialog: ticked, the path box goes quiet and the launch carries
+// throwaway:true with no directory and no clean-up tick. Unticked, the path is back and is sent. A resume does not
+// offer it. THROWAWAY_SHOTS=<dir> writes the dialog, light and dark.
 async function launchThrowawaySection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const bodies = [];
@@ -61,9 +61,9 @@ async function launchThrowawaySection(browser, base) {
   if (!bad) console.log("launchThrowaway ok");
 }
 
-// THE SETUP SELECT in the launch dialog (docs/changes/r-superlean-launch-p3.md): full setup, lean, superlean, for a claude
-// runner only. Full setup (the default) sends neither flag, lean sends lean:true, superlean sends superlean:true alone. It
-// resets to full setup on every open, and is hidden for another runner and for a resume. SETUP_SHOTS=<dir> writes the dialog.
+// The setup select in the launch dialog (docs/changes/r-superlean-launch-p3.md), for a claude runner only. Full setup
+// (the default) sends neither flag, lean sends lean:true, superlean sends superlean:true alone. It resets on every
+// open, and is hidden for another runner and for a resume. SETUP_SHOTS=<dir> writes the dialog.
 async function launchSetupSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const bodies = [];
@@ -117,8 +117,8 @@ async function launchSetupSection(browser, base) {
   if (!bad) console.log("launchSetup ok");
 }
 
-// THE NAMED PROMPTS in the launch dialog: the enabled ones are offered over the first instruction, a pick fills the
-// box and the launch sends that text. None enabled hides the list, and every open starts unpicked.
+// The named prompts in the launch dialog: the enabled ones are offered over the first instruction, a pick fills the box
+// and the launch sends that text. None enabled hides the list, and every open starts unpicked.
 async function launchPresetsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const bodies = [];
@@ -160,12 +160,11 @@ async function launchPresetsSection(browser, base) {
   if (!bad) console.log("launchPresets ok");
 }
 
-// THE LAUNCH DIALOG'S `repo` LIST (js/launchrepo.js, docs/changes/launch-repo-picker.md). `repo` opens a panel inside the
-// dialog and never a second modal. It lists the room's checkouts (GET /v1/checkouts) and the hub's repos
-// (GET /_hub/git/repos) and asks for NO providers. Pick fills the directory. A hub repo the room has no checkout of
-// offers `clone from hub`, which POSTs /v1/checkouts/clone to the room the dialog's room control names. The last answers
-// paint at once on the next open, whatever the network is doing. Under the list is `start new work` (POST /v1/new), which
-// keeps its refusal-in-the-dialog behaviour. NEWWORK_SHOTS=<dir> writes the dialog with the list open.
+// The launch dialog's `repo` list (js/launchrepo.js, docs/changes/launch-repo-picker.md): a panel inside the dialog
+// that lists the room's checkouts (GET /v1/checkouts) and the hub's repos (GET /_hub/git/repos), and asks for no
+// providers. Pick fills the directory. A hub repo the room has no checkout of offers `clone from hub`, which POSTs
+// /v1/checkouts/clone to the chosen room. The last answers paint at once on the next open. Under the list is `start new
+// work` (POST /v1/new), which shows a refusal in the dialog. NEWWORK_SHOTS=<dir> writes the dialog with the list open.
 async function newWorkDialogSection(browser, base) {
   const wasHub = mock.hubMode;
   mock.hubMode = true;
@@ -489,10 +488,10 @@ async function launchLinkSection(browser, base) {
   if (!bad) console.log("launchLink ok");
 }
 
-// A REPO LINK IN THE LAUNCH DIALOG (docs/changes/bug-launch-repo-box-takes-urls.md). Every form a person copies reduces to
-// host/org/repo through the one parser (parseRepoText, js/repolink.js). Pasted into the working directory box it moves to
-// the repo panel; typed in the filter it selects the repo (or says it will be fetched), `start new work` waits until the
-// box matches, and an empty name is made. LAUNCHURL_SHOTS=<dir> writes the dialog after Ryan's URL, named by LAUNCHURL_TAG.
+// A repo link in the launch dialog. Every form a person copies reduces to host/org/repo through one parser
+// (parseRepoText, js/repolink.js). Pasted into the working directory box it moves to the repo panel. Typed in the
+// filter it selects the repo, or says it will be fetched. `start new work` waits until the box matches, and an empty
+// name is made. LAUNCHURL_SHOTS=<dir> writes the dialog, named by LAUNCHURL_TAG.
 async function launchRepoUrlsSection(browser, base) {
   const wasHub = mock.hubMode;
   mock.hubMode = true;
@@ -590,11 +589,10 @@ async function launchRepoUrlsSection(browser, base) {
   if (!bad) console.log("launchRepoUrls ok");
 }
 
-// THE NEW AGENT DIALOG (js/newagent.js): a repo picked from the list names the card and its branch, a branch that exists
-// is asked about (new branch by default, continue on it when picked), one another worktree holds is moved off, groups go
-// as tags and are remembered, Enter launches and ctrl+Enter starts a throwaway, an empty name refuses, a setup saved as
-// default is the next open's, a pull request link goes to the open verb and its card takes the groups after, the card
-// preview shows the name, where it lives and its chips, and its star pins the card it makes.
+// The new agent dialog (js/newagent.js): a repo picked from the list names the card and its branch, a branch that
+// exists is asked about, one another worktree holds is moved off, groups go as tags and are remembered, Enter launches
+// and ctrl+Enter starts a throwaway, an empty name refuses, a setup saved as default is the next open's, a pull request
+// link goes to the open verb and its card takes the groups after, and the card preview's star pins the card it makes.
 // NEWAGENT_SHOTS=<dir> writes the dialog.
 async function launchNewAgentSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -657,7 +655,7 @@ async function launchNewAgentSection(browser, base) {
       star: document.getElementById("na-pin").textContent, mark: !!document.querySelector("#na-preview .rmark svg"),
       chips: [...document.querySelectorAll("#na-preview .chips .chip")].map(c => c.textContent) }));
     let v = await pv();
-    if (v.name !== "allowlist" || v.where !== "openziti/mcp-gateway:claude/allowlist" || v.star !== "☆" || !v.mark || !v.chips.includes("research") || !v.chips.includes("starting"))
+    if (v.name !== "allowlist" || v.where !== "openziti/mcp-gateway:claude/allowlist" || v.star !== "☆" || !v.mark || !v.chips.includes("research") || v.chips.includes("starting"))
       fail("launchNewAgent: the card preview " + JSON.stringify(v));
     await p.click("#na-pin");
     if ((await pv()).star !== "★") fail("launchNewAgent: the preview's star did not pin");
@@ -724,10 +722,9 @@ async function launchNewAgentSection(browser, base) {
   if (!bad) console.log("launchNewAgent ok");
 }
 
-// GROUPS AND HOMES FROM THE NEW AGENT DIALOG: "no repo" in the repo list launches a home card, a group made in the
-// dialog is on the card and is drawn in a custom-grouped Terminals at once, a card with no repo duplicates as a new
-// home with its settings, and "delete group..." untags the group's cards or closes them, then the group is gone.
-// NEWAGENT_GROUP_SHOTS=<dir> writes the pictures.
+// Groups and homes from the new agent dialog: "no repo" launches a home card, a group made in the dialog is on the card
+// and drawn in a custom-grouped Terminals at once, a card with no repo duplicates as a new home with its settings, and
+// "delete group..." untags the group's cards or closes them. NEWAGENT_GROUP_SHOTS=<dir> writes the pictures.
 async function launchNewAgentGroupsSection(browser, base) {
   const tag = "launchNewAgentGroups: ";
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -858,7 +855,7 @@ async function launchNewAgentGroupsSection(browser, base) {
   if (!bad) console.log("launchNewAgentGroups ok");
 }
 
-// THE + ON A GROUP HEADING in Terminals opens the new agent dialog with that group picked, and does not fold the group.
+// The + on a group heading in Terminals opens the new agent dialog with that group picked, and does not fold the group.
 // GROUP_PLUS_SHOTS=<dir> writes the heading and the dialog.
 async function launchGroupPlusSection(browser, base) {
   const tag = "launchGroupPlus: ";
@@ -906,7 +903,7 @@ async function launchGroupPlusSection(browser, base) {
   if (!bad) console.log("launchGroupPlus ok");
 }
 
-// A FRESH ROOM AND A REPO TYPED AS ITS PATH. With no repos yet, a full local path is offered as itself and picked,
+// A fresh room and a repo typed as its path. With no repos yet, a full local path is offered as itself and picked,
 // nothing says it is fetched, the preview keeps the path's leading slash, and the folder placeholder is the room's OS.
 async function launchNewAgentPathSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -928,11 +925,12 @@ async function launchNewAgentPathSection(browser, base) {
     if (v.ref !== "/Users/me/git/emptyrepo" || /fetched from/.test(v.res)) fail("launchNewAgentPath: the path resolved as " + JSON.stringify(v));
     await p.click('#na-kind button[data-v="folder"]');
     await p.fill("#na-cwd", "/Users/me/git/emptyrepo");
+    await p.click('#fr-run [data-v="place"]');
     const where = await p.evaluate(() => document.querySelector("#na-preview .tpath").textContent);
     if (!/^\u200e\/Users\/me\/git\/emptyrepo/.test(where) || !/\u200e$/.test(where)) fail("launchNewAgentPath: the preview path can lose its leading slash: " + JSON.stringify(where));
     const hint = os => p.evaluate(os => { hubRooms = [{ name: naRoomName(), os }]; naRender(); return document.getElementById("na-cwd").placeholder; }, os);
     const got = { darwin: await hint("darwin"), linux: await hint("linux"), windows: await hint("windows") };
-    if (got.darwin !== "/Users/you/git/myproject" || got.linux !== "/home/you/git/myproject" || got.windows !== "d:/git/myproject")
+    if (got.darwin !== "/Users/you/git/myproject" || got.linux !== "/home/you/git/myproject" || got.windows !== "C:/git/myproject")
       fail("launchNewAgentPath: the folder placeholder does not follow the room's OS: " + JSON.stringify(got));
     if (errors.length) fail("launchNewAgentPath: page errors " + errors.join(" | "));
   } finally {
@@ -940,9 +938,9 @@ async function launchNewAgentPathSection(browser, base) {
   }
 }
 
-// RESUME ON A CARD'S DIALOG RESUMES (backlog u-055): one press posts the launch onto the card itself, on its own room
-// through its tagged id, and both dialogs end shut. Only a resume that cannot go as it is brings up the launch dialog,
-// aimed at the card and saying why at its top. A launch started from that dialog shuts the card dialog under it.
+// Resume on a card's dialog resumes: one press posts the launch onto the card itself, on its own room through its
+// tagged id, and both dialogs end shut. Only a resume that cannot go as it is brings up the launch dialog, aimed at the
+// card and saying why. A launch started from that dialog shuts the card dialog under it.
 async function launchResumeFromDetailSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const bodies = [];
@@ -1019,9 +1017,9 @@ async function launchResumeFromDetailSection(browser, base) {
   }
 }
 
-// A DORMANT CARD'S DIALOG SAYS WHICH CARD AND THAT IT SLEEPS (backlog u-096). The head is the card's switcher row in
-// its own colours with the dormant or paused chip, the `@alias` pill and the path chip carry the copy glyph and never
-// the word "copy", the runner panel says what resume does, and the head's buttons sit above the dormant stripes.
+// A dormant card's dialog. The head is the card's switcher row in its own colours with the dormant or paused chip, the
+// `@alias` pill and the path chip carry the copy glyph and never the word "copy", the runner panel says what resume
+// does, and the head's buttons sit above the dormant stripes.
 async function detailDormantHeadSection(browser, base) {
   for (const width of [1400, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 } });
@@ -1076,6 +1074,164 @@ async function detailDormantHeadSection(browser, base) {
   }
 }
 
+// First install, new agent dialog: a copy picked in the projects dialog is what the dialog opens on, the folder chips leave
+// out cards' own checkouts, the busy launch button never wears two labels, the dialog stays in folder mode while a copy
+// starts, a repo's error does not follow a switch to folder, the preview names no repo with no folder, a copy's preview
+// does not name the original's path, and a local path recorded as a card's repo is not a repo name in the header.
+async function launchFirstInstallSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const launches = [], saves = [];
+  let hold = null, refuse = "";
+  try {
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: "application/json", body: JSON.stringify(body) });
+    const settings = { launch_mode: "copy", launch_folder: "D:/atrium/home/agents/projects", card_root_now: "D:/Atrium/Cards" };
+    await p.route(/\/v1\/settings(\?|$)/, r => {
+      if (r.request().method() === "POST") { saves.push(JSON.parse(r.request().postData() || "{}")); Object.assign(settings, saves[saves.length - 1]); return json(r, settings); }
+      return json(r, settings);
+    });
+    let checkouts = [{ slug: "", path: "D:/git/mine", root: "D:/git/mine", repo: "mine" }], found = [];
+    await p.route(/\/v1\/checkouts(\?|$)/, r => json(r, { checkouts }));
+    await p.route(/\/v1\/sessions\/found(\?|$)/, r => json(r, { sessions: found }));
+    await p.route(/\/v1\/browse(\?|$)/, r => json(r, { path: "D:/git/mine", entries: [], repo: true }));
+    await p.route(/\/v1\/launch(\?|$)/, async r => {
+      launches.push(JSON.parse(r.request().postData() || "{}"));
+      if (hold) await hold;
+      if (refuse) return json(r, { error: refuse }, 400);
+      return json(r, { id: "t1", status: "running" });
+    });
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof openNewAgent === "function" && typeof launchableHarnesses === "function");
+    await p.evaluate(() => { localStorage.removeItem("atrium.newagent.how"); localStorage.removeItem("atrium.newagent.start"); });
+    const look = () => p.evaluate(() => ({
+      kind: document.getElementById("na-kind-lbl").textContent, runIn: (document.querySelector("#fr-run button.on") || {}).dataset.v,
+      where: (document.querySelector("#na-preview .tpath") || { textContent: "" }).textContent.replace(/\u200e/g, ""),
+      chips: [...document.querySelectorAll("#na-preview .chips .chip")].map(c => c.textContent),
+      go: document.getElementById("na-go").textContent, goKids: document.getElementById("na-go").children.length,
+      spin: !!document.querySelector("#na-go .busy-spin"), spinText: (document.querySelector("#na-go .busy-spin") || { textContent: "" }).textContent,
+      note: document.getElementById("na-note").textContent,
+      fchips: [...document.querySelectorAll("#fr-folders .fr-fchip")].map(c => c.dataset.path),
+      row: !document.getElementById("fr-run-row").hidden }));
+
+    // The projects dialog saved "in a copy": the dialog opens on it, from the repo side and the folder side.
+    await p.evaluate(() => openNewAgent(false));
+    await p.click('#na-kind button[data-v="folder"]');
+    let v = await look();
+    if (v.runIn !== "copy") fail("launchFirstInstall: a saved copy opened on " + v.runIn);
+    if (v.chips.includes("starting")) fail("launchFirstInstall: the preview shows a starting badge before a launch " + JSON.stringify(v.chips));
+    await p.fill("#na-cwd", "");
+    v = await look();
+    if (v.where !== "pick a folder") fail("launchFirstInstall: a folder mode with no folder previews " + JSON.stringify(v.where));
+    if (v.fchips.some(c => /atrium-cards/.test(c)) || !v.fchips.includes("D:/git/mine")) fail("launchFirstInstall: the folder chips " + JSON.stringify(v.fchips));
+
+    // Cards' own folders are cut from both sources by the room's real card root, at a folder boundary, whatever the case
+    // on Windows. The default root (atrium/cards) has no "atrium-cards" in its name.
+    for (const [root, own, sibling] of [["D:/Atrium/Cards", "d:/atrium/cards/github/o/r/x", "D:/Atrium/Cards2/x"],
+      ["/home/me/atrium/cards", "/home/me/atrium/cards/github/o/r/x", "/home/me/atrium/cards-old/x"]]) {
+      settings.card_root_now = root;
+      checkouts = [{ slug: "", path: "D:/git/mine", root: "D:/git/mine", repo: "mine" }, { slug: "", path: own, root: own, repo: "x" },
+        { slug: "", path: sibling, root: sibling, repo: "x" }];
+      found = [{ id: "s1", cwd: own, at: new Date().toISOString() }, { id: "s2", cwd: "D:/git/other", at: new Date().toISOString() }];
+      await p.evaluate(() => { document.getElementById("na").close(); openNewAgent(false); });
+      await p.click('#na-kind button[data-v="folder"]');
+      await p.waitForFunction(() => document.querySelectorAll("#fr-folders .fr-fchip").length >= 3, null, { timeout: slow(3000) }).catch(() => {});
+      const chips = await p.evaluate(() => [...document.querySelectorAll("#fr-folders .fr-fchip")].map(c => c.dataset.path));
+      if (chips.some(c => c.toLowerCase() === own.toLowerCase()) || !chips.includes(sibling) || !chips.includes("D:/git/other"))
+        fail("launchFirstInstall: with the card root " + root + " the chips are " + JSON.stringify(chips));
+    }
+    settings.card_root_now = "D:/Atrium/Cards";
+    checkouts = [{ slug: "", path: "D:/git/mine", root: "D:/git/mine", repo: "mine" }]; found = [];
+    await p.evaluate(() => { document.getElementById("na").close(); openNewAgent(false); });
+    await p.click('#na-kind button[data-v="folder"]');
+    await p.fill("#na-cwd", "D:\\atrium\\home\\agents\\projects\\atrium");
+    await p.waitForFunction(() => /^launch in /.test(document.getElementById("na-go").textContent), null, { timeout: slow(3000) }).catch(() => {});
+    v = await look();
+    if (!/^a copy of atrium/.test(v.where) || /projects/.test(v.where)) fail("launchFirstInstall: a copy previews " + JSON.stringify(v.where));
+    if (!/^launch in projects\/atrium/.test(v.go))
+      fail("launchFirstInstall: the button reads " + JSON.stringify(v.go));
+    await p.click('#fr-run button[data-v="place"]');
+    v = await look();
+    if (!/^D:\/atrium\/home\/agents\/projects\/atrium/.test(v.where)) fail("launchFirstInstall: in place previews " + JSON.stringify(v.where));
+    await p.click('#fr-run button[data-v="copy"]');
+
+    // A copy launches as a repo, and the dialog and the button stay as they were for the whole wait.
+    let release;
+    hold = new Promise(ok => { release = ok; });
+    await p.fill("#na-title", "first agent");
+    await p.click("#na-go");
+    await p.waitForFunction(() => document.querySelector("#na-go .busy-spin"), null, { timeout: slow(3000) });
+    await p.fill("#na-what", "look around");
+    await p.evaluate(() => naRender());
+    v = await look();
+    if (!/^\s*starting/.test(v.go) || v.spinText !== "" || v.goKids !== 1 || /launch/.test(v.go))
+      fail("launchFirstInstall: the busy button wears " + JSON.stringify({ go: v.go, kids: v.goKids, spin: v.spinText }));
+    if (v.kind !== "folder" || !v.row || v.runIn !== "copy") fail("launchFirstInstall: the dialog flipped while it starts " + JSON.stringify(v));
+    if (process.env.NEWAGENT_SHOTS) await p.locator("dialog#na").screenshot({ path: process.env.NEWAGENT_SHOTS + "/newagent-busy.png" });
+    release();
+    await p.waitForFunction(() => !document.getElementById("na").open, null, { timeout: slow(5000) }).catch(() => fail("launchFirstInstall: the dialog stayed open"));
+    const b = launches[0] || {};
+    if (b.repo !== "D:/atrium/home/agents/projects/atrium" || b.cwd !== "") fail("launchFirstInstall: the copy launched as " + JSON.stringify(b));
+    hold = null;
+
+    // The same for a plain repo launch, where a redraw while it starts must not write "launch" into the spinner.
+    await p.evaluate(() => { openNewAgent(false, "openziti/mcp-gateway"); });
+    hold = new Promise(ok => { release = ok; });
+    await p.fill("#na-title", "plain");
+    await p.click("#na-go");
+    await p.waitForFunction(() => document.querySelector("#na-go .busy-spin"), null, { timeout: slow(3000) });
+    await p.fill("#na-what", "redraw while it starts");
+    v = await look();
+    if (!/^\s*starting/.test(v.go) || v.spinText !== "" || v.goKids !== 1 || /launch/.test(v.go))
+      fail("launchFirstInstall: the busy button of a repo launch wears " + JSON.stringify({ go: v.go, kids: v.goKids, spin: v.spinText }));
+    release();
+    await p.waitForFunction(() => !document.getElementById("na").open, null, { timeout: slow(5000) }).catch(() => fail("launchFirstInstall: the repo dialog stayed open"));
+    hold = null;
+
+    // A refused repo launch offers the folder picker for the projects folder, and the next switch to folder drops the error.
+    await p.evaluate(() => { openNewAgent(false, "openziti/mcp-gateway"); });
+    refuse = "this room has no scm folder, so atrium has nowhere to clone to";
+    await p.fill("#na-title", "second");
+    await p.click("#na-go");
+    await p.waitForFunction(() => document.getElementById("na-note").textContent.includes("no scm folder"), null, { timeout: slow(3000) })
+      .catch(() => fail("launchFirstInstall: the refusal was not said"));
+    if (!(await p.locator("#na-pickclone").count())) fail("launchFirstInstall: no folder picker offered for a room with nowhere to clone");
+    // Closing the picker with nothing picked saves nothing and launches nothing, whatever an earlier pick left in the field.
+    await p.evaluate(() => { document.getElementById("na-clonedir").value = "/old/pick"; });
+    const before = launches.length;
+    await p.click("#na-pickclone");
+    await p.waitForFunction(() => document.getElementById("browse").open, null, { timeout: slow(3000) });
+    await p.evaluate(() => document.getElementById("browse").close());
+    await p.waitForTimeout(slow(300)); // wait: a negative check, nothing is saved or launched, so there is no event to wait for
+    if (saves.length || launches.length !== before) fail("launchFirstInstall: a cancelled picker saved " + JSON.stringify(saves) + " and launched " + (launches.length - before));
+    await p.click('#na-kind button[data-v="folder"]');
+    v = await look();
+    if (v.note !== "") fail("launchFirstInstall: the repo's error stayed after the switch to folder " + JSON.stringify(v.note));
+    if (/mcp-gateway/.test(v.where)) fail("launchFirstInstall: folder mode names the repo " + JSON.stringify(v.where));
+    if (!(await p.locator("#na-cwd-browse").isVisible())) fail("launchFirstInstall: no browse button on the folder field");
+    await p.click("#na-x");
+
+    // The header and the sidebar name a copy of a local folder by its folder.
+    const labels = await p.evaluate(() => {
+      const t = r => ({ worktree: "D:/atrium/home/agents/work/atrium-cards/github/dovholuknf/atrium/atrium-n3cg7m", host: "github.com",
+        org: "dovholuknf", repo: r, branch: "claude/atrium" });
+      return [terminalLabel(t("D:\\atrium\\home\\agents\\projects\\atrium")), terminalLabel(t("D:/atrium/home/agents/projects/atrium")),
+        terminalLabel(t("/home/me/projects/atrium")), terminalLabel(t("atrium"))];
+    });
+    for (const l of labels) if (l !== "github/dovholuknf/atrium:claude/atrium") fail("launchFirstInstall: a project name " + JSON.stringify(labels));
+
+    // Nothing attached: no card controls in the header.
+    await p.evaluate(() => { switchView("terms"); clearTermPane(false); });
+    const shown = await p.evaluate(() => ["t-copy", "t-kind", "t-paneview", "t-ctrlc", "t-full", "t-popout", "t-cog", "t-files", "t-arts"]
+      .filter(id => { const e = document.getElementById(id); return e && getComputedStyle(e).display !== "none"; }));
+    if (shown.length) fail("launchFirstInstall: with nothing attached the header still shows " + shown.join(", "));
+    if (errors.length) fail("launchFirstInstall: page errors " + errors.join(" | "));
+  } finally {
+    await ctx.close();
+  }
+}
+
 const units = [
   { name: "launchNewAgent", run: ({ browser, base }) => launchNewAgentSection(browser, base) },
   { name: "launchGroupPlus", run: ({ browser, base }) => launchGroupPlusSection(browser, base) },
@@ -1089,8 +1245,9 @@ const units = [
   { name: "launchNewAgentPath", run: ({ browser, base }) => launchNewAgentPathSection(browser, base) },
   { name: "launchResumeFromDetail", run: ({ browser, base }) => launchResumeFromDetailSection(browser, base) },
   { name: "detailDormantHead", run: ({ browser, base }) => detailDormantHeadSection(browser, base) },
+  { name: "launchFirstInstall", run: ({ browser, base }) => launchFirstInstallSection(browser, base) },
 ];
-const sections = { launchNewAgent: launchNewAgentSection, launchGroupPlus: launchGroupPlusSection, launchNewAgentGroups: launchNewAgentGroupsSection, launchRepoUrls: launchRepoUrlsSection, launchLink: launchLinkSection, launchThrowaway: launchThrowawaySection, launchSetup: launchSetupSection, launchPresets: launchPresetsSection, newWorkDialog: newWorkDialogSection, launchNewAgentPath: launchNewAgentPathSection, launchResumeFromDetail: launchResumeFromDetailSection, detailDormantHead: detailDormantHeadSection };
+const sections = { launchNewAgent: launchNewAgentSection, launchGroupPlus: launchGroupPlusSection, launchNewAgentGroups: launchNewAgentGroupsSection, launchRepoUrls: launchRepoUrlsSection, launchLink: launchLinkSection, launchThrowaway: launchThrowawaySection, launchSetup: launchSetupSection, launchPresets: launchPresetsSection, newWorkDialog: newWorkDialogSection, launchNewAgentPath: launchNewAgentPathSection, launchResumeFromDetail: launchResumeFromDetailSection, detailDormantHead: detailDormantHeadSection, launchFirstInstall: launchFirstInstallSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

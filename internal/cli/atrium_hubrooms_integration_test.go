@@ -10,16 +10,13 @@ import (
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
 
-// A HALTED HUB STILL KNOWS ITS ROOMS. f-001: the store halted, and the heartbeat's re-check of every attached room
-// read the halt as "this hub has no room called X", so every room was let go and none could come back. A room the
-// hub knew before the halt stays attached and may reattach. One it never knew is still refused.
 func TestAHaltedHubKeepsTheRoomsItKnew(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	store, err := hubstore.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() { _ = store.Close() })
 	if _, err := store.Add("sparta", hubstore.TransportDirect); err != nil {
 		t.Fatal(err)
 	}
@@ -49,14 +46,13 @@ func TestAHaltedHubKeepsTheRoomsItKnew(t *testing.T) {
 	}
 }
 
-// AN AWAY MARK SURVIVES THE HEARTBEAT and clears on the next attach. The heartbeat asks `attaching` again every few
-// seconds, so a room marked away while still connected would lose the mark before it was ever shut down.
+// The heartbeat asks `attaching` again every few seconds.
 func TestAnAwayMarkClearsOnTheNextAttachAndNotOnAHeartbeat(t *testing.T) {
 	store, err := hubstore.Open(filepath.Join(t.TempDir(), "hub.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() { _ = store.Close() })
 	r, err := store.Add("sgg", hubstore.TransportDirect)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +86,7 @@ func breakRoomTable(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if _, err := db.Exec("ALTER TABLE room RENAME TO room_gone"); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +98,7 @@ func TestAReadoptedRoomAttachesToAWipedHub(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() { _ = store.Close() })
 	rooms := newHubRooms(store)
 	if err := rooms.attaching("sparta", "h", "v"); err == nil {
 		t.Fatal("a wiped hub let in a room before it was readopted")
@@ -127,7 +123,7 @@ func TestAForcedOutRoomIsNotReadopted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() { _ = store.Close() })
 	r, err := store.Add("sparta", hubstore.TransportDirect)
 	if err != nil {
 		t.Fatal(err)

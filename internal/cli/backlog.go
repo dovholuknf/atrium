@@ -18,10 +18,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
 
-// `atrium backlog` and `atrium reports`: the hub's backlog and director reports from a shell, over /_hub/backlog and
-// /_hub/reports. A call goes to the hub's board first. Where that board is not here, or refuses a write because this is
-// not its machine, and no --board-addr was named, it is asked again through this room's link (POST /v1/hub/ask), the
-// route atrium_backlog takes. See internal/link/backlog.go and internal/link/hubask.go.
+// `atrium backlog` and `atrium reports` from a shell. A call goes to the hub's board first, and through this room's
+// link when that board is not here or refuses. See internal/link/backlog.go.
 
 // backlogHubAddr is the hub's board, where ATRIUM_BACKLOG_BOARD puts a fake one for a test.
 func backlogHubAddr() string { return orDefault(os.Getenv("ATRIUM_BACKLOG_BOARD"), defaultBoardAddr()) }

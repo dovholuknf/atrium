@@ -6,13 +6,7 @@ import (
 	"time"
 )
 
-// Settings the daemon holds, as opposed to anything about one card.
-//
-// Kept in the database rather than in memory, because the whole reason the
-// daemon has a database is that "what was I doing" must survive a restart.
-// Global auto mode surviving one is the point: a restart is not consent to
-// start asking again, and it is not consent to keep approving either. It is
-// whatever it was.
+// Settings the daemon holds, as opposed to anything about one card. In the database, so they survive a restart.
 
 // SettingGlobalAuto is on when every request from every session is approved
 // without asking.
@@ -26,19 +20,13 @@ const SettingEscalateTurnAfter = "escalate_turn_after"
 // card is flagged `stuck-in-tool`. Empty is 15.
 const SettingEscalateIdleToolAfter = "escalate_idle_tool_after"
 
-// SettingSweepDead is how long a dead card stays on the board before it is
-// ARCHIVED, in seconds. `off` means never, and unset means the default.
+// SettingSweepDead is how long a dead card stays on the board before it is archived, in seconds. `off` means never, and
+// unset means the default. An archived card keeps its history.
 //
-// SettingPruneAfter is how old a finished card has to be before it is DELETED,
-// in seconds. `off`, which is also what unset means, is never.
+// SettingPruneAfter is how old a finished card has to be before it is deleted with its history, in seconds. `off` and
+// unset are never.
 //
-// The two are different operations and the difference is the point. Sweeping
-// takes a card off a screen and keeps every word of its history. Pruning
-// destroys that history. One is on by default and the other is off by default
-// for exactly that reason.
-//
-// The keys live here rather than next to the code that reads them, because the
-// HTTP layer has to name them too and it cannot import the daemon.
+// The keys live here because the HTTP layer names them too and cannot import the daemon.
 const (
 	SettingSweepDead  = "sweep_dead_after"
 	SettingPruneAfter = "prune_after"
@@ -47,6 +35,11 @@ const (
 	// critical means off: the room never refuses a launch for disk space unless this is set. See daemon/diskwatch.go.
 	SettingDiskWarnFree     = "disk_warn_free"
 	SettingDiskCriticalFree = "disk_critical_free"
+	// SettingUsageLimitWeekly and SettingUsageLimitFiveHour are the percent of the weekly and five hour usage at which
+	// the room pauses its agent cards. Empty is no limit. Only read while the usage_pause switch is on. The hub owns
+	// them. See daemon/usagepause.go.
+	SettingUsageLimitWeekly   = "usage_limit_weekly"
+	SettingUsageLimitFiveHour = "usage_limit_five_hour"
 	// SettingIncomingKeepDays is how many days a pasted or uploaded file stays in a card's `.atrium/incoming`. Empty means
 	// seven, and `off` means forever. See daemon/incomingsweep.go.
 	SettingIncomingKeepDays = "incoming_keep_days"
@@ -79,87 +72,35 @@ const (
 	SettingTypedUnreadAfter = "typed_unread_after"
 )
 
-// SettingReplayMode picks how a card's history is turned back into a terminal.
+// SettingReplayMode picks how a card's history is turned back into a terminal:
 //
-// Three answers, and they differ in WHO EMULATES THE TERMINAL:
+//   - `raw`: the ring's bytes go down the socket untouched and xterm.js renders them.
+//   - `screen` (the default): a grid in `screen.go` applies the bytes and reports the screen and what scrolled off it.
+//   - `flat`: `flatten.go` deletes every sequence that could overwrite anything and pads with spaces for a cursor move.
 //
-//   - `raw`: nobody here. The ring's bytes go down the socket untouched and
-//     xterm.js renders them, which is the same emulator already rendering the
-//     live stream. One emulator for both halves is the only arrangement where
-//     history and live cannot disagree, and it is the only one that is
-//     identical for claude, codex, ollama and a bare shell, because it
-//     interprets nothing.
-//   - `screen` (the default): a grid in `screen.go` applies the bytes and
-//     reports what the terminal would have held plus what scrolled off it.
-//     A second emulator, written here, and worse than the one in the browser.
-//   - `flat`: `flatten.go` deletes every sequence that could overwrite
-//     anything and pads with spaces where a cursor move was. Not an emulator
-//     at all, which is why it cannot get a repaint right.
-//
-// `raw` is what the design says it should be. It is not the default yet for
-// one reason, recorded in `flatten.go`: replaying a megabyte of history into a
-// terminal was measured collapsing into a couple of screens, because a
-// terminal user interface draws by moving the cursor and erasing, and on
-// replay those moves land on the history instead of on the frame they were
-// meant for. That measurement predates the screen model, which is an emulator
-// and does not collapse, so it is worth re-testing rather than inheriting.
-//
-// A SWITCH RATHER THAN A REBUILD. This rendering has been declared fixed twice
-// on the strength of tests written beside it, and reverted twice. Read on
-// every attach, so changing it takes effect on the next attach.
+// `raw` is not the default because a replayed megabyte was measured collapsing into a couple of screens. See
+// `flatten.go`. Read on every attach.
 const SettingReplayMode = "replay_mode"
 
-// SettingEventSink names the hot sink and any cold sinks a card's history goes
-// to, as a comma-separated list. The FIRST name is the hot sink that serves
-// Recent; the rest are write-only cold sinks fanned out best-effort.
+// SettingEventSink names the sinks a card's history goes to, as a comma-separated list. The first is the hot sink that
+// serves Recent, and the rest are write-only cold sinks.
 //
-// Unset, or `db` alone, is the default: the event table is the hot sink and
-// there are no cold sinks, which is byte-for-byte how every install behaved
-// before this existed. `db,file` keeps the db hot and also appends every event
-// to rolling JSONL files. Per the observed-versus-overrides rule this is an
-// override a human types; nothing infers it.
-//
-// A name this build does not know is logged and skipped rather than fatal. A
-// misconfigured cold trail must never keep the daemon from starting.
+// Unset, or `db` alone, is the default: the event table and no cold sinks. `db,file` also appends every event to
+// rolling JSONL files. A name this build does not know is logged and skipped, so it cannot stop the daemon starting.
 const SettingEventSink = "event_sink"
 
-// SettingEventWindowBytes bounds the db hot sink to a recent window per card,
-// measured in bytes of event payload. When a card's retained events exceed the
-// window the OLDEST roll off the db, so the primary database stops growing
-// without limit.
+// SettingEventWindowBytes bounds the db hot sink per card, in bytes of event payload. The oldest events past it roll
+// off the db. Bytes and not a count, because the size of an `output` event varies wildly.
 //
-// The measure is a byte cap rather than a last-N-events count, for the same
-// reason scrollback is bounded by size: `output` events carry chunks of
-// terminal text and dominate the table, and their size varies wildly, so a
-// count cannot bound what the db actually holds while a byte cap can.
-//
-// OFF BY DEFAULT. Unset, empty, or a value at or below zero means no bound: the
-// db keeps every event, which is byte-for-byte how every install behaved before
-// this existed. The bound only applies when an operator sets a positive value.
-// Per the observed-versus-overrides rule this is an override a human types;
-// nothing infers it and nothing auto-enables it.
-//
-// Safety with the cold trail: cold sinks receive every event at append time, so
-// an event that later rolls off the db is already durable in any configured cold
-// sink (a `file` sink, say). With no cold sink the roll-off is the operator's
-// explicit choice to keep only the window; the board reports history rolled off
-// rather than pretend the window is the whole story. See HistoryRolledOff.
+// Unset, empty, or a value at or below zero means no bound. A cold sink receives every event at append time, so it
+// keeps what rolls off. With no cold sink, that history is gone. See HistoryRolledOff.
 const SettingEventWindowBytes = "event_window_bytes"
 
-// SettingEventColdKinds names event kinds, comma separated, that go to the cold
-// sinks only and never into the db, e.g. `perm-requested,perm-decided`.
+// SettingEventColdKinds names event kinds, comma separated, that go to the cold sinks only and never into the db, e.g.
+// `perm-requested,perm-decided`, which are most of the event rows and repeat the permission table.
 //
-// Measured on a live room db of 57 MB, permission traffic is the bulk: the two
-// perm kinds are 48k of 62k event rows and 14 of 16 MB of event payload, and
-// they repeat what the permission table already holds. Routing them cold is the
-// lever that keeps the db small without a window rolling anything off.
-//
-// OFF BY DEFAULT. Empty means every kind goes to the db as before. It only takes
-// effect with a cold sink named in event_sink, since a cold-only event with no
-// cold sink would be written nowhere; without one the setting is ignored and
-// logged. `created` and `submitted` are read back from the table and always stay
-// in the db. The board's detail dialog says which kinds a card's history is
-// missing; see ColdOnlyKinds.
+// Empty means every kind goes to the db. With no cold sink in event_sink the setting is ignored and logged. `created`
+// and `submitted` always stay in the db, because they are read back from it. See ColdOnlyKinds.
 const SettingEventColdKinds = "event_cold_kinds"
 
 // SettingRoomViewport is the last size a viewer agreed on for any runner in this
@@ -218,36 +159,22 @@ func (s *Store) SetSetting(key, value string) error {
 	})
 }
 
-// untilPrefix marks a global auto value that has a deadline on it.
-//
-// Encoded into the value rather than given a second setting key, so there is
-// one thing to read and one thing to write and the two cannot disagree. A
-// deadline with the switch off, or a switch on with somebody else's stale
-// deadline, are both states that simply cannot be represented.
+// untilPrefix marks a global auto value that has a deadline on it. In the value and not in a second setting, so the two
+// cannot disagree.
 const untilPrefix = "until:"
 
 // GlobalAuto reports whether every session is being approved without asking.
 //
-// A read failure answers false. This sits on the permission path, and the safe
-// answer to "should I stop asking" is no.
+// A read failure answers false, the safe answer on the permission path. A setting never written answers true.
 //
-// A setting never written answers true: the gate records everything and asks
-// about nothing until somebody writes "off". An explicit off stays off.
-//
-// A deadline that has passed also answers false, checked against the clock
-// here rather than enforced by a timer somewhere. A timer that has to fire is
-// a timer that does not fire across a restart, and auto mode surviving a
-// restart it should not have survived is the failure worth designing against.
+// A deadline that has passed answers false. It is checked here and not by a timer, which would not fire across a
+// restart.
 func (s *Store) GlobalAuto() bool {
 	on, _ := s.GlobalAutoUntil()
 	return on
 }
 
-// GlobalAutoUntil reports whether it is on, and when it stops.
-//
-// The second value is nil when it is on with no deadline, which is what the
-// switch did before deadlines existed and still what turning it on by hand
-// means.
+// GlobalAutoUntil reports whether it is on, and when it stops. The time is nil when it is on with no deadline.
 func (s *Store) GlobalAutoUntil() (bool, *time.Time) {
 	v, err := s.Setting(SettingGlobalAuto)
 	if err != nil {
@@ -304,17 +231,13 @@ func (s *Store) SetGlobalAutoUntil(on bool, until *time.Time) error {
 	return s.SetSetting(SettingGlobalAuto, untilPrefix+ts(*until))
 }
 
-// SettingLeanWorkerGateway is the NAME of a server in the runner's mcp.json that
-// stands in for `mercurius` on a default lean launch, so a worker reaches
-// mercurius through a narrower gateway than a director does. Empty, the default,
-// is exactly today's behaviour.
+// SettingLeanWorkerGateway is the name of a server in the runner's mcp.json that stands in for `mercurius` on a default
+// lean launch, so a worker gets a narrower gateway than a director. Empty, the default, changes nothing.
 //
-// A NAME, NEVER A URL: the entry, headers and tokens stay in mcp.json and never
-// land in this table. It is not exported.
+// A name and never a URL: the entry, headers and tokens stay in mcp.json. It is not exported.
 //
-// **With this set, the key `mercurius` means the NARROW server for a default
-// lean launch and the WIDE one when a launch names `mercurius` in its lean `mcp`
-// field or the card carries the tag atrium:mcp:mercurius.**
+// With this set, the key `mercurius` means the narrow server for a default lean launch, and the wide one when a launch
+// names `mercurius` in its lean `mcp` field or the card carries the tag atrium:mcp:mercurius.
 const SettingLeanWorkerGateway = "lean_worker_gateway"
 
 // LeanWideServer is the key that reads two ways once a gateway is set.

@@ -12,9 +12,6 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A CARD BY ITS HANDLE ON THE ROOM'S OWN PORT: its wire name, its alias with or
-// without `@`, and `alias@room` for this room. A miss lists what would have
-// worked, and another room's card is the hub's to find.
 func TestACardByItsHandleOnTheRoom(t *testing.T) {
 	t.Parallel()
 	srv, st, work := fileServer(t)

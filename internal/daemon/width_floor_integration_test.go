@@ -65,7 +65,7 @@ func TestAShellIgnoresTheFloor(t *testing.T) {
 		done:     make(chan struct{}),
 	}
 	d.sup.addShell(r)
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 
 	attachPath(t, d, "/v1/tasks/shell-floor/attach?kind=shell", 60, 30)
 

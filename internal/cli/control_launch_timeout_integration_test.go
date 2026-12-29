@@ -116,8 +116,8 @@ func TestACardAlreadyThereIsNotTakenForTheLaunch(t *testing.T) {
 	}
 }
 
-// THE KEY CLOSES WHAT THE SNAPSHOT CANNOT. The card is not on the list when the answer is lost, so looking finds
-// nothing, and the retry sends the key it made the first time. The room that files by key hands back that card.
+// The card is not listed yet when the answer is lost, so the retry sends the same key and the room hands back that
+// card.
 func TestARetryAfterALostAnswerSendsTheKeyAgain(t *testing.T) {
 	shortLaunchWait(t)
 	var mu sync.Mutex

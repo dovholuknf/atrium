@@ -105,7 +105,7 @@ func DefaultTimings() Timings {
 	}
 }
 
-// fill replaces zero values with the defaults, so a caller can set one field.
+// Fill replaces zero values with the defaults, so a caller can set one field.
 func (t Timings) Fill() Timings {
 	d := DefaultTimings()
 	if t.Beat <= 0 {

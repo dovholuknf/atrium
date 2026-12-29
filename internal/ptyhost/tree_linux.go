@@ -51,81 +51,74 @@ func scopeName(label, runID string) string {
 
 // treeMem is the scope's memory.current while pid is still in it, else the resident memory of pid's process group.
 func treeMem(pid int, unit string) int64 {
-	if unit != "" {
-		if b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup"); err == nil {
-			for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-				p, ok := strings.CutPrefix(line, "0::")
-				if !ok || filepath.Base(p) != unit {
-					continue
-				}
-				if v, err := os.ReadFile(filepath.Join("/sys/fs/cgroup", p, "memory.current")); err == nil {
-					if n, err := strconv.ParseInt(strings.TrimSpace(string(v)), 10, 64); err == nil {
-						return n
-					}
-				}
-			}
+	if v, ok := scopeStat(pid, unit, "memory.current"); ok {
+		if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+			return n
 		}
 	}
 	return groupMem(pid)
 }
 
-// groupMem sums the resident pages of every process whose group is pgid.
-func groupMem(pgid int) int64 {
-	ents, err := os.ReadDir("/proc")
-	if err != nil {
-		return 0
-	}
-	var pages int64
-	for _, e := range ents {
-		if _, err := strconv.Atoi(e.Name()); err != nil {
-			continue
-		}
-		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
-		if err != nil {
-			continue
-		}
-		i := strings.LastIndexByte(string(b), ')')
-		if i < 0 {
-			continue
-		}
-		// After the name: state, ppid, pgrp, ... rss is the 22nd field from here.
-		f := strings.Fields(string(b[i+1:]))
-		if len(f) < 22 || f[2] != strconv.Itoa(pgid) {
-			continue
-		}
-		n, _ := strconv.ParseInt(f[21], 10, 64)
-		pages += n
-	}
-	return pages * int64(os.Getpagesize())
-}
-
 // treeCPU is the scope's cpu.stat usage while pid is still in it, else the user and system time of every process whose
 // group is pid, in nanoseconds. 0 when it cannot be read.
 func treeCPU(pid int, unit string) int64 {
-	if unit != "" {
-		if b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup"); err == nil {
-			for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-				p, ok := strings.CutPrefix(line, "0::")
-				if !ok || filepath.Base(p) != unit {
-					continue
-				}
-				if v, err := os.ReadFile(filepath.Join("/sys/fs/cgroup", p, "cpu.stat")); err == nil {
-					for _, l := range strings.Split(string(v), "\n") {
-						if us, ok := strings.CutPrefix(l, "usage_usec "); ok {
-							if n, err := strconv.ParseInt(strings.TrimSpace(us), 10, 64); err == nil {
-								return n * 1000
-							}
-						}
-					}
+	if v, ok := scopeStat(pid, unit, "cpu.stat"); ok {
+		for _, l := range strings.Split(v, "\n") {
+			if us, ok := strings.CutPrefix(l, "usage_usec "); ok {
+				if n, err := strconv.ParseInt(strings.TrimSpace(us), 10, 64); err == nil {
+					return n * 1000
 				}
 			}
 		}
 	}
+	var ticks int64
+	eachInGroup(pid, 13, func(f []string) {
+		// utime and stime
+		u, _ := strconv.ParseInt(f[11], 10, 64)
+		s, _ := strconv.ParseInt(f[12], 10, 64)
+		ticks += u + s
+	})
+	return ticks * 10_000_000
+}
+
+// scopeStat reads one cgroup file of the scope unit, false when pid is not in it.
+func scopeStat(pid int, unit, file string) (string, bool) {
+	if unit == "" {
+		return "", false
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup")
+	if err != nil {
+		return "", false
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		p, ok := strings.CutPrefix(line, "0::")
+		if !ok || filepath.Base(p) != unit {
+			continue
+		}
+		if v, err := os.ReadFile(filepath.Join("/sys/fs/cgroup", p, file)); err == nil {
+			return string(v), true
+		}
+	}
+	return "", false
+}
+
+// groupMem sums the resident pages of every process whose group is pgid.
+func groupMem(pgid int) int64 {
+	var pages int64
+	eachInGroup(pgid, 22, func(f []string) {
+		n, _ := strconv.ParseInt(f[21], 10, 64)
+		pages += n
+	})
+	return pages * int64(os.Getpagesize())
+}
+
+// eachInGroup calls fn for every process whose group is pgid, with the fields of its stat after the name: state, ppid,
+// pgrp and on. A process with fewer than min fields is skipped.
+func eachInGroup(pgid, min int, fn func(f []string)) {
 	ents, err := os.ReadDir("/proc")
 	if err != nil {
-		return 0
+		return
 	}
-	var ticks int64
 	for _, e := range ents {
 		if _, err := strconv.Atoi(e.Name()); err != nil {
 			continue
@@ -138,14 +131,10 @@ func treeCPU(pid int, unit string) int64 {
 		if i < 0 {
 			continue
 		}
-		// After the name: state, ppid, pgrp, ... utime and stime are the 12th and 13th fields from here.
 		f := strings.Fields(string(b[i+1:]))
-		if len(f) < 13 || f[2] != strconv.Itoa(pid) {
+		if len(f) < min || f[2] != strconv.Itoa(pgid) {
 			continue
 		}
-		u, _ := strconv.ParseInt(f[11], 10, 64)
-		s, _ := strconv.ParseInt(f[12], 10, 64)
-		ticks += u + s
+		fn(f)
 	}
-	return ticks * 10_000_000
 }

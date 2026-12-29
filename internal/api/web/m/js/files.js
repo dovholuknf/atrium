@@ -1,9 +1,6 @@
-// The hub file drop and the card folders, as sources of the one files list that docs.js draws.
-//
-// One module for the phone's /m shell and the desktop board: the drop's rows, an upload with an optional note, a delete that
-// asks in the page, and a card's folders read from its own room. It talks only to `/_hub/files` with a plain same-origin
-// fetch. A file is NEVER previewed or rendered here: a name is a download link to /raw, which the hub always sends as an
-// attachment. Everything from the hub is set with textContent and never as markup.
+// The hub file drop and the card folders, as sources of the files list that docs.js draws, on the phone and the board.
+// It talks only to `/_hub/files` with a plain same-origin fetch. A file is never previewed or rendered here: a name is
+// a download.
 (function () {
   "use strict";
 

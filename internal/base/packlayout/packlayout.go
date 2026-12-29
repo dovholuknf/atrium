@@ -3,14 +3,14 @@ package packlayout
 
 import "path/filepath"
 
-// Layout is where one runner reads the operator's agents and skills from, for `atrium room setup`'s agent pack. Measured,
-// not assumed:
+// Layout is where one runner reads the operator's agents and skills from, for `atrium room setup`'s agent pack.
+// Measured:
 //
 //   - claude reads ~/.claude/agents/*.md and ~/.claude/skills/<name>/SKILL.md. CLAUDE_CONFIG_DIR moves the folder.
-//   - gemini (gemini-cli 0.60.0, `Storage.getUserAgentsDir` and `getUserSkillsDir` in its bundle) reads ~/.gemini/agents/*.md
-//     and ~/.gemini/skills/<name>/SKILL.md. GEMINI_CLI_HOME moves the folder that holds .gemini.
-//   - codex reads ~/.codex/skills/<name>/SKILL.md, and has no markdown agents (its own are TOML in config), so a codex pack is
-//     skills alone. CODEX_HOME moves the folder.
+//   - gemini (gemini-cli 0.60.0) reads ~/.gemini/agents/*.md and ~/.gemini/skills/<name>/SKILL.md. GEMINI_CLI_HOME
+//     moves the folder that holds .gemini.
+//   - codex reads ~/.codex/skills/<name>/SKILL.md, and has no markdown agents, so its pack is skills alone. CODEX_HOME
+//     moves the folder.
 type Layout struct {
 	// Dir is the runner's folder, forward slashes.
 	Dir string

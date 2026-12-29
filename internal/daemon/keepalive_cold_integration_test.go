@@ -77,13 +77,13 @@ func TestColdHandoffFiresOnACardKeepaliveDoesNotCover(t *testing.T) {
 	t.Parallel()
 	for name, setup := range map[string]func(f *kaFix){
 		"keep-alive off": func(f *kaFix) {
-			f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+			f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 			f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 		},
 		"model not covered": func(f *kaFix) { f.reply(f.now.Add(-56*time.Minute), replyOpt{model: "claude-opus-5"}) },
 		"fast mode":         func(f *kaFix) { f.reply(f.now.Add(-56*time.Minute), replyOpt{speed: "fast"}) },
 		"room suspended": func(f *kaFix) {
-			f.st.SetKeepaliveSuspended("test")
+			f.must(f.st.SetKeepaliveSuspended("test"))
 			f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 		},
 	} {
@@ -103,7 +103,7 @@ func TestColdHandoffWaitsForTheMargin(t *testing.T) {
 	t.Parallel()
 	f := newKAFix(t)
 	n := f.coldCounter()
-	f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+	f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 	f.reply(f.now.Add(-30*time.Minute), replyOpt{})
 	f.tick()
 	if n.Load() != 0 {
@@ -119,16 +119,16 @@ func TestColdHandoffWaitsForTheMargin(t *testing.T) {
 func TestColdHandoffGuards(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(f *kaFix){
-		"mid-turn": func(f *kaFix) { f.st.SetStatus(f.task.ID, store.StatusRunning) },
+		"mid-turn": func(f *kaFix) { f.must(f.st.SetStatus(f.task.ID, store.StatusRunning)) },
 		"dialog open": func(f *kaFix) {
 			if _, _, err := f.st.RecordPermission(f.task.ID, "Bash", "ls", "k1", ""); err != nil {
 				f.t.Fatal(err)
 			}
-			f.st.SetStatus(f.task.ID, store.StatusNeedsInput)
+			f.must(f.st.SetStatus(f.task.ID, store.StatusNeedsInput))
 		},
-		"room switch off": func(f *kaFix) { f.st.SetColdHandoff(false) },
+		"room switch off": func(f *kaFix) { f.must(f.st.SetColdHandoff(false)) },
 		"card switch off": func(f *kaFix) {
-			f.st.SetOverrides(f.task.ID, map[string]string{api.OverrideColdHandoff: "off"})
+			f.must(f.st.SetOverrides(f.task.ID, map[string]string{api.OverrideColdHandoff: "off"}))
 		},
 		"cycle under way": func(f *kaFix) { f.k.Holding = func(string) bool { return true } },
 		"5m cache": func(f *kaFix) {
@@ -141,7 +141,7 @@ func TestColdHandoffGuards(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newKAFix(t)
 			n := f.coldCounter()
-			f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+			f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 			if name != "5m cache" && name != "small context" && name != "already cold" {
 				f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 			}
@@ -158,7 +158,7 @@ func TestColdHandoffOncePerColdEvent(t *testing.T) {
 	t.Parallel()
 	f := newKAFix(t)
 	n := f.coldCounter()
-	f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+	f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
 	f.tick()
@@ -193,7 +193,7 @@ func TestColdHandoffBusyCycleIsRetried(t *testing.T) {
 		}
 		return nil
 	}
-	f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+	f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
 	f.tick()
@@ -207,7 +207,7 @@ func TestColdHandoffSurvivesARoomRestartAndWaitsForAPerson(t *testing.T) {
 	t.Parallel()
 	f := newKAFix(t)
 	n := f.coldCounter()
-	f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+	f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
 	if n.Load() != 1 {

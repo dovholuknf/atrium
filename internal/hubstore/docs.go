@@ -444,7 +444,7 @@ func writeBlobIn(dir, sha string, data []byte) error {
 		return err
 	}
 	if _, err := f.Write(data); err != nil {
-		f.Close()
+		_ = f.Close()
 		_ = os.Remove(tmp)
 		return err
 	}
@@ -1115,6 +1115,6 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	return atomicfile.WriteFrom(dst, in, 0o600)
 }

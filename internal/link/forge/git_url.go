@@ -29,7 +29,7 @@ import (
 // hostForURL is a Host header that is fit to be put in a URL: a hostname or an address, and a port.
 var hostForURL = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:[0-9]{1,5})?$`)
 
-// serveGitURL answers GET /_hub/git/url.
+// ServeGitURL answers GET /_hub/git/url.
 func (p *Service) ServeGitURL(w http.ResponseWriter, r *http.Request, g *gitsync.Hub, fail func(int, string)) {
 	if _, ok := gitReach(w, r); !ok {
 		return

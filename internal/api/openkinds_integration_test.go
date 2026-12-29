@@ -42,8 +42,6 @@ func inventory(t *testing.T, st *store.Store, card string) string {
 	return strings.Join(out, ",")
 }
 
-// AN ISSUE IS A WORKTREE ON ITS OWN BRANCH OFF THE DEFAULT BRANCH, and a card. No review row, the prompt carries the
-// note about someone else's text, and a second paste answers the same card.
 func TestOpenAnIssueMakesABranchOffTheDefaultAndACardWithNoReview(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	repo := oh.checkout(t, "o", "r")
@@ -104,7 +102,6 @@ func TestOpenABranchChecksOutTheRemoteBranch(t *testing.T) {
 	}
 }
 
-// A SUPPORT LINK NAMES NO REPO: it opens in the row's default repo, or the one the request names.
 func TestOpenATicketUsesTheDefaultRepoOrTheOneAsked(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	oh.defaultRepo = "github.com/o/r"
@@ -174,8 +171,6 @@ func TestOpenATicketWithNoRepoAndNoSCMRootSaysWhy(t *testing.T) {
 	}
 }
 
-// A FIRST OPEN OF A NON-PR LINK CLAIMS ITS KEY with the hub, as a PR's is claimed, and a link another room holds is not
-// opened here. A repeat open answers the live card without asking again.
 func TestOpenAnIssueClaimsItsKeyAndRefusesOneAnotherRoomHolds(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	oh.checkout(t, "o", "r")
@@ -204,8 +199,6 @@ func TestOpenAnIssueClaimsItsKeyAndRefusesOneAnotherRoomHolds(t *testing.T) {
 	}
 }
 
-// A LINK ANOTHER ROOM HOLDS, OPENED ON A ROOM PICKED BY NAME: the pick is sent to the hub as a take. When the claim moved
-// here the link launches here. When the holder has a card live on it, that card is the answer and nothing launches.
 func TestOpenAHeldLinkOnAPickedRoomLaunchesHereOrAnswersTheLiveCard(t *testing.T) {
 	// one harness for each, since a link with a live card answers before any claim is asked
 	run := func(reply PRClaimReply, pick bool) (*openHarness, []PRClaimAsk, int, map[string]any) {
@@ -236,7 +229,7 @@ func TestOpenAHeldLinkOnAPickedRoomLaunchesHereOrAnswersTheLiveCard(t *testing.T
 	if code != 409 || out["code"] != "held" || out["card"] != "c7" || out["held_by"] != "beta" || len(oh.launched) != 0 {
 		t.Errorf("a held link with a live holder: %d %v, launched %d", code, out, len(oh.launched))
 	}
-	oh, _, code, out = run(PRClaimReply{Owner: "beta"}, false)
+	_, _, code, out = run(PRClaimReply{Owner: "beta"}, false)
 	if _, has := out["card"]; code != 409 || has {
 		t.Errorf("a held link with no live holder named a card: %d %v", code, out)
 	}
@@ -247,7 +240,6 @@ func TestOpenAHeldLinkOnAPickedRoomLaunchesHereOrAnswersTheLiveCard(t *testing.T
 	}
 }
 
-// THE LIVE CARD OF A LINK, as the hub asks for it: found by the link's tag whatever the key's case, and not once done.
 func TestOpenLiveAnswersTheLiveCardOfAKey(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	oh.checkout(t, "O", "R") // the folder the pasted URL names: a case-sensitive disk has no "o/r" for it
@@ -279,7 +271,7 @@ func TestOpenLiveAnswersTheLiveCardOfAKey(t *testing.T) {
 	}
 }
 
-// THE CLAIM IS LOWER CASE whatever the paste's case, as the hub's lookup is, while the link tag keeps the case.
+// The hub's lookup is lower case.
 func TestOpenAMixedCaseIssueClaimsItsLowerCaseKey(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	oh.checkout(t, "O", "R") // the folder the pasted URL names: a case-sensitive disk has no "o/r" for it
@@ -326,9 +318,7 @@ func TestClassifyReadsTheKindOffTheCaptures(t *testing.T) {
 	}
 }
 
-// SECTION 11: A SUPPORT CARD CARRIES NO TICKET PROSE. A row whose fetch filled the title, the tags or the branch with a
-// stranger's words still opens a card titled `<kind>-<num>`, on a branch of that name, and the launch asks for no
-// permission mode of its own.
+// A stranger's words must not reach the title, the tags or the branch.
 func TestOpenATicketKeepsFetchedProseOffTheCard(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	oh.defaultRepo = "github.com/o/r"
@@ -368,8 +358,6 @@ func TestSupportKindIsAPlainWord(t *testing.T) {
 	}
 }
 
-// AN ADVISORY FORK LINK fetches from the fork's ghsa-<id> remote: a branch is checked out tracking it, a pull
-// request's head on a branch of its own. Both cards hold the remote, and the last one's close removes it.
 func TestOpenAnAdvisoryForkAddsItsRemoteAndTheLastCloseRemovesIt(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	repo := oh.checkout(t, "o", "r")

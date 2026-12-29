@@ -5,18 +5,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/spf13/cobra"
 )
 
-// `atrium rooms git init|store|settings`: the hub's own git store, where finished work lives and
-// `main` is held. See docs/fabric/hub-forge-design.md section 3.1. The design calls these `atrium hub
-// git ...`, and there is no `atrium hub`: the plan removed it (TestTheCollidingNamesLandWhereThePlanSays),
-// and the hub's verbs are under `rooms`, beside `rooms git sync` and `repos`.
-//
-// `init` is a request to the RUNNING hub over its loopback board, because the hub holds the store
-// and its per-repository locks, and refuses it from any other machine. `settings` writes the hub's
-// own store the way `rooms git repos` does, and the hub reads it on its next use.
+// `atrium rooms git init|store|settings`: the hub's own git store. See docs/fabric/hub-forge-design.md section 3.1.
 
 func gitInitCmd(prefix string) *cobra.Command {
 	var f hubStoreFlags
@@ -47,7 +41,7 @@ func gitInitCmd(prefix string) *cobra.Command {
 			}
 			main := "(empty)"
 			if out.Main != "" {
-				main = short12(out.Main)
+				main = text.Shorten(out.Main, 12)
 			}
 			fmt.Fprintf(w, "%s  %s  main %s\n", out.Repo, state, main)
 			fmt.Fprintln(w, out.Note)
@@ -79,7 +73,7 @@ func gitStoreCmd(prefix string) *cobra.Command {
 			for _, r := range out.Repos {
 				main := "(empty)"
 				if r.Main.SHA != "" {
-					main = short12(r.Main.SHA)
+					main = text.Shorten(r.Main.SHA, 12)
 				}
 				fmt.Fprintf(w, "%-40s main %-13s %d branches  %s\n", r.Host+"/"+r.Owner+"/"+r.Repo, main, len(r.Branches), r.URL)
 			}
@@ -167,7 +161,7 @@ func gitSettingsCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer st.Close()
+			defer func() { _ = st.Close() }()
 			if cmd.Flags().Changed("store") {
 				if err := st.SetGitStore(storeDir); err != nil {
 					return err

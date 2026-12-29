@@ -20,67 +20,12 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// Sessions that can address each other.
+// Sessions that can address each other: `tell` says something, `ask --peer` routes a question and `answer` carries the
+// reply back (those two are in help.go). All three share the handle resolution and the send limit below.
 //
-// `CLAUDE.md` says atrium has no answer for this at all, and the Charon read
-// ranks it first of six things worth taking, with the instruction: adopt the
-// shape, do not port the code, and do not port the delivery mechanism.
-//
-// Everything needed already existed. The handle is `wire_name`, which is
-// unique and qualified per machine. The transport is the agent listener that
-// every hook already posts to. The delivery is the `message` table, drained by
-// the permission hook and the Stop hook, so a peer message lands whether the
-// target is working or idle.
-//
-// Three things ride this bus now, and they are one mechanism: `tell` says
-// something, `ask --peer` routes a question, and `answer` carries the reply
-// back. The last two are in `help.go`, beside the verb they belong to, and use
-// the resolution and the limit below so that a handle, a refusal and a flood
-// mean the same thing whichever of the three is being attempted.
-//
-// A PEER MESSAGE IS TYPED INTO THE TERMINAL WHEN THE TERMINAL IS FREE, and
-// queued when it is not. This reversed a refusal, so the reasoning on both
-// sides is worth having.
-//
-// What it used to say: Charon's injection types into a session as though the
-// human had, which works there because its sessions are SDK turns with nobody
-// at a keyboard, while atrium owns a real terminal a person may be mid-command
-// in. So a peer message was queued ALWAYS, even when atrium owned the terminal
-// and could type it.
-//
-// The operator overruled that, in these words: "i want agents to be able to
-// talk to one another without me here but i want to see when the agent does
-// it. i consider the pty shared between me and all agents so PUT THE FUCKING
-// TEXT INTO THE STREAM."
-//
-// Two things make that more than a preference:
-//
-//   - **The reframing.** The refusal rested on atrium owning the terminal FOR
-//     the human. If the pty is shared between the human and the agents, the
-//     problem stops being ownership and becomes contention. Ownership is
-//     principled and contention is solvable.
-//   - **The risk was already being taken everywhere else.** `Say` types text,
-//     pauses, and presses Enter, and every other way of speaking to a session
-//     goes through it: a message, a note, an action's prompt. This was not the
-//     one safe path, it was the one path pretending the risk was unacceptable.
-//
-// So the objection is ANSWERED rather than dropped, by `runner.howBusy`. It
-// reads a record rather than a guess: atrium is the only way the operator can
-// type into a supervised session, so the daemon has seen every keystroke and
-// knows whether a line is part written. A part written line is still never
-// typed into. See `tellByTyping` for the three states and what each does about
-// Enter.
-//
-// MID-TURN IS NOT A REASON TO WAIT, unless the sender asks. A message is typed
-// the moment the line is empty and no dialog is open, whether or not the
-// runner is working, because Claude Code queues a line typed mid-turn and
-// reads it at its next step. `when: "done"` holds one message for the turn to
-// end, and a runner set not to take input mid-turn holds all of them. See
-// saywhen.go.
-//
-// `CLAUDE.md` still lists injecting prompts into a running session as out of
-// scope and names this bus. It is a symlink into another repository and is not
-// ours to edit, so it disagrees with this file until somebody there fixes it.
+// A peer message is typed into the terminal when the line is empty and no dialog is open, and queued otherwise. A
+// part written line is never typed into, and `when: "done"` holds one for the turn to end. See tellByTyping, peerGateOpen
+// and saywhen.go.
 
 const (
 	// maxPeerMessage bounds one peer message.
@@ -325,6 +270,20 @@ func (d *Daemon) resolvePeerSayWake(w http.ResponseWriter, from, to, verb, text,
 			return nil
 		}
 	}
+	// AN AGENT DOES NOT WAKE A CARD WHOSE ACCOUNT IS AT ITS LIMIT. The words are kept, and the reset wakes it.
+	if gate == sayParked || gate == sayGone || gate == sayPaused {
+		if why := d.usageHeldWhy(target); why != "" {
+			if text == "" {
+				small.WriteJSONErr(w, http.StatusConflict, fmt.Errorf("%s was not woken: %s", to, why))
+				return nil
+			}
+			if gate == sayParked && (wake || d.fromFamily(from, target)) {
+				d.usageWakeLater(target)
+			}
+			d.keepOnCard(w, from, target, verb, text, when, kind, reply, why)
+			return nil
+		}
+	}
 	// A DONE OR DEAD CARD WITH A CONVERSATION CAN BE WOKEN. Without wake, or with nothing to resume, the words are
 	// kept on the card for when it next runs, and only a verb with no words is refused.
 	// A launcher talking to its own finished worker means for it to read the words, so it needs no wake flag.
@@ -493,31 +452,8 @@ func (d *Daemon) handleTell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TYPED WHEN THE TERMINAL IS FREE, AND QUEUED WHEN IT IS NOT.
-	//
-	// This refused to type, at length and on principle: atrium owned the
-	// terminal for the human, and a peer was not that human. The operator has
-	// overruled it, and the reframing is what makes that more than a
-	// preference. He considers the pty SHARED between himself and the agents,
-	// which turns the question from ownership into contention. Contention is
-	// solvable and ownership is not, so the mechanism answers the old
-	// objection rather than dropping it.
-	//
-	// The old comment was also the only caller pretending the risk was
-	// unacceptable. `Say` types text, pauses, and presses Enter, and every
-	// other way of speaking to a session already goes through it: a message, a
-	// note, an action's prompt. Atrium types into a pty somebody may be
-	// mid-command in several times a day. The peer bus was not being asked to
-	// take a new risk.
-	//
-	// What answers the objection is `runner.howBusy`, which reads a record
-	// rather than a guess. Atrium is the only way the operator can type into a
-	// supervised session, so the daemon has already seen every keystroke and
-	// knows whether a line is part written.
-	//
-	// THE QUEUE STAYS. It is the fallback for everything not typed, and a
-	// message that is typed is written to the timeline instead so the traffic
-	// is still auditable. Both, and the agent would receive it twice.
+	// Typed when the terminal is free and queued when it is not. A typed message goes on the timeline instead of the queue,
+	// or the agent would get it twice.
 	waitTurn := d.waitsForTurn(target.ID, when)
 	typed, msgID, err := d.deliverPeerWhenID(target, from, text, promptKind(in.Kind, in.Reply), waitTurn)
 	if err != nil {
@@ -558,6 +494,8 @@ func (d *Daemon) handleTell(w http.ResponseWriter, r *http.Request) {
 		note = cycle.NewContextHoldNote
 	} else if d.DeployHeld(target.ID) {
 		note = d.DeployHoldNote()
+	} else if why := d.usageHeldWhy(target); why != "" {
+		note = "held: " + why + ". it is delivered when the limit clears."
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"queued": true, "to": to, "room": strings.TrimSpace(d.opts.Room), "note": note, "reachable": reach, "when": whenWord(waitTurn), "resumed": woke,

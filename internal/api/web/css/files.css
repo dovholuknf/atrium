@@ -1,10 +1,7 @@
-  /* The file browser, plus the note and the question a card carries and the messages queued for it.
-     `.filelist .frow` is declared here and rows.css re-declares it to add a grid column, so this file has to
-     stay ahead of rows.css in the load order. */
+  /* The file browser, plus a card's note, question and queued messages. Loads before rows.css, which re-declares
+     `.filelist .frow`. */
   /* ── the file browser ───────────────────────────────── */
-  /* Shaped like a repository listing: one directory at a time, a breadcrumb across the top, folders first, and
-     the facts about a row right-aligned in their own tracks so the eye can run down them. Miller columns and a
-     tree both want horizontal room, and the place this matters most is a popped-out window at 900px. */
+  /* One directory at a time, with a breadcrumb, folders first and the facts right-aligned in their own tracks. */
   .filebar {
     display: flex; gap: var(--sp-2); align-items: center; margin-bottom: 6px;
     flex-wrap: wrap;
@@ -129,9 +126,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     margin-top: 4px; padding-top: 4px;
   }
-  /* A question, which is not a note. See `askLine`. Never italic and never dim, since `why` owns that voice and
-     these two must not read alike. It wears the warn tints that everything else meaning "somebody is waiting"
-     wears, and the border down the left makes it a quote rather than a sentence somebody left behind. */
+  /* A question, not a note (`askLine`). Never italic and never dim: `why` owns that voice. */
   .ask {
     font-size: var(--fs-sm); color: var(--body); margin-top: 9px;
     padding: 6px 9px; border-left: 2px solid var(--warn);
@@ -146,9 +141,7 @@
   }
   /* Pressing it answers it, so it says so under the pointer. The border brightens rather than the text: the
      question is already the loudest thing on the row, and making it louder reads as a state change. */
-  /* How many more questions are behind this one, in the ask's own warn colour rather than a quieter grey, since
-     a card waiting on six things is not a quieter fact than one waiting on one. It cannot wrap on its own, so
-     it stays attached to the text it qualifies. */
+  /* How many more questions are behind this one, in the ask's own colour. It cannot wrap on its own. */
   .ask .askmore {
     margin-left: 7px; padding: 1px 6px; border-radius: 999px;
     background: var(--warn-bg); color: var(--warn);
@@ -163,9 +156,7 @@
   }
   .ask.act { cursor: pointer; }
   .ask.act:hover { background: var(--warn-bg); }
-  /* The same gesture in the card dialog. The textarea is read only, so a click lands here rather than in a
-     field that would take the caret and do nothing, and the border on the left says this is the question rather
-     than another thing to fill in. */
+  /* The same gesture in the card dialog. The textarea is read only, and the left border says it is the question. */
   .askfield {
     cursor: pointer; border-left: 2px solid var(--warn); padding-left: 9px;
   }
@@ -264,6 +255,8 @@
   .ucchart svg { display: block; width: 100%; height: 150px; border-bottom: 1px solid var(--stroke-dim); }
   .ucdetail svg { display: block; width: 100%; height: 40px; }
   .ucaxis { display: flex; justify-content: space-between; font: var(--fs-xs) var(--mono); color: var(--dimmest); }
+  .ucchart .ucburntag { position: absolute; top: 4px; transform: translateX(10px); padding: 2px 9px; border-radius: 11px; background: var(--head); color: var(--bg-0); font: 700 var(--fs-xs) var(--mono); white-space: nowrap; pointer-events: none; z-index: 2; }
+  .ucchart .ucburntag.flip { transform: translateX(calc(-100% - 10px)); }
   .ucread { min-height: 1.4em; font: var(--fs-xs) var(--mono); color: var(--dim); }
   .ucchart g[data-t]:hover { opacity: .75; }
   .ucminis { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3); }
@@ -330,7 +323,7 @@
   @media (max-width: 600px) {
     .ucplot .ucy, .ucrate .ucrl { left: -46px; width: 42px; }
     .ucplot .ucy small { display: none; }
-    .ucstage .uchovtag, .ucplot .ucnowlab { display: none; }   /* the labels run into the reset label at this width; the lines stay */
+    .ucplot .ucnowlab { display: none; }   /* the label runs into the reset label at this width; the line stays */
   }
   .ucaxis .ucwarn { color: rgb(var(--danger-rgb)); }
   .ulband { fill: var(--teal-bg); }
@@ -429,7 +422,6 @@
   @media (max-width: 600px) {
     .ucchart[data-chart=correlate] { padding-left: 46px; padding-right: 40px; }
     .ucchart[data-chart=correlate] .ucplot svg { height: 190px; }
-    .ucchart[data-chart=correlate] .uchovtag { display: none; }
     .uctop { grid-template-columns: 1.4em minmax(0, 1fr) minmax(40px, 1fr) 4em 3em; }
     .uctop .rm { display: none; }
   }

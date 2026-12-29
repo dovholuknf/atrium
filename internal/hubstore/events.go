@@ -1,6 +1,7 @@
 package hubstore
 
 import (
+	"database/sql"
 	"strings"
 	"time"
 )
@@ -27,15 +28,19 @@ type HubEvent struct {
 }
 
 // EventAdd records an event. A repeat of (kind, repo, branch, outcome, from, to) is dup and nothing is written.
-func (s *Store) EventAdd(e HubEvent) (HubEvent, bool, error) {
+func (s *Store) EventAdd(e HubEvent) (HubEvent, bool, error) { return s.EventAddWith(e, nil) }
+
+// EventAddWith records an event and the deliveries `deliveries` names for it in one transaction, so a failure leaves
+// neither. It is not called for a dup.
+func (s *Store) EventAddWith(e HubEvent, deliveries func(HubEvent) []EventDelivery) (HubEvent, bool, error) {
 	e.ID = newID()
 	e.ReceivedAt = s.now()
 	if e.Source == "" {
 		e.Source = EventSource
 	}
 	var dup bool
-	err := s.guard(func() error {
-		res, err := s.db.Exec(
+	err := s.tx(func(tx *sql.Tx) error {
+		res, err := tx.Exec(
 			`INSERT INTO hub_event (id, kind, repo, branch, outcome, from_sha, to_sha, commits, reason, source, received_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (kind, repo, branch, outcome, from_sha, to_sha) DO NOTHING`,
@@ -45,6 +50,18 @@ func (s *Store) EventAdd(e HubEvent) (HubEvent, bool, error) {
 		}
 		n, _ := res.RowsAffected()
 		dup = n == 0
+		if dup || deliveries == nil {
+			return nil
+		}
+		for _, d := range deliveries(e) {
+			now := ts(s.now())
+			if _, err := tx.Exec(
+				`INSERT INTO event_delivery (id, event_ref, target, kind, wake, text, state, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+				newID(), e.ID, d.Target, d.Kind, b2i(d.Wake), d.Text, now, now); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	return e, dup, err

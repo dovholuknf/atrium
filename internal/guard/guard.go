@@ -1,12 +1,8 @@
-// Package guard is the PreToolUse policy that used to live in a PowerShell
-// script in dotfiles: which commands, edits and subagents a session may run.
+// Package guard is the PreToolUse policy: which commands, edits and subagents a session may run.
 //
-// The rules are data (rules.json, embedded). Each names a check, which is Go
-// code here, and carries its own parameters and the sentence the model reads
-// when it is refused. Commands are parsed by a real shell parser, mvdan.cc/sh
-// for the Bash tool and a tokenizer for the PowerShell tool, so a rule sees
-// commands and arguments rather than text. See
-// docs/changes/r-hooks-all-in-atrium.md.
+// The rules are data (rules.json, embedded). Each names a check, which is Go code here, and carries its parameters and
+// the sentence the model reads when it is refused. A real shell parser reads the commands, mvdan.cc/sh for Bash and a
+// tokenizer for PowerShell, so a rule sees commands and arguments and not text.
 package guard
 
 import (
@@ -55,7 +51,8 @@ type Params struct {
 	Allow    []string `json:"allow,omitempty"`
 	Dir      string   `json:"dir,omitempty"`
 	// Scope narrows what reply-pattern reads: "fence" is only the text inside
-	// a ``` code fence, and empty is the whole reply.
+	// a ``` code fence, "end" is its last paragraph and nothing at all when it
+	// asks a question, and empty is the whole reply.
 	Scope string `json:"scope,omitempty"`
 }
 
@@ -194,12 +191,11 @@ type Decision struct {
 	Command string
 }
 
-// Evaluate runs the rules in order against one tool call. The first rule that
-// matches answers. A check that panics denies the call: a guard that waves a
-// command through because it broke on it is not a guard.
+// Evaluate runs the rules in order against one tool call. The first rule that matches answers. A check that panics
+// denies the call.
 //
-// A REPLY IS THE OPPOSITE. ToolName "reply" is a Stop payload, and a Stop that
-// blocks keeps a session working, so a check that panics there answers nothing.
+// ToolName "reply" is the opposite: it is a Stop payload, and a Stop that blocks keeps a session working, so a check
+// that panics there answers nothing.
 func (rs *Rules) Evaluate(in Input, env Env) (d Decision) {
 	ctx := &evalCtx{in: in, env: env, windowsRoom: rs.windowsRoom}
 	var current *Rule

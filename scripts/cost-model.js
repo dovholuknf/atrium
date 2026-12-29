@@ -11,7 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 
-// Dollars per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing, read 2026-10-20.
+// Dollars per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing.
 // Opus 5.5 and Sonnet 5.5 price a cache read at 0.05x input, a 5m write at 1.25x and a 1h write at 2x.
 const MODELS = {
   "Opus 5.5": { in: 4, w5: 5, w1: 8, cr: 0.2, out: 20 },
@@ -30,9 +30,8 @@ const TOKENS_PER_CALL = 2500; // each is written at the cache write price
 const OUTPUT_PER_CALL = 500; // priced as output, on top
 const BASES = [10000, 20000, 40000];
 
-// What a refresh by atrium's keep-alive costs beyond reading the context: the fork writes its own tail (the last
-// reply and the prompt) and says "OK". 2,059 tokens written and 6 output is the average of 75 warmed refreshes in
-// this machine's ledger.
+// What a refresh by atrium's keep-alive costs beyond reading the context: the fork writes its own tail and says "OK".
+// Measured average of 75 warmed refreshes: 2,059 tokens written and 6 output.
 const FORK_TAIL_WRITE = 2000;
 const FORK_OUTPUT = 10;
 // atrium's policy constants, internal/daemon/keepalive.go.
@@ -47,9 +46,9 @@ const FRESH_BASE = 20000;
 const FRESH_HANDOFF = 5000;
 let FRESH_REDISCOVERY = 30000;
 
-// Idle stretches past one hour on this machine, from docs/runtime/cache-keepalive-design.md "How often an idle card
-// comes back". Index 0 is idle hour 1 to 2. `still` is how many of the 597 stretches were still idle at its start and
-// `back` how many resumed inside it. The 9 to 12 and 12 to 24 buckets are spread evenly over their hours.
+// Measured idle stretches past one hour, from docs/runtime/cache-keepalive-design.md "How often an idle card comes
+// back". Index 0 is idle hour 1 to 2. `still` is how many of the 597 stretches were still idle at its start and `back`
+// how many resumed inside it. The 9 to 12 and 12 to 24 buckets are spread evenly over their hours.
 const STRETCHES = 597;
 const HAZARD = (() => {
   const rows = [[597, 88], [509, 29], [480, 28], [452, 19], [433, 13], [420, 5], [415, 9], [406, 14]];
@@ -550,8 +549,7 @@ function holesWorkerPin() {
   return table(["A 100 call worker, no pause over 5 min", "5m cache", "1h pin", "Extra for the pin"], rows);
 }
 
-// Measured on this machine's room database on 2026-10-20 (session_usage, all rows), tokens by model. Not a model
-// output: the one place this file reads a measurement and not an assumption.
+// Measured from a room database (session_usage, all rows), tokens by model. Not a model output.
 const MEASURED = {
   "Opus 5.5": { in: 67339, w5: 1457914, w1: 78362017, cr: 4927675771, out: 18142661 },
   "Sonnet 5.5": { in: 62040, w5: 976065, w1: 70039032, cr: 2765363659, out: 16599589 },
@@ -577,8 +575,8 @@ function pinTable() {
   return table(["Model", "Tokens written at the 1h price", "Premium over the 5m price"], rows);
 }
 
-// One percent of the weekly subscription limit, in list-price dollars: the single-point estimate in
-// docs/runtime/cache-keepalive-design.md, from the usage report of 2026-09-27.
+// One percent of the weekly subscription limit, in list-price dollars: the estimate in
+// docs/runtime/cache-keepalive-design.md.
 const DOLLARS_PER_WEEKLY_PERCENT = 17.1;
 function subscriptionTable() {
   const rows = [];

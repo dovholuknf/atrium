@@ -1,11 +1,6 @@
-// The file viewer: a file of the card read in the page instead of downloaded. Read only. See docs/changes/u-m-viewer.md.
-//
-// A full-height sheet over the thread, never a replacement for it, so the thread keeps its place. Opening writes a history
-// entry, so Back closes the sheet and lands on the thread where it was. Everything comes through the card's files endpoint,
-// whose bound is internal/safepath: outside the card is a 403, and that is said as "not in this card's folder".
-//
-// Text is set with textContent, markdown goes through the thread's safe renderer, and an image is typed by its extension.
-// A type it cannot show is asked about first and downloaded only on a yes.
+// The file viewer: a file of the card, read in the page. Read only. See docs/changes/u-m-viewer.md. A sheet over the
+// thread, with a history entry, so Back returns to the thread's place. Everything comes through the card's files
+// endpoint, bounded by internal/safepath. Text is set as text and never as markup.
 (function () {
   "use strict";
 
@@ -142,9 +137,8 @@
       } catch (e) { say("could not read that file", "v-err"); }
       return;
     }
-    // Text: up to 2 MiB the daemon's own text route, which refuses a file that is not UTF-8, so Latin-1 or UTF-16 reads as
-    // an unknown type and not as garbage. Past that a range read of the first megabyte, tied to the file the size came
-    // from by If-Range, so a file rewritten in between is not stitched together.
+    // Up to 2 MiB from the daemon's text route, which refuses a file that is not UTF-8. Past that a range read of the
+    // first megabyte, tied by If-Range to the file the size came from.
     let buf, total = st.size, text = "", over = false;
     try {
       if (st.size == null || st.size <= TEXT_MAX) {

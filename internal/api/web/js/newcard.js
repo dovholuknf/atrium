@@ -1,21 +1,5 @@
-// ── a card this window has not seen before ─────────────────
-//
-// A launch, an adopt, or a room attaching with a card new to it put a card on
-// the board mid-list with nothing to say so. This marks it: a ring that pulses
-// for a few seconds, then a quiet `new` chip that stays until the card is
-// clicked, rested on for a second, attached, or five minutes have gone by. The
-// same mark in the stack, on the board and in the terminals pane, because all
-// three draw from `lastTasks` and all three call `newCardNote` with it.
-//
-// SEEN IS REMEMBERED PER BROWSER, keyed by the bare id. A reload has to know
-// which cards were already there, and a hub restart flips every id between
-// `room~id` and bare (see `bareId`), so neither the page's memory nor the raw
-// id can answer it. The first list a page load draws is taken as already there
-// whatever the book says, which is the same rule the arrival alert follows.
-//
-// STORAGE IS WRITTEN WHEN A CARD IS FIRST SEEN OR CLEARED, NEVER WHILE
-// RENDERING. A render-time write is what spun the board's fold loop. The five
-// minute expiry is worked out when the chip is drawn and writes nothing.
+// Marks a card this window has not seen before: a ring that pulses for a few seconds, then a `new` chip until the card
+// is clicked, rested on, attached, or five minutes have gone by. The same mark in all three lists.
 
 const NEWCARD_KEY = "atrium.newcards";
 // How many ids the book keeps. A card still on the board is never dropped, so
@@ -124,9 +108,8 @@ function newCardUnmark(bare) {
   });
 }
 
-// Bring a new card into view in the list it landed in, once, and only for
-// somebody who is not scrolling. `block: "nearest"` moves nothing when it is
-// already on screen, and scrolling never moves focus.
+// Brings a new card into view once, only for somebody who is not scrolling. `block: "nearest"` moves nothing when it is
+// already on screen.
 function newCardBringIntoView() {
   const now = Date.now();
   for (const [id, until] of [...newCardReveal]) {

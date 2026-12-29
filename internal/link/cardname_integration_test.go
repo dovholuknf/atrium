@@ -214,7 +214,7 @@ func TestANameOnTheOnlyRoom(t *testing.T) {
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: 2 * time.Second, Warm: 2})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() { _ = hub.Serve(ctx, ln) }()
 	a := &named{room: "alpha", cards: []ctlCard{agentCard(idA, "alpha-merge", "merge", "running")}}
 	room := &Room{Name: "alpha", Dial: plain{addr: ln.Addr().String()}, Handler: a,

@@ -40,7 +40,7 @@ func seededRoom(t *testing.T, n int) (*api.Server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	prompt := strings.Repeat("x", 7500)
 	var first string
 	for i := 0; i < n; i++ {

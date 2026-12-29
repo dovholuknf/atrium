@@ -1,22 +1,12 @@
-// A browser tab return must restore the cursor when it reflowed the grid, the
-// same way a room-set change does, and must NOT re-attach the pane when it did
+// A browser tab return must restore the cursor when it reflowed the grid, and must not re-attach the pane when it did
 // not.
 //
-// THE BUG. The operator switches browser tabs away from an attached room-e pane and back,
-// types, and the input garbles. It is the same class the room flip already
-// fixed (bae77e1): a re-fit that changes cols/rows reflows xterm's buffer and
-// moves the cursor against it, a non-binding viewer gets no SIGWINCH so the
-// runner never repaints, and the old cursor sits against a reflowed grid. The
-// trigger is different: not a room-set change but a tab-return re-fit, which
-// runs as the tab becomes visible because a box change that happened while it
-// was hidden only flushes to layout on return.
+// A box change that happened while the tab was hidden flushes to layout on return. The re-fit reflows xterm's buffer
+// and moves the cursor against it, and a non-binding viewer gets no SIGWINCH, so the runner never repaints.
 //
-// THE FIX, exercised here against the real code. `onTabVisibility` remembers the
-// grid on the way to hidden, and on the way back settles the box through
-// `onTermResize` (which skips a no-op fit via `paneBoxUnchanged`) and re-attaches
-// ONCE, through `resyncCursorAfterFlip`, only when the grid actually moved. The
-// function is searched for by name, so a paragraph of comment above it does not
-// break this test.
+// `onTabVisibility` remembers the grid on the way to hidden, and on the way back settles the box through `onTermResize`
+// (which skips a no-op fit via `paneBoxUnchanged`) and re-attaches once, through `resyncCursorAfterFlip`, only when the
+// grid moved.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -41,13 +31,9 @@ function lift(start, end) {
 
 const handlerSrc = lift("function onTabVisibility(", "\n}");
 
-// The real handler, wired to stubs for everything it leans on. `doc.visibilityState`
-// is the tab state; `term` and `termTask` are mutable the way the board globals
-// are; `onTermResize` applies whatever the next fit would produce (`fitResult`),
-// which is how a return that reflowed the grid is modelled; `resyncCursorAfterFlip`
-// is counted, since the whole point is that it fires on a reflowing return and
-// nowhere else. `requestAnimationFrame` runs synchronously so the assertions can
-// read the result on the same tick.
+// The real handler, wired to stubs. `doc.visibilityState` is the tab state, `onTermResize` applies whatever the next
+// fit would produce (`fitResult`), and `resyncCursorAfterFlip` is counted. `requestAnimationFrame` runs synchronously
+// so the assertions can read the result on the same tick.
 const harness = new Function(`
   const doc = { visibilityState: "visible" };
   const document = doc;
@@ -131,8 +117,7 @@ if (harness.resynced() !== 1) {
 }
 
 // ── a bare visible with no hidden before it does nothing ─────────────────────
-// A fresh open, or a second visible event, must not re-fit or re-attach off a
-// grid it never recorded.
+// A fresh open, or a second visible event, has no recorded grid.
 const resizedBefore = harness.resized();
 harness.setVisible(true);
 harness.fire();

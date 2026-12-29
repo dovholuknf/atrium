@@ -1,14 +1,14 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 )
 
-// roomTurnCost is what the turns atrium caused cost, by the kind of text that caused them: by day, card and kind,
-// the costliest few, and the ones that came to nothing. Read off the delivery rows the daemon costs at each Stop.
-// The dollar figure is an estimate. See internal/store/delivery.go.
+// roomTurnCost is what the turns atrium caused cost, by the kind of text that caused them. The dollar figure is an
+// estimate. See internal/store/delivery.go.
 func (s *Server) roomTurnCost(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	until := time.Now().UTC()
@@ -16,7 +16,7 @@ func (s *Server) roomTurnCost(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, `{"error":"since is not an RFC 3339 time"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("since is not an RFC 3339 time"))
 			return
 		}
 		since = t

@@ -6,9 +6,8 @@ import (
 	"time"
 )
 
-// WHAT ATRIUM SAID TO A SESSION, AND WHAT THE TURN AFTER IT COST. Atrium is the only party that knows why a turn
-// happened, and Claude's transcript is the only one that knows what it cost. This file keeps the join. See 0092 and
-// internal/daemon/turncost.go, which reads the transcript.
+// What atrium said to a session, and what the turn after it cost. Atrium knows why a turn happened and the transcript
+// knows what it cost, and this keeps the join. See internal/daemon/turncost.go, which reads the transcript.
 
 // The cause kinds of a delivery. A kind is what the text was, not how it got there.
 const (

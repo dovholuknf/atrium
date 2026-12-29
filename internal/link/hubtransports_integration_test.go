@@ -64,7 +64,7 @@ func accepts(ln net.Listener) bool {
 	if err != nil {
 		return false
 	}
-	c.Close()
+	_ = c.Close()
 	return true
 }
 

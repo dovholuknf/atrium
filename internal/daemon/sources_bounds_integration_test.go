@@ -179,7 +179,8 @@ func TestAStoppedSourceEndsWhatItStarted(t *testing.T) {
 	})
 	cancel()
 	select {
-	case <-done:
+	case err := <-done:
+		noteEnd(t, err)
 	case <-time.After(30 * time.Second):
 		t.Fatal("the source run never returned: a child it started still holds its stdout")
 	}

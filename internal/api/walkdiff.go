@@ -79,9 +79,9 @@ var walkSHARe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 // walkOwnDir holds the walk agent file, which is never part of the change being walked.
 const walkOwnDir = ".atrium/"
 
-// GET /v1/tasks/{id}/diff is the card's worktree, or the folder ?dir= names, compared the way ?mode= says, for the walk
-// with no findings. No mode opens on unstaged when there is any, else staged, else branch. A git folder with nothing
-// to walk answers 200 with why. ?probe=1 answers only whether the folder is git, ?summary=1 leaves the patch out, so every git card has a walk.
+// GET /v1/tasks/{id}/diff is the card's worktree, or the `?dir=` folder, compared by `?mode=`: unstaged when there is
+// any, else staged, else branch. Nothing to walk is a 200 with why. ?probe=1 answers only whether it is git, ?summary=1
+// leaves the patch out.
 func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 	task, err := s.st.Get(r.PathValue("id"))
 	if err != nil {
@@ -162,7 +162,7 @@ func (s *Server) walkDiff(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	out, status, err := walkModeDiff(ctx, dir, mode)
+	out, status, err := s.walkModeDiff(ctx, dir, mode)
 	if slow() {
 		return
 	}
@@ -349,9 +349,8 @@ func walkUntracked(ctx context.Context, dir string, room int) []byte {
 	return out
 }
 
-// walkBase is the ref to compare with: the pull request's merge base when the worktree carries one, the branch itself
-// when it is one of walkBases, else the one of walkClaudeMains, then of walkBases, that HEAD is fewest commits ahead of.
-// why is what was looked for when there is none.
+// walkBase is the ref to compare with: the pull request's merge base, the branch itself when it is one of walkBases,
+// else the one of walkClaudeMains, then walkBases, that HEAD is fewest commits ahead of. why says what was looked for.
 func walkBase(ctx context.Context, dir, branch string) (base, why string) {
 	if raw, err := os.ReadFile(filepath.Join(filepath.FromSlash(dir), filepath.FromSlash(prBriefFile))); err == nil {
 		for _, l := range strings.Split(string(raw), "\n") {

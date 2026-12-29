@@ -251,8 +251,47 @@ func TestALaunchTrustsTheCredentialsFileOverClaudeAuthStatus(t *testing.T) {
 	fe.install(t, d)
 	d.hk.preflightRun = func(context.Context, string, []string, io.Writer) error { return errors.New("exit status 1") }
 	d.login.credsPath = filepath.ToSlash(filepath.Join(t.TempDir(), ".credentials.json"))
+	d.login.home = t.TempDir()
 	err := d.launchNeedsLogin(shared.LaunchRequest{Harness: "claude"})
 	if err == nil || !strings.Contains(err.Error(), "runner claude is not signed in") {
 		t.Fatalf("launch answered %v, wanted not signed in with no file and claude saying out", err)
+	}
+}
+
+func TestATokenInTheRoomAuthFileCountsAsSignedIn(t *testing.T) {
+	d := testDaemon(t)
+	d.login.probe = nil
+	d.login.home = t.TempDir()
+	d.login.credsPath = filepath.ToSlash(filepath.Join(t.TempDir(), ".credentials.json"))
+	d.hk.preflightLook = func(name string) (string, error) { return "/fake/" + name, nil }
+	d.hk.preflightRun = func(context.Context, string, []string, io.Writer) error { return errors.New("exit status 1") }
+	for _, n := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
+		t.Setenv(n, "")
+	}
+	h, err := d.st.Harness("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := d.checkClaudeReady(h); !strings.Contains(why, "setup-token") {
+		t.Fatalf("no sign in answered %q, wanted setup-token named", why)
+	}
+	if !strings.Contains(notSignedInSay, "setup-token") || strings.Contains(notSignedInSay, "/login here") {
+		t.Fatalf("the refusal %q does not say where to sign in", notSignedInSay)
+	}
+	dir := filepath.Join(d.login.home, ".atrium", "room-auth")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "env"), []byte("CLAUDE_CODE_OAUTH_TOKEN=sk-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !d.roomAuthSignedIn() {
+		t.Fatal("a room-auth token did not count as signed in")
+	}
+	if why := d.checkClaudeReady(h); strings.Contains(why, "not signed in") {
+		t.Fatalf("a room-auth token was refused: %q", why)
+	}
+	if got := d.signedInState("claude"); got != "in" {
+		t.Fatalf("signedInState with a room-auth token = %q", got)
 	}
 }

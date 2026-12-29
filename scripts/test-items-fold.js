@@ -24,14 +24,15 @@ const row = (a, w) => itemWithWork(a, w);
 const tasks = ids => ids.map(id => ({ id, room: "room-e" }));
 const one = (list, tk) => foldItems(list, tk)[0];
 
-// ONE ROW PER BACKLOG ID: four assignments fold into one, and the driver is the newest live card.
+// One row per backlog id: four assignments fold into one, and the driver is the newest live card.
 let r = foldItems([1, 2, 3, 4].map(n => row(asg(n, "b1", "c" + n, n === 3 ? "running" : "blocked"), work(2))), tasks(["c3"]));
 if (r.length !== 1) fail("four assignments made " + r.length + " rows");
 if (r[0].card !== "c3" || r[0].fold.live !== 1 || r[0].fold.ended !== 3) fail("driver/cards: " + JSON.stringify([r[0].card, r[0].fold.live, r[0].fold.ended]));
 if (r[0].fold.group !== "working") fail("a live card on its step is " + r[0].fold.group);
 if (foldItems([asg(1, "x", "c1", "running"), asg(2, "y", "c2", "running")], null).length !== 2) fail("two backlog ids did not stay two rows");
 
-// ASK TEXT: a human-owned block with a question needs you, with none it does not, and a session-owned block is not the operator's.
+// A human-owned block with a question needs you, with none it does not, and a session-owned block is not the
+// operator's.
 const blocked = (note, kind) => row(asg(1, "b2", "c1", "blocked", { owner_kind: kind, owner: kind === "human" ? "operator" : "orch@room-e", note }), work(2));
 if (one([blocked("which key?", "human")], tasks(["c1"])).fold.group !== "needs-you") fail("a human question did not need you");
 if (!itemNeedsYou(one([blocked("which key?", "human")], tasks(["c1"])))) fail("itemNeedsYou false for a human question");
@@ -42,7 +43,7 @@ for (const [note, kind] of [["", "human"], ["   ", "human"], ["a question", "ses
 }
 if (one([blocked("", "session")], tasks([])).fold.group !== "idle") fail("a block with its card gone is not idle");
 
-// THE APPROVAL GATE needs you with no note at all.
+// The approval gate needs you with no note at all.
 const g3 = itemWithWork(asg(1, "b3", "c1", "running"), { steps: work(1, { approval: true }).steps.map(s => Object.assign({}, s, { state: s.step === "approved" ? "active" : s.state })) });
 if (!itemNeedsYou(one([g3], tasks(["c1"])))) fail("a design waiting on approval does not need you");
 // The header count is the rows that need you, on a mix of all three.
@@ -84,7 +85,7 @@ if (off.fold.group !== "working" || off.fold.offline !== 1) fail("an offline car
 // The board has no card list yet (null): a running assignment is not called idle.
 if (one([row(asg(1, "b11", "c1", "running"), work(2))], null).fold.group !== "working") fail("an unknown card list made a row idle");
 
-// THE ITEM'S TASKS ride the work answer onto the item, with steps and without, and an empty list adds nothing.
+// The item's tasks ride the work answer onto the item, with steps and without, and an empty list adds nothing.
 const tk = [{ task_id: "t1", state: "captured" }, { task_id: "t2", state: "pending" }];
 const withSteps = itemWithWork(asg(1, "b12", "c1", "running"), Object.assign(work(2), { tasks: tk }));
 if (!withSteps.tasks || withSteps.tasks.length !== 2 || !withSteps.hasWork) fail("tasks with steps: " + JSON.stringify(withSteps.tasks));

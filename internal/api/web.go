@@ -21,50 +21,21 @@ import (
 //go:embed web
 var web embed.FS
 
-// BuildID identifies the board this binary carries.
-//
-// Cache-Control stops the browser reusing a stale copy, and that is a
-// different problem from the one this solves: a page ALREADY OPEN keeps the
-// JavaScript it loaded. A restart replaces what is served and touches nothing
-// that is running, so a popped-out terminal left open for a day is still
-// executing whatever it downloaded when it opened, and a fix shipped since
-// then is simply not there.
-//
-// That is not hypothetical and not rare, because a popped-out window is
-// long-lived by design. It cost an hour of "the reconnect does not work" for
-// code that reconnected correctly in every window opened afterwards.
-//
-// So the board is given a way to notice. This goes out with `/v1/health`, the
-// page remembers what it saw first, and a different answer means the thing
-// serving it is not the thing that wrote it.
-// THE WHOLE TREE, not `index.html`. The board used to be one file, so hashing
-// that file was hashing the board. It is now a page that loads `board.css` and
-// two dozen scripts, and almost every change lands in one of those. Hashing
-// only the page would leave the build id identical across a change to any of
-// them, and the reload-on-new-build behaviour above would quietly stop firing
-// for the changes it exists for.
+// BuildID identifies the board this binary carries, so an open page can tell that a newer one is served and reload. It
+// hashes the whole tree.
 var BuildID = buildID(embeddedBoard())
 
-// CodeID fingerprints the Go this binary was built from, with the board left out. Stamped by the linker (see
-// internal/codeid), empty on a plain build. A hub redeployed with only a board change has a new BuildID and the same
-// CodeID, so the hub can tell a room is running identical code. Reported beside `build` on `/v1/health`.
+// CodeID fingerprints the Go this binary was built from, without the board, so a hub can tell a room runs identical
+// code. Stamped by the linker (see internal/codeid), empty on a plain build.
 var CodeID string
 
 // RunningCommit says which commit this binary was built from, set by the cli package. Reported as `commit` on health.
 var RunningCommit = func() string { return "" }
 
-// EmbeddedBoard is the board compiled into this binary.
-//
-// Exported so a HUB can serve these files itself. The hub is the half being
-// restarted while somebody edits CSS, so it holds the board, and the room holds
-// the database. See `internal/link`.
+// EmbeddedBoard is the board compiled into this binary, for a hub to serve. See `internal/link`.
 func EmbeddedBoard() fs.FS { return embeddedBoard() }
 
-// BoardID hashes any board tree the same way `BuildID` hashes the embedded one.
-//
-// Exported for the same reason: a hub serving files from disk has to be able to
-// tell the page which board it is looking at, or the reload-on-new-build check
-// above compares two different trees and every tab reloads forever.
+// BoardID hashes any board tree the way `BuildID` does, for a hub serving files from disk.
 func BoardID(fsys fs.FS) string { return buildID(fsys) }
 
 // embeddedBoard is the board compiled into this binary.
@@ -96,9 +67,7 @@ func BoardParts(fsys fs.FS) (css, rest string) {
 
 func hashTree(fsys fs.FS, keep func(string) bool) string {
 	sum := sha256.New()
-	// WalkDir visits in lexical order, so the same tree always hashes the
-	// same way. The path goes in as well as the bytes: a file renamed and
-	// nothing else changed is still a different board.
+	// WalkDir visits in lexical order, so a tree always hashes the same. The path goes in too, so a rename counts.
 	err := fs.WalkDir(fsys, ".", func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -144,9 +113,8 @@ func (s *Server) boardID() string {
 	return buildID(board(s.BoardDir))
 }
 
-// stampBuild names the build on a page load, so the page knows the board it loaded rather than adopting whatever its
-// first health read answers, which may already be the next build. Pages only: a disk board rehashes per call. Accept
-// rather than Sec-Fetch-Dest, which a navigation passed on by sw.js does not carry.
+// stampBuild names the build on a page load, so the page knows the board it loaded. Pages only, since a disk board
+// rehashes per call. By Accept, because a navigation passed on by sw.js has no Sec-Fetch-Dest.
 func stampBuild(build func() string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.Header.Get("Accept"), "text/html") {
@@ -186,9 +154,7 @@ func webHandler(dir string) http.Handler {
 	})
 }
 
-// fileName is the file a request path names, with a directory's index page for
-// a path ending in a slash. `/x/index.html` is left to the file server, which
-// redirects it to `/x/`.
+// fileName is the file a request path names. `/x/index.html` is left to the file server, which redirects it to `/x/`.
 func fileName(p string) (string, bool) {
 	if !strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/index.html") {
 		return "", false

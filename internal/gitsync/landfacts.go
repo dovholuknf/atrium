@@ -148,17 +148,6 @@ func (s *Store) addedChangelog(ctx context.Context, dir, ref, workID string) (st
 	return x.added[workID], nil
 }
 
-// ancestorOfRef is isAncestor against a ref the repository may not have, which holds nothing.
-func (s *Store) ancestorOfRef(ctx context.Context, dir, sha, ref string) (bool, error) {
-	if _, err := s.git(ctx, dir, gitexec.RevParseVerify{Rev: ref + "^{commit}", Quiet: true}); err != nil {
-		if exitCode(err) == 1 {
-			return false, nil
-		}
-		return false, err
-	}
-	return s.isAncestor(ctx, dir, sha, ref)
-}
-
 // firstContaining is the first commit on ref's first-parent line that holds sha. When sha is on that line it is sha
 // (a fast-forward), and otherwise the merge that brought it in.
 func (s *Store) firstContaining(ctx context.Context, dir, sha, ref string) (string, error) {

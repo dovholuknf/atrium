@@ -8,12 +8,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Naming an atrium, so its cards cannot be confused with another's.
-//
-// A subcommand rather than a flag on `daemon`, because this is a decision made
-// once and then never again. A flag would have to be passed on every start,
-// and a start that forgot it would register a whole board of cards under the
-// wrong names.
+// Naming an atrium, so its cards cannot be confused with another's. A subcommand, because a flag forgotten on one start
+// would register cards under the wrong names.
 
 func newName() *cobra.Command {
 	var dbPath string
@@ -39,7 +35,7 @@ func newName() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer st.Close()
+			defer func() { _ = st.Close() }()
 
 			out := cmd.OutOrStdout()
 			if len(args) == 0 {

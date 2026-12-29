@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 )
 
 // The hub's notify endpoints, under /_hub/ like audit and nudge.
@@ -53,8 +54,7 @@ func (p *Service) ServeNotify(w http.ResponseWriter, r *http.Request, sub string
 		return
 	}
 	fail := func(code int, msg string) {
-		w.WriteHeader(code)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		jsonio.Fail(w, code, msg)
 	}
 	// SETTING THE COMMAND AND RUNNING IT ARE LOOPBACK ONLY, like /_hub/mcp. A
 	// PUT names a program the hub runs and the test runs it, so neither may be
@@ -111,8 +111,7 @@ func (p *Service) ServeNotify(w http.ResponseWriter, r *http.Request, sub string
 // answered ok: a tab does not care.
 func (p *Service) ServePresence(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		fmt.Fprintf(w, `{"error":%q}`, "that has to be a POST")
+		jsonio.Fail(w, http.StatusMethodNotAllowed, "that has to be a POST")
 		return
 	}
 	n := p.Notifier()

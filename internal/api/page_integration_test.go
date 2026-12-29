@@ -32,8 +32,12 @@ func TestAPageIsServedInlineInASandboxWithItsRelativeAssets(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(work, "mock"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(work, "mock", "a.html"), []byte("<script src=b.js></script>"), 0o644)
-	os.WriteFile(filepath.Join(work, "mock", "b.js"), []byte("1"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "mock", "a.html"), []byte("<script src=b.js></script>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "mock", "b.js"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	w := pageGet(s, task.ID, "mock/a.html")
 	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") ||
@@ -53,7 +57,9 @@ func TestAPageCannotLeaveTheCard(t *testing.T) {
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
 	outside := t.TempDir()
-	os.WriteFile(filepath.Join(outside, "secret.html"), []byte("x"), 0o644)
+	if err := os.WriteFile(filepath.Join(outside, "secret.html"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(outside, filepath.Join(work, "link")); err != nil {
 		t.Skip("no symlinks")
 	}
@@ -72,10 +78,16 @@ func TestAFolderOpensItsLoneHTMLWithRootLinksPutBackUnderThePrefixAndTheBoardCSS
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
 	dir := filepath.Join(work, "mock")
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "mock.html"),
-		[]byte(`<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/mock.css"><script src="mock.js"></script>`), 0o644)
-	os.WriteFile(filepath.Join(dir, "mock.css"), []byte("a{}"), 0o644)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mock.html"),
+		[]byte(`<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/mock.css"><script src="mock.js"></script>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mock.css"), []byte("a{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	get := func(p, prefix string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/"+p+"?v=1", nil)
 		r.SetPathValue("id", task.ID)
@@ -109,7 +121,9 @@ func TestAMarkdownFileIsDrawnAsAPageAndRawIsKept(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi</script>"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi</script>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	get := func(q string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/n.md"+q, nil)
 		r.SetPathValue("id", task.ID)
@@ -144,12 +158,14 @@ func TestAMarkdownFileIsDrawnAsAPageAndRawIsKept(t *testing.T) {
 	}
 }
 
-// THE MARKDOWN PAGE'S POLICY LETS ITS WATCHER OPEN THE STREAM: with default-src 'none' an EventSource to its own file is blocked.
+// With default-src 'none' an EventSource to its own file is blocked.
 func TestAMarkdownPagesPolicyAllowsItsWatchStream(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/n.md", nil)
 	r.SetPathValue("id", task.ID)
 	r.SetPathValue("path", "n.md")
@@ -197,7 +213,9 @@ func TestTheMarkdownPageKeepsAWideTableInTheTextColumnAtEveryWidth(t *testing.T)
 		doc += "| item | " + cell + " | " + cell + " | " + strings.Repeat("k", 120) + " |\n"
 	}
 	doc += "\n```\n" + strings.Repeat("x", 400) + "\n```\n\nAfter.\n"
-	os.WriteFile(filepath.Join(work, "doc.md"), []byte(doc), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "doc.md"), []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	script := `
@@ -346,7 +364,9 @@ func TestTheRoomServesACardLinkOnItsOwnPortAndAcceptsAWorkPrefix(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(work, "mock"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(work, "mock", "a.html"), []byte("<p>hi</p>"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "mock", "a.html"), []byte("<p>hi</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []string{"mock/a.html", filepath.Base(work) + "/mock/a.html"} {
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/room/r1/"+task.ID+"/files/"+p, nil))
@@ -363,7 +383,9 @@ func TestAPageIsReachedByTheCardsHandleOrAliasAndANameNoCardHasIsRefused(t *test
 	if err := st.SetAlias(task.ID, "mocks"); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>hi"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	get := func(seg string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/room/r/"+seg+"/files/a.html", nil)
 		r.SetPathValue("room", "r")
@@ -420,13 +442,13 @@ func TestTheRoomLinkAnswersTheCardsTerminalLinkForCard(t *testing.T) {
 	}
 }
 
-// THE .MD PAGE CARRIES SHARE PUBLICLY, the snapshot page does not, and the share is asked of the page's own origin by the
-// card's id, which the hub places on the room holding it.
 func TestTheMarkdownPageHasSharePubliclyAndTheSnapshotPageDoesNot(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi\n\n![p](img/a.png)"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi\n\n![p](img/a.png)"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	w := pageVia(s, task.ID, "n.md")
 	for _, want := range []string{`id="share-grp"`, `data-source="page"`, `data-card="` + task.ID + `"`, `data-path="n.md"`} {
 		if !strings.Contains(w.Body.String(), want) {
@@ -470,12 +492,24 @@ func TestEveryPreviewKindOpensUnderTheShareBarOnlyWithTheFlagAndOnlyAsTheTopDocu
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.MkdirAll(filepath.Join(work, "m"), 0o755)
-	os.WriteFile(filepath.Join(work, "m", "index.html"), []byte("<p>page</p>"), 0o644)
-	os.WriteFile(filepath.Join(work, "r.pdf"), []byte("%PDF-1.4"), 0o644)
-	os.WriteFile(filepath.Join(work, "c.png"), []byte("png"), 0o644)
-	os.WriteFile(filepath.Join(work, "b.log"), []byte("<b>a & b</b>"), 0o644)
-	os.WriteFile(filepath.Join(work, "x.bin"), []byte("bin"), 0o644)
+	if err := os.MkdirAll(filepath.Join(work, "m"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "m", "index.html"), []byte("<p>page</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "r.pdf"), []byte("%PDF-1.4"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "c.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "b.log"), []byte("<b>a & b</b>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "x.bin"), []byte("bin"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, c := range []struct{ path, want string }{
 		{"m/index.html", `<iframe class="pageframe" src="./index.html?__frame=1"`},
@@ -493,7 +527,18 @@ func TestEveryPreviewKindOpensUnderTheShareBarOnlyWithTheFlagAndOnlyAsTheTopDocu
 		if csp := w.Header().Get("Content-Security-Policy"); csp != pagePreviewCSP {
 			t.Errorf("%s: csp = %q", c.path, csp)
 		}
-		for _, raw := range []*httptest.ResponseRecorder{pageBar(s, task.ID, c.path, "document", false),
+		off := pageBar(s, task.ID, c.path, "document", false)
+		if strings.HasPrefix(c.path, "m/") {
+			// An html page keeps its wrapper for the verdict bar, with no share group.
+			if b := off.Body.String(); strings.Contains(b, "share-grp") || strings.Contains(b, "data-previews") ||
+				!strings.Contains(b, c.want) || !strings.Contains(b, "_board/js/verdict.js") {
+				t.Errorf("%s with the flag off: %q", c.path, b)
+			}
+			off = pageBar(s, task.ID, c.path, "iframe", false)
+		} else if strings.Contains(body, "js/verdict.js") {
+			t.Errorf("%s has the verdict bar", c.path)
+		}
+		for _, raw := range []*httptest.ResponseRecorder{off,
 			pageBar(s, task.ID, c.path, "iframe", true), pageBar(s, task.ID, c.path, "image", true), pageBar(s, task.ID, c.path, "", true)} {
 			if strings.Contains(raw.Body.String(), "share-grp") || !strings.HasPrefix(raw.Header().Get("Content-Security-Policy"), "sandbox") {
 				t.Errorf("%s: a raw open drew the bar: %q", c.path, raw.Body.String())
@@ -515,9 +560,15 @@ func TestAPlainHttpBrowserWithNoSecFetchHeadersStillGetsTheBarAndTheFrameHelper(
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "p.html"), []byte("<html><body><p>page</p></body></html>"), 0o644)
-	os.WriteFile(filepath.Join(work, "p.css"), []byte("p{}"), 0o644)
-	os.WriteFile(filepath.Join(work, "c.png"), []byte("png"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "p.html"), []byte("<html><body><p>page</p></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "p.css"), []byte("p{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "c.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	open := func(p, accept string) string {
 		p, q, _ := strings.Cut(p, "?")
 		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/"+p+"?"+q, nil)
@@ -559,8 +610,12 @@ func TestAPreviewFrameCarriesTheMarkUpHelperOnlyWithBothFlagsAndOnlyInTheFrame(t
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "p.html"), []byte("<html><body><p>page</p></body></html>"), 0o644)
-	os.WriteFile(filepath.Join(work, "p.css"), []byte("p{}"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "p.html"), []byte("<html><body><p>page</p></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "p.css"), []byte("p{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	open := func(p, dest string, previews, markup bool) string {
 		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/"+p, nil)
 		r.SetPathValue("id", task.ID)
@@ -572,7 +627,9 @@ func TestAPreviewFrameCarriesTheMarkUpHelperOnlyWithBothFlagsAndOnlyInTheFrame(t
 		if previews {
 			r.Header.Set(PreviewsHeader, "1")
 		}
-		st.SetSetting(boardflags.Setting, map[bool]string{true: `{"markup":true}`, false: `{}`}[markup])
+		if err := st.SetSetting(boardflags.Setting, map[bool]string{true: `{"markup":true}`, false: `{}`}[markup]); err != nil {
+			t.Fatal(err)
+		}
 		w := httptest.NewRecorder()
 		s.servePage(w, r)
 		return w.Body.String()
@@ -597,7 +654,9 @@ func TestARoomWithNoHubDrawsTheShareBarFromItsOwnFlags(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>x</p>"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>x</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	h := s.Handler()
 	open := func() string {
 		r := httptest.NewRequest("GET", "/v1/tasks/"+task.ID+"/page/a.html", nil)
@@ -636,8 +695,12 @@ func TestAPageAssetIsCacheableAndAnswers304WhileThePageStaysNoStore(t *testing.T
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>x</p>"), 0o644)
-	os.WriteFile(filepath.Join(work, "b.js"), []byte("1"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>x</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "b.js"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	if cc := pageGet(s, task.ID, "a.html").Header().Get("Cache-Control"); cc != "no-store" {
 		t.Fatalf("page cache = %q", cc)
@@ -662,7 +725,9 @@ func TestACachedPageCSSVariesOnHowItIsOpened(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "a.css"), []byte("p{}"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "a.css"), []byte("p{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	w := pageGet(s, task.ID, "a.css")
 	if !strings.Contains(w.Header().Get("Cache-Control"), "max-age") || !strings.Contains(w.Header().Get("Vary"), "Sec-Fetch-Dest") {
 		t.Fatalf("css = %v", w.Header())
@@ -673,8 +738,12 @@ func TestAFilePageCarriesTheServersPreviewsAnswerForTheOriginsOwnStorage(t *test
 	t.Parallel()
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
-	os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi"), 0o644)
-	os.WriteFile(filepath.Join(work, "b.log"), []byte("x"), 0o644)
+	if err := os.WriteFile(filepath.Join(work, "n.md"), []byte("# Hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "b.log"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(pageVia(s, task.ID, "n.md").Body.String(), "data-previews") {
 		t.Error("a page drawn with previews off says they are on")
 	}

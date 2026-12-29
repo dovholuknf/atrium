@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -30,6 +31,14 @@ import (
 // cloneTimeout bounds one request. The runner bounds each git command on its own.
 const CloneTimeout = 12 * time.Minute
 
+// CloneRoot is where clones go: git.scm_root when it is set, else the projects folder the operator answered, else the
+// default. One answer to "where do your projects live" covers both.
+func (d *Service) CloneRoot() string {
+	v, _ := d.St.Setting(gitsync.SettingSCMRoot)
+	lf, _ := d.St.Setting(api.SettingLaunchFolder)
+	return gitsync.CloneRootOf(v, lf)
+}
+
 func (d *Service) Scm(task *store.Task) *gitsync.SCM {
 	setting := func(key string) func() string {
 		return func() string {
@@ -43,12 +52,9 @@ func (d *Service) Scm(task *store.Task) *gitsync.SCM {
 		from = d.HubClone
 	}
 	return &gitsync.SCM{
-		From:   from,
-		Runner: gitsync.Default,
-		Root: func() string {
-			v, _ := d.St.Setting(gitsync.SettingSCMRoot)
-			return gitsync.EffectiveSCMRoot(v)
-		},
+		From:             from,
+		Runner:           gitsync.Default,
+		Root:             d.CloneRoot,
 		CredentialHelper: setting(gitsync.SettingCredentialHelper),
 		CredentialHosts:  setting(gitsync.SettingCredentialHosts),
 		Yes:              func(ctx context.Context, clone string) error { return d.AskToAdopt(task, clone) },

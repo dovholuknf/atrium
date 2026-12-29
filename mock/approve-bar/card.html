@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-skin="linen">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>card rows</title>
+<link rel="stylesheet" href="../../internal/api/web/css/tokens.css">
+<link rel="stylesheet" href="../../internal/api/web/css/chrome.css">
+<link rel="stylesheet" href="../../internal/api/web/css/cards.css">
+<link rel="stylesheet" href="../../internal/api/web/css/rows.css">
+<link rel="stylesheet" href="../../internal/api/web/css/terminal.css">
+<link rel="stylesheet" href="../../internal/api/web/css/themes.css">
+<link rel="stylesheet" href="../../internal/api/web/css/yourqueue.css">
+<style>
+  body { padding: 24px; box-sizing: border-box; }
+  .term-list { position: static; width: 340px; max-width: 100%; flex: none; height: auto; }
+  /* NEW: the verdict on the card's row. */
+  .chip.verdict { color: color-mix(in srgb, var(--vc) 50%, var(--head)); border: 1px solid var(--vc); background: color-mix(in srgb, var(--vc) 12%, transparent); }
+</style>
+</head>
+<body>
+<div class="term-list" id="list"></div>
+<script>
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.skin = q.get("skin") || "linen";
+const row = (name, path, chip) => `<div class="card tab"><div class="card-line"><div class="title"><span class="pin">&#9734;</span><span class="tstack"><span class="tname">${name}</span><span class="tpath">${path}</span></span></div><div class="chips">${chip}</div></div></div>`;
+document.getElementById("list").innerHTML =
+  row("tray-header", "atrium:tray-header", `<span class="chip verdict v-approve" title="you approved tray-header.html at 12:41">approved</span>`) +
+  row("share-cog", "atrium:share-cog", `<span class="chip verdict v-try" title="share-cog.html, 12:41: Move the count to the left of the title.">changes requested</span>`) +
+  row("usage-pie", "atrium:usage-pie", "");
+</script>
+</body>
+</html>

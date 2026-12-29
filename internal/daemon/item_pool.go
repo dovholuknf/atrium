@@ -123,21 +123,29 @@ func (d *Daemon) feedPool(pool string) {
 		}
 		cards = withoutCard(cards, card.ID)
 		text := d.poolItemText(card, it)
-		// WAITS FOR THE TURN: the end of the last item is a tool call inside a turn that has said nothing more yet.
-		if _, _, err := d.deliverPeerCaused(card, store.ReservedHandle, text, "", "", d.waitsForTurn(card.ID, WhenDone)); err != nil {
-			log.Printf("[atrium] could not hand item %s to %s: %v", it.ID, card.DisplayTitle(), err)
-			continue
-		}
 		gen := 1
 		if w, err := d.st.WorkItem(card.ID); err == nil && w.Generation > 0 {
 			gen = w.Generation
 		}
-		if _, changed, err := d.st.ItemAssign(it.ID, card.ID, gen); err != nil {
-			log.Printf("[atrium] item %s was handed to %s and could not be recorded: %v", it.ID, card.DisplayTitle(), err)
-		} else if changed {
-			d.Publish(card.ID)
-			d.kickItems()
+		// RECORD FIRST: a failed record leaves the item queued and nothing sent, so no second card is typed it.
+		_, changed, err := d.st.ItemAssign(it.ID, card.ID, gen)
+		if err != nil {
+			log.Printf("[atrium] could not record item %s on %s, not handing it over: %v", it.ID, card.DisplayTitle(), err)
+			continue
 		}
+		if !changed {
+			continue
+		}
+		// WAITS FOR THE TURN: the end of the last item is a tool call inside a turn that has said nothing more yet.
+		if _, _, err := d.deliverPeerCaused(card, store.ReservedHandle, text, "", "", d.waitsForTurn(card.ID, WhenDone)); err != nil {
+			log.Printf("[atrium] could not hand item %s to %s: %v", it.ID, card.DisplayTitle(), err)
+			if _, uerr := d.st.ItemUnassign(it.ID, card.ID); uerr != nil {
+				log.Printf("[atrium] item %s stays assigned to %s, the undo failed: %v", it.ID, card.DisplayTitle(), uerr)
+			}
+			continue
+		}
+		d.Publish(card.ID)
+		d.kickItems()
 	}
 }
 

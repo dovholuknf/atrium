@@ -60,9 +60,8 @@ func checkInt(name, unit, v string, lo, hi int) (string, error) {
 	return strconv.Itoa(n), nil
 }
 
-// CheckContextLimitK validates a runner's context limit. Zero means none. Out of range is refused rather than
-// clamped. The runner layer is no longer read (the hub's per-harness limit replaced it), but the column is
-// still saved.
+// CheckContextLimitK validates a runner's context limit. Zero means none. Out of range is refused and not clamped. The
+// column is still saved, but the hub's per-harness limit is the one that is read.
 func CheckContextLimitK(k int) error {
 	if k == 0 || (k >= rules.MinContextLimitK && k <= rules.MaxContextLimitK) {
 		return nil

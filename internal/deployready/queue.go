@@ -11,11 +11,11 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
-// THE DEPLOY QUEUE: every landed commit that is not yet live, and which kind of deploy puts it live. Live is what each
-// room and the hub report as their running commit, so a hub deploy that left a room behind shows the room's half still
-// waiting. Read-only, like Check.
+// The deploy queue: every landed commit that is not yet live, and which kind of deploy puts it live. Live is what each
+// room and the hub report as their running commit. Read-only, like Check.
 
 // Needs values of a QueueEntry.
 const (
@@ -94,7 +94,7 @@ func (c *Checker) Queue(ctx context.Context, hub string, rooms []Live) Queue {
 	}
 	hubFull, err := c.rev(ctx, hub)
 	if err != nil {
-		return fail("the hub's commit %s is not in this checkout", short(hub))
+		return fail("the hub's commit %s is not in this checkout", text.Shorten(hub, 8))
 	}
 	q.Hub = hubFull
 
@@ -108,7 +108,7 @@ func (c *Checker) Queue(ctx context.Context, hub string, rooms []Live) Queue {
 	}
 	hubList, err := missing(hubFull)
 	if err != nil {
-		return fail("could not read the commits since %s: %v", short(hubFull), err)
+		return fail("could not read the commits since %s: %v", text.Shorten(hubFull, 8), err)
 	}
 	behindHub := map[string]bool{}
 	behindRoom := map[string][]string{}
@@ -125,7 +125,7 @@ func (c *Checker) Queue(ctx context.Context, hub string, rooms []Live) Queue {
 		if full == "" {
 			q.Unreported = append(q.Unreported, r.Name)
 		} else if list, err = missing(full); err != nil {
-			return fail("could not read the commits since %s: %v", short(full), err)
+			return fail("could not read the commits since %s: %v", text.Shorten(full, 8), err)
 		}
 		for _, s := range list {
 			behindRoom[s] = append(behindRoom[s], r.Name)
@@ -187,7 +187,7 @@ func (c *Checker) Queue(ctx context.Context, hub string, rooms []Live) Queue {
 		if !shipped {
 			continue
 		}
-		e := QueueEntry{SHA: sha, Short: short(sha), Subject: in.subject, Item: itemOf(in.paths)}
+		e := QueueEntry{SHA: sha, Short: text.Shorten(sha, 8), Subject: in.subject, Item: itemOf(in.paths)}
 		hubWaits := behindHub[sha]
 		if roomSide {
 			e.Rooms = behindRoom[sha]
@@ -222,7 +222,7 @@ func queueLine(q Queue) string {
 	}
 	if len(q.Entries) == 0 {
 		return fmt.Sprintf("deploy queue empty: nothing landed on %s that the hub (%s) and the rooms are missing",
-			q.Branch, short(q.Hub))
+			q.Branch, text.Shorten(q.Hub, 8))
 	}
 	return fmt.Sprintf("deploy queue: %d landed, %d hub, %d room, %d both", len(q.Entries), hub, room, both)
 }

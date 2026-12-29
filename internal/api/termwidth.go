@@ -8,15 +8,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The narrowest a runner's terminal may go.
-//
-// Claude Code wraps its own lines and reprints its whole conversation on every
-// width change without clearing the scrollback, so every width a pty passes
-// through leaves a copy of the conversation at that width for good. A narrow
-// width leaves a narrow band nobody can read. The floor bounds the damage: the
-// pty never goes under it, and a narrower window scrolls sideways instead.
-//
-// RUNNERS ONLY. A shell does not reprint, so narrow does no harm there.
+// The narrowest a runner's terminal may go. Claude Code reprints its conversation at every width it passes through, so
+// a narrow pty leaves an unreadable band for good. A narrower window scrolls sideways. Runners only.
 const SettingTerminalMinCols = "terminal_min_cols"
 
 const (

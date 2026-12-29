@@ -83,13 +83,15 @@ func TestAHoldKeepsACardAcrossARestartAndANewTurn(t *testing.T) {
 	if err := s.HoldCull(worker.ID, "operator"); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	s, err = Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	w := mustItem(t, s, worker.ID)
 	if w.HeldBy != "operator" || w.CullAt != nil {
 		t.Fatalf("after a restart: %+v", w)

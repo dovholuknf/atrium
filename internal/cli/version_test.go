@@ -20,9 +20,7 @@ func TestAnUnstampedBuildIsBasePlusCommit(t *testing.T) {
 	}
 }
 
-// The one-line form is what a log header wants, and it has to survive both
-// halves being absent: a `go build` with no flags and no repository leaves both
-// the version and the commit empty.
+// A `go build` with no flags and no repository leaves both the version and the commit empty.
 func TestTheVersionLineSurvivesHavingNothingToSay(t *testing.T) {
 	line := VersionLine()
 	if !strings.HasPrefix(line, "atrium ") {

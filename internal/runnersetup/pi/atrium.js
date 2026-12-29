@@ -1,7 +1,4 @@
-// atrium's hooks for pi, as a pi extension.
-//
-// Measured against pi 1.6.0 by reading docs/extensions.md in its package. The events map onto the same atrium
-// subcommands Claude Code's hooks run, so the board cannot tell the difference:
+// atrium's hooks for pi, as a pi extension. The events map onto the atrium subcommands Claude Code's hooks run:
 //
 //   session_start      atrium session --event start    (session id from the session manager, for resume)
 //   session_shutdown   atrium session --event end
@@ -11,13 +8,13 @@
 //   ui_prompt_start    atrium hook --event notification (a dialog waits for the human)
 //   agent_settled      atrium turn --event end
 //
-// pi asks nobody before running a tool, so the gate is the only permission ask there is. A tool_call handler that
-// returns {block, reason} is how a call is refused.
+// pi asks nobody before running a tool, so the gate is the only permission ask. A tool_call handler that returns
+// {block, reason} refuses the call.
 //
-// A HOOK MUST NEVER FAIL A SESSION. Every call swallows its own errors. Activity has one second and is not waited on.
-// The gate is waited on and fails OPEN: anything but an explicit deny lets the tool run.
+// A hook must never fail a session, so every call swallows its own errors. Activity has one second and is not waited
+// on. The gate is waited on and fails open: anything but an explicit deny lets the tool run.
 //
-// Only a session atrium launched is reported: without ATRIUM_RUNNER this extension does nothing.
+// Without ATRIUM_RUNNER, which only a session atrium launched has, this extension does nothing.
 
 import { spawn, spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"

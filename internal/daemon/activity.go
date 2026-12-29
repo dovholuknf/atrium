@@ -270,6 +270,9 @@ const (
 	// HeldForDeploy is a room deploy hold. It holds another agent's messages
 	// until the card's wake has been typed. See roomhold.go.
 	HeldForDeploy = "deploy"
+	// HeldForUsage is an account at its usage limit. It holds another agent's messages until the reset. See
+	// usagepause.go.
+	HeldForUsage = "usage"
 )
 
 // Whose rule a turn wait is, as HeldTurn says it. The board names the one that
@@ -796,8 +799,7 @@ type ActivityEvent struct {
 	Agent    string `json:"agent"`
 	TaskID   string `json:"task_id,omitempty"`
 	// NameSource is "dir" when Agent was made up from the directory. Absent from
-	// a hook older than the field, which is read as a told name. Nothing here
-	// acts on it yet: activity only looks a card up.
+	// a hook older than the field, which is read as a told name.
 	NameSource string `json:"name_source,omitempty"`
 	// PID is the runner the hook found above itself, 0 when it found none.
 	PID int `json:"pid,omitempty"`
@@ -893,7 +895,7 @@ func (d *Daemon) onActivity(in ActivityEvent) string {
 		taskID = t.ID
 	}
 	if taskID == "" {
-		name := strings.TrimSpace(in.Agent)
+		name, _ := d.outsideName(strings.TrimSpace(in.Agent), in.NameSource, in.TaskID, "", in.PID)
 		if name == "" {
 			return ""
 		}

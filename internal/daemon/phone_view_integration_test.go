@@ -42,7 +42,7 @@ func attachWithoutResize(t *testing.T, d *Daemon, taskID string) *sizeWatcher {
 		t.Fatalf("could not attach: %v", err)
 	}
 	c.SetReadLimit(64 << 20)
-	t.Cleanup(func() { c.CloseNow() })
+	t.Cleanup(func() { _ = c.CloseNow() })
 	w := &sizeWatcher{}
 	go func() {
 		for {

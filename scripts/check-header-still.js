@@ -2,11 +2,10 @@
 //
 //   NODE_PATH=<dir with playwright> node scripts/check-header-still.js
 //
-// A blurred translucent sticky header is re-blurred on every frame anything behind it moves, and a looping pulse on the
-// sound button inside it kept the compositor at 60 fps until the first click (item u-new-board-gpu-cpu-fix). So on the
-// default skin, a light skin and the website skin this fails if the header has a backdrop-filter or a see-through
-// background, and fails if the blocked sound button's animation is not exactly three iterations, still running at the
-// start, finished after them, and not left running once they are done.
+// A blurred sticky header is re-blurred on every frame anything behind it moves, and a looping pulse keeps the
+// compositor busy. So on the default skin, a light skin and the website skin this fails if the header has a
+// backdrop-filter or a see-through background, or if the blocked sound button's animation is not exactly three
+// iterations that then stop.
 
 const http = require("http");
 const fs = require("fs");

@@ -82,10 +82,16 @@ const (
 	ReasonFinished   = "finished"
 	// ReasonLogin is a room's claude login being revoked. Said once per spell by the hub, about a room and no card.
 	ReasonLogin = "login"
+	// ReasonRunaway is a room flagging a process that hogs its CPU. Said once per process by the hub, about a room.
+	ReasonRunaway = "runaway"
 	// ReasonCI is the CI hook telling the operator what a post came to. A growler reason, a plain notice with no card.
 	ReasonCI = "ci"
 	// ReasonReminder is a reminder a card set for itself coming due. A growler reason, about a card.
 	ReasonReminder = "reminder"
+	// ReasonAutoPark is a card the idle clock parked. A growler reason, about a card.
+	ReasonAutoPark = "auto-park"
+	// ReasonUsage is a room that paused its agents at a usage limit. For the phone only: its growler is an auto-park row.
+	ReasonUsage = "usage-limit"
 )
 
 const (
@@ -105,12 +111,14 @@ const (
 // without waiting ten seconds.
 const notifyTimeout = 10 * time.Second
 
-// Notice is what a sink is given. These four fields are the whole payload.
+// Notice is what a sink is given. These fields are the whole payload.
 type Notice struct {
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
 	Card   string `json:"card"`
 	Room   string `json:"room"`
+	// Idle is how long an auto-parked card sat idle, `14 days`. Empty for every other reason.
+	Idle string `json:"idle,omitempty"`
 }
 
 // Result is one sink run.
@@ -944,7 +952,7 @@ func commandFound(argv []string) error {
 		return errors.New("the command's first element is empty")
 	}
 	if strings.Contains(first, "..") {
-		return errors.New("the command's first element must not climb with ..")
+		return errors.New("the command's first element must not name a parent folder")
 	}
 	if filepath.IsAbs(first) {
 		if st, err := os.Stat(noNUL(first)); err != nil || st.IsDir() {

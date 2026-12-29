@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"time"
 )
@@ -11,7 +12,7 @@ func (s *Server) roomUsageItems(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, `{"error":"since is not an RFC 3339 time"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("since is not an RFC 3339 time"))
 			return
 		}
 		since = t

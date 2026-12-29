@@ -13,10 +13,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// EVERY LAUNCH NAMES AN ITEM (item lifecycle L1). The two doors a session or a script has here, `atrium launch` and the
-// stdio atrium_launch, both turn their item argument into a backlog id through link.ResolveItem and stamp the tag
-// `atrium:item:<id>` on the launch. What an argument may say, and the refusal that names the flag, are in
-// internal/link/work_launch.go so the doors cannot drift.
+// Every launch names a backlog item. `atrium launch` and the stdio atrium_launch both resolve it with link.ResolveItem
+// and stamp the tag `atrium:item:<id>`. The rules are in internal/link/work_launch.go.
 
 // roomHubCall reaches the hub the way the stdio server does everything on it: through this room's daemon, which asks
 // the hub over its link and has the hub stamp who asked.

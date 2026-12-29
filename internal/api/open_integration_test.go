@@ -420,7 +420,7 @@ func TestOpenNeedsNoProviderRow(t *testing.T) {
 	}
 }
 
-// A PASTED LINK IS RECOGNISED ONCE. Recognising reads the forge, and the open used to do it again for the review row.
+// Recognising reads the forge.
 func TestOpenRecognisesTheLinkOnce(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")

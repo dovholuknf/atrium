@@ -10,19 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/spf13/cobra"
 )
 
-// `atrium rooms git ...`: asking the hub to move code, and saying which repositories it
-// moves. See docs/fabric/git-sync-design.md.
-//
-// `sync` and `collect` are requests to the RUNNING hub over its loopback board, because the
-// hub is the thing that holds the links to the rooms. `repos` writes the hub's own store,
-// the way every other verb here does, and the hub reads it on its next pass.
-//
-// NO VERB TAKES A BRANCH, A URL OR A REFSPEC. A repository is a name and a checkout on this
-// machine, and the branch it mirrors is the integration branch.
+// `atrium rooms git ...`. `sync` and `collect` ask the running hub over its loopback board, `repos` writes the hub's
+// store. See docs/fabric/git-sync-design.md.
 
 func roomGitCmd(prefix string) *cobra.Command {
 	c := &cobra.Command{
@@ -104,7 +98,7 @@ func gitSyncCmd(prefix string) *cobra.Command {
 			}
 			bad := false
 			for _, r := range out.Results {
-				fmt.Fprintf(w, "%-12s %-8s %-40s %s\n", r.Room, r.State, r.Name, strings.TrimSpace(short12(r.SHA)+" "+r.Detail))
+				fmt.Fprintf(w, "%-12s %-8s %-40s %s\n", r.Room, r.State, r.Name, strings.TrimSpace(text.Shorten(r.SHA, 12)+" "+r.Detail))
 				bad = bad || r.State != "ok"
 			}
 			if bad {
@@ -117,13 +111,6 @@ func gitSyncCmd(prefix string) *cobra.Command {
 	f.bindBoard(c, prefix)
 	c.Flags().BoolVar(&init, "init", false, "make the clone when the room has none")
 	return c
-}
-
-func short12(s string) string {
-	if len(s) > 12 {
-		return s[:12]
-	}
-	return s
 }
 
 func gitCollectCmd(prefix string) *cobra.Command {
@@ -177,7 +164,7 @@ func gitStatusCmd(prefix string) *cobra.Command {
 				fmt.Fprintln(w, "the hub has no repositories")
 			}
 			for _, m := range out.Mirror {
-				line := fmt.Sprintf("mirror  %-40s %-10s %s", m.Name, m.Branch, short12(m.SHA))
+				line := fmt.Sprintf("mirror  %-40s %-10s %s", m.Name, m.Branch, text.Shorten(m.SHA, 12))
 				if m.Error != "" {
 					line += "  ERROR: " + m.Error
 				}
@@ -186,7 +173,7 @@ func gitStatusCmd(prefix string) *cobra.Command {
 			for room, st := range out.Rooms {
 				fmt.Fprintf(w, "room    %-12s %s\n", room, st.State)
 				for _, r := range st.Repos {
-					fmt.Fprintf(w, "          %-40s %-8s %s\n", r.Name, r.State, strings.TrimSpace(short12(r.SHA)+" "+r.Detail))
+					fmt.Fprintf(w, "          %-40s %-8s %s\n", r.Name, r.State, strings.TrimSpace(text.Shorten(r.SHA, 12)+" "+r.Detail))
 				}
 			}
 			return nil
@@ -221,7 +208,7 @@ func gitReposLsCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			repos, err := store.GitRepos()
 			if err != nil {
 				return err
@@ -250,7 +237,7 @@ func gitReposAddCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			ck, err := filepath.Abs(args[1])
 			if err != nil {
 				return err
@@ -289,7 +276,7 @@ func gitReposRmCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			repos, err := store.GitRepos()
 			if err != nil {
 				return err

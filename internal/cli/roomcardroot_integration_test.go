@@ -17,7 +17,7 @@ func TestTheFirstWindowsCardRootIsKeptWhenADriveAppears(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	local := filepath.Join(base, "Local")
 	win := cardroot.Env{GOOS: "windows", HomeDir: func() (string, error) { return filepath.Join(base, "home"), nil },
 		LocalAppData: func() string { return local }}

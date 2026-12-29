@@ -131,7 +131,7 @@ func TestCheckRefusesARootWithAnUnreadableAncestor(t *testing.T) {
 	if err := os.Chmod(locked, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 	env := envAt(filepath.Join(base, "home"), "linux")
 	if _, err := env.Check(filepath.Join(locked, "cards"), filepath.Join(base, "state"), ""); err == nil {
 		t.Fatal("a root under an unreadable folder was accepted")

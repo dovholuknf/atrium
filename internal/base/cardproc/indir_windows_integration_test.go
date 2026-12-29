@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-func TestStopInDirEndsAProcessThatLeftItsParentInsideTheDir(t *testing.T) {
-	stopInDirEnds(t, t.TempDir(), "")
+func TestInDirFindsAProcessThatLeftItsParentInsideTheDir(t *testing.T) {
+	inDirFinds(t, t.TempDir(), "")
 }
 
-func TestStopInDirFindsAProcessWhoseCwdIsSpelledThroughAJunction(t *testing.T) {
+func TestInDirFindsAProcessWhoseCwdIsSpelledThroughAJunction(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(t.TempDir(), "link")
 	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, dir).CombinedOutput(); err != nil {
@@ -24,10 +24,10 @@ func TestStopInDirFindsAProcessWhoseCwdIsSpelledThroughAJunction(t *testing.T) {
 	if _, err := os.Stat(link); err != nil {
 		t.Skipf("the OS refuses to traverse a junction this account made (Windows redirection guard): %v", err)
 	}
-	stopInDirEnds(t, dir, link)
+	inDirFinds(t, dir, link)
 }
 
-func stopInDirEnds(t *testing.T, dir, startIn string) {
+func inDirFinds(t *testing.T, dir, startIn string) {
 	if startIn == "" {
 		startIn = dir
 	}
@@ -47,13 +47,15 @@ func stopInDirEnds(t *testing.T, dir, startIn string) {
 		}
 		time.Sleep(200 * time.Millisecond) // wait: poll for the process to show under one 5s deadline
 	}
-	if left := WaitGone(StopInDir(dir), 10*time.Second); len(left) > 0 {
+	found := InDir(dir)
+	_ = cmd.Process.Kill()
+	if left := WaitGone(found, 10*time.Second); len(left) > 0 {
 		t.Fatalf("still running: %v", left)
 	}
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("powershell outlived StopInDir")
+		t.Fatal("powershell outlived the kill")
 	}
 	if len(InDir(dir)) != 0 {
 		t.Errorf("still found: %v", InDir(dir))

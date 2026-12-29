@@ -7,12 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// The caps on what OpenQuestions returns. The store bounds a list again on the way in.
-const (
-	turnQuestionMax = 10
-	turnQuestionLen = 500
-)
-
 // The heading, read leniently: `Open Questions:`, bold, or a markdown heading.
 var (
 	oqHeading = regexp.MustCompile(`(?i)^\s*(#{1,6}\s*)?(\*\*|__)?\s*open questions\s*:?\s*(\*\*|__)?\s*:?\s*$`)
@@ -20,16 +14,13 @@ var (
 	oqRule    = regexp.MustCompile(`^\s*(-{3,}|\*{3,}|_{3,})\s*$`)
 )
 
-// OpenQuestions extracts the numbered items of the LAST Open Questions block.
+// OpenQuestions extracts the numbered items of the last Open Questions block. The last, because a message may quote an
+// earlier one.
 //
-// The one reading of a message's questions: the Stop hook uses it for the seen view, and the
-// daemon uses it to tell a worker's question from its report.
+// An indented line continues the item above it, and so does a numbered line indented deeper than the first item. The
+// first non-blank line after an item that is neither an item nor indented ends the block.
 //
-// The last, because a message that quotes an earlier block and then asks its
-// own means the second. An indented line continues the item above it. The
-// first non-blank line after an item that is neither an item nor indented ends
-// the block. Only top-level numbers count: a numbered line indented deeper than
-// the first item is a sub-item, and reads as part of the item above it.
+// Bounded by MaxTurnQuestions and MaxAsk. The store bounds a list again on the way in.
 func OpenQuestions(text string) (list []string, block bool) {
 	lines := []string{}
 	sc := bufio.NewScanner(strings.NewReader(text))
@@ -54,9 +45,9 @@ func OpenQuestions(text string) (list []string, block bool) {
 			return
 		}
 		q := strings.TrimSpace(cur.String())
-		if q != "" && len(list) < turnQuestionMax {
-			if len(q) > turnQuestionLen {
-				q = q[:turnQuestionLen]
+		if q != "" && len(list) < MaxTurnQuestions {
+			if len(q) > MaxAsk {
+				q = q[:MaxAsk]
 				// Not in the middle of a character.
 				for !utf8.ValidString(q) {
 					q = q[:len(q)-1]

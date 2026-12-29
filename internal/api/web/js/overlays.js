@@ -4,48 +4,24 @@ async function loadOverlays() {
   try { overlays = (await api("/v1/overlays")).overlays || []; } catch (e) { return; }
 }
 
-// A SHARE THAT STOPS ON ITS OWN HAS TO SAY SO.
-//
-// The one state change in the overlay panel that nobody pressed a button for.
-// Starting and stopping are visible in the panel because you were looking at
-// it. A share ending by itself is not: the listener drops, `err` is set, and
-// the gear is not open.
-//
-// It matters because the address is the thing you handed to somebody else. A
-// dead public share is a link that has stopped working for a person who is not
-// in the room, and they have no way to tell you except by telling you.
-//
-// Only the running-to-stopped edge, and only with a reason attached. Pressing
-// `stop sharing` clears the error, so this cannot fire for something you did.
+// A share that stops on its own has to say so, because nobody pressed a button and the address was handed to somebody
+// else. Only the running-to-stopped change is announced.
 function noticeSharesThatDied(before, after) {
-  // Nothing to compare against on the first event of a page's life. A board
-  // that opens onto a share that stopped an hour ago should not announce it as
-  // news: the panel says so, which is the right weight for old information.
+  // Nothing to compare against on the first event, so a share that stopped earlier is not announced as news.
   if (!before || !before.length) return;
   (after || []).forEach(now => {
     const was = before.find(o => o.kind === now.kind);
     if (!was || !was.running || now.running) return;
     if (!now.err) return;
     const what = now.label || now.kind;
-    // NO `goTo`. Every other alert on the board goes to a VIEW, and the gear
-    // is a dialog rather than one, so handing `settings` to `switchView` would
-    // be a click that appears to do nothing. The message says where to look
-    // instead, which is one instruction rather than a broken promise.
+    // No `goTo`, because the gear is a dialog and not a view. The message says where to look.
     alerting.notify(`${what} stopped sharing`, now.err, "", "", "overlay:" + now.kind, "", "");
     toast(`${what} stopped sharing`, now.err + ". open the gear, atrium connections, to see why");
   });
 }
 
-// Atrium's configuration, out to a file and back.
-//
-// A DOWNLOAD RATHER THAN A FETCH, so the browser's own save dialog puts it
-// where the operator wants it. The daemon already names it and dates it, and a
-// file called `export` in a repository is one nobody can identify in six
-// months.
-//
-// A refusal comes back as a 400 with a sentence, because the export stops when
-// something in the configuration looks like a credential. That sentence is the
-// whole product of the failure, so it is shown rather than summarised.
+// Atrium's configuration, out to a file and back. A download, so the browser's save dialog places it. The export stops
+// with a sentence when something in the configuration looks like a credential, and that sentence is shown whole.
 async function exportConfig() {
   const said = document.getElementById("config-said");
   said.className = "hintline";
@@ -77,11 +53,7 @@ async function exportConfig() {
   }
 }
 
-// Reading one back. A DRY RUN FIRST, always.
-//
-// The list of what would change is the question somebody restoring a machine
-// actually has, and answering it by doing it is not an answer. Applying is a
-// second press, made after reading it.
+// Reading one back, always as a dry run first. Applying is a second press.
 async function importConfig(input) {
   const said = document.getElementById("config-said");
   const file = input.files && input.files[0];
@@ -174,9 +146,7 @@ function resetGrouping() {
   const wasOff = !groupingPrefs(view).on;
   setGrouping({ by: "", order: "", orderBy: "", picked: false, mode: "project" }, view);
   paintGrouping();
-  // Said differently when grouping is switched off, because otherwise this
-  // button reports success for something with no visible effect and reads as
-  // broken. It DID reset the rule. There is just nothing using it.
+  // Said differently when grouping is off, because the reset then has no visible effect.
   toast("grouping rule reset",
     wasOff
       ? "back to reading a project out of the worktree path. grouping is off, so nothing moved"

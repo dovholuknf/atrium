@@ -1,0 +1,10 @@
+(net/http.ResponseWriter).Write
+(io.ReadCloser).Close
+(*database/sql.Rows).Close
+(*database/sql.Tx).Rollback
+fmt.Fprint
+fmt.Fprintf
+fmt.Fprintln
+golang.org/x/sys/windows.CloseHandle
+(golang.org/x/sys/windows/registry.Key).Close
+(golang.org/x/sys/windows.Token).Close

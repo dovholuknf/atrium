@@ -8,50 +8,24 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/spf13/cobra"
 )
 
-// WHAT VERSION THIS IS, which nothing could answer until now.
-//
-// It is the first thing every packaging format asks for. Scoop compares it to
-// decide whether an update exists, a deb and an rpm refuse to install one
-// package over another without it, Homebrew names the bottle with it, and
-// `atrium restart` swapping a binary over another has no way to say whether
-// anything changed. `docs/backlog.md` has the rest under "Proper packaging".
-//
-// It also answers a question that comes up without any of that: this daemon
-// has been running since some morning weeks ago, and the only way to find out
-// what it is was to compare file timestamps.
+// What version this is. Every packaging format and `atrium restart` need an answer.
 
-// Version is stamped at build time. Empty means nothing stamped it, and versionInfoOf then answers `<base>+<shorthash>`.
-//
-// SET BY THE LINKER, not by editing this file:
-//
-//	go build -ldflags "-X github.com/dovholuknf/atrium/internal/cli.Version=0.0.3"
-//
-// The base number is the VERSION file next to this one. scripts/version.sh is the rule every build path stamps with.
+// Version is stamped at build time by the linker, with -X github.com/dovholuknf/atrium/internal/cli.Version=0.0.3.
+// Empty means versionInfoOf answers `<base>+<shorthash>`, the base being the VERSION file. scripts/version.sh is the
+// rule every build path stamps with.
 var Version = ""
 
 //go:embed VERSION
 var baseVersion string
 
-// Commit is stamped the same way, and falls back to what Go recorded.
-//
-// Go embeds the revision in the build info when building inside a repository,
-// which covers `go build` and `go install` with no flags at all. The linker
-// value wins because a release build knows things the compiler does not, such
-// as whether the tree was clean.
+// Commit is stamped the same way, and falls back to the revision Go recorded.
 var Commit = ""
 
-// Tree is `clean` or `modified`, stamped the same way, and wins over what Go
-// recorded.
-//
-// GO'S OWN FLAG COUNTS UNTRACKED FILES. `vcs.modified` is whether `git status
-// --porcelain` said anything, and a checkout with a notes directory nobody
-// commits says something forever. So every build from the main checkout called
-// itself modified while being exactly its commit, and a deploy refusing a
-// modified build would refuse all of them. The build asks git about tracked
-// files only and says so here.
+// Tree is `clean` or `modified`, stamped the same way. It wins over Go's own flag, which counts untracked files.
 var Tree = ""
 
 func init() { api.RunningCommit = runningCommit }
@@ -99,9 +73,7 @@ func versionLineOf(stampedCommit, stampedTree string) string {
 	version, commit, dirty := versionInfoOf(stampedCommit, stampedTree)
 	out := "atrium " + version
 	if commit != "" {
-		if len(commit) > 12 {
-			commit = commit[:12]
-		}
+		commit = text.Shorten(commit, 12)
 		out += " (" + commit
 		if dirty != "" {
 			out += ", " + dirty
@@ -136,9 +108,7 @@ func newVersion() *cobra.Command {
 				}
 				fmt.Fprintf(out, "commit   %s\n", line)
 			}
-			// The board is embedded and versioned separately in practice: a
-			// build id that moved without the version moving means somebody
-			// rebuilt from a working tree, which is exactly what `dev` says.
+			// A build id that moved without the version means a build from a working tree.
 			fmt.Fprintf(out, "board    %s\n", api.BuildID)
 			fmt.Fprintf(out, "platform %s/%s\n", runtime.GOOS, runtime.GOARCH)
 			fmt.Fprintf(out, "go       %s\n", strings.TrimPrefix(runtime.Version(), "go"))

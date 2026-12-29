@@ -281,7 +281,7 @@ func (s *Store) SetGitStore(dir string) error {
 		return errors.New("git.store has to be an absolute path on the hub's machine")
 	}
 	if strings.Contains(dir, "..") {
-		return errors.New("git.store has to be a path with no ..")
+		return errors.New("git.store cannot name a parent folder")
 	}
 	clean := filepath.Clean(filepath.FromSlash(dir))
 	if clean == filepath.Dir(clean) {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"time"
@@ -9,16 +10,13 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// deliveryExport answers the costed deliveries as they are, one JSON object per line, for the hub's item cost. The usage
-// export has a card's own turns, and this has what the orchestrator spent answering them. Read only.
-//
-//	GET /v1/deliveries/export?since=<RFC 3339>   default seven days ago
+// GET /v1/deliveries/export?since=<RFC 3339>, default seven days ago: the costed deliveries, one JSON object per line.
 func (s *Server) deliveryExport(w http.ResponseWriter, r *http.Request) {
 	since := time.Now().UTC().Add(-7 * 24 * time.Hour)
 	if v := r.URL.Query().Get("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, `{"error":"since is not an RFC 3339 time"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("since is not an RFC 3339 time"))
 			return
 		}
 		since = t

@@ -1,12 +1,6 @@
-// The usage tab's turns atrium caused: what each kind of text atrium typed or queued into a session cost in the
-// turn after it.
-//
-// GET /v1/usage/turns (internal/api/turncost.go) answers rows by day, card and kind, the costliest turns and a
-// count still waiting for their turn to end. Atrium is the only party that knows why a turn happened, and the room
-// joins that to the transcript at the Stop (internal/daemon/turncost.go). Nothing here is stored or decided: it sums
-// and sorts what came, and says which are estimates. Loaded after js/usage-groups.js, which calls into it.
-//
-// NO THRESHOLDS AND NO FINDINGS. It reports what happened. What counts as too much is somebody else's call.
+// The usage tab's turns atrium caused: what each kind of text atrium typed or queued into a session cost in the turn
+// after it. GET /v1/usage/turns (internal/api/turncost.go) answers rows by day, card and kind, the costliest turns and
+// a count still waiting.
 
 Object.assign(UC, {
   turns: null,       // null (not asked) | {state: ok|old|down, rows, top, pending}

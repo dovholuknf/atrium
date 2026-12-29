@@ -1,6 +1,6 @@
 // node docs/ui/img/items-tab-ux-pass/shoot.js after OUTDIR
-// Serves the real board with the headless suite's mock daemon, answers /_hub/items and /_hub/work from fixture.js, opens the Items tab
-// and shoots it at 2338 and 1280 wide. Run it on the built tab for the after shots. The before shots were taken the same way on the old tab.
+// Serves the board with the headless suite's mock daemon, answers /_hub/items and /_hub/work from fixture.js, opens the
+// Items tab and shoots it at 2338 and 1280 wide.
 const path = require("path");
 const root = path.join(__dirname, "..", "..", "..", "..");
 const { chromium, withClock } = require(path.join(root, "scripts/lib/browser.js"));

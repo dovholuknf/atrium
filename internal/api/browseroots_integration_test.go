@@ -12,9 +12,6 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The settings answer shows the resolved browse roots, and reuses the last
-// resolve while the configured list is unchanged. A change to the list shows
-// on the next read, not after the window.
 func TestSettingsBrowseRootsFollowTheListAtOnce(t *testing.T) {
 	t.Parallel()
 	srv, st, work := fileServer(t)

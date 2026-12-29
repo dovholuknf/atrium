@@ -25,7 +25,7 @@ func (f *usageFix) replyLine(at time.Time, id string, out int64, blocks ...map[s
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(b))
 }
 

@@ -12,15 +12,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// THE TRASH: terminate on the board puts a card there instead of deleting. A trashed card is a keep close (the session
-// stops, the folder, branch and hub branch stay where they are) carrying atrium:trashed:<day>. Nothing moves, so
-// restoring is taking the tags off and pausing the card, and the card can be resumed in its own folder.
-//
-//	POST /v1/tasks/{id}/restore     a trashed card back, paused
-//
-// The trash empties by itself TrashDays after the day it went in: EmptyTrash runs the usual close that frees the folder
-// and branches, and a worktree holding work nowhere else is KEPT, as a reclaim keeps it. "Skip the trash" is a plain
-// close and never comes here.
+// Terminate on the board puts a card in the trash: a close that keeps everything, tagged atrium:trashed:<day>. POST
+// /v1/tasks/{id}/restore takes the tags off and pauses the card. The trash empties itself after TrashDays.
 
 // TrashTagPrefix starts the tag a trashed card wears, followed by the day it went in (2006-01-02).
 const TrashTagPrefix = "atrium:trashed:"

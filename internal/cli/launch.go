@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,18 +19,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Starting an atrium-managed agent from a script.
-//
-// The inversion that makes this worth having: atrium does not need to learn how
-// to make a git worktree. Whatever already does that can make the directory the
-// way it likes and then hand it over, and atrium supervises from there.
-//
-// `POST /v1/launch` was already the whole mechanism. This exists because a shell
-// script should not have to build JSON and parse a response to use it.
+// Starting an atrium-managed agent from a script, in a directory something else prepared. The shell face of `POST
+// /v1/launch`.
 
-// launchOpts is what the flags collect. A struct rather than nine positional
-// arguments, which is the point at which a parameter list stops being readable
-// and starts being a place to transpose two strings.
+// launchOpts is what the flags collect.
 type launchOpts struct {
 	boardURL, harness, cwd, title, why, resume string
 	prompt, source, externalID, itemURL        string
@@ -46,6 +39,8 @@ type launchOpts struct {
 	onto  string
 	tags  []string
 	quiet bool
+	// drainOK is the human's yes to a new card on a draining room. A card's own session cannot give it.
+	drainOK bool
 	// item is the backlog item the launch works on: an id, or new:<title>. See link.ResolveItem.
 	item string
 	// isolated starts the card as an isolated item. See daemon.ItemTag.
@@ -157,6 +152,8 @@ func newLaunch() *cobra.Command {
 		"review starts a slop review of the branch in the directory: atrium writes the review rules into BRIEF.md and tags "+
 			"the card atrium:review. --base is then the branch to measure against (default claude/main)")
 	c.Flags().BoolVar(&o.quiet, "quiet", false, "print only the card id")
+	c.Flags().BoolVar(&o.drainOK, "drain-ok", false,
+		"launch on a draining room anyway. only the human says this, and a card's own session is refused it")
 	c.Flags().StringVar(&o.boardURL, "url", "",
 		"atrium board address (default: $ATRIUM_BOARD_URL or localhost:7778)")
 	return c
@@ -271,8 +268,7 @@ func launchBody(o launchOpts, cwd string) error {
 	default:
 		return fmt.Errorf("--kind %q is not one atrium knows. the kind there is: %s", o.kind, link.KindReview)
 	}
-	// EVERY NEW LAUNCH NAMES AN ITEM, refused before anything is posted. A resume or a launch onto a card that exists
-	// is the same work continuing, so it names none.
+	// A resume, or a launch onto an existing card, continues work and names no item.
 	if o.resume == "" && strings.TrimSpace(o.onto) == "" || strings.TrimSpace(o.item) != "" {
 		id, filed, err := link.ResolveItem(context.Background(), boardHubCall(o.boardURL), o.item,
 			link.DeptOfTags(o.tags), "", "")
@@ -295,7 +291,6 @@ func launchBody(o launchOpts, cwd string) error {
 		}
 		fields["tags"] = withStep
 	}
-	// ONLY WHEN ASKED FOR, so a launch without the flag posts what it always did.
 	if o.lean || o.superlean {
 		fields["lean"] = true
 	}
@@ -310,9 +305,10 @@ func launchBody(o launchOpts, cwd string) error {
 		if so := strings.TrimSpace(o.itemOwner); so != "" {
 			fields["tags"] = append(append([]string{}, fields["tags"].([]string)...), link.ItemOwnerTag+so)
 		}
-		fields["prompt"] = link.WithItemReportLine(o.prompt)
+		prompt, _ := fields["prompt"].(string)
+		fields["prompt"] = link.WithItemReportLine(prompt)
 		if o.superlean {
-			fields["prompt"] = link.WithSuperleanItemReportLine(o.prompt)
+			fields["prompt"] = link.WithSuperleanItemReportLine(prompt)
 		}
 	}
 	if by, byID := cardLauncher(); by != "" {
@@ -329,7 +325,18 @@ func launchBody(o launchOpts, cwd string) error {
 	// Long enough to cover the daemon waiting for the runner to prove it
 	// started, which is two seconds plus whatever the runner takes to load.
 	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Post(url, "application/json", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if o.drainOK {
+		if os.Getenv("ATRIUM_TASK_ID") != "" {
+			return errors.New("--drain-ok is the human's to give. a card's own session cannot")
+		}
+		req.Header.Set(link.DrainApprovedHeader, "yes")
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("no daemon answered at %s: %w", url, err)
 	}

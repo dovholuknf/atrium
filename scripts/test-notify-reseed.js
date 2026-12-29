@@ -1,16 +1,9 @@
 // A single room dropping must not announce the whole board.
 //
-// When the attached-room count crosses 1<->2 the aggregate view flips every
-// card id between `room~id` and bare (see the hub's tagFor/splitTag). The alert
-// diff in notify.js used to compare raw ids, so that flip read as every card
-// arriving at once: a flood of "X is back" toasts. Two guards fix it and both
-// are exercised here against the real code:
-//   - `check` diffs on the BARE id (`bareId`), so a card keeps its identity
-//     across the flip.
+// When the attached-room count crosses 1<->2 the aggregate view flips every card id between `room~id` and bare (see the
+// hub's tagFor/splitTag). Two guards in notify.js, both run here against the real code:
+//   - `check` diffs on the bare id (`bareId`), so a card keeps its identity across the flip.
 //   - `reseed` takes the next set as the baseline when the room set changes.
-//
-// The functions are searched for by name rather than sliced at an offset, so a
-// paragraph of comment added above one does not break the test that protects it.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -40,9 +33,7 @@ const reseedConst = lift("const RESEED =", ";");
 const checkSrc = lift("function check(kind, items, describe) {", "\n  }");
 const reseedSrc = lift("function reseed() {", "\n  }");
 
-// The real check and reseed, wired to stubs for everything they lean on that is
-// tested elsewhere. `announce` records instead of alerting, so the test can ask
-// what would have been said.
+// The real check and reseed, wired to stubs. `announce` records instead of alerting.
 const harness = new Function(`
   ${bareIdSrc}
   ${reseedConst}
@@ -105,11 +96,7 @@ if (harness.announced.length !== 1 || harness.announced[0].ids.join() !== "03d3"
 }
 
 // ── the READY/WAITING path is diffed on the bare id too ─────────────────────
-// The false alert the operator saw was "css-changes is ready" fired when a room
-// attached: the ready/waiting kind runs through the same `check`, so a card
-// present before and after the room-set change (its id flipping bare<->tagged)
-// must NOT re-announce as ready. Same guarantee as arrivals, asserted here for
-// the kind that actually rang.
+// A card present before and after the room-set change, its id flipping bare<->tagged, must not re-announce as ready.
 harness.announced.length = 0;
 harness.check("waiting", tagged, describe);        // seed: two rooms, tagged
 if (harness.announced.length) {
@@ -134,10 +121,8 @@ if (harness.announced.length !== 1 || harness.announced[0].ids.join() !== "06a6"
 harness.announced.length = 0;
 harness.check("waiting", bare, describe);          // seed: one room, bare
 harness.reseed();                                  // room set changed
-// The re-tagged set arrives; nothing genuinely new, so nothing is said. This
-// covers the flip in the other direction (1 -> 2) and any set churn a bare-id
-// diff alone would not, since a card leaving and a different one arriving on the
-// same tick would otherwise read as one arrival.
+// The re-tagged set arrives with nothing new, so nothing is said. This covers the flip from 1 to 2, and a card leaving
+// as a different one arrives on the same tick.
 harness.check("waiting", tagged.concat(card("room-g~04e4")), describe);
 if (harness.announced.length) {
   fail("reseed did not silence the room-set-change tick: " +

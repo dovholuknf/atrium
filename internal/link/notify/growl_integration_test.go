@@ -37,13 +37,13 @@ func (g testGrowlStore) id(room string) (string, error) {
 }
 
 func toHub(r GrowlRow) hubstore.Growl {
-	return hubstore.Growl{ID: r.ID, CardID: r.CardID, Reason: r.Reason, Title: r.Title, Body: r.Body, Subject: r.Subject}
+	return hubstore.Growl{ID: r.ID, CardID: r.CardID, Reason: r.Reason, Title: r.Title, Body: r.Body, Subject: r.Subject, MustAck: r.MustAck}
 }
 
 func fromHub(g hubstore.Growl) GrowlRow {
 	r := GrowlRow{ID: g.ID, Room: g.RoomName, CardID: g.CardID, Reason: g.Reason, Title: g.Title, Body: g.Body,
 		Subject: g.Subject, RaisedAt: g.RaisedAt, State: g.State, Reminders: g.Reminders, ChangedAt: g.ChangedAt,
-		ChangedVia: g.ChangedVia, ChangedTab: g.ChangedTab}
+		ChangedVia: g.ChangedVia, ChangedTab: g.ChangedTab, MustAck: g.MustAck}
 	if g.Until != nil {
 		r.Until = g.Until.Format(time.RFC3339Nano)
 	}
@@ -158,7 +158,7 @@ func newGrowlRig(t *testing.T) *growlRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	if _, err := st.Add("sparta", hubstore.TransportDirect); err != nil {
 		t.Fatal(err)
 	}

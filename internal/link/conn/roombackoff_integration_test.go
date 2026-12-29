@@ -47,7 +47,7 @@ type refusingDialer struct{ why string }
 func (d refusingDialer) Dial(context.Context) (net.Conn, error) {
 	a, b := net.Pipe()
 	go func() {
-		defer b.Close()
+		defer func() { _ = b.Close() }()
 		var h hello
 		if readJSON(bufio.NewReader(b), &h) == nil {
 			_ = writeJSON(b, welcome{OK: false, Error: d.why})

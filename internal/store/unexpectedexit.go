@@ -5,13 +5,8 @@ import (
 	"time"
 )
 
-// The unexpected-exit notice rides the restart wake's row. See
-// docs/runtime/unexpected-exit-wake.md.
-//
-// ONE ROW PER CARD IS THE PRECEDENCE RULE. A card that queued its own wake keeps
-// it, and a card that already has a notice waiting does not get a second one, so
-// a crash loop leaves one line to type however many times the room goes down
-// before the runner is back.
+// The unexpected-exit notice rides the restart wake's row, one per card. A card that queued its own wake keeps it, and
+// a crash loop leaves one line to type. See docs/runtime/unexpected-exit-wake.md.
 
 // UnexpectedExitBy is the `queued_by` a notice's row carries, and the `by` and
 // `from` of its events, so the notice and a self-queued wake stay apart.
@@ -59,8 +54,8 @@ func (s *Store) TakeRoomStopped() (at time.Time, ok bool, err error) {
 	return at, true, nil
 }
 
-// QueueUnexpectedExit queues the notice on a card unless the card already has a
-// row, a self-queued wake or an earlier notice. Reports whether it queued.
+// QueueUnexpectedExit queues the notice on a card unless the card already has a wake or a notice. Reports whether it
+// queued.
 func (s *Store) QueueUnexpectedExit(taskID, text string) (*RestartWake, bool, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > MaxRestartWake {

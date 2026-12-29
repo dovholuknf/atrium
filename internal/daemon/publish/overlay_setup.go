@@ -1,20 +1,14 @@
 package publish
 
 import (
-	"bytes"
-	"context"
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/dovholuknf/atrium/internal/base/nowindow"
-	"github.com/dovholuknf/atrium/internal/base/oslog"
 	"github.com/dovholuknf/atrium/internal/link/transport"
-	"github.com/openziti/zrok/v2/environment/env_core"
 )
 
 // The setup half: getting to the point where a share can start.
@@ -28,36 +22,6 @@ import (
 // request open indefinitely.
 const SetupTimeout = 90 * time.Second
 
-// runSetup runs one command to completion and returns what it said.
-//
-// Both streams are combined, because these tools narrate progress on stderr
-// and the useful line is as likely to be there as on stdout, and the caller is
-// showing all of it either way.
-func RunSetup(name string, args []string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), SetupTimeout)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, name, args...)
-	var buf bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &buf, &buf
-	nowindow.Hide(cmd)
-	err := oslog.Run(cmd, "overlay setup")
-	out := strings.TrimSpace(buf.String())
-
-	if ctx.Err() != nil {
-		return out, fmt.Errorf("%s did not finish in %s", filepath.Base(name), SetupTimeout)
-	}
-	if err != nil {
-		// The command's own words, when it had any. Its exit status alone
-		// says nothing somebody can act on.
-		if out != "" {
-			return out, fmt.Errorf("%s", FirstLines(out, 4))
-		}
-		return out, err
-	}
-	return out, nil
-}
-
 // firstLines keeps the top of an error message. A tool that dumps its usage on
 // failure would otherwise bury the one line that says what went wrong.
 func FirstLines(s string, n int) string {
@@ -66,43 +30,6 @@ func FirstLines(s string, n int) string {
 		lines = lines[:n]
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
-}
-
-// SetZrokApiEndpoint points this machine at a zrok instance.
-//
-// Written before enabling, not after, because enabling talks to whichever API
-// this names: doing it the other way round would enable against the public
-// service and then claim to be pointed somewhere else.
-//
-// Empty clears it, which puts the machine back on zrok's own default. That is
-// a real choice rather than an omission, so it is not treated as "no change".
-func (d *Service) SetZrokApiEndpoint(endpoint string) error {
-	endpoint = strings.TrimSpace(endpoint)
-	root, err := d.ZrokRoot()
-	if err != nil {
-		return fmt.Errorf("could not read the zrok environment: %w", err)
-	}
-	if root.IsEnabled() && endpoint != "" {
-		// Changing where an enabled environment points leaves an account token
-		// issued by one instance being sent to another, which fails in a way
-		// that reads as a broken token rather than a wrong address.
-		return fmt.Errorf("this machine is already enabled against a zrok instance. " +
-			"disable it first, then set the endpoint, then enable again")
-	}
-	cfg := root.Config()
-	if cfg == nil {
-		cfg = &env_core.Config{}
-	}
-	cfg.ApiEndpoint = endpoint
-	if err := root.SetConfig(cfg); err != nil {
-		return fmt.Errorf("could not save that endpoint: %w", err)
-	}
-	if endpoint == "" {
-		log.Printf("[atrium] zrok is back on its default api endpoint")
-	} else {
-		log.Printf("[atrium] zrok will talk to %s", endpoint)
-	}
-	return nil
 }
 
 // ZrokApiEndpoint is where this machine talks to zrok, and where that came

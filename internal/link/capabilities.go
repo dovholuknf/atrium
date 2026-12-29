@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -182,6 +183,26 @@ func (p *Proxy) capabilityView() (CapabilityView, error) {
 				known[wire.KeyOf(r.Room)] = CapabilityRoom{Name: r.Room}
 			}
 		}
+	}
+	// A removed room leaves results behind, so only the rooms on the hub's record are listed. An attached one always is.
+	if stock := p.inventory(); stock != nil {
+		rooms, err := stock.Known()
+		if err != nil {
+			return v, err
+		}
+		keep := map[string]bool{}
+		for _, k := range rooms {
+			keep[wire.KeyOf(k.Name)] = true
+		}
+		for _, a := range p.hub.Rooms() {
+			keep[wire.KeyOf(a.Name)] = true
+		}
+		for k := range known {
+			if !keep[k] {
+				delete(known, k)
+			}
+		}
+		v.Results = slices.DeleteFunc(v.Results, func(r hubstore.CapabilityRow) bool { return !keep[wire.KeyOf(r.Room)] })
 	}
 	for _, a := range p.hub.Rooms() {
 		c := known[wire.KeyOf(a.Name)]

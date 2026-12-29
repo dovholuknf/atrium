@@ -119,7 +119,7 @@ var growlBackoff = []time.Duration{
 // growlUrgency orders the stack, most urgent first.
 var growlUrgency = map[string]int{
 	ReasonPermission: 1, "halt": 2, reasonBlocked: 3, ReasonQuestion: 4, "deploy-hold": 5, ReasonCI: 6, reasonRoomCPU: 7,
-	reasonRunnerMissing: 8, reasonRunnerLogin: 8, ReasonReminder: 6,
+	reasonRunnerMissing: 8, reasonRunnerLogin: 8, ReasonReminder: 6, ReasonAutoPark: 6,
 }
 
 // The card reasons R1 derives. Passed to the store, which touches no other
@@ -166,6 +166,9 @@ type GrowlRow struct {
 	// RoomOffline is worked out when read: the room is not attached. Its
 	// growlers stay open, because a network blinking is not a reason ending.
 	RoomOffline bool `json:"room_offline"`
+	// MustAck is a growler only an acknowledgement ends. As stored it is what the raiser asked for, and as a screen
+	// reads it, that and the Experimental switch. See mustack.go.
+	MustAck bool `json:"must_ack,omitempty"`
 }
 
 // GrowlStore is what the growler needs from the hub's database, by room NAME.
@@ -307,11 +310,18 @@ type Growler struct {
 	// fillMiss is how many times a permission growler's request was not in its
 	// room's pending list. See fill.
 	fillMiss map[string]int
+	// parkSaid is the auto-parks already raised, so an announcement of an old one costs no write. ackOn is the
+	// must-acknowledge switch as the last tick read it.
+	parkSaid map[string]bool
+	// usageSaid is each open usage pause growler and its room, so it ends with the pause.
+	usageSaid map[string]string
+	ackOn     bool
 }
 
 // NewGrowler returns a growler over a store. Start runs its ticker.
 func NewGrowler(st GrowlStore) *Growler {
-	return &Growler{st: st, now: time.Now, filling: map[string]bool{}, fillMiss: map[string]int{}}
+	return &Growler{st: st, now: time.Now, filling: map[string]bool{}, fillMiss: map[string]int{}, parkSaid: map[string]bool{},
+		usageSaid: map[string]string{}}
 }
 
 // permAfter is how long a permission waits before it growls.
@@ -364,8 +374,6 @@ func growlEnded(c conn.CardState) bool {
 // growlID is the notify identity with the room in front.
 func growlID(room, identity string) string { return room + "|" + identity }
 
-// derive is what a room's cards want right now, and the names of those cards
-// for a reminder to the phone.
 // growlSince is when growlers began here, written the first time it is asked.
 //
 // THE QUESTIONS ALREADY WAITING WHEN GROWLERS ARRIVED ARE NOT RAISED. The
@@ -463,7 +471,7 @@ func (g *Growler) derive(room string, cards []conn.CardState) (want []GrowlRow, 
 	return want, present
 }
 
-// clip is one line, bounded.
+// Clip is one line, bounded.
 func Clip(s string) string {
 	s = firstLineOf(s)
 	if r := []rune(s); len(r) > growlBodyMax {
@@ -482,11 +490,15 @@ func (g *Growler) Announced(room string, cards []conn.CardState) {
 
 // sync derives and stores one room. Reports whether the live set changed.
 func (g *Growler) sync(room string, cards []conn.CardState) bool {
+	parked := g.raiseAutoParks(room, cards)
+	if g.raiseUsagePauses(room, cards) {
+		parked = true
+	}
 	want, present := g.derive(room, cards)
 	raised, changed, err := g.st.Sync(room, growlCardReasons, want, present)
 	if err != nil {
 		log.Printf("[hub] growlers could not record %q: %v", room, err)
-		return false
+		return parked
 	}
 	for _, id := range raised {
 		if strings.Contains(id, "|"+ReasonPermission+"|") {
@@ -494,7 +506,7 @@ func (g *Growler) sync(room string, cards []conn.CardState) bool {
 			break
 		}
 	}
-	return changed
+	return changed || parked
 }
 
 // fill asks a room which request each of its permission growlers is about, so
@@ -607,6 +619,9 @@ func (g *Growler) tick(ctx context.Context) {
 	if g.prWait != nil && g.prWait() {
 		changed = true
 	}
+	if g.ackSwitched() {
+		changed = true
+	}
 	remind, err := g.st.Wake()
 	if err != nil {
 		return
@@ -716,7 +731,7 @@ func (g *Growler) endNotices(live []GrowlRow, at time.Time) bool {
 	ended := false
 	for _, r := range live {
 		notice := r.CardID == "" && (r.Reason == ReasonCI || strings.HasPrefix(r.ID, "need|"))
-		if r.Reason == ReasonReminder {
+		if r.Reason == ReasonReminder || (r.Reason == ReasonAutoPark && !g.mustAck(r)) {
 			notice = true
 		}
 		if !notice || r.State != "open" || at.Sub(r.RaisedAt) < growlNoticeKeep {
@@ -830,7 +845,9 @@ func (g *Growler) view() ([]GrowlRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	ack := g.mustAckOn()
 	for i := range live {
+		live[i].MustAck = live[i].MustAck && ack
 		g.decorate(&live[i])
 	}
 	// URGENCY, THEN LONGEST WAITING. Inside one urgency the oldest first,
@@ -910,7 +927,7 @@ func (g *Growler) act(id, do string, minutes int, via, tab string) (GrowlRow, in
 	switch do {
 	case "dismiss":
 		state = "dismissed"
-	case "acted":
+	case "acted", "ack":
 		state = "acted"
 	// The design doc says reopen and the board was built on undismiss. One
 	// action under two names, rather than a board and a doc that disagree.
@@ -924,7 +941,7 @@ func (g *Growler) act(id, do string, minutes int, via, tab string) (GrowlRow, in
 		state, until = "snoozed", g.now().Add(time.Duration(minutes)*time.Minute)
 	default:
 		return GrowlRow{}, http.StatusBadRequest,
-			errors.New(`"do" is dismiss, reopen (or undismiss), snooze or acted`)
+			errors.New(`"do" is dismiss, reopen (or undismiss), snooze, acted or ack`)
 	}
 	switch via {
 	case "board", "phone", "notification":
@@ -933,6 +950,9 @@ func (g *Growler) act(id, do string, minutes int, via, tab string) (GrowlRow, in
 	}
 	if tab != "" && !validTab(tab) {
 		return GrowlRow{}, http.StatusBadRequest, errors.New(`"tab" is a short plain token`)
+	}
+	if do != "ack" && g.needsAck(id) {
+		return GrowlRow{}, http.StatusForbidden, errors.New("that one stays until it is acknowledged")
 	}
 	row, err := g.st.Act(id, state, until, via, tab)
 	switch {

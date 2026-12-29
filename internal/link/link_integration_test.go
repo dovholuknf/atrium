@@ -62,7 +62,7 @@ func pairWith(t *testing.T, handler http.Handler, tune func(*Proxy)) (*httptest.
 		front.CloseClientConnections()
 		front.Close()
 		stop()
-		ln.Close()
+		_ = ln.Close()
 	}
 }
 
@@ -163,7 +163,7 @@ func TestOneConnectionAnswersManyRequests(t *testing.T) {
 		if err != nil {
 			t.Fatalf("request %d: %v", i, err)
 		}
-		io.Copy(io.Discard, res.Body)
+		_, _ = io.Copy(io.Discard, res.Body)
 		res.Body.Close()
 	}
 }
@@ -263,14 +263,14 @@ func TestAnUpgradeBecomesARawConnection(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		defer conn.Close()
-		buf.WriteString("HTTP/1.1 101 Switching Protocols\r\n" +
+		defer func() { _ = conn.Close() }()
+		_, _ = buf.WriteString("HTTP/1.1 101 Switching Protocols\r\n" +
 			"Upgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
-		buf.Flush()
+		_ = buf.Flush()
 		// Echo, so the test can prove both directions.
 		line, _ := buf.ReadString('\n')
-		buf.WriteString("echo:" + line)
-		buf.Flush()
+		_, _ = buf.WriteString("echo:" + line)
+		_ = buf.Flush()
 	}))
 	defer done()
 
@@ -278,7 +278,7 @@ func TestAnUpgradeBecomesARawConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	fmt.Fprint(conn, "GET /v1/tasks/x/attach HTTP/1.1\r\nHost: h\r\n"+
 		"Upgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
 
@@ -356,7 +356,7 @@ func TestHealthCarriesTheHubsBuildNotTheRooms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Warm: 2})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -495,7 +495,7 @@ func TestTheHubCarriesARestartIntoWithItsToken(t *testing.T) {
 // the whole design rests on, so it is asserted rather than assumed.
 func TestTheHubServesItsOwnFilesAndForwardsTheRest(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Warm: 2})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

@@ -20,7 +20,7 @@ func takeLogs(t *testing.T, send string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	client, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +32,7 @@ func takeLogs(t *testing.T, send string) string {
 	if send != "" {
 		_, _ = client.Write([]byte(send))
 	}
-	client.Close()
+	_ = client.Close()
 	newHub(Timings{}).take(context.Background(), server, "")
 	return buf.String()
 }

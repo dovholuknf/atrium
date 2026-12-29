@@ -11,11 +11,10 @@ import (
 
 // served is a bare repository holding claude/main and a hidden room ref, behind a Backend.
 type served struct {
-	srv          *httptest.Server
-	bare         string
-	mainSHA      string
-	hiddenSHA    string
-	visibleClaud string
+	srv       *httptest.Server
+	bare      string
+	mainSHA   string
+	hiddenSHA string
 }
 
 // sharedFixture is the one repository every read-only test serves. Its fields are set once, under `once`.

@@ -65,14 +65,28 @@ const KnownFailingFile = "docs/known-failing-tests.md"
 var (
 	redTestRe    = regexp.MustCompile(`--- FAIL: (\w+)`)
 	budgetMissRe = regexp.MustCompile(`(?i)unit.budget|over the 20ms|exceeded the budget`)
+	goPanicRe    = regexp.MustCompile(`(?m)^panic: `)
+	goStepRe     = regexp.MustCompile(`^(flaky suite: )?go test `)
+	pkgBuiltRe   = regexp.MustCompile(`(?m)^FAIL\s+\S+\s.*\[(build|setup) failed\]`)
 )
 
 // RedRerun is whether a red test-touched output is a 20ms unit budget miss, which earns one rerun.
 func RedRerun(out string) bool { return budgetMissRe.MatchString(out) }
 
 // RedKnown is whether a red test-touched output failed only tests named in known, the text of KnownFailingFile.
-// One with no failing test named is not.
+// One with no failing test named is not, nor one with a failed step
+// other than go test, a panic (a test timeout is one), or a package that did not build.
 func RedKnown(out, known string) bool {
+	out = ansiRe.ReplaceAllString(out, "")
+	if pkgBuiltRe.MatchString(out) || goPanicRe.MatchString(out) {
+		return false
+	}
+	// test-touched.sh ends every red with a FAILED line per step, the go test step of a known failure included.
+	for _, m := range stepFailRe.FindAllStringSubmatch(out, -1) {
+		if !goStepRe.MatchString(m[1]) {
+			return false
+		}
+	}
 	names := map[string]bool{}
 	for _, l := range strings.Split(known, "\n") {
 		l = strings.TrimSpace(l)

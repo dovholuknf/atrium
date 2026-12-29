@@ -13,6 +13,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/daemon/cycle"
 	"github.com/dovholuknf/atrium/internal/daemon/screen"
+	"github.com/dovholuknf/atrium/internal/runnersetup"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -25,7 +26,9 @@ import (
 const NoticeLoginExpired = "login-expired"
 
 // notSignedInSay is what a launch is told on a room that has no claude login at all.
-const notSignedInSay = "claude is not signed in on this machine. run /login here, then launch again"
+const notSignedInSay = "claude is not signed in for the account this room runs as. sign in as that account: run `claude` " +
+	"and /login in a terminal opened as it, or paste a token from `claude setup-token` into the room's settings on the board, " +
+	"under Claude sign-in token (or store it with scripts/room-auth.ps1), then launch again"
 
 // loginRestartBy labels what the room says again after the restart.
 const loginRestartBy = "login-restart"
@@ -62,6 +65,15 @@ func (d *Daemon) credentialsFile() string {
 	return filepath.ToSlash(filepath.Join(dir, ".credentials.json"))
 }
 
+// roomAuthSignedIn is whether the room-auth file the launch passes on holds a claude token. Only yes or no leaves here.
+func (d *Daemon) roomAuthSignedIn() bool {
+	home, err := d.login.home, error(nil)
+	if home == "" {
+		home, err = os.UserHomeDir()
+	}
+	return err == nil && runnersetup.RoomAuthEnv(home)["CLAUDE_CODE_OAUTH_TOKEN"] != ""
+}
+
 // claudeSignedOut is whether this machine plainly holds no claude login. Conservative: macOS keeps it in the
 // keychain and a key in the environment is a login, so both read as signed in.
 func (d *Daemon) claudeSignedOut() bool {
@@ -75,6 +87,9 @@ func (d *Daemon) claudeSignedOut() bool {
 		if strings.HasPrefix(kv, "ANTHROPIC_") || strings.HasPrefix(kv, "CLAUDE_CODE_") {
 			return false
 		}
+	}
+	if d.roomAuthSignedIn() {
+		return false
 	}
 	p := d.credentialsFile()
 	if p == "" {

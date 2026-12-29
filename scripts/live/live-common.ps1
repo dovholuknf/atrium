@@ -2,17 +2,15 @@
 #
 #   . "$PSScriptRoot\live-common.ps1"
 #
-# These are this machine's deploy scripts, kept in the repo so they are reviewed and versioned. They are deployed by
-# copying them over C:\Users\claude\.atrium2\scripts\.
+# These are this machine's deploy scripts. install-live-scripts.ps1 copies them over C:\Users\claude\.atrium2\scripts\.
 #
-# THE ONE BINARY IS ALSO THE HOOK BINARY. C:\Users\claude\.atrium\bin\atrium.exe is what every hook line in
-# settings.json runs, several times a second, as well as the atrium (`run --no-room`) and the room (`room`). Two rules
-# follow, and every script here keeps them:
+# C:\Users\claude\.atrium\bin\atrium.exe is also what every hook line in settings.json runs, several times a second. So
+# every script here keeps two rules:
 #
-#   1. A process is matched by its image directory AND its subcommand, never by image name. `Name='atrium.exe'` alone
-#      would stop every hook in flight.
+#   1. A process is matched by its image directory and its subcommand, never by image name, which would stop every hook
+#      in flight.
 #   2. A new binary goes in by staging it as atrium.next.exe and swapping with two renames. A copy over the live name
-#      fails while anything runs it, and would widen the gap a hook can land in from microseconds to the whole copy.
+#      fails while anything runs it.
 
 $AtriumBin    = 'C:\Users\claude\.atrium\bin\atrium.exe'
 $AtriumBinDir = Split-Path $AtriumBin
@@ -30,8 +28,8 @@ $AtriumRoot   = 'D:\atrium'
 $HubHealth   = 'http://127.0.0.1:7778/_hub/health'
 $HubRooms     = 'http://127.0.0.1:7778/_hub/rooms'
 $HubInventory = 'http://127.0.0.1:7778/_hub/inventory'
-# What the hub calls the room these scripts restart. A room COUNT says nothing about it: m1mini and sg4-wsl attach to
-# the same hub, so "rooms >= 1" passed on 2026-09-29 17:05 while this room was being refused.
+# What the hub calls the room these scripts restart. A room count says nothing about it, because other rooms attach to
+# the same hub.
 $RoomName     = 'claude-sg4'
 $RoomLogs     = [IO.Path]::Combine($AtriumRoot, "$RoomName\logs")
 # The atrium dir's logs folder, where the hub, each room and the pty host write their day files. Same rule as
@@ -44,7 +42,7 @@ $AtriumLogs   = Get-AtriumLogsDir
 $RoomShutdown = 'http://127.0.0.1:7781/v1/shutdown'
 $RoomHealth   = 'http://127.0.0.1:7781/v1/health'
 # A request the room answers from its store. `/v1/health` and the hub's view of the room both answer while the store is
-# frozen, which is how a deadlocked room was reported healthy on 2026-09-29.
+# frozen.
 $RoomServes   = 'http://127.0.0.1:7781/v1/settings'
 
 # The sg4-control room: a second room on this machine, for the orchestrator. Its own binary directory on purpose, so
@@ -78,9 +76,8 @@ $RemoteStart = [ordered]@{
 # The room's own PATH record, written by room-toolchain.ps1, so a start never leans on the profile of whoever ran it.
 $ToolchainDir = Join-Path (Split-Path $AtriumBinDir) 'toolchain'
 
-# The exact command lines. The hub's directory flag is --atrium-dir, because `run` also takes the room's --dir.
 # The address rooms are told to dial: ATRIUM_LINK_ADVERTISE (host:port) when set, else this machine's IPv4 address on the
-# interface of the default route, so a changed LAN address needs no edit here. A fixed address went stale on 2026-10-14.
+# interface of the default route, so a changed LAN address needs no edit here.
 function Get-LinkAdvertise {
   if ($env:ATRIUM_LINK_ADVERTISE) { return $env:ATRIUM_LINK_ADVERTISE }
   try {
@@ -102,16 +99,14 @@ function Get-LinkAdvertise {
 $LinkAdvertise = Get-LinkAdvertise
 $HubArgs = @('run', '--no-room', '--addr', '127.0.0.1:7778', '--link', '0.0.0.0:7779',
   '--link-advertise', $LinkAdvertise, '--atrium-dir', $HubDir)
-# The hub serves the board from the main checkout, so a board change merged to claude/main is live on a browser
-# refresh with no build. The operator 2026-10-07: "i'd like this hub to be switched over to allowing live edits".
+# The hub serves the board from the main checkout, so a board change merged to claude/main is live on a browser refresh.
 $HubArgs += @('--board', [IO.Path]::Combine($Repo, 'internal\api\web'))
 # One board view per worker worktree under D:\worktrees, at http://<worktree-folder>.localhost:7778/, so several UI changes
 # are live side by side.
 $HubArgs += @('--board-views', 'D:\worktrees')
-# The hub's ziti transports are settings in the gear, and these flags SEED them: a flag wins for that run, and the first
-# change made in the gear replaces it. They stay here so a hub with no stored settings still binds all three, since
-# m1mini and sg3 attach over ziti only. The identity is enrolled outside the repo and never committed. Only added while
-# it is there, and a controller that is down leaves the hub up on direct. See docs/changes/f-hub-transport-settings.md.
+# The hub's ziti transports are settings in the gear, and these flags seed them until the first change made there.
+# m1mini and sg3 attach over ziti only. The identity is enrolled outside the repo, and the flags are added only while it
+# is there. See docs/changes/f-hub-transport-settings.md.
 $HubZitiIdentity = 'C:\Users\claude\.ziti\identities\atrium\atrium-hub-sg4.json'
 if (Test-Path $HubZitiIdentity) {
   $HubArgs += @('--transport', 'direct,ziti', '--atrium-identity', $HubZitiIdentity, '--atrium-service', 'atrium-hub')
@@ -172,10 +167,9 @@ function Get-DetachedArgv([string]$Script, [string[]]$Rooms, [string]$ReportTo, 
   return $argv
 }
 
-# Wait-NewContextsDone holds a deploy while any card has a new context under way, the way the restart gate holds it
-# for a busy board. A restart cuts a clear off between its steps and leaves the card half cycled. Names each card
-# while it waits. Returns $true when none is left, $false when -MaxSeconds ran out, and $true when the hub does not
-# answer, since a hub that is down is not running a clear and a deploy held forever by it is worse.
+# Wait-NewContextsDone holds a deploy while any card has a new context under way, because a restart cuts a clear off
+# between its steps. Names each card while it waits. Returns $true when none is left, $false when -MaxSeconds ran out,
+# and $true when the hub does not answer, since a hub that is down runs no clear.
 $HubNewContexts = 'http://127.0.0.1:7778/_hub/new-contexts'
 function Wait-NewContextsDone([int]$MaxSeconds = 1200) {
   $deadline = (Get-Date).AddSeconds($MaxSeconds)
@@ -209,8 +203,7 @@ function Set-DeployHold([string]$Why = 'deploy-batch') {
 
 # Test-RunnersSurvive says whether a stop of this room leaves every runner running, so a deploy hold has nothing to
 # protect. It reads GET /v1/preflight: the pty host is on, it would not die with the room's task (in_job false), and no
-# runner lives in the room's own process (one started before the setting went on does, and ends with it). Any doubt,
-# an old room with no such route included, answers $false and the hold is kept.
+# runner lives in the room's own process. Any doubt answers $false.
 $RoomPreflightUrl = 'http://127.0.0.1:7781/v1/preflight'
 function Test-RunnersSurvive([string]$Url = $RoomPreflightUrl, [hashtable]$Headers = @{}) {
   try { $r = Invoke-RestMethod $Url -Headers $Headers -TimeoutSec 10 } catch { return $false }
@@ -276,10 +269,8 @@ function Invoke-Step([string]$What, [scriptblock]$Do) {
 
 # Find-Atrium finds the atrium (`run`) or the room (`room`) by image directory and subcommand.
 #
-# THE DIRECTORY, NOT THE FILE. A hub-only deploy renames the file the room is running to atrium.old-<ts>.exe, and
-# what Windows reports as that process's image path is not something to bet a second room on. Every image in
-# .atrium\bin named atrium*.exe counts, and the subcommand picks which. atrium-control.exe runs ` control`, which
-# matches neither.
+# The directory and not the file, because a hub-only deploy renames the file the room is running to atrium.old-<ts>.exe.
+# Every image in .atrium\bin named atrium*.exe counts.
 function Find-Atrium([ValidateSet('run', 'room', 'ptyhost')][string]$Sub) {
   Get-CimInstance Win32_Process |
     Where-Object {
@@ -336,9 +327,8 @@ function Find-Go {
   return "go not found: not on PATH, not at $exe"
 }
 
-# Clear-SessionEnv drops what a supervised session exports, so the processes started here do not inherit the
-# session that ran the script. ATRIUM_LOCATION above all: a room keeps an inherited one, and would write its address
-# to that file instead of the machine's one place.
+# Clear-SessionEnv drops what a supervised session exports, so the processes started here do not inherit it. A room
+# would write its address to an inherited ATRIUM_LOCATION and not to the machine's one place.
 function Clear-SessionEnv {
   foreach ($n in 'ATRIUM_LOCATION', 'ATRIUM_SHARED_LOCATION', 'ATRIUM_AGENT_NAME', 'ATRIUM_TASK_ID', 'ATRIUM_ROOM',
     'ATRIUM_RUNNER', 'ATRIUM_HOOK_EXE', 'ATRIUM_HUB_URL') {
@@ -363,10 +353,9 @@ function Wait-Hub([int]$Seconds = 25, [int]$Rooms = 0) {
   return $null
 }
 
-# Get-BinLabel names a binary by what the FILE says it is, from `atrium version`: its commit (7 characters) and its
-# board hash (8). Returns '' when the file cannot answer: it will not run, it is an old build with no `version`, or it
-# reports no board hash. Never ask the hub. The hub reports the build it RUNS, and the file on disk can be newer when
-# the room was deployed after the hub.
+# Get-BinLabel names a binary by what the file says it is, from `atrium version`: its commit (7 characters) and its
+# board hash (8). Returns '' when the file cannot answer. Never ask the hub, which reports the build it runs, because
+# the file on disk can be newer.
 function Get-BinLabel([string]$Path) {
   $commit = ''; $board = ''
   try {
@@ -386,9 +375,8 @@ function Get-BinCommit([string]$Path) {
   return ''
 }
 
-# Save-Revert keeps one copy of the outgoing binary under its own identity, for going back. A file that cannot say
-# what it is gets unknown-<timestamp> and a warning, since a wrong name is worse than a plain one and a snapshot that
-# cannot be labelled must not fail the deploy.
+# Save-Revert keeps one copy of the outgoing binary under its own identity, for going back. A file that cannot say what
+# it is gets unknown-<timestamp> and a warning, and does not fail the deploy.
 function Save-Revert {
   $label = Get-BinLabel $AtriumBin
   if (-not $label) {
@@ -402,18 +390,16 @@ function Save-Revert {
   return $revert
 }
 
-# Test-NewBuildStamped refuses a build that cannot name its commit. An unstamped build reports only its board hash,
-# which does not change for a Go-only fix, so the deploy log and the next revert snapshot could not tell it from the
-# build it replaced. That is how the snapshot taken on 2026-09-29 09:36 held the deadlocked build.
+# Test-NewBuildStamped refuses a build that cannot name its commit. The board hash alone does not change for a Go-only
+# fix.
 function Test-NewBuildStamped([string]$Path = $AtriumNew) {
   $label = Get-BinLabel $Path
   if ($label -notmatch '^[0-9a-f]{7}-') {
     Say "FATAL: $Path does not report a commit ('$label'). build it with -ldflags -X ...cli.Commit=<sha>"
     return $false
   }
-  # A MODIFIED BUILD IS NOT ITS COMMIT, so the label above would name code that was never committed. Build with
-  # build-deploy.ps1, which refuses anything but a clean claude/main and stamps the tree state. A build from before
-  # that stamp existed counts untracked files and says modified regardless: rebuild it.
+  # A modified build is not its commit. Build with build-deploy.ps1, which stamps the tree state. A build with no such
+  # stamp counts untracked files and says modified: rebuild it.
   $commitLine = @(& $Path version 2>$null) | Where-Object { $_ -match '^commit\s' } | Select-Object -First 1
   if ($commitLine -match '\(modified\)') {
     Say "FATAL: $Path says '$commitLine'. it carries uncommitted code, or predates the tree stamp and counted untracked files. build it with build-deploy.ps1"
@@ -424,10 +410,16 @@ function Test-NewBuildStamped([string]$Path = $AtriumNew) {
 }
 
 # Get-RoomLink reads what the room says about its own link, from the last [link] attach or failure line since the room
-# last started, in the newest of its day file, room.err and room.log: a build older than the day files logs to the
-# latter two. Returns 'up', 'down' or '' when it has said neither yet. The room has no endpoint for this: /v1/settings
-# and /v1/health answer from the room itself whether or not the hub has it.
+# last started, in the newest of its day file, room.err and room.log. Returns 'up', 'down' or '' when it has said
+# neither yet. The room has no endpoint for this.
+# A room in $HubVerdict, name to commit, is judged by the hub instead: back since $swapStart on that commit. Never by an
+# ssh call, which can hang while the room is fine. Set here so a script called from atrium-deploy does not inherit it.
+$HubVerdict = @{}
 function Get-RoomLink {
+  if ($HubVerdict.Contains($RoomName)) {
+    if (Test-RoomBackOnHub $RoomName $script:swapStart $HubVerdict[$RoomName]) { return 'up' }
+    return 'down'
+  }
   $log = @((Get-RoomDayLog), (Join-Path $RoomLogs 'room.err'), (Join-Path $RoomLogs 'room.log')) |
     Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Get-Item | Sort-Object LastWriteTimeUtc |
     Select-Object -Last 1 -ExpandProperty FullName
@@ -483,8 +475,8 @@ function Wait-RoomLinked([string]$Name, [int]$Seconds = 30, [string]$Url = $HubR
 # How long a room must stay attached, and how long before its second health check. One constant for both.
 $StaySeconds = 10
 
-# How long a deploy waits for a room to reattach to the hub. A ziti reattach after a hub restart took about five minutes
-# (sg3, 2026-10-15), so this accepts minutes and a verdict of failed means this budget ran out. The one place it is named.
+# How long a deploy waits for a room to reattach to the hub. A ziti reattach after a hub restart can take about five
+# minutes.
 $ReattachBudget = 600
 $ReattachSayEvery = 15
 
@@ -534,9 +526,9 @@ function New-StoreWaitScript([string]$Kind, [string]$DbExpr, [int]$Budget = $Sto
     '''' + $StoreTimeout + ' pid '' + ($still -join '','') ; exit 4 } ; '
 }
 
-# Wait-RoomAttached waits for THIS room to be attached, by name, on a connection made after $After, as the hub sees it
-# AND as the room sees it, and then for it to STAY that way for $Hold seconds on the same connection. A five-second
-# attach that the hub then refused passed the old check at 17:05:43 on 2026-09-29. Returns the hub's entry or $null.
+# Wait-RoomAttached waits for this room to be attached, by name, on a connection made after $After, as the hub sees it
+# and as the room sees it, and then to stay that way for $Hold seconds on the same connection. The hub can refuse a link
+# seconds after it attaches. Returns the hub's entry or $null.
 function Wait-RoomAttached([datetime]$After, [int]$Seconds = 150, [int]$Hold = $StaySeconds) {
   $t0 = Get-Date
   $dl = $t0.AddSeconds($Seconds)
@@ -580,9 +572,8 @@ function Test-RoomServes([int]$Tries = 3) {
 }
 
 # Install-Control puts the same build beside atrium.exe as atrium-control.exe, the copy `atrium control` runs from. An
-# MCP client holds it open for as long as a session lives, so it is swapped as atrium.exe is: stage, rename the old one
-# aside, rename the new one in. Best effort, because a deploy that already put the room's binary in place must not fail
-# on it, and the control server says itself when it is older than its room. Returns $true when it is in place.
+# MCP client holds it open, so it is swapped as atrium.exe is. Best effort, because a deploy that already put the room's
+# binary in place must not fail on it. Returns $true when it is in place.
 function Install-Control([string]$From = $AtriumNew) {
   $ctl = Join-Path $AtriumBinDir 'atrium-control.exe'
   $next = Join-Path $AtriumBinDir 'atrium-control.next.exe'
@@ -611,8 +602,11 @@ function Install-Control([string]$From = $AtriumNew) {
     catch { Start-Sleep -Milliseconds 400 }
   }
   if (-not $placed) {
-    if (Test-Path $aside) { Rename-Item $aside (Split-Path $ctl -Leaf) -ErrorAction SilentlyContinue }
-    Say "WARNING: could not rename $next into place. the old atrium-control.exe is back"
+    for ($i = 0; $i -lt 20 -and (Test-Path $aside) -and -not (Test-Path $ctl); $i++) {
+      try { Rename-Item $aside (Split-Path $ctl -Leaf) -ErrorAction Stop } catch { Start-Sleep -Milliseconds 400 }
+    }
+    if (Test-Path $ctl) { Say "WARNING: could not rename $next into place. the old atrium-control.exe is back" }
+    else { Say "FATAL: nothing is at $ctl, the old one is at $aside" }
     return $false
   }
   Say "renamed $ctl -> $aside, and $next -> $ctl"
@@ -623,9 +617,8 @@ function Install-Control([string]$From = $AtriumNew) {
 
 # Install-Atrium stages the new build and swaps it in with two renames. Returns $true when it is in place.
 #
-# Retries each rename, because a hook starting at that instant can hold the name for a moment. The file moved aside is
-# left for the prune below: a running room or a hook may still be executing it, which a rename permits and a delete
-# would not.
+# Retries each rename, because a hook starting at that instant can hold the name. The file moved aside is left for the
+# prune below, because a running room or a hook may still be executing it.
 function Install-Atrium([string]$From = $AtriumNew) {
   if (-not (Test-Path $From)) { Say "FATAL: no new build at $From"; return $false }
   $next = Join-Path $AtriumBinDir 'atrium.next.exe'
@@ -648,8 +641,11 @@ function Install-Atrium([string]$From = $AtriumNew) {
   }
   if (-not $placed) {
     # Put the old one back. No file at the hook path is an outage for every hook on the machine.
-    Rename-Item $aside (Split-Path $AtriumBin -Leaf) -ErrorAction SilentlyContinue
-    Say "FATAL: could not rename $next into place. the old binary is back"
+    for ($i = 0; $i -lt 20 -and -not (Test-Path $AtriumBin); $i++) {
+      try { Rename-Item $aside (Split-Path $AtriumBin -Leaf) -ErrorAction Stop } catch { Start-Sleep -Milliseconds 400 }
+    }
+    if (Test-Path $AtriumBin) { Say "FATAL: could not rename $next into place. the old binary is back" }
+    else { Say "FATAL: nothing is at $AtriumBin, the old one is at $aside" }
     return $false
   }
   Say "renamed $AtriumBin -> $aside, and $next -> $AtriumBin"
@@ -660,18 +656,17 @@ function Install-Atrium([string]$From = $AtriumNew) {
   return $true
 }
 
-# Stop-Room asks the room to wind down so it parks its runners and saves what to reopen, and forces only after the wait.
-# The room first asks each working card to wrap up and queues a wake on it (r-graceful-room-restart), bounded by its
-# restart_wrap_wait_s setting, so the force waits that long plus 45s. -Immediate on the calling script ($Immediate)
-# posts ?now=1 and skips the wrap-up.
+# Get-WrapWait reads the room's restart_wrap_wait_s, how long it waits for working cards to wrap up.
 function Get-WrapWait([string]$Url = $RoomServes) {
   try { return [int](Invoke-RestMethod $Url -TimeoutSec 5).restart_wrap_wait_s } catch { return 300 }
 }
+# Stop-Room asks the room to wind down so it parks its runners and saves what to reopen. The room first asks each
+# working card to wrap up, so the force waits restart_wrap_wait_s plus 45s. -Immediate on the calling script
+# ($Immediate) posts ?now=1.
 #
-# A 409 from the room, with preflight saying in_job, means the pty host would die with the room's task, so this stop
-# would end every runner and whatever is typed and unsent in them. That is never done on its own: Stop-Room says so,
-# changes nothing and returns $false, and the caller stops. Only -KillRunners on the calling script ($KillRunners) posts
-# {"runners":true}. Any other 409 is refused the same way, with the room's own words.
+# A 409 from the room, with preflight saying in_job, means this stop would end every runner. Stop-Room says so, changes
+# nothing and returns $false. Only -KillRunners on the calling script ($KillRunners) posts {"runners":true}. Any other
+# 409 is refused the same way, with the room's own words.
 function Invoke-ShutdownPost([string]$Uri, [string]$Body) {
   if ($Body) { Invoke-RestMethod $Uri -Method Post -ContentType 'application/json' -Body $Body -TimeoutSec 8 | Out-Null }
   else { Invoke-RestMethod $Uri -Method Post -TimeoutSec 8 | Out-Null }
@@ -683,10 +678,16 @@ function Get-ShutdownStatus($err) {
 function Stop-Room {
   $svc = Get-RoomService
   if ($svc) {
-    Invoke-Step "stop room service ${svc}: net stop, which is the room's own graceful stop" { net.exe stop $svc | ForEach-Object { Say $_ } }
+    $script:NetFailed = $false
+    Invoke-Step "stop room service ${svc}: net stop, which is the room's own graceful stop" {
+      net.exe stop $svc | ForEach-Object { Say $_ }
+      # net stop on a stopped service exits 2, and that is the state wanted.
+      if ($LASTEXITCODE -ne 0 -and (Get-Service $svc -ErrorAction SilentlyContinue).Status -ne 'Stopped') { $script:NetFailed = $true }
+    }
+    if ($script:NetFailed) { Say "FATAL: net stop $svc failed"; return $false }
     return $true
   }
-  $room = Find-Atrium room
+  $room =Find-Atrium room
   if (-not $room) { Say 'no running room found'; return $true }
   $post = $RoomShutdown
   $wait = 45
@@ -841,11 +842,9 @@ public static extern bool IsProcessInJob(System.IntPtr process, System.IntPtr jo
   }
 }
 
-# Start-Breakaway starts a command line OUTSIDE any job object this process is in: CREATE_BREAKAWAY_FROM_JOB, no
-# window, its own process group, this process's environment. Start-Process cannot do it, so a hub started that way
-# belonged to the job of the room whose shell ran the script, and died when that room was stopped (2026-10-14).
-# Returns the new pid. Throws when the job does not allow breakaway, rather than start something that would not
-# outlive it. Dir is its working directory.
+# Start-Breakaway starts a command line outside any job object this process is in: CREATE_BREAKAWAY_FROM_JOB, no window,
+# its own process group, this process's environment. A process started with Start-Process belongs to the caller's job
+# and dies with it. Returns the new pid. Throws when the job does not allow breakaway. Dir is its working directory.
 function Start-Breakaway([string]$CommandLine, [string]$Dir) {
   Initialize-LiveSpawn
   $si = New-Object AtriumLive.Spawn+STARTUPINFO
@@ -863,9 +862,9 @@ function Start-Breakaway([string]$CommandLine, [string]$Dir) {
   return $pi.dwProcessId
 }
 
-# Test-ProcessInJob says whether a process is inside ANY job object, which is what ending the terminal tab that started it
-# ends. $null when it cannot be asked. CREATE_BREAKAWAY_FROM_JOB leaves only the innermost job, so a process it started
-# can still be in the one above (2026-10-20: the room and its pty host, started from a Windows Terminal tab).
+# Test-ProcessInJob says whether a process is inside any job object, which is what ending the terminal tab that started
+# it ends. $null when it cannot be asked. CREATE_BREAKAWAY_FROM_JOB leaves only the innermost job, so a process it
+# started can still be in the one above.
 function Test-ProcessInJob([int]$ProcId) {
   Initialize-LiveSpawn
   $h = [AtriumLive.Spawn]::OpenProcess(0x1000, $false, $ProcId)
@@ -878,8 +877,7 @@ function Test-ProcessInJob([int]$ProcId) {
 }
 
 # Get-StartRoute picks how a detached process is started. A caller already inside a job starts it through the task
-# scheduler, then WMI: CreateProcess with breakaway only escapes the innermost job, and on 2026-11-09 a start from a
-# card on sg4 still landed in that card's job, so the deployed sg4-control died with it. Outside any job the cheaper
+# scheduler, then WMI, because CreateProcess with breakaway only escapes the innermost job. Outside any job the cheaper
 # breakaway start is enough.
 function Get-StartRoute($InJob) { if ($InJob -or $null -eq $InJob) { 'task' } else { 'breakaway' } }
 
@@ -1048,11 +1046,8 @@ function Start-Jobless([string]$Command, [string]$Tag, [string]$Dir, [switch]$Vi
 
 # Start-Hub starts the atrium detached, which appends to hub.out and hub.err itself so the caller's output can end.
 #
-# ATRIUM_HOSTS FROM THE USER ENVIRONMENT (Machine when User is unset), never the caller's. It names the extra
-# hosts the board answers to, the zrok share's among them, and a deploy started from a session that lacks it
-# brought the hub up without it (2026-09-30 19:09, the share broke). Unset in both environments means unset for the
-# hub too. The value used is logged here and in hub.err. @runtime's r-new-hosts-setting, a stored setting, replaces
-# this.
+# ATRIUM_HOSTS comes from the user environment (Machine when User is unset), never the caller's, which may lack it. It
+# names the extra hosts the board answers to, such as the zrok share's. The value used is logged here and in hub.err.
 function Start-Hub([switch]$ViaTask) {
   $line = "`"$AtriumBin`" $($HubArgs -join ' ') --log-dir $Base"
   $h = Get-LiveHosts
@@ -1076,7 +1071,12 @@ function Start-Room {
   }
   $svc = Get-RoomService
   if ($svc) {
-    Invoke-Step "start room service ${svc}: net start" { net.exe start $svc | ForEach-Object { Say $_ } }
+    $script:NetFailed = $false
+    Invoke-Step "start room service ${svc}: net start" {
+      net.exe start $svc | ForEach-Object { Say $_ }
+      if ($LASTEXITCODE -ne 0 -and (Get-Service $svc -ErrorAction SilentlyContinue).Status -ne 'Running') { $script:NetFailed = $true }
+    }
+    if ($script:NetFailed) { Say "FATAL: net start $svc failed"; return $false }
     return $true
   }
   $h = Get-LiveHosts
@@ -1091,9 +1091,9 @@ function Start-Room {
   return $true
 }
 
-# Write-DeployQueue prints the hub's deploy queue, the landed commits not yet live and which deploy each needs, and saves
-# it as DEPLOY-QUEUE.md under $Base for HANDOFF to carry. Read BEFORE the deploy, while the hub still reports what is
-# live. Never stops a deploy: a hub that does not answer is said and the deploy goes on.
+# Write-DeployQueue prints the hub's deploy queue, the landed commits not yet live and which deploy each needs, and
+# saves it as DEPLOY-QUEUE.md under $Base for HANDOFF to carry. Read before the deploy, while the hub still reports what
+# is live. Never stops a deploy.
 $HubDeployQueue = 'http://127.0.0.1:7778/_hub/deploy-queue?format=md'
 function Write-DeployQueue {
   try { $md = (Invoke-WebRequest -Uri $HubDeployQueue -TimeoutSec 20 -UseBasicParsing).Content }
@@ -1128,9 +1128,8 @@ function Get-LiveCommits {
 }
 
 # Invoke-Capped runs one process with a wall-clock cap and returns @{ Code; Out; TimedOut }. ssh's ConnectTimeout bounds
-# only the connect: a session that connects and then stalls has no bound (2026-10-14: an `echo ok` hung 26 minutes and
-# a log tail 46, both on m1mini). A process still running at the cap is killed with its whole tree. Output is read
-# asynchronously so a full pipe cannot hold it, and stderr is folded into Out.
+# only the connect. A process still running at the cap is killed with its whole tree. Output is read asynchronously so a
+# full pipe cannot hold it, and stderr is folded into Out.
 function Invoke-Capped([string]$Exe, [string[]]$ArgList, [int]$TimeoutSec) {
   $psi = [System.Diagnostics.ProcessStartInfo]::new($Exe)
   foreach ($a in $ArgList) { $psi.ArgumentList.Add($a) }
@@ -1172,11 +1171,10 @@ function Test-RoomBackOnHub([string]$Name, [datetime]$After, [string]$Commit = '
   return $true
 }
 
-# Get-RoomSkew is one row per room the hub knows (the inventory, as the board's rooms tab reads it), judged against
-# $HubCommit by the commit each attached room says it runs (the same field the "set up inconsistently" tooltip compares).
-# A room never connected is inventory, not a room, and is left out. State is ok, STALE, reattaching or offline.
-# Reattaching is a room not attached that the hub heard within $RecentSeconds: a hub restart drops every remote room,
-# and each comes back on its own backoff, so right after a deploy it is on its way back, not down.
+# Get-RoomSkew is one row per room the hub knows (the inventory), judged against $HubCommit by the commit each attached
+# room says it runs. A room never connected is left out. State is ok, STALE, reattaching or offline. Reattaching is a
+# room not attached that the hub heard within $RecentSeconds: a hub restart drops every remote room, and each comes back
+# on its own backoff.
 function Get-RoomSkew($Attached, $Inventory, [string]$HubCommit, [int]$RecentSeconds = 300) {
   $live = @{}
   foreach ($a in @($Attached)) { $live[$a.name] = $a }
@@ -1297,7 +1295,7 @@ function Test-RemoteAccount([string]$Script, [string]$Who = $env:USERNAME) {
 # The swap stops the room, and over "<room>.atrium" the ssh session rides that room, so it can die mid-swap. On mac
 # New-DetachedCommand builds the ssh command that writes $Script to a file on the room machine and starts it there under
 # nohup, its output going to ~/.atrium/<Tag>.out and ending in $SwapDone. Read-DetachedCommand reads that file back.
-# A Windows room swaps itself instead, see Invoke-RestartInto.
+# A Windows room swaps itself, see Invoke-RestartInto.
 $SwapDone = 'SWAP-DONE'
 function ConvertTo-Base64Utf8([string]$Text) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text)) }
 function New-DetachedCommand([string]$Os, [string]$Script, [string]$Tag = 'deploy-swap') {

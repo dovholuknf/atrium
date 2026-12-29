@@ -138,6 +138,10 @@ func (d *Daemon) unpark(taskID, via string) error {
 	if !small.IsParked(t) {
 		return nil
 	}
+	if via == "report" && d.usageHeld(t) {
+		d.usageWakeLater(t)
+		return nil
+	}
 	if d.sup.Get(taskID) == nil {
 		if t.Runner == "" || t.Worktree == "" {
 			return fmt.Errorf("%s cannot be resumed: nothing records which runner or directory it used",
@@ -216,7 +220,7 @@ func (d *Daemon) attachParked(w http.ResponseWriter, r *http.Request, t *store.T
 		log.Printf("[atrium] attach parked %s: %v", t.ID, err)
 		return
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(4 << 20)
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
 	defer cancel()
@@ -245,7 +249,7 @@ func (d *Daemon) attachParked(w http.ResponseWriter, r *http.Request, t *store.T
 		if run := d.sup.Get(t.ID); run != nil {
 			_ = run.WriteOperatorInput([]byte(in.D))
 		}
-		c.Close(websocket.StatusNormalClosure, "restarting")
+		_ = c.Close(websocket.StatusNormalClosure, "restarting")
 		return
 	}
 }
@@ -259,9 +263,20 @@ func (d *Daemon) handleResume(w http.ResponseWriter, r *http.Request) {
 		small.WriteJSONErr(w, http.StatusNotFound, err)
 		return
 	}
-	// A CARD THAT IS NOT PARKED AND HAS NO RUNNER IS STARTED TOO. This answered
-	// ok and started nothing for one, which is what every card a restart failed
-	// to bring back was (2026-09-30).
+	if d.sup.Get(id) == nil {
+		// `quit=1` is the board's "resume here", which promises there is one copy of the session.
+		if r.URL.Query().Get("quit") == "1" && d.runnerIsLive(t) {
+			small.WriteJSONErr(w, http.StatusConflict, quitThereFirst(t))
+			return
+		}
+		if t.ResumeID != "" && d.transcriptGone(t.Runner, t.Worktree, t.ResumeID) {
+			small.WriteJSONErr(w, http.StatusConflict, fmt.Errorf("nothing is saved on this machine for the conversation "+
+				"of %s, so there is nothing to resume. a session saves its conversation at its first message. to begin a "+
+				"new one, start a new agent in %s", t.DisplayTitle(), t.Worktree))
+			return
+		}
+	}
+	// A card with no runner is started even when it is not parked, such as one a restart failed to bring back.
 	if !small.IsParked(t) && d.sup.Get(id) == nil {
 		if t.Runner == "" || t.Worktree == "" {
 			small.WriteJSONErr(w, http.StatusConflict, fmt.Errorf("%s cannot be resumed: nothing records which "+

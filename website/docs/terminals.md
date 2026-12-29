@@ -91,5 +91,4 @@ On a busy Windows machine the hub and the room run at above-normal priority, so 
 `ATRIUM_PRIORITY=normal` turns that off. If typing still lags, one checkbox, **log terminal input lag**, times the
 whole path from the browser through the hub to the room, live, with no restart.
 
-A terminal that draws something wrong can hand over the bytes that drew it: **save a terminal trace** in its cog
-keeps the last 64KB of raw traffic, and `atrium replay` renders a captured stream the way an attach would.
+`atrium replay` renders a captured stream the way an attach would.

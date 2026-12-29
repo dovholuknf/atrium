@@ -5,14 +5,9 @@ import (
 	"database/sql"
 )
 
-// One change, one transaction. See docs/runtime/work-ledger-design.md, "Transactions".
-//
-// `guard` retries contention and halts on anything else, and it is not a
-// transaction: a method that runs three statements through it commits each one
-// on its own. That was enough while every write stood alone. The work ledger
-// needs an exit, the item it ends and the notice it queues to commit together
-// or not at all, because a crash between them is exactly the case the ledger
-// exists for.
+// One change, one transaction. `guard` alone is not one: a method that runs three statements through it commits each on
+// its own. The work ledger needs an exit, the item it ends and the notice it queues to commit together. See
+// docs/runtime/work-ledger-design.md, "Transactions".
 
 // querier is what a statement runs on: the database for a write that stands
 // alone, or a Tx for one that is part of a change. `*sql.DB` satisfies it
@@ -23,11 +18,8 @@ type querier interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-// Tx is one `BEGIN IMMEDIATE` transaction on the store's only connection.
-//
-// NOTHING INSIDE ONE MAY CALL `s.db`. The pool holds one connection and the
-// transaction has it, so a stray `s.db` call waits for a connection that is
-// only released when the function it is inside returns.
+// Tx is one `BEGIN IMMEDIATE` transaction on the store's only connection. Nothing inside one may call `s.db`: the
+// transaction holds the only connection, so the call would wait forever.
 type Tx struct {
 	c   *sql.Conn
 	ctx context.Context
@@ -53,13 +45,9 @@ func (t *Tx) afterCommit(fn func()) { t.after = append(t.after, fn) }
 
 // inTx runs fn inside one immediate transaction, under guard.
 //
-// Contention anywhere, the BEGIN included, rolls back and runs fn again from
-// the start, so fn must not carry state from one attempt to the next. Any
-// other error rolls back and halts, the same posture as every other write.
-//
-// A refusal is not an error. A caller that decides not to write returns nil
-// and reports why through its own variables, so a stale revision or a wrong
-// caller never reads to guard as a broken database.
+// Contention rolls back and runs fn again from the start, so fn must not carry state from one attempt to the next. Any
+// other error rolls back and halts the store. So a caller that decides not to write returns nil and reports why through
+// its own variables.
 func (s *Store) inTx(fn func(tx *Tx) error) error {
 	var after []func()
 	err := s.guard(func() error {
@@ -69,7 +57,7 @@ func (s *Store) inTx(fn func(tx *Tx) error) error {
 		if err != nil {
 			return err
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		if _, err := c.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 			return err
 		}

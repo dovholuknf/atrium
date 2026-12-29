@@ -124,15 +124,12 @@
     catch (e) { return Object.assign({}, OPT_DEFAULTS); }
   }
   let opts = loadOpts();
-  // The show chips (paused, dead, subagents, minions) are the desktop terminal list's own, read and written through
-  // `termShow` and `termShowFlip` in js/cardrules.js, so the phone lists the same cards the desktop does. Only "needs me
-  // only" is the phone's.
+  // The show chips are the desktop terminal list's own (`termShow` and `termShowFlip` in js/cardrules.js), so the phone
+  // lists the same cards. Only "needs me only" is the phone's.
   function saveOpts() { try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (e) {} }
 
-  // THE DESKTOP TERMINAL LIST'S SORT AND GROUP, not a copy: `cardListOrder` and `cardListSections` in js/cardrules.js, read
-  // from the same keys (`atrium.termSort`, the `terms` view of `atrium.grouping`). A browser keeps its own values, so a
-  // phone starts at the desktop's defaults (activity, by project) and keeps what it picks.
-  // The all list is sorted by the pill. The needs list is a queue of answers owed and keeps the order of when each wait began.
+  // The desktop terminal list's sort and group: `cardListOrder` and `cardListSections` in js/cardrules.js, from the
+  // same keys. The all list is sorted by the pill. The needs list keeps the order in which each wait began.
   function sortRows(rows) {
     const at = new Map(rows.map(r => [r.card, r]));
     const cards = cardListOrder(rows.map(r => r.card), cardSortMode(), cardGroupModeOf(cardGroupingPrefs("terms")) === "recency",
@@ -157,11 +154,8 @@
       rows: g.cards.map(c => by.get(c)), many: true }));
   }
 
-  // THE DESKTOP TERMINAL LIST'S NESTING, not a copy: `cardNest`, `cardNestOrder`, `cardKidsCount` and the fold in
-  // js/cardrules.js. A card an agent launched is drawn under its launcher, a launcher and its cards sort as one unit, and
-  // grouping cuts the top rows only. A parent comes folded with a count of what is under it, as on the desktop with its
-  // subagents chip off (`termSubsOn`). The all list keeps the sort's order; the needs list is a queue of answers owed and keeps
-  // the order of when each wait began, so only its kids move under their launcher.
+  // The desktop terminal list's nesting: `cardNest`, `cardNestOrder`, `cardKidsCount` and the fold in js/cardrules.js.
+  // Grouping cuts the top rows only. In the needs list only the kids move, under their launcher.
   function nestRows(rows, forAll) {
     const by = new Map(rows.map(r => [r.card, r]));
     const cards = rows.map(r => r.card);
@@ -196,7 +190,7 @@
     const rows = [];
     cards.forEach(t => {
       if (t.archived_at) return;
-      if (termListed(t, show) || (show.has("dead") && termEnded(t) && !cardHidden(t))) rows.push({ card: t, reasons: reasons(t, perms, now) });
+      if (termListed(t, show) || termJustQuit(t) || (show.has("dead") && termEnded(t) && !cardHidden(t))) rows.push({ card: t, reasons: reasons(t, perms, now) });
     });
     return rows;
   }
@@ -209,10 +203,9 @@
 
   function q(id) { return document.getElementById(id); }
 
-  // THE DESKTOP TERMINAL LIST'S ROW (`termRow`, js/terminal-list.js), in its markup and classes so css/cards.css and
-  // css/terminal.css draw it: the card's terminal colours as the row, the star, the title with its path under it, the chips.
-  // The status glyph and the age are not drawn. `inherit` is the launcher's theme, which tints a nested child with none of its own.
-  // The wait chip, the room chip, the fold and the freeze mark are the desktop's markup too, with the taps wired by the list.
+  // The desktop terminal list's row (`termRow`, js/terminal-list.js), in its markup and classes, so the same CSS draws
+  // it. The status glyph and the age are not drawn. `inherit` is the launcher's theme, which tints a nested child with
+  // none of its own.
   function coldMark(t) {
     // The title's snowflake once the cache is cold (`kaTitleMark`, js/keepalive.js, which needs the board's toast).
     const k = t.keepalive;

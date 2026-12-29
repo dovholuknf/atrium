@@ -15,9 +15,11 @@ import (
 const remindToolDesc = "Ask atrium to bring something back to you, or to another card on this room, later. When it is " +
 	"due the hub raises an alert on the board and the phone with your text, which the operator can snooze. It is kept " +
 	"on the hub, so it survives restarts and a parked card. At most 90 days out.\n\n" +
-	"- `set`: `in` (such as `3d`, `4h`, `90m`) or `at` (RFC3339), and `text`. Optional `card` (a card id on this " +
+	"- `set`: `in` (such as `3d`, `4h`, `90m`) or `at` (RFC3339), and `text`. For a repeating one give `every` (such as " +
+	"`30m`, at least 1m) or `cron` (5 fields, such as `30 7 * * *` for daily 07:30 in the hub machine's time zone) " +
+	"instead: it fires at each due time until you `cancel` it, and a run missed while the hub was down fires once. Optional `card` (a card id on this " +
 	"room, default yours). `wake` also types the text into the card when it is due, resuming it if parked.\n" +
-	"- `list`: the pending reminders on the card.\n" +
+	"- `list`: the pending reminders on the card, each with its next `due_at` and its `every_seconds` or `cron`.\n" +
 	"- `cancel`: the `id` of one, or every pending one on the card when `id` is left out.\n\n" +
 	"`when: restart` is for a restart that takes you down: `set` with `text` queues one prompt on your own card, typed " +
 	"in once your runner is back and its line is empty. A second set replaces it, and `cancel` clears it."
@@ -26,6 +28,8 @@ type remindInput struct {
 	Action string `json:"action,omitempty" jsonschema:"set, list or cancel. default set when text is given, else list"`
 	In     string `json:"in,omitempty" jsonschema:"set: how long from now, such as 3d, 4h or 90m"`
 	At     string `json:"at,omitempty" jsonschema:"set: an RFC3339 time, instead of in"`
+	Every  string `json:"every,omitempty" jsonschema:"set: repeat on this interval, such as 30m or 1d"`
+	Cron   string `json:"cron,omitempty" jsonschema:"set: repeat on a 5-field cron expression in the hub's time zone, such as 30 7 * * *"`
 	Text   string `json:"text,omitempty" jsonschema:"set: what to remind about"`
 	Card   string `json:"card,omitempty" jsonschema:"a card id on this room. default your own card"`
 	Wake   bool   `json:"wake,omitempty" jsonschema:"set: type the text into the card when due, resuming it if parked"`
@@ -72,7 +76,7 @@ func (c *controlMCP) remindAtRestart(ctx context.Context, req *mcp.CallToolReque
 	*mcp.CallToolResult, map[string]any, error) {
 
 	out := map[string]any{}
-	if in.Card != "" || in.In != "" || in.At != "" || in.ID != "" || in.Wake {
+	if in.Card != "" || in.In != "" || in.At != "" || in.Every != "" || in.Cron != "" || in.ID != "" || in.Wake {
 		return nil, out, fmt.Errorf("when=restart is for your own card and takes only text, or action cancel")
 	}
 	if in.Action == "list" {

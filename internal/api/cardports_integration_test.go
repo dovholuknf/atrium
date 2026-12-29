@@ -52,8 +52,6 @@ func askPorts(t *testing.T, oh *openHarness, card string, n int) (int, []int) {
 	return rec.Code, out.Ports
 }
 
-// A PORT IS HANDED OUT ONCE: in the room's range, not reserved, not held by a card, binding free. Closing the card
-// gives it back.
 func TestPortsAreHandedOutOnceAndComeBackOnClose(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	// Five free ports in a row, in a quiet area, not next to the ephemeral ones where neighbours come and go.
@@ -71,7 +69,7 @@ func TestPortsAreHandedOutOnceAndComeBackOnClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	if err := oh.srv.st.SetSetting(SettingCardPorts, strconv.Itoa(lo)+"-"+strconv.Itoa(busy+2)); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +112,6 @@ func TestTheDefaultPortRangeIsTheRoomsOwnBlock(t *testing.T) {
 	}
 }
 
-// A PROC IS STOPPED BY THE CLOSE, the tree, and only while its pid is the process recorded.
 func TestCloseStopsAProcessTheCardOwns(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	card := cardIn(t, oh.srv.st, t.TempDir())
@@ -135,7 +132,7 @@ func TestCloseStopsAProcessTheCardOwns(t *testing.T) {
 	}
 }
 
-// A CLOSE ENDS WHAT A DEAD RECORDED PROCESS LEFT BEHIND, and only that: a bystander in the same folder is not the card's.
+// A bystander in the same folder is not the card's.
 func TestCloseStopsAChildOfARecordedProcessThatDied(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("elsewhere an orphan loses its parent, and StopTree ends the process group")
@@ -184,8 +181,7 @@ func TestCloseStopsAChildOfARecordedProcessThatDied(t *testing.T) {
 	}
 }
 
-// A CLOSE ENDS A PROCESS THAT CARRIES THE CARD'S ID, though nothing recorded is its parent: a background shell of an
-// earlier runner of the card. One carrying another card's id is left alone.
+// A background shell of an earlier runner has no recorded parent, only the card's id in its environment.
 func TestCloseStopsAProcessWithTheCardsIDInItsEnvironment(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("StopCard reads the environment on Windows only")
@@ -262,8 +258,6 @@ func TestParseRangeRefusesNonsense(t *testing.T) {
 	}
 }
 
-// A CARD'S PARENT CHANGES BY ITS ROUTE: the new parent takes `spawned_by`, the old `report_to` goes, a card cannot nest
-// under one it launched, and the change is an event on the card.
 func TestChangeParentNestsRefusesACycleAndRecordsIt(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	st := oh.srv.st
@@ -324,7 +318,6 @@ func TestChangeParentNestsRefusesACycleAndRecordsIt(t *testing.T) {
 	}
 }
 
-// A CARD LAUNCHED TOP-LEVEL NESTS UNDER ITS NEW PARENT: the tag that keeps it a top row goes with the change.
 func TestChangeParentDropsTheTopLevelTag(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	st := oh.srv.st
@@ -347,8 +340,6 @@ func TestChangeParentDropsTheTopLevelTag(t *testing.T) {
 	}
 }
 
-// A PARENT ON ANOTHER ROOM IS TAKEN BY ITS HANDLE, name@room, and recorded as `spawned_by` the way a cross-room
-// launch records it. A handle naming this room still has to be a card here.
 func TestChangeParentTakesAParentOnAnotherRoom(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	oh.srv.Room = "sg3"

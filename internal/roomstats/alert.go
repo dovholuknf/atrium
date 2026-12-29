@@ -7,11 +7,9 @@ import (
 	"time"
 )
 
-// The alert is what the operator should hear about a room with nobody there to
-// notice: the machine hot for HotFor with no agent mid-turn, or an enabled
-// runner that does not resolve, or an enabled runner logged out or about to be. The hub raises a growler from it and
-// the board badges the room tile. Clearing the condition clears the alert, which re-arms it. See f-room-cpu-alert
-// and f-runner-login-expiry.
+// The alert is what the operator should hear about a room with nobody there to notice: the machine hot for HotFor with
+// no agent mid-turn, or an enabled runner that does not resolve, is logged out or is about to be. The hub raises a
+// growler from it and the board badges the room tile. Clearing the condition clears and re-arms the alert.
 const (
 	HotPct   = 80.0
 	HotFor   = 10 * time.Minute

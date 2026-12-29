@@ -75,7 +75,7 @@ func TestADifferentDatabaseIsAnnouncedLoudly(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, logs, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	// A previous daemon that used somewhere else entirely.
 	writePrev(t, d, filepath.Join(t.TempDir(), "elsewhere.db"))
@@ -101,7 +101,7 @@ func TestTheSameDatabaseSaysNothing(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, logs, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	before := logs.String()
 	writePrev(t, d, d.opts.DBPath)
@@ -192,7 +192,7 @@ func TestAFirstRunSaysNothing(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, logs, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	before := logs.String()
 	if err := os.Remove(d.opts.LocationFile); err != nil && !os.IsNotExist(err) {
@@ -227,7 +227,7 @@ func TestTheCountComesFromTheOtherDatabaseWithoutTouchingIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	st.Close()
+	_ = st.Close()
 
 	before, err := os.Stat(filepath.FromSlash(other))
 	if err != nil {

@@ -1,8 +1,8 @@
-// Package resources is the hand-edited inventory of what an agent may use on a machine: the file `resources.md`
-// beside atrium's state dir. See docs/fabric/f-003-resources-design.md.
+// Package resources is the hand-edited inventory of what an agent may use on a machine: the file `resources.md` beside
+// atrium's state dir. See docs/fabric/f-003-resources-design.md.
 //
-// ATRIUM HOLDS THE NAME OF A HOST, IDENTITY OR COMMAND THAT HAS A CREDENTIAL, NEVER THE CREDENTIAL. Nothing here
-// writes the file except `Init`, which writes the starter and never over a file that is there.
+// It holds the name of a host, identity or command that has a credential, never the credential. Only Init writes the
+// file, and never over one that is there.
 package resources
 
 import (

@@ -12,12 +12,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// THE HUB BRANCHES OF A CLOSE: a claude/* branch a card pushed to the hub is an inventory row (store.ResHubBranch), and
-// closing the card deletes it on the hub the way its worktree goes. The delete is a push (Server.HubDelete) and the hub
-// takes it only for a branch the push log says that card pushed, so a branch another card owns stays and says why.
-//
-// A delete that fails (the hub is unreachable, the branch is not the card's) is reported and the row stays live. It
-// never stops the rest of the close.
+// The hub branches a card pushed are deleted on the hub when it closes. A failed delete is reported and never stops the
+// close.
 
 // freeHubBranches deletes each live hub-branch row of the card on the hub. dir is where the push runs from, so it is
 // called before the card's worktrees are removed.
@@ -61,10 +57,8 @@ func (s *Server) freeHubBranches(t *store.Task, rows []*store.CardResource, aske
 	}
 }
 
-// hubBranchMerged says whether a branch is in the integration branch or the forge's main, as the card's own clone sees
-// them, by ancestry or by an equivalent patch (a squash PR keeps the change and loses the sha). The tip is the local
-// branch, else the hub's copy of it as last fetched. A branch or a clone that cannot be read is NOT merged, so the
-// close asks rather than deletes.
+// hubBranchMerged says whether a branch is in the integration branch or the forge's main, by ancestry or an equivalent
+// patch. One that cannot be read is not merged, so the close asks.
 func hubBranchMerged(ctx context.Context, dir, branch string) bool {
 	if strings.TrimSpace(dir) == "" {
 		return false

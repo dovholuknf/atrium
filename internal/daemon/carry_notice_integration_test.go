@@ -53,7 +53,7 @@ func attachUntil(t *testing.T, h http.Handler, path, want string) string {
 	if err != nil {
 		t.Fatalf("could not attach: %v", err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(64 << 20)
 	frame, _ := json.Marshal(attachIn{T: "resize", Cols: 120, Rows: 40})
 	if err := c.Write(ctx, websocket.MessageText, frame); err != nil {

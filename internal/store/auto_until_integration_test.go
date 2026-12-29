@@ -231,13 +231,15 @@ func TestADeadlineSurvivesAReopen(t *testing.T) {
 	if err := first.SetGlobalAutoUntil(true, &until); err != nil {
 		t.Fatal(err)
 	}
-	first.Close()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	second, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Close()
+	defer func() { _ = second.Close() }()
 	on, got := second.GlobalAutoUntil()
 	if !on {
 		t.Fatal("a restart turned auto mode off")

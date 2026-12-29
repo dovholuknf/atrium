@@ -33,7 +33,7 @@ func TestAttachDoesNotSeeAChunkTwiceOnASubscribeRace(t *testing.T) {
 	const size = 1 << 20
 
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "race",
 		pty:      f,
@@ -117,7 +117,7 @@ func TestBannerAndStatusLineArriveExactlyOnce(t *testing.T) {
 	}
 	t.Parallel()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "banner",
 		pty:      f,
@@ -178,7 +178,7 @@ func TestUnsafeWriteThenFanoutStillRaces(t *testing.T) {
 		t.Skip("race exercise")
 	}
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "unsafe",
 		pty:      f,

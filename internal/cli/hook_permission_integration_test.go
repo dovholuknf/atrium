@@ -367,7 +367,7 @@ func TestPermissionHookFailsOpenOnADeadAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := l.Addr().String()
-	l.Close()
+	_ = l.Close()
 	t.Setenv("ATRIUM_PERM_GATE", "on")
 	t.Setenv("ATRIUM_PERM_PROBE_TIMEOUT", "1")
 

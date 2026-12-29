@@ -16,12 +16,8 @@ import (
 
 // Reading and writing the hook entries in Claude Code's settings.json.
 //
-// This is the one place atrium edits a file it does not own. Two things make
-// that safe and both have to stay: the whole file is decoded into a generic
-// map so keys atrium knows nothing about survive the round trip, and the
-// previous contents are copied aside before anything is replaced. A malformed
-// settings.json breaks every claude session on the machine, which is far worse
-// than a hook that never got installed.
+// Atrium does not own this file. So it is decoded into a generic map, which keeps unknown keys, and the previous
+// contents are copied aside before a write. A malformed settings.json breaks every claude session on the machine.
 
 // HookEvent is one hook atrium wants registered, and what it buys.
 type HookEvent struct {
@@ -78,17 +74,8 @@ const dotfilesGateNote = "the dotfiles gate is registered. installing replaces i
 
 // WantedHooks are the hooks atrium can register, in the order they read best.
 //
-// All but one of these only REPORT. They post a fact and exit, nothing
-// downstream reads the result, and the worst a broken one can do is leave the
-// board out of date.
-//
-// Stop is the exception, and it is why it is `Optional`. A Stop hook is the
-// only one whose output changes what the session does: answering it with a
-// block tells the model to keep working. That is exactly what makes it
-// valuable, because it is the only way to reach a session sitting idle, and a
-// session sitting idle is when you most want to reach it. It is also the only
-// way to hang every session on the machine. So it is offered by name, with
-// what it does said out loud, and it is never swept in by "install all".
+// Stop is Optional, so "install all" leaves it out: its output can keep a session working, and a broken one can hang
+// every session on the machine.
 var WantedHooks = []HookEvent{
 	{Hook: "SessionStart", Event: "session-start", Sub: "session", Arg: "start",
 		Why: "a card appears when a session opens, before it does anything"},
@@ -96,11 +83,8 @@ var WantedHooks = []HookEvent{
 		Why: "the card goes to finished when the session closes"},
 	{Hook: "PreToolUse", Event: "tool-start", Sub: "hook", Arg: "tool-start",
 		Why: "which tool a session is running right now"},
-	// The permission gate. It IS in "install all", unlike Stop, because it gates
-	// only sessions atrium already knows and a room without it never puts a
-	// question on the board. The timeout is the point of the row: Claude Code
-	// kills a hook at 60 seconds when none is given, and this one waits on a
-	// person. Claude's target only, codex is a later question.
+	// The permission gate. It is in "install all" because it gates only sessions atrium knows. Claude Code kills a hook
+	// at 60 seconds when no timeout is given, and this one waits on a person.
 	{Hook: "PreToolUse", Event: permissionEvent, Sub: "hook", Arg: "permission",
 		Why:     "a tool call waits on the board until you answer it",
 		Timeout: gateTimeout,
@@ -109,16 +93,8 @@ var WantedHooks = []HookEvent{
 			"reachable."},
 	{Hook: "PostToolUse", Event: "tool-end", Sub: "hook", Arg: "tool-end",
 		Why: "when that tool finished, so the card stops claiming it"},
-	// The same thing to a badge that only says what is running now. A distinct
-	// `tool-failed` state would put the tool's problems on a board that
-	// answers "what needs me", and a failing tool does not need you until the
-	// model gives up and stops, at which point the Stop hook says so.
-	//
-	// Its own Arg rather than reusing `tool-end`, because a registered command
-	// is matched back to a wanted hook by that word and two entries sharing
-	// one would each report the other as installed. The CLI maps it onto the
-	// same activity event, which is where the "they mean the same thing"
-	// decision belongs.
+	// The board shows this as `tool-end`. It has its own Arg because a registered command is matched back to its hook
+	// by that word.
 	{Hook: "PostToolUseFailure", Event: "tool-failed", Sub: "hook", Arg: "tool-failed",
 		Why: "a tool that failed also stops running, so the card stops claiming it"},
 	{Hook: "UserPromptSubmit", Event: "prompt", Sub: "hook", Arg: "prompt",
@@ -127,11 +103,7 @@ var WantedHooks = []HookEvent{
 		Why: "the subagent count going up"},
 	{Hook: "SubagentStop", Event: "subagent-end", Sub: "hook", Arg: "subagent-end",
 		Why: "and coming back down"},
-	// Notification carries twelve kinds of thing and nine of them are board
-	// noise. The filtering is in the CLI rather than in a matcher here,
-	// because what counts as "wants a human" is a judgement atrium makes and a
-	// matcher expression in someone's settings.json is a worse place to keep
-	// one than a switch statement with a comment.
+	// Most notifications are noise. The CLI filters them, not a matcher here.
 	{Hook: "Notification", Event: "waiting", Sub: "hook", Arg: "notification",
 		Why: "the session put a question on screen and is waiting on it"},
 	// Record the compaction event and show transient activity. There is no
@@ -148,9 +120,6 @@ var WantedHooks = []HookEvent{
 			"ending. it refuses to block twice in a row and it keeps going whenever atrium is not " +
 			"reachable."},
 }
-
-// eventFor finds a wanted hook by its atrium event name.
-func eventFor(event string) (HookEvent, bool) { return eventForTarget(Claude, event) }
 
 func eventForTarget(t Target, event string) (HookEvent, bool) {
 	for _, w := range t.Wanted {
@@ -241,28 +210,29 @@ type HookReport struct {
 	Wants []HookRow `json:"wants,omitempty"`
 }
 
-// UserSettingsPath is the file atrium reads and writes: the one in the home
-// directory.
-//
-// Not the project file. A hook belongs to the operator, not to a repository,
-// and a per-project hook would report only the sessions that happened to be
-// started there.
-func UserSettingsPath() (string, error) {
+// ConfigDir is claude's config folder: CLAUDE_CONFIG_DIR when it is set and not empty, else ~/.claude.
+func ConfigDir() (string, error) {
+	if d := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR")); d != "" {
+		return d, nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".claude", "settings.json"), nil
+	return filepath.Join(home, ".claude"), nil
 }
 
-// The hooks section is walked as generic maps rather than decoded into a
-// struct.
-//
-// A struct round trip drops every key it does not declare, and this file
-// belongs to the operator: a `timeout`, a matcher shape atrium has never seen,
-// or a key Claude Code adds next month would all be deleted by a write that
-// only meant to add one command. Generic maps are more code to read and they
-// give the file back the way it arrived.
+// UserSettingsPath is the settings file in claude's config folder. A project file would report only the sessions
+// started in that project.
+func UserSettingsPath() (string, error) {
+	dir, err := ConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "settings.json"), nil
+}
+
+// The hooks section is walked as generic maps, because a struct round trip drops every key it does not declare.
 
 // hooksSection pulls `hooks` out as the shape it is: hook name to a list of
 // matcher entries. A section in any other shape yields nothing, which reads
@@ -590,9 +560,8 @@ func Install(exe string) (*HookReport, InstallResult, error) {
 
 // InstallOnly writes the named events, or all of them when events is empty.
 //
-// Already-correct entries are left exactly as they are, including any timeout
-// or matcher the operator set. A stale one is replaced, because two commands
-// reporting the same event would double every count.
+// A correct entry is left as it is, with any timeout or matcher the operator set. A stale one is replaced, because two
+// commands for one event would double every count.
 func InstallOnly(exe string, events []string) (*HookReport, InstallResult, error) {
 	return InstallOnlyTarget(Claude, exe, events)
 }
@@ -878,13 +847,10 @@ func PreviewInstallTarget(t Target, exe string, events []string) (path string, l
 	return path, lines, nil
 }
 
-// upsert puts atrium's command under one hook name, replacing a stale one and
-// leaving everything else in place.
-// changed reports whether anything was actually written, so an install that
-// finds everything already correct writes no file and keeps no backup.
+// upsert puts atrium's command under one hook name, replacing a stale one and leaving everything else in place. changed
+// is false when nothing needed a write, so the caller writes no file and keeps no backup.
 //
-// timeout is seconds, zero to write none. A new entry gets it, and an entry
-// corrected in place has a shorter one raised to it. A longer one is the
+// timeout is seconds, zero to write none. A shorter one on an existing entry is raised to it. A longer one is the
 // operator's and is left alone.
 func upsert(t Target, doc map[string]json.RawMessage, hook, exe, event string, timeout int) (changed bool, err error) {
 	all := hooksSection(doc)
@@ -1004,13 +970,8 @@ func timeoutOf(doc map[string]json.RawMessage, hook, command string) float64 {
 	return best
 }
 
-// isDotfilesGate reports whether a command is the dotfiles script that
-// atrium's permission gate replaces.
-//
-// THE REPLACEMENT DECISION (f-006, the operator 2026-09-30). The script counts as the
-// gate installed but stale, the way `atrium-session-hook.ps1` counts for the
-// session row, so the board offers the fix and install rewrites it in place.
-// It used to stand aside for the script instead.
+// isDotfilesGate reports whether a command is the dotfiles script that atrium's permission gate replaces. The script
+// counts as the gate, installed but stale, so install rewrites it in place.
 func isDotfilesGate(command string) bool {
 	return strings.Contains(strings.ToLower(command), dotfilesGateMarker)
 }
@@ -1089,15 +1050,10 @@ func registeredCommands(doc map[string]json.RawMessage) map[string][]string {
 	return out
 }
 
-// reportsEvent decides whether a registered command is atrium reporting this
-// event. Matched on what the command says rather than on the path, so the old
-// PowerShell script counts as installed and gets replaced instead of being
-// added alongside it.
+// reportsEvent decides whether a registered command is atrium reporting this event. It matches what the command says
+// and not the path, so the old PowerShell script is replaced and not added alongside.
 //
-// The subcommand is part of the match. `session` takes `--event start`, which
-// on its own is too short to be sure about: `hook --event start` would be a
-// different thing entirely, and a script called `-Event start` could be
-// anyone's.
+// The subcommand is part of the match, because `--event start` alone could be anyone's.
 func reportsEvent(command, event string) bool { return reportsEventFor(Claude, command, event) }
 
 func reportsEventFor(t Target, command, event string) bool {
@@ -1134,19 +1090,10 @@ func hasEventArg(low, arg string) bool {
 	return strings.Contains(low, "-event "+arg) || strings.Contains(low, "--event "+arg)
 }
 
-// saysWhichRunner reports whether an already-registered command names the
-// runner it belongs to, for a target that needs it named.
+// saysWhichRunner reports whether a registered command names its runner, for a target that needs it named. Without the
+// name a codex card reports as claude.
 //
-// This is drift the path check cannot see. An entry written before atrium had
-// a second runner is the right binary and the right subcommand, and it reports
-// `claude` whoever ran it, so every codex card comes up wearing claude's colour
-// and offering claude's resume for an id claude never issued. Without this it
-// reads as wired, is not counted as missing, and the board never offers the one
-// button that would fix it.
-//
-// Deliberately narrow. Anything else about a command that does not match what
-// atrium would write today is left alone, because a wrapper somebody put around
-// the binary is theirs and rewriting it is not this function's call.
+// Nothing else about the command is judged: a wrapper around the binary is the operator's.
 func saysWhichRunner(t Target, command string) bool {
 	if !t.Named {
 		return true
@@ -1231,10 +1178,6 @@ func HookCommandFor(exe, event string) string {
 }
 
 // HookCommandForTarget is HookCommandFor for one runner's event set.
-//
-// The COMMAND is the same for both runners, because the atrium subcommand
-// behind an event does not care who called it: a session starting is a session
-// starting. Only which events exist differs.
 func HookCommandForTarget(t Target, exe, event string) string {
 	w, ok := eventForTarget(t, event)
 	if !ok {
@@ -1256,12 +1199,8 @@ func named(t Target) string {
 	return " --runner " + t.ID
 }
 
-// program is the executable path as this runner will read it.
-//
-// Claude Code hands the command to a shell, so a path with a space in it has
-// to be quoted or the shell splits it. Codex takes the first word as the
-// program and does no quote handling there, so the same quotes make it fail.
-// See Target.ProgramUnquoted.
+// program is the executable path as this runner reads it: quoted for a shell when it has a space, bare for a runner
+// that does no quote handling. See Target.ProgramUnquoted.
 func program(t Target, exe string) string {
 	if t.ProgramUnquoted {
 		return filepath.ToSlash(exe)
@@ -1317,14 +1256,10 @@ func quoted(exe string) string {
 	return p
 }
 
-// unwritable says why a runner cannot be given this binary's path, or is
-// empty when it can.
+// unwritable says why a runner cannot be given this binary's path, or is empty when it can.
 //
-// The one case is a runner that will not take quotes around the program and a
-// path with a space in it. There is no third spelling: unquoted, the runner
-// splits the path and runs the first half; quoted, it looks for a program
-// whose name begins with a quote. Refusing says so once, where a write would
-// leave every hook failing silently inside a session nobody is watching.
+// The one case is a path with a space for a runner that takes no quotes around the program. Both spellings fail, and
+// they fail silently inside the session, so the install refuses.
 func unwritable(t Target, exe string) string {
 	if !t.ProgramUnquoted || !strings.ContainsAny(exe, " \t") {
 		return ""

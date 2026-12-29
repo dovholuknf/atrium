@@ -78,7 +78,7 @@ func (r *Room) DialGit(ctx context.Context) (net.Conn, error) {
 	br := bufio.NewReader(conn)
 	w, err := sayHello(conn, br, hello{Kind: gitKind, Room: r.Name, Session: session})
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		if !w.OK && w.Error != "" {
 			return nil, fmt.Errorf("the hub refused a git connection: %s", w.Error)
 		}

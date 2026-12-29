@@ -8,10 +8,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 )
 
-// WHAT THE VERDICTS SAY OF ONE RANGE (item lifecycle L4). `Check` answers for the integration branch against an installed
-// build. The item lifecycle's `reviewed` step asks the same question of an item's own commits, and it must be the SAME
-// answer: a verdict trailer is trusted under the same rules (a verdict commit touches review files alone), matched to a
-// commit by the same patch id, and a hold wins the same way. Nothing here is a second matcher.
+// What the verdicts say of one range. Check answers for the integration branch against an installed build. The item
+// lifecycle's `reviewed` step asks the same of an item's own commits, and both use one matcher so they agree.
 
 // Coverage is how much of a range the verdicts cover.
 type Coverage struct {
@@ -47,9 +45,8 @@ func (c Coverage) Line() string {
 // ErrNotBehind is `from` not being an ancestor of `to`: the branch was rebased or reset, so there is no count of commits since.
 var ErrNotBehind = fmt.Errorf("that commit is not an ancestor of the tip")
 
-// Since counts the commits after `from` up to `to` that are the work: the verdict commits are left out, because a review
-// landing on the branch after a test is not a change to what was tested. ErrNotBehind says `from` is no longer on the
-// branch's line, which the caller shows as stale with no count.
+// Since counts the commits after `from` up to `to` that are the work, without the verdict commits, because a review is
+// not a change to what was tested. ErrNotBehind says `from` is no longer on the branch's line.
 func (c *Checker) Since(ctx context.Context, from, to string) (int, error) {
 	if from == to {
 		return 0, nil

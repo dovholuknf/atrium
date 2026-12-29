@@ -252,12 +252,8 @@ func TestEventsRecordHistory(t *testing.T) {
 	}
 }
 
-// The limit takes the NEWEST events and hands them back oldest first.
-//
-// Both halves are asserted because they pull opposite ways and getting either
-// one alone produces a plausible wrong answer: the oldest N in the right order,
-// or the newest N upside down. The endpoint answers "what just happened", and
-// for two years it answered with the day the card was created.
+// The limit takes the newest events and hands them back oldest first. Both halves are asserted, because either one
+// alone gives a plausible wrong answer.
 func TestEventsReturnsTheNewestWindowInTimeOrder(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real sqlite database on disk")
@@ -314,9 +310,7 @@ func TestEventsReturnsTheNewestWindowInTimeOrder(t *testing.T) {
 	}
 }
 
-// A call that reaches the store after Close is late, not a broken database. A
-// clean stop used to end in `HALTED: sql: database is closed` because the
-// shutdown path read a setting after releasing the store.
+// A call that reaches the store after Close is late, not a broken database.
 func TestCallAfterCloseDoesNotHalt(t *testing.T) {
 	t.Parallel()
 	s := open(t)

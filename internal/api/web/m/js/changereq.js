@@ -1,13 +1,5 @@
-// Change requests on the phone (/m): a sheet with two screens, the list and one request's page, like the desktop board's
-// Requests view (js/changereq.js) and the same data, through js/changereq-core.js (which answers from js/changereq-mock.js only
-// when asked). docs/fabric/hub-forge-design.md section 6. Stage 5 is MANUAL: a request into `main` waits for the orchestrator or
-// the operator to merge on the hub's side, and this sheet only RECORDS that it happened. It has no merge button and no word that says
-// it merges.
-//
-// A DOOR ONLY WHERE THERE IS A HUB THAT ANSWERS. The "requests" button in the header stays hidden until the list answers once;
-// a room's own board, or a hub too old for the routes, never shows it, and a hub that goes away later shows its own sentence
-// inside the sheet. History is the sheet's back: opening it pushes the list, a request pushes a second entry, back pops one.
-// EVERYTHING FROM THE HUB IS TEXT: title, why, note and branch names are set with textContent, never as markup.
+// Change requests on the phone (/m): a sheet with the list and one request's page, over the same data as the board
+// (js/changereq-core.js). A request into `main` waits for the orchestrator or the operator to merge on the hub.
 (function () {
   "use strict";
 

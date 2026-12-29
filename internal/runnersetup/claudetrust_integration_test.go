@@ -200,8 +200,7 @@ func TestASymlinkedFolderIsTrustedUnderBothNames(t *testing.T) {
 	}
 }
 
-// A SESSION HOLDING CLAUDE'S LOCK IS WAITED FOR, and the entry lands after it
-// lets go rather than under it.
+// A session holding claude's lock is waited for, and the entry lands after it lets go.
 func TestAHeldLockIsWaitedFor(t *testing.T) {
 	env, path := claudeHome(t)
 	dir := t.TempDir()
@@ -212,7 +211,7 @@ func TestAHeldLockIsWaitedFor(t *testing.T) {
 	released := make(chan struct{})
 	go func() {
 		time.Sleep(150 * time.Millisecond) // wait: a lock held for a while is what is under test
-		os.Remove(lock)
+		_ = os.Remove(lock)
 		close(released)
 	}()
 	if _, err := claudeLaunch(env, dir); err != nil {
@@ -266,9 +265,7 @@ func TestALockThatStaysHeldGivesUp(t *testing.T) {
 	}
 }
 
-// CONCURRENT WITH CLAUDE. Sessions writing the file the way claude does (take
-// the lock, re-read, change one key, write) and launches trusting folders at
-// the same time: every change survives.
+// Sessions writing the file the way claude does and launches trusting folders at the same time: every change survives.
 func TestConcurrentClaudeWritesKeepEveryChange(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: real file locking and writes")

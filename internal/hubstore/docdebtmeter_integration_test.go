@@ -83,7 +83,7 @@ func TestDocDebtCountsOpenItemsAndDistinctPages(t *testing.T) {
 	if _, err := s.ItemSetStatus("d-3", "done", "t"); err != nil {
 		t.Fatal(err)
 	}
-	s.ItemFile(ItemNew{ID: "r-1", Dept: "rnd", Title: "not docs", Body: debtBlock("f-one", "x.md"), FiledBy: "t"})
+	_, _ = s.ItemFile(ItemNew{ID: "r-1", Dept: "rnd", Title: "not docs", Body: debtBlock("f-one", "x.md"), FiledBy: "t"})
 	*now = debtDay0.Add(2 * 24 * time.Hour)
 	m, err := s.DocDebtMeter()
 	if err != nil {
@@ -109,8 +109,8 @@ func TestDocDebtAgeStartsAtLandedOrFilingAndPendingDoesNotCount(t *testing.T) {
 	}
 	fileDocItem(t, s, "d-3", "f-wip", "c.md")
 	// a dropped feature never counts
-	s.ItemFile(ItemNew{ID: "f-gone", Dept: "rnd", Title: "gone", FiledBy: "t"})
-	s.ItemSetStatus("f-gone", "dropped", "t")
+	_, _ = s.ItemFile(ItemNew{ID: "f-gone", Dept: "rnd", Title: "gone", FiledBy: "t"})
+	_, _ = s.ItemSetStatus("f-gone", "dropped", "t")
 	fileDocItem(t, s, "d-4", "f-gone", "d.md")
 	*now = debtDay0.Add(10 * 24 * time.Hour)
 
@@ -168,8 +168,8 @@ func TestDocDebtCrossesOnCountOrOnAge(t *testing.T) {
 	if m, _ := s3.DocDebtMeter(); m.Crossed || m.ThresholdItems != 9 {
 		t.Fatalf("threshold 9: %+v", m)
 	}
-	s3.SetHubSetting(SettingDocDebtDays, "5")
-	s3.SetHubSetting(SettingDocDebtItems, "junk")
+	_ = s3.SetHubSetting(SettingDocDebtDays, "5")
+	_ = s3.SetHubSetting(SettingDocDebtItems, "junk")
 	if i, d, _ := s3.DocDebtThresholds(); i != DefaultDocDebtItems || d != 5 {
 		t.Fatalf("thresholds = %d, %d", i, d)
 	}

@@ -49,7 +49,7 @@ func AppendLog(dir string, l LogLine) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, _ = f.Write(append(b, '\n'))
 }
 
@@ -71,7 +71,7 @@ func RecentLog(dir string, n int) []LogLine {
 				all = append(all, l)
 			}
 		}
-		f.Close()
+		_ = f.Close()
 	}
 	out := make([]LogLine, 0, n)
 	for i := len(all) - 1; i >= 0 && len(out) < n; i-- {

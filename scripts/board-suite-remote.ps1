@@ -5,19 +5,16 @@
 #
 # Every argument after the script's own is one suite argument, kept whole, so one holding a space survives.
 #
-# This is what `node scripts/test-board-sharded.js` hands off to by default (see dispatchRemote() there), because the
-# suite drives 9 to 15 browsers and lags the machine a person is working at. sg4 lagged (50ms timer drift p99 104ms,
-# max 317ms) where sg3 (p99 26ms) and m1mini (p99 5ms) did not, at the same wall time. `--local` on the runner, or
-# ATRIUM_SUITE_LOCAL=1, runs it here instead.
+# `node scripts/test-board-sharded.js` hands off to this by default (see dispatchRemote() there), because the suite
+# drives 9 to 15 browsers and lags the machine a person is working at. `--local` on the runner, or ATRIUM_SUITE_LOCAL=1,
+# runs it here.
 #
-# WHAT RUNS THERE is the working tree as it is now, committed or not: a snapshot commit built on a temporary index
-# (tracked changes AND new files that are not ignored), so nothing here is staged, stashed or committed. It is pushed
-# to refs/suite/<id> in the room's clone (the git remote named <room>, made by room-git.ps1), checked out as a
-# detached worktree beside the clone, run with the room's own node_modules, and removed afterwards along with the ref.
-# Nothing is merged and no branch is made.
+# What runs there is the working tree as it is now: a snapshot commit built on a temporary index (tracked changes and
+# new files that are not ignored). It is pushed to refs/suite/<id> in the room's clone (the git remote named <room>,
+# made by room-git.ps1), checked out as a detached worktree beside the clone, run with the room's own node_modules, and
+# removed afterwards along with the ref. Nothing here is staged, committed or merged.
 #
-# The output streams back as it is written and the exit code is the suite's own. 1 and 2 are the suite's. These are
-# this script's:
+# The exit code is the suite's own. 1 and 2 are the suite's. These are this script's:
 #   3  no git remote named <room> here, or the snapshot could not be pushed
 #   4  ssh to the room failed, or its remote runner could not start
 param(
@@ -84,9 +81,8 @@ if ($LASTEXITCODE -ne 0) { Write-Host "board-suite fail could not copy the remot
 
 # The room's clone path is the remote url's path part, `host:C:/.../atrium` on Windows.
 $clone = ($url -replace '^[^:]+:', '' -replace '^//[^/]+', '')
-# The suite's arguments travel as base64 of one argument per line, and the room passes them to node as an array, so
-# nothing in them is ever read as PowerShell. A leading `A` keeps the value from being empty, which ssh would drop and
-# the remote parameter would then miss.
+# The suite's arguments travel as base64 of one argument per line, so nothing in them is read as PowerShell. A leading
+# `A` keeps the value from being empty, which ssh would drop.
 $enc = 'A' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($argv -join "`n"))
 & $ssh $Room "powershell -NoProfile -ExecutionPolicy Bypass -File board-suite-run.ps1 -Clone `"$clone`" -Id $id -Sha $sha -ArgsB64 $enc"
 exit $LASTEXITCODE

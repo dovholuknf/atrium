@@ -1,25 +1,12 @@
-// What the board is willing to ask the daemon about, checked against real
-// terminal lines.
+// What the board asks the daemon about, checked against real terminal lines. `files/probe` decides whether a candidate
+// is a file in the card. The board's own two halves are checked here:
 //
-// The board underlines a path in the terminal so it can be clicked, and the
-// hard part is NOT UNDERLINING EVERYTHING. The decision itself belongs to
-// `files/probe`, which answers whether a candidate is a file in the card, and
-// nothing here is allowed to take that decision back by being clever about
-// what a filename looks like.
+//   The trim. A path arrives with punctuation stuck to it: quotes, a comma, and the `:248:1` a compiler prints. Probing
+//   it whole finds nothing.
 //
-// So this checks the two halves that are the board's own:
+//   The refusal, which has to stay small. Rejecting anything that could be a file means it is silently never a link.
 //
-//   The TRIM. A path on a terminal line arrives with punctuation stuck to it:
-//   quotes around it, a comma after it, and the `:248:1` a compiler prints.
-//   Probing it whole finds nothing, which is the failure that looks exactly
-//   like the feature not working.
-//
-//   The REFUSAL, which has to stay small. Rejecting anything that could be a
-//   file is the same bug as deciding by looking, and it fails silently: the
-//   path is simply never underlined and there is nothing to see.
-//
-// The functions are lifted out of the page and run here, because a grep can
-// only say the code is present and this has to say it is right.
+// The functions are lifted out of the page and run here.
 const fs = require("fs");
 
 const html = fs.readFileSync(process.argv[2], "utf8");
@@ -30,9 +17,8 @@ function fail(msg) {
   bad++;
 }
 
-// One function, by name, from its `function` line to the first `}` sitting in
-// the first column. Brace counting cannot be used: these functions hold
-// regular expressions with unbalanced braces inside character classes.
+// One function, by name, from its `function` line to the first `}` in the first column. Brace counting fails on regular
+// expressions with unbalanced braces.
 function lift(name) {
   const re = new RegExp("^function " + name + "\\([\\s\\S]*?^\\}$", "m");
   const m = html.match(re);
@@ -83,9 +69,6 @@ function lacks(line, unwanted, why) {
 }
 
 // ── the trim ────────────────────────────────────────────
-//
-// Each of these is a line an agent prints constantly, and each one used to
-// probe as a string that is not the name of anything.
 
 has("gofmt: internal/api/api.go:248:1: expected declaration",
   "internal/api/api.go",
@@ -148,10 +131,9 @@ for (const [line, want] of [
 }
 lacks("see https://zrok.io/docs for more", "zrok.io/docs", "Only a file:// URL is a path.");
 
-// ── and everything else is the daemon's to answer ───────//
-// These are the words the endpoint exists to say no to. The board must offer
-// them ANYWAY. A local rule that drops them is a rule that is wrong somewhere
-// else, and being wrong here means a real file is silently not a link.
+// ── and everything else is the daemon's to answer ───────
+// The board must offer these words, although the endpoint says no to them. A local rule that drops them would drop a
+// real file somewhere else.
 
 for (const [line, want] of [
   ["upgrading to v2.1.263 now", "v2.1.263"],

@@ -22,7 +22,7 @@ func echoWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	for {
 		typ, b, err := c.Read(r.Context())
 		if err != nil {
@@ -75,7 +75,7 @@ func tlsPair(t *testing.T, handler http.Handler) (*httptest.Server, func()) {
 	return front, func() {
 		front.Close()
 		stop()
-		ln.Close()
+		_ = ln.Close()
 	}
 }
 
@@ -89,7 +89,7 @@ func echoTimes(t *testing.T, base string, n int, gap time.Duration) []time.Durat
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	var out []time.Duration
 	for i := 0; i < n; i++ {
 		t0 := time.Now()
@@ -223,7 +223,7 @@ func TestProbeTwoPairsSideBySide(t *testing.T) {
 		t.Skip("set PROBE_A and PROBE_B to compare two running hub and room pairs")
 	}
 	n := 1500
-	fmt.Sscan(os.Getenv("PROBE_KEYS"), &n)
+	_, _ = fmt.Sscan(os.Getenv("PROBE_KEYS"), &n)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	pa, pb := strings.SplitN(a, "|", 2), strings.SplitN(b, "|", 2)

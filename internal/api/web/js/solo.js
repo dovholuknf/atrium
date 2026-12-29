@@ -1,45 +1,9 @@
-// ── one terminal, in its own window ─────────────────────
-//
-// The habit this competes with is alt-tab, which is faster than a click into
-// an app and then a click onto a tab, and which nothing here can beat while a
-// session is a pane inside a page.
-//
-// So: the same page, in terminal-only mode, addressed by `#term=<id>`. NOT a
-// second HTML file. `CLAUDE.md` calls index.html "the whole board, one file",
-// and a second page would be a second copy of the xterm wiring, the resize
-// handling and the attach lifecycle, which is two copies of one flow waiting
-// to diverge on the first fix.
-//
-// What this deliberately is NOT is handing the session to Windows Terminal.
-// That would mean atrium stops owning the pty, which costs attach, the
-// activity badge, the liveness check and stop, and `docs/terminal/supervision-design.md`
-// records that there is no reattach on Windows to get them back. A browser
-// window is what is buildable; the backlog is right that a real terminal is
-// what you actually want and that it is not available at this price.
+// One terminal in its own window, to reach by alt-tab. The same page, addressed as `#term=<id>`.
 
-// What a popped-out window is called in alt-tab.
-//
-// `display_title` is written for a card sitting in a column, where the
-// surrounding board already says which machine and which project. A window in
-// alt-tab has no surroundings, so it needs the whole address:
-//
-//   github/openziti/ziti-tunnel-sdk-c:nightly-failures
-//
-// Anchored on the REPO NAME rather than on path depth or on the last segment.
-// Depth varies, and the last segment is the worktree DIRECTORY, which is not
-// the branch: one card here sits in `.../desktop-edge-win/fix-app-version`
-// while actually being on `promote-2.11.3.1-and-beta`, because somebody
-// switched branches inside the worktree. The directory is the stale half, so
-// the branch is what gets shown.
-//
-// Finding the repo segment gives the two before it for free, which on this
-// layout are the host and the org and are exactly what is missing.
+// What a popped-out window is called in alt-tab. It has no board around it, so it needs the whole address.
 function windowTitle(task) {
   const label = terminalLabel(task);
-  // THE NAME LEADS HERE TOO. A popped-out window showed only the derived address,
-  // so a session somebody named `doer1` was `github/.../atrium:main` in alt-tab and
-  // nowhere did it say `doer1`. Lead with the name and keep the address after it,
-  // unless the address already carries the name, which is the unnamed case.
+  // The name leads, with the address after it unless the address already carries the name.
   const name = String((task && task.display_title) || "").trim();
   const named = name && (!label || !label.toLowerCase().includes(name.toLowerCase()));
   let lead = named ? (label ? name + " · " + label : name) : label;
@@ -60,48 +24,10 @@ function popOutTerm() {
 }
 
 // A terminal in its own window, from wherever a card is drawn.
-//
-// The stack is the case that matters. Attaching first and then popping out is
-// two steps to reach one window, and it makes the board briefly the owner of a
-// terminal it is about to give away.
-// Windows this page has opened, so a second press raises rather than opens.
-//
-// The window NAME already does most of this: `window.open` with a name that is
-// already taken returns the existing window. It stops being enough as soon as
-// the opener reloads, which this board now does by itself when the daemon
-// serves a new build, and a handle held across that reload is gone while the
-// window is still very much there.
-//
-// So there are two answers and both are needed. The handle covers this page's
-// own presses. The broadcast covers a window this page never opened, which is
-// every window opened before the last reload.
-// Keyed by bare id, like `soloHeld`, so a handle recorded under one spelling
-// answers for the other after a room-set change.
 const popOuts = new BareIdMap();
 
-// Returns what it did: `raised` for a window that was already there, `opened`
-// for a new one, `unreachable` for one that is out there and cannot be
-// reached, `blocked` when the browser refused. The caller says something
-// different about each, and saying the wrong one is how "raised it for you"
-// ended up pointing at a window nobody could find.
-//
-// Async because ONE of those four answers has to be asked for rather than
-// worked out. See `stillOutThere`.
-// WHERE A CARD WAS LAST LOOKED AT, so resuming does not have to ask.
-//
-// Resume used to offer `in terminals` and `in its own window` every time, which
-// is a placement decision asked at the wrong moment: the card already had an
-// answer and the operator had to reconstruct it to reply correctly.
-//
-// Nothing recorded it. `popOuts` is a map of window handles belonging to this
-// page and `soloHeld` is a claim with a TTL, so both answer "is it open right
-// now" and neither survives the runner stopping, which is exactly when resume
-// is asked.
-//
-// In `localStorage`, for the reason `TERM_FOLDED` gives: this is a property of
-// how somebody is reading the board, not of the card. Two browsers are allowed
-// to disagree about where a card shows, and a placement followed across
-// machines would be a window opening on the wrong desk.
+// Returns what it did: `raised` for a window already there, `opened` for a new one, `unreachable` for one that cannot
+// be reached, `blocked` when the browser refused.
 const TERM_PLACE = "atrium.placement";
 
 function placements() {
@@ -141,43 +67,13 @@ async function popOutTask(id) {
   const held = popOuts.get(id);
   if (held && !held.closed) { held.focus(); return "raised"; }
 
-  // Opened by an earlier incarnation of this page, so there is no handle. Get
-  // one back by NAME.
-  //
-  // `window.open("", name)` with an empty url returns an existing window under
-  // that name WITHOUT navigating it, so the scrollback survives. Names live in
-  // the browsing context group, which a popup stays in across the opener's
-  // reload, and the board reloads itself whenever the daemon serves a new
-  // build.
-  //
-  // **This is the half that actually raises.** Asking the window to focus
-  // itself over the broadcast does not work and never did: `window.focus()` in
-  // a background tab has no user gesture behind it and every browser refuses
-  // it. The board is the one holding the click, so the board has to do it.
-  // That is why "raised it for you" was routinely a lie.
+  // Opened before this page was reloaded, so there is no handle. `window.open("", name)` returns an existing window
+  // under that name without navigating it.
   if (poppedOut(id)) {
     const found = reopenByName(id);
     if (found) { popOuts.set(id, found); found.focus(); return "raised"; }
-    // Nothing under that name, and that is TWO different situations wearing
-    // one face.
-    //
-    // The window may have gone in the last few seconds, leaving a claim that
-    // has not expired yet. Or it may be sitting right there and be
-    // unreachable: a window opened by pasting a `#term=<id>` url into a tab
-    // has no name, so `window.open("", name)` will never find it, no matter
-    // how alive it is.
-    //
-    // Falling through was right for the first and wrong for the second, where
-    // it opened a SECOND window onto one terminal, which is the thing
-    // `docs/terminal/supervision-design.md` says nothing arbitrates, and then said "it
-    // was not there any more" about a window still on screen.
-    //
-    // So the difference is asked for rather than guessed at. A window that
-    // answers is out there and cannot be reached by name, and a dialog telling
-    // somebody to go and find it is the worst answer to a click that asked for
-    // the terminal. The board asks that window to let go and close itself, and
-    // opens a named one in its place, so one click ends with the terminal in
-    // front.
+    // Nothing under that name: the window has gone, or it was opened from a pasted url and cannot be reached. Ask it,
+    // because only a live one answers.
     if (await stillOutThere(id)) {
       if (soloBus) soloBus.postMessage({ type: "solo-yield", task: id, close: true });
       // Asked again, because a broadcast has no delivery report. Going on either way: a window
@@ -202,21 +98,13 @@ async function popOutTask(id) {
     return "blocked";
   }
   win.focus();
-  // Detached only when the board is holding THIS card, because two views onto
-  // one terminal both writing input is the situation
-  // `docs/terminal/supervision-design.md` says nothing arbitrates. Popping out one card
-  // from the stack must not tear down the unrelated terminal the board has
-  // open, which is what an unconditional `closeTerm` did.
+  // Detached only when the board is holding this card, because two views must not both write input to one terminal.
   if (termTask && sameCard(termTask.id, id)) closeTerm();
   return "opened";
 }
 
-// reopenByName finds a popped-out window this page did not open.
-//
-// The catch is that `window.open("", name)` OPENS A BLANK WINDOW when the name
-// is free, so the answer has to be checked and an unwanted one closed again.
-// A window that is really the terminal is same-origin and is on this board's
-// path; a fresh one is `about:blank`.
+// reopenByName finds a popped-out window this page did not open. `window.open("", name)` opens a blank window when the
+// name is free, so check and close that one.
 function reopenByName(id) {
   let w = null;
   try { w = window.open("", "atrium-term-" + bareId(id)); } catch (e) { return null; }
@@ -232,11 +120,7 @@ function reopenByName(id) {
   return null;
 }
 
-// The board's own handover of a card, written just before it opens the window that replaces a held one.
-//
-// The click was the user's choice to have the terminal here, so the window it opens must not ask again.
-// `takeSoloCard` would, the moment a holder that ignored `solo-yield` (an older build, or one that has not
-// let go yet) answers the roll call. One use, and it expires, so a later attach still asks.
+// The board's own handover of a card, written just before it opens the window, so that window does not ask again.
 const soloHandoverFor = 15000;
 function handOver(id) {
   try { localStorage.setItem("atrium.handover." + bareId(id), String(Date.now())); } catch (e) {}
@@ -250,26 +134,11 @@ function handedOver(id) {
   } catch (e) { return false; }
 }
 
-// How long the board waits for one window to answer for one card.
-//
-// Shorter than `soloRollCall`, which is paid once at load and is sized for a
-// restart reloading every document at once. This one is paid on a click, with
-// a person watching, and it is asking a question a window that is already
-// running answers in the same frame it hears it.
+// How long the board waits for one window to answer for one card. Shorter than `soloRollCall`, because somebody is
+// waiting on a click.
 const soloAnswerFor = 350;
 
-// Whether a window claiming this card is STILL out there, asked rather than
-// assumed.
-//
-// `soloHeld` is a heartbeat and it is up to `soloClaimFor` stale, which is
-// long enough to be wrong about a window that has just gone. The roll call
-// turns that into a fresh answer: anything that replies stamps its claim now,
-// so a claim newer than the question is a window that spoke after being
-// asked.
-//
-// False when there is no BroadcastChannel at all. Without one the board never
-// hears from a window it did not open, so it has nothing to be sure about and
-// opening one is the better of the two mistakes.
+// Whether a window claiming this card is still there, asked, because `soloHeld` can be up to `soloClaimFor` stale.
 function stillOutThere(id) {
   if (!soloBus) return Promise.resolve(false);
   const asked = Date.now();
@@ -279,20 +148,7 @@ function stillOutThere(id) {
   });
 }
 
-// How big a popped-out window opens.
-//
-// Set by resizing one, not by filling in a form. The size you want is a thing
-// you find by dragging an edge until the terminal looks right, and having
-// found it there is nothing left for a settings field to ask.
-//
-// Per card first, then whatever you last sized ANY window to, then a default.
-// Both halves earn their place: a card you keep in a tall narrow window beside
-// an editor stays that shape, and a card popped out for the first time opens
-// at the size the last one taught, rather than at a number chosen here.
-//
-// Held in localStorage rather than on the card, because it is a fact about
-// this screen. The same card popped out on a laptop wants a different window,
-// and a size synced from the desktop would be wrong on arrival.
+// How big a popped-out window opens: this card's saved size, else the default, else a built-in one.
 const POPOUT_DEFAULT = { w: 900, h: 620 };
 function popOutSize(id) {
   return readSize("atrium.popout." + id) || readSize("atrium.popout") || POPOUT_DEFAULT;
@@ -306,13 +162,7 @@ function readSize(key) {
   } catch (e) {}
   return null;
 }
-// Records a size, on this card and optionally as the default for every card
-// that has none of its own.
-//
-// Asked for rather than learned. It used to save on every resize, which meant
-// dragging an edge to see something behind the window silently became the size
-// every card opened at. A preference nobody expressed is worse than no
-// preference, because it is indistinguishable from a bug.
+// Records a size, on this card and optionally as the default. Asked for, because a resize is often temporary.
 function rememberPopOutSize(id, w, h, alsoDefault) {
   if (!(w > 200 && h > 150)) return;
   const size = JSON.stringify({ w: Math.round(w), h: Math.round(h) });
@@ -324,39 +174,7 @@ function rememberPopOutSize(id, w, h, alsoDefault) {
 
 // `termOnly`, whether this window is a popped-out terminal, lives in js/cardurl.js, which loads first.
 
-// Strips the page down to one terminal.
-//
-// Everything else is hidden rather than removed, so the same code paths keep
-// working: the switcher, the card dialog and the settings all still exist and
-// are simply never shown.
-// Whether this window may have the card named in its address, asked of every
-// window that might already hold it.
-//
-// TWO THINGS A NAIVE VERSION GETS WRONG, and either one makes it worse than
-// the bug it closes.
-//
-// **A claim has to expire.** `soloHeld` is a heartbeat and it is up to
-// `soloClaimFor` stale, so believing it would lock a card out for fifteen
-// seconds after a window closed, and a browser that skipped `pagehide`
-// entirely would lock it out until something else corrected the ledger. So
-// this asks the way `attachTask` asks, through `stillOutThere`: a roll call,
-// and only a window that ANSWERS counts as a holder. A claim nobody speaks for
-// is not one.
-//
-// **The refusal has to be recoverable in one click.** A dialog saying the card
-// is open elsewhere and nothing more strands whoever cannot find that window,
-// and this page cannot help them: a page may only focus a window it opened
-// itself, and a window opened from a pasted url has no opener here. So the
-// dialog offers to TAKE the card, which asks the holder to let go and then
-// attaches.
-//
-// Taking rather than CLOSING the other window was the choice. Closing one is a
-// call browsers refuse silently unless they agree this script opened it, which
-// is exactly the case that is not true here, so a close button would have
-// claimed to do something it had not roughly half the time. See
-// `closeThisWindow`, which exists because of that.
-//
-// Returns whether to go ahead and attach.
+// Strips the page down to one terminal. The rest is hidden and not removed, so the same code paths keep working.
 async function takeSoloCard(id) {
   if (!id) return true;
   if (!(await stillOutThere(id))) return true;
@@ -368,9 +186,7 @@ async function takeSoloCard(id) {
     return true;
   }
 
-  // Said in the title bar too, because this window may already be behind
-  // something by the time the dialog is up, and the title is what alt-tab
-  // shows.
+  // Said in the title bar too, because this window may already be behind something.
   document.title = "atrium: already open elsewhere";
   const take = await askUser({
     title: "that card is open in another window",
@@ -390,11 +206,8 @@ async function takeSoloCard(id) {
   }
 
   if (soloBus) soloBus.postMessage({ type: "solo-yield", task: id });
-  // Asked again rather than assumed, because a broadcast has no delivery
-  // report and a window running an older build of this page has never heard of
-  // `solo-yield`. Going ahead either way is deliberate: this is the click that
-  // means "I want it here", and refusing after being told to take it would
-  // leave nowhere left to go.
+  // Asked again, because an older build of this page does not know `solo-yield`. Goes ahead either way, because the
+  // click said to.
   const letGo = !(await stillOutThere(id));
   // The ledger entry goes whatever the answer was. Left there, `poppedOut` in
   // this document would go on saying this window's own card is somewhere else.
@@ -406,30 +219,12 @@ async function takeSoloCard(id) {
   return true;
 }
 
-// Backoff for the popped-out window's first card poll, capped so a flapping hub
-// cannot spin it hot. The wait grows from soloReconnectMin, doubling up to
-// soloReconnectMax, and every retry goes through api(), so it is held under the
-// same in-flight cap and single-flight the board's refresh runs under.
+// Backoff for the popped-out window's first card poll, doubling from soloReconnectMin to soloReconnectMax.
 const soloReconnectMin = 500;
 const soloReconnectMax = 5000;
 
-// The popped-out window's first card poll, told apart the way `waitLoop` tells
-// it apart.
-//
-// The board survives a hub restart because its refresh path retries. This is
-// that posture for the solo window's open path, which had none: a hub with no
-// room yet is a RECONNECT this window waits out and recovers from on its own,
-// not a dead card. So a 503 (the hub saying no room is attached), any other
-// 5xx, or a transport error waits and retries behind a non-blocking
-// "reconnecting" line, and when the room reattaches the poll succeeds and the
-// caller paints the card without a click.
-//
-// The two codes it does NOT wait on are 404 and 409, the same two `waitLoop`
-// stops on: the room answering that the card is not there, or naming no room
-// when several are attached. Those are final, and only they let the caller show
-// the dead-end modal.
-//
-// `path` is for a card named by its address rather than its id, see `cardUrlOpen`. The same waits apply.
+// The popped-out window's first card poll. A hub with no room yet is a reconnect, and only a real 404 is a missing
+// card.
 async function soloFetchCard(id, path) {
   let wait = soloReconnectMin, said = false;
   while (true) {
@@ -438,10 +233,7 @@ async function soloFetchCard(id, path) {
     } catch (e) {
       // A real missing card, not a hub that is a moment from answering. Final.
       if (e.status === 404 || e.status === 409) throw e;
-      // 503 / 5xx / transport error: the reconnect this window exists to sit
-      // through. Say so once, non-blocking, then wait and try again. No bound:
-      // the window recovers whenever the room comes back, even across a long
-      // deploy, the same way the board's own refresh loop never gives up.
+      // 503, 5xx or a transport error: say so once, wait and try again, with no bound.
       if (!said) {
         said = true;
         rlog("solo: card poll not answered, reconnecting:", e.message);
@@ -475,48 +267,15 @@ async function bootTerminalOnly() {
     window.name = "atrium-term-" + bareId(want);
   }
 
-  // ONE VIEW PER TERMINAL, AND THIS IS THE DOOR THAT WAS LEFT OPEN.
-  //
-  // Every other route already refuses: `attachTask` raises the window instead
-  // of attaching, `soloSwitch` turns a switch onto a held card away, and
-  // `popOutTask` will not open a second one. A `#term=<id>` url pasted into a
-  // tab went round all three.
-  //
-  // What it costs is not cosmetic. The daemon sizes the pty to the SMALLEST
-  // viewer and nothing tells the larger window's xterm about the size that was
-  // agreed, so every cursor-positioning escape the runner emits is computed for
-  // a narrower line than the one it lands on. A wrapped input line redraws on
-  // top of itself and eats a character per wrap column. The narrow window looks
-  // perfect throughout, which is why the window being typed in reads as the
-  // broken one.
-  //
-  // So ask first, and do not attach if somebody answers.
+  // One view per terminal. A pasted or reloaded `#term=<id>` url is the one way in that did not check, so it asks here.
   if (!(await takeSoloCard(want))) return;
   soloID = want;
 
-  // THE CLAIM IS THE FIRST THING THIS WINDOW DOES ONCE IT HAS THE CARD.
-  //
-  // It used to be posted after the card was fetched and the terminal opened,
-  // which is a round trip and a WebGL context later. A restart reloads the
-  // board and every popped-out window at once, and the board is a smaller page
-  // that finishes first: it asked who was out there, nobody had claimed
-  // anything yet, and it rang for a card that was a few hundred milliseconds
-  // away from ringing for itself. Two chimes for one event.
-  //
-  // Nothing here depends on the card existing. The id is in the URL, this
-  // window is going to speak for it either way, and claiming a card that turns
-  // out to be gone costs one alert the board skips for a session that has
-  // nothing to alert about.
-  //
-  // The roll call above is the one thing now in front of it, and it fits: it
-  // waits `soloAnswerFor`, and the board waits `soloRollCall` before its first
-  // poll, which is nearly three times as long. The margin that stopped the two
-  // chimes is still there.
+  // The claim is the first thing this window does once it has the card, because after a restart the board reloads too
+  // and would take the terminal back.
   if (soloBus) {
     soloClaim(soloID);
-    // `pagehide` rather than `unload`, which a browser is free to skip when it
-    // freezes a page into the back/forward cache. A claim that is never
-    // released would leave the board permanently silent about this card.
+    // `pagehide` and not `unload`, which a browser may skip.
     addEventListener("pagehide", () => soloBus.postMessage({ type: "solo-release", task: soloID }));
   }
 
@@ -524,13 +283,7 @@ async function bootTerminalOnly() {
   try {
     task = found ? found.task : await soloFetchCard(soloID);
   } catch (e) {
-    // ONLY A GENUINE MISSING CARD REACHES HERE. A hub-only deploy restarts the
-    // hub, and for about a second the hub has no room and answers this poll with
-    // the 503 "no room is attached" error, not a real 404. That used to pop this
-    // blocking modal and stop, so the window stayed dead-ended over a session
-    // that reattached seconds later. `soloFetchCard` now sits through the
-    // reconnect and only throws for the room saying the card is not there, which
-    // is the one case the dead-end message is still right about.
+    // Only a genuine missing card reaches here. A restarting hub answers 503 and is retried.
     document.title = "atrium: no such card";
     termWait("");
     tellText("nothing to attach to", e.message);
@@ -546,41 +299,19 @@ async function bootTerminalOnly() {
   cardUrlWayOut();
   if (found) cardUrlNotice(found.notes);
 
-  // Coming back to the window IS reading the alert, so the mark clears without
-  // touching anything. Leaving it up until the next poll meant a title that
-  // still said a session was blocked while you sat looking at it.
+  // Coming back to the window is reading the alert, so the mark clears now.
   addEventListener("focus", () => { soloMark = ""; paintSoloTitle(); });
 
 }
 
-// What the title bar says, and the mark in front of it.
-//
-// The mark is the point, not the toast. A toast lives inside a window you may
-// not be looking at, which is exactly the case this window exists for; a title
-// bar is what alt-tab and the taskbar show while the window is buried, and it
-// cannot be missed or dismissed by accident.
-//
-// Two marks, so they read differently at a glance in a switcher: a blocked
-// agent is doing nothing until you answer, a ready one is merely done.
+// What the title bar says, and the mark in front of it, which alt-tab and the taskbar show.
 let soloMark = "";
 function paintSoloTitle() {
   document.title = (soloMark ? soloMark + " " : "") + windowTitle(soloTask);
 }
 
-// The claim heartbeat, on its own timer rather than the card poll.
-//
-// A claim is a heartbeat the board believes for `soloClaimFor` (15s), so this
-// window has to be heard inside that window or the board drops its card and
-// double-opens the terminal. It lived on `soloRefresh`, which is fine until that
-// poll can stall past 15s: a hub restart puts the card poll into a backoff and
-// holds `runRefresh`'s single-flight pass for the length of the reconnect, and
-// no claim goes out the whole time. A timer of its own beats regardless of how
-// long the poll is stuck, and `soloBeatMs` is well under `soloClaimFor` so a
-// live window is never lost between two beats.
-//
-// Not while yielded, for the reason `soloRefresh` gave: a window that handed its
-// card to another one must stop claiming it, or the window that took it is
-// refused on its own next roll call.
+// The claim heartbeat, on its own timer, because the card poll can stall past `soloClaimFor` and the board would then
+// open the terminal a second time.
 const soloBeatMs = 5000;
 function soloClaimBeat() {
   if (soloBus && soloID && !soloYielded) {
@@ -588,36 +319,12 @@ function soloClaimBeat() {
   }
 }
 
-// One card's worth of the board's polling pass.
-//
-// Deliberately not `alerting.check`, which keeps board-wide sets of what it
-// has already rung for. Two documents sharing that logic would each seed their
-// own copy and disagree about what is new. This tracks one card and two
-// booleans, which is all a single session can be.
-// `null` until the first poll lands, which is what makes opening the window
-// silent. A card that has been sitting ready for an hour is why you popped it
-// out, so announcing it as news the moment you get there is both wrong and the
-// most annoying possible moment to be wrong. Only a change after that rings.
-//
-// The board draws the same distinction in `alerting.check` and it is the one
-// thing this had to copy from it.
+// One card's worth of the board's polling pass. Not `alerting.check`, which tracks the whole board.
 let soloKnown = { perm: null, ready: null };
 async function soloRefresh() {
   if (!soloID) return;
-  // The claim heartbeat no longer rides this poll. It used to (one question, one
-  // rate, no second timer to get wrong), and that held until the poll could
-  // stall past `soloClaimFor`: a hub restart sends the card poll into
-  // `soloFetchCard`'s backoff and holds `runRefresh`'s single-flight pass for as
-  // long as the reconnect lasts, which is longer than the 15s a claim is
-  // believed for. The board then dropped a window still very much open and
-  // double-opened its terminal. So the claim moved to `soloClaimBeat` on its own
-  // sub-15s timer, which keeps beating no matter how long this poll is stuck.
-  // One source only, so a card is claimed once per beat and never twice.
 
-  // Only what an event marked, the same rule as the board's pass (see `want`).
-  // The card comes from a `task` event that carried its whole row when there
-  // was one, and is read only when the event did not. Whether it is waiting on
-  // you is worked out from the card, as the board works it out from its map.
+  // Only what an event marked, as in the board's pass (see `want`).
   const take = { tasks: want.tasks, perms: want.perms, health: want.health };
   want.tasks = want.perms = want.health = false;
   const [task, perms] = await Promise.all([
@@ -638,30 +345,15 @@ async function soloRefresh() {
   // And so can its alias, which is this window's bar name. See js/alias.js.
   if (task && typeof followTermAlias === "function") followTermAlias([task]);
 
-  // THE WATCHDOG. If this window has no terminal and its card has one, attach.
-  //
-  // Everything else about reconnecting hangs off the socket's retry loop, and
-  // a retry loop can only run while something is holding it. Any path that
-  // disposes the terminal ends the loop, and this window then sits on a dead
-  // page with a live session behind it, which is what F5 was fixing by hand.
-  //
-  // This asks the only question that matters, on the poll that is already
-  // running, and needs nothing to have survived. It is deliberately the last
-  // line of defence rather than the mechanism: reattaching costs the
-  // scrollback, so the retry loop keeping one socket alive is still the good
-  // outcome and this is the one that stops a window being useless.
-  //
-  // Not while yielded, which is the one teardown that was a decision rather
-  // than an outage. Without that the watchdog would put back, five seconds
-  // later, the terminal this window was asked to give up.
+  // The watchdog: if this window has no terminal and its card has one, attach. The socket's own retry loop ends when
+  // the terminal is disposed.
   if (!term && task && task.supervised && !soloYielded) {
     rlog("solo window has no terminal and the card does. attaching");
     openTerm(task);
   }
 
-  // By bare id: this window's hash keeps the spelling it opened with, and the
-  // lists spell the card however the current room set does. See `BareIdMap`.
-  // Not while board-wide auto is about to answer it. See `permsToAnnounce`.
+  // By bare id: this window's hash keeps the spelling it opened with. Not while board-wide auto is about to answer it.
+  // See `permsToAnnounce`.
   const mine = perms ? permsToAnnounce(perms).filter(p => sameCard(p.task_id || p.id, soloID)) : null;
   const ready = waiting
     ? waiting.some(t => sameCard(t.id, soloID) && t.status !== "needs-permission")
@@ -695,9 +387,7 @@ function soloAlert(kind, now, item) {
     if (soloMark === (kind === "perm" ? "(!)" : "*")) soloMark = "";
     return;
   }
-  // The first poll only learns. The state is shown, since a window that opens
-  // on a blocked session should say so in its title, but nothing is played and
-  // nothing is put on screen: you are looking straight at it.
+  // The first poll only learns. The title shows the state, and nothing is played.
   if (was === null) {
     if (kind === "perm") soloMark = "(!)";
     else if (!soloMark) soloMark = "*";
@@ -707,7 +397,7 @@ function soloAlert(kind, now, item) {
   if (was) return;
 
   soloMark = kind === "perm" ? "(!)" : "*";
-  // A READY ALERT WAITS FOR QUIET, like the board's. Permissions ring at once.
+  // A ready alert waits for quiet, like the board's. Permissions ring at once.
   if (kind === "ready") { soloHoldReady(item); return; }
   soloSpeak(kind, item);
 }
@@ -717,9 +407,8 @@ function soloAlert(kind, now, item) {
 const soloRung = new Set();
 let soloReadyTimer = 0;
 
-// Announce the ready edge only once the card has been quiet for the board's
-// quiet and is STILL ready. Activity is the task events and the pty output this
-// window attached to (see `feedReadyQuiet`). Dropped if the wait ended.
+// Announce ready only once the card has been quiet and is still ready. Activity is the task events and the pty output
+// (`feedReadyQuiet`).
 function soloHoldReady(item) {
   const since = (item && item.waiting_since) || "";
   if (soloRung.has(since)) return;
@@ -750,49 +439,17 @@ function soloSpeak(kind, item) {
     recordToLog(title, body, "stack", "", soloID);
     return;
   }
-  // A focused window on this card, this one or another, has nothing to say
-  // about it, not even a toast, and it is not logged. With none focused on it this window
-  // rings, since it owns the card.
+  // A focused window on this card has nothing to say about it. With none focused this window rings, because it owns the
+  // card.
   if (kind === "ready" && readySilenced(soloID)) return;
   alerting.play(kind === "perm" ? "permission" : "waiting", soloTask && soloTask.sound, kind === "perm" ? "permission" : "ready");
-  // THIS WINDOW NO LONGER DECIDES THE FORM ON ITS OWN, and that is the fix.
-  //
-  // It used to ask `onScreen`, visible without focused, chosen because
-  // `inForeground` had this window announcing out loud a thing the operator
-  // was watching happen on a second monitor. It traded that for the opposite
-  // failure: on Windows a window buried behind others is still `visible`, so
-  // this one drew a toast nobody could see and suppressed the notification,
-  // while the board stayed quiet because the claim says this card is ours. A
-  // chime and nothing else.
-  //
-  // Neither test can be right, because both ask about one document and the
-  // question is about all of them. `alerting.notify` asks that question. If
-  // you are reading this window it toasts here, if you are reading the board
-  // it hands the toast over, and if you are reading neither Windows says it.
-  //
-  // No `goTo`: there is nowhere in this window to go, and clicking through to
-  // a board is the thing this window refuses to become.
-  //
-  // `taskFor` stays empty deliberately. It is the suppression key, meaning
-  // "another window speaks for this card", and this window IS that window.
-  // Handing it its own claim would silence it. `artFor` carries the card the
-  // picture belongs to, which is the same id by a different road.
+  // `notify` decides the form, across every window. This window only says what happened.
   alerting.notify(title, body, kind === "perm" ? "perms" : "stack", "",
     item && item.id ? item.id : soloID, "", iconForAlert(soloTask), soloID,
     { pending: true, ready: kind === "ready", alert: kind === "perm" ? "permission" : "ready" });
 }
 
-// Back to the view you were on, and to the terminal you were reading.
-//
-// The daemon reloads every board it is serving when it comes up with a new
-// build, so this runs several times an evening while atrium is being worked
-// on. Landing on the board each time and clicking `terminals` and then the
-// same card is two clicks to undo something nobody asked for.
-//
-// Both halves are checked rather than trusted. A remembered view that is not a
-// view, and a remembered card that is gone or is no longer supervised, both
-// mean the same thing: whatever was written down does not describe this board
-// any more, so it is dropped and you get the board.
+// Back to the view you were on, and to the terminal you were reading, because a new build reloads every board.
 async function restoreWhereYouWere(openedOn) {
   let view = "", card = "";
   try {
@@ -800,10 +457,7 @@ async function restoreWhereYouWere(openedOn) {
     card = localStorage.getItem("atrium.term") || "";
   } catch (e) { return; }
   rlog("boot. remembered view", view || "(none)", "card", card || "(none)");
-  // A CARD THAT BELONGS TO ANOTHER MACHINE. An id from the merged view carries
-  // its room, so a value written before this browser was scoped to one room can
-  // be recognised as somebody else's and dropped rather than waited for.
-  // `pickRoom` clears this too; this catches what was already in there.
+  // A card that belongs to another machine is dropped and not waited for. `pickRoom` clears this too.
   const scope = typeof roomNow === "function" ? roomNow() : "";
   const carried = card.indexOf("~") > 0 ? card.slice(0, card.indexOf("~")) : "";
   if (scope && carried && carried !== scope) {
@@ -822,101 +476,44 @@ async function restoreWhereYouWere(openedOn) {
   }
   if (view !== "terms" || !card) return;
 
-  // Popped out since, in which case the board must not take it back: two
-  // views on one terminal both writing input is what popping out exists to
-  // prevent.
+  // Popped out since, so the board must not take it back.
   if (poppedOut(card)) return;
   waitAndAttach(card);
 }
 
-// How long to keep waiting for a remembered session to come back.
-//
-// THE RACE THIS EXISTS FOR: the daemon restarting is what reloads the board,
-// and the daemon answers HTTP before its fixtures have started. So the board
-// comes up, asks about the card it was reading, and is told it is not
-// supervised, which is true and is about to stop being true. Asking once put
-// you on an empty terminals page every single restart.
-//
-// Ninety seconds, because a fixture is a real agent starting: claude resuming
-// a long conversation takes a while, and the cost of waiting is one request a
-// second at a moment when nothing else is happening.
+// How long to keep waiting for a remembered session to come back. The daemon answers HTTP before its fixtures have
+// started.
 const restoreWaitFor = 90 * 1000;
 
-// How long the board waits for popped-out windows to say they exist.
-//
-// Every one of them answers `solo-who` immediately, so this is a message
-// between two documents in one browser and nothing more. The number is
-// generous because being wrong costs a duplicate alert and a terminal stolen
-// out of somebody's window, and being slow costs half a second at page load.
-// A popped-out window claims its card as its first act now, so the answer is
-// back almost immediately. The margin is for the case that actually bit: a
-// restart reloads both documents at once, the board is the smaller page and
-// finishes first, and it must not get to its first alert before the other one
-// has drawn breath.
+// How long the board waits at load for popped-out windows to say they exist. Generous, because a miss costs a second
+// view of a terminal.
 const soloRollCall = 900;
 
-// Reconnecting is the one thing on this page that happens while nobody is
-// watching and cannot be reproduced on demand: it needs the daemon to go away.
-// So it says what it is doing, on the console, with a timestamp.
-//
-// Left ON rather than behind a flag. It is a handful of lines per restart, it
-// costs nothing, and the alternative is asking somebody to turn on logging and
-// then restart the daemon again to reproduce what they just saw.
+// Reconnecting happens while nobody is watching, so it says what it is doing on the console.
 function rlog() {
   const t = new Date().toISOString().slice(11, 23);
   console.log("[atrium " + t + "]", ...arguments);
 }
 
-// One waiter at a time. Every teardown starts one, and a restart produces
-// several in a row: the socket closing, the poll that finds nothing to attach
-// to, and the runner-exited event are three separate teardowns of the same
-// outage, and three loops all calling `openTerm` on the same card would attach
-// it and then tear it down again as each of the others noticed.
+// One waiter at a time, because one outage causes several teardowns.
 let waitingFor = "";
 
 async function waitAndAttach(card) {
   if (waitingFor === card) { rlog("already waiting for", card); return; }
-  // An attach for this card is already in flight (openTerm has it, the socket is
-  // connecting or retrying). Starting a wait-and-attach on top of it is the
-  // second attach loop the re-entry guard exists to refuse. See `attachInFlight`.
+  // An attach for this card is already in flight. See `attachInFlight`.
   if (attachIsInFlight(card)) { rlog("attach already in flight for", card); return; }
   waitingFor = card;
   rlog("waiting for", card, "to come back");
   try { await waitLoop(card); } finally { if (waitingFor === card) waitingFor = ""; }
 }
 
-// ENDING A SESSION SHOULD LEAVE YOU SOMEWHERE, NOT NOWHERE.
-//
-// The other half of not waiting on an exit. Typing `exit` used to leave an
-// empty pane with a false banner over it, and the banner was only half the
-// complaint: the operator's words are "it should pick the last window if i
-// exit like that".
-//
-// WHAT "LAST" MEANS HERE is the terminal that was attached before the one that
-// just ended, which is what `atrium.termPrev` holds. It is not the top of the
-// strip: that list is sorted by name with pinned first, so its last row is
-// whatever the alphabet says and has nothing to do with where you have been.
-//
-// THE REFUSALS ARE THE SAME ONES `waitLoop` MAKES, deliberately. This is the
-// board choosing a terminal for you, which is only welcome when you have not
-// already chosen one yourself. So: not when something is attached, not when
-// you have gone to another view, not into a card that is open in its own
-// window, and never from a popped-out window, which is one session by
-// definition and has no business attaching another.
-//
-// Silence is a valid outcome. If there is no previous terminal, or it is gone
-// too, the pane says nothing attached and the strip is right there. Falling to
-// some other card because one was available would be the board picking at
-// random.
+// Ending a session should leave you somewhere: the terminal before it, if that is still running. Not after a restart,
+// which waits for the same card.
 async function attachLastInstead(gone) {
-  // A window that IS one terminal never falls back, and never writes the
-  // board's slots. Checked before anything is read, so nothing is consumed on
-  // the way to refusing.
+  // A window that is one terminal never falls back, and never writes the board's slots.
   if (termOnly()) return;
 
-  // The card that just ended stops being where you were, whatever happens
-  // next. Leaving it written down means the next reload comes back to a dead
-  // session and waits out the full ninety seconds for it.
+  // The card that just ended stops being where you were, or the next reload waits for it.
   try {
     if (localStorage.getItem("atrium.term") === gone) {
       localStorage.removeItem("atrium.term");
@@ -934,9 +531,7 @@ async function attachLastInstead(gone) {
   if (!prev || prev === gone) { termWait(""); return; }
   if (poppedOut(prev)) { rlog("no fallback: it is in its own window"); return; }
 
-  // SPENT ON BEING USED, whether or not it works out from here. The slot is
-  // one step of history rather than a queue, and an entry that survived a
-  // failed fallback would send the next exit to a session two exits ago.
+  // Spent on being used, or the next exit goes to a session two exits ago.
   try { localStorage.removeItem("atrium.termPrev"); } catch (e) {}
 
   let task = null;
@@ -947,10 +542,7 @@ async function attachLastInstead(gone) {
     termWait("");
     return;
   }
-  // ASKED AGAIN AFTER THE ROUND TRIP. That question went to the daemon and
-  // came back, and in that time you can have clicked a card, left the view or
-  // popped this one out. Attaching on top of any of those is the board
-  // arguing with a decision you just made.
+  // Asked again after the round trip, because you may have clicked somewhere else.
   if (term || termTask || !isViewing("terms") || poppedOut(prev)) return;
   rlog("attaching the terminal you were on before,", prev);
   termWait("");
@@ -1030,6 +622,14 @@ async function waitLoop(card) {
         " archived=" + !!(task && task.archived_at));
     // Archived is gone for good, never supervised again.
     if (task && task.archived_at) { rlog("stopped: the card is archived"); quiet(); return; }
+    // A close leaves the card unarchived and only tags it. The pane says so, and the next reload does not return to it.
+    if (task && termClosedGone(task)) {
+      rlog("stopped: the card is closed");
+      quiet();
+      openTerm(task);
+      try { localStorage.removeItem("atrium.term"); } catch (e) {}
+      return;
+    }
     if (task && task.supervised) { rlog("it is back. attaching"); termWait(""); openTerm(task); return; }
     const listed = err ? listedLive(card) : null;
     if (listed) { rlog("no answer about it, and the list has it running. attaching"); termWait(""); openTerm(listed); return; }
@@ -1053,12 +653,7 @@ function isViewing(name) {
   return !!el && !el.hidden;
 }
 
-// Every dialog says when it closed and what closed it.
-//
-// `close` fires for all of them: the close button, escape, a form submit, and
-// a script calling `close()`. The stack tells them apart, which is the whole
-// point: a settings dialog that shuts by itself while an agent is typing is
-// not something that can be caught by watching.
+// Every dialog says when it closed and what closed it, on the console, because `close` fires for every route.
 document.querySelectorAll("dialog").forEach(d => {
   d.addEventListener("close", () => {
     rlog("dialog closed:", d.id);
@@ -1066,9 +661,7 @@ document.querySelectorAll("dialog").forEach(d => {
 });
 
 
-// A `task` or `task-removed` event in a popped-out window. Only its own card
-// matters. A whole row is taken as it is; anything else re-reads the card,
-// throttled like the board's list. See `onTaskEvent`.
+// A `task` or `task-removed` event in a popped-out window. Only its own card matters. See `onTaskEvent`.
 let soloRow = null;
 function soloTaskEvent(d) {
   if (d && d.id && soloID && !sameCard(d.id, soloID)) return;

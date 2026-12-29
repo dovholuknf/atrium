@@ -247,7 +247,7 @@ func (d *Service) NewContextWakeFor(taskID, path string) string {
 	if err != nil {
 		return text
 	}
-	defer f2.Close()
+	defer func() { _ = f2.Close() }()
 	if _, err := f2.WriteString(section); err != nil {
 		return text
 	}
@@ -391,10 +391,8 @@ type NewContext struct {
 	// acked is set when `atrium ready` came, and cleared when `/clear` was typed. A
 	// rerun of a failed chip resumes after what they say happened.
 	Acked, Cleared bool
-	// prompted is how many times the limit prompt was typed, the last at lastPrompt,
-	// in the turn promptTurn (see cyclePromptDue).
+	// prompted is how many times the limit prompt was typed, the last at lastPrompt.
 	Prompted   int
-	PromptTurn int
 	LastPrompt time.Time
 	// kick wakes the run's wait at once: an ack, a statusline update, a tick.
 	Kick chan struct{}
@@ -581,8 +579,8 @@ func (n *NewContexts) WaitingForAck(taskID string) bool {
 	return cur != nil && cur.Step == NewContextLimit && !cur.Acked
 }
 
-// notePrompt records a limit prompt typed in turn.
-func (n *NewContexts) NotePrompt(taskID string, gen uint64, turn int, at time.Time) bool {
+// notePrompt records a limit prompt typed.
+func (n *NewContexts) NotePrompt(taskID string, gen uint64, at time.Time) bool {
 	n.Mu.Lock()
 	defer n.Mu.Unlock()
 	cur := n.By[taskID]
@@ -590,7 +588,7 @@ func (n *NewContexts) NotePrompt(taskID string, gen uint64, turn int, at time.Ti
 		return false
 	}
 	cur.Prompted++
-	cur.PromptTurn, cur.LastPrompt = turn, at
+	cur.LastPrompt = at
 	return true
 }
 
@@ -1146,7 +1144,8 @@ func (d *Service) CycleAwaitAck(taskID string, gen uint64) error {
 			return fmt.Errorf("input was held for %s waiting for atrium ready, released",
 				since.Round(time.Minute))
 		}
-		if cur.Auto {
+		// Once the prompt is typed the card was told to run `atrium ready`, so the cycle stays to take it.
+		if cur.Auto && cur.Prompted == 0 && !cur.Typing {
 			if task, err := d.St.Get(taskID); err == nil && task != nil {
 				if tokens, _ := d.ContextTokens(task); tokens > 0 && tokens < d.CycleLimit(task) {
 					return ErrCycleUnder
@@ -1230,7 +1229,7 @@ func (d *Service) CyclePrompt(taskID string, gen uint64, c *NewContext) error {
 		d.Nctx.SetTyping(taskID, gen, false)
 		return err
 	}
-	d.Nctx.NotePrompt(taskID, gen, turn, cycleTimeNow())
+	d.Nctx.NotePrompt(taskID, gen, cycleTimeNow())
 	d.Nctx.SetTyping(taskID, gen, false)
 	if err := d.St.AppendEvent(taskID, store.EventPrompted, map[string]any{
 		"text": text, "via": "terminal", "from": NewContextBy, "kind": store.PromptFYI,
@@ -1561,7 +1560,7 @@ func (d *Service) HandoffWritten(taskID, file string, since time.Time, token str
 		return fmt.Errorf("the capture turn ended without %s in %s, so the card should have written it and added the line %s",
 			file, dir, CaptureLine(token))
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return fmt.Errorf("could not read %s in %s: %v", file, dir, err)

@@ -1,6 +1,4 @@
-/* Change requests (js/changereq.js), the Requests view of the repos area. Existing tokens only, so every skin wears it: the
-   same accents per room as the repos views (.hr-a0 to .hr-a4 set --ac), the card and sink surfaces for depth, --warn for the
-   one thing that needs a person. No loops; movement is hover transitions that prefers-reduced-motion turns off. */
+/* Change requests (js/changereq.js), the Requests view of the repos area. */
   .cr-quiet { color: var(--body); margin: 0; overflow-wrap: anywhere; }
   .cr-bar { display: flex; align-items: center; gap: 14px; margin: 0 0 16px; }
   .cr-h2 { margin: 0; font-size: 26px; color: var(--head); letter-spacing: -.01em; }

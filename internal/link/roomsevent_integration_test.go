@@ -90,7 +90,7 @@ func newBench(t *testing.T) *bench {
 	go func() { _ = hub.Serve(ctx, ln) }()
 	proxy := NewProxy(hub, nil, "", nil)
 	front := httptest.NewServer(proxy)
-	t.Cleanup(func() { front.Close(); stop(); ln.Close() })
+	t.Cleanup(func() { front.Close(); stop(); _ = ln.Close() })
 	return &bench{t: t, hub: hub, proxy: proxy, front: front, ctx: ctx, addr: ln.Addr().String()}
 }
 
@@ -284,12 +284,11 @@ func TestAPumpStartsOnTheAttachWithNoTicker(t *testing.T) {
 
 // A room that counts what it is asked, and streams what it is told to.
 type permRoom struct {
-	mu       sync.Mutex
-	gets     int
-	pending  map[string]bool
-	decides  map[string]int
-	say      chan string
-	reasoned string
+	mu      sync.Mutex
+	gets    int
+	pending map[string]bool
+	decides map[string]int
+	say     chan string
 }
 
 func newPermRoom() *permRoom {

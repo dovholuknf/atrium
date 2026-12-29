@@ -12,9 +12,8 @@ document.getElementById("gear").onclick = () => {
   if (typeof loadHubProfile === "function") loadHubProfile();
   if (typeof loadHubPack === "function") loadHubPack();
   if (typeof loadHubTransports === "function") loadHubTransports();
-  // Every field that saves itself, wired once. Here rather than at load
-  // because the panes are cut up at runtime and this is the moment they are
-  // all certain to exist. See `wireSelfSaving`.
+  // Wires every field that saves itself. Here and not at load, because the panes are cut up at runtime. See
+  // `wireSelfSaving`.
   wireSelfSaving();
   flagsAtOpen = flagsSnapshot();
   settingsDlg.showModal();
@@ -54,11 +53,8 @@ function applyUiScale() {
 }
 applyUiScale();
 
-// How much room around things, separately from how big they are.
-//
-// Held in the browser rather than on the daemon, like the text scale and for
-// the same reason: it is about the screen being looked at, and two people on
-// two screens want different answers to it.
+// How much room around things, separately from how big they are. Per browser, because it is about the screen being
+// looked at.
 const DENSITY_KEY = "atrium.density";
 
 function density() {
@@ -100,10 +96,7 @@ applySpinner();
 document.getElementById("s-sweep").addEventListener("change", e => {
   saveHousekeeping("sweep_dead_after", e.target.value);
 });
-// The one setting in the dialog that destroys something, so turning it on is
-// confirmed and turning it off never is. Not skippable: the tick box that
-// stops asking belongs on repeatable questions, and this one is answered about
-// once.
+// Turning this one on destroys something, so it is confirmed every time. Turning it off is not.
 document.getElementById("s-prune").addEventListener("change", async e => {
   const value = e.target.value;
   if (value !== "off") {
@@ -143,12 +136,8 @@ prefLive([UI_SCALE_KEY, DENSITY_KEY, SPINNER_KEY], () => {
   document.getElementById("s-density").value = String(density());
 });
 
-// The grouping controls. Blank code means the defaults, so the boxes are
-// seeded with the defaults as a starting point rather than left empty.
-//
-// WHICH TAB THESE SET. Every tab keeps its own grouping, so the pickers carry a tab selector at the top of the section.
-// It opens on the tab the dialog was opened from (see `paintSettings`) and stays where it was put until the dialog opens
-// again.
+// The grouping controls, seeded with the defaults. Every tab keeps its own grouping, so a tab selector says which one
+// these set. It opens on the tab the dialog was opened from.
 let groupViewPick = "";
 function settingsGroupView() { return GROUP_VIEWS.includes(groupViewPick) ? groupViewPick : groupView(); }
 
@@ -197,53 +186,20 @@ function toggleGrouping() {
   paintGroupSegs();
 }
 
-// The same on/off, on the board and on the stack, where you are actually
-// looking when you decide you want it.
-//
-// One setting behind both, so turning grouping off on the stack turns it off
-// on the board too. Grouping is a way of reading the same cards, not a
-// property of one screen.
-// ── settings that save themselves ───────────────────────────────────────────
-//
-// EIGHT SAVE BUTTONS ON ONE PANE was the state of `this machine`, one beside
-// every box, each a different width because the box in front of it was. The
-// pane read as a form to be filled in and submitted, which it is not: these
-// are independent settings and each one is done the moment you have typed it.
-//
-// A `change` event, which fires on blur and only when the value actually
-// changed. Tabbing through the pane saves nothing. Typing and leaving saves
-// once. The existing save functions are unchanged and still say what happened,
-// so a failure is still a toast rather than a silent loss.
-//
-// `data-saves` names the function on the element. Wiring it from the markup
-// keeps the list of what-saves-what next to the fields rather than in a table
-// here that has to be kept in step with them.
-// settingsRoom is which machine a pane is editing, asked once per opening.
-//
-// MOSTLY UNUSED NOW, and kept for the one case left. The per-machine settings
-// moved behind each room's own cog, where the room is not a question: you
-// opened that room's pane, so it is that room, and `openRoomCog` sets the write
-// scope before a field is ever touched. This remains for a self-saving field
-// that is still in the settings dialog and belongs to a machine.
+// Settings that save themselves, on `change`, which fires on blur and only when the value changed. `data-saves` names
+// the save function, which says what happened.
 let settingsRoom = "";
 
 function wireSelfSaving() {
-  // BOTH DIALOGS. The machine settings live behind a room's cog and the board's
-  // own live in settings, and both hold fields that save themselves. Wiring
-  // only the first is how those nine boxes silently stopped saving when they
-  // moved: nothing threw, nothing logged, and every edit was simply dropped.
+  // Both dialogs: the machine settings behind a room's cog, and the board's own. Both hold fields that save themselves.
   document.querySelectorAll("#settings [data-saves], #roomcfg [data-saves]").forEach(el => {
     if (el.dataset.wired) return;
     el.dataset.wired = "1";
     el.addEventListener("change", async () => {
       const fn = window[el.dataset.saves];
       if (typeof fn !== "function") return;
-      // WHICH MACHINE, when the board is looking at all of them. A hub with two
-      // rooms refuses a write that names none.
-      //
-      // Skipped entirely for a field in a room's own pane: the room is already
-      // decided and already set, and asking there would be asking somebody to
-      // name the room whose name is in the title of the dialog they are in.
+      // Which machine, when the board is looking at all of them, because a hub with two rooms refuses a write that
+      // names none. Skipped for a field in a room's own pane.
       const inRoomPane = !!el.closest("#roomcfg");
       if (!inRoomPane && typeof hubIsHub !== "undefined" && hubIsHub &&
           typeof roomNow === "function" && !roomNow()) {
@@ -262,9 +218,7 @@ function wireSelfSaving() {
   });
 }
 
-// A GREEN EDGE FOR A MOMENT. The save functions toast, which says what
-// happened but not WHERE, and on a pane of nine boxes "saved" alone leaves you
-// checking you edited the one you meant.
+// A green edge for a moment, to show which field was saved.
 function flashSaved(el) {
   el.classList.add("justsaved");
   setTimeout(() => el.classList.remove("justsaved"), 1400);
@@ -278,10 +232,7 @@ function paintGroupSegs() {
       "your own named buckets. the + button adds one, and a card's menu files " +
       "it into one. every group is a tag under the hood, so the choices stick " +
       "across browsers"],
-    // `by age`, not `by when`. There is a SORT control beside this one, and
-    // `by when` reads as an answer to that: it sounds like an ordering, so
-    // pressing it and getting five headings looks like sorting that did not
-    // work. It cuts the cards into age buckets, which is what age means.
+    // `by age` and not `by when`, which reads as a sort.
     ["recency", "by age",
       "1h, 4h, today, yesterday, this week, this month, and everything older, which is dormant"],
     ["off", "off", "one flat list, in the order the sort above put them"]
@@ -289,17 +240,12 @@ function paintGroupSegs() {
   const htmlFor = (mode, view) => opts.map(([v, label, title]) =>
     `<button class="${v === mode ? "on" : ""}" data-group="${v}" onclick="setGroupMode('${v}', '${view}')"
        data-tip="${esc(title)}">${esc(label)}</button>`).join("");
-  // A `+ new group` button rides beside the picker when `custom` is on.
-  // Drawn in the same host as the picker so it sits alongside the mode
-  // buttons and disappears the moment another mode is chosen: an add
-  // button for a mode that is off does nothing anybody expects.
+  // A `+ new group` button beside the picker, only while `custom` is on.
   const plusFor = mode => mode === "custom"
     ? `<button class="groupplus" onclick="addCustomGroup()"
          data-tip="add a group. it is a tag under the hood: files a card into this bucket by tagging it">+ new group</button>`
     : "";
-  // The strip is the third. It is rebuilt wholesale on every render, so it
-  // calls this afterwards rather than relying on having been painted once.
-  // EACH STRIP SHOWS ITS OWN TAB'S SETTING.
+  // The strip is rebuilt on every render, so it calls this afterwards. Each strip shows its own tab's setting.
   [["stack-group", "stack"], ["board-group", "board"], ["term-group", "terms"], ["term-drawer-group", "terms"]].forEach(([id, view]) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -309,25 +255,13 @@ function paintGroupSegs() {
   });
 }
 
-// Global auto mode: every session, including ones that do not exist yet.
-//
-// Held by the daemon rather than the browser, so it is one answer for the
-// machine and it survives a restart. A restart is not consent to start asking
-// again, and it is not consent to keep approving either: it is whatever it
-// was when you left.
+// Global auto mode: every session, including ones that do not exist yet. Held by the daemon, so it is one answer for
+// the machine and it survives a restart.
 let globalAuto = false;
-// Seconds left on a deadline, sent by the daemon rather than worked out from a
-// timestamp here. A clock a few minutes out between the browser and the
-// machine is ordinary, and it would show as a switch that expired in the
-// future.
+// Seconds left on a deadline, sent by the daemon, because the browser's clock may be off.
 let globalAutoLeft = 0;
-// Whether a settings read has ever landed in this page, and whether the last
-// one failed. A hub that was just restarted answers `/v1/settings` with a 409
-// until a room attaches, and a room scope whose room is not back yet fails the
-// same way. The button used to be painted only by a read that landed, so a
-// failed one left an empty pill in the header. It now says it does not know,
-// or that what it shows is the last answer, and the poll re-reads until one
-// lands. See `refresh` and `loadHubRooms`.
+// Whether a settings read has ever landed in this page, and whether the last one failed. A hub that was just restarted
+// answers `/v1/settings` with a 409 until a room attaches, and the button has to say it does not know.
 let globalAutoRead = false;
 let globalAutoStale = false;
 function globalAutoNeedsRead() { return globalAutoStale; }
@@ -342,9 +276,7 @@ function paintGlobalAuto() {
     return;
   }
   b.className = (globalAuto ? "gauto on" : "gauto") + (globalAutoStale ? " stale" : "");
-  // How long is left goes ON the switch, not behind it. The whole reason a
-  // deadline exists is that "approving everything" is easy to leave on, and a
-  // reminder you have to hover over is not a reminder.
+  // How long is left goes on the switch, because "approving everything" is easy to leave on.
   b.textContent = globalAuto
     ? (globalAutoLeft ? "approving everything, " + leftLabel(globalAutoLeft) : "approving everything")
     : "asking";
@@ -374,11 +306,8 @@ async function loadGlobalAuto() {
     const s = await api("/v1/settings");
     globalAuto = !!s.global_auto;
     globalAutoLeft = s.global_auto_seconds || 0;
-    // Re-wear the scope's skin off this same read. Called on every stream
-    // reopen (see connect), which is when a hub that was down or still
-    // attaching rooms first answers settings, so a skin the load-time read
-    // could not fetch heals here rather than staying dark until a reload. Uses
-    // this fetch rather than a second one. See `applyResolvedSkin`.
+    // Puts the scope's skin on from this same read. Called on every stream reopen, so a skin the first read could not
+    // fetch heals here.
     globalAutoRead = true;
     globalAutoStale = false;
     if (typeof applyResolvedSkin === "function") applyResolvedSkin(s);
@@ -390,9 +319,7 @@ async function loadGlobalAuto() {
   paintGlobalAuto();
 }
 
-// A failed read retries on its own backoff, 2s doubling to 30s, only while it
-// is stale. It used to ride the 10s poll, and the board no longer polls. One
-// timer at a time.
+// A failed read retries on its own backoff, 2s doubling to 30s, only while it is stale. One timer at a time.
 let globalAutoRetryMs = 0;
 let globalAutoRetryTimer = null;
 function globalAutoRetry() {
@@ -404,18 +331,8 @@ function globalAutoRetry() {
   }, globalAutoRetryMs);
 }
 
-// Turning it ON asks; turning it off never does. The confirmation is not
-// skippable, since this is the widest thing on the board.
-//
-// It asks HOW LONG rather than whether, because the honest answer is nearly
-// always "while I do this one thing" and the only reminder it used to have was
-// a badge. "Until I turn it off" is still there and still means it: a switch
-// that could only be temporary would just be a shorter lie.
-//
-// Enter takes the last button, so an hour is what a reflex gets.
-//
-// One at a time, so a second press while the first is asking or posting does
-// not flip it straight back. See oneAtATime in js/core.js.
+// Turning it on asks for how long, and cannot be skipped. Turning it off never asks. Enter takes the last button, an
+// hour. One at a time, so a second press does not flip it back (see oneAtATime in js/core.js).
 function toggleGlobalAuto() { return oneAtATime("global-auto", toggleGlobalAutoNow); }
 
 async function toggleGlobalAutoNow() {
@@ -454,15 +371,10 @@ async function toggleGlobalAutoNow() {
     return;
   }
   paintGlobalAuto();
-  // Immediately, not on the next poll. The drain has already answered
-  // everything that was queued, and refresh is what retires the toasts and OS
-  // notifications those requests raised. Five seconds of growlers shouting
-  // about requests that have just been approved is the switch looking broken
-  // at exactly the moment it worked.
+  // At once and not on the next poll, because the drain has answered everything queued and refresh retires those
+  // alerts.
   refresh();
-  // The drained count is said out loud. Those requests were sitting in front
-  // of you a second ago and they have just been answered on your behalf, which
-  // you should hear about from the thing that did it.
+  // The drained count is said, because those requests were just answered on your behalf.
   const drained = on && s.drained
     ? ` ${s.drained} request${s.drained === 1 ? "" : "s"} that ${
         s.drained === 1 ? "was" : "were"} already waiting ${

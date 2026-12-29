@@ -16,11 +16,12 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/atomicfile"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // `atrium move <card> --from <room> --to <room>`: the driver of a move between rooms, over the room routes of
-// daemon/moveroutes.go. docs/rnd/room-move-spike.md is the design, and docs/rnd/room-handoff-design.md section 3
-// the order. Every request goes to a room, through the hub by X-Atrium-Room or straight to the room's own board.
+// daemon/moveroutes.go. See docs/rnd/room-move-spike.md, and docs/rnd/room-handoff-design.md section 3 for the order.
+// Every request goes to a room, through the hub by X-Atrium-Room or straight to the room's own board.
 
 type Opts struct {
 	BoardURL, From, To, FromURL, ToURL, Repo string
@@ -322,6 +323,9 @@ func Run(out io.Writer, card string, o Opts) error {
 			fails = append(fails, to+" has no runner "+t.Runner)
 		}
 	}
+	if o.Check && t.MovedTo == "" {
+		fails = append(fails, precheck(a, t.ID, o)...)
+	}
 	if len(fails) > 0 {
 		return fmt.Errorf("refused, nothing moved:\n  %s", strings.Join(fails, "\n  "))
 	}
@@ -417,7 +421,7 @@ func Run(out io.Writer, card string, o Opts) error {
 		return fail(err)
 	}
 	if pack.Skipped != "" {
-		return fail(fmt.Errorf("%s: a move carries the card's branch, so the card has to be in a git worktree", pack.Skipped))
+		return fail(noBranch(pack.Skipped))
 	}
 	slug := strings.TrimSpace(o.Repo)
 	if pack.Skipped == "" {
@@ -459,7 +463,7 @@ func Run(out io.Writer, card string, o Opts) error {
 		if err := rec.stopAt(stepWorktree, o.StopAfter); err != nil {
 			return err
 		}
-		say("branch %s at %s carried to %s:%s (%d bytes)", pack.Branch, short(pack.Tip), to, wt.Cwd, len(pack.Git))
+		say("branch %s at %s carried to %s:%s (%d bytes)", pack.Branch, text.Shorten(pack.Tip, 9), to, wt.Cwd, len(pack.Git))
 	}
 
 	var bundle map[string]any
@@ -530,6 +534,31 @@ func Run(out io.Writer, card string, o Opts) error {
 		return err
 	}
 	return finishMove(out, rec, o.StopAfter, o.Wait)
+}
+
+// precheck is what the source room would refuse once the card is frozen, asked without freezing it.
+func precheck(a moveTarget, id string, o Opts) []string {
+	var got struct {
+		Failures []string `json:"failures"`
+		Skipped  string   `json:"skipped"`
+		Origin   string   `json:"origin"`
+	}
+	if err := a.step("precheck", map[string]any{"id": id, "wip": o.Wip}, &got); err != nil {
+		return []string{"cannot check the card on " + a.name + ": " + err.Error()}
+	}
+	fails := got.Failures
+	if got.Skipped != "" {
+		fails = append(fails, noBranch(got.Skipped).Error())
+	} else if strings.TrimSpace(o.Repo) == "" {
+		if _, err := RepoFromRemote(got.Origin); err != nil {
+			fails = append(fails, err.Error())
+		}
+	}
+	return fails
+}
+
+func noBranch(why string) error {
+	return fmt.Errorf("%s: a move carries the card's branch, so the card has to be in a git worktree", why)
 }
 
 // finishMove is the cut-over, from stepLaunched on. Every step is idempotent, so a resume runs it all again.
@@ -700,13 +729,6 @@ func movePrompt(from, to, oldCwd, newCwd string, wip bool) string {
 			" as uncommitted changes if you want that.", to)
 	}
 	return p + " Read HANDOFF.*.md and BRIEF.md if they are there, then carry on with your task."
-}
-
-func short(sha string) string {
-	if len(sha) > 9 {
-		return sha[:9]
-	}
-	return sha
 }
 
 // errMoveUnreachable is a room that gave no answer at all. A launched move waits for it rather than undoing what it

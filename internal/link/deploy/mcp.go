@@ -16,6 +16,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/address"
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/link/ctl"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -107,10 +108,33 @@ type MCP struct {
 	ctl.Caller
 	// Settings is the hub's settings, where requests and the owner are kept. Nil on a hub with no store.
 	Settings func() Settings
-	// Mu serialises a room's requests. It is the control server's, so every MCP made from it shares one.
+	// Mu names the control server in roomLocks, so every MCP made from it shares its room locks.
 	Mu *sync.Mutex
 	// Say sends a message to a card as the caller.
 	Say func(ctx context.Context, req *mcp.CallToolRequest, to, text string) error
+}
+
+type roomLockKey struct {
+	server *sync.Mutex
+	room   string
+}
+
+// Package-level because an MCP is made per call.
+var (
+	roomLocksMu sync.Mutex
+	roomLocks   = map[roomLockKey]*sync.Mutex{}
+)
+
+func (c *MCP) roomLock(room string) *sync.Mutex {
+	roomLocksMu.Lock()
+	defer roomLocksMu.Unlock()
+	key := roomLockKey{c.Mu, wire.LowerASCII(room)}
+	mu := roomLocks[key]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		roomLocks[key] = mu
+	}
+	return mu
 }
 
 func DescribeDeploy(req *mcp.CallToolRequest, in DeployInput, out DeployOutput) (string, string, bool) {
@@ -213,17 +237,18 @@ func (c *MCP) deployRequest(ctx context.Context, req *mcp.CallToolRequest, in De
 	if why == "" {
 		return nil, out, errors.New("say what the deploy is for")
 	}
-	c.Mu.Lock()
+	mu := c.roomLock(out.Room)
+	mu.Lock()
 	rec, view, err := c.loadRequests(ctx, out.Room)
 	if err != nil {
-		c.Mu.Unlock()
+		mu.Unlock()
 		return nil, out, err
 	}
 	first := len(rec.Pending) == 0
 	rec.Pending = append(rec.Pending, deployAsk{By: orUnnamed(ctl.AgentOf(req)), Why: why,
 		SHA: strings.TrimSpace(in.SHA), At: time.Now().UTC().Format(time.RFC3339)})
 	err = c.saveRequests(out.Room, rec)
-	c.Mu.Unlock()
+	mu.Unlock()
 	if err != nil {
 		return nil, out, err
 	}
@@ -284,8 +309,9 @@ func (c *MCP) deployStart(ctx context.Context, req *mcp.CallToolRequest, in Depl
 	if !c.isOwner(ctx, req, out.Owner) {
 		return nil, out, &ctl.RefusedError{Msg: "only the deploy owner (" + orUnnamed(out.Owner) + ") starts a deploy"}
 	}
-	c.Mu.Lock()
-	defer c.Mu.Unlock()
+	mu := c.roomLock(out.Room)
+	mu.Lock()
+	defer mu.Unlock()
 	rec, _, err := c.loadRequests(ctx, out.Room)
 	if err != nil {
 		return nil, out, err
@@ -364,8 +390,9 @@ func (c *MCP) deployCancel(ctx context.Context, req *mcp.CallToolRequest, in Dep
 	if !c.isOwner(ctx, req, out.Owner) {
 		return nil, out, &ctl.RefusedError{Msg: "only the deploy owner calls a deploy off"}
 	}
-	c.Mu.Lock()
-	defer c.Mu.Unlock()
+	mu := c.roomLock(out.Room)
+	mu.Lock()
+	defer mu.Unlock()
 	// Read before the lift, which would otherwise settle the running deploy as over.
 	rec, _, err := c.loadRequests(ctx, out.Room)
 	if err != nil {
@@ -389,12 +416,13 @@ func (c *MCP) deployCancel(ctx context.Context, req *mcp.CallToolRequest, in Dep
 }
 
 func (c *MCP) deployStatus(ctx context.Context, out DeployOutput) (*mcp.CallToolResult, DeployOutput, error) {
-	c.Mu.Lock()
+	mu := c.roomLock(out.Room)
+	mu.Lock()
 	rec, view, err := c.loadRequests(ctx, out.Room)
 	if err == nil {
 		err = c.saveRequests(out.Room, rec)
 	}
-	c.Mu.Unlock()
+	mu.Unlock()
 	if err != nil {
 		return nil, out, err
 	}
@@ -415,8 +443,7 @@ func (c *MCP) deployStatus(ctx context.Context, out DeployOutput) (*mcp.CallTool
 // is not something a board reached over an overlay decides. Empty clears it.
 func (p *Service) ServeDeployOwner(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, msg string) {
-		w.WriteHeader(code)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		jsonio.Fail(w, code, msg)
 	}
 	st := p.Settings()
 	if st == nil {

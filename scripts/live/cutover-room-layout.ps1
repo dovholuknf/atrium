@@ -1,6 +1,6 @@
 # One-shot move of sg4's two rooms, claude-sg4 and sg4-control, into one folder per room under $AtriumRoot.
 #
-# RUN FROM A PLAIN POWERSHELL WINDOW. It stops both rooms, both pty hosts and the hub, so a shell inside any of them
+# Run it from a plain PowerShell window. It stops both rooms, both pty hosts and the hub, so a shell inside any of them
 # dies halfway through.
 #
 #     pwsh -File <repo>\scripts\live\cutover-room-layout.ps1 -From <new atrium.exe>

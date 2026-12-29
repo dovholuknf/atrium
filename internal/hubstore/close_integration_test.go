@@ -15,7 +15,7 @@ func openClosable(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -36,8 +36,8 @@ func TestCloseWaitsForACallInFlight(t *testing.T) {
 	closed := make(chan error, 1)
 	go func() { closed <- s.Close() }()
 	select {
-	case <-closed:
-		t.Fatal("Close returned while a call was still running")
+	case err := <-closed:
+		t.Fatalf("Close returned %v while a call was still running", err)
 	case <-time.After(100 * time.Millisecond):
 	}
 

@@ -44,7 +44,7 @@ func TestGitWriteYieldIsBounded(t *testing.T) {
 
 func TestAGitWriteHeldInTheYieldIsNotAnIdleRoom(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
+	defer func() { _ = a.Close() }()
 	go func() { _, _ = io.Copy(io.Discard, b) }()
 	r := &Room{}
 	r.pace.lastAt = time.Now()
@@ -80,7 +80,7 @@ func TestARelayHoldsTheYieldUntilItsReply(t *testing.T) {
 	r := &Room{Name: "room-g", up: true, Dial: pipeDialer{a}, T: DefaultTimings()}
 	held := make(chan int32, 1)
 	go func() {
-		defer b.Close()
+		defer func() { _ = b.Close() }()
 		dec := json.NewDecoder(b)
 		var v json.RawMessage
 		_ = dec.Decode(&v)

@@ -1,8 +1,8 @@
-// Package sqlguard is the "storage failure halts" rule, once, for every SQLite store in atrium.
+// Package sqlguard is the "storage failure halts" rule for every SQLite store in atrium.
 //
 // A Guard runs each database operation, retries contention, hands back what is an answer (no rows, a constraint, a
 // deliberate refusal, a caller that gave up) and halts on anything else. Open does the pragmas and the integrity
-// check. Each store keeps its own schema, migrations and the OnHalt it tells its daemon with.
+// check. Each store keeps its own schema, migrations and OnHalt.
 package sqlguard
 
 import (

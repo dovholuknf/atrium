@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // The hub's own git store: bare repositories at `<git.store>/<host>/<owner>/<repo>.git`, one per
@@ -328,7 +329,7 @@ func (s *Store) reftable(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	_, err = s.h.runner().GitEnv(ctx, "", s.env(), gitexec.Init{Quiet: true, Bare: true, RefFormat: "reftable",
 		Dir: filepath.Join(tmp, "p.git")})
 	return err == nil
@@ -346,7 +347,7 @@ func (s *Store) scratchEnv(dir string) ([]string, func(), error) {
 		return nil, nil, err
 	}
 	return append(s.env(), "GIT_OBJECT_DIRECTORY="+filepath.ToSlash(tmp),
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.ToSlash(filepath.Join(dir, "objects"))), func() { os.RemoveAll(tmp) }, nil
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.ToSlash(filepath.Join(dir, "objects"))), func() { _ = os.RemoveAll(tmp) }, nil
 }
 
 // gitc is git with each "key=value" of config set for this command alone.
@@ -405,7 +406,7 @@ func (s *Store) Init(ctx context.Context, rawURL string) (InitResult, error) {
 		s.RefreshView()
 	}
 	s.h.audit("", "git-store-init", fmt.Sprintf("%s created=%v seeded=%v main=%s",
-		res.Repo, res.Created, res.Seeded, short(res.Main)))
+		res.Repo, res.Created, res.Seeded, text.Shorten(res.Main, 12)))
 	return res, nil
 }
 
@@ -665,7 +666,7 @@ func (s *Store) whyNot(ref Ref, err error) string {
 	return "the forge could not be reached (" + line + "), so " + PushMain + " Or " + RerunInit
 }
 
-// â”€â”€ what the board lists â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── what the board lists ──
 
 // MainView is main in a repository's listing.
 type MainView struct {

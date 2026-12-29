@@ -1,31 +1,8 @@
-// ── the launch dialog's `repo` list ─────────────────────
-//
-// docs/changes/launch-repo-picker.md. `repo` opens a panel INSIDE the launch dialog, never a second modal over it:
-//
-//   this room's checkouts   GET /v1/checkouts, which the room builds from the directories of its own cards (live,
-//                           finished and history), each resolved to its repository and worktree by reading .git, newest
-//                           use first. Picking one fills the working directory.
-//   the hub's repos         GET /_hub/git/repos, the same data as the repos tab (js/hubrepos.js). One this room has a
-//                           list, deduplicated by host/org/repo with the checkouts: ONE LIST, one row per repository,
-//                           the host/org/repo slug and nothing else (a checkout with no slug, its folder name).
-//
-// PICKING A ROW FILLS THE DIRECTORY, whatever the row is (docs/changes/repo-picker-just-pick.md):
-//   a repo the room has        its checkout.
-//   a repo only the hub has    POST /v1/checkouts/clone makes the clone on that room from the hub's copy, never a forge,
-//                              into <scm root>/<host>/<org>/<repo>.
-//   a repo neither has         typed in the filter as host/org/repo or a URL. POST /_hub/git/init makes the hub clone it
-//                              from the forge first, then the room clones from the hub. Only the hub talks to a forge.
-// A failure of either clone is a line in the dialog.
-//
-// THE ROOM SELECT DECIDES WHICH ROOM. Both the list and a clone go to the room the dialog's room control names, in
-// `X-Atrium-Room`, and changing the control repaints the list.
-//
-// FAST. Nothing here waits on a disk or a process: the room answers /v1/checkouts from memory and the hub answers its
-// repos from a snapshot. The last answers are kept per room and drawn at once on the next open, and the read that
-// follows repaints only when it changed. A filter box narrows what is drawn and never reads again.
-//
-// NOTHING IN THIS FILE ASKS FOR PROVIDERS. A provider is still how a PR or branch worktree finds its repository, but
-// the launch dialog no longer needs one to offer a list.
+// The launch dialog's `repo` list, inside the dialog. See docs/changes/launch-repo-picker.md. One list, one row per
+// repository, from this room's checkouts (GET /v1/checkouts) and the hub's repos (GET /_hub/git/repos). Picking a row
+// fills the directory: a repo the room has is its checkout, one only the hub has is cloned from the hub, and one
+// neither has is cloned onto the hub first. Both go to the room the dialog names, in `X-Atrium-Room`. The last answers
+// are kept per room and drawn at once, and the filter box never reads again.
 
 // What was last read, by room name ("" for a board with no hub), so reopening paints before the network answers.
 const launchRepoMemo = {};
@@ -40,6 +17,18 @@ function launchRepoHeaders(room, extra) {
   const h = Object.assign({}, extra || {});
   if (room) h["X-Atrium-Room"] = room;
   return h;
+}
+
+// launchConfirmed is api() for a launch: a room that is draining refuses a new card, and the human's yes to the confirm
+// sends it again with the approval header.
+async function launchConfirmed(path, opts) {
+  try {
+    return await api(path, opts);
+  } catch (e) {
+    if (!/is draining/.test(e.message) || !confirm("This room is draining. Launch here anyway?")) throw e;
+    const headers = Object.assign({}, opts.headers, { "X-Atrium-Drain-Approved": "yes" });
+    return api(path, Object.assign({}, opts, { headers }));
+  }
 }
 
 function newWorkSay(text, warn) {
@@ -59,9 +48,8 @@ function toggleNewWork() {
 const launchRepoSlug = r => [r.host, r.owner, r.repo].join("/").toLowerCase().replace(/^github\.com\//, "github/");
 const launchRepoKey = s => (s || "").toLowerCase().replace(/^github\.com\//, "github/");
 
-// The rows to draw, one per repository: a repo this room has a checkout of uses that checkout (the main one rather than
-// a linked worktree, else the newest), then the hub's repos this room has none of. A checkout with no forge name is its
-// own row, keyed by where it lives.
+// The rows to draw, one per repository: this room's checkout (the main one, else the newest), then the hub's repos this
+// room has none of. A checkout with no forge name is its own row.
 function launchRepoRows(memo) {
   const rows = [];
   const at = new Map();
@@ -78,9 +66,8 @@ function launchRepoRows(memo) {
   return rows;
 }
 
-// What the operator typed, read as a repository the hub may not have yet: host/org/repo or a URL. Null when it is
-// neither. The server checks it again, this only decides whether to offer the row.
-// Every form a person copies is read by the one parser, `parseRepoText` in js/repolink.js.
+// What the operator typed, read as a repository the hub may not have yet, or null. This only decides whether to offer
+// the row, and the server checks it again. The parser is `parseRepoText` in js/repolink.js.
 function launchRepoTyped(q) {
   return parseRepoText(q, false);
 }
@@ -184,9 +171,8 @@ function useLaunchRepoPath(path) {
   into.focus();
 }
 
-// Picking a row fills the directory. A repo the room has is its checkout. One it lacks is cloned from the hub first, and
-// one the hub lacks is cloned onto the hub from the forge before that: only the hub talks to a forge. A failure is a
-// line in the dialog, which stays as it was.
+// Picking a row fills the directory. A repo this room lacks is cloned from the hub first, and one the hub lacks is
+// cloned from the forge before that, because only the hub talks to a forge. A failure is a line in the dialog.
 async function pickLaunchRepo(row, el) {
   if (!row) return;
   if (row.path) { useLaunchRepoPath(row.path); return; }
@@ -233,9 +219,8 @@ async function cloneFromHub(slug, hubLacks) {
   toast(out.state === "existing" ? "already there" : "cloned from the hub", out.path);
   useLaunchRepoPath(out.path);
 }
-// A repo nobody here holds, before `start new work` can branch it: the hub fetches it from the forge (the same
-// /_hub/git/init as cloneFromHub), then the room clones it from the hub with no worktree and no card (`prepare`).
-// False, with the reason in the dialog, when either refused.
+// A repo nobody here holds: the hub fetches it from the forge (/_hub/git/init), then the room clones it from the hub
+// with no worktree and no card (`prepare`). False, with the reason in the dialog, when either refused.
 async function fetchTypedRepo(t, room) {
   try {
     if (typeof hubIsHub !== "undefined" && hubIsHub) {

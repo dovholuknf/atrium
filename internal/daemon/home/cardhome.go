@@ -387,6 +387,9 @@ func AddHomeWorktree(clone string, dd HomeDirs, branch, base, slug string, env [
 	if _, err := shared.GitIn(clone, gitexec.CheckRefFormat{Name: branch, Branch: true}); err != nil {
 		return "", "", fmt.Errorf("%q is not a branch name: %v", branch, err)
 	}
+	if _, err := shared.GitIn(clone, gitexec.RevParseGitDirs{GitDir: true}); err != nil {
+		return "", "", gitRefusal(clone, err)
+	}
 	fromDefault := false
 	if base = strings.TrimSpace(base); base == "" {
 		base, fromDefault = DefaultBase(clone), true
@@ -426,6 +429,23 @@ func AddHomeWorktree(clone string, dd HomeDirs, branch, base, slug string, env [
 	return branch, base, WrapGit("add the worktree", err)
 }
 
+// gitRefusal is git's own reason a clone cannot be read, and for another account's checkout the command that lets it
+// through, because every later git call here swallows its error and reads as a missing branch.
+func gitRefusal(clone string, err error) error {
+	if strings.Contains(err.Error(), "dubious ownership") {
+		return fmt.Errorf("git refuses %s: %v. as the account the room runs as, run `git config --global --add "+
+			"safe.directory %s`, then launch again", clone, err, filepath.ToSlash(clone))
+	}
+	return fmt.Errorf("git cannot read %s: %v", clone, err)
+}
+
+// notOnHub is a fetch the hub answered with a missing repository, as when the clone's hub remote names another
+// atrium or a repo this hub never held. An unreachable hub is not this.
+func notOnHub(err error) bool {
+	m := strings.ToLower(err.Error())
+	return strings.Contains(m, "' not found") || strings.Contains(m, "returned error: 404")
+}
+
 // freshHubBase is the hub's claude/main, fetched now, for a clone that has a hub remote, because the clone's own
 // claude/main can be weeks behind. A fetch that fails refuses the launch rather than branching from stale code.
 func freshHubBase(clone, base string, env []string) (string, error) {
@@ -441,6 +461,10 @@ func freshHubBase(clone, base string, env []string) (string, error) {
 	const tip = "hub/" + shared.DefaultCullInto
 	spec := "+refs/heads/" + shared.DefaultCullInto + ":refs/remotes/" + tip
 	if _, err := shared.GitWith(gitexec.Opts{Dir: clone, Env: env}, gitexec.Fetch{Remote: "hub", Refspecs: []string{spec}, NoTags: true, Quiet: true}); err != nil {
+		if notOnHub(err) && localBranch(clone, base) {
+			log.Printf("[atrium] this hub does not hold %s, so the copy is based on the clone's own %s: %v", clone, base, err)
+			return base, nil
+		}
 		return "", fmt.Errorf("the hub's %s could not be fetched, so this launch would start from a stale one: %v", shared.DefaultCullInto, err)
 	}
 	return tip, nil
@@ -903,6 +927,14 @@ func HomeBytes(path string) int64 {
 	return wtfree.DirSize(context.Background(), filepath.FromSlash(path))
 }
 
+// ClonePlace is the forge, org and repo folders a worktree home of the clone goes under.
+func ClonePlace(clone string) []string {
+	if ref, ok := OriginRef(clone); ok {
+		return []string{ref.Host, ref.Owner, ref.Repo}
+	}
+	return []string{"local", "local", filepath.Base(clone)}
+}
+
 // launchHome makes the home a launch asked for. A worktree home adds `work/` to the clone named by repo, a scratch home
 // wears the keep-open tag as a scratch launch does, and a throwaway home is removed when its runner exits.
 func (d *Service) LaunchHome(kind string, req *shared.LaunchRequest) (store.CardHome, HomeDirs, error) {
@@ -921,10 +953,7 @@ func (d *Service) LaunchHome(kind string, req *shared.LaunchRequest) (store.Card
 	}
 	var place []string
 	if kind == store.CardHomeWorktree {
-		place = []string{"local", "local", filepath.Base(clone)}
-		if ref, ok := OriginRef(clone); ok {
-			place = []string{ref.Host, ref.Owner, ref.Repo}
-		}
+		place = ClonePlace(clone)
 	}
 	row, dd, err := d.MakeFlatHome(kind, req.Title, leaf, place...)
 	if err != nil {

@@ -363,8 +363,6 @@ func TestPRWorktreeFetchFailureSentence(t *testing.T) {
 	}
 }
 
-// A HEAD IN THE HUB'S STORE is fetched over the room's loopback, http alone and with no credential helper, even when
-// the forge has one.
 func TestAHubHeadIsFetchedWithNoCredential(t *testing.T) {
 	t.Parallel()
 	spec := forge.FetchSpec{Remote: "http://127.0.0.1:9/tok/git/hub/github/o/r.git", Refspec: "refs/atrium/pr/7",
@@ -399,7 +397,6 @@ func TestPRWorktreeWithAHubReadsTheHeadFromTheHubsStore(t *testing.T) {
 	}
 }
 
-// THE HUB PLACES BY HOST, so a provider with another name on this room still takes the PR.
 func TestPRWorktreeFindsTheProviderByHost(t *testing.T) {
 	t.Parallel()
 	hn := newPRHarness(t, &fakeForge{pr: forge.PR{HeadRef: "feat"}})

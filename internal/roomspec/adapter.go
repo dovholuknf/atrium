@@ -8,12 +8,11 @@ import (
 	"strings"
 )
 
-// Adapter is everything that differs between operating systems, and nothing else. What does not differ (the layout, the
-// settings, the pack contents, the plan, the exit codes) is code that does not branch on the OS.
+// Adapter is everything that differs between operating systems, and nothing else.
 //
-// Every path an Adapter takes or returns is forward-slash ("V:/a", "/srv/a"). Native spells one the way the OS does, and is used
-// only for text a person runs. An Adapter never runs a command and never changes the machine itself: GrantExamine RETURNS the
-// lines for an administrator, and the room never runs escalation.
+// Every path an Adapter takes or returns is forward-slash ("V:/a", "/srv/a"). Native spells one the way the OS does,
+// for text a person runs. An Adapter never runs a command and never changes the machine: GrantExamine returns the lines
+// for an administrator.
 type Adapter interface {
 	OS() string
 	// Newline is the line ending of the files this OS keeps (the tool config files).

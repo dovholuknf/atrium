@@ -31,6 +31,9 @@ message all end the turn as before, with one line on stderr. It blocks at most o
 the answer go), and it corrects rather than prevents, since the reply is written before the Stop fires. A rule naming
 `reply` and a tool call in one set fails the load, and `reply` rules never answer a tool call.
 
+`scope: "end"` reads only the last paragraph, and nothing when the reply holds an Open Questions block or its last line
+is a question. `reply-ends-on-promise` uses it, so a block never pushes an agent to act on what it just asked.
+
 ## Invariants
 
 1. **OFF unless `ATRIUM_GUARD` says on.** Only `on`, `1`, `true` or `yes` turn it on. Switching a machine over is the

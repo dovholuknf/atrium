@@ -1,15 +1,6 @@
-// The usage tab, grouped by department or director, and tokens per accepted item.
-//
-// GET /v1/usage?group=dept|launcher adds `groups` ({key: sums}) to every bucket
-// (internal/api/usage.go). The key "" is a card with no department, or one the
-// operator launched; "@before" is a row written before the room kept either.
-// GET /v1/usage/items answers what each accepted work item cost
-// (internal/api/usageitems.go). The room owns the link rule. Nothing here is
-// stored. Loaded after js/usage-charts.js, which calls into it.
-//
-// The answer holds group sums only, never which card is in which group, so a
-// click on a group filters the card list by what the board knows of each card
-// now (lastTasks). A card the room has pruned drops out of a filtered list.
+// The usage tab, grouped by department or director, and tokens per accepted item. GET /v1/usage?group=dept|launcher
+// adds `groups` to every bucket. The key "" is a card with no department, or one the operator launched, and "@before"
+// is a row written before the room kept either. GET /v1/usage/items answers what each accepted item cost.
 
 const UC_GROUPS = [["card", "card"], ["dept", "department"], ["launcher", "director"]];
 const UC_REREAD_MS = 5000;

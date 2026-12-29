@@ -1,19 +1,17 @@
-# Windows Defender exclusions for a room, worked out AS THE ROOM'S RUNNER USER, over ssh or on this machine.
+# Windows Defender exclusions for a room, worked out as the room's runner user, over ssh or on this machine.
 #
 #   pwsh -File scripts\room-defender.ps1 sg3 -Check
 #   pwsh -File scripts\room-defender.ps1 sg3 -Target claude@sg3
 #   pwsh -File scripts\room-defender.ps1 local
 #
-# WHY. Real-time protection scans every file a Go build writes and every test binary `go test` links, and on a room
-# running several agents `MsMpEng.exe` can take more CPU than any of them (sg4, 2026-09-30: 103%, and 24% to 177% of a
-# core after the cache paths were excluded, from the test binaries in %TEMP%). See docs/user-guide.md, Pattern 13.
+# Real-time protection scans every file a Go build writes and every test binary `go test` links, and can take more CPU
+# than any agent. See docs/user-guide.md, Pattern 13.
 #
-# WHY IT RUNS AS THE RUNNER USER. The paths are that account's: `go env GOCACHE GOMODCACHE` and its %LOCALAPPDATA%.
-# An administrator's shell expands them for whoever opened it, which is how a hand run once excluded the wrong
-# profile. So the paths are read by the account the room runs as (the ssh login, or whoever runs `local`), and
-# whatever needs elevation is handed over as literal paths.
+# The paths are read by the account the room runs as (the ssh login, or whoever runs `local`), because an
+# administrator's shell would expand them for the wrong profile. Whatever needs elevation is handed over as literal
+# paths.
 #
-# THE STEPS, in order:
+# The steps, in order:
 #   ssh       reach the target. Not Windows is `skip`, and nothing else runs
 #   readable  every folder on the way to GOTMPDIR, TEMP, TMP and the card root can be read by the account. One it
 #             cannot is a `warn` with the icacls line an administrator runs. This step runs with Defender off too
@@ -21,45 +19,40 @@
 #   who       the account and whether its token is elevated. `local` run elevated needs -Runner naming that account,
 #             so an administrator's own profile is never what gets excluded
 #   paths     what is excluded: GOCACHE and GOMODCACHE (from go, through the room's room-env.ps1 when there is one),
-#             GOTMPDIR, the clone's build.claude, the worktree root, the room's state folder and its card root. Build
-#             output, Go's caches and the agents' own worktrees, which the agents already run as code. GOMODCACHE
-#             holds downloaded modules and a worktree can hold somebody else's pull request, so excluding them trusts
-#             that code the way running it already does. The state folder is where atrium.db, card-homes and the logs
-#             live: the folder of the db the runner's %LOCALAPPDATA%\atrium\daemon.json names. The card root is the
-#             running room's own answer, card_root_now from GET /v1/settings at the board that file names. A room
-#             that is not running has no card root to read, which is a `warn`
+#             GOTMPDIR, the clone's build.claude, the worktree root, the room's state folder and its card root.
+#             GOMODCACHE and a worktree can hold somebody else's code, so excluding them trusts it the way running it
+#             already does. The state folder is the folder of the db the runner's %LOCALAPPDATA%\atrium\daemon.json
+#             names. The card root is the running room's own answer, card_root_now from GET /v1/settings. A room that is
+#             not running has no card root to read, which is a `warn`
 #   cover     whether the state folder and the card root are excluded now, a parent folder's exclusion counting.
-#             Real-time protection off is `skip`. A token that is not elevated cannot read the exclusions
-#             (Get-MpPreference says "Must be an administrator"), which is `unknown`, never ok or a failure. Either
-#             way a path not known to be excluded gets the one Add-MpPreference line for an administrator
+#             Real-time protection off is `skip`. A token that is not elevated cannot read the exclusions, which is
+#             `unknown`. Either way a path not known to be excluded gets the one Add-MpPreference line for an
+#             administrator
 #   gotmpdir  `go test` links its binaries under %TEMP%\go-build* unless GOTMPDIR says otherwise, and %TEMP% is too
-#             broad to exclude. A GOTMPDIR already set is kept. Otherwise it becomes <GOCACHE>\tmp, inside an
-#             excluded path, set with `go env -w` so every go the account runs sees it, a running room included
+#             broad to exclude. A GOTMPDIR already set is kept. Otherwise it becomes <GOCACHE>\tmp, set with `go env -w`
+#             so every go the account runs sees it
 #   exclude   elevated: Add-MpPreference for what is missing, then read back. Not elevated: nothing is excluded, and
-#             the one Add-MpPreference line is printed for an administrator to paste. It is a `warn`, not a failure:
-#             provisioning runs without admin on purpose
+#             the one Add-MpPreference line is printed for an administrator to paste, as a `warn`
 #
-# NOTHING IS WRITTEN FOR AN ADMINISTRATOR TO RUN. A script left in the runner's profile is one every agent on the
-# room can append to, and an administrator running it runs the agents' line too (@review, 53ccc3b4). The line is only
-# printed, here, on the operator's machine.
+# Nothing is written on the room for an administrator to run, because any agent there could append to it. The line is
+# only printed, here.
 #
-# EVERY PATH IS CHECKED BEFORE IT IS USED, because the Go ones come from the runner's `go env`, which any agent there
+# Every path is checked before it is used, because the Go ones come from the runner's `go env`, which any agent there
 # can change. A path must be fully qualified, hold no wildcard, `~`, `..` or control character, and lie inside one of
-# these roots: the runner's <profile>\AppData\Local and <profile>\go, where Go keeps its caches by default, with the
-# profile read from HKLM ProfileList by the account's SID, which the account cannot change, then the worktree root and
-# the clone's build.claude, the state folder and the card root. Those two may not be or hold the profile. A Go path must be strictly inside one of them, never a root itself, so GOCACHE pointed at
-# Downloads or at the profile excludes nothing. A root is refused when it is a drive root, less than two folders
-# deep, or under Windows, Program Files or ProgramData. A refused path is named in a `warn` line and left out. So
-# GOCACHE=C:\ excludes nothing.
+# these roots: the runner's <profile>\AppData\Local and <profile>\go, with the profile read from HKLM ProfileList by the
+# account's SID, then the worktree root and the clone's build.claude, the state folder and the card root. Those two may
+# not be or hold the profile. A Go path must be strictly inside one of them, never a root itself. A root is refused when
+# it is a drive root, less than two folders deep, or under Windows, Program Files or ProgramData. A refused path is
+# named in a `warn` line and left out.
 #
-# THE CLONE is -Clone, else, for a room, the path in this repository's git remote named for it (room-git.ps1 init),
-# and for `local`, the main checkout this script belongs to. THE WORKTREE ROOT is -WorktreeRoot, else
-# <clone>-worktrees for a room (room-git.ps1's convention), and new-worktree.ps1's -Root default for `local`.
+# The clone is -Clone, else, for a room, the path in this repository's git remote named for it (room-git.ps1 init), and
+# for `local`, the main checkout this script belongs to. The worktree root is -WorktreeRoot, else <clone>-worktrees for
+# a room, and new-worktree.ps1's -Root default for `local`.
 #
 # -Check reports every step and writes nothing. Nothing here is undone by provision-room.ps1 -Remove: an exclusion
 # needs elevation to take back (Remove-MpPreference -ExclusionPath), and GOTMPDIR is `go env -u GOTMPDIR`.
 #
-# ONE LINE PER STEP, prefixed room-defender:
+# One line per step, prefixed room-defender:
 #
 #   room-defender <step> <status> <detail>
 #
@@ -202,8 +195,8 @@ function Get-PathProblem {
 
 # ── readable ────────────────────────────────────────────────────────────────
 
-# A folder on the way to GOTMPDIR, TEMP, TMP or the card root that the account cannot read fails go test, git and
-# the card root under it (sg3, V:\work, 2026-12-10), so it is named with the grant an administrator runs.
+# A folder on the way to GOTMPDIR, TEMP, TMP or the card root that the account cannot read fails go test, git and the
+# card root under it, so it is named with the grant an administrator runs.
 $unread = @($r.Out | Where-Object { "$_" -match '^unread=' } | ForEach-Object { ,@("$_".Substring(7) -split '\|', 3) })
 foreach ($u in $unread) {
     $why = Get-PathProblem (Win $u[2])
@@ -267,8 +260,8 @@ function Test-Inside { param([string] $p, [string] $root) $p.StartsWith($root + 
 
 function Refuse { param([string] $what, [string] $p, [string] $why) Step 'paths' 'warn' "left out $what $p, which $why" }
 
-# THE ROOTS. The profile comes from HKLM by the account's SID, never from its environment, and only the two folders
-# in it where Go keeps its caches are roots, not the profile as a whole.
+# The roots. The profile comes from HKLM by the account's SID, never from its environment, and only the two folders in
+# it where Go keeps its caches are roots.
 $roots = [Collections.Generic.List[string]]::new()
 if (-not $kv.profile) { Step 'paths' 'warn' "could not read $account's profile from the registry, so no Go cache is excluded" }
 else {
@@ -285,7 +278,7 @@ foreach ($w in @($WorktreeRoot) + @(if ($Clone) { Join-Path (Win $Clone) 'build.
     $why = Get-RootProblem $w
     if ($why) { Refuse 'the folder' $w $why } else { $roots.Add($w); Add-Path $w }
 }
-# THE ROOM'S OWN FOLDERS, read as the runner from its daemon.json and its running room, so neither may be the profile.
+# The room's own folders, read as the runner from its daemon.json and its running room, so neither may be the profile.
 $own = [ordered]@{}
 if (-not $kv.db) { Step 'paths' 'warn' "no atrium daemon.json with a db for $account on $where, so the state folder is not known" }
 else { $own['the state folder'] = (Win $kv.db) -replace '\\[^\\]*$', '' }
@@ -297,7 +290,7 @@ foreach ($k in @($own.Keys)) {
     if (-not $why -and $pr -and ((Test-Inside $pr $w) -or $pr -ieq $w)) { $why = "is or holds $account's profile" }
     if ($why) { Refuse $k $w $why; $own.Remove($k) } else { $own[$k] = $w; $roots.Add($w); Add-Path $w }
 }
-# THE GO PATHS come from the runner's `go env`, which any agent there can set, so each must be strictly inside a root.
+# The Go paths come from the runner's `go env`, which any agent there can set, so each must be strictly inside a root.
 function Test-GoPath {
     param([string] $what, [string] $p)
     $p = Win $p
@@ -391,7 +384,7 @@ if ($elevated) {
         if ($x.added) { Step 'exclude' 'done' "excluded $($x.added -replace '\|', ', ')" } else { Step 'exclude' 'ok' 'every path is already excluded' }
     }
 } else {
-    # PRINTED, NEVER WRITTEN on the room. See the header.
+    # Printed, never written on the room. See the header.
     $said = if ($Check) { 'todo' } else { 'warn' }
     Step 'exclude' $said "$account is not elevated, so nothing was excluded. an administrator on $where pastes the line below into an elevated shell. it holds only the paths listed above"
     Write-Host "    Add-MpPreference -ExclusionPath $list"

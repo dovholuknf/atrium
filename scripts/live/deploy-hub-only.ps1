@@ -1,10 +1,10 @@
-# HUB-ONLY deploy: snapshot the outgoing binary, stop ONLY the hub, swap the binary, start the hub with its exact
-# wide args. THE ROOM IS NEVER TOUCHED: it keeps running the image it loaded, which the rename leaves in place.
+# Hub-only deploy: snapshot the outgoing binary, stop only the hub, swap the binary, start the hub with its exact args.
+# The room is never touched: it keeps running the image it loaded, which the rename leaves in place.
 #
-# -WhatIf prints every process it would stop and every file it would copy or rename, and changes nothing. The gate
-# is skipped under -WhatIf, because asking the board is itself a toast on the operator's screen.
+# -WhatIf prints every process it would stop and every file it would copy or rename, and changes nothing. It skips the
+# gate, because asking the board is itself a toast on the operator's screen.
 #
-# -NoGate skips the idle-board gate. The operator 2026-10-05: "hub can fucking update whenever".
+# -NoGate skips the idle-board gate.
 #
 # Exit 3 means held: a new context or the board kept the hub up, and nothing changed.
 param([switch]$WhatIf, [switch]$NoGate)

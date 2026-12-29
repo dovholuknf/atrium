@@ -13,16 +13,11 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// TWIG: `gwt twig <name>`, from `atrium twig`. POST /v1/new with `twig`, the worktree the work is found in. The new
-// branch starts at that worktree's HEAD (its local HEAD, never origin's), its tracked changes are carried over as a
-// binary patch applied unstaged, and its untracked files are copied. A patch that does not apply is left beside the
-// new worktree and named. Then the setup hook runs and a card starts, as for new work. A name that is already a branch
-// or a worktree is refused, since a twig that answered an old worktree would have dropped the edits it was asked to
-// carry.
+// POST /v1/new with `twig` is `atrium twig`: the new branch starts at that worktree's local HEAD and its uncommitted
+// work is carried over unstaged. A patch that does not apply is left beside the new worktree and named.
 
-// twigSource is the top of the worktree a twig starts from and its HEAD. It must sit in the folder of the card that
-// asked or under an open_paths folder, since its files are read. The card is the one cardToken proves, never a name the
-// body gives.
+// twigSource is the top of the worktree a twig starts from and its HEAD. It must be the asking card's or under an
+// open_paths folder, since its files are read. The card is the one cardToken proves.
 func (s *Server) twigSource(ctx context.Context, dir, cardToken string) (top, head string, status int, err error) {
 	if !filepath.IsAbs(filepath.FromSlash(dir)) {
 		return "", "", http.StatusBadRequest, errors.New("twig is the absolute path of the worktree to start from")
@@ -75,9 +70,9 @@ func twigBase(ctx context.Context, repo, branch, src, head string) (int, error) 
 	return http.StatusOK, nil
 }
 
-// carryTwig brings src's uncommitted work to dest: the tracked diff applied unstaged, then the untracked files. A
-// patch that does not apply is written to `<dest>.twig.patch` and answered as patch, with why as failed. An
-// untracked file that does not copy is named in failed and the rest still copy.
+// carryTwig brings src's uncommitted work to dest: the tracked diff unstaged, then the untracked files. A patch that
+// does not apply is written to `<dest>.twig.patch`. A file that does not copy is named in failed and the rest still
+// copy.
 func carryTwig(ctx context.Context, src, dest string) (patch, failed string) {
 	diff, err := gitOut(ctx, src, nil, gitexec.Diff{Revs: []string{"HEAD"}, Binary: true})
 	if err != nil {

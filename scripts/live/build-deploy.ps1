@@ -1,9 +1,8 @@
-# Build the binary the deploy scripts install, and ONLY from a clean claude/main in the main checkout.
+# Build the binary the deploy scripts install, and only from a clean claude/main in the main checkout.
 #
-# A deploy names the commit it ran, and that name is a lie when the build carried uncommitted code: the live binary
-# said "commit af38dc1 (modified)" on 2026-09-29. So this refuses any other branch and any change to a tracked file,
-# and stamps the tree as clean. Untracked files (notes/, BRIEF.md, handoffs) are not the build and do not count.
-# Test-NewBuildStamped in live-common.ps1 refuses a build that says modified, so a hand-rolled `go build` fails there.
+# A deploy names the commit it ran, so this refuses any other branch and any change to a tracked file, and stamps the
+# tree as clean. Untracked files do not count. Test-NewBuildStamped in live-common.ps1 refuses a build that says
+# modified.
 #
 #   pwsh -NoProfile -File scripts\live\build-deploy.ps1
 param([switch]$WhatIf)

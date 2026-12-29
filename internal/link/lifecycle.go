@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
 
@@ -225,7 +226,7 @@ func Derive(in DeriveIn) Lifecycle {
 		}
 	case designSent && !des.any(hubstore.ItemStateRunning, hubstore.ItemStateQueued, hubstore.ItemStateBlocked):
 		designed.State, designed.Party, designed.SHA = hubstore.StepActive, hubstore.PartyCard, design.AtSHA
-		designed.Reason = "sent back at " + short(design.AtSHA) + ", waiting for the designer's next commit"
+		designed.Reason = "sent back at " + text.ShortSHA(design.AtSHA) + ", waiting for the designer's next commit"
 	case des.any(hubstore.ItemStateBlocked):
 		designed.State, designed.Party, designed.Reason = hubstore.StepBlocked, hubstore.PartyCard, "the designer is blocked"
 	case des.any(hubstore.ItemStateRunning, hubstore.ItemStateQueued):
@@ -237,7 +238,7 @@ func Derive(in DeriveIn) Lifecycle {
 			designed.EndedAt, designed.Reason = at, "the designer finished without naming a commit"
 		} else {
 			designed.EndedAt, designed.SHA = at, sha
-			designed.Reason = "the designer's commit " + short(sha) + " does not touch a design doc the hub can read"
+			designed.Reason = "the designer's commit " + text.ShortSHA(sha) + " does not touch a design doc the hub can read"
 		}
 	}
 	put(designed)
@@ -261,11 +262,11 @@ func Derive(in DeriveIn) Lifecycle {
 		switch {
 		case !found:
 			approved.State, approved.Party, approved.SHA = hubstore.StepActive, hubstore.PartyHuman, cmp.Or(in.Doc.Latest, design.AtSHA)
-			approved.Reason = "waiting on you: approve the design at " + short(approved.SHA) + ", or send it back with a note"
+			approved.Reason = "waiting on you: approve the design at " + text.ShortSHA(approved.SHA) + ", or send it back with a note"
 		case in.Doc.Known && in.Doc.Since > 0:
 			approved.State, approved.SHA, approved.EndedAt = hubstore.StepStale, ap.AtSHA, ap.At
-			approved.Reason = "approved at " + short(ap.AtSHA) + ", and the design doc has changed since, " + plural(in.Doc.Since, "commit") +
-				" on, at " + short(cmp.Or(in.Doc.Latest, ap.AtSHA))
+			approved.Reason = "approved at " + text.ShortSHA(ap.AtSHA) + ", and the design doc has changed since, " + plural(in.Doc.Since, "commit") +
+				" on, at " + text.ShortSHA(cmp.Or(in.Doc.Latest, ap.AtSHA))
 		default:
 			approved.State, approved.SHA, approved.EndedAt = hubstore.StepDone, ap.AtSHA, ap.At
 		}
@@ -387,7 +388,7 @@ func deriveTested(in DeriveIn) (hubstore.WorkStepRow, bool) {
 		row.Tag = hubstore.TagObserved
 	}
 	cmd := pick.Note("cmd")
-	at := short(pick.AtSHA)
+	at := text.ShortSHA(pick.AtSHA)
 	passed := pick.Note("result") == hubstore.ResultPass
 	n, have := in.Evidence.Since[pick.AtSHA]
 	switch {
@@ -452,22 +453,22 @@ func deriveReviewed(in DeriveIn) hubstore.WorkStepRow {
 		row.Reason = "held by a review verdict on " + itoaN(cv.Held) + " of " + plural(cv.Total, "commit")
 	case haveRev && verdict == hubstore.VerdictHold && (!known || rev.AtSHA == ev.Tip):
 		row.State, row.Party, row.SHA, row.EndedAt = hubstore.StepActive, hubstore.PartyCard, rev.AtSHA, rev.At
-		row.Reason = "held by the review at " + short(rev.AtSHA)
+		row.Reason = "held by the review at " + text.ShortSHA(rev.AtSHA)
 	case trailers && cv.Covered == cv.Total:
 		row.State, row.SHA = hubstore.StepDone, ev.Tip
 		row.Reason = "a verdict covers " + plural(cv.Total, "commit") + " of the branch"
 	case haveRev && verdict == hubstore.VerdictOK && (!known || rev.AtSHA == ev.Tip):
 		row.State, row.SHA, row.EndedAt = hubstore.StepDone, rev.AtSHA, rev.At
-		row.Reason = "reviewed at " + short(rev.AtSHA)
+		row.Reason = "reviewed at " + text.ShortSHA(rev.AtSHA)
 	case trailers && cv.Covered > 0:
 		row.State, row.SHA = hubstore.StepStale, ev.Tip
 		row.Reason = "covers " + itoaN(cv.Covered) + " of " + plural(cv.Total, "commit")
 	case haveRev && verdict == hubstore.VerdictOK:
 		row.State, row.SHA, row.EndedAt = hubstore.StepStale, rev.AtSHA, rev.At
 		if n, ok := ev.Since[rev.AtSHA]; ok && n > 0 {
-			row.Reason = "reviewed at " + short(rev.AtSHA) + ", " + plural(n, "commit") + " ago"
+			row.Reason = "reviewed at " + text.ShortSHA(rev.AtSHA) + ", " + plural(n, "commit") + " ago"
 		} else {
-			row.Reason = "reviewed at " + short(rev.AtSHA) + ", and the branch has moved since"
+			row.Reason = "reviewed at " + text.ShortSHA(rev.AtSHA) + ", and the branch has moved since"
 		}
 	case known && ev.CoverKnown && cv.Total == 0:
 		row.Reason = "the branch has no commits of its own to review"

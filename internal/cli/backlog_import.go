@@ -15,13 +15,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
 
-// `atrium backlog import <dir>`: a one-shot refresh of the hub's backlog from the files under docs/backlog. THE FILES
-// IN GIT STAY THE SOURCE OF TRUTH and the hub's copy is a mirror this refreshes, until the orchestrator says otherwise.
-// It is idempotent: an item is upserted by its id, and one that has not moved changes nothing.
-//
-// Everything under <dir>/<dept>/*.md is an item unless it is one of the files that only look like one: QUEUE.md, the
-// NIGHT-* and HANDOFF* notes, and the README, HISTORY and REVIEWER-NOTES files. The id is the file name, the title is
-// the first heading, the status is the `Status:` line, the department is the folder and the whole file is the body.
+// `atrium backlog import <dir>` refreshes the hub's backlog from the files under docs/backlog, which stay the source of
+// truth. An item is upserted by its id, so a second run changes nothing.
 
 // backlogFile is one item as the files say it.
 type backlogFile struct {
@@ -36,9 +31,7 @@ var (
 	deptFolder  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 )
 
-// statusOf is the hub status a `Status:` line means. Its first word decides, and the rest is the file's own prose:
-// held and parked are held, built is built, done and fixed are done, dropped and superseded are dropped, in progress
-// is in-progress, and anything else (open, not started, designed) is open. No line is open.
+// statusOf is the hub status a `Status:` line means, by its first word. Anything unknown, or no line, is open.
 func statusOf(line string) string {
 	w := strings.ToLower(strings.TrimSpace(line))
 	w = strings.TrimLeft(w, "*_` ")

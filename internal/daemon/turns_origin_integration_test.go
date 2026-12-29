@@ -21,7 +21,7 @@ func transcriptQueued(t *testing.T, path string, at time.Time, prompt string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(b))
 }
 

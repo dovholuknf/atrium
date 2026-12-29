@@ -37,7 +37,7 @@ func TestRoomSetGetGitRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 
 	if _, err := roomSettingRun(t, "set", "git_root", absRoot(), "--db", db); err != nil {
 		t.Fatalf("set: %v", err)
@@ -118,7 +118,7 @@ func TestRoomSetRefusesRunningRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	// A room reads and writes while it runs; do the same so it holds its locks.
 	if _, err := s.List(); err != nil {
 		t.Fatal(err)

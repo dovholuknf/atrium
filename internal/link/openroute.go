@@ -56,13 +56,6 @@ func (p *Proxy) placeOpen(w http.ResponseWriter, r *http.Request) (*http.Request
 	return r.WithContext(context.WithValue(r.Context(), openRoomKey{}, room)), true
 }
 
-// openKey is the claim key of a pasted link, read from the hub's recogniser table, or "" when the hub has no table,
-// nothing matches, or the link is one no room opens. The body is put back for the room.
-func (p *Proxy) openKey(r *http.Request) string {
-	key, _ := p.openTarget(r)
-	return key
-}
-
 // openTarget reads a pasted link against the hub's recogniser table: the claim key of a pull request, issue, branch or
 // support link (empty when it is none of them), and the
 // repo ("host/org/repo") the link opens in when it has one, so placement can prefer a room that holds it. A link that

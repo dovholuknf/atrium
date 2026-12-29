@@ -130,7 +130,7 @@ func freeAddr(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	return ln.Addr().String()
 }
 
@@ -214,7 +214,7 @@ func TestSwapWaitsForTheOldRoomToExitPastThePortGrace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	old := exec.Command(os.Args[0], "-test.run=^TestSwapWaitsForTheOldRoomToExitPastThePortGrace$")
 	old.Env = append(os.Environ(), "ATRIUM_TEST_OLD_ROOM=1")
 	stdin, err := old.StdinPipe()

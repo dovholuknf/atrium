@@ -18,7 +18,7 @@ func TestAHookWithNoAddressFilePostsNowhere(t *testing.T) {
 	if err != nil {
 		t.Skipf("default port unavailable: %v", err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hit := make(chan struct{}, 4)
 	go func() {
 		for {
@@ -27,7 +27,7 @@ func TestAHookWithNoAddressFilePostsNowhere(t *testing.T) {
 				return
 			}
 			hit <- struct{}{}
-			c.Close()
+			_ = c.Close()
 		}
 	}()
 

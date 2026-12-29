@@ -1,19 +1,8 @@
-  /* The terminal theme editor, and every board skin.
+  /* The terminal theme editor, and every board skin. Loads last: a `:root[data-skin=...]` block has the specificity
+     of the `:root` in css/tokens.css and wins only by coming later. */
 
-     Load order is tokens, chrome, cards, sharing, notify, files, rows, terminal, dialogs, phone, themes. This
-     file loads last: each `:root[data-skin=...]` block overrides the `:root` palette in `css/tokens.css`, and
-     at the same specificity it only wins by coming later. The `:root` defaults live in `css/tokens.css` and the
-     skin blocks live here, so anything checking that the two agree has to read both files. */
-
-  /* ── the terminal theme editor ─────────────────────────
-     The terminal's colours. The skins below are the board around it, and the
-     header on that block explains the difference.
-
-     Every colour is two controls on one line: the operating system's colour
-     picker, and the hex beside it. The picker is how you nudge a green that is
-     slightly too dark, and it is the only one of the two that shows you the
-     colour. The hex is how you paste a value you already have, which is what
-     somebody bringing a scheme they have used for years is doing. */
+  /* The terminal theme editor. Every colour is the system's colour picker and the hex beside it, for pasting a
+     value. */
   .thgrid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     gap: var(--vs-2) var(--sp-3);
@@ -37,11 +26,7 @@
      saying so at the box is the difference between a fix and a hunt. */
   .thslot input[type="text"].bad { border-color: var(--danger); color: var(--danger-text); }
 
-  /* What a theme looks like without a session attached. The terminal bar's
-     picker previews against real output and is better whenever there is real
-     output, but a theme brought in at nine in the morning has nothing running
-     yet. So this is the ansi block and a line of ordinary terminal text,
-     painted from the boxes above as they change. */
+  /* What a theme looks like without a session attached. */
   .thsample {
     font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.6;
     padding: var(--sp-3) var(--sp-4); border-radius: 8px;
@@ -56,35 +41,10 @@
   .tshow-card .card { margin-bottom: 0; }
   .tshow-term { font-size: var(--fs-sm); line-height: 1.5; min-height: 17em; }
 
-  /* ── skins ─────────────────────────────────────────────
-     The board's own colours, not the terminal's. There are two theme systems
-     in this page and confusing them is the trap. A terminal theme is sixteen
-     ANSI colours plus a foreground, a background and a cursor, handed to
-     `term.options.theme`, and there are fifty two of them. It belongs to one
-     terminal, and two terminals side by side may reasonably differ. A skin is
-     the chrome around them, and it cannot differ, because there is one board.
-
-     Each block below moves the palette and nothing else. The type ladder, the
-     space ladder, the radii and the shadow geometry are layout, and `--uiscale`
-     and `--density` already answer the size question for the operator.
-
-     The skin goes on `:root`, not on `body`. The palette derives its solids
-     from its triples: `--teal` is declared as `rgb(var(--teal-rgb))`, and a
-     custom property resolves against the element it is declared on, so `--teal`
-     on `:root` reads `:root`'s own triple and nothing lower down can change it.
-     Overriding the triples on `body` left every derived colour at the default
-     while every plain hex changed: the right background with blue borders, blue
-     pills and a teal accent. Moving the skin and the derivations apart brings
-     that back, and it looks like a skin that is nearly right.
-
-     Every skin declares the same set. One missing falls through to the default
-     and leaves a single wrong-coloured element nobody notices for a month, so
-     `scripts/check-skins.sh` counts them rather than trusting the eye.
-
-     All ten here are dark. `--lift` and `--hairline` are white at low alpha and
-     every shadow is near-black, so light needs a second set of those rather
-     than a different palette, and the terminal underneath is dark whatever the
-     board does. */
+  /* Skins: the board's own colours. A terminal theme belongs to one terminal, and this is the chrome around them
+     all. Each block moves only the palette, and every skin declares the same set, which `scripts/check-skins.sh`
+     counts. The skin goes on `:root`, not on `body`: `--teal` derives from `--teal-rgb` on `:root`, so a triple
+     overridden lower down would not reach it. */
 
   /* Neutral near-black and ice cyan. The one that gets out of the way. */
   :root[data-skin="graphite"] {
@@ -234,19 +194,9 @@
     --lift: rgba(255,255,255,.05); --lift-strong: rgba(255,255,255,.09); --hairline: rgba(255,255,255,.04);
   }
 
-  /* ── the light ones ────────────────────────────────────
-     These work because `--lift`, `--lift-strong` and `--hairline` are part of a
-     skin. They are white at low alpha on a dark skin, which is how a hovered
-     row lifts off its background, and invisible on a light one. So light skins
-     use black at low alpha, and a hover reads as a press rather than a glow.
-
-     `--shadow-rgb` follows the same rule: near-black under a dark board, and
-     the tinted grey of the paper under a light one, so a shadow is not a hole.
-
-     The recess is inverted here, which is what most often looks wrong if a
-     colour is edited by eye. `--sink-rgb` is darker than the page on either
-     kind, so an input still reads as a hole. It is the cards that flip: they go
-     lighter than the page rather than darker. */
+  /* The light ones. `--lift`, `--lift-strong` and `--hairline` are black at low alpha here, since white would not
+     show, and `--shadow-rgb` is a tinted grey. `--sink-rgb` stays darker than the page, and the cards go lighter
+     than it. */
 
   /* Warm white and ink. The one that reads like a printed page. */
   :root[data-skin="paper"] {
@@ -309,9 +259,7 @@
     --lift: rgba(0,0,0,.05); --lift-strong: rgba(0,0,0,.09); --hairline: rgba(0,0,0,.05);
   }
 
-  /* ── the lighter darks ─────────────────────────────────
-     Not light, and not as deep as the first ten. For a room with a window in
-     it, where true black reads as a hole and full contrast is tiring. */
+  /* The lighter darks, for a bright room. */
 
   /* Mid blue-grey. Graphite with the lights on. */
   :root[data-skin="slate"] {
@@ -397,28 +345,9 @@
     --lift: rgba(255,255,255,.06); --lift-strong: rgba(255,255,255,.11); --hairline: rgba(255,255,255,.05);
   }
 
-  /* ── website ───────────────────────────────────────────
-     The docs site and landing page, worn by the board. The site's dark palette
-     IS harbour (website/src/css/custom.css says so and copies it), so the block
-     below is harbour's palette value for value. What the site adds is three
-     effects, and this is the one skin that carries more than a palette:
-
-     - the primary button is filled with the teal-to-blue accent gradient and
-       sits on a coloured glow, as the landing page's call to action does,
-     - the header is frosted: flatter, more see-through, and saturated behind the
-       blur, as the site's top bar is,
-     - a soft teal and blue glow sits behind the top of the board, which is the
-       landing page's hero glow spread across the backdrop.
-
-     Every rule is scoped to this skin's selector, so no other skin moves by a
-     pixel, and the headless test holds harbour to that. None of it is layout:
-     no size, space or radius changes. The type and spacing the site uses are
-     left alone on purpose.
-
-     Each rule is written across several lines rather than on one. check-skins.sh
-     reads anything starting `:root[data-skin=` as a skin block until the next
-     line that is a closing brace, and a one-line rule would swallow what follows
-     it. */
+  /* The docs site, worn by the board: harbour's palette, plus a gradient primary button, a frosted header and a glow
+     behind the board. Every rule is scoped to this skin and none changes layout. Write each rule across several
+     lines: check-skins.sh reads from `:root[data-skin=` to the next line that is a closing brace. */
   :root[data-skin="website"] {
     --sink-rgb: 4,11,20; --bg1-rgb: 7,19,34;
     --shell0-rgb: 13,33,53; --shell1-rgb: 8,22,37;
@@ -431,9 +360,7 @@
     --btn-hover: #1D4666; --danger-text: #FFC3C9;
     --lift: rgba(255,255,255,.05); --lift-strong: rgba(255,255,255,.09); --hairline: rgba(255,255,255,.04);
   }
-  /* The glow is drawn in the body's own background, under the grid, the way the
-     site's hero glow sits under its grid. The blue is spelled out because the
-     palette has no triple for it. */
+  /* The glow, under the grid. The blue is spelled out because the palette has no triple for it. */
   :root[data-skin="website"] body {
     background:
       radial-gradient(ellipse 55% 50% at 30% 12%, rgba(var(--teal-rgb),.16), transparent 70%) fixed,

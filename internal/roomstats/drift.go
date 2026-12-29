@@ -6,11 +6,8 @@ import (
 	"time"
 )
 
-// Latency is how long this process takes to get to work it was asked to do,
-// which is what a person feels as lag. Drift is how late a timer fires against
-// when it was due, the measure the sg4, sg3 and m1mini benchmark used. The
-// series is the per-minute average of each tick's p99, in ms, on the same 60
-// minute grid as the CPU and memory series.
+// Latency is how long this process takes to get to work it was asked to do. Drift is how late a timer fires. The series
+// is the per-minute average of each tick's p99, in ms, on the same 60 minute grid as the CPU and memory series.
 type Latency struct {
 	DriftP99Ms    float64    `json:"drift_p99_ms"`
 	DriftSeriesMs []*float64 `json:"drift_series_ms"`

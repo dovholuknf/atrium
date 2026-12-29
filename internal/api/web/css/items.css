@@ -1,7 +1,5 @@
-/* The items tab (js/items.js): the list, an item's page and a blocked item.
-   Existing tokens only and no colour written here, so a skin repaints the tab. The mockups are the spec for spacing.
-   The one orange, --wait, is for a thing waiting on the operator and nothing else here. Teal is progress and done, blue to teal is
-   "here". A sha is mono in --path, a card is the mono blue chip, and the four token colours below are the same in every view. */
+/* The items tab (js/items.js). No colour is written here, so a skin repaints it. --wait is only for a thing waiting
+   on the operator. */
   main > #items { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   #items[hidden] { display: none; }
   #items > * { flex: 0 0 auto; }
@@ -174,7 +172,7 @@
   .it-obs { font-size: calc(10px * var(--uiscale)); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border-radius: 5px; color: var(--teal); border: 1px solid rgba(var(--teal-rgb),.35); }
   .it-obs.r { color: var(--warn); border-color: rgba(var(--warn-rgb),.35); }
   .it-sr { text-align: right; }
-  /* the detail's own numbers: the list no longer carries tokens, dollars or an age column */
+  /* The detail's own numbers. */
   .it-sr .it-usd { font: 650 calc(14px * var(--uiscale)) var(--mono); color: var(--head); }
   .it-sr .it-tok { font: calc(12px * var(--uiscale)) var(--mono); }
   .it-sr .it-usd { font-size: calc(14px * var(--uiscale)); }

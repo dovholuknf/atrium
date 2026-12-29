@@ -35,7 +35,7 @@ func TestTwoCardsOnOneIdMakeOneWorkRowWithTwoCards(t *testing.T) {
 func TestAReplayedPushChangesNoWork(t *testing.T) {
 	s := open(t)
 	it := onWork("a1", "room-e", "c1", "f-thing", 1)
-	s.PutItem(it)
+	_, _, _ = s.PutItem(it)
 	if _, applied, err := s.PutItem(it); err != nil || applied {
 		t.Fatalf("replay applied=%v err=%v", applied, err)
 	}
@@ -44,7 +44,7 @@ func TestAReplayedPushChangesNoWork(t *testing.T) {
 	}
 	// the later push of the same assignment, after the room was down, attaches nothing new
 	it.Revision, it.State = 2, ItemStateFinished
-	s.PutItem(it)
+	_, _, _ = s.PutItem(it)
 	if cards, _ := s.WorkCards("f-thing"); len(cards) != 1 {
 		t.Fatalf("work_card rows after a later push = %+v", cards)
 	}
@@ -71,7 +71,7 @@ func TestAPushWithNoWorkIdIsAdhoc(t *testing.T) {
 // THE BACKFILL: an assignment from before this stage has no work id, and the migration gives it an adhoc one. Run twice.
 func TestTheWorkBackfillMakesAdhocRowsAndIsIdempotent(t *testing.T) {
 	s := open(t)
-	s.PutItem(onWork("old1", "room-e", "c1", "f-x", 1))
+	_, _, _ = s.PutItem(onWork("old1", "room-e", "c1", "f-x", 1))
 	// put the database back to how it stood at 0019: no work rows, no work id on the assignment
 	for _, q := range []string{`DELETE FROM work_card`, `DELETE FROM work`, `UPDATE item SET work_id = ''`} {
 		if _, err := s.db.Exec(q); err != nil {

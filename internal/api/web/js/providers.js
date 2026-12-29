@@ -1,23 +1,9 @@
-// ── providers ───────────────────────────────────────────
-//
-// Where your repositories live, told to atrium once rather than rediscovered.
-//
-// This replaces a `projects` button that SCANNED for anything holding a `.git`
-// two levels down and then shelled out to a command template to make a
-// worktree. That inferred a layout from whatever directories happened to exist,
-// knew nothing about what an org was, and ran a command atrium could not see
-// inside. A provider is told the layout, so the path is computed rather than
-// found and the make is `git worktree add` with no shell anywhere near it.
-//
-// THE BOARD RULE THIS FILE KEEPS THROUGHOUT: every path and name travels in a
-// `data-` attribute and comes back through the DOM, never through an inline
-// handler. A repository called `it's mine` ends a quoted string literal, and
-// HTML escaping is not JavaScript escaping.
+// Providers: where your repositories live, told to atrium. A provider names the layout, so a path is computed and `git
+// worktree add` runs with no shell. Every path and name comes back through a `data-` attribute and never an inline
+// handler, because HTML escaping is not JavaScript escaping.
 
 let allProviders = [];
-// Repository rows per provider, fetched when a provider's list is opened
-// rather than with the page. A provider with four hundred rows is four hundred
-// rows nobody asked for until they did.
+// Repository rows per provider, fetched when a provider's list is opened.
 const providerRepos = {};
 // Which provider's repositories are open in the pane, by name. One at a time:
 // three lists of two hundred is a page you scroll past rather than read.
@@ -49,9 +35,7 @@ async function renderProviders() {
     });
   host.querySelectorAll(".pv-look").forEach(b =>
     b.onclick = () => discoverProvider(b.dataset.name));
-  // `use` FROM THE PANE OPENS THE LAUNCH FORM, rather than filling a field on
-  // a dialog nobody has open. Same button word as in the picker because it is
-  // the same intent, and the two differ only in where you already were.
+  // `use` from the pane opens the launch form.
   host.querySelectorAll(".pv-use").forEach(b =>
     b.onclick = () => openLaunch(null, false, b.dataset.path));
   host.querySelectorAll(".pv-hide").forEach(b =>
@@ -83,12 +67,8 @@ function providerRow(p) {
     ${open ? providerRepoList(p, rows) : ""}`;
 }
 
-// The repository list under a provider.
-//
-// A row whose directory is missing is drawn dim and KEEPS ITS BUTTONS. It is
-// not a mistake: the row is what somebody declared, and the directory is what
-// happens to be plugged in. Forgetting one is deliberate and discovery never
-// does it, so an unplugged drive greys the list rather than erasing it.
+// The repository list under a provider. A row whose directory is missing is dim and keeps its buttons, because the
+// drive may only be unplugged.
 function providerRepoList(p, rows) {
   if (rows === null) return `<div class="empty">reading…</div>`;
   const q = ((document.querySelector(".pv-filter") || {}).value || "").trim().toLowerCase();
@@ -179,10 +159,7 @@ function editProvider(name) {
 
   const nameBox = document.getElementById("pv-name");
   nameBox.value = p.name;
-  // THE NAME IS THE KEY, so it is disabled once the row exists, and the reason
-  // sits on the field rather than being left to be discovered. A rename would
-  // be a delete plus an add, and anything holding the old string would be
-  // silently orphaned.
+  // The name is the key, so it is disabled once the row exists. A rename would orphan anything holding the old name.
   nameBox.disabled = !!name;
   document.getElementById("pv-name-said").textContent = name
     ? "This is the name everything refers to it by, so it cannot be changed. To rename, make a " +
@@ -211,9 +188,7 @@ function editProvider(name) {
   if (!name) nameBox.focus();
 }
 
-// The worktree folder only exists while the toggle is on. Shown and hidden
-// rather than disabled, because an empty field for a thing that is off is a
-// question nobody was asked.
+// The worktree folder only shows while the toggle is on.
 function paintProviderForm() {
   document.getElementById("pv-wt-field").hidden =
     !document.getElementById("pv-worktrees").checked;
@@ -241,9 +216,7 @@ async function saveProvider() {
       method: "PUT", body: JSON.stringify(body)
     });
   } catch (e) {
-    // THE TOGGLE CAME BACK ON, because the save was refused whole and the row
-    // on the daemon still has it on. Leaving the box unticked would show a
-    // state that is not the one stored.
+    // The save was refused whole, so the box shows what is stored.
     if (e.status === 409 && e.body && e.body.blockers) {
       document.getElementById("pv-worktrees").checked = true;
       paintProviderForm();
@@ -254,9 +227,7 @@ async function saveProvider() {
     return;
   }
   dlg.close();
-  // A new provider adopts what is already there, which is the whole point of
-  // defining one. Done on save rather than behind a second button nobody would
-  // know to press.
+  // A new provider adopts what is already there, on save.
   if (!editing) await discoverProvider(saved.name);
   else renderProviders();
 }

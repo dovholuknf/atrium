@@ -11,11 +11,8 @@ import (
 	"testing"
 )
 
-// AN UNKNOWN CARD IS A 404, NEVER A 500, on every card route there is. A 500
-// read as a broken room to every script that named a card the room did not
-// have, and the hub's routing reads anything but a 200 as "not here", so the
-// two are not interchangeable. The routes are read out of api.go, so a route
-// added later is walked without anybody remembering to list it.
+// The hub reads anything but a 200 as "not here", and scripts read a 500 as a broken room. The routes come from api.go,
+// so a new one is covered.
 func TestUnknownCardIsNeverA5xx(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")

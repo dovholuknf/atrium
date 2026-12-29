@@ -31,7 +31,7 @@ func TestAPasteWithAnIDIsAnsweredOnceItsWriteReturns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not attach: %v", err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(64 << 20)
 
 	// Each in-done, with how much the pty held when it arrived.

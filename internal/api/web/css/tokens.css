@@ -1,14 +1,8 @@
-  /* The palette, the type and space ladders, the radii and the shadows, plus the page reset that uses them.
-     Loads first because every other file in css/ reads these custom properties, and a property read before it
-     is defined resolves to nothing. */
+  /* The palette, the type and space ladders, the radii, the shadows and the page reset. Loads first, because every
+     other file reads these properties. */
   :root {
-    /* Half the palette is spelled as channels because CSS cannot take a hex and add alpha to it, and most of
-       these colours are used at full strength in one place and as a tint in another. A tint written as its own
-       `rgba(...)` is a second copy a skin cannot reach, so the skin repaints the solids and every tinted
-       surface stays at the old hue.
-
-       So the triple defines the colour and the solid derives from it. A skin overrides one value and both
-       forms follow. A colour with no tinted use stays a plain hex. */
+    /* CSS cannot add alpha to a hex, so a colour also used as a tint is spelled as channels and its solid derives
+       from them. A skin overrides one value and both follow. */
     --sink-rgb: 4,11,20;          /* the recess behind inputs, lists and code */
     --bg1-rgb: 7,19,34;
     --shell0-rgb: 13,33,53;
@@ -43,9 +37,7 @@
     --on-danger: var(--bg-0);
     /* Text on a solid teal fill, the same rule: dark on a dark skin, white on a light one (set in its block). */
     --on-teal: var(--bg-0);
-    /* The blue-tinted accent a folder rule wears, so a scope reads differently from a command pattern. It has
-       a name because it carries a meaning, and confusing the two is how a rule ends up wider than anyone
-       agreed to. */
+    /* The accent a folder rule wears, so a scope is not mistaken for a command pattern. */
     --path: rgb(var(--path-rgb));
 
     --bg-0: #0B1B2E;
@@ -71,9 +63,7 @@
     --warn-stroke: rgba(var(--warn-rgb),.3);
     --teal-bg: rgba(var(--teal-rgb),.10);
 
-    /* Two families and one size ladder. Every size on the page comes from here multiplied by --uiscale, so
-       making the interface bigger moves all of it. Scaling one region leaves the rest at fixed pixels, which
-       reads as inconsistent rather than as small. */
+    /* Two families and one size ladder. Every size on the page comes from here times --uiscale. */
     --sans: Inter, "Segoe UI", system-ui, sans-serif;
     --mono: ui-monospace, "JetBrains Mono", Consolas, monospace;
     --uiscale: 1;
@@ -87,19 +77,8 @@
     --fs-2xl: calc(20px * var(--uiscale));
     --fs-3xl: calc(23px * var(--uiscale));
 
-    /* Space between things, scaling with the text. Padding is not on this ladder: a chip's 1px 8px and a
-       dialog's 20px 22px are tuned to their own content, and bucketing them would move hit areas and break
-       alignment for nothing.
-
-       Spacing carries a second multiplier that the type ladder does not use. --uiscale moves text and space
-       together, which answers "I cannot read this" and not "I want more rows on screen". Shrinking the type to
-       fit more work in view makes the work harder to read, so the names stay legible and the room between them
-       goes instead.
-
-       --density is vertical only. Applied to both axes, `tightest` jammed a toolbar's controls into each other
-       and clipped the labels at the left of a bar while barely moving row heights, because most of a row's
-       height was hardcoded padding that was not on any ladder. So `--sp-*` is horizontal and scales with the
-       text, and `--vs-*` is vertical and is the one --density moves. */
+    /* Space between things. `--sp-*` is horizontal and scales with the text. `--vs-*` is vertical and also takes
+       --density, which fits more rows on screen without shrinking the type. */
     --density: 1;
     --sp-1: calc(4px * var(--uiscale));
     --sp-2: calc(6px * var(--uiscale));
@@ -138,21 +117,11 @@
      display:grid kept the board visible on every tab. This has to win. */
   [hidden] { display: none !important; }
   html, body { height: 100%; }
-  /* Hold text at the size the layout asked for, on a phone as much as on a
-     desktop. A mobile browser's default is `text-size-adjust: auto`, which
-     inflates text it decides is too small to read: on the board it left the
-     chrome alone but hit the terminal hard. xterm measures its cell from the
-     computed font size of `.xterm`, and auto pushed a 14px terminal to ~20px,
-     so the runner's output drew about half again too big while everything
-     around it stayed put. The whole board is sized in explicit units for the
-     width it is on, so there is nothing here for the heuristic to help. */
+  /* A mobile browser's `auto` inflates text it finds small. xterm measures its cell from the font size, so the
+     terminal would draw too big. */
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-  /* The page fills the window and never scrolls as a whole. The views that need to scroll do it inside
-     themselves.
-
-     A flex column rather than 100dvh minus a measured header. The header changes height after it is measured,
-     because fonts settle, a badge appears and the nav wraps, and being two pixels over is a page scrollbar on
-     every screen. */
+  /* The page fills the window and never scrolls: the views do. A flex column, because the header changes height
+     after it is measured. */
   body {
     margin: 0; color: var(--body);
     height: 100%; display: flex; flex-direction: column; overflow: hidden;

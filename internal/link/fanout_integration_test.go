@@ -18,7 +18,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// Two rooms, so the aggregate view has something to aggregate.
+// two rooms, so the aggregate view has something to aggregate.
 func two(t *testing.T, a, b http.Handler) (*httptest.Server, *Hub, func()) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -39,7 +39,7 @@ func two(t *testing.T, a, b http.Handler) (*httptest.Server, *Hub, func()) {
 	waitFor(t, 5*time.Second, func() bool { return hub.Has("alpha") && hub.Has("beta") })
 
 	front := httptest.NewServer(NewProxy(hub, nil, "", nil))
-	return front, hub, func() { front.CloseClientConnections(); front.Close(); stop(); ln.Close() }
+	return front, hub, func() { front.CloseClientConnections(); front.Close(); stop(); _ = ln.Close() }
 }
 
 // cards answers `/v1/tasks` with one card, and says which room served every

@@ -7,31 +7,16 @@ import (
 	"time"
 )
 
-// Actions on a card, written by the operator.
-//
-// A card can be terminated, paused, attached to and messaged. All of those
-// are things ATRIUM does. None of them is the thing a person does repeatedly,
-// which is send the same instruction to whichever agent is in front of them.
-//
-// The delivery path already exists and is the message queue: typed into the
-// terminal when atrium owns one, queued for the next hook when it does not.
-// What is new is storing them and putting them on the card.
+// Actions on a card: prompts the operator stores and sends to whichever agent is in front of them. Delivery is the
+// message queue.
 
-// AfterKeep leaves the session up for whatever comes next. AfterExit sends the
-// prompt and then the harness's own exit keys.
-//
-// The second one is why this is not a saved snippet. "Write it up and go away"
-// is one gesture in somebody's head and two things to a runner.
+// AfterKeep leaves the session up. AfterExit sends the prompt and then the harness's own exit keys.
 const (
 	AfterKeep = "keep"
 	AfterExit = "exit"
 )
 
 // MaxActionPrompt bounds what one action may say.
-//
-// Generous, because a good action prompt is a paragraph rather than a
-// sentence, and small enough that this cannot become a place to keep a
-// document.
 const MaxActionPrompt = 4000
 
 // CardAction is one named thing to say to an agent.
@@ -43,11 +28,6 @@ type CardAction struct {
 	// After is AfterKeep or AfterExit.
 	After string `json:"after"`
 	// Tag limits this action to cards carrying it. Empty offers it everywhere.
-	//
-	// "Run the tests" means something different in a Go repo and a docs repo,
-	// and a tag is the cut the operator already makes. A runner condition is
-	// the other obvious one and both are here, because they answer different
-	// questions and neither replaces the other.
 	Tag string `json:"tag"`
 	// Runner limits this action to cards running one harness. Empty is any.
 	Runner    string    `json:"runner"`
@@ -56,11 +36,8 @@ type CardAction struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Offers reports whether this action belongs on a given card.
-//
-// Both conditions have to pass, and an empty one passes everything. A card
-// with no runner is not matched by an action that names one: the action is a
-// claim about what the session can do, and a card with no session cannot.
+// Offers reports whether this action belongs on a given card. Both conditions have to pass, and an empty one passes
+// everything. A card with no runner never matches an action that names one.
 func (a *CardAction) Offers(t *Task) bool {
 	if !a.Enabled || t == nil {
 		return false
@@ -200,16 +177,8 @@ func (s *Store) DeleteCardAction(id string) error {
 	})
 }
 
-// SeedCardActions puts the obvious ones there on first run, and never again.
-//
-// Seeded rather than left empty because a feature whose value is "you write
-// your own" starts as an empty list nobody fills in. These three are the ones
-// worth having on day one, and the write-yourself-up one is what makes
-// `atrium finish` reachable at all: nothing else tells a session that command
-// exists.
-//
-// Recorded by a marker rather than by checking whether the table is empty, so
-// deleting all three does not bring them back.
+// SeedCardActions adds the default actions on first run. A marker records that, so deleting them all does not bring
+// them back.
 func (s *Store) SeedCardActions() error {
 	seeded, err := s.Setting("card_actions_seeded")
 	if err != nil || seeded == "yes" {
@@ -246,21 +215,6 @@ func DefaultCardActions() []CardAction {
 				"Do not push.",
 		},
 	}
-}
-
-// ActionsFor returns the actions that belong on one card.
-func (s *Store) ActionsFor(t *Task) ([]*CardAction, error) {
-	all, err := s.CardActions()
-	if err != nil {
-		return nil, err
-	}
-	var out []*CardAction
-	for _, a := range all {
-		if a.Offers(t) {
-			out = append(out, a)
-		}
-	}
-	return out, nil
 }
 
 // ErrNoAction is returned when an action id names nothing.

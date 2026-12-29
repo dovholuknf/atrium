@@ -31,7 +31,7 @@ func write(t *testing.T, p, body string) {
 	}
 }
 
-// A RUNNER FOLDER LINKED INTO A CHECKOUT OF THE PACK is the pack run live: it is found at the checkout's HEAD, with the
+// A runner folder linked into a checkout of the pack is the pack run live: it is found at the checkout's HEAD, with the
 // repository its origin names. A real agents folder or a link elsewhere does not stop it.
 func TestLinkedCheckoutFindsAFolderRunLiveFromACheckout(t *testing.T) {
 	co := filepath.Join(t.TempDir(), "dotfiles")

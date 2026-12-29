@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
 
@@ -146,7 +147,7 @@ func stepLine(name string, s hubstore.WorkStepRow, facts []hubstore.WorkFact) st
 		b.WriteString(", waiting on " + s.Party)
 	}
 	if s.SHA != "" {
-		b.WriteString(" at " + shortSHA(s.SHA))
+		b.WriteString(" at " + text.ShortSHA(s.SHA))
 	}
 	if s.Reason != "" {
 		b.WriteString(". " + strings.TrimRight(s.Reason, ". "))
@@ -177,7 +178,7 @@ func stepFactLine(step string, facts []hubstore.WorkFact) string {
 	}
 	s := kind + " recorded (" + last.Source + ")"
 	if last.AtSHA != "" {
-		s += " at " + shortSHA(last.AtSHA)
+		s += " at " + text.ShortSHA(last.AtSHA)
 	}
 	if last.Dirty {
 		s += " with uncommitted changes"

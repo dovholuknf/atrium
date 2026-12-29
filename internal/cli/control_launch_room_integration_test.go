@@ -69,9 +69,6 @@ func farLaunch() map[string]any {
 		"watch": "http://hub/#term=K1", "brief": "/srv/repo/BRIEF.md", "model": "opus"}
 }
 
-// A launch with a room goes to /v1/peers/launch and not /v1/launch, carries the brief and the
-// launcher, and looks at nothing here: the directory does not exist on this machine, and
-// the working directory it is given is left without a BRIEF.md.
 func TestStdioLaunchOnAnotherRoomGoesToThePeersRouteAndTouchesNoDisk(t *testing.T) {
 	b := &launchBoardFake{answer: farLaunch()}
 	launchAgainst(t, b, "room-a")

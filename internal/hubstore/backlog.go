@@ -185,6 +185,9 @@ func (s *Store) ItemFile(in ItemNew) (BacklogItem, error) {
 	if errors.Is(err, ErrItemExists) {
 		return out, ErrItemExists
 	}
+	if err == nil {
+		s.journalNote(out.FiledRoom, "", JournalItemNew, out.Title, "", "", out.ID)
+	}
 	return out, err
 }
 
@@ -251,28 +254,17 @@ func (s *Store) ItemList(f ItemFilter) ([]BacklogItem, error) {
 // ItemSetStatus changes an item's status and says who did.
 func (s *Store) ItemSetStatus(id, status, by string) (BacklogItem, error) {
 	if !ValidItemStatus(status) {
-		return BacklogItem{}, refuse(errors.New("a status is open, held, in-progress, done or dropped"))
+		return BacklogItem{}, refuse(errors.New("a status is open, held, in-progress, built, blocked, incomplete, done or dropped"))
 	}
 	if why := CRText("changer", by, backlogByMax, false); why != "" {
 		return BacklogItem{}, refuse(errors.New(why))
 	}
-	var out BacklogItem
-	err := s.tx(func(t *sql.Tx) error {
-		res, err := t.Exec(`UPDATE backlog_item SET status = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
-			status, ts(s.now()), by, id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(ErrItemNotFound)
-		}
-		out, err = scanItem(t.QueryRow(`SELECT `+itemCols+` FROM backlog_item WHERE id = ?`, id))
-		return err
-	})
-	if errors.Is(err, ErrItemNotFound) {
-		return BacklogItem{}, ErrItemNotFound
+	it, err := s.itemUpdate(id, `UPDATE backlog_item SET status = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
+		status, ts(s.now()), by, id)
+	if err == nil && (status == ItemDone || status == ItemDropped) {
+		s.journalNote("", "", "item-"+status, it.Title, "", "", id)
 	}
-	return out, err
+	return it, err
 }
 
 // ItemSetPriority changes an item's priority and says who did. An empty priority makes it unset.
@@ -284,23 +276,8 @@ func (s *Store) ItemSetPriority(id, priority, by string) (BacklogItem, error) {
 	if why := CRText("changer", by, backlogByMax, false); why != "" {
 		return BacklogItem{}, refuse(errors.New(why))
 	}
-	var out BacklogItem
-	err := s.tx(func(t *sql.Tx) error {
-		res, err := t.Exec(`UPDATE backlog_item SET priority = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
-			p, ts(s.now()), by, id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(ErrItemNotFound)
-		}
-		out, err = scanItem(t.QueryRow(`SELECT `+itemCols+` FROM backlog_item WHERE id = ?`, id))
-		return err
-	})
-	if errors.Is(err, ErrItemNotFound) {
-		return BacklogItem{}, ErrItemNotFound
-	}
-	return out, err
+	return s.itemUpdate(id, `UPDATE backlog_item SET priority = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
+		p, ts(s.now()), by, id)
 }
 
 // ItemEdit replaces an item's title, its body, or both, and says who did. A nil field is left as it is.
@@ -324,23 +301,8 @@ func (s *Store) ItemEdit(id string, title, body *string, by string) (BacklogItem
 	if why := CRText("changer", by, backlogByMax, false); why != "" {
 		return BacklogItem{}, refuse(errors.New(why))
 	}
-	var out BacklogItem
-	err := s.tx(func(t *sql.Tx) error {
-		res, err := t.Exec(`UPDATE backlog_item SET title = COALESCE(?, title), body = COALESCE(?, body),
-			changed_at = ?, changed_by = ? WHERE id = ?`, title, body, ts(s.now()), by, id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(ErrItemNotFound)
-		}
-		out, err = scanItem(t.QueryRow(`SELECT `+itemCols+` FROM backlog_item WHERE id = ?`, id))
-		return err
-	})
-	if errors.Is(err, ErrItemNotFound) {
-		return BacklogItem{}, ErrItemNotFound
-	}
-	return out, err
+	return s.itemUpdate(id, `UPDATE backlog_item SET title = COALESCE(?, title), body = COALESCE(?, body),
+		changed_at = ?, changed_by = ? WHERE id = ?`, title, body, ts(s.now()), by, id)
 }
 
 // ItemAppend adds a paragraph to an item's body, headed with who added it and the day, and says who did.
@@ -536,6 +498,26 @@ func (s *Store) ReportRead(id, by string) (DirectorReport, error) {
 	})
 	if errors.Is(err, ErrReportNotFound) {
 		return DirectorReport{}, ErrReportNotFound
+	}
+	return out, err
+}
+
+// itemUpdate runs one UPDATE aimed at the item id and answers the item as it is after, or ErrItemNotFound when no row matched.
+func (s *Store) itemUpdate(id, query string, args ...any) (BacklogItem, error) {
+	var out BacklogItem
+	err := s.tx(func(t *sql.Tx) error {
+		res, err := t.Exec(query, args...)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return refuse(ErrItemNotFound)
+		}
+		out, err = scanItem(t.QueryRow(`SELECT `+itemCols+` FROM backlog_item WHERE id = ?`, id))
+		return err
+	})
+	if errors.Is(err, ErrItemNotFound) {
+		return BacklogItem{}, ErrItemNotFound
 	}
 	return out, err
 }

@@ -23,7 +23,7 @@ func testHost(t *testing.T, o Options) (*Host, string) {
 		o.Logf = func(f string, a ...any) { t.Logf("host: "+f, a...) }
 	}
 	h := NewHost(o)
-	go h.Serve(ln)
+	go func() { _ = h.Serve(ln) }()
 	t.Cleanup(h.Close)
 	return h, addr
 }
@@ -46,7 +46,7 @@ func dialT(t *testing.T, addr string) *Client {
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	t.Cleanup(func() { c.Close() })
+	t.Cleanup(func() { _ = c.Close() })
 	return c
 }
 

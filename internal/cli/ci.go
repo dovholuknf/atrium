@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dovholuknf/atrium/internal/base/forge"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // `atrium ci`: a repository's CI from a terminal, asked through the room's door (roomCIDoor). A log or an artifact's file is
@@ -77,9 +78,7 @@ func ciRunsCmd() *cobra.Command {
 			}
 			for _, r := range ans.Runs {
 				sha := r.Head
-				if len(sha) > 10 {
-					sha = sha[:10]
-				}
+				sha = text.Shorten(sha, 10)
 				fmt.Fprintf(w, "%-12d %-11s %-10s %-10s %-24s %s  %s\n", r.ID, r.Status, orDefault(r.Conclusion, "-"), sha,
 					r.Branch, r.Workflow, r.Created)
 			}

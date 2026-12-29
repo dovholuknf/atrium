@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // The reset of claude/main onto the commits the operator re-signed and pushed, without losing what landed in between.
@@ -109,7 +110,7 @@ func (s *Store) EpochMove(ctx context.Context, name string, n int64, branch, exp
 		return "", "", err
 	}
 	if expectOld != "" && expectOld != plan.OldTip {
-		return "", "", refuse("claude/main moved since the plan (it was %s and is %s). plan again", short(expectOld), short(plan.OldTip))
+		return "", "", refuse("claude/main moved since the plan (it was %s and is %s). plan again", text.Shorten(expectOld, 12), text.Shorten(plan.OldTip, 12))
 	}
 	next := plan.Base
 	if branch != "" {

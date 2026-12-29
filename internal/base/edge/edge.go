@@ -1,33 +1,15 @@
-// Package edge is the browser edge of every listener a browser can reach:
-// stage 0 of the security design.
+// Package edge is the browser edge of every listener a browser can reach. Any web page open on this machine can send
+// requests to 127.0.0.1, so each listener refuses three things:
 //
-// ── what it stops ───────────────────────────────────────
+//   - A cross-origin write. `http.CrossOriginProtection` checks `Sec-Fetch-Site`, then `Origin` against `Host`. A
+//     request with neither header passes, which is every hook, the CLI, the MCP server and curl.
+//   - A rebound host. With DNS rebinding a page's Origin and Host are both the attacker's name, so a listener answers
+//     only names it knows: loopback names always, and on any other listener the names it was given, the address it is
+//     bound to, this machine's own names, and $ATRIUM_HOSTS.
+//   - A cross-origin websocket. An upgrade is a GET, which the first check passes.
 //
-// A web page open in any browser on this machine can send requests to
-// 127.0.0.1. Three things stop it doing harm, and every browser-facing listener
-// takes all three:
-//
-//   - CROSS-ORIGIN WRITES. `http.CrossOriginProtection` refuses a non-safe
-//     method whose `Sec-Fetch-Site` is not same-origin or none, falling back to
-//     comparing `Origin` with `Host`. A request with neither header passes,
-//     which is every hook, the CLI, the MCP server and curl.
-//   - A REBOUND HOST. DNS rebinding points a name the page controls at an
-//     address atrium answers, and then the page is "same origin" with atrium:
-//     its Origin and its Host are both the attacker's name. So a listener
-//     answers only the names it is known by. Loopback names always, `127.0.0.1`,
-//     `localhost` and `[::1]` with any port, and on any other listener the names
-//     it was given: the share's host, the address it is bound to, this machine's
-//     own names, and $ATRIUM_HOSTS.
-//   - A CROSS-ORIGIN WEBSOCKET. An upgrade is a GET, which the first check
-//     passes, so an upgrade whose `Origin` names another host is refused here.
-//
-// ── what it does not wrap ───────────────────────────────
-//
-// A room's link data handler, which is what the hub sends a room. The hub
-// forwards a board request with the browser's `Origin` and its own `Host`, so a
-// room checking those would refuse every attach through the hub. The hub checks
-// at its edge, and a room tells the two paths apart by the listener a request
-// arrived on (ViaLink), never by a header.
+// A room's link data handler is not wrapped: the hub forwards the browser's `Origin` with its own `Host`, and has
+// already checked at its own edge. A room tells the two paths apart by the listener (ViaLink), never by a header.
 package edge
 
 import (
@@ -52,21 +34,13 @@ const EnvHosts = "ATRIUM_HOSTS"
 // Loopback wraps a handler served on a loopback listener: loopback names only.
 func Loopback(h http.Handler) http.Handler { return Named(h) }
 
-// Named wraps a handler that answers loopback names and `names`, plus
-// $ATRIUM_HOSTS and the hub's hosts setting (SetExtra). A name may be a host, a
-// host and port, or a URL.
+// Named wraps a handler that answers loopback names and `names`, plus $ATRIUM_HOSTS and the hub's hosts setting
+// (SetExtra). A name may be a host, a host and port, or a URL.
 //
-// `*.example.com` answers every name under that domain, and not the domain
-// itself. For a share frontend that hands out a random name per share, like
-// `*.shares.zrok.io`.
-//
-// A WILDCARD IS SAFE ONLY FOR A DOMAIN WHOSE DNS ONE OPERATOR ALONE SETS. A page
-// can rebind only a name whose DNS it controls, and nobody but zrok's operator
-// sets records under shares.zrok.io. Under a dynamic DNS domain anybody sets an A
-// record, so `*.duckdns.org` would hand rebinding back to every page on the
-// internet, on every listener, loopback included. So a wildcard over a public
-// suffix (`*.com`, `*.co.uk`, `*.duckdns.org`, `*.github.io`) is ignored and
-// logged. A name under one still works when it is listed exactly.
+// `*.example.com` answers every name under that domain, and not the domain itself. A wildcard is safe only when one
+// operator sets all DNS under the domain, as zrok does for `*.shares.zrok.io`. One over a public suffix (`*.com`,
+// `*.duckdns.org`, `*.github.io`) would let any page rebind, so it is ignored and logged. A name under one still works
+// when it is listed exactly.
 func Named(h http.Handler, names ...string) http.Handler {
 	allow, ignored := parseNames(append(names, EnvNames()...))
 	for _, ig := range ignored {
@@ -166,11 +140,8 @@ func (s hostSet) has(host string) bool {
 	return false
 }
 
-// Unnamed wraps a handler whose listener has no name atrium knows, which is a
-// ziti service nobody listed in $ATRIUM_HOSTS: the name a browser uses is the
-// service's intercept address, configured on the network and not here. It
-// checks origins and not hosts, which leaves rebinding open there, so a caller
-// must say so where somebody will read it.
+// Unnamed wraps a handler whose listener has no name atrium knows, such as a ziti service nobody listed in
+// $ATRIUM_HOSTS. It checks origins and not hosts, which leaves rebinding open, so a caller must log that.
 func Unnamed(h http.Handler) http.Handler { return checks(h) }
 
 // For wraps a handler by the address it listens on: loopback names for a
@@ -236,11 +207,8 @@ func hostOf(s string) string {
 	return strings.ToLower(strings.Trim(s, "[]"))
 }
 
-// LoopbackHost reports whether a Host header names this machine's loopback.
-//
-// `<name>.localhost` counts. RFC 6761 makes every name under `localhost` loopback
-// and browsers resolve them so without asking DNS, which is how a hub's board
-// views are addressed.
+// LoopbackHost reports whether a Host header names this machine's loopback. `<name>.localhost` counts: browsers resolve
+// it to loopback without DNS (RFC 6761), and a hub's board views use it.
 func LoopbackHost(hostport string) bool {
 	host := hostOf(hostport)
 	if host == "localhost" || (strings.HasSuffix(host, ".localhost") && len(host) > len(".localhost")) {

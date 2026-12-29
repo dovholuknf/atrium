@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -729,9 +730,7 @@ func (p *Proxy) eventsFor(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		if !p.hub.Has(room) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			fmt.Fprintf(w, `{"error":"no room named %q is attached"}`, room)
+			jsonio.Fail(w, http.StatusServiceUnavailable, fmt.Sprintf("no room named %q is attached", room))
 			return true
 		}
 		// UNTAGGED, because a board scoped to one room asked that room's

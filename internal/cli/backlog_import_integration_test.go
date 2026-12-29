@@ -76,7 +76,7 @@ func TestBacklogImportRefreshesATempHubAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	p := link.NewProxy(link.NewHub(wire.Timings{Beat: 200 * time.Millisecond, Silence: time.Second, Warm: 1}), nil, "", nil)
 	p.SetBacklog(st)
 	srv := httptest.NewServer(p)

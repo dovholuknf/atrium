@@ -50,7 +50,7 @@ func AuditDetail(req *mcp.CallToolRequest, what string, err error) string {
 	return "by " + by + " (claimed): " + AuditWhat(what) + ", " + AuditOutcome(err)
 }
 
-// auditWhat strips control characters from what, so caller text cannot start a
+// AuditWhat strips control characters from what, so caller text cannot start a
 // second line, and cuts it to AuditWhatMax characters. Besides C0, DEL and C1 it
 // strips the line and paragraph separators and the bidi controls, which a log
 // viewer uses to reorder the text around them.

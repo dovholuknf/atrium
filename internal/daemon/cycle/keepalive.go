@@ -420,7 +420,7 @@ func (c *LastReplies) ReadLastReply(path string) (*LastReply, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var done int64
 	// The window doubles back when the tail holds no main reply, a pasted image or a big tool result can fill it.
 	for {
@@ -830,7 +830,7 @@ func (k *Keepalive) Decide(t *store.Task, card *store.KeepaliveCard) Verdict {
 	}
 	price, ok := KeepalivePriceFor(r.Model)
 	if !ok {
-		return skip("model " + r.Model + " keys its cache on effort")
+		return skip("model " + r.Model + " is not in the keep-alive table")
 	}
 	if strings.EqualFold(r.Speed, "fast") {
 		return skip("fast mode")

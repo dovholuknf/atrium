@@ -1,18 +1,10 @@
   /* The toast log and its bell, the terminal list buckets, the chips a card wears to report a fact, the session
      switcher, and the popped-out single-terminal window. */
-  /* ── what the board has told you ─────────────────────────────────────────
-     A log of toasts, newest first. Scrolls, because the useful case is coming
-     back to something from an hour ago. */
-  /* A tray down the right edge. A log is a column and what it is a log of is the board behind it, so it takes
-     the height and gives back the width. Centred, it covered the cards it was describing and spent two thirds
-     of its own area on margins.
-     `margin: 0 0 0 auto` is what pins a `<dialog>` to an edge: the default centres it with equal margins, and
-     the top layer has no other anchor. `max-height` and `max-width` are both overridden because a dialog's own
-     browser defaults are a fraction of the viewport. */
-  /* The `[open]` qualifier is load-bearing. A `<dialog>` is hidden by the browser's own
-     `dialog:not([open]) { display: none }`, and any `display` set without that qualifier beats it, leaving the
-     tray on the right edge with nothing in it over the terminal's buttons. Every other dialog here escapes this
-     by never setting `display` at all. */
+  /* What the board has told you: a log of toasts, newest first. */
+  /* A tray down the right edge, so it does not cover the cards it describes. `margin: 0 0 0 auto` pins a `<dialog>`
+     to an edge. */
+  /* `[open]` is needed: a `display` set without it beats the browser's `dialog:not([open]) { display: none }` and
+     the closed tray stays on screen. */
   #toastlog[open] {
     width: min(420px, 92vw); max-width: none;
     height: min(90vh, calc(100vh - var(--tray-top, 0px))); max-height: 90vh;
@@ -32,14 +24,37 @@
      for a form with a sentence under it. */
   #toastlog .dlg-head { flex: 0 0 auto; padding: 12px 14px; align-items: center; }
   #toastlog .dlg-head h2 { margin: 0; font-size: var(--fs-md); }
-  /* THE TITLE IS NEVER SQUEEZED. It keeps the width of its own words (`min-width: max-content`) and a fixed gap
-     separates it from the first button, so the focus ring of "turn off" cannot reach the last letters of
-     "notifications". When the tray is too narrow for the title and the buttons on one line, the buttons wrap
-     under it, and the row gap keeps the lines apart. */
-  #toastlog .dlg-head { flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+  /* One row: clear far left, the title, the three-button rail, then close well apart from the rail. */
+  #toastlog .dlg-head { flex-wrap: nowrap; gap: var(--sp-4); }
   /* `display: block` because the phone rules hide every bare `.grow` at 900px and under, which took the tray's title
      with it. */
-  #toastlog .dlg-head > .grow { display: block; flex: 1 1 auto; min-width: max-content; }
+  #toastlog .dlg-head > .grow { display: block; flex: 1 1 auto; min-width: 0; }
+  /* The title gives way first, with an ellipsis, so a wider font never pushes a button out of the head. */
+  #toastlog .dlg-head > .grow > h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #toastlog .dlg-head > button { flex: none; }
+  /* clear: a wide, labelled, quiet button in the far corner, away from close and the rail. Same width in every state. */
+  #toastlog .dlg-head > .tl-clear { width: 58px; padding: 5px 0; text-align: center; }
+  /* The rail: three icon toggles with a gap between them, so a slip lands on the gap. Held back reads as a filled
+     square, with no ring. The tip says the action and then where it stands. */
+  .tl-rail { display: flex; gap: 12px; flex: none; }
+  #toastlog .tl-ico { background: transparent; color: var(--label); border: 1px solid rgba(var(--stroke-dim-rgb), .7); border-radius: var(--r-sm); cursor: pointer; }
+  #toastlog .tl-ico:hover { background: var(--lift); border-color: var(--stroke); }
+  #toastlog .tl-ico { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+  #toastlog .tl-ico[aria-pressed="true"] { background: rgba(var(--danger-rgb), .12); border-color: rgba(var(--danger-rgb), .5); color: var(--danger-text, var(--danger)); }
+  #toastlog .tl-ico[aria-pressed="false"] { color: var(--chip-accent-text); }
+  /* close: pushed 18px further from the rail than the rail's own gap, and small, so reaching for a toggle never closes. */
+  #toastlog .dlg-head > .tl-x { margin-left: 18px; width: 26px; height: 26px; padding: 0; font-size: 12px; }
+  /* The one row is 29px wider than a 320px phone's tray, so the gaps close up there and nothing leaves the head. */
+  @media (max-width: 400px) { #toastlog .dlg-head { gap: var(--sp-3); padding-inline: 10px; } .tl-rail { gap: 6px; } #toastlog .dlg-head > .tl-x { margin-left: 4px; } }
+  /* The strip under the head: scope note on the left; journal and phone view on the right. */
+  #toastlog .dlg-body:focus { outline: none; }
+  .tl-sub { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-3); padding: 5px 14px; border-bottom: 1px solid var(--hairline); }
+  .tl-sub > .grow { flex: 1 1 auto; }
+  .tl-sub > button { flex: none; white-space: nowrap; padding: 2px 8px; font-size: var(--fs-xs); background: transparent; color: var(--label);
+    border: 1px solid rgba(var(--stroke-dim-rgb), .7); border-radius: var(--r-sm); cursor: pointer; }
+  .tl-sub > button:hover { color: var(--head); background: var(--lift); }
+  .tl-sub > button[aria-pressed="true"] { background: rgba(var(--teal-rgb), .16); color: var(--head); }
+  .tl-sub > .hintline { margin: 0; }
   #toastlog .dlg-head > .grow > * { white-space: nowrap; }
   #toastlog .dlg-head > button { flex: none; white-space: nowrap; padding: 5px 8px; font-size: var(--fs-sm); }
   /* `.dlg-body` caps itself at 78vh for a form, which left the list ending short of the panel it sits in. */
@@ -61,13 +76,11 @@
   .tlrow.blocker.resolved, .tlrow.blocker.resolved.fresh { background: none; box-shadow: none; opacity: .6; }
   .tlrow.blocker.resolved .tlwhen, .tlrow.blocker.resolved .tlwhat b { color: var(--dim); }
   .tlrow .tlresolved { color: var(--dim); font-style: italic; }
-  .tlrow.agent:not(.pinned) { opacity: .55; }
   .tlrow.pinned { position: sticky; top: 0; z-index: 1; background: var(--lift); }
   .tlrow.pinned.blocker { background-image: linear-gradient(rgba(var(--danger-rgb),.14), rgba(var(--danger-rgb),.14)); }
   :is(#toastlog-open, #t-bell, #hdrfold).blocked-now { color: var(--danger); }
   #t-bell { display: none; }
   body.solo #t-bell { display: inline-flex; }
-  #toastlog-window[aria-pressed="true"] { color: var(--warn, #e0a53a); }
   .tlrow.fresh { box-shadow: inset 6px 0 0 var(--teal); }
   .tlwhen {
     flex: 0 0 auto; min-width: 46px; color: var(--dim);
@@ -82,13 +95,7 @@
   .tlwhat b { color: var(--head); font-size: var(--fs-sm); font-weight: 600; }
   .tlwhat span { color: var(--body); font-size: var(--fs-xs); line-height: 1.5; }
   .tltimes { color: var(--dim); font-weight: 400; }
-  /* Per-row copy, so a message that scrolled past a toast can be lifted out of
-     the log. An icon that shows on the row under the pointer, or on the one
-     holding keyboard focus, because a button repeated on every row is a column
-     of noise beside the text you came to read. Hidden by opacity rather than
-     display, so it keeps its place in the tab order and the text does not
-     reflow when it appears. Stops propagation because the row is clickable and
-     would otherwise take the copy click as a navigation. */
+  /* Per-row copy, shown on the hovered or focused row. Hidden by opacity, so it keeps its place and its tab stop. */
   .tlrow .tlcopy {
     flex: none; align-self: center; padding: 2px;
     opacity: 0; transition: opacity .12s;
@@ -120,9 +127,7 @@
     font: 600 9px/14px var(--sans); text-align: center;
   }
 
-  /* The bucket itself, marked off from the tree under it by a rule rather than an indent. The rows inside stay
-     at the strip's full width, since they carry their whole label with no heading above them to hold the
-     prefix. */
+  /* The bucket itself, marked off by a rule and not an indent, so its rows keep the strip's full width. */
   .termbucket {
     display: flex; flex-direction: column; gap: 4px;
     padding-bottom: 6px; margin-bottom: 4px;
@@ -131,9 +136,7 @@
   /* Folded, a bucket is only a heading, so it gives back the padding and the gap it held for rows that are not
      drawn. Without this it leaves a band of empty strip that reads as a rendering fault. */
   .termbucket.folded { padding-bottom: 0; gap: 0; }
-  /* While a row is over it. The whole bucket lights rather than a line being drawn between two rows: the rows
-     themselves move under the pointer to show where the gap is, so all that is left to say is which container
-     takes the drop. */
+  /* While a row is over it. The rows move to show the gap, so this only says which container takes the drop. */
   .termbucket.dropover {
     background: rgba(var(--teal-rgb), .07);
     outline: 1px dashed rgba(var(--teal-rgb), .45);
@@ -151,6 +154,7 @@
   .endedrow {
     display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center;
     padding: 3px 6px; border-radius: var(--r-sm); font: var(--fs-xxs)/1.4 var(--sans); color: var(--label);
+    cursor: pointer;
   }
   .endedrow:hover { background: var(--lift); }
   .endedmain { grid-row: 1 / span 2; display: flex; flex-direction: column; min-width: 0; }
@@ -165,12 +169,7 @@
   .endedresume:hover, .endedmore:hover { background: var(--lift); color: var(--head); }
   .endedmore { align-self: flex-start; margin: 2px 6px; border: none; text-decoration: underline; }
 
-  /* A pinned row whose runner has exited. Faded rather than hidden, and not struck through or tinted with the
-     danger colour, because nothing went wrong: the session ended, the place it ran is still yours, and the row
-     is a bookmark until you start it again. Washed hard enough that a glance down the strip separates live from
-     cold without reading anything, and the colour is drained as well as dimmed, since opacity alone over a
-     light background still leaves a saturated mark. The left edge keeps a trace of its theme colour so the row
-     is still that session, and hover brings it most of the way back. */
+  /* A pinned row whose runner has exited. Faded and not danger-coloured, because nothing went wrong. */
   .term-list .card.tab.cold, .board .card.cold { opacity: .3; filter: grayscale(.65); }
   .term-list .card.tab.cold:hover { opacity: .8; filter: grayscale(.2); }
   .term-list .card.tab.cold::before, .board .card.cold::before { opacity: .25; }
@@ -248,9 +247,7 @@
     background: rgba(var(--warn-rgb),.14); border: 1px solid rgba(var(--warn-rgb),.35);
     color: var(--warn); cursor: help;
   }
-  /* Which model this session was started on, shown only when somebody chose. Teal, the accent every other
-     statement of fact on a card uses, and quiet: a card wearing one is not in a different state from a card
-     without one. */
+  /* Which model this session was started on, shown only when somebody chose. */
   .chip.model {
     background: rgba(var(--teal-rgb),.12); border: 1px solid rgba(var(--teal-rgb),.32);
     color: var(--teal); cursor: help;
@@ -266,14 +263,7 @@
   #t-screen.dropping {
     outline: 2px dashed var(--teal); outline-offset: -4px;
   }
-  /* ── go there now ─────────────────────────────────────────────────────────
-     The switcher: one key, a filter, Enter.
-
-     A modal <dialog>. It draws over a terminal, over the card dialog and over the settings, and the browser's
-     top layer is the only place reliably above an open modal. See the note above `raiseToasts`.
-
-     A column with a scrolling middle, so sixteen sessions and two open at the same size and neither pushes the
-     field off the screen. */
+  /* The switcher: one key, a filter, Enter. A modal <dialog>, so it draws over everything. */
   #switcher { width: min(560px, 92vw); padding: 0; border-radius: 12px; }
   #switcher .swq {
     width: 100%; box-sizing: border-box; font-size: var(--fs-lg);
@@ -322,9 +312,8 @@
     padding: 0 5px; color: var(--body); font-family: inherit;
   }
   #switcher .empty { padding: 18px 12px; text-align: center; }
-  /* A link in the switcher (js/quickpaste.js): the first row, a kind chip saying what Enter would open and what it is
-     called. Every colour is a token, so each skin draws it, the light ones included. The chip is the same size
-     whatever it says, and nothing here changes size on hover. */
+  /* A link in the switcher (js/quickpaste.js): the first row, with a chip saying what Enter would open. The chip is
+     one size whatever it says. */
   #switcher .swopen { align-items: center; gap: var(--sp-3); min-height: 22px; }
   #switcher .swopen.warn .qpdetail { color: var(--warn); white-space: normal; }
   #switcher .qpkind {
@@ -390,12 +379,8 @@
   #switcher .swhow .na-pv .card .title .pin { color: var(--stroke); }
   #switcher .swpaste { padding: 2px 10px; font-size: var(--fs-xs); font-weight: 500; }
   #switcher .swpaste:hover { transform: none; }
-  /* One terminal in its own window: the same page with everything that is not the terminal hidden.
-
-     Hidden rather than removed, so every code path keeps working. The session list, the card dialog and the
-     settings all still exist here and are simply never shown, which makes this a mode of the board and not a
-     second application. The switcher is the exception, since it is the one thing a window with no list still
-     needs. */
+  /* One terminal in its own window: the same page with everything else hidden, not removed, so every code path keeps
+     working. */
   body.solo header,
   body.solo #board-bar,
   /* There is no list in this window, so there is nothing to resize and no gutter to bridge. The handle and the
@@ -405,10 +390,7 @@
   body.solo .term-rail,
   body.solo .tabbridge,
   body.solo .term-help { display: none !important; }
-  /* Every view except the terminal, gone from the stylesheet rather than left to `switchView`. The board is the
-     visible view until the card is fetched and attached, so without this the window opens on a board for as
-     long as that round trip takes. It is also the second half of the lock in `switchView`: a view this window
-     can never show cannot be shown by a path nobody has found yet. */
+  /* Every view except the terminal, or the window would open on the board until the card attaches. */
   body.solo #board,
   body.solo #stack,
   body.solo #perms,
@@ -416,9 +398,7 @@
   body.solo #history { display: none !important; }
   body.solo main { padding: 0; }
   /* The layout is flex, so the pane takes what the hidden list gave up. A grid property here would be inert. */
-  /* Fills what main gives it rather than declaring a viewport height of its own. `100dvh` is a second opinion
-     about how tall the window is, and any disagreement with main's flex column is an overflow the page scrolls
-     to resolve, which puts a scrollbar over the terminal. */
+  /* Fills main. A `100dvh` here can disagree with main's flex column and put a scrollbar over the terminal. */
   body.solo .term-layout { gap: 0; height: 100%; min-height: 0; }
   body.solo .term-pane { border: none; border-radius: 0; }
   /* Detach would leave a window with nothing in it, and closing the window is the same gesture with fewer
@@ -428,15 +408,9 @@
   /* The phone rules hide every bare `.grow` at 900px and under, which a popped-out window is, so the bar's right group
      lost the right edge it has docked. A phone's bar is a tray and keeps its own rule. */
   body.solo:not(.term-phone) .term-bar > .grow { display: block; }
-  /* Answering the request here works. Going to the perms tab does not, because this window has no perms tab,
-     and a button that does nothing is worse than one that is not there. Approve once and block once are both
-     still offered. */
+  /* This window has no perms tab to go to. */
   body.solo .term-perm .to-perms { display: none; }
-  /* A popped-out window is around 900px, which is inside the phone breakpoint, so the toast stretched itself
-     edge to edge across a window whose whole content is one terminal. That rule is right for a phone and wrong
-     here. Narrower than the board's toast as well: this window already carries the alert in its title bar, so
-     what is on screen only has to be legible. Class plus id outranks the media query's bare id whatever order
-     they end up in. */
+  /* A popped-out window is inside the phone breakpoint, where a toast goes edge to edge. */
   body.solo #toasts {
     left: auto; right: 14px; bottom: 14px; max-width: min(320px, 70vw);
   }
@@ -451,6 +425,8 @@
   /* The way back to the phone page, for a phone that chose the desktop board. See the head script of index.html. */
   #toastlog-phone { display: none; }
   html[data-opted-out] #toastlog-phone { display: inline-flex; }
+  .tl-sub > #toastlog-phone { display: none; }
+  html[data-opted-out] .tl-sub > #toastlog-phone { display: inline-flex; }
 
 /* The per-kind alert table in the gear. */
 .alerts-table { border-collapse: collapse; width: 100%; max-width: 76ch; }

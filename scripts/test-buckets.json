@@ -75,7 +75,7 @@
       ],
       "tests": [
         "scripts/test-term-cursor.js", "scripts/test-term-nesting.js", "scripts/test-origin-place.js", "scripts/test-term-resize-settle.js",
-        "scripts/test-term-retag.js", "scripts/test-term-tabreturn.js", "scripts/test-term-trace.js", "scripts/test-morph.js",
+        "scripts/test-term-retag.js", "scripts/test-term-tabreturn.js", "scripts/test-morph.js",
         "scripts/test-peek-answers.js", "scripts/test-term-osc52.js"
       ],
       "checks": [
@@ -98,6 +98,7 @@
         "internal/api/web/js/roommove.js",
         "internal/api/web/css/roommove.css",
         "internal/api/web/js/cardrules.js",
+        "internal/api/web/js/shared-view.js",
         "internal/api/web/js/cardurl.js",
         "internal/api/web/js/seen.js",
         "internal/api/web/js/lastread.js",
@@ -219,17 +220,19 @@
         "internal/api/web/js/notify.js",
         "internal/api/web/js/heldline.js",
         "internal/api/web/js/toast-log.js",
+        "internal/api/web/js/journal.js",
         "internal/api/web/js/toasts.js",
         "internal/api/web/js/sounds.js",
         "internal/api/web/js/peek-answers.js",
         "internal/api/web/js/hubnotify.js",
         "internal/api/web/js/hubpush.js",
         "internal/api/web/css/growl.css",
+        "internal/api/web/css/journal.css",
         "internal/api/web/css/notify.css",
         "internal/api/web/css/hubnotify.css",
         "internal/api/web/css/hubpush.css"
       ],
-      "tests": ["scripts/test-notify-reseed.js", "scripts/test-notify-rules.js", "scripts/test-tray-answers.js"],
+      "tests": ["scripts/test-journal-tab.js", "scripts/test-notify-reseed.js", "scripts/test-notify-rules.js", "scripts/test-tray-answers.js"],
       "checks": ["scripts/check-growl-ladder.js", "scripts/check-web-push.js"]
     },
     "homes": {
@@ -261,7 +264,7 @@
     },
     "docs-files": {
       "page": "docs, files, the reader, change requests",
-      "units": ["boardDocs", "boardFiles", "docsPage", "fileView", "fileBack", "artifacts", "fileLinkDrawer", "boardLive","fileMenu", "fileMenuHTML", "htmlTab", "readerAssets", "fileLinksView", "keptFileLink", "markdownTab", "readerRaw", "docShare", "fileShareChip", "pageMark", "coverPoll", "coverSteps"],
+      "units": ["boardDocs", "boardFiles", "docsPage", "fileView", "fileBack", "artifacts", "fileLinkDrawer", "boardLive","fileMenu", "fileMenuHTML", "htmlTab", "readerAssets", "fileLinksView", "keptFileLink", "markdownTab", "readerRaw", "docShare", "fileShareChip", "pageMark", "verdictBar", "coverPoll", "coverSteps"],
       "sources": [
         "internal/api/web/js/notes-files.js",
         "internal/api/web/js/previews.js",
@@ -272,6 +275,7 @@
         "internal/api/web/readview.js",
         "internal/api/web/js/pagemark.js",
         "internal/api/web/js/pagemarkframe.js",
+        "internal/api/web/js/verdict.js",
         "internal/api/web/read.css",
         "internal/api/web/share.html",
         "internal/api/web/css/files.css",
@@ -321,7 +325,7 @@
       "file": "scripts/board-tests/settings.js",
       "page": "settings, themes and skins, providers, preferences",
       "units": [
-        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "previewLive", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "emergingSwitch", "settingsDeepLink", "boardStalls", "dropdownsInstant", "dictBoop", "dictKeepsWords", "dictSurvivesReload", "dictNoDoubleSend", "dictLock", "dictLockBlocked", "dictLockShots", "prefsEverywhere", "alias", "parent"
+        "help*", "theme*", "skin*", "websiteSkin", "readTabSize", "previewLive", "readWidthSkin", "settingsOnce", "settingsLabelsOneLine", "settingsFillWidth", "dictOff", "toastHostKept", "emergingSwitch", "settingsDeepLink", "boardStalls", "dropdownsInstant", "dictBoop", "dictKeepsWords", "dictSurvivesReload", "dictNoDoubleSend", "dictLock", "dictLockBlocked", "dictLockShots", "prefsEverywhere", "alias", "parent"
       ],
       "sources": [
         "internal/api/web/js/alias.js",
@@ -367,15 +371,15 @@
     "m-card": {
       "page": "the phone's card screen: output, messages, resume, uploads",
       "units": [
-        "mCard", "mCardUrl", "mResume", "mOwnMessages", "mQueuedSay", "mBubbles", "mRecapSheet", "mOutputAt", "mStickBottom", "mCardUpload", "mOpenQ", "mAnswerQ", "mChatThumbs", "mCleanUpForeign", "mPrompts", "mMyMessages"
+        "mCard", "mCardUrl", "mResume", "mOwnMessages", "mQueuedSay", "mBubbles", "mRecapSheet", "mOutputAt", "mStickBottom", "mCardUpload", "mOpenQ", "mAnswerQ", "mAnswerKeep", "mAnswerSend", "mAnswerStay", "mChatThumbs", "mCleanUpForeign", "mPrompts", "mMyMessages"
       ],
       "sources": ["internal/api/web/m/js/card.js", "internal/api/web/m/js/resume.js", "internal/api/web/m/js/answers.js"],
-      "tests": [],
+      "tests": ["scripts/test-yesno.js"],
       "checks": []
     },
     "m-compose": {
       "page": "the phone's composer",
-      "units": ["mCompose", "mComposeImages", "mSendFree", "mTypeSteady"],
+      "units": ["mCompose", "mEarlyLines", "mComposeImages", "mSendFree", "mTypeSteady"],
       "sources": ["internal/api/web/m/js/compose.js", "internal/api/web/m/js/voice.js"],
       "tests": [],
       "checks": []
@@ -416,12 +420,12 @@
   },
   "go": {
     "api/cards": {"package": "./internal/api", "sources": ["internal/api/cardcolors.go", "internal/api/cardnames.go", "internal/api/cardoverlay.go", "internal/api/cardports.go", "internal/api/parent.go", "internal/api/cardprocstart.go", "internal/api/cardsarchive.go", "internal/api/state.go", "internal/api/actions.go", "internal/api/replies.go", "internal/api/replytime.go", "internal/api/boardstall.go", "internal/api/placement.go", "internal/api/sweep.go", "internal/api/fixtures.go", "internal/api/changes.go"], "tests": ["internal/api/cardcolors_*test.go", "internal/api/cardnames_*test.go", "internal/api/cardoverlay_*test.go", "internal/api/cardports_*test.go", "internal/api/cardprocstart_*test.go", "internal/api/cardsarchive_*test.go", "internal/api/state_*test.go", "internal/api/revive_*test.go", "internal/api/replytime_*test.go", "internal/api/boardstall_*test.go", "internal/api/sweep_*test.go"]},
-    "api/sessions": {"package": "./internal/api", "sources": ["internal/api/sessions.go", "internal/api/sessionsfound.go", "internal/api/sessionexport.go", "internal/api/export.go", "internal/api/deliveryexport.go", "internal/api/hooks.go", "internal/api/setupcheck.go", "internal/api/serverhooks.go", "internal/api/exitguard.go"], "tests": ["internal/api/exitguard_*test.go", "internal/api/sessionexport_*test.go", "internal/api/sessions_*test.go", "internal/api/sessionsfound_*test.go", "internal/api/setupcheck_*test.go"]},
-    "api/settings": {"package": "./internal/api", "sources": ["internal/api/settings.go", "internal/api/launchfolder.go", "internal/api/limits.go", "internal/api/overlays.go", "internal/api/access_ziti.go", "internal/api/resources.go", "internal/api/auth.go", "internal/api/web.go", "internal/api/api.go", "internal/api/icon.go", "internal/api/discover.go", "internal/api/recognisers.go", "internal/api/keepalive.go", "internal/api/inputlag.go", "internal/api/review.go"], "tests": ["internal/api/review_integration_test.go", "internal/api/auth_*test.go", "internal/api/inputlag_*test.go", "internal/api/keepalive_*test.go", "internal/api/overlays_*test.go", "internal/api/recognisers_*test.go", "internal/api/settings_*test.go", "internal/api/webnames_*test.go", "internal/api/websplit_*test.go"]},
+    "api/sessions": {"package": "./internal/api", "sources": ["internal/api/sessions.go", "internal/api/sessionsfound.go", "internal/api/sessionexport.go", "internal/api/export.go", "internal/api/deliveryexport.go", "internal/api/hooks.go", "internal/api/setupcheck.go", "internal/api/serverhooks.go", "internal/api/exitguard.go"], "tests": ["internal/api/exitguard_*test.go", "internal/api/hooks_*test.go", "internal/api/sessionexport_*test.go", "internal/api/sessions_*test.go", "internal/api/sessionsfound_*test.go", "internal/api/setupcheck_*test.go"]},
+    "api/settings": {"package": "./internal/api", "sources": ["internal/api/settings.go", "internal/api/agentaccount.go", "internal/api/listview.go", "internal/api/launchfolder.go", "internal/api/limits.go", "internal/api/overlays.go", "internal/api/access_ziti.go", "internal/api/resources.go", "internal/api/auth.go", "internal/api/web.go", "internal/api/api.go", "internal/api/icon.go", "internal/api/discover.go", "internal/api/recognisers.go", "internal/api/keepalive.go", "internal/api/inputlag.go", "internal/api/review.go"], "tests": ["internal/api/review_integration_test.go", "internal/api/repro_*test.go", "internal/api/auth_*test.go", "internal/api/inputlag_*test.go", "internal/api/keepalive_*test.go", "internal/api/overlays_*test.go", "internal/api/recognisers_*test.go", "internal/api/settings_*test.go", "internal/api/webnames_*test.go", "internal/api/websplit_*test.go"]},
     "api/files": {"package": "./internal/api", "sources": ["internal/api/artifacts.go", "internal/api/files.go", "internal/api/filedrop.go", "internal/api/filelist.go", "internal/api/fileopen.go", "internal/api/fileprobe.go", "internal/api/touched.go", "internal/api/openpaths.go", "internal/api/filetext.go", "internal/api/fileview.go", "internal/api/filewatch.go", "internal/api/docshare.go", "internal/api/previews.go", "internal/api/filezip.go", "internal/api/homes.go", "internal/api/browse.go", "internal/api/browseroots.go", "internal/api/longpath_other.go", "internal/api/longpath_windows.go", "internal/api/open.go", "internal/api/openkinds.go", "internal/api/openprogress.go"], "tests": ["internal/api/fileconfine_*test.go", "internal/api/artifacts_*test.go", "internal/api/browse_*test.go", "internal/api/browseroots_*test.go", "internal/api/filedrop_*test.go", "internal/api/filelist_*test.go", "internal/api/fileprobe_*test.go", "internal/api/files_*test.go", "internal/api/homes_*test.go", "internal/api/fileview_*test.go", "internal/api/filewatch_*test.go", "internal/api/open_*test.go", "internal/api/openkinds_*test.go"]},
     "api/prs": {"package": "./internal/api", "sources": ["internal/api/prs.go", "internal/api/prsdrawer.go", "internal/api/prpanel.go", "internal/api/prsfolder.go", "internal/api/prsmove.go", "internal/api/prbrief.go", "internal/api/prclaim.go", "internal/api/prworktree.go", "internal/api/moveworktree.go", "internal/api/prsync.go", "internal/api/worktreeleft.go", "internal/api/checkoutcase.go", "internal/api/checkouts.go"], "tests": ["internal/api/checkoutcase_*test.go", "internal/api/checkouts_*test.go", "internal/api/prbrief_*test.go", "internal/api/prclaim_*test.go", "internal/api/prs_*test.go", "internal/api/prsdrawer_*test.go", "internal/api/prsmove_*test.go", "internal/api/prsync_*test.go", "internal/api/prworktree_*test.go"]},
     "api/launch": {"package": "./internal/api", "sources": ["internal/api/adopt.go", "internal/api/launchcwd.go", "internal/api/newwork.go", "internal/api/twig.go", "internal/api/throwaway.go", "internal/api/shell_other.go", "internal/api/shell_windows.go"], "tests": ["internal/api/launchcwd_*test.go", "internal/api/newwork_*test.go", "internal/api/twig_*test.go", "internal/api/throwaway_*test.go"]},
-    "api/close": {"package": "./internal/api", "sources": ["internal/api/close.go", "internal/api/closeadopt.go", "internal/api/closeclone.go", "internal/api/closehub.go", "internal/api/closeprogress.go", "internal/api/trash.go", "internal/api/logline.go", "internal/api/itemended.go", "internal/api/cardlink.go"], "tests": ["internal/api/itemended_*test.go", "internal/api/close_*test.go", "internal/api/closenote_*test.go", "internal/api/closeclone_*test.go", "internal/api/closehub_*test.go"]},
+    "api/close": {"package": "./internal/api", "sources": ["internal/api/close.go", "internal/api/closeadopt.go", "internal/api/closeclone.go", "internal/api/closehub.go", "internal/api/closeprogress.go", "internal/api/trash.go", "internal/api/logline.go", "internal/api/itemended.go", "internal/api/cardlink.go"], "tests": ["internal/api/closeadopt_test.go", "internal/api/itemended_*test.go", "internal/api/close_*test.go", "internal/api/closenote_*test.go", "internal/api/closeclone_*test.go", "internal/api/closehub_*test.go"]},
     "api/intake": {"package": "./internal/api", "sources": ["internal/api/intake.go"], "tests": ["internal/api/intake_*test.go"]},
     "api/usage": {"package": "./internal/api", "sources": ["internal/api/usage.go", "internal/api/usageexport.go", "internal/api/usageitems.go", "internal/api/usageweek.go", "internal/api/contextsize.go", "internal/api/turncost.go"], "tests": ["internal/api/turnlimits_*test.go", "internal/api/usage_*test.go", "internal/api/usagecachereads_*test.go", "internal/api/usageexport_*test.go", "internal/api/usageweek_*test.go"]},
     "api/skins": {"package": "./internal/api", "sources": ["internal/api/skins.go", "internal/api/termthemes.go", "internal/api/usercss.go"], "tests": ["internal/api/skins_*test.go", "internal/api/termthemes_*test.go", "internal/api/usercss_*test.go"]},
@@ -430,20 +434,20 @@
     "api/dictate": {"package": "./internal/api", "sources": ["internal/api/dictate.go"], "tests": ["internal/api/dictate_*test.go"]},
     "api/termopen": {"package": "./internal/api", "sources": ["internal/api/termopen.go", "internal/api/termwidth.go", "internal/api/scrollback.go"], "tests": ["internal/api/scrollback_*test.go", "internal/api/termopen_*test.go", "internal/api/termwidth_*test.go"]},
     "hub/dictate": {"package": "./internal/link", "sources": ["internal/link/hubdictate.go"], "tests": ["internal/link/hubdictate_*test.go"]},
-    "hub/rooms": {"package": "./internal/link", "sources": ["internal/link/firstrun.go", "internal/link/roomsevent.go", "internal/link/roomspec.go", "internal/link/roomssh.go", "internal/link/hosts.go", "internal/link/hubtransports.go", "internal/link/link.go", "internal/link/proxy.go", "internal/link/hubroutes.go", "internal/link/setupwatch.go", "internal/link/packpush.go", "internal/link/capabilities.go", "internal/link/capabilities_mcp.go", "internal/link/capabilitylist.go", "internal/link/launchneeds.go", "internal/link/fanout.go", "internal/link/everywhere.go", "internal/link/everywhere_http.go", "internal/link/stream_door.go", "internal/link/preview.go", "internal/link/events.go", "internal/link/cardroute.go", "internal/link/resolve.go", "internal/link/hubask.go", "internal/link/toolask.go", "internal/link/roomevents.go", "internal/link/hubauth.go", "internal/link/hubaccess.go", "internal/link/release.go"], "tests": ["internal/link/release_*test.go", "internal/link/firstrun_*test.go", "internal/link/hubaccess_*test.go", "internal/link/resolve_*test.go", "internal/link/cardroute_*test.go", "internal/link/events_*test.go", "internal/link/everywhere_*test.go", "internal/link/fanout_*test.go", "internal/link/hosts_*test.go", "internal/link/hubtransports_*test.go", "internal/link/hubask_*test.go", "internal/link/overlaysetup_*test.go", "internal/link/toolask_*test.go", "internal/link/roomevents_*test.go", "internal/link/hubauth_*test.go", "internal/link/link_*test.go", "internal/link/newcontexts_*test.go", "internal/link/overlaytls_*test.go", "internal/link/transport_*test.go", "internal/link/conn_*test.go", "internal/link/relay_*test.go", "internal/link/roomsevent_*test.go", "internal/link/roomspec_*test.go", "internal/link/roomssh_*test.go", "internal/link/setupwatch_*test.go", "internal/link/capabilities_*test.go", "internal/link/capabilitylist_*test.go", "internal/link/stream_*test.go", "internal/link/preview_*test.go"]},
+    "hub/rooms": {"package": "./internal/link", "sources": ["internal/link/firstrun.go", "internal/link/roomsevent.go", "internal/link/roomspec.go", "internal/link/roomssh.go", "internal/link/hosts.go", "internal/link/hubtransports.go", "internal/link/link.go", "internal/link/proxy.go", "internal/link/hubroutes.go", "internal/link/setupwatch.go", "internal/link/packpush.go", "internal/link/capabilities.go", "internal/link/capabilities_mcp.go", "internal/link/capabilitylist.go", "internal/link/launchneeds.go", "internal/link/fanout.go", "internal/link/everywhere.go", "internal/link/everywhere_http.go", "internal/link/stream_door.go", "internal/link/preview.go", "internal/link/events.go", "internal/link/cardroute.go", "internal/link/resolve.go", "internal/link/hubask.go", "internal/link/toolask.go", "internal/link/roomevents.go", "internal/link/hubauth.go", "internal/link/hubaccess.go", "internal/link/release.go"], "tests": ["internal/link/release_*test.go", "internal/link/repro_passthrough_test.go", "internal/link/firstrun_*test.go", "internal/link/hubaccess_*test.go", "internal/link/resolve_*test.go", "internal/link/cardroute_*test.go", "internal/link/events_*test.go", "internal/link/everywhere_*test.go", "internal/link/fanout_*test.go", "internal/link/hosts_*test.go", "internal/link/hubtransports_*test.go", "internal/link/hubask_*test.go", "internal/link/overlaysetup_*test.go", "internal/link/toolask_*test.go", "internal/link/roomevents_*test.go", "internal/link/hubauth_*test.go", "internal/link/link_*test.go", "internal/link/newcontexts_*test.go", "internal/link/overlaytls_*test.go", "internal/link/transport_*test.go", "internal/link/conn_*test.go", "internal/link/relay_*test.go", "internal/link/roomsevent_*test.go", "internal/link/roomspec_*test.go", "internal/link/roomssh_*test.go", "internal/link/setupwatch_*test.go", "internal/link/capabilities_*test.go", "internal/link/capabilitylist_*test.go", "internal/link/stream_*test.go", "internal/link/preview_*test.go"]},
     "hub/merge": {"package": "./internal/link", "sources": ["internal/link/merge_mcp.go", "internal/link/profile.go"], "tests": ["internal/link/merge_*test.go"]},
-    "hub/backlog": {"package": "./internal/link", "sources": ["internal/link/backlog.go", "internal/link/itemended.go", "internal/link/docdebt.go", "internal/link/docdebt_landed.go"], "tests": ["internal/link/itemended_*test.go", "internal/link/backlog_*test.go", "internal/link/docdebt_*test.go"]},
-    "hub/items": {"package": "./internal/link", "sources": ["internal/link/items.go", "internal/link/tasks.go", "internal/link/tasks_launch.go", "internal/link/shepherd.go", "internal/link/item_brief.go", "internal/link/interview.go", "internal/link/lifecycle.go", "internal/link/lifecycle_engine.go", "internal/link/lifecycle_spike.go", "internal/link/lifecycle_git.go", "internal/link/work.go", "internal/link/work_launch.go", "internal/link/work_record.go", "internal/link/workcost.go", "internal/link/workusage.go", "internal/link/launchcaps.go", "internal/link/launchroute.go", "internal/link/launchspread.go", "internal/link/launchfind.go", "internal/link/pinorder.go", "internal/link/predates.go", "internal/link/logline.go"], "tests": ["internal/link/interview_*test.go", "internal/link/item_*test.go", "internal/link/items_integration_test.go", "internal/link/tasks_integration_test.go", "internal/link/shepherd_*test.go", "internal/link/launchcaps_*test.go", "internal/link/launchroute_*test.go", "internal/link/lifecycle_*test.go", "internal/link/pinorder_*test.go", "internal/link/work_*test.go", "internal/link/workcost_*test.go", "internal/link/workerpolicy_*test.go", "internal/link/workusage_*test.go"]},
+    "hub/backlog": {"package": "./internal/link", "sources": ["internal/link/backlog.go", "internal/link/itemended.go", "internal/link/docdebt.go", "internal/link/docdebt_landed.go", "internal/link/journal.go"], "tests": ["internal/link/itemended_*test.go", "internal/link/backlog_*test.go", "internal/link/docdebt_*test.go"]},
+    "hub/items": {"package": "./internal/link", "sources": ["internal/link/items.go", "internal/link/tasks.go", "internal/link/tasks_launch.go", "internal/link/shepherd.go", "internal/link/item_brief.go", "internal/link/interview.go", "internal/link/lifecycle.go", "internal/link/lifecycle_engine.go", "internal/link/lifecycle_spike.go", "internal/link/lifecycle_git.go", "internal/link/work.go", "internal/link/work_launch.go", "internal/link/work_record.go", "internal/link/workcost.go", "internal/link/workusage.go", "internal/link/launchcaps.go", "internal/link/launchroute.go", "internal/link/launchspread.go", "internal/link/launchfind.go", "internal/link/pinorder.go", "internal/link/predates.go"], "tests": ["internal/link/interview_*test.go", "internal/link/item_*test.go", "internal/link/items_integration_test.go", "internal/link/tasks_integration_test.go", "internal/link/shepherd_*test.go", "internal/link/launchcaps_*test.go", "internal/link/launchroute_*test.go", "internal/link/lifecycle_*test.go", "internal/link/pinorder_*test.go", "internal/link/work_*test.go", "internal/link/workcost_*test.go", "internal/link/workerpolicy_*test.go", "internal/link/workusage_*test.go"]},
     "hub/reports": {"package": "./internal/link", "sources": ["internal/link/audit.go", "internal/link/efficacy.go", "internal/link/efficacy_collect.go", "internal/link/efficacy_report.go", "internal/link/efficacy_rollup.go", "internal/link/inputlag.go", "internal/link/uploadtime.go"], "tests": ["internal/link/audit_*test.go", "internal/link/contextlimits_*test.go", "internal/link/efficacy_*test.go", "internal/link/inputlag_*test.go", "internal/link/inputlagsetting_*test.go", "internal/link/mincolssetting_*test.go"]},
     "hub/pulls": {"package": "./internal/link", "sources": ["internal/link/forge_forward.go", "internal/link/changerequest.go"], "tests": ["internal/link/changerequest_*test.go", "internal/link/forge_*test.go", "internal/link/forgeci_*test.go", "internal/link/forgeroute_*test.go", "internal/link/prclaim_*test.go", "internal/link/prmove_*test.go", "internal/link/prworktreeroute_*test.go", "internal/link/pulls_*test.go"]},
     "hub/notify": {"package": "./internal/link/notify", "sources": ["internal/link/notify/*.go"], "tests": ["internal/link/notify/*test.go"]},
     "hub/settings": {"package": "./internal/link/settings", "sources": ["internal/link/settings/*.go"], "tests": []},
     "hub/says": {"package": "./internal/link", "sources": ["internal/link/notify_forward.go", "internal/link/settings_forward.go", "internal/link/says.go"], "tests": ["internal/link/says_*test.go", "internal/link/replies_*test.go", "internal/link/testkit_*test.go"]},
     "hub/git": {"package": "./internal/link", "sources": ["internal/link/git_door.go", "internal/link/git_mcp.go", "internal/link/git_url.go", "internal/link/flow_git.go"], "tests": ["internal/link/git_*test.go"]},
-    "hub/views": {"package": "./internal/link", "sources": ["internal/link/views.go", "internal/link/boardlive.go", "internal/link/openroute.go"], "tests": ["internal/link/openroute_*test.go", "internal/link/recogniseroute_*test.go", "internal/link/recognisers_*test.go", "internal/link/views_*test.go"]},
+    "hub/views": {"package": "./internal/link", "sources": ["internal/link/views.go", "internal/link/boardlive.go", "internal/link/openroute.go", "internal/link/drain.go"], "tests": ["internal/link/drain_*test.go", "internal/link/openroute_*test.go", "internal/link/recogniseroute_*test.go", "internal/link/recognisers_*test.go", "internal/link/views_*test.go"]},
     "hub/deploy": {"package": "./internal/link", "sources": ["internal/link/restartgate.go", "internal/link/deps.go", "internal/link/flow.go", "internal/link/prune.go"], "tests": ["internal/link/autoapprove_*test.go", "internal/link/deployready_*test.go", "internal/link/deps_*test.go", "internal/link/flow_*test.go", "internal/link/prune_*test.go", "internal/link/restartgate_*test.go"]},
     "hub/files": {"package": "./internal/link", "sources": ["internal/link/docs_forward.go", "internal/link/previews.go"], "tests": ["internal/link/docs_api_*test.go", "internal/link/files_api_*test.go", "internal/link/docs_mcp_*test.go", "internal/link/files_mcp_*test.go"]},
-    "hub/deploypkg": {"package": "./internal/link/deploy", "sources": ["internal/link/deploy/*.go"], "tests": []},
+    "hub/deploypkg": {"package": "./internal/link/deploy", "sources": ["internal/link/deploy/*.go"], "tests": ["internal/link/deploy/*_test.go"]},
     "hub/docs": {"package": "./internal/link/docs", "sources": ["internal/link/docs/*.go"], "tests": []},
 "hub/cihook": {"package": "./internal/link", "sources": ["internal/link/cihook_deliver.go"], "tests": ["internal/link/cihook_*test.go", "internal/link/eventhook_*test.go"]},
     "mcp/control": {"package": "./internal/link", "sources": ["internal/link/control_mcp.go", "internal/link/control_toolsfp.go", "internal/link/moveask.go", "internal/link/control_gate.go", "internal/link/control_remind.go", "internal/link/control_relay.go", "internal/link/hand.go", "internal/link/control_relay_launch.go", "internal/link/ctl_end.go", "internal/link/link_mcp.go", "internal/link/ctlaudit.go", "internal/link/ctlcalllog.go", "internal/link/ctlclass.go", "internal/link/record_mcp.go", "internal/link/review.go", "internal/link/review_mcp.go", "internal/link/mock_review.go"], "tests": ["internal/link/moveask_*test.go", "internal/link/review_integration_test.go", "internal/link/control_*test.go", "internal/link/ctl_*test.go", "internal/link/ctlaudit_*test.go", "internal/link/ctlclass_*test.go", "internal/link/launch_item_schema_test.go", "internal/link/launch_schema_integration_test.go", "internal/link/need_integration_test.go", "internal/link/link_mcp_integration_test.go"]},
@@ -456,7 +460,7 @@
     "agent": {"package": "./internal/daemon", "sources": ["internal/daemon/*.go"], "tests": ["internal/daemon/*_test.go"]},
     "screen": {"package": "./internal/daemon/screen", "sources": ["internal/daemon/screen/*.go"], "tests": ["internal/daemon/screen/*_test.go"]},
     "daemon-launch": {"package": "./internal/daemon/launch", "sources": ["internal/daemon/launch/*.go"], "tests": ["internal/daemon/launch/*_test.go"]},
-    "publish": {"package": "./internal/daemon/publish", "sources": ["internal/daemon/publish/*.go"], "tests": ["internal/daemon/publish/previews_integration_test.go"]},
+    "publish": {"package": "./internal/daemon/publish", "sources": ["internal/daemon/publish/*.go"], "tests": ["internal/daemon/publish/auth_issuer_test.go", "internal/daemon/publish/previews_integration_test.go"]},
     "store": {"package": "./internal/store", "sources": ["internal/store/*.go"], "tests": ["internal/store/*_test.go"]},
     "hubstore": {"package": "./internal/hubstore", "sources": ["internal/hubstore/*.go"], "tests": ["internal/hubstore/*_test.go"]},
     "gitsync": {"package": "./internal/gitsync", "sources": ["internal/gitsync/*.go"], "tests": ["internal/gitsync/*_test.go"]},
@@ -472,10 +476,11 @@
     "api/subscriptions": {"package": "./internal/api", "sources": ["internal/api/subscriptions.go", "internal/api/cardmove.go"], "tests": ["internal/api/subscriptions_*test.go", "internal/api/cardmove_*test.go"]},
     "api/scratch": {"package": "./internal/api", "sources": ["internal/api/scratch.go", "internal/api/tangent.go"], "tests": ["internal/api/scratch_*test.go", "internal/api/tangent_*test.go"]},
     "api/walkdiff": {"package": "./internal/api", "sources": ["internal/api/walkdiff.go", "internal/api/walkcache.go", "internal/api/walkstate.go", "internal/api/walkagent.go"], "tests": ["internal/api/walkdiff_*test.go", "internal/api/walkstate_*test.go"]},
-    "api/page": {"package": "./internal/api", "sources": ["internal/api/page.go", "internal/api/pagemd.go", "internal/api/pagepreview.go", "internal/api/boardflags.go"], "tests": ["internal/api/page_*test.go"]},
+    "api/page": {"package": "./internal/api", "sources": ["internal/api/page.go", "internal/api/pagemd.go", "internal/api/pagepreview.go", "internal/api/boardflags.go", "internal/api/verdict.go"], "tests": ["internal/api/page_*test.go", "internal/api/verdict_*test.go"]},
     "api/rest": {"package": "./internal/api", "rest": true, "ceiling": 29, "sources": [], "tests": []},
-    "hub/page": {"package": "./internal/link", "sources": ["internal/link/page.go", "internal/link/boardflags.go"], "tests": ["internal/link/page_*test.go"]},
-    "hub/remind": {"package": "./internal/link", "sources": ["internal/link/remind.go", "internal/link/cruft.go"], "tests": ["internal/link/remind_*test.go", "internal/link/cruft_*test.go"]},
+    "hub/page": {"package": "./internal/link", "sources": ["internal/link/page.go", "internal/link/boardflags.go", "internal/link/verdict.go"], "tests": ["internal/link/page_*test.go", "internal/link/verdict_*test.go"]},
+    "hub/remind": {"package": "./internal/link", "sources": ["internal/link/remind.go", "internal/link/remindcron.go", "internal/link/cruft.go"], "tests": ["internal/link/remind_*test.go", "internal/link/cruft_*test.go"]},
+    "hub/themes": {"package": "./internal/link", "sources": ["internal/link/themes_merge.go"], "tests": ["internal/link/themes_*test.go"]},
     "hub/rest": {"package": "./internal/link", "rest": true, "ceiling": 25, "sources": [], "tests": []}
   }
 }

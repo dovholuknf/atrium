@@ -1,14 +1,4 @@
-// ── the chat tab ─────────────────────────────────────────────────────────
-//
-// The phone's conversation view on the desktop board: the bubbles, the working line, the permission asks and the composer
-// are the phone page itself (`/m/?chat=1#term=<id>`, in an iframe), not a second implementation. `m/chat-embed.css` hides
-// the phone's own navigation under `?chat=1` and centres the column. The phone's behaviour is untouched, and it keeps its
-// own event stream, so replies, activity and auto-scroll are live the way they are on a phone.
-//
-// THE LIST IS THE TERMINALS' LIST. `#term-list` is moved into this view while it is open and put back when it is not, so
-// the grouping, the filter, the pins and the folds are the very ones the terminals tab has, with nothing copied. A click on
-// a row selects it here rather than attaching it (the capture listener below), and the selection is marked on the row.
-// The terminal button attaches the card and lands on the terminals tab, and the terminals tab has a chat button back.
+// The chat tab: the phone page's conversation in an iframe (`/m/?chat=1#term=<id>`).
 
 const CHAT_KEY = "atrium.chat";
 let chatId = "";

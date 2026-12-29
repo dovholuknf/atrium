@@ -1,16 +1,5 @@
-// ── a pasted repository link starts new work ────────────────────────────────
-//
-// docs/changes/f-paste-repo-new-worktree.md. A link to a repository itself (github.com/org/repo, with a trailing slash
-// or `.git`) is not a pull request, an issue or a branch, so the open verb takes no card for it (`pastedOpenKind` says
-// ""). It is read here as `gwt new`: a worktree off the repo's default branch, on a new `claude/work-<yymmdd>-<hhmm>`
-// branch, with a card from the keypress (js/link-opening.js) naming the step. The work is `POST /v1/new`, the call the
-// launch dialog's "start new work" makes, so nothing is made twice.
-//
-// ENTER STARTS AT ONCE ONLY FOR A REPO SOMEONE HERE ALREADY HOLDS. A worktree's own `.claude/settings.json` hooks and MCP
-// servers run once a runner starts in it, so one keypress does not start a repo nobody here has seen. When neither the
-// room nor the hub holds it, the hub fetches it from the forge, the room clones it (`/v1/new` with `prepare`, which
-// makes no worktree and no card), and the card then stops and asks: start or cancel. Shift-Enter opens "start new work"
-// with the repo and a branch name filled in.
+// A pasted link to a repository itself starts new work: a worktree off its default branch, on a new branch. See
+// docs/changes/f-paste-repo-new-worktree.md.
 
 // The branch a pasted repo starts on. `claude/` is required: a launch outside claude/* is refused (agentCheckoutRefusal).
 function repoWorkBranch(now) {
@@ -20,9 +9,8 @@ function repoWorkBranch(now) {
     two(d.getHours()) + two(d.getMinutes());
 }
 
-// The repository a recognised link IS, or null when it is anything else: a link that names a pull request, a number or a
-// branch is not, and neither is a path under the repo (`/tree/main`, `/issues`), which a loose "any repo on this host"
-// row captures all the same. The text is read for that last part, and only to refuse. { host, org, repo, slug }.
+// The repository a recognised link is, or null. A path under the repo (`/tree/main`, `/issues`) is not one, and a loose
+// recogniser captures it all the same, so the text is read to refuse it. { host, org, repo, slug }.
 function pastedRepoKind(resolved) {
   const r = resolved || (typeof launchResolved !== "undefined" ? launchResolved : null);
   if (!r) return null;

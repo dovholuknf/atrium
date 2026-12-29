@@ -13,9 +13,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// roomSettingKeys are the settings `room set` and `room get` will touch: the folders provisioning needs before the room
-// first runs (git_root, scm_root, and the work-root pair reviews_root and context_handoff_dir), and nothing else wants
-// a verb.
+// roomSettingKeys are the settings `room set` and `room get` touch: the folders provisioning needs before the room
+// first runs.
 var roomSettingKeys = map[string]string{
 	"git_root":            gitsync.SettingGitRoot,
 	"scm_root":            gitsync.SettingSCMRoot,
@@ -27,9 +26,7 @@ var roomSettingKeys = map[string]string{
 
 const roomSettingNames = "git_root, scm_root, reviews_root, context_handoff_dir, card_root, card_root_required"
 
-// roomSettingCmds returns `room set` and `room get`. They work on a STOPPED room's database
-// and refuse a running one, which holds the store. Run them before the first start or after
-// stopping the room.
+// roomSettingCmds returns `room set` and `room get`. They refuse a running room, which holds the store.
 func roomSettingCmds() []*cobra.Command {
 	var db string
 	set := &cobra.Command{

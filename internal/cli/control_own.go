@@ -13,9 +13,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium proc start`, `atrium port`, `atrium own` and `atrium overlay`: what a card's agent starts, recorded on the
-// card's inventory so closing the card stops and frees it. The room does the work (internal/api/cardports.go). Item
-// r-card-procs-ports.
+// `atrium proc start`, `atrium port`, `atrium own` and `atrium overlay` record what an agent starts on its card, so
+// closing the card frees it. See internal/api/cardports.go.
 
 // myCardPath is a path under the calling session's own card, or an error for a session with no card.
 func myCardPath(ctx context.Context, tail string) (string, error) {

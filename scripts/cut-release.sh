@@ -1,53 +1,26 @@
 #!/usr/bin/env bash
-# Cut a release of atrium. One command, and no decisions left inside it.
+# Cut a release of atrium.
 #
 #   scripts/cut-release.sh v0.1.0             # says everything it would do, changes nothing
 #   scripts/cut-release.sh v0.1.0 --execute   # tags, pushes, publishes
 #
-# THE DRY RUN IS THE DEFAULT, and that is the whole design of this file. The
-# three scripts underneath it already worked. What did not exist was a single
-# thing to run that answers, without anybody thinking about it at the time:
-# what version is this, does the binary agree, which artefacts, what are their
-# hashes, where does the manifest go, and what would make this release wrong.
+# What it refuses:
 #
-# WHAT IT REFUSES, and why each one is here rather than in a checklist:
+#   a dirty working tree, because the artefact could not be rebuilt
+#   a tag that already exists, because somebody may have installed from it
+#   a binary whose stamped version is not the release's, because no package manager would offer an upgrade over `dev`
+#   a build that is not reproducible: the commit is exported to a clean directory, built again there, and compared
+#   a checksum that does not match (publish-release.sh re-hashes every asset)
 #
-#   A DIRTY WORKING TREE.       A release script that will happily publish
-#                               uncommitted work is the one that eventually
-#                               does, and the artefact that results cannot be
-#                               rebuilt by anybody, including its author.
-#   A TAG THAT ALREADY EXISTS.  A tag is the only name a release has. Moving one
-#                               that somebody has already installed from is the
-#                               packaging failure with no remedy.
-#   A BINARY THAT LIES.         The version is stamped by the linker and is
-#                               `dev` when it is not. A release that reports
-#                               itself as `dev` is one no package manager will
-#                               ever offer an upgrade over, and the only moment
-#                               it is cheap to notice is before publishing.
-#   A BUILD THAT IS NOT         The commit being tagged is exported to a clean
-#   REPRODUCIBLE FROM THE       directory and built again there. If the two
-#   COMMIT.                     binaries differ, something outside the commit
-#                               reached the compiler, so the tag would name a
-#                               source tree that does not produce the artefact.
-#   A CHECKSUM THAT DOES NOT    Delegated to publish-release.sh, which re-hashes
-#   MATCH.                      every asset against the file that claims to know.
+# No flag waives the first four. `--skip-ci` skips CI, which also runs elsewhere.
 #
-# None of the first four can be waived by a flag. `--skip-ci` is the one thing
-# that can, because CI is a gate that also runs elsewhere and the other four
-# are facts about the artefact in front of you.
+# It never creates an account, signs anything, or edits the scoop bucket. It writes the manifest the bucket wants and
+# says where to put it.
 #
-# WHAT IT WILL NEVER DO: create an account, sign anything, or edit the scoop
-# bucket. Those need credentials that belong to a person. It writes the exact
-# manifest the bucket wants and tells you where to put it, which is as far as
-# a script can go on somebody's behalf.
+# `.github/workflows/release.yml` checks out the code and calls this, with the tag as an argument and the token in the
+# environment.
 #
-# ALL THE LOGIC IS HERE. `.github/workflows/release.yml` checks out the code and
-# calls this, passing the tag as an argument and the token in the environment.
-# That is the convention every script in this directory follows, and the reason
-# is that a release path which only exists inside a YAML file can only ever be
-# debugged by cutting a release.
-#
-# EXIT CODES, so a caller and a test can tell the refusals apart:
+# Exit codes:
 #
 #   2  bad usage, or a version string that is not a tag shape
 #   3  the working tree is dirty
@@ -137,10 +110,7 @@ refuse() {
 step "preflight"
 
 if [ -z "$version" ]; then
-  # An exact tag on HEAD is the one case where the version can be inferred
-  # without guessing. `git describe` without --exact-match would answer
-  # something like v0.1.0-3-gabc1234, which is a description of a commit and not
-  # a version anybody meant to release.
+  # --exact-match, because without it `git describe` answers something like v0.1.0-3-gabc1234.
   version="$(git describe --tags --exact-match 2>/dev/null || true)"
   if [ -z "$version" ]; then
     echo "no version given and HEAD carries no tag." >&2
@@ -153,10 +123,7 @@ else
   echo "  version    $version"
 fi
 
-# The shape is checked rather than trusted, because every consumer downstream
-# parses it: package-linux.sh strips the v for dpkg, the release URL contains
-# it whole, and the scoop manifest carries both forms. A version that is nearly
-# right produces a release that is wrong in one of the three.
+# The shape is checked, because package-linux.sh, the release URL and the scoop manifest all parse it.
 if ! printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
   refuse 2 "'$version' is not a version. want vMAJOR.MINOR.PATCH, optionally -something."
 fi
@@ -172,10 +139,7 @@ fi
 commit="$(git rev-parse HEAD)"
 echo "  commit     $commit"
 
-# THE DIRTY TREE CHECK, and it counts untracked files.
-#
-# Tracked-only would pass a tree with a file the build reads and the commit does
-# not carry, which is the same lie in a form that is harder to see.
+# Counts untracked files, because the build can read a file the commit does not carry.
 dirty="$(git status --porcelain)"
 if [ -n "$dirty" ]; then
   echo
@@ -199,9 +163,7 @@ else
   echo "  tag        $version does not exist yet and would be created"
 fi
 
-# The remote is asked only when something is actually going to be pushed, and a
-# failure to reach it is reported rather than fatal. A dry run must work on a
-# train.
+# The remote is asked only when something will be pushed, and a failure to reach it is reported and not fatal.
 if [ "$execute" = "yes" ] && [ "$from_tag" = "no" ]; then
   if remote_tags="$(git ls-remote --tags origin "refs/tags/$version" 2>/dev/null)"; then
     [ -z "$remote_tags" ] ||
@@ -258,10 +220,8 @@ step "build"
 bash scripts/release.sh "$version"
 
 step "the deb and the rpm"
-# nfpm is a Go program package-linux.sh will fetch, which needs the network. A
-# machine without it can still prove everything else, so this is reported and
-# not fatal in a dry run. Under --execute it is fatal, because a release missing
-# two of its six artefacts is not the release the manifest describes.
+# package-linux.sh fetches nfpm over the network, so this is not fatal in a dry run. Under --execute it is, because the
+# release would miss two of its artefacts.
 if ! bash scripts/package-linux.sh "$version"; then
   if [ "$execute" = "yes" ]; then
     refuse 1 "the linux packages did not build, and a partial release is worse than none."
@@ -271,12 +231,8 @@ if ! bash scripts/package-linux.sh "$version"; then
 fi
 
 step "the macOS .pkg"
-# pkgbuild and productbuild exist only on macOS, so this builds nothing on any
-# other machine and says so. It is NEVER fatal, even under --execute, because a
-# release is routinely cut from Linux or Windows and the .pkg is then built and
-# signed on a Mac afterwards: the darwin binaries and their archives are in the
-# release either way. What is lost by cutting elsewhere is only the .pkg wrapper,
-# which is stated rather than allowed to fail the release.
+# pkgbuild and productbuild exist only on macOS, so this builds nothing on any other machine and says so. Never fatal,
+# because the .pkg can be built on a Mac afterwards and the darwin archives are in the release either way.
 if ! bash scripts/package-macos.sh "$version"; then
   echo
   echo "  no .pkg was built here (expected off macOS). the darwin archives are"
@@ -284,12 +240,8 @@ if ! bash scripts/package-macos.sh "$version"; then
 fi
 
 step "the Windows .msi"
-# The MSI is built with WiX, a .NET tool package-windows.ps1 fetches, so it needs
-# pwsh and dotnet. On a machine with neither this is reported and skipped, and the
-# windows/amd64 zip is still in the release for scoop. NEVER fatal here for the
-# same reason as the .pkg: a release is routinely cut from a machine that cannot
-# build every platform's native installer, and the archives carry the binary
-# regardless.
+# The MSI is built with WiX, a .NET tool package-windows.ps1 fetches, so it needs pwsh and dotnet. Never fatal, because
+# the windows/amd64 zip is in the release either way.
 if command -v pwsh >/dev/null 2>&1; then
   if ! pwsh -NoProfile -File scripts/package-windows.ps1 "$version"; then
     echo
@@ -335,14 +287,10 @@ fi
 
 step "is this build reproducible from the commit"
 
-# `git archive` writes exactly what the commit carries and nothing else. No
-# .git, no untracked file, no editor buffer. Building there and getting a
-# different binary means the artefact does not come from the tag.
+# `git archive` writes exactly what the commit carries.
 #
-# ONE target, linux/amd64, because the question is whether the INPUTS were the
-# commit and not whether every platform is deterministic. -trimpath and
-# CGO_ENABLED=0 are what make the answer stable, and both live in release.sh,
-# which is the script this calls rather than reimplements.
+# One target, linux/amd64, because the question is whether the inputs were the commit. -trimpath and CGO_ENABLED=0 in
+# release.sh make the build deterministic.
 probe="$(mktemp -d)"
 trap 'rm -rf "$probe"' EXIT
 git archive --format=tar HEAD | tar -x -C "$probe"
@@ -352,10 +300,7 @@ if ATRIUM_COMMIT="$commit" ATRIUM_TARGETS="linux/amd64" \
   bash "$probe/scripts/release.sh" "$version" >"$probe_log" 2>&1; then
   a="$out/atrium_${version}_linux_amd64/atrium"
   b="$probe/build.claude/release/$version/atrium_${version}_linux_amd64/atrium"
-  # THE BINARIES ARE COMPARED, NOT THE ARCHIVES. A tar carries modification
-  # times, so two identical builds produce two different tarballs and comparing
-  # those would fail every time for a reason that has nothing to do with the
-  # code.
+  # The binaries are compared and not the archives, because a tar carries modification times.
   ha="$(sha256sum "$a" | cut -d' ' -f1)"
   hb="$(sha256sum "$b" | cut -d' ' -f1)"
   if [ "$ha" != "$hb" ]; then
@@ -380,10 +325,8 @@ trap - EXIT
 # ==============================================================================
 
 step "the artefacts, and their hashes"
-# publish-release.sh without --publish re-hashes every asset against
-# checksums.txt and then prints the exact gh command it would run. That is the
-# same verification the publish step does, done here where it is still cheap to
-# act on.
+# publish-release.sh without --publish re-hashes every asset against checksums.txt and prints the gh command it would
+# run.
 notes_arg=(--notes="$notes_file")
 bash scripts/publish-release.sh "$version" "${notes_arg[@]}" ||
   refuse 7 "the artefacts do not match their checksums."
@@ -394,17 +337,10 @@ bash scripts/publish-release.sh "$version" "${notes_arg[@]}" ||
 
 step "the scoop manifest"
 
-# SCOOP FIRST, and this is the reason it is first: it needs no account, no
-# review and no certificate, so it exercises the whole release shape end to end
-# before anything harder depends on the shape being right. If the archive layout
-# or the checksum file is wrong, `scoop install atrium` is where it shows, and
-# it shows to you.
+# Scoop needs no account, no review and no certificate, so a wrong archive layout or checksum file shows here first.
 winzip="atrium_${version}_windows_amd64.zip"
-# The name is read with the leading `*` stripped, because sha256sum writes
-# `hash *name` when it read the file in binary mode and `hash  name` when it did
-# not, and which one you get depends on the platform the release was cut on. A
-# manifest that silently loses its hash on Windows and finds it on Linux is the
-# kind of difference that only shows up in somebody else's `scoop install`.
+# The leading `*` is stripped, because sha256sum writes `hash *name` in binary mode and `hash  name` otherwise, by
+# platform.
 winhash="$(awk -v f="$winzip" '{ n = $2; sub(/^\*/, "", n); if (n == f) print $1 }' \
   "$out/checksums.txt")"
 if [ -z "$winhash" ]; then
@@ -414,13 +350,9 @@ fi
 manifest_dir="$out/scoop"
 manifest="$manifest_dir/atrium.json"
 mkdir -p "$manifest_dir"
-# The template is the source of truth for everything except the three fields a
-# release decides. Substituting into it rather than generating a manifest from
-# scratch means the notes, the autoupdate block and the description stay in one
-# reviewable file.
+# Only the three fields a release decides are substituted into the template.
 #
-# The tag form goes first: after v0.0.0 becomes v0.1.0, the only "0.0.0" left is
-# the bare version field.
+# The tag form goes first: after v0.0.0 becomes v0.1.0, the only "0.0.0" left is the bare version field.
 sed \
   -e "s#v0\.0\.0#${version}#g" \
   -e "s#\"0\.0\.0\"#\"${version#v}\"#g" \
@@ -475,7 +407,7 @@ else
 fi
 
 # ==============================================================================
-# WHAT IS STILL A HUMAN'S, IN ORDER
+# What is still a human's, in order
 # ==============================================================================
 
 cat <<EOF

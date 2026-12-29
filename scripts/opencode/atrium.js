@@ -1,10 +1,5 @@
-// atrium's hooks for opencode, as an opencode plugin.
-//
-// opencode has no hooks file. What it has is plugins: a module in
-// ~/.config/opencode/plugin/ (or .opencode/plugin/ in a project) whose default
-// export returns handlers for named points in its run loop. This one maps those
-// points onto the same atrium subcommands Claude Code's hooks run, so the board
-// cannot tell the difference:
+// atrium's hooks for opencode, as an opencode plugin. The default export returns handlers for named points in
+// opencode's run loop, and this maps them onto the atrium subcommands Claude Code's hooks run:
 //
 //   startup, session.created   atrium session --event start
 //   process exit, dispose      atrium session --event end
@@ -17,31 +12,22 @@
 //   session.idle               atrium turn --event end
 //   permission.asked           atrium hook --event permission   (as a PermissionRequest, then replied)
 //
-// Measured against opencode 1.18.34 by reading the installed binary, not the
-// docs: tool.execute.before runs before opencode's own permission ask, and an
-// error thrown from it fails that one tool call with the message as its result.
-// `output.args` is the live argument object, so an edited command is applied by
+// tool.execute.before runs before opencode's own permission ask, and an error thrown from it fails that one tool call
+// with the message as its result. `output.args` is the live argument object, so an edited command is applied by
 // assigning to it.
 //
-// A HOOK MUST NEVER FAIL A SESSION, the rule every atrium hook follows. Every
-// call below swallows its own errors. Activity has one second and is not
-// waited on. The gate is waited on, because a human is answering it, and fails
-// OPEN: anything other than an explicit deny from atrium lets the tool run and
+// A hook must never fail a session, so every call below swallows its own errors. Activity has one second and is not
+// waited on. The gate is waited on, because a human is answering it, and fails open: anything other than an explicit
+// deny from atrium lets the tool run and
 // leaves opencode's own permission rules in charge.
 //
-// opencode's own asks (external_directory, and any rule set to `ask`) come after
-// this hook, as a permission.asked event. Measured against 1.19.4: there is no
-// plugin hook that answers one, but the in-process client can reply to it. So
-// the ask goes to atrium as a PermissionRequest, the same native shape codex
-// uses, and atrium's answer is sent back as `once` or `reject`. "Always" is an
-// atrium rule, never opencode's. Two kinds of ask are answered `once` with no
-// human: one for a call atrium itself approved a moment ago, and one for paths
-// inside the card's own home (ATRIUM_HOME). No answer from atrium leaves the ask
-// in opencode's terminal, which is failing open.
+// opencode's own asks (external_directory, and any rule set to `ask`) come after this hook, as a permission.asked
+// event. No plugin hook answers one, but the in-process client can reply to it. So the ask goes to atrium as a
+// PermissionRequest, and atrium's answer is sent back as `once` or `reject`. "Always" is an atrium rule, never
+// opencode's. Two kinds of ask are answered `once` with no human: one for a call atrium approved a moment ago, and one
+// for paths inside the card's own home (ATRIUM_HOME). No answer from atrium leaves the ask in opencode's terminal.
 //
-// Only a session atrium launched is reported. atrium sets ATRIUM_RUNNER on
-// every launch, and without it this plugin does nothing, so an opencode started
-// by hand in some other terminal is left alone.
+// Without ATRIUM_RUNNER, which only a session atrium launched has, this plugin does nothing.
 //
 // Install: copy this file to ~/.config/opencode/plugin/atrium.js. The atrium
 // binary is the one the running daemon records in its location file, the same
@@ -57,10 +43,8 @@ const ACTIVITY_MS = 1000
 const SESSION_MS = 3000
 const TURN_MS = 2000
 
-// opencode's tool ids, as Claude Code names the same tool. atrium's gate skips
-// pure reads by Claude's name and its standing rules are written against them,
-// so a rule that allows `Bash(git status)` should allow it here too. Anything
-// not listed (an MCP tool, a plugin tool) goes through under its own name.
+// opencode's tool ids, as Claude Code names the same tool, because atrium's gate and standing rules use those names.
+// Anything not listed (an MCP tool, a plugin tool) goes through under its own name.
 const TOOL_NAMES = {
   bash: "Bash",
   edit: "Edit",
@@ -111,14 +95,11 @@ function isObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v)
 }
 
-// applyEdit makes `args` say what the human approved, IN PLACE: opencode runs
-// the tool on the very object it handed this hook, so a new object would be
-// ignored and the original would run.
+// applyEdit makes `args` say what the human approved, in place, because opencode runs the tool on the object it handed
+// this hook.
 //
-// The whole edited input, not a list of fields. atrium shows a tool it has no
-// summary for as raw JSON, and an edit to that comes back as the whole input.
-// Returns false when it cannot be applied, and the caller refuses the call
-// rather than running something the human did not approve.
+// It applies the whole edited input and not a list of fields. Returns false when it cannot be applied, and the caller
+// refuses the call.
 function applyEdit(upd, args) {
   if (!isObject(upd) || !isObject(args)) return false
   try {
@@ -226,9 +207,8 @@ export const AtriumPlugin = async ({ client, directory }) => {
   const cwd = directory || process.cwd()
   const base = (extra) => ({ cwd, ...extra })
 
-  // The session this card is: the first top-level one. A task tool call makes
-  // a child session that runs under the same card, and reporting its id as the
-  // card's would make a resume pick up the subagent instead of the conversation.
+  // The session this card is: the first top-level one. A task tool call makes a child session under the same card, and
+  // reporting its id would make a resume pick up the subagent.
   let mainSession = ""
   const children = new Set()
   const announced = new Set()
@@ -246,9 +226,8 @@ export const AtriumPlugin = async ({ client, directory }) => {
       base({ session_id: sessionID || "", source: source || "startup" }), SESSION_MS, cwd)
   }
 
-  // Claim the first top-level session seen, from whichever event names it
-  // first. A resumed session (`--session`) is never created, so the first
-  // message or tool call in it is what says which one it is.
+  // Claim the first top-level session seen, from whichever event names it first. A resumed session (`--session`) is
+  // never created, so its first message or tool call names it.
   const noteSession = (sessionID, source) => {
     if (!sessionID || children.has(sessionID) || mainSession) return
     mainSession = sessionID
@@ -270,14 +249,12 @@ export const AtriumPlugin = async ({ client, directory }) => {
   }
   process.once("exit", () => sessionEnd("exit"))
 
-  // The card goes up when opencode opens, before anything has been typed,
-  // which is what Claude Code's SessionStart does. No id yet: opencode makes a
-  // session on the first message.
+  // The card goes up when opencode opens, as with Claude Code's SessionStart. No id yet: opencode makes a session on
+  // the first message.
   sessionStart("", "startup")
 
-  // A queued message for an idle card comes back from `atrium turn` as a Stop
-  // block, and the reason is the message. opencode has no Stop hook to return
-  // it to, so it is sent as the next prompt instead.
+  // A queued message for an idle card comes back from `atrium turn` as a Stop block, and the reason is the message.
+  // opencode has no Stop hook to return it to, so it is sent as the next prompt.
   const deliver = async (sessionID, text) => {
     const parts = [{ type: "text", text }]
     try {

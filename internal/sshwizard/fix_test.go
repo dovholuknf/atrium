@@ -30,7 +30,7 @@ func hubWith(m *fakeMachine, peers ...PeerKey) {
 
 func stepOf(rep Report, n int) Result { return rep.Results[n-1] }
 
-// A ROOM WITH NO KEY, NOTHING PUBLISHED AND NO AUTHORIZED KEYS IS FIXED IN ONE RUN: the key made, published, and the
+// A room with no key, nothing published and no authorized keys is fixed in one run: the key made, published, and the
 // hub's set written, with every key labelled by its room.
 func TestFixMakesPublishesAndInstalls(t *testing.T) {
 	m := winMachine()
@@ -69,7 +69,7 @@ func TestFixMakesPublishesAndInstalls(t *testing.T) {
 	}
 }
 
-// A PERSON'S OWN KEYS ARE NEVER TOUCHED, a removed room's key leaves, and a second run changes nothing.
+// A person's own keys are never touched, a removed room's key leaves, and a second run changes nothing.
 func TestFixRewritesOnlyAtriumsBlock(t *testing.T) {
 	m := winMachine().withKey()
 	hubWith(m, PeerKey{Room: "room-e", Key: keyLine("ssh-ed25519", "room-e"), SSHOn: true})
@@ -106,7 +106,7 @@ func TestFixRewritesOnlyAtriumsBlock(t *testing.T) {
 	}
 }
 
-// A BLOCK WITH NO END, or a hub that cannot say, leaves the file as it was.
+// A block with no END, or a hub that cannot say, leaves the file as it was.
 func TestFixRefusesWhatItCannotDoSafely(t *testing.T) {
 	m := winMachine().withKey()
 	hubWith(m, PeerKey{Room: "room-e", Key: keyLine("ssh-ed25519", "room-e")})
@@ -135,7 +135,7 @@ func TestFixRefusesWhatItCannotDoSafely(t *testing.T) {
 	}
 }
 
-// AN ADMINISTRATOR'S FILE IS WRITTEN ONLY BY AN ELEVATED ROOM, and gets the icacls that makes sshd read it.
+// An administrator's file is written only by an elevated room, and gets the icacls that makes sshd read it.
 func TestFixWindowsAdministratorsFile(t *testing.T) {
 	const admin = `C:\ProgramData\ssh\administrators_authorized_keys`
 	setup := func(elevated bool) *fakeMachine {
@@ -168,7 +168,7 @@ func TestFixWindowsAdministratorsFile(t *testing.T) {
 	}
 }
 
-// --user IS THE ROOM'S OWN SAY: saved, and published with the key.
+// The login user from --user is saved, and published with the key.
 func TestFixSavesTheLoginUserAndPublishesIt(t *testing.T) {
 	m := winMachine().withKey()
 	m.users["localai"] = true
@@ -189,7 +189,7 @@ func TestFixSavesTheLoginUserAndPublishesIt(t *testing.T) {
 	}
 }
 
-// A PRIVATE KEY WITH NO .pub IS NOT REGENERATED: the public half is read out of it.
+// A private key with no .pub is not regenerated: the public half is read out of it.
 func TestFixReadsThePublicHalfFromAnExistingPrivateKey(t *testing.T) {
 	m := winMachine()
 	m.fakeEnv.files[fxPriv] = "private"
@@ -206,7 +206,7 @@ func TestFixReadsThePublicHalfFromAnExistingPrivateKey(t *testing.T) {
 	}
 }
 
-// A STEP THAT NEEDS A PERSON IS NEVER FIXED: no ssh-keygen means nothing is written.
+// A step that needs a person is never fixed: no ssh-keygen means nothing is written.
 func TestFixLeavesNeedsHumanAlone(t *testing.T) {
 	m := winMachine()
 	m.have = nil
@@ -226,7 +226,7 @@ func TestReplaceBlock(t *testing.T) {
 	}
 }
 
-// THE HUB'S SET IS NOT TRUSTED: an options-prefixed key, an rsa key, a bad body and a bad room name never reach the
+// The hub's set is not trusted: an options-prefixed key, an rsa key, a bad body and a bad room name never reach the
 // block, and a good key beside them does.
 func TestFixDropsWhatTheHubRelayedThatIsNotAKey(t *testing.T) {
 	m := winMachine().withKey()
@@ -280,8 +280,7 @@ func TestSyncOfASettledRoomIsOnePass(t *testing.T) {
 	}
 }
 
-// THE TIMER NEVER SSHES AND NEVER SCANS. The self test, the reach of other rooms and the address scan answer only the
-// wizard's reader, and the room's own key still goes in its block.
+// The timer never sshes and never scans, and the room's own key still goes in its block.
 func TestSyncRunsNoSSHAndNoScan(t *testing.T) {
 	m := winMachine().withKey()
 	m.have["ssh"] = true

@@ -14,24 +14,13 @@ import (
 	"testing"
 )
 
-// TestNothingHoldingTheConnectionReachesThePool reads this package's source and
-// fails when code that holds the one connection can reach `s.db`.
+// TestNothingHoldingTheConnectionReachesThePool reads this package's source and fails when code that holds the one
+// connection can reach `s.db`, which would wait on itself forever.
 //
-// The pool is `SetMaxOpenConns(1)`. A `*Tx` or a `querier` IS that connection,
-// so anything holding one that asks the pool for another waits on itself
-// forever, and every handler behind the store freezes with it. That took the
-// live room down on 2026-09-29: `appendEventOn(tx)` -> `promptOwes` ->
-// `s.Qualify` -> `s.Tenant` -> `s.Setting` -> `s.db`. The runtime test for
-// that one path is `TestPromptInsideATransactionDoesNotDeadlock`. This one
-// covers every path, including the ones nobody has written yet.
+// It is syntactic and goes by name: a function holds the connection when it takes a `*Tx` or a `querier`, and so does
+// an inline `func(tx *Tx) error` passed to `inTx`. Calls through an interface or a function value are not followed.
 //
-// It is syntactic and goes by name: a function counts as holding the
-// connection when it takes a `*Tx` or a `querier`, and so does an inline
-// `func(tx *Tx) error` passed to `inTx`. Calls through an interface or a
-// function value are not followed.
-//
-// ATRIUM_TXPOOL_DIR points it at another copy of this package, which is how
-// it was checked against the tree that deadlocked.
+// ATRIUM_TXPOOL_DIR points it at another copy of this package.
 func TestNothingHoldingTheConnectionReachesThePool(t *testing.T) {
 	t.Parallel()
 	dir := "."

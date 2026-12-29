@@ -1,13 +1,4 @@
 // Package safepath answers one question: is this path inside that directory?
-//
-// It exists because nothing in atrium answered it. `internal/api/browse.go`
-// applies `filepath.Clean` to caller input and nothing else, which is fine for
-// a read-only directory picker on loopback and is not a containment check.
-// An earlier design read assumed there was an answer in there to reuse; there was
-// not, and `docs/runtime/file-transfer-design.md` records the correction.
-//
-// Nothing here consults a card, a store or a request. One function, three
-// rules, and tests for each of the ways the rules get broken.
 package safepath
 
 import (
@@ -24,29 +15,14 @@ import (
 // ErrOutside is returned when a path resolves outside its root.
 var ErrOutside = errors.New("that path is outside where this card is allowed to reach")
 
-// Contained resolves path against root and reports the resolved form, refusing
-// anything that lands outside.
+// Contained resolves path against root and reports the resolved form, refusing anything that lands outside.
 //
-// Three rules, each of which is a hole if it is missed.
+//   - Symlinks are resolved on both sides, because a link inside root can point anywhere.
+//   - The comparison is on a separator boundary, so `worktree-evil` is not inside `worktree`.
+//   - Case folds on Windows only.
 //
-// **Symlinks are resolved on both sides.** A lexical prefix test on unresolved
-// paths is the classic mistake: `worktree/link` where `link` is a junction to
-// `C:/` passes every string comparison there is. This is the rule that makes
-// the function worth having, and the reason it touches the filesystem rather
-// than being pure string work.
-//
-// **The comparison is on a separator boundary.** `worktree-evil` must not be
-// inside `worktree`, and a plain `strings.HasPrefix` says it is.
-//
-// **Case folds on Windows and nowhere else.** `D:/Work` and `d:/work` are one
-// directory here and two on Linux. Getting this backwards fails OPEN on the
-// platform atrium mostly runs on, which is the worst way to get it wrong.
-//
-// A path that does not exist yet is resolved as far as it does exist and the
-// remainder is re-joined, so a file about to be created is still checked
-// against the directory that will hold it. That case is the one that gets
-// missed, because the obvious implementation calls EvalSymlinks on the whole
-// path and returns an error that reads like a permission problem.
+// A path that does not exist yet is resolved as far as it does exist and the rest is re-joined, so a file about to be
+// created is still checked.
 func Contained(root, path string) (string, error) {
 	return containedWith(evalLinks, root, path)
 }
@@ -139,17 +115,11 @@ func eq(a, b string) bool {
 	return a == b
 }
 
-// resolve follows symlinks as far as the path exists, then re-joins whatever
-// is left.
+// resolve follows symlinks as far as the path exists, then re-joins whatever is left, so a file that is not there yet
+// can be checked.
 //
-// An upload names a file that is not there yet, so EvalSymlinks on the whole
-// path fails. Walking up to the longest existing ancestor and resolving THAT
-// is what makes a not-yet-existing path checkable: whatever directory will
-// hold the new file does exist, and that is the thing worth resolving.
-//
-// A directory the process may not read (V:/work on a per-logon drive) answers access denied the same
-// way, but only where skipDenied says so: below the root a denied directory may still be traversed, so a link in it
-// would go unseen, and that fails closed.
+// A directory the process may not read answers access denied and is skipped the same way, but only where skipDenied
+// says so. Below the root a link in a denied directory would go unseen, so that fails closed.
 func resolve(evalSymlinks func(string) (string, error), path string, skipDenied func(cur string) bool) (string, error) {
 	rest := ""
 	cur := path
@@ -241,17 +211,10 @@ func walkLinks(path string) (string, error) {
 	return cur, nil
 }
 
-// SafeName turns a caller's filename into one that cannot escape a directory.
+// SafeName turns a caller's filename into one that cannot escape a directory. It removes separators, drive letters,
+// `..`, control characters and leading dots, and keeps the extension.
 //
-// Everything structural goes: separators, drive letters, `..`, control
-// characters, and the leading dots that make a file invisible in the place it
-// was uploaded to. The extension is kept, because that is what tells a model
-// what it is looking at.
-//
-// This is belt and braces. The upload path computes its own destination and
-// never joins caller input as a path, so nothing here is load-bearing on its
-// own. It exists so that the file lands under a name a person recognizes
-// without that name being able to mean anything.
+// It is a second guard: the upload path computes its own destination and never joins caller input.
 func SafeName(name string) string {
 	// Take the last segment under either separator, so `a\b\c.png` and
 	// `a/b/c.png` both give `c.png` whatever platform wrote them.
@@ -269,11 +232,8 @@ func SafeName(name string) string {
 		case r < 0x20 || r == 0x7f:
 			continue
 		case unicode.In(r, unicode.Cf):
-			// Format characters, which are not control characters and are the
-			// interesting half. U+202E, the right-to-left override, renders
-			// `photo<RLO>gpj.exe` as `photo exe.jpg`, which is the oldest
-			// trick there is for making an executable look like an image.
-			// Nothing legitimate needs one in a filename.
+			// Format characters. U+202E, the right-to-left override, makes `photo<RLO>gpj.exe` read as
+			// `photo exe.jpg`.
 			continue
 		case strings.ContainsRune(`<>:"/\|?*`, r):
 			b.WriteByte('-')

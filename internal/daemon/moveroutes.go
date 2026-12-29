@@ -104,7 +104,7 @@ type moveAsk struct {
 func (d *Daemon) moveHandler() http.Handler {
 	mux := http.NewServeMux()
 	steps := map[string]func(http.ResponseWriter, *http.Request, *moveAsk){
-		"freeze": d.moveFreeze, "renew": d.moveRenew, "check": d.moveCheck, "capture": d.moveCapture,
+		"freeze": d.moveFreeze, "renew": d.moveRenew, "check": d.moveCheck, "precheck": d.movePrecheck, "capture": d.moveCapture,
 		"bundle": d.moveBundle, "park": d.movePark, "moved": d.moveMoved, "queue": d.moveQueue,
 		"ack": d.moveAck, "release": d.moveRelease, "undo": d.moveUndo,
 		"receive": d.moveReceive, "deliver": d.moveDeliver, "adopt": d.moveAdopt,
@@ -230,13 +230,12 @@ func (d *Daemon) moveCheck(w http.ResponseWriter, _ *http.Request, in *moveAsk) 
 	wip := false
 	if t.Worktree != "" {
 		if _, err := os.Stat(filepath.Join(t.Worktree, ".git")); err == nil {
-			out, err := moveGit(t.Worktree, gitexec.Status{Exclude: moveExclude})
+			lines, err := moveDirty(t.Worktree)
 			if err != nil {
 				fails = append(fails, "dirty: "+err.Error())
-			} else if strings.TrimSpace(out) != "" {
-				lines := len(strings.Split(strings.TrimSpace(out), "\n"))
+			} else if lines > 0 {
 				if !in.Wip {
-					fails = append(fails, fmt.Sprintf("dirty: %d files", lines))
+					fails = append(fails, moveDirtyRefusal(lines))
 				} else {
 					room := strings.TrimSpace(in.Room)
 					log.Printf("[atrium] move: the wip commit in %s runs none of the repository's hooks, the card's agent could have written them", t.Worktree)
@@ -255,6 +254,57 @@ func (d *Daemon) moveCheck(w http.ResponseWriter, _ *http.Request, in *moveAsk) 
 		}
 	}
 	hublink.WriteJSONCode(w, http.StatusOK, map[string]any{"ok": len(fails) == 0, "failures": fails, "wip": wip})
+}
+
+// moveDirty counts the changed files of a worktree, atrium's own left out.
+func moveDirty(dir string) (int, error) {
+	out, err := moveGit(dir, gitexec.Status{Exclude: moveExclude})
+	if err != nil || strings.TrimSpace(out) == "" {
+		return 0, err
+	}
+	return len(strings.Split(strings.TrimSpace(out), "\n")), nil
+}
+
+func moveDirtyRefusal(files int) string {
+	return fmt.Sprintf("dirty: %d files. pass --wip to commit them", files)
+}
+
+// movePrecheck answers what freeze, check and gitpack would refuse, and changes nothing. It is its own route so a room
+// too old to know it answers 404 rather than making check's WIP commit.
+func (d *Daemon) movePrecheck(w http.ResponseWriter, _ *http.Request, in *moveAsk) {
+	t := d.moveCard(w, in)
+	if t == nil {
+		return
+	}
+	f, err := d.st.Frozen(t.ID)
+	if err != nil {
+		moveRefusal(w, err)
+		return
+	}
+	var fails []string
+	if f != nil {
+		fails = append(fails, store.ErrFrozenByOther.Error())
+	}
+	if d.act.midTurn(t.ID) || d.Nctx.Holding(t.ID) {
+		fails = append(fails, "busy: "+t.DisplayTitle()+" is mid-turn")
+	}
+	ans := map[string]any{}
+	if _, err := os.Stat(filepath.Join(t.Worktree, ".git")); err != nil {
+		ans["skipped"] = moveNoWorktree
+	} else {
+		if files, err := moveDirty(t.Worktree); err != nil {
+			fails = append(fails, "dirty: "+err.Error())
+		} else if files > 0 && !in.Wip {
+			fails = append(fails, moveDirtyRefusal(files))
+		}
+		if _, err := moveBranch(t.Worktree); err != nil {
+			fails = append(fails, err.Error())
+		}
+		origin, _ := moveGit(t.Worktree, gitexec.RemoteGetURL{Name: "origin"})
+		ans["origin"] = strings.TrimSpace(origin)
+	}
+	ans["ok"], ans["failures"] = len(fails) == 0, fails
+	hublink.WriteJSONCode(w, http.StatusOK, ans)
 }
 
 // moveCapture writes the card's handoff and answers when it is written. It is the idle handoff's capture, run
@@ -333,7 +383,7 @@ func (d *Daemon) moveBundle(w http.ResponseWriter, _ *http.Request, in *moveAsk)
 		switch {
 		case rerr == nil:
 			b.Jsonl = data
-		case errors.Is(rerr, errTooLarge):
+		case !os.IsNotExist(rerr):
 			fail(rerr)
 			return
 		}
@@ -345,11 +395,14 @@ func (d *Daemon) moveBundle(w http.ResponseWriter, _ *http.Request, in *moveAsk)
 				continue
 			}
 			data, rerr := readCapped(filepath.Join(proj, "memory", e.Name()), &budget)
-			if errors.Is(rerr, errTooLarge) {
+			if os.IsNotExist(rerr) {
+				continue
+			}
+			if rerr != nil {
 				fail(rerr)
 				return
 			}
-			if rerr == nil {
+			{
 				b.Memory = append(b.Memory, moveFile{Name: e.Name(), Data: data})
 			}
 		}
@@ -368,11 +421,14 @@ func (d *Daemon) moveBundle(w http.ResponseWriter, _ *http.Request, in *moveAsk)
 			continue
 		}
 		data, rerr := readCapped(filepath.Join(t.Worktree, filepath.FromSlash(name)), &budget)
-		if errors.Is(rerr, errTooLarge) {
+		if os.IsNotExist(rerr) {
+			continue
+		}
+		if rerr != nil {
 			fail(rerr)
 			return
 		}
-		if rerr == nil {
+		{
 			b.Files = append(b.Files, moveFile{Name: name, Data: data})
 		}
 	}
@@ -397,7 +453,7 @@ func (d *Daemon) moveJsonlRead(w http.ResponseWriter, _ *http.Request, in *moveA
 		small.WriteJSONErr(w, http.StatusNotFound, err)
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	buf := make([]byte, moveChunk)
 	n, err := f.ReadAt(buf, in.Offset)
 	if err != nil && !errors.Is(err, io.EOF) {

@@ -5,12 +5,11 @@
 #   go test -json ./... | scripts/test-time-guard.sh
 #
 # A package over 60s, or a single test over 5s, prints a WARN line. A line in scripts/test-time-allow.txt replaces the
-# limit with its ceiling. The parsing is scripts/ci-report.go's, run with -guard-only, so there is one reader of
-# the stream. Run by scripts/ci.sh after the tests. Speed is not a functional check: exit 0 whatever is over, 2 when it
-# could not run.
+# limit with its ceiling. The parsing is scripts/ci-report.go's, run with -guard-only. Exits 0 whatever is over, 2 when
+# it could not run.
 #
 # ALLOW=path uses another allowlist, which the self-test does. TEST_TIME_SCALE=2 multiplies every limit and ceiling,
-# which scripts/ci.sh sets on a hosted runner: the ceilings were measured on a developer's box.
+# which scripts/ci.sh sets on a hosted runner.
 
 set -uo pipefail
 

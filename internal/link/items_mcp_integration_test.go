@@ -40,7 +40,7 @@ func TestItemToolActionsAskTheHub(t *testing.T) {
 	if c := calls[0]; c.method != http.MethodGet || !strings.Contains(c.path, "owner=orch%40room-e") {
 		t.Fatalf("a list is what the caller owns: %+v", c)
 	}
-	it.itemHandler(ctx, nil, itemInput{Action: "list", All: true, State: "blocked"})
+	_, _, _ = it.itemHandler(ctx, nil, itemInput{Action: "list", All: true, State: "blocked"})
 	if c := calls[1]; strings.Contains(c.path, "owner=") || !strings.Contains(c.path, "state=blocked") {
 		t.Fatalf("all: %+v", c)
 	}
@@ -56,7 +56,7 @@ func TestItemToolActionsAskTheHub(t *testing.T) {
 		!strings.Contains(c.body, "use the key") {
 		t.Fatalf("unblock: %+v", c)
 	}
-	it.itemHandler(ctx, nil, itemInput{Action: "cancel", ID: "it-1"})
+	_, _, _ = it.itemHandler(ctx, nil, itemInput{Action: "cancel", ID: "it-1"})
 	if c := calls[4]; !strings.Contains(c.body, `"do":"cancel"`) {
 		t.Fatalf("cancel: %+v", c)
 	}

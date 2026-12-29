@@ -499,9 +499,7 @@ type wantKey struct{ Body, Room string }
 // wantedKeys is every key the managed block should hold: this room's own, for the self test, and each room the hub
 // publishes that this room's from list allows. ok is false when the hub could not say.
 //
-// A ROOM'S OWN SWITCH IS NOT READ HERE. A room that only logs in to others has ssh off and still needs its key trusted
-// by every room it logs in to. The from list is the gate on who may open this room's sshd, and sshd's own file is the
-// gate on who may log in.
+// Another room's ssh switch does not matter here: a room with ssh off may still log in to others.
 func (r *Run) wantedKeys(ctx context.Context) (keys []wantKey, ok bool) {
 	if r.PubKey != "" && r.Opt.SelfTest {
 		keys = append(keys, wantKey{r.PubKey, r.Joined.Room})
@@ -518,8 +516,8 @@ func (r *Run) wantedKeys(ctx context.Context) (keys []wantKey, ok bool) {
 		if p.Room == r.Joined.Room || !fromAllows(from, p.Room) {
 			continue
 		}
-		// THE HUB'S SET IS NOT TRUSTED TO BE CLEAN. A key with options in front, another key type or a room name that
-		// is not a name never reaches authorized_keys, whatever the hub sent.
+		// The hub's set is not trusted: a key with options in front, another key type or a bad room name never reaches
+		// authorized_keys.
 		if err := sshcfg.ValidRoom(p.Room); err != nil {
 			log.Printf("[ssh] dropped a relayed key: %v", err)
 			continue
@@ -695,7 +693,7 @@ func checkReach(ctx context.Context, r *Run) Result {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			// THE HUB'S SET IS NOT TRUSTED TO BE CLEAN. A room named -oProxyCommand=... would be an ssh option.
+			// The hub's set is not trusted: a room named -oProxyCommand=... would be an ssh option.
 			if err := sshcfg.ValidRoom(p.Room); err != nil {
 				ans[i] = answer{"skipped a room that is not a name: " + err.Error(), false}
 				return

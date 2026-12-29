@@ -167,7 +167,7 @@ func readRecap(folder string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	buf := make([]byte, taskRecapRead)
 	n, _ := f.Read(buf)
 	return strings.ToValidUTF8(strings.TrimSpace(string(buf[:n])), "")

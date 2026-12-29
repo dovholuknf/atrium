@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-// THE FOLDERS A CARD WORKS IN, one ledger row each, so a folder is removed only by what made it. See
+// The folders a card works in, one ledger row each, so a folder is removed only by what made it. See
 // docs/runtime/card-home-design.md.
 
 const (
@@ -154,6 +154,7 @@ func (s *Store) CardHomesOpen() ([]CardHome, error) {
 func (s *Store) cardHomes(where string, args ...any) ([]CardHome, error) {
 	var out []CardHome
 	err := s.guard(func() error {
+		out = nil
 		rows, err := s.db.Query(`SELECT `+cardHomeCols+` FROM card_home `+where, args...)
 		if err != nil {
 			return err

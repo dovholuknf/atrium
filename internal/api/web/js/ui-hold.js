@@ -1,7 +1,5 @@
-// ── ?ui=<state>: open one piece of the board from the URL and hold it open ──
-//
-// For looking at a piece of UI on a mock board: one link opens it, and nothing closes it until a reload without the
-// param. Without `?ui=` this file does nothing. A new state is one row in UI_HOLD_STATES.
+// ?ui=<state>: opens one piece of the board from the URL and holds it open, to look at it. Without it this file does
+// nothing. A new state is one row in UI_HOLD_STATES.
 const UI_HOLD_STATES = {
   "add-repo": uiHoldAddRepo,
   "cog-menu": uiHoldCogMenu,

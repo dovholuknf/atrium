@@ -380,15 +380,19 @@ func checkFileName(c *evalCtx, r *Rule) (bool, string) {
 
 // checkReplyPattern matches the rule's patterns against what the model said.
 // Params.Scope "fence" reads only the text inside ``` fences, so a command
-// quoted in prose passes. A match on a line holding any Except string is
+// quoted in prose passes. Scope "end" reads only the last paragraph, and
+// nothing in a reply that asks. A match on a line holding any Except string is
 // let go. It returns the matched text for `{name}`.
 func checkReplyPattern(c *evalCtx, r *Rule) (bool, string) {
 	text := c.in.LastAssistantMessage
 	if text == "" {
 		return false, ""
 	}
-	if r.Params.Scope == "fence" {
+	switch r.Params.Scope {
+	case "fence":
 		text = fencedText(text)
+	case "end":
+		text = endText(text)
 	}
 	for _, line := range strings.Split(text, "\n") {
 		if lineHasAny(line, r.Params.Except) {
@@ -401,6 +405,26 @@ func checkReplyPattern(c *evalCtx, r *Rule) (bool, string) {
 		}
 	}
 	return false, ""
+}
+
+// openQuestions is the line that opens an Open Questions block, as a heading,
+// in bold or plain.
+var openQuestions = regexp.MustCompile(`(?im)^[\s#*_>]*open questions[\s*_]*(:|$)`)
+
+// endText is the last paragraph of a reply. It is empty when the reply holds an
+// Open Questions block or its last line is a question: the turn ended on that.
+func endText(s string) string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+	if openQuestions.MatchString(s) || strings.HasSuffix(strings.TrimRight(s, "*_`)\"' "), "?") {
+		return ""
+	}
+	lines := strings.Split(s, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) == "" {
+			return strings.Join(lines[i+1:], "\n")
+		}
+	}
+	return s
 }
 
 // fencedText is the lines between ``` fences, fence lines left out. An

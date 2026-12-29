@@ -24,15 +24,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Closing a card: the operator's word that the work on a link is over, which frees what the card's inventory lists.
-// The room does the work (internal/api/close.go). This is its face in a terminal, and atrium_close is its face for an
-// agent.
-//
-// "close", never "finish": `atrium finish` is an agent reporting its own work over.
-//
-// ONE PRESS SHOWS, A SECOND CLOSES. With no --yes the command prints what would go, what is kept and what it has to
-// ask, and changes nothing. A worktree holding work nowhere else has needs an answer: --keep, --stash or --delete,
-// each taking the worktree's seq or path, or `all`.
+// Closing a card from a terminal. internal/api/close.go does the work. Without --yes the command only prints what would
+// go and what is kept.
 
 type closeOpts struct {
 	boardURL              string
@@ -61,7 +54,8 @@ func newClose() *cobra.Command {
 			"goes), and the worktree, its branch and the fetched PR ref are removed. The card goes to done and " +
 			"stays in history. A re-paste of the link afterwards starts a fresh card and review.\n\n" +
 			"A worktree with uncommitted changes, or commits on no remote and not on the hub, is asked about. " +
-			"With no answer it is stashed to the hub, or kept when the room cannot stash. The hub removes a stash " +
+			"With no answer it is stashed to the hub, or kept when the room cannot stash. " +
+			"A card's unmerged branch on the hub is kept. The hub removes a stash " +
 			"after its retention (30 days by default). Say --keep (it stays on disk), --stash (pushed to the hub as stash/<card>/<branch>, then removed) " +
 			"or --delete (removed as it is), with the worktree's seq or path, or all.",
 		Args:          cobra.MaximumNArgs(1),
@@ -109,6 +103,8 @@ type closeAskOut struct {
 	Branch   string `json:"branch"`
 	Dirty    int    `json:"dirty"`
 	Unpushed int    `json:"unpushed"`
+	Unread   string `json:"unread"`
+	Hub      bool   `json:"hub"`
 }
 
 type closePreviewOut struct {
@@ -218,7 +214,7 @@ func closeCardCmd(card string, o closeOpts) error {
 		printClosePreview(pv)
 		fmt.Println()
 		if len(pv.Asks) > 0 {
-			fmt.Println("a worktree above with no --keep or --delete is stashed to the hub (kept when this room cannot stash)")
+			fmt.Println("a worktree above with no --keep or --delete is stashed to the hub (kept when this room cannot stash). a branch on the hub is kept")
 		}
 		if !o.ask("close " + card + " now? [y/N] ") {
 			fmt.Println("that was the preview, and nothing was changed. to close it, run:\n  " + closeRerun(os.Args[1:]))
@@ -229,14 +225,18 @@ func closeCardCmd(card string, o closeOpts) error {
 	if err != nil {
 		return err
 	}
-	// NO ANSWER IS STASH when the room can, and keep when it cannot. Never delete.
 	if len(missing) > 0 {
-		def := defaultCloseAnswer(pv.CanStash)
 		for _, a := range pv.Asks {
 			if k := strconv.Itoa(a.Seq); answers[k] == "" {
-				answers[k] = def
-				fmt.Printf("%s: no answer given, so %s\n", a.Path, map[string]string{"stash": "stashing it to the hub",
-					"keep": "keeping it (this room cannot stash to a hub)"}[def])
+				// The room refuses a stash of a branch that is already on the hub.
+				answers[k] = defaultCloseAnswer(pv.CanStash && !a.Hub)
+				said := "keeping it (this room cannot stash to a hub)"
+				if a.Hub {
+					said = "keeping " + a.Branch + " on the hub"
+				} else if pv.CanStash {
+					said = "stashing it to the hub"
+				}
+				fmt.Fprintf(os.Stderr, "%s: no answer given, so %s\n", a.Path, said)
 			}
 		}
 	}
@@ -323,7 +323,9 @@ func printJSON(v any) error {
 	if err != nil {
 		return err
 	}
-	os.Stdout.Write(raw)
+	if _, err := os.Stdout.Write(raw); err != nil {
+		return err
+	}
 	fmt.Println()
 	return nil
 }
@@ -341,10 +343,15 @@ func printClosePreview(pv closePreviewOut) {
 		}
 		fmt.Fprintf(w, "  %d\t%s\t%s\t%s\t%s\n", it.Seq, it.Action, it.Kind, it.Ref, note)
 	}
-	w.Flush()
+	_ = w.Flush()
 	if len(pv.Asks) > 0 {
 		fmt.Println("asks, per worktree:")
 		for _, a := range pv.Asks {
+			if a.Unread != "" {
+				fmt.Printf("  %d %s on %s: git could not read it, so it may hold work (%s)\n", a.Seq, a.Path, a.Branch,
+					a.Unread)
+				continue
+			}
 			fmt.Printf("  %d %s on %s: %d changed files, %d commits nowhere else\n", a.Seq, a.Path, a.Branch,
 				a.Dirty, a.Unpushed)
 		}

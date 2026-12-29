@@ -1,8 +1,6 @@
-// THE PANE'S CHAT TOGGLE, behind the `panechat` switch in experimental features (off by default).
-//
-// A chat|terminal pair in a terminal pane's header, drawn as the agent|shell pair beside it is. It flips the attached card's
-// pane between its terminal and its conversation, the phone page in a frame as the chat tab uses (`/m/?chat=1`). The terminal
-// is only covered, never hidden from layout, so its size and its pty are left alone. The choice is kept per card.
+// The pane's chat toggle, behind the `panechat` switch in experimental features. It flips the attached card's pane
+// between its terminal and its conversation (`/m/?chat=1` in a frame). The terminal is covered and stays in layout, so
+// its size does not change.
 const PANE_CHAT_KEY = "atrium.paneChat";
 
 function paneChatRead() {

@@ -28,7 +28,7 @@ func attachLikeDaemon(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	ctx := r.Context()
 	_ = c.Write(ctx, websocket.MessageText, []byte(`{"t":"caps"}`))
 	// Hold the socket. A real attach then writes backlog and streams output.
@@ -51,7 +51,7 @@ func dialAttach(t *testing.T, frontURL, path string) error {
 	if err != nil {
 		return fmt.Errorf("dial: %w", err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	typ, data, err := c.Read(ctx)
 	if err != nil {
 		return fmt.Errorf("read caps: %w", err)
@@ -97,7 +97,7 @@ func TestAttachEstablishesWhileOthersAreHeldOpen(t *testing.T) {
 	}
 	defer func() {
 		for _, c := range held {
-			c.CloseNow()
+			_ = c.CloseNow()
 		}
 	}()
 
@@ -147,7 +147,7 @@ func TestAttachAcrossTwoRoomsWhileHeld(t *testing.T) {
 	var held []*websocket.Conn
 	defer func() {
 		for _, c := range held {
-			c.CloseNow()
+			_ = c.CloseNow()
 		}
 	}()
 	for _, room := range []string{"alpha", "beta"} {
@@ -237,7 +237,7 @@ func twoRoomsWith(t *testing.T, handlerFor func(name string) http.Handler) (*htt
 	return front, hub, func() {
 		front.Close()
 		stop()
-		ln.Close()
+		_ = ln.Close()
 	}
 }
 
@@ -265,6 +265,6 @@ func twoRooms(t *testing.T, handler http.Handler) (*httptest.Server, *Hub, func(
 	return front, hub, func() {
 		front.Close()
 		stop()
-		ln.Close()
+		_ = ln.Close()
 	}
 }

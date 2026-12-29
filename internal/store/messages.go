@@ -6,22 +6,11 @@ import (
 	"time"
 )
 
-// A message is something the operator wants to say to a running session.
+// A message is something the operator wants to say to a running session. A hook carries it to the model:
 //
-// There is no channel into a claude session from outside. It cannot be typed
-// at, and nothing can hand its console to another process after the fact. What
-// it does have is hooks, and a hook can carry text back to the model:
-//
-//   - A busy session is making tool calls, and the permission hook's answer
-//     carries a free text reason. A queued message is delivered as a block
-//     with that message as the reason, which the model reads as an
-//     instruction and acts on.
-//   - An idle session is making no tool calls at all, which is exactly when
-//     you most want to reach it. Its Stop hook fires as the turn ends, and a
-//     Stop hook that blocks tells the model to keep going with the reason it
-//     was given.
-//
-// Between the two, a message lands whatever the session is doing.
+//   - A busy session is making tool calls, so the permission hook answers with a block that has the message as its
+//     reason.
+//   - An idle session makes none, so the Stop hook blocks as the turn ends, with the message as its reason.
 type Message struct {
 	ID          string     `json:"id"`
 	TaskID      string     `json:"task_id"`
@@ -31,13 +20,8 @@ type Message struct {
 	// Via records how it reached the session: "permission" or "stop". Worth
 	// knowing, because one of those costs the agent a refused tool call.
 	Via string `json:"via,omitempty"`
-	// FromPeer is the wire name of the session that sent this, or empty when
-	// the operator did.
-	//
-	// It exists so the banner can say who. A model that reads a peer's request
-	// as an instruction from the human acts on it with an authority the peer
-	// does not have, and the only thing standing between those two readings is
-	// what the envelope says.
+	// FromPeer is the wire name of the session that sent this, or empty when the operator did. The banner names it, so
+	// a model does not take a peer's request as the human's instruction.
 	FromPeer string `json:"from_peer,omitempty"`
 	// WaitTurn is `when: "done"`: this message waits for the session's turn to
 	// end, so the permission hook leaves it and the Stop hook carries it. Set
@@ -61,11 +45,8 @@ func (s *Store) QueueAfterTurn(taskID, text, fromPeer string) (*Message, error) 
 	return s.queueMessage(taskID, text, strings.TrimSpace(fromPeer), "", true)
 }
 
-// QueueFromPeer stores something one session said to another.
-//
-// Separate from QueueMessage so that a caller has to decide which it is. A
-// single function with an optional sender is one defaulted argument away from
-// a peer message that claims to be from you.
+// QueueFromPeer stores something one session said to another. Apart from QueueMessage, so a forgotten sender cannot
+// make a peer's message look like the operator's.
 func (s *Store) QueueFromPeer(taskID, text, fromPeer string) (*Message, error) {
 	if strings.TrimSpace(fromPeer) == "" {
 		return nil, errors.New("a peer message has to say which session sent it")

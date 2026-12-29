@@ -49,7 +49,6 @@ func audited[In, Out any](c *controlMCP, kind string, describe auditDescribe[In,
 func auditDetail(req *mcp.CallToolRequest, what string, err error) string {
 	return ctl.AuditDetail(req, what, err)
 }
-func auditWhat(what string) string  { return ctl.AuditWhat(what) }
 func auditOutcome(err error) string { return ctl.AuditOutcome(err) }
 
 // cardRoom is the room a card address acts on: the room it names when that is

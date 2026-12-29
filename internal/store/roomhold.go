@@ -8,14 +8,8 @@ import (
 	"time"
 )
 
-// A room hold: every held card's next gated call is refused until the hold is
-// lifted.
-//
-// ONE SETTING, A LIST OF AT MOST ONE HOLD PER KIND. The daemon reads it from
-// memory on the permission path, and this file is only the durable copy.
-//
-// IN THE ROOM, NOT THE HUB, because the room has to find the hold again after the
-// restart it was set for, and the permission chain that enforces it runs here.
+// A room hold: every held card's next gated call is refused until the hold is lifted. One setting, with at most one
+// hold per kind. The daemon reads it from memory, and this is the durable copy, which the room needs after a restart.
 
 // SettingRoomHold is the key the holds are kept under, as JSON.
 const SettingRoomHold = "room_hold"
@@ -93,11 +87,8 @@ func parseRoomHolds(v string) ([]RoomHold, error) {
 // ErrHoldExists is a second hold of a kind that already has one.
 var ErrHoldExists = errors.New("this room already has a hold of that kind")
 
-// SetRoomHold adds a hold, and refuses a second one of the same kind. It records
-// a `notified` event on each held card in the same transaction.
-//
-// The refusal is reported after the transaction, never returned from inside it,
-// where any error halts the store.
+// SetRoomHold adds a hold, and refuses a second one of the same kind. It records a `notified` event on each held card
+// in the same transaction. The refusal is reported after the transaction, because an error inside it halts the store.
 func (s *Store) SetRoomHold(h RoomHold) error {
 	exists := false
 	err := s.inTx(func(tx *Tx) error {
@@ -133,11 +124,9 @@ func (s *Store) SetRoomHold(h RoomHold) error {
 	return err
 }
 
-// LiftRoomHold ends the hold of `kind` whose id is `id`, and answers whether it
-// was there to lift. `id` empty lifts whatever hold of that kind there is.
-//
-// ONE TRANSACTION for the lift and the EventHoldLifted event on each held card saying `outcome`. Nothing is typed
-// into a card: a lift releases it silently.
+// LiftRoomHold ends the hold of `kind` whose id is `id`, and answers whether it was there to lift. An empty `id` lifts
+// whatever hold of that kind there is. The lift and the EventHoldLifted event on each held card, saying `outcome`, are
+// one transaction. Nothing is typed into a card.
 func (s *Store) LiftRoomHold(kind, id, outcome string) (*RoomHold, error) {
 	var lifted *RoomHold
 	err := s.inTx(func(tx *Tx) error {

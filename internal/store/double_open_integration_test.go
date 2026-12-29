@@ -31,14 +31,16 @@ func openTogether(t *testing.T, paths []string) []error {
 	wg.Wait()
 	for _, s := range stores {
 		if s != nil {
-			s.Close()
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return errs
 }
 
-// TWO ROOMS STARTED AT THE SAME MOMENT. One was seen to halt with "table schema_migration already exists". Whether on
-// one file or on two, no Open may fail mid-migration: the winner is unaffected and a loser either succeeds or refuses.
+// Two rooms started at the same moment, on one file or on two: no Open may fail mid-migration. The winner is
+// unaffected, and a loser either succeeds or refuses.
 func TestOpeningTheSameStoreTogetherNeverFailsMidMigration(t *testing.T) {
 	for round := 0; round < 30; round++ {
 		path := filepath.Join(t.TempDir(), "x.db")
@@ -92,7 +94,9 @@ func TestASecondOpenerOfAHeldStoreIsRefusedAndTheFirstIsUnharmed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("after the holder closed: %v", err)
 	}
-	again.Close()
+	if err := again.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // A refused or shared open must not disturb the holder, and a crashed holder's leftover lock file must not block.
@@ -106,8 +110,12 @@ func TestASharedOpenBesideAHolderWorksAndAStaleLockFileDoesNotBlock(t *testing.T
 	if err != nil {
 		t.Fatalf("shared open beside the holder: %v", err)
 	}
-	shared.Close()
-	first.Close()
+	if err := shared.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(dblock.Path(path), []byte("999999\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -115,5 +123,7 @@ func TestASharedOpenBesideAHolderWorksAndAStaleLockFileDoesNotBlock(t *testing.T
 	if err != nil {
 		t.Fatalf("a lock file left by a crash blocked a restart: %v", err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 }

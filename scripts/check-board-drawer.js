@@ -2,22 +2,22 @@
 //
 //   NODE_PATH=<dir with playwright> node scripts/check-board-drawer.js
 //
-// The nine steps the interview asks for, on the stack, the board and the terminals tab, at 1280px with a mouse and at
-// 390px with a finger. Skips itself, exit 0, when Playwright is not installed, like the other browser checks.
+// Runs on the stack, the board and the terminals tab, at 1280px with a mouse and at 390px with a finger. Skips itself,
+// exit 0, when Playwright is not installed.
 //
 //   1  no stored state: the drawer is closed, the line shows the summary and the search box, the defaults are in force
 //   2  ctrl-/ with nothing focused: the search box has focus, the drawer is still closed, typing narrows the list
 //   3  a click on the line outside the search box opens it over the list, which did not move or resize
 //   4  a click on a chip applies at once, its count is right, the drawer stays open, `filters N` went up by one
-//   5  a click on a card below the drawer closes it and the card did NOT open (and does when the drawer is shut)
+//   5  a click on a card below the drawer closes it and the card did not open (and does when the drawer is shut)
 //   6  open it again and Esc: it closes and focus is back where it was
 //   7  each tab keeps its own sort, show and group across a tab switch (and a reload)
 //   8  390px, touch: a quarter of the way down snaps back, half opens, a swipe up closes, a drag on the list scrolls
 //   9  with an xterm focused, ctrl-/ goes to the terminal and not the search box
 //
-// And the second round of the review: a right-click or a scrolled touch outside leaves nothing armed, the close handle
-// answers Enter and Space, the line and drawer are still there on a phone with a terminal attached (hidden only by
-// full screen), and the attached card stays on all three tabs through search, chips and the subagent rollup.
+// Also: a right-click or a scrolled touch outside leaves nothing armed, the close handle answers Enter and Space, the
+// line and drawer are still there on a phone with a terminal attached (hidden only by full screen), and the attached
+// card stays on all three tabs through search, chips and the subagent rollup.
 
 const http = require("http");
 const fs = require("fs");
@@ -651,9 +651,8 @@ async function touch(browser, tabName) {
 }
 
 // Swallow edges, and the close handle by keyboard ------------------------------------------------------------------
-// A press that cannot become a click must not leave the swallow armed for the next real one (review finding 3), and the
-// handle is a button a key can press (finding 4). The probe for "was it swallowed" is the drawer's own line: a click on it
-// opens the drawer unless the swallow ate it.
+// A press that cannot become a click must not leave the swallow armed for the next real one. The probe for "was it
+// swallowed" is the drawer's own line: a click on it opens the drawer unless the swallow ate it.
 async function swallowEdges(browser) {
   {
     const tag = "1280px terms";
@@ -739,9 +738,9 @@ async function swallowEdges(browser) {
   }
 }
 
-// The phone with a terminal attached (review finding 1) -------------------------------------------------------------
+// The phone with a terminal attached -------------------------------------------------------------------------------
 // `body.term-phone` is set by `syncPhoneView` for good once a terminal opens. The terminals line must still be there,
-// above the terminal and the session list, and hide only while the terminal fills the screen (`term-full`).
+// and hide only while the terminal fills the screen (`term-full`).
 async function phoneAttached(browser) {
   const tag = "390px terms attached";
   const { ctx, page } = await open(browser, 390, true);
@@ -797,7 +796,7 @@ async function phoneAttached(browser) {
   await ctx.close();
 }
 
-// The attached card stays (review finding 5) --------------------------------------------------------------------------
+// The attached card stays --------------------------------------------------------------------------------------------
 // Whatever the search says and whichever chip is off, on all three tabs. `termTask` is set and the tab painted in one
 // evaluate, so the terminals tab's own reconcile of a card with no runner does not clear it in between.
 async function attachedStays(browser) {

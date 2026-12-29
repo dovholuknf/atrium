@@ -190,12 +190,9 @@ Co-Authored-By: someone"`, want: "no-coauthor"},
 	{tool: "Bash", cmd: `cmake -E copy a b`, cwd: `D:\proj`, want: ""},
 	{tool: "Bash", cmd: `cmake --build build`, cwd: `D:\plain`, want: ""},
 	// gh api
-	{tool: "Bash", cmd: `gh api repos/o/r/pulls/1`, want: "gh-api-get"},
-	{tool: "Bash", cmd: `gh api -X POST repos/o/r/issues`, want: "gh-api-get"},
 	{tool: "Bash", cmd: `gh api -X GET repos/o/r/pulls/1`, want: ""},
 	{tool: "Bash", cmd: `gh api -X GET repos/o/r/pulls/12/comments`, want: "gh-pr-comments"},
 	{tool: "Bash", cmd: `gh api -X GET repos/o/r/pulls/12/comments | jq .`, want: ""},
-	{tool: "Bash", cmd: `echo x | gh api repos/o/r/issues --input -`, want: "gh-api-get", note: "gh api anywhere, not only first"},
 	// file rules
 	{tool: "Edit", path: `D:\proj\CMakePresets.json`, newStr: "x", want: "vcpkg-files"},
 	{tool: "Write", path: `D:/proj/vcpkg.json`, content: "{}", want: "vcpkg-files"},

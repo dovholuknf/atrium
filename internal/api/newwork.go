@@ -25,24 +25,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// NEW WORK: `gwt new some.new.work`, from the board and from `atrium new`. One call that updates the repo's origin,
-// makes a worktree on a branch named for the work, runs the repo's setup hook and starts a card there.
-//
-//	POST /v1/new {repo: "host/org/repo", name, from?, prompt?, harness?, title?, why?, model?, effort?, twig?}
-//
-// Where the branch starts, in order:
-//
-//  1. `from`, when the request names one (origin/<from> first, since the fetch just moved it, then the ref as given)
-//  2. origin/<name>, when the remote already has that branch: the work is tracked and picked up where it stands
-//  3. the remote's default branch
-//
-// The operator's own clone is never checked out, pulled or fast-forwarded. Only its remote-tracking refs move.
-//
-// A name that already has a worktree answers that worktree and the live card in it, and starts nothing. A worktree with
-// no live card gets one, and its setup hook is not run again.
-//
-// It reuses branchWorktree (openkinds.go), which is also the issue and branch links' path, so a third way of making a
-// worktree is not added. The room runs the fetch against its own origin over git, which is not a forge API.
+// POST /v1/new makes a worktree on a branch named for the work and starts a card there. The branch starts at `from`,
+// else origin/<name>, else the remote's default branch. The operator's clone is never checked out or pulled. A worktree
+// that exists is answered with its live card.
 
 // newWorkHookDeadline bounds the setup hook, so a hook that waits on a prompt cannot hold the request.
 const newWorkHookDeadline = 2 * time.Minute
@@ -66,9 +51,8 @@ type newWorkRequest struct {
 	// Progress is an id the board made up. Each step is broadcast as an `open-progress` event carrying it, the same as
 	// an open of a link, so the card the board drew for the paste can name the step.
 	Progress string `json:"progress"`
-	// Prepare finds or clones the repo and answers, with no worktree, no hook and no card. A pasted repo link that no
-	// hub or room here has seen stops after this for a confirm, since a worktree's own settings and hooks run once a
-	// runner starts in it. Name is not needed.
+	// Prepare finds or clones the repo and stops, so an unseen repo is confirmed before its hooks can run. Name is not
+	// needed.
 	Prepare bool `json:"prepare"`
 	// Twig is the worktree the work is twigged from. See twig.go.
 	Twig string `json:"twig"`
@@ -283,9 +267,8 @@ func (s *Server) liveCardIn(dir string) *store.Task {
 	return nil
 }
 
-// dirKey is a folder as two spellings of it compare equal. git answers a worktree by its real path, while a card keeps
-// the path its runner was launched in, so /var and /private/var on macOS and a short and a long name on Windows are
-// the same folder. A folder that is not there is compared as written.
+// dirKey makes two spellings of one folder compare equal: git answers the real path, a card keeps the one it was
+// launched in.
 func dirKey(p string) string {
 	p = filepath.Clean(filepath.FromSlash(p))
 	if real, err := filepath.EvalSymlinks(p); err == nil {

@@ -47,7 +47,7 @@ func TestControlOverHTTPIsTheCardTheRoomProvedNotTheRoomsOwnEnvironment(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 	res, err := sess.CallTool(ctx, &mcp.CallToolParams{Name: "atrium_peers", Arguments: map[string]any{}})
 	if err != nil || res.IsError {
 		t.Fatalf("atrium_peers: %v %+v", err, res)

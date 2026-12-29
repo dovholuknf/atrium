@@ -1,19 +1,6 @@
-// The page in `read.html`: one card's file, in a tab, with markdown rendered.
-//
-// THE DOCUMENT IS AN AGENT'S, SO IT IS HOSTILE UNTIL SANITISED. Three layers, any
-// one of which would be enough for the common cases and none of which is trusted
-// alone:
-//
-//  1. Raw HTML in the markdown is ESCAPED by the renderer, so `<script>` is shown
-//     as the characters it is. marked never hands it to the parser as markup.
-//  2. DOMPurify takes out whatever is left that can run: script, event handlers,
-//     `javascript:` and other non-web URLs, forms, frames.
-//  3. The page's CSP has no inline script and no remote source, so a hole in 1 and 2
-//     is still not script, and a remote image cannot phone anywhere.
-//
-// Links and images are rewritten AFTER sanitising, on the DOM, so what is
-// rewritten is what is shown. A relative target resolves against the document's
-// folder to the same card and opens in this viewer. Remote images are not loaded.
+// The page in `read.html`: one card's file, in a tab, with markdown rendered. The document is an agent's, so it is
+// hostile until sanitised, in layers: the renderer escapes raw HTML, DOMPurify takes out whatever can still run, and
+// the page's own policy stops the rest. No layer is trusted alone.
 
 // `mdEscape` is the renderer's answer for raw HTML.
 function mdEscape(s) {
@@ -487,10 +474,8 @@ if (document.getElementById("md")) {
   addEventListener("hashchange", () => location.reload());
 }
 
-// SKIN. The page wears the board's, which is the daemon's `board_skin`, and `css/themes.css` is where every skin is
-// defined, so nothing here knows a colour. The picker is for this page only: its choice is kept under a key of its
-// own, wins over the board's, and "the board's skin" in the list puts the board's back. Before the daemon answers
-// the page wears what the board last remembered in this browser, so it does not flash the default palette.
+// The page wears the board's skin (`board_skin`, defined in `css/themes.css`). The picker's choice is for this page
+// only. Before the daemon answers, it wears what the board last remembered in this browser.
 const READ_SKIN_KEY = "atrium.readskin";
 const BOARD_SKIN_KEY = "atrium.skin";
 

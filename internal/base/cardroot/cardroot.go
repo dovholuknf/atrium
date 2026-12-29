@@ -12,7 +12,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// WHERE EVERY CARD'S HOME GOES: one folder per room. See docs/runtime/card-home-design.md section 1.
+// Where every card's home goes: one folder per room. See docs/runtime/card-home-design.md section 1.
 
 // Setting is the room setting that names the card root.
 const Setting = "card_root"
@@ -59,11 +59,11 @@ func (e Env) StateDir() string {
 	return ".atrium"
 }
 
-// Resolve is the card root for a stored setting: the setting when set, else the room's own folder when it was started
-// by name, else atrium-cards under WORKTREE_ROOT, else ~/atrium/cards off Windows, else on Windows atrium/cards on the
-// first fixed drive that is not the system drive, else under LOCALAPPDATA, else ~/atrium/cards, which a room stores
-// once with Pin. scmRoot is the effective
-// git.scm_root, "" when there is none. The result is refused by Check when it is not safe to remove folders in.
+// Resolve is the card root for a stored setting. The first of these that applies: the setting, the room's own folder
+// when it was started by name, atrium-cards under WORKTREE_ROOT, ~/atrium/cards off Windows, atrium/cards on the first
+// fixed drive that is not the system drive, LOCALAPPDATA, ~/atrium/cards. A room stores the answer once with Pin.
+// scmRoot is the effective git.scm_root, "" when there is none. Check refuses a result where removing folders is not
+// safe.
 func Resolve(set, scmRoot string) (string, error) { return system.Resolve(set, scmRoot) }
 
 // Resolve is the package function against this Env.
@@ -134,7 +134,7 @@ func (e Env) Check(path, stateDir, scmRoot string) (string, error) {
 		return "", errors.New("card_root is one path on one line")
 	}
 	if strings.Contains(path, "..") {
-		return "", errors.New("card_root is a path with no ..")
+		return "", errors.New("card_root is a path with no .. in it")
 	}
 	if !filepath.IsAbs(filepath.FromSlash(path)) {
 		return "", fmt.Errorf("card_root is an absolute path on this machine, not %q", path)

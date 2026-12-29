@@ -1,12 +1,5 @@
-  /* Rows: the stack's panels and rows, permission rows, the diff view, the scope and pattern editor, and the
-     generic form controls. It also holds the terminal bar's mark and chips, the theme picker, the skin lab and
-     the file drawer, because the stylesheet this was cut from interleaved the two and the cut had to stay
-     contiguous.
-
-     Load order is tokens, chrome, cards, sharing, notify, files, rows, terminal, dialogs, phone, themes, and
-     this file's position in it is load bearing. It re-declares `.filelist .frow` to add a grid column, so it
-     has to come after files.css. It also re-declares `.row.line button`, which has to stay after the first
-     declaration further up this same file. */
+  /* The stack's panels and rows, permission rows, the diff view, the pattern editor and form controls. Also the
+     terminal bar's mark and chips, the theme picker, the skin lab and the file drawer. */
   /* ── stack + perms ──────────────────────────────────── */
   .panel {
     background: linear-gradient(180deg, rgba(var(--shell0-rgb),.7), rgba(var(--shell1-rgb),.7));
@@ -23,9 +16,7 @@
   .wait {
     font: 700 var(--fs-2xl)/1 var(--mono); color: var(--warn); min-width: 62px; text-align: right;
   }
-  /* The action buttons do not shrink, so on a narrow row a plain `flex: 1` left the content column at a
-     hundred pixels and the thing being decided unreadable. A flex basis makes the buttons drop to their own
-     line instead. */
+  /* A flex basis, so on a narrow row the buttons drop to their own line and the content stays readable. */
   .row .who { flex: 1 1 320px; min-width: 0; }
   /* Direct child only. As a descendant selector it also matched the bold used for word emphasis inside a diff
      and won on specificity, which put every emphasised word on its own full width line. */
@@ -87,17 +78,9 @@
   .stackrow .wait.quiet { color: var(--dimmest); }
   /* The day a card started, beside how long ago that was. A duration alone cannot answer which day a card
      carried over from. */
-  /* When atrium first saw this card. It is not stacked under the age: two durations in one column read as one
-     measurement in two units, and they answer different questions.
-     Last in the row and outside the chip group. The chips vary in number and width from card to card, so a
-     date carried along behind them landed in a different place on every row and the eye could not run down
-     the column. Its own track at the right edge is a column again.
-     Centred against the row like the chips, since it is their sibling now.
-     Quiet, and first to go when the row is narrow. */
-  /* Fixed width rather than fitted: `Thu 4 Sep` and `Mon 12 May` differ by a character and would shift the
-     whole track. Wide enough for the longest thing it says, since a track narrower than its own content
-     clips. 74px fitted `today 08:06` and cut `yesterday 16:06`, which is the form it wears for most of the
-     list. `ch` rather than pixels, so it stays right when the text size setting moves. */
+  /* When atrium first saw this card. Last in the row and outside the chips, so it lands in the same place on every
+     row. */
+  /* Fixed width, for the longest thing it says, so the track does not shift. */
   .stackrow .since {
     font-style: normal; font-size: var(--fs-xxs); font-weight: 400;
     font-family: var(--mono); color: var(--dimmest); letter-spacing: 0;
@@ -111,36 +94,24 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .stackrow .who .why { font-family: var(--sans); color: var(--dim); font-style: italic; }
-  /* One block rather than loose flex items. As siblings of a three-line who column they followed whatever
-     that column did vertically, which put them across the row's bottom border. As one centred group they sit
-     against the middle of the row at any height. */
-  /* Shrinkable, and allowed to wrap inside itself. `flex: none` with a percentage cap meant the group kept
-     its full width whatever the row could spare, so a card with several tags pushed the date past the right
-     edge and the scroll container cut it off. The date track is only a track if nothing before it can shove
-     it, so the chips give way first: they wrap, the name truncates, and the date stays put. */
+  /* One centred group, so they sit against the middle of a row of any height. */
+  /* Shrinkable and allowed to wrap, so many tags cannot push the date off the row. */
   .stackrow .chips {
     display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end;
     gap: var(--sp-2); flex: 0 1 auto; min-width: 0; align-self: center;
   }
   .stackrow .chip { flex: none; white-space: nowrap; }
-  /* The runner's mark on the terminal bar, in front of the name the way a card carries it. Smaller than the
-     stack's, which sits in a row tall enough for three lines of text. This bar is one line, and a 39px square
-     in it pushes everything else down. */
+  /* The runner's mark on the terminal bar. Smaller than the stack's, because this bar is one line. */
   #t-mark { display: flex; flex: none; }
   #t-mark:empty { display: none; }
   #t-mark .rmark { width: 26px; height: 26px; border-radius: var(--r-sm); }
   #t-mark .rmark svg { width: 17px; height: 17px; }
   /* The worktree. The chip is a label and selectable text, and only the glyph in front of it is a button. A
      pressable target the width of the bar is one you hit by accident every time you reach for the text. */
-  /* Chips sit on a line rather than stretching to the tallest. `.chips` is a flex row and a flex row
-     stretches its items by default, so the path chip, taller because it carries an icon, pulled every chip
-     beside it to its own height. A stretched chip keeps its text at the top of the box it was given, which is
-     why `pid 21088` looked like it had floated up out of its pill. */
+  /* Chips sit on a line and do not stretch to the tallest. */
   #t-chips { align-items: center; flex-wrap: nowrap; flex: 0 1 auto; min-width: 0; }
   #t-chips .chip { flex: none; }
-  /* `inline-flex`, so the glyph and the path sit on one centred line. As inline content the button aligned on
-     the text baseline, which puts a square icon low against lowercase letters and made it look like it was
-     falling out of the chip. */
+  /* `inline-flex`, so the glyph and the path are centred on one line. */
   #t-chips .chip.path {
     display: inline-flex; align-items: center; gap: 3px;
     cursor: text; user-select: text;
@@ -149,9 +120,7 @@
   }
   /* The path is what gives way when the bar is narrow, so the bar stays one line. */
   #t-chips .chip.path .ptext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* `all: unset` rather than a list of overrides. A button carries a padding, a border, a background, a font
-     and a line-height of its own, and undoing four of the five left the fifth to make the chip taller than
-     every chip beside it. */
+  /* `all: unset`, because a button's own padding, font and line-height make the chip taller than its neighbours. */
   .copybit {
     all: unset; cursor: pointer; color: inherit; opacity: .65;
     display: inline-flex; align-items: center;
@@ -224,9 +193,8 @@
   .term-files[hidden] { display: none; }
   .term-files .filebar { display: flex; align-items: center; gap: var(--sp-3); }
   .term-files > .filebar { flex-wrap: nowrap; }
-  /* Room for the bar, which is painted by the universal scrollbar rule in chrome.css along with every other
-     one on the board. `max-height: none` because `.filelist` carries a 240px cap that is right inside the card dialog,
-     where the list is one field among several, and wrong here, where the drawer is the whole pane. */
+  /* `max-height: none`, because the 240px cap on `.filelist` is for the card dialog and here the drawer is the whole
+     pane. */
   /* The drawer wears the terminal's colors, since it sits on the terminal's background. Every one of these
      falls back to the board's own value, so a pane with no session attached looks as it did. */
   .term-files .filelist {
@@ -253,13 +221,8 @@
   .chip.no { background: var(--warn-bg); color: var(--warn); cursor: pointer;
              border: 1px solid var(--warn-stroke); }
   .chip.no:hover { background: var(--warn-stroke); color: var(--head); }
-  /* A row's on/off pill is the switch, so it reads as one and lights on hover. It is a
-     button, for the keyboard, and keeps the chip's look rather than a button's: no lift.
-     One box for both states: `off` is a character wider than `on`, and a pill that
-     changed width shoved the number and the name right on every off row, so the
-     columns down the list stopped lining up. A fixed min-width sized to the wider
-     word, with the text centred, keeps the switch the same size whichever way it is
-     flipped. */
+  /* A row's on/off pill is the switch. A button, for the keyboard, with the chip's look. One width for both states,
+     so the row does not shift. */
   .chip.toggle {
     cursor: pointer; display: inline-block;
     min-width: 3.5ch; text-align: center; box-sizing: content-box;
@@ -402,22 +365,16 @@
      pane and the drawer got only the rest: the editor filled about half the height with the pane's color under it. */
   .term-pane:has(.term-files:not([hidden])) .term-body { display: none; }
 
-  /* A fixture whose last start failed, and the reason under it. Two rows, because the reason is a command
-     line or a path and truncating it into the row would hide the half that identifies it. The pair shares one
-     warn color so they read as one entry. */
+  /* A fixture whose last start failed, and the reason on a second row, because truncating a path hides the half that
+     identifies it. */
   .row.line.broke { border-bottom: none; }
   .row.line.why-broke {
     border-left: 3px solid var(--warn); padding-left: 9px; background: var(--lift);
   }
   .row.line.why-broke code { color: var(--warn); }
 
-  /* A chip that carries a mark rather than a word. Square, so it reads as a button next to `attach` instead
-     of a very short label, and the svg is centred by the grid rather than by a line height it does not have.
-     Not scoped to the stack, since the same mark sits on a board card. */
-  /* Sized from the text, like every chip beside it. At 22 by 19 fixed pixels it matched its neighbours at one
-     text size and at no other: bigger text grew the chips around it and left the pop-out mark the odd one out
-     on the row. `1em` on the glyph ties it to the chip's own font size, which is where the neighbours get
-     their height from too. */
+  /* A chip that carries a mark and not a word. Not scoped to the stack, because a board card has it too. */
+  /* Sized from the text, like every chip beside it. */
   .chip.icon {
     display: inline-grid; place-items: center; padding: 1px 7px;
   }
@@ -431,68 +388,32 @@
     color: var(--label); background: var(--chip);
   }
   .rmark svg { width: 26px; height: 26px; display: block; }
-  /* NEUTRAL: every runner is --label on the chip tint, told apart by its shape. Orange belongs to waiting alone, so the
-     claude mark no longer wears it. */
+  /* Every runner is --label on the chip tint, told apart by its shape. Orange belongs to waiting alone. */
 
-  /* ── the mark moves while the runner does ────────────────────────────────
-     The mark itself says whether a session is working, so a row in the strip carries that without spending
-     any width on it. It is drawn on top of the mark, because a second element in the row is width the strip
-     does not have and the mark is already where the eye lands. Anything here drawn in `currentColor` comes
-     out in the session's colour rather than the board's: the per-runner rules above set `color`, and it is
-     inherited.
-
-     The states here match the board's live chips, state for state. `thinking` in the strip and `thinking` on
-     the board have to read as one fact about one session, which matters more than either being ideal on its
-     own. */
-  /* A spinner over the mark, as an animated image. `working.gif` is generated by
-     `scripts/gen-working-gif.go` and committed, so the frame count, the speed and the colour are readable and
-     changeable here.
-
-     An image rather than CSS, on a measurement. Animating `opacity` and `transform`, the pair that runs on
-     the compositor without layout or paint, took the tab from 7-9% of a core to 14-20% on a board with a
-     dozen sessions, because each animated mark becomes its own compositor layer. A gif is decoded once, its
-     frames are cached, and what is left is one small blit at a rate this file chooses rather than whatever
-     the display refreshes at.
-
-     The cost is that the colour is baked in. The CSS version took `currentColor` and wore its session's
-     theme. This is a neutral grey that reads on every skin.
-
-     No ring around it. The ring was the whole indicator before the gif existed, and became a second circle
-     around a circle once the spinner landed inside it. The gif says working on its own. */
+  /* The mark moves while the runner works, which spends no width on the row. */
+  /* A spinner over the mark, from `scripts/gen-working-gif.go`. An image, because a CSS animation on a dozen marks
+     costs far more CPU beside a WebGL canvas. */
   .rmark.working { position: relative; }
   .rmark.working::after {
     content: ""; position: absolute; inset: -3px;
     border-radius: inherit; pointer-events: none;
     background: url("/working.gif") center / 62% 62% no-repeat;
   }
-  /* The glyph underneath is hidden rather than dimmed. At `opacity: .35` the spinner, a disc over the middle
-     of a 21px mark, left the parts of the glyph outside it showing: claude's asterisk has arms that reach the
-     corners, and one came out at the lower right as a small orange dot that reads as a status light. The
-     board has real ones a few pixels away.
-     Nothing is lost for the seconds this spins, since the runner is on every row that is not working and in
-     the hover. No animation on it either, because this is a state and not a second moving part. */
+  /* Hidden and not dimmed, because a dimmed glyph shows round the spinner like a status light. */
   .rmark.working svg { opacity: 0; }
-  /* The ring is still rather than breathing. Pulsing it with `opacity` and `transform` took the tab from 7-9%
-     of a core to 14-20% with a dozen sessions on screen: each mark is its own compositor layer, and a dozen
-     of them next to a WebGL canvas is not free. A ring that is either there or not says the same thing, and
-     costs a terminal ten percent of a core less. */
-  /* Rewriting its context, which has to be told apart from working because the right response is to do
-     nothing: a message sent now lands in a conversation about to forget it. The spinner goes and a ring in
-     the session's colour takes its place, so the two states are a moving thing and a still one rather than
-     two moving things to compare. */
+  /* The ring is still. Pulsing a dozen of them doubled the tab's CPU. */
+  /* Rewriting its context: a message sent now lands in a conversation about to forget it. A still ring, where
+     working is a moving spinner. */
   .rmark.working.compacting::after {
     background: none;
     border: 2px solid currentColor;
     border-color: currentColor transparent currentColor transparent;
   }
   .rmark.working.compacting svg { opacity: 1; }
-  /* No `prefers-reduced-motion` and no `tabhidden` rule for the ring, which does not move. The gif does, and
-     neither setting can stop an image: a browser plays it whatever the tab is doing. That is the price of the
-     frame rate being this file's to choose rather than the display's. */
+  /* No setting can stop the gif, so there is no `prefers-reduced-motion` rule for it. The Spinner setting swaps it. */
 
-  /* The Spinner setting (`atrium.spinner`, js/settings.js) swaps the mark above. `steps` is an eight-frame sprite
-     moved four times a second by one timer (`applySpinner`) setting `data-f` on each working mark, since a CSS
-     animation of it kept every mark ticking on the main thread every frame. `none` is a still dot. Neither is the default, so `current` is the rules above, unchanged. */
+  /* The Spinner setting (`atrium.spinner`, js/settings.js). `steps` is a sprite moved by one timer (`applySpinner`),
+     because a CSS animation keeps every mark ticking each frame. `none` is a still dot. */
   :root[data-spinner="steps"] .rmark.working:not(.compacting)::after {
     inset: auto; top: 50%; left: 50%; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px;
     background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='104' height='13'><g fill='none' stroke='%23b0b6c0' stroke-width='2' stroke-linecap='round' stroke-dasharray='9 22'><circle cx='6.5' cy='6.5' r='5' transform='rotate(0 6.5 6.5)'/><circle cx='19.5' cy='6.5' r='5' transform='rotate(45 19.5 6.5)'/><circle cx='32.5' cy='6.5' r='5' transform='rotate(90 32.5 6.5)'/><circle cx='45.5' cy='6.5' r='5' transform='rotate(135 45.5 6.5)'/><circle cx='58.5' cy='6.5' r='5' transform='rotate(180 58.5 6.5)'/><circle cx='71.5' cy='6.5' r='5' transform='rotate(225 71.5 6.5)'/><circle cx='84.5' cy='6.5' r='5' transform='rotate(270 84.5 6.5)'/><circle cx='97.5' cy='6.5' r='5' transform='rotate(315 97.5 6.5)'/></g></svg>") 0 0 / 104px 13px no-repeat;
@@ -517,10 +438,7 @@
     list-style: none; padding: var(--sp-2) 3px; user-select: none;
   }
   .stackgroup > summary::-webkit-details-marker { display: none; }
-  /* A target big enough to hit. This is the only control on the row and it was eleven pixels wide, smaller
-     than the count beside it and sized by whatever text it sat in. A square with the glyph centred in it
-     makes the thing you press the size of the thing it does. The whole summary still toggles, so this is
-     about the control being findable with a pointer, not about being the only way in. */
+  /* A target big enough to hit. The whole summary still toggles. */
   .stackgroup > summary::before {
     content: "\25B8"; color: hsl(var(--ghue) 65% 60%);
     display: inline-flex; align-items: center; justify-content: center;
@@ -533,17 +451,12 @@
   .stackgroup > summary .gname {
     color: hsl(var(--ghue) 70% 72%); font: 600 var(--fs-base) var(--mono);
   }
-  /* Hover blends toward the skin's own text colour. Raising the lightness to 85% is prominent on a dark board
-     and nearly invisible on a light one: on `paper` the group name went pale yellow against near-white and
-     the hover barely registered. Blending toward `--head` moves it darker on a light skin and lighter on a
-     dark one, and needs no new per-skin variable. */
+  /* Hover blends toward the skin's own text colour, so it shows on a light skin as well as a dark one. */
   .stackgroup > summary:hover .gname {
     color: color-mix(in srgb, hsl(var(--ghue) 72% 60%) 45%, var(--head));
   }
   .stackgroup > summary .gn { font: var(--fs-sm) var(--mono); color: var(--dimmest); }
-  /* Work on a machine that is not answering. Last in the list, shut unless somebody opened it, and dimmed:
-     the point is that it is not live. No hue of its own, because it is not a project and colouring it like one
-     would say it is a group of the same kind as the ones above it. */
+  /* Work on a machine that is not answering. Last, shut and dimmed. No hue, because it is not a project. */
   .stackgroup.offline {
     margin-top: var(--vs-3); padding-top: var(--vs-2);
     border-top: 1px dashed var(--stroke-dim); opacity: .78;
@@ -552,9 +465,7 @@
   .stackgroup.offline > summary .chip { margin-left: auto; margin-right: 0; }
   .stackgroup.offline > .hintline { padding: 0 0 var(--vs-2); }
   .stackgroup.offline .stackrow { cursor: default; }
-  /* The same block treatment the board's groups get, from the same two variables. With only the bar down the
-     left, the two views coloured one grouping differently and the stack read as a flat list with coloured
-     headings in it. */
+  /* The same block treatment the board's groups get, from the same two variables. */
   /* The pinned half and the rest of a stack panel, each folding on its own. Sits inside the panel, so it carries
      no block of its own: the panel already has one. */
   .stackgroup.stacksec { margin-bottom: 0; }
@@ -692,10 +603,7 @@
   }
   .toolbar { display: flex; gap: var(--sp-3); margin-top: 12px; flex-wrap: wrap; align-items: center; }
 
-  /* The audit pane. One row per operational event: when, which room, what kind,
-     and the detail. A reading grid rather than a table, so a long detail wraps
-     under the meta rather than stretching the row. Colours are the skin's own
-     text and muted tokens, so it reads on every skin without a check of its own. */
+  /* The audit pane: one row per operational event. A grid and not a table, so a long detail wraps. */
   .aud-row {
     display: grid;
     grid-template-columns: max-content max-content max-content 1fr;

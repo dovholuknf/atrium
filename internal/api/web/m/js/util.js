@@ -64,8 +64,8 @@
     return s || 0;
   }
 
-  // The newest 5h and weekly reading among these cards, by when each was observed. On a tie the higher percent wins, as
-  // a limit only climbs until its reset.
+  // The newest 5h and weekly reading among these cards, by when each was observed. Readings of one reset window take the
+  // highest percent, as a limit only climbs until its reset.
   function newestLimits(cards, now) {
     const best = {};
     for (const t of cards) {
@@ -74,7 +74,11 @@
       for (const k of ["five_hour", "weekly"]) {
         const l = t.telemetry[k], reset = l ? ts(l.resets_at) : 0;
         if (!l || typeof l.pct !== "number" || (reset && reset < now)) continue;
-        if (!best[k] || at > best[k].at || (at === best[k].at && l.pct > best[k].pct)) best[k] = { pct: Math.round(l.pct), reset, at };
+        const b = best[k];
+        // Inside one reset window a percent only climbs, so the highest is the true one: an idle card keeps an old
+        // reading under a newer observed time. Across windows the newest observation wins.
+        const same = b && Math.abs(reset - b.reset) < 60000;
+        if (!b || (same ? l.pct > b.pct : at > b.at)) best[k] = { pct: Math.round(l.pct), reset, at };
       }
     }
     return best;

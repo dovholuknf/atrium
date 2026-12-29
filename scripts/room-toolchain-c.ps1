@@ -2,16 +2,14 @@
 # vcpkg and the `cwdming` CMake preset. Dot-sourced by room-toolchain.ps1 and by scripts/test-room-toolchain-c.ps1, and
 # it runs nothing when sourced.
 #
-# Two kinds of thing live here.
-#   1. Pure functions on THIS side (quoting, the CMakeUserPresets.json content, the MSYS2 release choice, icacls parsing and
-#      plans, exit codes, the needs-human summary). They are tested on any machine.
-#   2. The remote payloads for a Windows room, as Windows PowerShell 5.1 text. Each ACT is a small script of its own, because
-#      ssh -EncodedCommand has to stay under the 7800 characters cmd.exe allows AFTER gzip, base64 and UTF-16. Get-CPayload
-#      builds one act: the variables of the call, the common helpers, the snippets the act uses, then the act.
+#   1. Pure functions on this side (quoting, the CMakeUserPresets.json content, the MSYS2 release choice, icacls parsing
+#      and plans, exit codes, the needs-human summary).
+#   2. The remote payloads for a Windows room, as Windows PowerShell 5.1 text. Each act is a small script of its own,
+#      because ssh -EncodedCommand has to stay under the 7800 characters cmd.exe allows after gzip, base64 and UTF-16.
+#      Get-CPayload builds one act: the variables of the call, the common helpers, the snippets the act uses, then the
+#      act.
 #
-# THE PRESETS. Get-CwdmingPresets is the ONE place the preset text is decided. A change to it is a change to this file only.
-# It was read from openziti/ziti-sdk-c CMakePresets.json (ci-windows-x64-mingw and what it inherits) and from the shared
-# preset file hot-loop uses on sg4, see docs/changes/f-c-toolchain.md.
+# Get-CwdmingPresets is the one place the preset text is decided. See docs/changes/f-c-toolchain.md.
 
 # ── quoting ─────────────────────────────────────────────────────────────────
 
@@ -75,10 +73,9 @@ function ConvertTo-RepoUrl {
 
 # ── the C tools and the package set ─────────────────────────────────────────
 
-# mingw-w64-x86_64-toolchain is gcc, g++, make, gdb and binutils. cmake and ninja are the build. openssl is what the preset
-# points OPENSSL_ROOT_DIR at (libssl.a, libcrypto.a, include/openssl/ssl.h). pkgconf is the package that ships
-# mingw64/bin/pkg-config.exe (and pkgconf.exe), which the preset points PKG_CONFIG_EXECUTABLE at. Both file lists were read from
-# the packages on repo.msys2.org/mingw/mingw64.
+# mingw-w64-x86_64-toolchain is gcc, g++, make, gdb and binutils. cmake and ninja are the build. openssl is what the
+# preset points OPENSSL_ROOT_DIR at. pkgconf ships mingw64/bin/pkg-config.exe, which the preset points
+# PKG_CONFIG_EXECUTABLE at.
 $script:CPackages = @('mingw-w64-x86_64-toolchain', 'mingw-w64-x86_64-cmake', 'mingw-w64-x86_64-ninja', 'mingw-w64-x86_64-openssl', 'mingw-w64-x86_64-pkgconf')
 # The files whose absence means the matching package is not there, in mingw64\bin unless said otherwise.
 $script:CTools = @('gcc', 'g++', 'cmake', 'ninja', 'pkg-config')
@@ -112,12 +109,11 @@ function Get-CGaps {
 }
 # ── the CMakeUserPresets.json content ───────────────────────────────────────
 
-# The ONE function that says what the generated presets are. Returns the presets in file order.
-#   mingw-vcpkg-base  hidden. Inherits upstream's ci-windows-x64-mingw (Ninja, the vcpkg toolchain file, gcc and g++, the static
-#                     link flags, developer mode) and adds what a room needs: the host triplet (x64-mingw-static, so vcpkg builds
-#                     its host tools such as pkgconf with gcc and no Visual Studio is needed), VCPKG_ROOT, the MSYS2 openssl and
-#                     pkg-config, MSYS2's mingw64\bin first on PATH, Debug.
-#   cwdming           what hot-loop builds with: binaryDir ${sourceDir}/build/cwdming.
+# What the generated presets are, in file order.
+#   mingw-vcpkg-base  hidden. Inherits upstream's ci-windows-x64-mingw and adds what a room needs: the host triplet
+#                     (x64-mingw-static, so vcpkg builds its host tools with gcc and no Visual Studio is needed),
+#                     VCPKG_ROOT, the MSYS2 openssl and pkg-config, MSYS2's mingw64\bin first on PATH, Debug.
+#   cwdming           binaryDir ${sourceDir}/build/cwdming.
 #   cwdming-with-tests  the same with the tests and samples (ziti_DEVELOPER_MODE, the dev-features manifest feature).
 # Paths are written with forward slashes, which CMake takes on Windows.
 function Get-CwdmingPresets {
@@ -170,9 +166,9 @@ function ConvertTo-PresetsJson {
     ConvertTo-Json -InputObject ([ordered]@{ configurePresets = @($Presets) }) -Depth 12 -Compress
 }
 
-# THE MERGE, as the text that runs on the remote (Windows PowerShell 5.1) and here (the test dot-sources it). It returns
-# Action: created (no file), ok (every preset is there, the file is left alone), merged (the missing ones were added, the
-# rest kept), invalid (the file is not something it can add to: it is left alone). Never overwrites a preset that is there.
+# The merge, as the text that runs on the remote (Windows PowerShell 5.1) and here (the test dot-sources it). It returns
+# Action: created (no file), ok (every preset is there), merged (the missing ones were added, the rest kept), invalid
+# (not something it can add to). It never overwrites a preset that is there.
 $script:CPresetMerge = @'
 function Merge-Presets($cur, $json) {
     $new = ConvertFrom-Json $json; $np = @($new.configurePresets); $names = @($np | ForEach-Object { $_.name })
@@ -203,9 +199,9 @@ function Merge-Presets($cur, $json) {
 
 # ── MSYS2: which release, and where it is ───────────────────────────────────
 
-# The official self-extracting base archive. repo.msys2.org/distrib/x86_64 publishes msys2-base-x86_64-<date>.sfx.exe and a .sig
-# but NO .sha256, which the publisher puts on the msys2/msys2-installer GitHub release of the same date, next to the same file
-# (the bytes were compared). So the file comes from repo.msys2.org and its hash from that release. $Releases is the GitHub list.
+# The official self-extracting base archive. repo.msys2.org/distrib/x86_64 publishes no .sha256, but the
+# msys2/msys2-installer GitHub release of the same date does, for the same file. So the file comes from repo.msys2.org
+# and its hash from that release. $Releases is the GitHub list.
 function Select-Msys2Release {
     param($Releases, [string] $Version)
     $best = $null
@@ -238,9 +234,10 @@ function Read-Sha256File {
     $null
 }
 
-# THE DISCOVERY, as remote text and tested here over fake directories. J joins any number of single path segments, because
-# Windows PowerShell 5.1 Join-Path takes two, and [IO.Path]::Combine does not look at drives. On a Unix disk (the tests) a backslash becomes a slash. With an explicit directory that is the answer, found or not. Otherwise the
-# first of C:\msys64 (or $SysDir, which only a test sets, so what the host has at C:\msys64 cannot answer for it), <prefix>\msys64 and the directory two above any mingw64\bin on the PATH record that has usr\bin\pacman.exe.
+# The discovery, as remote text and tested here over fake directories. J joins any number of path segments, because
+# Windows PowerShell 5.1 Join-Path takes two. With an explicit directory that is the answer, found or not. Otherwise the
+# first of C:\msys64 (or $SysDir, which only a test sets), <prefix>\msys64 and the directory two above any mingw64\bin
+# on the PATH record that has usr\bin\pacman.exe.
 $script:CFind = @'
 function Msys2Cands($ex, $pre, $rec, $sys) {
     if ($ex) { return @($ex) }
@@ -292,9 +289,9 @@ function Test-AclReadable {
 # What icacls prints for one ACE after the account, flags then rights: (OI)(CI)(RX), (CI)(IO)(W), (F). The one grammar for it, used
 # on what New-IcaclsArgs is given and on what is read back from the room's grant record. Anything else is not an ACE.
 function Test-AceRaw { param([string] $s) $s -cmatch '^(\((OI|CI|IO|NP|I)\))*\((?!(OI|CI|IO|NP|I)\))[A-Z]{1,4}(,[A-Z]{1,4})*\)\z' }
-# What the room's grant record may say an account HAD before: an ACE (Test-AceRaw) whose rights are all of a kind this script could
-# have seen on an account that could not write, and none above Modify. Full control (F), write DAC (WDAC), write owner (WO) and
-# generic all (GA) are refused, and so is any token not listed. A record that says more than that was not written by this script.
+# What the room's grant record may say an account had before: an ACE (Test-AceRaw) whose rights are all of a kind this
+# script could have seen on an account that could not write, and none above Modify. Anything else was not written by
+# this script and is refused.
 function Test-AceBelowModify {
     param([string] $s)
     if (-not (Test-AceRaw $s)) { return $false }
@@ -302,17 +299,16 @@ function Test-AceBelowModify {
     foreach ($t in ($rights -split ',')) { if ($t -cnotin 'M', 'RX', 'R', 'W', 'D', 'N', 'RD', 'WD', 'AD', 'REA', 'WEA', 'X', 'DC', 'RC', 'S', 'DE', 'GR', 'GW', 'GE') { return $false } }
     $true
 }
-# The arguments to icacls.exe for one change. Never Everyone or Users: that is refused here, not left to the caller. A right that is
-# not an ACE is refused too.
+# The arguments to icacls.exe for one change. Everyone, Users and a right that is not an ACE are refused here, not left
+# to the caller.
 function New-IcaclsArgs {
     param([string] $Dir, [string] $Account, [ValidateSet('grant', 'remove', 'restore', 'attrs')] [string] $Mode, [string[]] $Rights = @('RX'))
     if ($Account -match '^(Everyone|BUILTIN\\Users|Users|Authenticated Users|NT AUTHORITY\\Authenticated Users)$') { throw "a grant to '$Account' is not allowed" }
     if ($Mode -eq 'grant' -and "$($Rights[0])" -cnotmatch '^(F|M|RX|R|W|D)\z') { throw "'$($Rights[0])' is not a right to grant" }
     if ($Mode -eq 'restore') { foreach ($r in @($Rights)) { if (-not (Test-AceRaw $r)) { throw "'$r' is not an ACE" } } }
     switch ($Mode) {
-        # THE ATTRIBUTES OF A FOLDER AND NOTHING ELSE, for a drive root or a parent of the work folder: Claude Code examines every
-        # folder on the way to a path it writes, and the account must be able to, without being able to list the folder or create
-        # in it. Not inherited, so nothing below the folder is touched.
+        # The attributes of a folder and nothing else, for a drive root or a parent of the work folder: Claude Code
+        # examines every folder on the way to a path it writes. Not inherited, so nothing below the folder is touched.
         'attrs'   { [string[]]@($Dir, '/grant', "${Account}:(RA,REA)") }
         'grant'   { [string[]]@($Dir, '/grant', "${Account}:(OI)(CI)$($Rights[0])") }
         # /grant:r replaces what the account has, so the FIRST of the ACEs it had is put back with it and the rest are added
@@ -321,9 +317,9 @@ function New-IcaclsArgs {
         'remove'  { [string[]]@($Dir, '/remove:g', $Account) }
     }
 }
-# THE one place a command for a person to paste is made (git config, icacls, pacman, the login, every needs-human line). Each word
-# outside [A-Za-z0-9_.:\/-] is a PowerShell single-quoted literal (Quote-Ps), so a $( ), a ;, a & or a backtick in a value is text and
-# runs nothing. A program that had to be quoted is called with &. Need (room-toolchain.ps1) takes words and calls this.
+# The one place a command for a person to paste is made. Each word outside [A-Za-z0-9_.:\/-] is a PowerShell
+# single-quoted literal (Quote-Ps), so a $( ), a ;, a & or a backtick in a value runs nothing. A program that had to be
+# quoted is called with &.
 function Format-AdminCommand {
     param([string[]] $Words, [string] $Note)
     $q = @($Words | ForEach-Object { if ("$_" -cmatch '^[A-Za-z0-9_.:\\/-]+\z') { "$_" } else { Quote-Ps "$_" } })
@@ -341,12 +337,12 @@ function New-RevertOps {
     if ($b.Count) { $ops += , @{ Args = (New-IcaclsArgs $Dir $Account 'restore' $b); Account = $Account; Why = 'restore' } }
     $ops
 }
-# The grants this script made and has not taken back, as the room remembers them: one `dir|account|before` line each, `before`
-# being the Raw text of the ACEs the account had, joined by a space. Each line is `n:text` as cacls prints it, n being its line
-# number in the file. The file is writable by anything that runs as the room user, so a line is only believed when it is what this
-# script writes: Dir the MSYS2 directory in question, Account exactly $User (only the user's own Modify is ever recorded), every
-# `before` token an ACE no higher than Modify (Test-AceBelowModify). A line for another directory is not ours to touch and is skipped. Any other line is Bad:
-# never acted on, never printed as a command, and named by its number with a short, control-character-free excerpt only.
+# The grants this script made and has not taken back, as the room remembers them: one `dir|account|before` line each,
+# `before` being the Raw text of the ACEs the account had, joined by a space. Each line is `n:text`, n being its line
+# number in the file. The file is writable by anything that runs as the room user, so a line is only believed when it is
+# what this script writes: Dir the MSYS2 directory in question, Account exactly $User, every `before` token an ACE no
+# higher than Modify (Test-AceBelowModify). A line for another directory is skipped. Any other line is Bad: never acted
+# on, never printed as a command, and named by its number with a short, control-character-free excerpt.
 # Returns @{ Grants = <Dir, Account, Before, Line>; Bad = <line numbers and excerpts as text> }.
 function ConvertFrom-GrantRecord {
     param([string[]] $Lines, [string] $Dir, [string] $User)
@@ -398,9 +394,8 @@ function ConvertTo-AclOps {
 
 # ── can the MSYS2 target be installed into, and the git identity ─────────────
 
-# What an MSYS2 install needs free on the target's drive: about 1.5 GB for the unpacked base, about 3 GB for what pacman adds
-# (gcc, cmake, ninja, openssl and what they pull in), and the unpack goes to <dir>.tmp first. 6 GB covers that. The figure is this
-# script's own estimate, not the publisher's; it is the one place to change it.
+# What an MSYS2 install needs free on the target's drive: about 1.5 GB for the unpacked base and 3 GB for what pacman
+# adds, and the unpack goes to <dir>.tmp first. An estimate.
 $script:Msys2NeedBytes = 6GB
 
 # The verdict on the -Msys2Dir target from what the cdisk act measured: drive.root, drive.exists, drive.readable, anc (the
@@ -514,9 +509,8 @@ if ($a -and $rd) { try { $s = New-Object IO.FileStream((J $a ('.atrium-probe-' +
 "anc.writable=$w"; $f = -1; try { $f = (New-Object IO.DriveInfo $root).AvailableFreeSpace } catch {}; "free=$f"
 '@ }
 
-# Unpack the verified MSYS2 base archive. Windows PowerShell 5.1 offers only TLS 1.0 and 1.1 unless told and repo.msys2.org wants
-# 1.2, so the first line asks for it, as the older payloads in room-toolchain.ps1 do. The other acts download nothing themselves.
-# The sha256 is computed here and a mismatch unpacks nothing (rc=4).
+# Unpack the verified MSYS2 base archive. Windows PowerShell 5.1 offers only TLS 1.0 and 1.1 unless told, and
+# repo.msys2.org wants 1.2. The sha256 is computed here and a mismatch unpacks nothing (rc=4).
 $script:CActs['cinstall'] = @{ Vars = @('PathPre', 'Msys2Dir', 'Prefix', 'Url', 'File', 'Sha', 'Force'); Uses = @(); Body = @'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $tmp = "$Msys2Dir.tmp"; $dl = J $Prefix '.downloads'; $f = J $dl $File

@@ -10,29 +10,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium replay` renders a captured terminal stream the way an attach would.
-//
-// THE POINT IS TO TAKE THE DAEMON OUT OF THE LOOP. Every change to how
-// scrollback renders used to mean a build, a wind-down, a restart with every
-// session on the board interrupted, and then reading the result by eye out of
-// a pane. That loop is slow enough that this rendering was twice declared
-// fixed on the strength of tests written beside it, and twice reverted the
-// moment somebody looked at it.
-//
-// With a captured stream and this command the loop is: change the renderer,
-// run it, read the file. Nothing restarts and nothing is interrupted.
-//
-// WHERE A STREAM COMES FROM, in the order they cost nothing to get:
-//
-//   - `ATRIUM_TAP_DIR=<dir>` in the daemon's environment writes every byte out
-//     of every pty to `<dir>/<card-id>.tap`, BEFORE the ring, the collapse,
-//     and any renderer. It is the only source that can distinguish "the
-//     renderer lost it" from "the runner never printed it".
-//   - `GET /v1/tasks/{id}/scrollback/raw?collapse=0` is a live card's ring.
-//     Without `collapse=0` it has already had repeated in-place frames folded
-//     down, which is right for a pane and wrong for an investigation.
-//   - `~/.atrium/scrollback/<card-id>.scrollback` is what a card held before
-//     the last clean stop.
+// `atrium replay` renders a captured terminal stream the way an attach would, so a scrollback change can be checked
+// without restarting the daemon.
 
 func newReplayCmd() *cobra.Command {
 	var mode, out string
@@ -67,9 +46,7 @@ func newReplayCmd() *cobra.Command {
 				return err
 			}
 
-			// Every mode, for comparing them. One file per mode beside the
-			// output path, because the whole question is usually which of them
-			// is least wrong on this particular stream.
+			// One file per mode beside the output path, for comparing them.
 			if all {
 				if out == "" {
 					return fmt.Errorf("--all writes one file per mode, so it needs --out")
@@ -125,10 +102,8 @@ func validMode(m string) bool {
 	return false
 }
 
-// statLine is the one line that says whether a change helped, without reading
-// the output. Padded lines are the flattener's signature, since it has to put
-// something where a cursor move was and what it has is spaces. Blank lines are
-// the screen model's, since a repaint scrolls empty grid rows into history.
+// statLine is the one line that says whether a change helped. Padded lines are the flattener's signature, and blank
+// lines the screen model's.
 func statLine(path string, out []byte) string {
 	st := screen.StatsFor(out)
 	where := path

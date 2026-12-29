@@ -78,9 +78,13 @@ header of the file you are in, not only the package comment.
   compute them on the request. A process spawn is 50 to 100ms on Windows.
 - **A stash pushed by a close expires** after `git.stash_retention_days` (30 by default, 0 for never). One the push log
   has no record of is kept.
-- **A landed claude/* or stash/* branch is deleted with a bundle first** (`branchhygiene.go`), by the merge and by a daily
-  sweep by content. Bundles are in `<hub dir>/git-bundles/` and expire after `git.bundle_retention_days` (30 by
-  default, 0 for never). Never `claude/main`, `main` or a tag, and a branch pushed within two days is skipped.
+- **A landed claude/* branch is deleted with a bundle first** (`branchhygiene.go`), by the merge and by a daily sweep,
+  which measures against `claude/main`, or `main` where there is none, by content and then by `git cherry`, where each
+  merge commit must be one git makes again by itself. The sweep has its own goroutine, never the collect timer's, and
+  logs its start, its end and why it kept each branch. It keeps the branch of a card that is not closed, or whose room
+  cannot be asked, and never takes a `stash/*`.
+  Bundles are in `<hub dir>/git-bundles/` and expire after `git.bundle_retention_days` (30 by default, 0 for never).
+  Never `claude/main`, `main` or a tag, and a branch pushed within two days is skipped.
 - **Most tests carry `//go:build integration && git`** and run only under `scripts/test.sh full`.
 
 ## The files

@@ -129,12 +129,3 @@ func ReadJWT(token string) (JWTClaims, error) {
 	}
 	return out, nil
 }
-
-// zitiEnrollArgs builds the enrollment command.
-//
-// The token is written to a file rather than passed as an argument, because an
-// argument is visible to anything on the machine that can list processes, and
-// this one is a credential.
-func ZitiEnrollArgs(jwtPath, outPath string) []string {
-	return []string{"enroll", "identity", "--jwt", jwtPath, "--out", outPath}
-}

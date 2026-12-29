@@ -1,20 +1,13 @@
-// Package requirements parses atrium.requirements.yaml.
+// Package requirements parses atrium.requirements.yaml. It is the only parser of that file: scripts/room-check.ps1
+// reads the JSON this prints. See docs/fabric/room-requirements-design.md, section 2.
 //
-// The binary is the ONE parser of that file, so the schema has one set of rules
-// and one set of error messages. scripts/room-check.ps1 reads the JSON this
-// prints and never the YAML. See docs/fabric/room-requirements-design.md, section 2.
+// It refuses three things, because the file is committed and read on other machines:
 //
-// Three refusals do most of the work, because the file is read on machines that
-// are not the one it was written on:
+//   - an unknown key, because a misspelt key is a requirement nobody checks
+//   - an absolute path, because the file describes a project, never a room
+//   - anything that looks like a secret
 //
-//   - an unknown key, because a misspelt key that is silently ignored is a
-//     requirement that looks like it is being checked and is not
-//   - an absolute path, because the file describes a PROJECT, never a room
-//   - anything that looks like a secret, because a file committed with a
-//     project is read by everyone who can read the project
-//
-// Values are read as text from the node, never decoded into a Go type, so an
-// unquoted `min: 2.30` stays "2.30" rather than becoming the float 2.3, and a
+// Values are read as text from the node, never decoded into a Go type, so an unquoted `min: 2.30` stays "2.30" and a
 // sha like 1234567 stays a sha.
 package requirements
 

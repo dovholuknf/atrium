@@ -2,12 +2,11 @@
 //
 //   NODE_PATH=<dir with playwright> node scripts/check-pr-paste.js [shots-dir]
 //
-// It serves the concatenated board from board-source.js, the way scripts/audit-phone-u001.js does. No atrium process
-// is involved. It checks that launch sends the link to POST /v1/open with what the dialog says (so an edited prompt is
-// the one used), that the browser makes no worktree, row, launch or walker call of its own, that the opened card is
-// attached, that a second paste with a live card attaches that card and says so, that a refusal reads as the room's
-// own sentence in the dialog with nothing started, and that a directory typed over is an ordinary launch.
-// With a shots dir it writes before-paste.png and after-refused.png, which is how the dialog is shown.
+// It checks that launch sends the link to POST /v1/open with what the dialog says, that the browser makes no worktree,
+// row, launch or walker call of its own, that the opened card is attached, that a second paste with a live card
+// attaches that card and says so, that a refusal reads as the room's own sentence in the dialog with nothing started,
+// and that a directory typed over is an ordinary launch. With a shots dir it writes before-paste.png and
+// after-refused.png.
 
 const http = require("http");
 const fs = require("fs");
@@ -77,7 +76,7 @@ const server = http.createServer(async (req, res) => {
     seen.launch.push({ body: JSON.parse(body), room: req.headers["x-atrium-room"] || "" });
     return json({ id: "t2", status: "running", supervised: false });
   }
-  // The chain the browser used to run. The open verb does it on the room now, so none of these may come from here.
+  // The room's open verb does these calls, so none may come from the browser.
   if (req.method === "POST" && (p.endsWith("/pr-worktree") || p === "/v1/prs" || /^\/v1\/prs\/[^/]+\/walker$/.test(p))) {
     seen.chain.push(p);
     return json({ error: "the browser should not call this" }, 500);

@@ -77,7 +77,6 @@ type (
 	Keys         = transport.Keys
 	hello        = wire.Hello
 	welcome      = wire.Welcome
-	note         = wire.Note
 )
 
 var (
@@ -139,6 +138,5 @@ var (
 	headerHas    = conn.HeaderHas
 	pathClip     = conn.PathClip
 	newBuffered  = conn.Buffered
-	equalFold    = wire.EqualFold
 	lowerASCII   = wire.LowerASCII
 )

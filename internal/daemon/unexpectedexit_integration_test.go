@@ -82,7 +82,7 @@ func TestACrashMidTurnIsToldOnceTheRunnerIsBack(t *testing.T) {
 	dir := t.TempDir()
 	d := roomOn(t, dir)
 	card := cardInStatus(t, d, "worker", store.StatusRunning)
-	d.Close() // no wind-down: the crash
+	_ = d.Close() // no wind-down: the crash
 
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()
@@ -124,7 +124,7 @@ func TestAPlannedStopMidTurnIsToldToo(t *testing.T) {
 	if err := d.st.SetStatus(card.ID, store.StatusDead); err != nil {
 		t.Fatal(err)
 	}
-	d.Close()
+	_ = d.Close()
 
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()
@@ -149,11 +149,11 @@ func TestAnIdleCardGetsNoNotice(t *testing.T) {
 	idle := cardInStatus(t, d, "idle", store.StatusNeedsInput)
 	typedRunner(t, d, idle.ID)
 	d.noteStopMidTurn()
-	d.Close()
+	_ = d.Close()
 
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()
-	d.Close()
+	_ = d.Close()
 
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()
@@ -179,7 +179,7 @@ func TestASelfQueuedWakeWinsOverTheNotice(t *testing.T) {
 	if _, _, err := d.QueueWake(card.ID, "we up", "orchestrator"); err != nil {
 		t.Fatal(err)
 	}
-	d.Close()
+	_ = d.Close()
 
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()
@@ -207,13 +207,13 @@ func TestRestartsInARowNeverStackNotices(t *testing.T) {
 	dir := t.TempDir()
 	d := roomOn(t, dir)
 	card := cardInStatus(t, d, "worker", store.StatusRunning)
-	d.Close()
+	_ = d.Close()
 
 	// Two crashes before the runner ever comes back.
 	for i := 0; i < 2; i++ {
 		d = roomOn(t, dir)
 		d.noteCrashMidTurn()
-		d.Close()
+		_ = d.Close()
 	}
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()
@@ -231,7 +231,7 @@ func TestRestartsInARowNeverStackNotices(t *testing.T) {
 	if err := d.st.SetStatus(card.ID, store.StatusNeedsInput); err != nil {
 		t.Fatal(err)
 	}
-	d.Close()
+	_ = d.Close()
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()
 	if ws, _ := d.st.RestartWakes(); len(ws) != 0 {
@@ -258,7 +258,7 @@ func TestTheSettingOffDeliversNothing(t *testing.T) {
 	}
 	typedRunner(t, d, card.ID)
 	d.noteStopMidTurn()
-	d.Close()
+	_ = d.Close()
 
 	d = roomOn(t, dir)
 	d.noteCrashMidTurn()

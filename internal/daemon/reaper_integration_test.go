@@ -56,7 +56,7 @@ func TestReaperMarksDeadOnlyWhenPidIsKnownAndGone(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 

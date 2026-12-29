@@ -28,7 +28,7 @@ func TestTypingDuringANewContextIsRefusedAndAcked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not attach: %v", err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 
 	frames := make(chan string, 16)
 	go func() {

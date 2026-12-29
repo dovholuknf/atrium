@@ -1,6 +1,6 @@
-# Proves deploy-batch asks whether the room will refuse the stop BEFORE it sets a hold: a room whose pty host would die
+# Proves deploy-batch asks whether the room will refuse the stop before it sets a hold: a room whose pty host would die
 # with it, with runners, and no -KillRunners exits 1 having set no hold, started no deploy and stopped nothing. Runs the
-# real deploy-batch.ps1 from a temp copy beside stub helpers that only record, so nothing real is touched.
+# real deploy-batch.ps1 from a temp copy beside stub helpers that only record.
 # Usage: pwsh -NoProfile -File scripts/live/test-deploy-batch-preflight.ps1
 $ErrorActionPreference = 'Stop'
 $fail = 0

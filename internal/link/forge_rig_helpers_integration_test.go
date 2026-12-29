@@ -33,7 +33,7 @@ func newCIRig(t *testing.T) *ciRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	x := &ciRig{st: st, fake: &fakeCI{}}
 	start := time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC)
 	x.clock = &start
@@ -73,7 +73,7 @@ func newEventRig(t *testing.T) *eventRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	x := &eventRig{st: st, fake: &fakeCI{}}
 	start := time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 	x.clock = &start

@@ -1,11 +1,7 @@
-// The phone page's data: the cards and the pending permissions, kept current from the same API and event stream the
-// board reads. Nothing here loads the board's scripts, so a desktop change cannot break the phone.
-//
-// `window.mStore` is the contract with compose.js and perms.js: cards, perms and on, plus the growlers that
-// growl.js reads. Everything else this page needs from the network lives on `window.mNet`.
-//
-// EVENT DRIVEN. The stream says what changed and only that is re-read. The one poll is a safety resync of 60s while
-// the page is visible, for what a stream that dropped without closing cannot say.
+// The phone page's data: the cards and the pending permissions, kept current from the API and event stream the board
+// reads. Loads none of the board's scripts, so a desktop change cannot break it. `window.mStore` is the contract with
+// compose.js and perms.js, and the rest of the network lives on `window.mNet`. The stream says what changed, and only
+// that is read again.
 (function () {
   "use strict";
 
@@ -88,11 +84,8 @@
     });
   }
 
-  // ── reads ────────────────────────────────────────────────────────────────
-  // A read that failed is tried again on a backoff while the page is in front. Right after a hub restart the stream can be
-  // up before the room answers, and the one read the stream opening asks for would otherwise stand for the 60s resync.
-  // Counted per read, so one that keeps failing backs off on its own. Not retried on a refusal: a 401 or 403 stays one
-  // until somebody signs in again.
+  // A read that failed is tried again on a backoff while the page is in front, because after a hub restart the stream
+  // can be up before the room answers. Counted per read.
   let tasksFails = 0, permsFails = 0;
   const retryMs = n => Math.min(1000 * Math.pow(2, Math.max(0, n - 1)), 15000);
   const refused = e => !!e && (e.status === 401 || e.status === 403);
@@ -163,9 +156,8 @@
     mark("rooms");
   }
 
-  // ── the skin ─────────────────────────────────────────────────────────────
-  // The remembered one is applied by the page head before the first paint. This is the daemon's answer, which wins,
-  // the same rule as `applyResolvedSkin` in js/notes-files.js.
+  // The skin. The page head applies the remembered one before the first paint, and this is the daemon's answer, which
+  // wins, as `applyResolvedSkin` in js/notes-files.js.
   async function loadSkin() {
     try {
       const s = await api("/v1/settings");

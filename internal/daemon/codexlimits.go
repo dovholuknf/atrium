@@ -33,7 +33,7 @@ func (d *Daemon) codexRateLimits(taskID string) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	in, ok := codexLimitsFrom(f)
 	if !ok {
 		return

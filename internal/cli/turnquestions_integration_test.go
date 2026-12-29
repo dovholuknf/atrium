@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dovholuknf/atrium/internal/store"
 )
 
 // The shape the orchestrator is told to end a turn with, which went unread.
@@ -82,18 +85,31 @@ func TestOpenQuestionsCountSixNotTen(t *testing.T) {
 	}
 }
 
+// A reply that lists 18 questions keeps all 18, so the card's count matches it.
+func TestOpenQuestionsKeepsEighteen(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("Open Questions:\n\n---\n\n")
+	for i := 1; i <= 18; i++ {
+		fmt.Fprintf(&b, "%d. question %d?\n", i, i)
+	}
+	got, block := openQuestions(b.String())
+	if !block || len(got) != 18 || got[17] != "question 18?" {
+		t.Fatalf("got %d %q block=%v, want 18", len(got), got, block)
+	}
+}
+
 func TestOpenQuestionsAreBounded(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("Open Questions:\n")
-	for i := 0; i < 30; i++ {
+	for i := 0; i < store.MaxTurnQuestions+5; i++ {
 		b.WriteString("1. " + strings.Repeat("é", 400) + "\n")
 	}
 	got, _ := openQuestions(b.String())
-	if len(got) != turnQuestionMax {
-		t.Fatalf("kept %d, want %d", len(got), turnQuestionMax)
+	if len(got) != store.MaxTurnQuestions {
+		t.Fatalf("kept %d, want %d", len(got), store.MaxTurnQuestions)
 	}
 	for _, q := range got {
-		if len(q) > turnQuestionLen {
+		if len(q) > store.MaxAsk {
 			t.Fatalf("a question of %d bytes", len(q))
 		}
 		if !strings.HasSuffix(q, "é") {
@@ -102,9 +118,7 @@ func TestOpenQuestionsAreBounded(t *testing.T) {
 	}
 }
 
-// A transcript line per entry, the way Claude Code writes them. The last
-// assistant entry with text is the turn's last message, and a tool result
-// after it does not hide it.
+// A tool result after the last assistant text does not hide it.
 func TestLastAssistantTextReadsTheTranscriptTail(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "t.jsonl")

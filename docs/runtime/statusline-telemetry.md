@@ -176,6 +176,25 @@ On the card, beside the activity badge:
 Drawn while the card is WAITING, unlike the activity badge, which is hidden then. That is exactly the moment the
 number decides something: whether to answer this one now or let it sit.
 
+## Pausing agents at a limit
+
+Experimental, off until **pause at a usage limit** is on. The weekly and 5-hour limits are percents under Settings,
+Agents. The hub owns the switch and both limits (`usage_pause`, `usage_limit_weekly`, `usage_limit_five_hour`) and sends
+them to every room, and to a room that attaches later, the way it does `context_limits`. The hub's side is
+`internal/link/settings/usagepause.go`, the pause is `internal/daemon/usagepause.go`, and no agent takes a turn for it.
+
+- An account is a runner kind and its config folder on one room, because atrium is not told who is logged in.
+- At the limit, agent launches on that account are refused with the figure, the limit and the reset. A task launch stays
+  pending on the hub. A launch by a person goes ahead.
+- An agent card that was working is parked when its turn ends. A card started by a person, or touched by one in the last
+  30 minutes or since the pause began, is left alone. An answered permission is not such a touch.
+- Another agent's words to a paused card are kept until the reset.
+- When the window resets, or the limit is raised or switched off, the cards atrium parked resume on the same
+  conversation and are told to carry on. A card that was idle when the limit was reached is not parked or resumed.
+
+The usage tab and the phone usage line say the agents are paused, and one growler per pause reaches the board and the
+phone.
+
 ## Never stored
 
 Held in the daemon's memory, beside the activity map, and gone when the process ends. The argument is the one in

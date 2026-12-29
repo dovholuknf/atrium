@@ -1,27 +1,9 @@
-// The board's phone terminal, typed into a real textarea instead of xterm's hidden one (u-025).
-//
-// WHY. xterm reads a hidden textarea, and an Android soft keyboard composes swipe words and dictation in place
-// (compositionstart, update, end) and replaces them as it corrects. xterm turns each of those into keystrokes,
-// so a swiped word arrives twice or garbled and one Backspace sends one DEL for a whole word. A real textarea
-// lets the OS own swipe, whole-word delete, autocorrect and dictation. The text leaves only on the send button,
-// as ONE bracketed paste then Enter, exactly what `sendPasteText` does for a paste and what the key bar's
-// enter does after it.
-//
-// THE COMPOSER is web/m/js/compose.js, the /m page's, mounted here with `opts.send`. It is loaded from
-// index.html and lives outside js/ and css/ on purpose, see `TestBoardLoadsEveryFile`.
-//
-// HOW THE SOFT KEYBOARD AND A HARDWARE KEYBOARD ARE TOLD APART. xterm's textarea stays where it is and stays
-// focusable, so a hardware key still reaches xterm through keydown on the terminal with no compose focus. What
-// changes is `inputmode="none"` on it (`phoneInputMode`, js/terminal-links.js): the browser will not raise the
-// soft keyboard for a field that says so, and a tap on the terminal focuses xterm's textarea without one. Only
-// the compose box raises it. Nothing is intercepted, so nothing has to guess which keyboard is which.
-//
-// Phone only (`termPhone`). A desktop is unchanged: the element stays hidden and nothing is mounted.
+// The board's phone terminal, typed into a real textarea. An Android keyboard composes swipe words and dictation in
+// place, and xterm's hidden textarea turns each correction into keystrokes, so words arrive twice or garbled.
 let tcomposeFor = "";
 
-// Uploaded paths go into the box at its caret and the box takes focus, so the keyboard comes up and the person
-// can write around them. Nothing is written to the pty until send. False when there is no composer (a desktop),
-// and the caller pastes into the terminal as before.
+// Uploaded paths go into the box at its caret, and nothing reaches the pty until send. False when there is no composer,
+// and the caller pastes into the terminal.
 function tcomposeInsert(text) {
   if (!tcomposeFor || !window.mCompose) return false;
   return window.mCompose.insert(text);

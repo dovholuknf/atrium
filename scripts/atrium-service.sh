@@ -8,26 +8,12 @@
 #   scripts/atrium-service.sh restart
 #   scripts/atrium-service.sh uninstall
 #
-# ONE SCRIPT FOR TWO INIT SYSTEMS, because there is one decision here and it has
-# two spellings. On Linux it is a systemd USER unit; on macOS it is a launchd
-# LaunchAGENT. Both run as you, in your session, which is the whole point: a
-# system service or a LaunchDaemon has none of your PATH, shell configuration,
-# ssh agent, keychain or Claude Code configuration, and every runner it started
-# would inherit none of them. Supervision is most of what atrium is for, so a
-# system-context atrium is atrium with its main feature missing.
+# On Linux it is a systemd user unit, and on macOS a launchd LaunchAgent. Both run as you, because a system service has
+# none of your PATH, ssh agent, keychain or Claude Code configuration, and its runners would inherit none.
 #
-# The Windows half of the same decision is `scripts/atrium-service.ps1`, which
-# registers a logon task for the same reason. Change them together.
+# The Windows half is `scripts/atrium-service.ps1`. Change them together.
 #
-# EVERY VERB IS IDEMPOTENT. Installing twice re-registers over the top rather
-# than producing two of anything, which is the failure mode that matters: two
-# daemons on one database. Uninstalling twice says so and succeeds. Starting
-# something already started, and stopping something already stopped, are both
-# fine and both say what they found.
-#
-# This is also what the CI workflow would call, if there were a Linux machine
-# here to call it on. There is not, and docs/release/packaging.md says which parts of
-# this file have therefore never executed.
+# Every verb is idempotent, so installing twice never gives two daemons on one database.
 
 set -euo pipefail
 
@@ -38,17 +24,14 @@ UNIT="atrium.service"
 
 # --- what we are working with -----------------------------------------------
 
-# ATRIUM_EXE, ATRIUM_DB and ATRIUM_SERVICE_ARGS are the three things somebody
-# might reasonably need to move, and all three are read from the environment
-# rather than parsed as flags. A flag would have to be repeated on every verb,
-# and the verbs that need them are the ones you type once.
+# ATRIUM_EXE, ATRIUM_DB and ATRIUM_SERVICE_ARGS move the binary, the database and the arguments. They are environment
+# and not flags, so they need not be repeated on every verb.
 db="${ATRIUM_DB:-$HOME/.atrium/atrium.db}"
 extra_args="${ATRIUM_SERVICE_ARGS:-}"
 
-# ATRIUM_SERVICE_VERB=room runs `atrium room`, the daemon attached to the hub
-# this machine already joined, instead of `atrium run`. `daemon` runs the old
-# standalone daemon, which a hub on the same port refuses. That is what
-# scripts/provision-room.ps1 installs. Anything else is refused.
+# ATRIUM_SERVICE_VERB=room runs `atrium room`, the daemon attached to the hub this machine joined, and not `atrium run`.
+# scripts/provision-room.ps1 installs that. `daemon` runs the standalone daemon, which a hub on the same port refuses.
+# Anything else is refused.
 verb_run="${ATRIUM_SERVICE_VERB:-run}"
 case "$verb_run" in
     run|daemon|room) ;;
@@ -61,13 +44,7 @@ find_exe() {
         printf '%s' "$ATRIUM_EXE"
         return
     fi
-    # PATH FIRST, and a package manager's copy is what lands there.
-    #
-    # NOT the build in this checkout. A path under build.claude/ is a moving
-    # identity: it changes with the checkout, every `go build` rewrites it, and
-    # a service registration pointing there survives exactly until the repo
-    # moves. This is the same defect `scripts/atrium-autostart.ps1` records
-    # having had.
+    # PATH first, where a package manager's copy lands. Not the build in this checkout, which moves with the repo.
     if command -v atrium >/dev/null 2>&1; then
         command -v atrium
         return
@@ -109,32 +86,18 @@ linux_install() {
     require_exe
     mkdir -p "$linux_unit_dir" "$(dirname "$db")"
 
-    # WHERE THE UNIT COMES FROM depends on how atrium got here, and both answers
-    # are correct.
+    # A packaged atrium already has the vendor unit in /usr/lib/systemd/user, and a second copy in the home directory
+    # would hide its upgrades. Otherwise a unit is written into the user directory, with ExecStart pointed at the binary
+    # found.
     #
-    # A packaged atrium already put the vendor unit in /usr/lib/systemd/user and
-    # its postinstall already enabled it. Running this afterwards should not
-    # copy a second one into the home directory, because then an upgrade of the
-    # package updates a file systemd is no longer reading.
-    #
-    # A hand-installed atrium has no vendor unit, so one is written into the
-    # user directory, with ExecStart pointed at the binary we actually found.
-    #
-    # A room always gets its own unit in the user directory, because the vendor
-    # unit runs `run` and a user unit of the same name overrides it.
+    # A room always gets its own unit, because the vendor unit runs `run`.
     if [ "$verb_run" = run ] && { [ -f /usr/lib/systemd/user/$UNIT ] || [ -f /lib/systemd/user/$UNIT ]; }; then
         say "using the packaged unit in /usr/lib/systemd/user."
     else
-        # %h is systemd's own expansion for the user's home, so the written
-        # unit stays correct if the home directory is ever a different path
-        # inside a container or on a network mount.
+        # %h is systemd's own expansion for the user's home.
         #
-        # THE LOGIN SHELL'S PATH IS WRITTEN INTO THE UNIT. A user unit gets
-        # systemd's bare PATH, with no ~/.local/bin, where claude and codex
-        # install, so a runner there was "not found". The PATH is read from the
-        # login shell now, at install time, so a runner installed before this
-        # is found. % is doubled because systemd reads it as a specifier.
-        # Installing again refreshes it.
+        # The login shell's PATH is written into the unit, because systemd's bare PATH lacks ~/.local/bin, where claude
+        # and codex install. % is doubled because systemd reads it as a specifier. Installing again refreshes it.
         lp="$("${SHELL:-/bin/sh}" -lc 'printf %s "$PATH"' 2>/dev/null || true)"
         lp="${lp//%/%%}"
         tmp_unit="$(mktemp)"
@@ -154,12 +117,8 @@ linux_install() {
 
     systemctl --user daemon-reload
 
-    # LINGER IS OFF UNLESS ASKED FOR, the operator's call (2026-09-28): a daemon that
-    # keeps running after you log out is a decision about your machine, so
-    # ATRIUM_LINGER=1 opts in and nothing else does. When asked for it goes
-    # first, because it starts the user manager if it is not up and
-    # everything after this needs that manager. The package postinstall makes
-    # its own choice and is not changed by this.
+    # Linger is off unless ATRIUM_LINGER=1 asks for it. It goes first, because it starts the user manager, which
+    # everything after this needs. The package postinstall makes its own choice.
     if [ "${ATRIUM_LINGER:-}" = "1" ]; then
         loginctl enable-linger "$USER" 2>/dev/null || \
             say "could not enable lingering (continuing). atrium will stop at logout."
@@ -176,9 +135,7 @@ linux_install() {
 
 linux_uninstall() {
     if systemctl --user list-unit-files "$UNIT" >/dev/null 2>&1; then
-        # `disable --now` stops it with SIGTERM, which is the daemon's own
-        # wind-down rather than a kill. A kill takes every supervised runner
-        # with it, which is the distinction `atrium stop` exists to make.
+        # `disable --now` stops it with SIGTERM, the daemon's own wind-down.
         systemctl --user disable --now "$UNIT" 2>/dev/null || true
     fi
     if [ -f "$linux_unit_dir/$UNIT" ]; then
@@ -189,9 +146,7 @@ linux_uninstall() {
     fi
     systemctl --user daemon-reload 2>/dev/null || true
 
-    # LINGERING IS LEFT ON, deliberately. It may have been on before atrium
-    # existed on this machine, and turning off something we did not necessarily
-    # turn on is how an uninstall breaks something unrelated.
+    # Lingering is left on, because it may have been on before atrium.
     say "lingering was left as it is. turn it off yourself if atrium set it:"
     say "  loginctl disable-linger $USER"
 }
@@ -210,9 +165,7 @@ macos_install() {
     require_exe
     mkdir -p "$HOME/Library/LaunchAgents" "$macos_logdir" "$(dirname "$db")"
 
-    # THE TEMPLATE IS RENDERED, because a plist cannot expand anything. launchd
-    # reads it as data, so every path has to be absolute and already right.
-    # There is no macOS equivalent of systemd's %h.
+    # The template is rendered, because launchd expands nothing in a plist and every path has to be absolute.
     sed -e "s#@SHELL@#${SHELL:-/bin/zsh}#g" \
         -e "s#@EXE@#$exe#g" \
         -e "s#\" run --db#\" $verb_run --db#" \
@@ -222,26 +175,12 @@ macos_install() {
         "$here/packaging/atrium.plist" > "$macos_plist"
     say "wrote $macos_plist"
 
-    # IDEMPOTENCE ON launchd IS AN EXPLICIT BOOTOUT, not a flag.
-    #
-    # `bootstrap` on a label that is already loaded fails with "service already
-    # loaded" (error 5) and changes nothing, so re-running the install after
-    # editing the plist would silently keep the old one. Booting it out first
-    # is the supported way to reload, and it is allowed to fail because on a
-    # first install there is nothing to boot out.
+    # `bootstrap` on a label that is already loaded fails and keeps the old plist, so it is booted out first. That may
+    # fail, because on a first install there is nothing to boot out.
     launchctl bootout "$macos_target" 2>/dev/null || true
 
-    # A LaunchAgent LOADS INTO THE GUI SESSION, and there is not always one.
-    #
-    # `launchctl bootstrap gui/$uid` needs an Aqua login session for this user.
-    # Over ssh with nobody at the screen, or on a headless Mac, that domain does
-    # not exist and bootstrap fails with "125: Domain does not support specified
-    # action". That is not an install failure: the plist is already written to
-    # ~/Library/LaunchAgents, which is exactly where launchd looks at the next GUI
-    # login, so it loads by itself then. So a failed bootstrap degrades to "starts
-    # at next login" and says so, the same way the Linux side degrades to writing
-    # the enable symlink by hand. This is what makes the no-sudo tarball install
-    # work over ssh: the file lands and the load waits for a session.
+    # `launchctl bootstrap gui/$uid` needs a GUI login session, which ssh or a headless Mac does not have. The plist is
+    # already in ~/Library/LaunchAgents, so launchd loads it at the next login, and a failed bootstrap says so.
     if launchctl bootstrap "gui/$(id -u)" "$macos_plist" 2>/dev/null; then
         launchctl enable "$macos_target"
         say "loaded and running."
@@ -268,9 +207,7 @@ macos_status() {
         say "not installed: no $macos_plist"
         return 0
     fi
-    # `print` is verbose on purpose here: the state, the last exit status and
-    # the pid are the three things worth seeing, and cutting it down to one of
-    # them is how a status command stops being useful.
+    # `print` gives the state, the last exit status and the pid.
     launchctl print "$macos_target" 2>/dev/null | \
         grep -E '^\s*(state|pid|last exit code|path) ' || \
         say "loaded but launchctl would not describe it."
@@ -279,14 +216,8 @@ macos_status() {
 
 # --- the graceful stop, which is the same on both -----------------------------
 
-# `atrium stop` FIRST, and the init system second.
-#
-# A kill is not a stop. The daemon owns a pseudo terminal per supervised runner
-# and closing one takes the attached process with it, so the wind-down has to
-# come from atrium itself: it releases the event streams, gives the runners ten
-# seconds and closes the listeners. systemd and launchd both send SIGTERM, which
-# the daemon also handles, but only `atrium stop` is guaranteed to have said so
-# over the API and returned when it is actually done.
+# `atrium stop` first, and the init system second. Closing a runner's pseudo terminal takes the runner with it, so the
+# wind-down has to come from atrium, and `atrium stop` returns only when it is done.
 graceful_stop() {
     if [ -n "$exe" ] && [ -x "$exe" ]; then
         if [ "$verb_run" = room ]; then
@@ -304,9 +235,7 @@ verb="${1:-status}"
 
 case "$verb" in
     install)
-        # `if`, not `a && b || c`. That idiom runs the macOS branch when the
-        # Linux one merely fails, which would be a very confusing way to learn
-        # that systemctl was missing.
+        # `if`, not `a && b || c`, which would run the macOS branch when the Linux one fails.
         if [ "$platform" = linux ]; then linux_install; else macos_install; fi
         ;;
     uninstall|remove)
@@ -326,9 +255,7 @@ case "$verb" in
         if [ "$platform" = linux ]; then
             systemctl --user stop "$UNIT" 2>/dev/null || true
         else
-            # `kill -TERM` rather than `stop`: with KeepAlive set to restart on
-            # a bad exit, `launchctl stop` and a clean exit are the same thing
-            # and neither loops. TERM is what the daemon listens for.
+            # TERM is what the daemon listens for.
             launchctl kill TERM "$macos_target" 2>/dev/null || true
         fi
         say "stopped."

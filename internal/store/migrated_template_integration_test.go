@@ -25,7 +25,7 @@ var migratedTemplate = sync.OnceValue(func() error {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	os.RemoveAll(templateDir)
+	_ = os.RemoveAll(templateDir)
 	os.Exit(code)
 }
 

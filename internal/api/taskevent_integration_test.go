@@ -161,9 +161,9 @@ func TestTaskEventFromAClosedStoreSendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	subscribed(t, srv)
-	st.Close()
+	_ = st.Close()
 	srv.PublishTask(card)
-	if evs := readTaskEvents(resp, 3*taskCoalesce); len(evs) != 0 {
+	if evs := readTaskEvents(t, resp, 0, 3*taskCoalesce); len(evs) != 0 {
 		t.Fatalf("a card the store cannot read was sent: %v", evs)
 	}
 }
@@ -186,7 +186,9 @@ func TestNoTaskBroadcastOutsideTheHelper(t *testing.T) {
 	}
 }
 
-func readTaskEvents(resp *http.Response, d time.Duration) []string {
+// readTaskEvents waits for `want` task events, then reads for `d` more to catch any extra.
+func readTaskEvents(t *testing.T, resp *http.Response, want int, d time.Duration) []string {
+	t.Helper()
 	var (
 		mu  sync.Mutex
 		got []string
@@ -212,6 +214,13 @@ func readTaskEvents(resp *http.Response, d time.Duration) []string {
 			}
 		}
 	}()
+	if want > 0 {
+		testwait.Eventually(t, 30*time.Second, "the task events to arrive", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return len(got) >= want
+		})
+	}
 	time.Sleep(d) // wait: callers count what arrives in the window, often to check nothing does
 	close(done)
 	resp.Body.Close()
@@ -255,7 +264,7 @@ func TestPublishTaskCoalescesABurstToTheLatestState(t *testing.T) {
 	}
 	srv.PublishTask(got2)
 
-	evs := readTaskEvents(resp, 3*taskCoalesce)
+	evs := readTaskEvents(t, resp, 2, 3*taskCoalesce)
 	if len(evs) != 2 {
 		t.Fatalf("want one event per card (2), got %d: %v", len(evs), evs)
 	}
@@ -284,7 +293,7 @@ func TestPublishTaskForADeletedCardSendsNoTaskEvent(t *testing.T) {
 	if err := st.Forget(card.ID); err != nil {
 		t.Fatal(err)
 	}
-	if evs := readTaskEvents(resp, 3*taskCoalesce); len(evs) != 0 {
+	if evs := readTaskEvents(t, resp, 0, 3*taskCoalesce); len(evs) != 0 {
 		t.Fatalf("a deleted card was sent again: %v", evs)
 	}
 }

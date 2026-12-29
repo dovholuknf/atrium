@@ -292,7 +292,7 @@ func (d *Daemon) attach(w http.ResponseWriter, r *http.Request, taskID string, s
 		log.Printf("[atrium] attach %s: %v", taskID, err)
 		return
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 
 	// PASTING SOMETHING BIG MUST NOT KILL THE SESSION.
 	//
@@ -690,7 +690,7 @@ func (d *Daemon) attach(w http.ResponseWriter, r *http.Request, taskID string, s
 				gone, why := d.whyClosed(shell)
 				_ = c.Write(ctx, websocket.MessageBinary,
 					[]byte("\r\n\x1b[38;5;244m"+gone+"\x1b[0m\r\n"))
-				c.Close(websocket.StatusNormalClosure, why)
+				_ = c.Close(websocket.StatusNormalClosure, why)
 				return
 			}
 			if err := tellSize(); err != nil {

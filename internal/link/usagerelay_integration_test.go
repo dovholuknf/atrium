@@ -15,7 +15,7 @@ import (
 func TestAUsageReadIsRelayedWhole(t *testing.T) {
 	usage := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"id":"acard","context_now":61000,"totals":{"rows":2,"replies":9,"input":5,"output":700,"cache_write_5m":11,"cache_write_1h":0,"cache_read":4000},`+
+		_, _ = io.WriteString(w, `{"id":"acard","context_now":61000,"totals":{"rows":2,"replies":9,"input":5,"output":700,"cache_write_5m":11,"cache_write_1h":0,"cache_read":4000},`+
 			`"by_cause":{"operator":{"rows":2,"replies":9}},"rows":[]}`)
 	})
 	front, _, done := two(t, usage, holds("beta", "bcard"))

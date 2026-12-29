@@ -14,11 +14,8 @@ import (
 	"golang.org/x/term"
 )
 
-// A card's terminal, in this terminal: `atrium open <url> --attach`.
-//
-// THE BOARD'S OWN SOCKET, spoken from a console. Output arrives as binary frames and is written to stdout as it is,
-// so this terminal is the emulator. What is typed goes up as {"t":"in"} frames, the size as {"t":"resize"} when it
-// changes. Ctrl+] leaves, as telnet's escape does, and the card keeps running: this is a viewer, like a board tab.
+// A card's terminal, in this terminal: `atrium open <url> --attach`, over the board's own socket. Output is written to
+// stdout as it is. Ctrl+] leaves and the card keeps running.
 
 // detachKey is Ctrl+], which nothing a runner draws asks for.
 const detachKey = 0x1d
@@ -38,7 +35,7 @@ func attachTerminal(board, card string) error {
 	if err != nil {
 		return fmt.Errorf("could not attach to %s: %w", card, err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(64 << 20)
 
 	restoreVT := enableVT()
@@ -47,7 +44,7 @@ func attachTerminal(board, card string) error {
 	if err != nil {
 		return fmt.Errorf("could not put this terminal in raw mode: %w", err)
 	}
-	defer term.Restore(in, was)
+	defer func() { _ = term.Restore(in, was) }()
 	fmt.Fprint(os.Stderr, "attached to "+card+". ctrl+] leaves, and the card keeps running.\r\n")
 
 	send := func(v any) {
@@ -102,7 +99,7 @@ func attachTerminal(board, card string) error {
 			_, _ = os.Stdout.Write(data)
 		}
 	}
-	term.Restore(in, was)
+	_ = term.Restore(in, was)
 	fmt.Fprint(os.Stderr, "\r\ndetached from "+card+"\r\n")
 	return nil
 }

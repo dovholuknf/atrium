@@ -137,7 +137,7 @@ func TestLaunchedNameSkipsAnArchivedCardsName(t *testing.T) {
 func TestLaunchedNameFailsOnAHaltedStore(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
-	d.st.Close()
+	_ = d.st.Close()
 	got, err := d.launchedName("smoke", "/work/smoke")
 	if err == nil {
 		t.Fatalf("a closed store named the launch %q instead of failing", got)

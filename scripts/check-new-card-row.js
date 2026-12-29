@@ -3,12 +3,11 @@
 //   NODE_PATH=<dir with playwright> node scripts/check-new-card-row.js
 //   SHOT=<png> saves the list. NO_STARTING=1 leaves `starting` off the mocked card, the shape of an older room.
 //
-// It serves the concatenated board from board-source.js, the way scripts/check-pr-paste.js does. The mocked room
-// holds one card, the list is read at load, and then a card is launched: /v1/tasks gains it (running, no runner yet,
-// the shape a launch makes before the runner registers) and a `task` event naming it goes down the stream, with no
-// whole row on it, the way an older room sends one. It times the alert ("is on the board") and the row in the
-// terminals list, and fails if the row is more than a second behind the alert, or the alert more than two seconds
-// behind the event. The throttled re-read (TASKS_EVERY, five seconds) is what that fails on.
+// The mocked room holds one card, and then a card is launched: /v1/tasks gains it (running, no runner yet) and a `task`
+// event naming it goes down the stream, with no whole row on it, the way an older room sends one. It times the alert
+// ("is on the board") and the row in the terminals list, and fails if the row is more than a second behind the alert,
+// or the alert more than two seconds behind the event. Waiting for the throttled re-read (TASKS_EVERY, five seconds)
+// fails that.
 
 const http = require("http");
 const fs = require("fs");

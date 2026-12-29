@@ -5,10 +5,9 @@
 //   OUT=<dir>        where the PNGs go (default docs/changes)
 //   NAME=<prefix>    PNG name prefix (default backlog-priority-after)
 //   WIDTH, HEIGHT    viewport (default 1200x560). DRAWER=1 opens the view bar drawer first
-//   STEPS=1          also shoot the page sorted by a header and filtered by a chip (needs the new page)
+//   STEPS=1          also shoot the page sorted by a header and filtered by a chip
 //
-// It serves the concatenated board from board-source.js, as scripts/check-new-card-row.js does. The hub answers from
-// memory: a handful of items with free-text-era data already normalised (high, medium, low, unset), one of them
+// It serves the concatenated board from board-source.js. The hub answers from memory: a handful of items, one of them
 // interviewed, so the default order (interviewed, then priority, then newest) shows.
 
 const http = require("http");

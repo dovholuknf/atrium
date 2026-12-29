@@ -11,9 +11,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A runner's setup, as something the board can see and fix. The report rides
-// on `GET /v1/harnesses`, and this is the fix half. See
-// docs/runtime/runner-setup-design.md.
+// A runner's setup, as something the board can see and fix. See docs/runtime/runner-setup-design.md.
 
 // setupEnv is what a check may look at for one row on this room.
 func (s *Server) setupEnv(h *store.Harness, found string) runnersetup.Env {
@@ -34,11 +32,8 @@ func (s *Server) setupEnv(h *store.Harness, found string) runnersetup.Env {
 	return env
 }
 
-// fixRunnerSetup applies one check's fix and answers the new report.
-//
-// The board confirms first and names the file, so this is the second half of
-// a decision already made. A check atrium only explains, or a target the check
-// did not offer, is refused with 409 rather than applied.
+// fixRunnerSetup applies one check's fix and answers the new report. A check with no fix, or a target it did not offer,
+// is a 409.
 func (s *Server) fixRunnerSetup(w http.ResponseWriter, r *http.Request) {
 	h, err := s.st.Harness(r.PathValue("id"))
 	if err != nil {

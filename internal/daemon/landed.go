@@ -70,18 +70,7 @@ func (d *Daemon) landedGrace() (time.Duration, bool) {
 	if err != nil {
 		return 0, false
 	}
-	v = strings.TrimSpace(v)
-	if v == "" {
-		v = store.DefaultLandedReclaimGrace
-	}
-	if v == "off" {
-		return 0, false
-	}
-	secs, err := time.ParseDuration(v + "s")
-	if err != nil || secs <= 0 {
-		return 0, false
-	}
-	return secs, true
+	return secondsSetting(strings.TrimSpace(v), store.DefaultLandedReclaimGrace)
 }
 
 // launchedWork says whether a card was launched as work: by an agent, or over /v1/launch as a work lifetime or an item,
@@ -222,7 +211,7 @@ func branchStart(dir, branch string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	line, _ := bufio.NewReader(f).ReadString('\n')
 	fields, msg, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "\t")
 	from, created := strings.CutPrefix(msg, "branch: Created from ")

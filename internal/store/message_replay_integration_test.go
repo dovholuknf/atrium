@@ -4,14 +4,8 @@ package store
 
 import "testing"
 
-// A block that carried a message is never replayed.
-//
-// The banner tells the model the call was interrupted rather than refused, and
-// to retry it. The retry is the same command with the same dedup key, so
-// without this it lands on the replay path and is handed the identical
-// already-delivered message, carrying the identical instruction to retry. The
-// model cannot get out of that, and the message it keeps being shown was
-// delivered once and marked delivered.
+// A block that carried a message is never replayed. The banner tells the model to retry the call, and the retry has the
+// same dedup key, so a replay would hand back the same message forever.
 func TestAMessageDeliveryIsNeverReplayed(t *testing.T) {
 	t.Parallel()
 	s := open(t)

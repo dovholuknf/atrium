@@ -36,15 +36,20 @@ type Reminder struct {
 	CreatedBy string    `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
 	State     string    `json:"state"`
+	// EverySeconds or Cron make it repeat: DueAt is then the next time, and it stays pending until cancelled.
+	EverySeconds int64  `json:"every_seconds,omitempty"`
+	Cron         string `json:"cron,omitempty"`
 }
 
-const reminderCols = `id, card, text, due_at, wake, created_by, created_at, state`
+func (r Reminder) Repeats() bool { return r.EverySeconds > 0 || r.Cron != "" }
+
+const reminderCols = `id, card, text, due_at, wake, created_by, created_at, state, every_seconds, cron`
 
 func scanReminder(sc scanner) (Reminder, error) {
 	var r Reminder
 	var wake int
 	var due, created string
-	if err := sc.Scan(&r.ID, &r.Card, &r.Text, &due, &wake, &r.CreatedBy, &created, &r.State); err != nil {
+	if err := sc.Scan(&r.ID, &r.Card, &r.Text, &due, &wake, &r.CreatedBy, &created, &r.State, &r.EverySeconds, &r.Cron); err != nil {
 		return r, err
 	}
 	r.Wake = wake != 0
@@ -89,9 +94,9 @@ func (s *Store) ReminderAdd(r Reminder) (Reminder, error) {
 		if n >= ReminderMaxPending {
 			return refuse(ErrReminderFull)
 		}
-		_, err := t.Exec(`INSERT INTO reminder (id, card, text, due_at, wake, created_by, created_at, state)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
-			r.ID, r.Card, r.Text, ts(r.DueAt), b2i(r.Wake), r.CreatedBy, ts(r.CreatedAt))
+		_, err := t.Exec(`INSERT INTO reminder (id, card, text, due_at, wake, created_by, created_at, state, every_seconds, cron)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+			r.ID, r.Card, r.Text, ts(r.DueAt), b2i(r.Wake), r.CreatedBy, ts(r.CreatedAt), r.EverySeconds, r.Cron)
 		return err
 	})
 	if errors.Is(err, ErrReminderFull) {
@@ -154,6 +159,14 @@ func (s *Store) ReminderFire(id string) error {
 	at := s.now()
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE reminder SET state = 'fired', done_at = ? WHERE id = ? AND state = 'pending'`, ts(at), id)
+		return err
+	})
+}
+
+// ReminderReschedule moves a repeating reminder to its next time. A cancelled one stays cancelled.
+func (s *Store) ReminderReschedule(id string, next time.Time) error {
+	return s.guard(func() error {
+		_, err := s.db.Exec(`UPDATE reminder SET due_at = ? WHERE id = ? AND state = 'pending'`, ts(next), id)
 		return err
 	})
 }

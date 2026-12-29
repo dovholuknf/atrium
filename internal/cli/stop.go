@@ -13,12 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Stopping a daemon without killing it.
-//
-// The daemon owns a pseudo terminal per supervised runner, and closing one
-// takes the attached process with it, so killing the daemon ends every runner
-// at once. The wind-down gives each one ten seconds; this reaches it from
-// somewhere other than the daemon's own terminal.
+// Stopping a daemon without killing it, so each supervised runner gets its ten seconds.
 
 func newStop() *cobra.Command {
 	var boardURL, token string
@@ -50,14 +45,8 @@ func newStop() *cobra.Command {
 	return c
 }
 
-// boardAddress is where the board is, in order of how much somebody meant it.
-//
-// THE RECORDED ADDRESS BEATS THE DEFAULT PORT, which it did not before. The
-// last step here was a hardcoded 7778, so every command that did not take a
-// flag was wrong the moment a daemon ran anywhere else, and wrong in the way
-// that reads as the daemon being down. `ReadLocation` reads this account's file
-// and then the shared one, so this also answers for a caller running as
-// somebody other than the daemon.
+// boardAddress is where the board is: the override, the environment, the address the daemon recorded, then the default
+// port.
 func boardAddress(override string) string {
 	if override == "" {
 		override = strings.TrimSpace(os.Getenv("ATRIUM_BOARD_URL"))

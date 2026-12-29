@@ -89,12 +89,7 @@ func TestCodexCommandNamesTheRunner(t *testing.T) {
 	}
 }
 
-// Installing for one runner has to write THAT runner's line.
-//
-// `upsert` took a target and then asked the claude helpers for the command and
-// for whether an entry matched. The two agreed for as long as the sets held
-// the same events with the same subcommands behind them, and the accident ends
-// the moment either one says something the other does not.
+// An install for one runner writes that runner's command, not claude's.
 func TestInstallWritesTheTargetsOwnCommand(t *testing.T) {
 	withCodexHome(t, "")
 

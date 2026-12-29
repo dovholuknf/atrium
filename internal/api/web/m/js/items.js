@@ -1,18 +1,6 @@
-// Items on the phone (/m): a sheet with two screens, the list and one item's page, the same rows as the board's Items tab (js/items.js) in one
-// column. See docs/changes/item-lifecycle-l7.md.
-//
-// THE DATA IS THE BOARD'S: js/items-data.js (`itemsData`) is loaded here too, so one file knows the hub's routes and the fixtures
-// (`?itemsmock=1`) work on the phone as on the board. This file only draws. EVERYTHING FROM THE HUB IS TEXT: titles, questions and
-// notes are set with textContent, never as markup.
-//
-// A DOOR ONLY WHERE THERE IS A HUB THAT ANSWERS. The "items" button in the header stays hidden until the list answers once, and carries
-// the count of items blocked on the operator. History is the sheet's back: opening it pushes the list, an item pushes a second entry.
-// Live by the hub's `item` event, which the store passes to `onEvent`, and read again when the sheet opens. No timer.
-//
-// A BLOCKED ITEM asks on its row and above its timeline, and answers the same way the board does. The worker's own suggested answers
-// are buttons, the first in orange. A button answer is typed to the worker as `atrium` and the item leaves `blocked` when the worker's
-// turn starts, so the notice says what happened and does not claim the item is running. A design waiting on approval has `approve` and
-// `send back` instead, which are the step engine's routes.
+// Items on the phone (/m): a sheet with the list and one item's page. See docs/changes/item-lifecycle-l7.md. The data
+// is the board's (`itemsData` in js/items-data.js), and this file only draws. Everything from the hub is set with
+// textContent, never as markup.
 (function () {
   "use strict";
 
@@ -226,7 +214,7 @@
     return el("div", "im-nums", (n ? tok(n) + " tokens" : "no usage yet") + " · " + (it.usd == null && !n ? "–" : usd(it.usd)) + " · " + age);
   }
 
-  // A card's chip. A minion says what it is doing, in orange when it needs you, and a card the board no longer holds is struck through.
+  // A card's chip. A minion says what it is doing, and a card the board no longer holds is struck through.
   function chip(c) {
     const all = window.mStore && window.mStore.cards ? window.mStore.cards() : [];
     const t = all.length ? all.find(x => x.id === c.id) || null : undefined;

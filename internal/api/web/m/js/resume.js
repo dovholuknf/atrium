@@ -1,11 +1,6 @@
-// Resume from the phone: a long press on a card in the list opens a small sheet with "resume the last conversation".
-// The launch, the "opening the conversation" state, the 30 second bound and the failure wording are js/resume-opening.js,
-// the same copy the board's card menu uses. This file is only the gesture, the sheet and the wait for first output.
-//
-// The press has to leave scroll and text selection alone: it is cancelled by any movement past SLOP, by the finger
-// lifting, by the system taking the touch (scroll) and by the list scrolling under it. The row is not selectable, the
-// platform's own long-press callout is turned off for it, and the contextmenu event (what Android and a mouse send for
-// a long press or a right click) opens the same sheet instead of the browser's.
+// Resume from the phone: a long press on a card opens a small sheet. The launch and its wording are
+// js/resume-opening.js, as on the board. The press is cancelled by any movement past SLOP, so scrolling and text
+// selection still work.
 (function () {
   "use strict";
 
@@ -20,13 +15,8 @@
   const actOf = t => t ? [t.last_activity_at, t.prompted_at, t.output_at].join("|") : "";
   const key = id => window.mNet.bareId(id);
 
-  // ── the sheet ────────────────────────────────────────────────────────────
-  // THE TERMINALS TAB MENU, the same items in the same order (`termMenuItems` in
-  // js/terminal-list.js, which the phone page does not load): restart, resume, new context, add to
-  // group, remove from group, then settings, then stop and terminate and clean up. Each has its (?), and with no hover a
-  // tap on it shows the help under the row. No grey lines. Nothing asks "are you sure?" but a clean up of a folder holding
-  // work that exists nowhere else, which has its own "never show me this again" tick, kept under the same key the board
-  // uses (js/browser-dialogs.js, SKIP_KEY).
+  // The sheet: the terminals tab menu's items in the same order (`termMenuItems` in js/terminal-list.js, which this
+  // page does not load).
   const SKIP_KEY = "atrium.skipconfirm";
   const CLEANUP_KEY = "cleanup-unsaved";
   const skipped = () => { try { return JSON.parse(localStorage.getItem(SKIP_KEY) || "{}") || {}; } catch (e) { return {}; } };
@@ -130,7 +120,7 @@
         label: flagOn("trash") ? "terminate" : "terminate and clean up", danger: true,
         help: flagOn("trash")
           ? "Stops the agent and moves the card to the trash for 7 days. A tick in the dialog deletes the folder and branch it was working in now instead. It asks about changes that exist nowhere else."
-          : "Stops the agent and removes the folder and branch it was working in, when atrium created them. A folder it did not create stays, and it says so first. It asks about changes that exist nowhere else.",
+          : "Stops the agent and removes the folder and branch it was working in, when atrium created them. A worktree it did not create is named first, with a tick that decides whether it goes. It asks about changes that exist nowhere else.",
         act: () => cleanUp(id, t),
         both: !(t && t.throwaway),
         pick: t && t.throwaway ? undefined : [{ label: "and don't clean up",
@@ -215,11 +205,12 @@
     const tangent = !!(f && f.tangent && !f.why);
     const offer = f && !f.why && !tangent;
     box.innerHTML = '<p class="rmenu-name"></p><p class="rmenu-ask" style="white-space: pre-line"></p>' +
-      (offer ? '<label class="rmenu-tick"><input type="checkbox" class="rmenu-adopt"> <span></span></label>' : "") +
+      (offer ? '<label class="rmenu-tick"><input type="checkbox" class="rmenu-adopt"' + (f.in_card_root ? " checked" : "") + '> <span></span></label>' : "") +
       '<button type="button" class="rmenu-go rmenu-danger" data-ans="go">stop</button>' +
       '<button type="button" class="rmenu-x" data-close="1">cancel</button>';
     box.querySelector(".rmenu-name").textContent = "Stop " + window.mUtil.cardName(t).main + "?";
     let said = t && t.throwaway ? "Its folder and this card are deleted." : "Its files stay.";
+    if (offer && f.in_card_root) said = "Ends the session and the card.";
     if (tangent) said = "Deletes " + f.path + " and everything in it.";
     if (f && !f.main && f.why && f.repo) {
       said += " Atrium does not offer to delete it: " + f.why + ". To delete it yourself:\n" +

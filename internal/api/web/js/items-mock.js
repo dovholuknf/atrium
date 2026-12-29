@@ -1,10 +1,5 @@
-// Fixtures for the items tab, shaped like the design's section 7 views, for building the board before the hub has L2 to L5. ONE
-// FILE, SWAPPABLE: delete it once the hub answers (js/items-data.js reads `window.itemsMock` only when the URL asks, `?itemsmock=1`,
-// for that load alone, and a fixed note says so).
-//
-// The rows are the three item lifecycle mockups (list, detail, blocked). Those mockups give two item rows
-// different totals from the same item's detail, so the list totals here are the list mockup's and the detail's are the sum of
-// its steps. A real hub answers one set. State lives in this page only: an answer unblocks the item, a cancel finishes it.
+// Fixtures for the items tab, for a board whose hub does not answer yet. js/items-data.js reads `window.itemsMock` only
+// when the URL asks (`?itemsmock=1`), and a fixed note says so.
 (function () {
   "use strict";
 

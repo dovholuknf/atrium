@@ -23,12 +23,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The drawer routes: reading a review's findings, editing one, marking the walk,
-// and launching the walker. docs/review/pulls-api.md is the contract.
-//
-// Every file is reached through internal/safepath against the row's run folder,
-// and the run folder itself has to be inside the reviews root. No request carries
-// a path: a finding is named by its key and the daemon maps it to a file.
+// The drawer routes: a review's findings, the walk and the walker. The contract is docs/review/pulls-api.md. No request
+// carries a path: a finding is named by its key.
 
 // maxFindingBytes bounds a finding write.
 const maxFindingBytes = 2 << 20
@@ -94,9 +90,8 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// parseFinding reads the shape review-tab-design 1.2 describes: the PR url, the
-// label line, the deep link, the bullets, then Evidence. Anything it cannot find
-// is left empty, since a hand-written file is still a finding.
+// parseFinding reads the PR url, the label line, the deep link, the bullets, then Evidence. Anything it cannot find is
+// left empty, since a hand-written file is still a finding.
 func parseFinding(name string, pos int, sev string, raw []byte) PRFinding {
 	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	f := PRFinding{File: name, Position: pos, Sev: sev, Evidence: map[string]string{},
@@ -442,9 +437,7 @@ func (s *Server) walkPRFinding(w http.ResponseWriter, r *http.Request) {
 		"walk": PRFindingWalk{State: body.State, At: at, URL: link}, "counts": counts})
 }
 
-// replaceWalkLine rewrites walk.txt with one finding's line replaced, or added.
-// Every other line is kept byte for byte, so a line a walker wrote in its own
-// shape survives.
+// replaceWalkLine rewrites walk.txt with one finding's line replaced or added. Every other line is kept byte for byte.
 func replaceWalkLine(path, file, line string) error {
 	var lines []string
 	if raw, err := os.ReadFile(path); err == nil {

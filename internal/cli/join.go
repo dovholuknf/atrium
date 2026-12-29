@@ -15,14 +15,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// join and leave let a session that is already running put itself on the board,
-// or take itself off, without being restarted.
-//
-// Before this, whether a session was gated was decided once, by the hook
-// reading its environment when the session started. A session that was not
-// gated stayed ungated for its whole life, and the only way in was to start
-// over. Joining writes the decision where the hook can see it, so it takes
-// effect on the very next tool call.
+// join and leave put a running session on the board, or take it off, without a restart. The decision is written where
+// the hook reads it on every call.
 
 func newJoin() *cobra.Command {
 	var name, why, title, hubURL string
@@ -59,9 +53,8 @@ func newLeave() *cobra.Command {
 	return c
 }
 
-// agentName resolves what this session calls itself, matching the permission
-// hook exactly. Both have to agree or a session would join under one name and
-// be gated under another.
+// agentName resolves what this session calls itself. It must match the permission hook, or a session joins under one
+// name and is gated under another.
 func agentName(override string) string {
 	a, _ := agentNameSource(override)
 	return a
@@ -80,14 +73,8 @@ func agentNameSource(override string) (agent, source string) {
 	return hookAgent("", cwd)
 }
 
-// hookAgent is the ONE place a session's name is derived: the explicit name,
-// then $ATRIUM_AGENT_NAME, then the base of the cwd it is given. It says where the
-// name came from: "dir" when it fell back to the directory. Every caller goes
-// through it, so the join, the permission hook and the activity hooks cannot
-// disagree about what a session is called.
-//
-// The daemon cannot tell a real name `atrium` from a directory called `atrium`
-// otherwise, and two cards in one checkout share the second (r-021).
+// hookAgent is the one place a session's name is derived: the explicit name, $ATRIUM_AGENT_NAME, then the base of cwd,
+// when source is "dir".
 func hookAgent(name, cwd string) (agent, source string) {
 	if name != "" {
 		return name, ""
@@ -101,15 +88,8 @@ func hookAgent(name, cwd string) (agent, source string) {
 	return "", ""
 }
 
-// hubAddress works out where the daemon is, most explicit first.
-//
-// The recorded address is what lets `atrium hook` reach a daemon on a
-// non-default port with no flag, since a flag would be baked into every
-// settings.json entry and wrong the moment the port changed.
-//
-// One left behind by a daemon that was killed points at nothing, and the
-// caller gets a connection refused in milliseconds. Every caller here already
-// treats that as "atrium is down", which it is.
+// hubAddress works out where the daemon is, most explicit first, then the recorded address, so a hook needs no flag for
+// a port that can change.
 func hubAddress(override string) string {
 	addr, _ := hubAddressFrom(override)
 	return addr
@@ -171,15 +151,8 @@ func sessionEvent(hubURL, event, name, title, why string) error {
 		"cwd":   filepath.ToSlash(cwd),
 		"title": title,
 		"why":   why,
-		// The pid is left for the hook to fill in. This process is a child of
-		// the session, not the session itself, and the next gated tool call
-		// reports the real one.
-		//
-		// There is no flag here, unlike the session hook, because this one is
-		// typed inside a session rather than written into a hooks file. What
-		// it can read is what the session was launched as, and claude when it
-		// was not launched by atrium, which is the same answer this line was
-		// giving unconditionally before.
+		// The pid is left for the hook to fill in: this process is a child of the session. The runner is what the
+		// session was launched as, else claude.
 		"runner": whichRunner(""),
 	})
 	if err != nil {

@@ -428,15 +428,8 @@ func TestInstallCreatesTheFileWhenThereIsNone(t *testing.T) {
 	}
 }
 
-// A path with spaces is the normal case on Windows. Written unquoted, the
-// shell reads the first word as the whole command.
-//
-// The quoting is platform neutral and is checked everywhere. The BACKSLASH
-// half is not: `HookCommandFor` slashes the path with `filepath.ToSlash`,
-// which is a no-op on Linux because the separator is already a slash. So a
-// Windows path handed to a Linux build keeps its backslashes, correctly, and
-// asserting otherwise fails on a build machine for a reason that has nothing
-// to do with hooks.
+// A path with spaces is quoted on every platform. The backslash half is checked only on Windows, because
+// filepath.ToSlash does nothing on Linux.
 func TestHookCommandQuotesAPathWithSpaces(t *testing.T) {
 	withGitBash(t)
 	got := HookCommandFor("/opt/atrium bin/atrium", "tool-start")
@@ -470,16 +463,7 @@ func mustJSON(t *testing.T, v any) []byte {
 	return b
 }
 
-// THE OPERATOR'S OWN HOOKS SURVIVE AN INSTALL, named one by one.
-//
-// This machine's settings.json carries several pwsh hooks that have nothing to
-// do with atrium, and some of them share events with atrium's: two sit on the
-// same SessionStart and PreToolUse rows that install rewrites. Losing one would
-// be silent, and would surface days later as "my terminal titles stopped
-// updating".
-//
-// Named rather than generic because the general case is covered above. This is
-// the specific file that has to keep working.
+// The operator's own hooks survive an install, including those on the same events as atrium's.
 func TestInstallKeepsTheOperatorsOwnScripts(t *testing.T) {
 	path := withHome(t, `{
   "hooks": {

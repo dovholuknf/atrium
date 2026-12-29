@@ -6,14 +6,11 @@ import (
 	"strings"
 )
 
-// A CARD'S INVENTORY. Item r-card-inventory.
+// A card's inventory: one row per thing the room made for a card, such as a worktree, a branch, a fetched ref or a
+// review row. A row is written before the thing is made when its name can be chosen up front, so a crash between the
+// two leaves a row a sweep can check. Closing the card frees them (api/close.go).
 //
-// One row per thing the room made for a card: a worktree, a branch, a fetched ref, a review row. A row is written
-// BEFORE the thing is made when its name can be chosen up front, so a crash between the two leaves a row a sweep can
-// check, never a thing nobody owns. Closing the card frees them (api/close.go).
-//
-// Rows made before the card exists (the open verb makes the worktree first) are held under a pending owner and handed
-// to the card once it starts. See MoveResources.
+// Rows made before the card exists are held under a pending owner and handed over once it starts. See MoveResources.
 
 // The kinds of resource. Each names how it is freed.
 const (

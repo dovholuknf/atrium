@@ -8,17 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium backups` and `atrium backups restore`.
-//
-// ── why these are commands rather than a pane ───────────
-//
-// A restore is what somebody reaches for when the board will not come up, which
-// is exactly when a page served by the thing that will not come up is no use.
-// It has to work from a terminal with nothing else running.
-//
-// The listing is a command for the same reason: it is the thing you read
-// immediately before restoring, and reading it somewhere else would mean typing
-// a timestamp you saw in another window.
+// `atrium backups` and `atrium backups restore`. Commands, because a restore is needed when the board will not come up.
 
 func hubBackupsCmd(prefix string) *cobra.Command {
 	var f hubStoreFlags

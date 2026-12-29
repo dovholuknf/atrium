@@ -1,15 +1,9 @@
-// Package testdiag makes a failed test explain itself from the CI log alone.
+// Package testdiag makes a failed test explain itself from the CI log. A test helper that sees a failure calls Dump:
+// every goroutine's stack goes to a file the CI job uploads, and the goroutines inside the store or database/sql, which
+// hold atrium.db open, go into the test's own log.
 //
-// A test that fails on a runner and nowhere else is only fixable from what the
-// run left behind, so a test helper that sees a failure calls Dump: every
-// goroutine's stack goes to a file the CI job uploads, and the goroutines that
-// are inside the store or database/sql (the ones that hold atrium.db open)
-// go into the test's own log, where the failure is read.
-//
-// CI_DIAG_DIR names the folder for the files. scripts/ci.sh sets it to
-// build.claude/ci/goroutines, which ci.yml uploads. Not an ATRIUM_* name:
-// testguard.Scrub removes every one of those before a test runs. Unset, the
-// files go to the temp dir and the log says where.
+// CI_DIAG_DIR names the folder for the files, else the temp dir. It is not an ATRIUM_* name, because testguard.Scrub
+// removes those before a test runs.
 package testdiag
 
 import (

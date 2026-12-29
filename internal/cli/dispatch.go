@@ -14,24 +14,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Handing an item to another machine.
-//
-// The counterpart of `atrium launch`, and the difference is the whole point:
-// `launch` starts a runner HERE, in a directory this machine has. This queues
-// one for a room, and the room starts it when it next checks in, which is
-// within twenty seconds.
-//
-// NOTHING IS VALIDATED AGAINST THIS MACHINE, and that is deliberate rather than
-// lazy. The runner id belongs to that room's harness table and the directory,
-// if one is given at all, belongs to that room's filesystem. Checking either
-// here would refuse a correct dispatch because a cloud box has a runner this
-// desktop does not, which is the normal case. The room refuses, in its own
-// words, and the refusal comes back onto the queue row.
-//
-// THE ORDINARY DISPATCH NAMES NO DIRECTORY. A room with one checkout points its
-// runner at it once, and every item queued for that room lands there. `--dir`
-// is for a room started with `--workspace`, and is refused by any room that was
-// not.
+// Handing an item to another machine. Queued for a room, which starts it when it next checks in. Nothing is validated
+// here, because only that room knows its runners and directories.
 
 func newDispatch() *cobra.Command {
 	c := &cobra.Command{
@@ -112,9 +96,7 @@ func dispatchTo(o dispatchOpts) error {
 	}
 	fmt.Printf("queued for %s\n", item.Room)
 	fmt.Printf("  item  %s\n", item.ID)
-	// Said because the alternative is watching a queue row and wondering. A
-	// room checks in every twenty seconds, and one that is switched off holds
-	// the item until it is not.
+	// A room that is switched off holds the item until it is back.
 	fmt.Printf("  when  next time that room checks in, which is within %s if it is up\n",
 		20*time.Second)
 	return nil
@@ -163,7 +145,9 @@ func newDispatchList() *cobra.Command {
 				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 					d.ID, d.Room, d.Harness, d.State, what)
 			}
-			w.Flush()
+			if err := w.Flush(); err != nil {
+				return err
+			}
 			if shown == 0 {
 				if all {
 					fmt.Println("nothing has ever been queued for another machine here")

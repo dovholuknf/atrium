@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // Turning a transport off and on, without restarting the room.
@@ -195,10 +197,10 @@ func (r *Room) SetTransport(ctx context.Context, kind string, on bool) error {
 		}
 	}
 	if on {
-		log.Printf("[link] transport %s turned on", logLine(kind))
+		log.Printf("[link] transport %s turned on", text.LogLine(kind))
 		return nil
 	}
-	log.Printf("[link] transport %s turned off", logLine(kind))
+	log.Printf("[link] transport %s turned off", text.LogLine(kind))
 	if l.OnKind() == kind {
 		r.mu.Lock()
 		drop := r.dropLink

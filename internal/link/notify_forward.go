@@ -31,6 +31,7 @@ const (
 	ReasonInput      = notify.ReasonInput
 	ReasonFinished   = notify.ReasonFinished
 	ReasonLogin      = notify.ReasonLogin
+	ReasonRunaway    = notify.ReasonRunaway
 	ReasonCI         = notify.ReasonCI
 )
 
@@ -100,8 +101,6 @@ func (p *Proxy) SetNotify(n *Notifier) { p.notifyService().SetNotify(n) }
 func (p *Proxy) notifier() *Notifier { return p.notifyService().Notifier() }
 
 func (p *Proxy) SetPush(x *Push) { p.notifyService().SetPush(x) }
-
-func (p *Proxy) pusher() *Push { return p.notifyService().Pusher() }
 
 func (p *Proxy) SetGrowler(g *Growler) { p.notifyService().SetGrowler(g) }
 

@@ -132,7 +132,7 @@ const server = http.createServer((req, res) => {
     await until(() => messages.length >= 1 && !card.answer_drafts);
     if (messages.length !== 1) fail("one message should have gone, got " + messages.length);
     else {
-      const want = "Q1 (Where does the autocompact): use the hub value\nQ2 (Keep the old flag): no, drop it\nQ3 (Ship it today): yes";
+      const want = "Q1 (Where does the autocompact limit come from): use the hub value\nQ2 (Keep the old flag): no, drop it\nQ3 (Ship it today): yes";
       if (messages[0].text !== want) fail("the message was:\n" + messages[0].text + "\nwant:\n" + want);
     }
     if (card.answer_drafts) fail("sent drafts should be cleared from the card");
@@ -180,7 +180,20 @@ const server = http.createServer((req, res) => {
     if (messages.length !== before + 1) fail("ctrl+enter with everything answered should send, from any question");
     if (await p.locator(".qa-fly.on").count()) fail("the flyout should close after the send");
 
-    // THE TERMINALS TAB, where the work is done: its row wears the chip, and the chip opens the same peek and flyout.
+    // Eighteen questions: the chip counts them all, and each one can be answered.
+    card.seen = { unseen: false, answered: false, questions_at: QAT2, open_questions: Array.from({ length: 18 }, (_, i) => `Question ${i + 1}?`) };
+    delete card.answer_drafts;
+    await refresh();
+    if (!/18/.test(await p.locator('[data-id="t~q1"] .chip.questions').first().innerText())) fail("the chip should count 18 questions");
+    await open();
+    await p.waitForSelector('.peek-qa .qa-q[data-qi="17"]');
+    if (await p.locator(".peek-qa .qa-q").count() !== 18) fail("the peek should list all 18 questions");
+    await p.click('.peek-qa .qa-q[data-qi="17"]');
+    if (!/Question 18/.test(await p.innerText(".qa-fly.on .qa-fq"))) fail("the 18th question should open to be answered");
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => closePeek());
+
+    // The terminals tab: its row wears the chip, and the chip opens the same peek and flyout.
     card.seen = { unseen: false, answered: false, questions_at: QAT2, open_questions: ["Which branch?"] };
     card.answer_drafts = JSON.stringify([{ at: QAT2, qs: ["Which branch?"], a: ["main"] }]);
     await p.click('.tab[data-view="terms"]');

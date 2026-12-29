@@ -7,15 +7,6 @@ import (
 	"testing"
 )
 
-// The order is the whole of this package, and the middle of it is the part
-// that was wrong.
-//
-// What shipped went from the setting straight to `COMSPEC`, which on Windows
-// is `cmd.exe`, so the answer was always cmd on a machine where everything
-// else is PowerShell. The tempting fix is `pwsh` with a fall to cmd, which is
-// the same bug with an extra step: `pwsh` is a separate install and `powershell`
-// is on every Windows there has ever been.
-
 // found builds a stand-in for `exec.LookPath` that knows about exactly these
 // commands. The real one answers about the machine running the test, which
 // would make this a test of the build agent.
@@ -52,9 +43,7 @@ func TestPowerShell7IsPreferredWhenItIsThere(t *testing.T) {
 	}
 }
 
-// THE CASE THE ORDER WAS WRITTEN FOR. `pwsh` is a separate install and is
-// missing on a stock Windows. Falling to cmd here skips the shell that is
-// always present, which is the original bug wearing a newer coat.
+// `pwsh` is a separate install. Without it the answer is 5.1, not cmd.
 func TestWindowsPowerShellIsUsedWhenSevenIsMissing(t *testing.T) {
 	_, cmd, _ := pickWith(t, found("powershell.exe"))
 	if cmd != "powershell.exe" {
@@ -72,9 +61,7 @@ func TestTheCommandShellIsTheFloor(t *testing.T) {
 	}
 }
 
-// LOOKED FOR, NOT ASSUMED FROM THE PLATFORM. Seen on another machine: an ssh
-// default shell pointed at a `pwsh.exe` that was not installed, and the
-// session came up on 5.1 with nothing saying why.
+// A shell that is not installed is not chosen, even on Windows.
 func TestAPwshThatIsNotInstalledIsNotChosen(t *testing.T) {
 	_, cmd, _ := pickWith(t, found("powershell.exe"))
 	if cmd == "pwsh.exe" {

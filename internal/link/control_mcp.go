@@ -78,6 +78,8 @@ type controlMCP struct {
 	audit func(room, kind, detail string)
 	// away words the rooms marked away, other than the named one. Nil when the hub keeps no record.
 	away func(besides string) string
+	// drained is the sentence for a launch on a draining room, and whether the room is one. Nil when the hub keeps no record.
+	drained func(room string) (string, bool)
 	// calls is the durable log of tool calls. Nil drops every line.
 	calls *calllog.Log
 
@@ -135,16 +137,6 @@ type reservation struct {
 	id   string
 	room string
 	at   time.Time
-}
-
-// newControlHandler builds the hub-side control MCP server as an http.Handler,
-// ready to mount at /_hub/mcp.
-//
-// ONE SERVER FOR EVERY REQUEST, and that is correct rather than a shortcut: the
-// tools read who is calling from the per-request header, never from the server,
-// so there is nothing per session to build. `getServer` returns the same one.
-func newControlHandler(board string, hub *Hub, audit func(room, kind, detail string)) http.Handler {
-	return newControl(board, hub, audit).handler()
 }
 
 // newControl builds the tools' state, which the relay shares. See control_relay.go.
@@ -371,7 +363,7 @@ func (c *controlMCP) server(class ctl.Class) *mcp.Server {
 
 // ── reaching the hub's own board ──────────────────────────────────────────────
 
-// ask does one request against this hub's board and decodes the answer.
+// Ask does one request against this hub's board and decodes the answer.
 //
 // The BODY of a failure is returned, not just the status. Every refusal in the
 // board API is a sentence written to be read by whoever caused it, and
@@ -429,27 +421,6 @@ type (
 )
 
 var pickCard = ctl.PickCard
-
-// ── status ────────────────────────────────────────────────────────────────────
-
-type statusInput struct{}
-
-type statusOutput struct {
-	Running bool   `json:"running"`
-	Board   string `json:"board,omitempty"`
-	DB      string `json:"db,omitempty"`
-	Room    string `json:"room,omitempty"`
-	// Halted is the store having failed. The daemon is up and the agent listener
-	// is closed, which is a state worth reporting as its own thing rather than as
-	// "running".
-	Halted bool   `json:"halted,omitempty"`
-	Cause  string `json:"cause,omitempty"`
-	Cards  int    `json:"cards,omitempty"`
-	// Waiting is how many want you right now, which is the only number worth
-	// reading without opening the board.
-	Waiting int    `json:"waiting,omitempty"`
-	Note    string `json:"note,omitempty"`
-}
 
 // ── peers ──────────────────────────────────────────────────────────────────────
 
@@ -607,7 +578,7 @@ func (c *controlMCP) peersHandler(ctx context.Context, req *mcp.CallToolRequest,
 	return nil, out, nil
 }
 
-// resolvePeer turns a handle or a card id into both, within a room's scope.
+// ResolvePeer turns a handle or a card id into both, within a room's scope.
 //
 // Handles are matched first and exactly. A card id is a ULID and a handle is a
 // name somebody chose, so the two cannot collide, and trying the name first
@@ -679,7 +650,7 @@ func (c *controlMCP) resolvePeerOpt(ctx context.Context, room, who string, stric
 		who, strings.Join(names, ", "))
 }
 
-// resolveCard finds a card the way atrium_say finds one, on this room or on
+// ResolveCard finds a card the way atrium_say finds one, on this room or on
 // another: `name`, `alias`, `name@room`, `alias@room` or `room~id`. `scope` is
 // the room to ask about that card, which is the caller's own unless the address
 // named another. A card on another room comes back named across, `room~id` and
@@ -1456,7 +1427,7 @@ func (c *controlMCP) launcherDir(ctx context.Context, room, id string) string {
 	return strings.TrimSpace(t.Worktree)
 }
 
-// launchOnRoom is the part of a launch that does not care who asked: the gate, the
+// LaunchOnRoom is the part of a launch that does not care who asked: the gate, the
 // cap on `room`, the tags, the lineage and the post to that room's /v1/launch. Shared by
 // the hub's own atrium_launch and by a room's launch relayed here (launchAcross), so
 // the two cannot drift. `callerRoom` is the room the caller's cards are named from, and
@@ -1472,6 +1443,11 @@ func (c *controlMCP) LaunchOnRoom(ctx context.Context, in launchInput, harness, 
 		return out, err
 	}
 	superlean := superleanLaunch(in, harness)
+	if c.drained != nil {
+		if why, yes := c.drained(room); yes {
+			return out, &ctl.RefusedError{Msg: why}
+		}
+	}
 
 	// A LAUNCH SHOULD NAME AN ITEM but need not, before a slot is reserved or anything is posted. The argument is the one the caller gave,
 	// and a launch relayed from a room's stdio server has already resolved it into the tag. An interviewer is not a

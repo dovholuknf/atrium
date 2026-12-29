@@ -12,9 +12,7 @@ import (
 	"time"
 )
 
-// The restarter must start the SAME room. It once passed only --http, --agent
-// and --db, so it read the default key directory instead of --dir, came up under
-// a stale join record's name and hub, and never reattached.
+// Without --dir it would read the default key directory and come up as another room.
 func TestRestartArgsCarryTheWholeLaunch(t *testing.T) {
 	l := roomLaunch{
 		dir: `C:\rooms\a`, db: `C:\rooms\a.db`, human: "127.0.0.1:7781", agent: "127.0.0.1:7777",

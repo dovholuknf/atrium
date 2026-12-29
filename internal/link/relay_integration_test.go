@@ -261,7 +261,7 @@ func newRelayPair(t *testing.T) *relayPair {
 	}}
 	x.roomE = &relayRoom{tasks: []map[string]any{
 		{"id": "s1", "wire_name": "atrium-87300", "status": "needs-input", "alias": "orch", "seen": map[string]any{"unseen": true}},
-		{"id": "s2", "wire_name": "gone", "status": "done"},
+		{"id": "s2", "wire_name": "gone", "status": "done", "tags": []string{"atrium:closed"}},
 	}}
 	room := func(name string, h http.Handler) *Room {
 		r := &Room{Name: name, Version: "b-" + name, Dial: plain{addr: hubLn.Addr().String()}, Handler: h,
@@ -273,7 +273,7 @@ func newRelayPair(t *testing.T) *relayPair {
 	waitFor(t, 5*time.Second, func() bool { return hub.Has("room-a") && hub.Has("room-e") })
 	waitFor(t, 5*time.Second, func() bool { return x.miniR.State().Up && x.roomER.State().Up })
 	x.control = newControl(x.board, hub, nil)
-	x.stop = func() { cancel(); hubLn.Close(); boardLn.Close() }
+	x.stop = func() { cancel(); _ = hubLn.Close(); _ = boardLn.Close() }
 	return x
 }
 

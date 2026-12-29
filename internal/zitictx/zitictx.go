@@ -1,10 +1,7 @@
 // Package zitictx is the one place atrium builds an OpenZiti context.
 //
-// A ziti context starts goroutines that live until it is closed: the api session refresh, the posture cache, the
-// router channels. So a process holds exactly ONE per identity, opened the first time anything needs it and kept for
-// the life of the process. Everything that talks to the overlay (the hub link, the board's native listener, the
-// capabilities question) asks for it here and gets the same one, and a second build for an identity is refused and
-// logged as the bug it is.
+// A ziti context starts goroutines that live until it is closed. So a process holds one per identity, opened the first
+// time anything needs it and kept for the life of the process. A second build for an identity is refused and logged.
 package zitictx
 
 import (

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/dovholuknf/atrium/internal/base/claudeconf"
 	"github.com/dovholuknf/atrium/internal/small"
 )
 
@@ -65,11 +66,11 @@ var (
 )
 
 func userClaudeSub(sub string) string {
-	home, err := os.UserHomeDir()
+	dir, err := claudeconf.ConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".claude", sub)
+	return filepath.Join(dir, sub)
 }
 
 // cleanKitNames is names trimmed, without blanks and repeats, sorted.
@@ -220,7 +221,7 @@ func leanPluginDir(k leanKit, hk *hooks) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("could not write the lean plugin: %w", err)
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	for rel, b := range files {
 		p := filepath.Join(tmp, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

@@ -44,6 +44,15 @@ type Reminders struct {
 	Audit func(kind, detail string)
 	// Now is the clock, injected by tests.
 	Now func() time.Time
+	// Zone is where a cron expression is read. Nil is the hub machine's local zone.
+	Zone *time.Location
+}
+
+func (h *Reminders) zone() *time.Location {
+	if h.Zone != nil {
+		return h.Zone
+	}
+	return time.Local
 }
 
 func (h *Reminders) now() time.Time {
@@ -67,6 +76,8 @@ type remindRequest struct {
 	By     string `json:"by"`
 	In     string `json:"in"`
 	At     string `json:"at"`
+	Every  string `json:"every"`
+	Cron   string `json:"cron"`
 	Text   string `json:"text"`
 	Wake   bool   `json:"wake"`
 }
@@ -180,6 +191,14 @@ func (h *Reminders) set(w http.ResponseWriter, in remindRequest) {
 	now := h.now()
 	text := remindClean(in.Text, remindTextMax)
 	var due time.Time
+	var every time.Duration
+	var cronText string
+	timings := 0
+	for _, v := range []string{in.In, in.At, in.Every, in.Cron} {
+		if strings.TrimSpace(v) != "" {
+			timings++
+		}
+	}
 	switch {
 	case len([]rune(strings.TrimSpace(in.Text))) > remindTextMax:
 		remindFail(w, http.StatusUnprocessableEntity, fmt.Sprintf("text is at most %d characters", remindTextMax))
@@ -187,9 +206,35 @@ func (h *Reminders) set(w http.ResponseWriter, in remindRequest) {
 	case text == "":
 		remindFail(w, http.StatusUnprocessableEntity, "say what to remind about, in text")
 		return
-	case (in.In == "") == (in.At == ""):
-		remindFail(w, http.StatusUnprocessableEntity, "give in (such as 3d) or at (RFC3339), and not both")
+	case timings != 1:
+		remindFail(w, http.StatusUnprocessableEntity,
+			"give one of in (such as 3d), at (RFC3339), every (such as 30m) or cron (such as \"30 7 * * *\")")
 		return
+	case strings.TrimSpace(in.Every) != "":
+		d, err := parseRemindIn(in.Every)
+		if err == nil && d < time.Minute {
+			err = errors.New("every is at least 1m")
+		}
+		if err == nil && d > hubstore.ReminderMaxAhead {
+			err = errors.New("every is at most 90d")
+		}
+		if err != nil {
+			remindFail(w, http.StatusUnprocessableEntity, strings.Replace(err.Error(), "in ", "every ", 1))
+			return
+		}
+		every = d
+		due = now.Add(d)
+	case strings.TrimSpace(in.Cron) != "":
+		c, err := parseRemindCron(in.Cron)
+		if err != nil {
+			remindFail(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		if due = c.next(now, h.zone()); due.IsZero() {
+			remindFail(w, http.StatusUnprocessableEntity, "that cron never comes due")
+			return
+		}
+		cronText = strings.Join(strings.Fields(in.Cron), " ")
 	case in.In != "":
 		d, err := parseRemindIn(in.In)
 		if err != nil {
@@ -220,7 +265,8 @@ func (h *Reminders) set(w http.ResponseWriter, in remindRequest) {
 			by = in.Card
 		}
 	}
-	rem, err := h.Store.ReminderAdd(hubstore.Reminder{Card: in.Card, Text: text, DueAt: due, Wake: in.Wake, CreatedBy: by})
+	rem, err := h.Store.ReminderAdd(hubstore.Reminder{Card: in.Card, Text: text, DueAt: due, Wake: in.Wake, CreatedBy: by,
+		EverySeconds: int64(every / time.Second), Cron: cronText})
 	if errors.Is(err, hubstore.ErrReminderFull) {
 		remindFail(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -285,7 +331,11 @@ func (h *Reminders) Pass(ctx context.Context) {
 			_ = h.Store.ReminderFire(r.ID)
 			continue
 		}
-		row := GrowlRow{ID: "remind|" + r.ID, CardID: id, Reason: notify.ReasonReminder,
+		rowID := "remind|" + r.ID
+		if r.Repeats() {
+			rowID += "|" + strconv.FormatInt(r.DueAt.Unix(), 10)
+		}
+		row := GrowlRow{ID: rowID, CardID: id, Reason: notify.ReasonReminder,
 			Title: "Reminder: " + notify.Clip(r.Text), Body: r.Text}
 		if !g.Remind(room, row, id) {
 			continue
@@ -293,10 +343,38 @@ func (h *Reminders) Pass(ctx context.Context) {
 		if r.Wake && !h.wake(ctx, r, room, id) {
 			continue
 		}
+		if r.Repeats() {
+			next := h.nextDue(r)
+			if next.IsZero() {
+				_ = h.Store.ReminderFire(r.ID)
+			} else if err := h.Store.ReminderReschedule(r.ID, next); err != nil {
+				continue
+			}
+			h.audit("remind-fired", "the repeating reminder on "+r.Card+" came due")
+			continue
+		}
 		if err := h.Store.ReminderFire(r.ID); err == nil {
 			h.audit("remind-fired", "the reminder on "+r.Card+" came due")
 		}
 	}
+}
+
+// nextDue is a repeating reminder's next time after now, so a run missed while the hub was down fires once.
+func (h *Reminders) nextDue(r hubstore.Reminder) time.Time {
+	now := h.now()
+	if r.Cron != "" {
+		c, err := parseRemindCron(r.Cron)
+		if err != nil {
+			return time.Time{}
+		}
+		return c.next(now, h.zone())
+	}
+	every := time.Duration(r.EverySeconds) * time.Second
+	next := r.DueAt.Add(every)
+	if !next.After(now) {
+		next = next.Add((now.Sub(next)/every + 1) * every)
+	}
+	return next
 }
 
 // wake says the text to the card and reports whether that is finished: delivered, refused, or given up on after a day.

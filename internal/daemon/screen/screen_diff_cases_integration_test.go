@@ -174,7 +174,7 @@ func traceCases() []traceCase {
 		{name: "insert characters at a wide seam", cols: 10, rows: 5, data: "あいう\x1b[2G\x1b[@\r\nあいう\x1b[3G\x1b[@\r\nあいうえお\x1b[3G\x1b[3@\r\nあいうえお\x1b[3G\x1b[@\r\n"},
 		{name: "combining marks", cols: 10, rows: 4, data: "éx\r\nあ́x\r\ńy\r\né̂̃z\r\n"},
 		{name: "combining mark at the last column", cols: 4, rows: 4, data: "abcéx\r\nabあ́x\r\n"},
-		{name: "zwj sequence", cols: 20, rows: 4, data: "a\U0001F468‍\U0001F469‍\U0001F467b\r\n"},
+		{name: "zwj sequence", cols: 20, rows: 4, data: "a\U0001F468\u200d\U0001F469\u200d\U0001F467b\r\n"},
 		{name: "astral emoji", cols: 10, rows: 4, data: "\U0001F600x\x1b[2Dy\r\n\U0001F44D️z\r\n"},
 		{name: "ambiguous width", cols: 10, rows: 4, data: "─α×x\x1b[2Dy\r\n"},
 		{name: "cursor back over wide text", cols: 10, rows: 4, data: "あいう\x1b[6D.\x1b[C.\r\n"},

@@ -9,16 +9,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/rules"
 )
 
-// A source is a command on a timer whose stdout is intake items.
-//
-// The same shape as a harness, and the same reason. A harness row says how to
-// start a runner without atrium knowing what claude is. A source row says how
-// to find work without atrium knowing what GitHub is.
-//
-// Atrium holds an argv and an interval. `gh` holds the token, `mcp-gateway`
-// holds four backends' worth of secrets, `zrok` holds an environment. There is
-// nowhere in this struct to put a credential and that is the point, not an
-// omission. See docs/runtime/intake-design.md, "How this must not be built".
+// A source is a command on a timer whose stdout is intake items. Atrium holds an argv and an interval, and the tool it
+// runs holds the credentials. See docs/runtime/intake-design.md, "How this must not be built".
 
 // Source is one configured way of finding work.
 type Source struct {
@@ -29,11 +21,6 @@ type Source struct {
 	Args    []string `json:"args"`
 	Cwd     string   `json:"cwd"`
 	// IntervalSecs is how often to run it.
-	//
-	// There is no good default and the document says so: a review request is
-	// stale in an hour and a support queue somebody is paid to watch does not
-	// want a second watcher at all. Fifteen minutes is a starting point, not
-	// an answer.
 	IntervalSecs int `json:"interval_secs"`
 	// LastRunAt is when it last finished, successfully or not.
 	LastRunAt *time.Time `json:"last_run_at,omitempty"`
@@ -50,10 +37,6 @@ type Source struct {
 }
 
 // MaxSourceFailures is how many consecutive failures switch a source off.
-//
-// A source retrying forever against a script somebody deleted is a daemon
-// spawning a process every fifteen minutes to produce the same error nobody is
-// reading. Three, because one is a blip and two is a coincidence.
 const MaxSourceFailures = 3
 
 // MinSourceInterval is the floor on how often a source may run.
@@ -135,12 +118,8 @@ func (st *Store) SourceByID(id string) (*Source, error) {
 	return s, err
 }
 
-// SaveSource creates or replaces a source.
-//
-// The failure bookkeeping is not writable here. It is what atrium observed and
-// the operator does not get to type it, which is the same observed-versus-
-// overrides rule the cards follow. Enabling a source that had been switched
-// off for failing clears the count, because that is what enabling it means.
+// SaveSource creates or replaces a source. The failure bookkeeping is observed, so it is not writable here. Enabling a
+// source that was switched off for failing clears the count.
 func (st *Store) SaveSource(s Source) (*Source, error) {
 	s.ID = strings.TrimSpace(s.ID)
 	if s.ID == "" {
@@ -203,14 +182,10 @@ func (st *Store) DeleteSource(id string) error {
 	})
 }
 
-// SourceRan records the outcome of one run.
+// SourceRan records the outcome of one run. A run that worked clears the error and the failure count. The failure that
+// reaches MaxSourceFailures switches the source off with the reason still attached.
 //
-// A run that worked clears the error and the failure count. A run that broke
-// increments, and the one that reaches MaxSourceFailures switches the source
-// off with the reason still attached.
-//
-// Returns whether this call is what switched it off, so the caller can say so
-// once rather than on every tick afterwards.
+// Returns whether this call switched it off, so the caller says so once.
 func (st *Store) SourceRan(id string, count int, runErr error) (disabled bool, err error) {
 	n := ts(st.now())
 	if runErr == nil {

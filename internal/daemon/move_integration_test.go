@@ -137,7 +137,7 @@ func TestARepeatLaunchForOneMoveAnswersTheSameCard(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	h := slowHarness(t, d)
 	req := shared.LaunchRequest{Harness: h, Cwd: t.TempDir(), Title: "moved", MovedFrom: "room-d~OLD1", Pinned: true, PinOrder: 3}

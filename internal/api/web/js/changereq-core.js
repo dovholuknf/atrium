@@ -66,9 +66,8 @@
     return s.slice(0, 300) || (r && r.status ? "the hub answered " + r.status : "the hub did not answer");
   }
 
-  // Writes are the operator's. A 401, or a 403 whose own words say the board is read-only, is how a read-only view is known,
-  // and it stays known for this page, so the buttons go and a line says why. Any other 403 belongs to that action (a withdraw
-  // by someone who is not the owner, say) and is shown as its error. See `readOnlyLine`.
+  // Writes are the operator's. A 401, or a 403 that says the board is read-only, marks this page read-only, and the
+  // buttons go. Any other 403 is that action's own error. See `readOnlyLine`.
   const state = { readOnly: false };
   const listeners = [];
   const readOnlyWords = r => /\bread[- ]only\b|\bpublic share\b/i.test(errText(r));

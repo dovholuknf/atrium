@@ -119,6 +119,9 @@ func (d *Daemon) sweepWorkerStalled(it *store.ItemRow, now time.Time) {
 			if _, _, err := d.deliverPeerCaused(task, store.ReservedHandle, text, "", "",
 				d.waitsForTurn(task.ID, WhenImmediate)); err != nil {
 				log.Printf("[atrium] could not type item %s's answer again: %v", it.ID, err)
+				if err := d.st.ItemUnretyped(it.ID, it.Revision); err != nil {
+					log.Printf("[atrium] could not take back item %s's retype: %v", it.ID, err)
+				}
 			}
 		}
 		return

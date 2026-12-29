@@ -1,34 +1,23 @@
-  /* The board's lanes and columns, the card groups, the cards and their chips, the card action menu, the colour
-     swatches, the directory browser and project picker, and the review screen.
-
-     Load order matters: this comes after chrome.css and before rows.css and terminal.css, and several rules in
-     those later files rely on coming after these. `.tl-mini .term-list .card .title` in terminal.css overrides
-     `.card .title` from here at the same specificity. */
+  /* The board's lanes, columns, groups, cards and chips, the card menu, the colour swatches, the directory browser,
+     the project picker and the review screen. Loads after chrome.css and before rows.css and terminal.css, which
+     override rules here. */
   /* ── board ──────────────────────────────────────────── */
   /* One row, always. Seven columns wrapped onto a second row under the width
      cap, which reads as two boards rather than one. Scroll sideways instead. */
-  /* The one place the board's text size is set. Everything inside is sized in
-     em against it, so a column header, a group name and a card title move
-     together instead of drifting apart at any scale but one. */
+  /* The one place the board's text size is set. Everything inside is in em against it. */
   .board {
     display: flex; gap: var(--sp-5); align-items: stretch;
     /* Clear of the header rule above it, which the headings were touching. */
     overflow-x: auto; padding: 10px 0 8px;
-    /* The lanes scroll, not the board. Sized by main's flex column rather than
-       by a percentage or by subtracting a measured header from the viewport:
-       a percentage cannot account for the group bar sitting above it, and the
-       measurement was always a couple of pixels out. */
+    /* The lanes scroll, not the board. main's flex column sizes it. */
     min-height: 0;
   }
-  /* Each lane scrolls its own cards, with its heading outside the scroll area, so scrolling never takes the
-     heading off screen. Sticky cannot do it: .board scrolls sideways, which makes it a scroll container and
-     stops sticky working against the window. A bounded height also gives a lane of thirty cards a scrollbar. */
+  /* Each lane scrolls its own cards under a fixed heading. Sticky cannot do it, because .board scrolls sideways and
+     is itself a scroll container. */
   /* Height from the board, which already accounts for its own padding. Recomputing it made the lane taller than
      the box it sits in. */
   .board .col {
-    /* A basis of 268 so every column starts at a width a card is readable in, and the weight then divides only
-       the surplus. With a basis of zero the weight divided the whole board, and a quiet column got squeezed
-       below what its own cards need. */
+    /* A basis of 268 so every column is readable, and the weight divides only the surplus. */
     flex: 1 1 268px; min-width: 268px;
     display: flex; flex-direction: column; max-height: 100%;
   }
@@ -40,9 +29,7 @@
     /* Room for the lift. A card rises 2px on hover and this box clips, so the first card's top border slid
        under the heading. The negative margin takes the space back so nothing else moves. */
     padding-top: 3px; margin-top: -3px;
-    /* One card per row, filling the lane. Packing them side by side in a wide lane made that lane read
-       differently from the rest, and made each card narrower the more work it held. Every lane takes an equal
-       share of the width above, so a card is as wide as its lane and they all match. */
+    /* One card per row, filling the lane. */
     display: grid; gap: 0; align-content: start; grid-template-columns: 1fr;
     /* Rows are as tall as their card. A card clips its own overflow, so its minimum height is zero, and with the
        default auto rows a lane of forty cards squeezed every one of them to a strip to fit the lane. */
@@ -51,18 +38,15 @@
   .board .col > .cards > .cardgroup { grid-column: 1 / -1; }
   /* A folded column shrinks to its header so the rest get the room. */
   .board .col.folded { flex: 0 0 auto; min-width: 0; }
-  /* So does an empty one. It still has to be wide enough to read its own heading and to be a drop target, so it
-     shrinks to content rather than to nothing. The transition is here because a column emptying should read as
-     the others growing rather than as the board jumping. */
+  /* An empty one shrinks to its heading, so it is still a drop target. The transition makes a column emptying read
+     as the others growing. */
   .board .col { transition: flex-grow .18s ease, flex-basis .18s ease; }
   .board .col.vacant { flex: 0 1 auto; min-width: 150px; }
   .board .col.vacant > .cards { min-width: 0; }
   /* The word `empty` is the whole content of a narrow column, so it must not
      force the column back open. */
   .board .col.vacant .empty { white-space: nowrap; font-size: var(--fs-xs); }
-  /* The heading is the widest thing in an empty column, so it decides how much room the column gives back.
-     Tightened instead of truncated, because `NEEDS PERM...` would be unreadable and these five labels have to
-     stay scannable. */
+  /* The heading decides how much room an empty column gives back. Tightened, because a truncated one is unreadable. */
   .board .col.vacant > .col-head {
     font-size: var(--fs-xs); letter-spacing: .1em; color: var(--dim);
   }
@@ -127,10 +111,7 @@
   .cardgroup > summary .gn { font-family: var(--mono); color: var(--dimmest); letter-spacing: 0; }
   .cardgroup > summary .chip.sweep { margin-left: auto; margin-right: 0; }
 
-  /* Work on a machine that is not answering. Always last in its column and shut unless somebody opened it: it
-     cannot be acted on, so open it is a screen of things that do not respond to being clicked. Dimmed rather
-     than coloured, because the point is that it is not live, and a separator above it so it reads as the other
-     side of a line rather than as more of the same list. */
+  /* Work on a machine that is not answering: last in its column, shut and dimmed, because it cannot be acted on. */
   .cardgroup.offline {
     margin-top: var(--vs-3); padding-top: var(--vs-2);
     border-top: 1px dashed var(--stroke-dim); opacity: .78;
@@ -143,23 +124,17 @@
 
   /* A project group. Colored from a hash of its name, so a project keeps the same color with nothing to
      configure, and two groups in one column tell apart at a glance. */
-  /* A wash of the group's own hue at low alpha, with an outline in the same hue, so the block itself is what
-     the eye groups. The bar alone made the cards read as a list that happened to start below a heading. The
-     alpha stays low: the cards inside carry their own background and their own left edge for status, and a tint
-     that fought those would cost the more urgent signal. */
+  /* A low wash of the group's own hue, with an outline, so the block reads as one. Low, because the cards inside
+     carry their own status edge. */
   .cardgroup.project {
     border: 1px solid hsl(var(--ghue) 60% 55% / var(--group-edge));
     border-left: 3px solid hsl(var(--ghue) 65% 55% / .75);
     background: hsl(var(--ghue) 60% 45% / var(--group-fill));
     border-radius: var(--r-xs) 9px 9px 3px;
-    /* The block has a fill and an outline, so the cards inside have to sit off both or they read as clipped.
-       Small on the right, because horizontal room is what a card title needs and a column is already the
-       narrowest thing on the board. */
+    /* The cards sit off the block's fill and outline, or they read as clipped. */
     padding: 0 5px 6px 9px; margin-bottom: 12px;
   }
-  /* A trace of the group's hue on the cards inside, so a card scrolled away from its heading still says which
-     project it belongs to. Much weaker than the block, and on its own variable, because it must not compete
-     with the left edge carrying status. Set `--card-tint` to 0 to turn it off entirely. */
+  /* A trace of the group's hue on the cards inside. Set `--card-tint` to 0 to turn it off. */
   .cardgroup.project .card {
     background:
       linear-gradient(hsl(var(--ghue) 60% 45% / var(--card-tint)),
@@ -192,26 +167,18 @@
     border-left-color: var(--warn);
     background: hsl(var(--ghue) 70% 50% / calc(var(--group-fill) + .06));
   }
-  /* Warn, blended toward the skin's own text colour instead of left at the raw value. `--warn` is a mid amber,
-     and the pinned block is the loudest wash on the board, so at the fixed hue this group is drawn at, the name
-     scored 2.73 on `linen` and 2.95 to 3.08 on the other three light skins. Blending toward `--head` darkens it
-     on a light skin and lightens it on a dark one, and it still reads as amber. `scripts/check-contrast.js`
-     found this and holds it. */
+  /* Blended toward `--head`, because raw `--warn` is too faint on the light skins. */
   .cardgroup.project.pins > summary .gname {
     color: color-mix(in srgb, var(--warn) 60%, var(--head));
   }
 
-  /* One line: the name and its chips on the same row. Two rows per card meant a column of eight filled the
-     screen, so seeing what a column held took scrolling. The name takes the room it needs, the chips take what
-     is left, and they scroll sideways rather than wrapping the card tall again. */
+  /* One line: the name takes the room it needs, and the chips scroll sideways in the rest. */
   .card {
     position: relative; overflow: hidden;
     background: linear-gradient(180deg, var(--card-0), var(--card-1));
     /* No group hue here. See the rule under `.cardgroup.project .card`. */
     border: 1px solid var(--stroke); border-radius: var(--r-md);
-    /* Both axes on the ladder. With a bare `12px` horizontal and `8px * density` vertical, neither answered to
-       text size, so turning the type up grew the chips and the name and left the room around them where it
-       was, and the card read as out of space. */
+    /* Both axes answer to text size. */
     padding: var(--row-y-sm) calc(12px * var(--uiscale));
     margin-bottom: var(--vs-2); cursor: pointer;
     box-shadow: var(--shadow-card);
@@ -298,10 +265,8 @@
     background: rgba(var(--warn-rgb),.10); border-color: var(--warn-stroke); color: var(--warn);
   }
   .chip.warn { background: var(--warn-bg); color: var(--warn); }
-  /* How a room reaches the hub (transportBadge in js/rooms.js). A colour per transport, spelled as channels so the
-     tint and the text derive from one triple. The text mixes that triple toward the skin's own `--head`, so it darkens
-     on any light skin and lightens on any dark one, with no list of skins to keep. A fallback ignores all of it
-     and wears the warning colour, since "off its first choice" outranks "which transport". */
+  /* How a room reaches the hub (transportBadge in js/rooms.js). A colour per transport as channels, so tint and text
+     derive from one triple. Mixing toward `--head` reads on any skin. */
   .chip.tp { display: inline-flex; align-items: center; gap: 4px; }
   .chip.tp svg { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6;
     stroke-linecap: round; stroke-linejoin: round; }
@@ -329,11 +294,8 @@
      badge wears, because it is the same kind of fact: about the card, never a column. */
   .chip.unseen { background: rgba(var(--teal-rgb),.10); color: var(--teal); padding-left: 6px; padding-right: 6px; }
   .chip.questions { font-weight: 600; }
-  /* A card this window has not seen before. See js/newcard.js. A teal ring that pulses three times and stops,
-     on a board card, a stack row and a terminal row alike, then the chip alone until it is looked at. Moving
-     only because it is short: the chip that stays is still. Teal from the skin, so it reads on every one. An
-     outline rather than a shadow, so the card keeps the shadow it already wears, drawn inside the edge so a
-     scrolling list does not clip it. */
+  /* A card this window has not seen before (js/newcard.js): a ring that pulses three times, then a still chip until
+     it is looked at. */
   @keyframes arrived {
     0%, 100% { outline-color: rgba(var(--teal-rgb),0); }
     35% { outline-color: rgba(var(--teal-rgb),.9); }
@@ -356,10 +318,8 @@
     font-weight: 600; font-family: var(--mono); cursor: pointer;
   }
   .chip.room:hover { background: color-mix(in srgb, var(--room-ink) 24%, transparent); }
-  /* A peer message is waiting to be typed into this terminal and the operator's line is in the way. A pulsing
-     bang, distinct from the breathing activity dot, so a glance across the strip finds the card holding
-     something for him. Opacity only, like the other live marks, so it composites on the GPU. Shows nothing
-     until the room-side held signal ships (activity.held_peer). */
+  /* A peer message is waiting to be typed into this terminal and the operator's line is in the way. Opacity only, so
+     it composites on the GPU. */
   .chip.held {
     background: var(--warn-bg); color: var(--warn); border-color: var(--warn-stroke);
     font-weight: 700; text-align: center; min-width: 1.4em;
@@ -396,9 +356,8 @@
   .chip.cache.off { border-color: rgba(150,150,150,.6); }
   .chip.cache.off.cold { opacity: .65; }
   .chip.cache.none { border-color: rgba(150,150,150,.35); opacity: .6; }
-  /* The pie: a warm card with a refresh coming. The wedge fills from the last refresh toward the next one, from
-     --pie set in degrees by kaModel, and is repainted once a minute, with no animation. Near full it takes the
-     warn ring. */
+  /* The pie: a warm card with a refresh coming. The wedge fills from the last refresh toward the next, from --pie,
+     set by kaModel once a minute. Near full it takes the warn ring. */
   .chip.cache.pie { width: 14px; height: 14px; background: conic-gradient(var(--teal) var(--pie, 0deg), transparent 0); }
   .chip.cache.pie.due { border-color: var(--warn); background: conic-gradient(var(--warn) var(--pie, 0deg), transparent 0); }
   /* A Terminals row already carries the runner dot, so its chip is only the dial. */
@@ -436,10 +395,10 @@
   /* THE ONE ORANGE: --wait is a live runner waiting on the operator and nothing else. */
   .chip.owed { background: var(--wait-bg); color: var(--wait); border-color: var(--wait-stroke); }
   .card.s-waiting .rmark { color: var(--wait); background: var(--wait-bg); }
-  /* GREY MEANS NOT RUNNING AND NOTHING ELSE: a card with no runner is grey, whole. */
+  /* Grey means not running and nothing else. */
   .card.s-off { filter: grayscale(1); opacity: .55; }
   .term-list .card.s-off:hover { opacity: 1; }
-  /* A PARKED CARD IS HOLLOW: no runner, so no fill. Only a live runner is filled. */
+  /* A parked card is hollow. Only a live runner is filled. */
   .card.parked { background: rgba(var(--sink-rgb), .55); border: 1px dashed var(--stroke); box-shadow: none; }
   .card.parked::before { opacity: 0; }
   .card.parked .rmark { background: transparent; color: var(--dim); border: 1px dashed var(--stroke); }
@@ -477,9 +436,7 @@
   .chip.nocontact { background: var(--hairline); color: var(--dimmest); }
   .card.nocontact { opacity: .68; }
   .term-list .card.nocontact:hover { opacity: 1; }
-  /* Every forever-repeating animation stopped in one place. Scattered per-rule opt-outs let two of these
-     animate through reduced motion for months, because the block only named the chips somebody thought of.
-     Naming the animations here covers a new one as soon as it is written. */
+  /* Every endless animation stops here, in one place, so a new one is covered. */
   @media (prefers-reduced-motion: reduce) {
     .pulse, .chip.live.tool, .chip.auto, .gauto.on, .tab .count#c-perm, .arrived.glow,
     button.icon.blocked:not(.muted) { animation: none; opacity: 1; }
@@ -487,10 +444,8 @@
       animation: none; opacity: 1; transform: none;
     }
   }
-  /* A card's text is selectable and nothing here stops it. That is why dragging a card is gone: a card carries
-     a path, a branch, a wire name and an error, all things you want on the clipboard, and a drag gesture takes
-     the pointer before a selection can start. Do not add `user-select: none` here. The ones left on this page
-     are on headings you click to fold, which select nothing worth copying. */
+  /* A card's text is selectable: a path, a branch and an error are things to copy. Do not add `user-select: none`
+     here. */
 
   /* The card action menu. */
   #cardmenu {
@@ -518,9 +473,7 @@
   #cardmenu button.limited .note { color: var(--warn); opacity: .8; }
   /* A toggle. The label names the thing and the lamp says whether it is on, so the entry reads as a state and
      not as an instruction you have to invert to learn what is true now. */
-  /* A number you can hold down or type into. The rest of this menu is rows you press once, so this one is
-     shaped like a control: no hover highlight across the whole row, because the row does nothing and only the
-     controls in it do. */
+  /* A number you can hold down or type into. No row hover, because only the controls do anything. */
   #cardmenu .stepper {
     display: flex; align-items: center; gap: 4px; padding: 5px 11px;
     color: var(--label); font-size: var(--fs-base);
@@ -544,9 +497,7 @@
     border: 1px solid var(--stroke-dim); border-radius: var(--r-sm);
     background: var(--shell-1); color: var(--head);
     font: var(--fs-base) var(--mono);
-    /* The browser's own spinners, gone: two buttons either side already do the job at a size a pointer can
-       hit. Firefox answers the appearance properties here and Chromium answers the pseudo elements below, so
-       both are set. */
+    /* The browser's own spinners are hidden, for Firefox and for Chromium: two buttons do the job. */
     -moz-appearance: textfield; appearance: textfield;
   }
   #cardmenu .stepper .stepval::-webkit-inner-spin-button,
@@ -585,10 +536,8 @@
     background: var(--shell-0); border: 1px solid var(--stroke);
     box-shadow: 0 14px 40px rgba(var(--shadow-rgb),.55); z-index: 2;
   }
-  /* Opened and closed by script, not by `:hover`. `:hover` closes a flyout the instant the pointer leaves the
-     row, and the row is 30px tall, so reaching a flyout entry diagonally clipped the edge for one frame and
-     took the whole thing away. The class is added on enter and removed after a delay on leave, so a slip is
-     survivable. See `wireFlyouts`. */
+  /* Opened and closed by script, not by `:hover`, which would close the flyout when the pointer cuts the corner of
+     the row. */
   #cardmenu button.subopen .sub { display: block; }
   #cardmenu .subitem {
     display: flex; align-items: center; gap: var(--sp-3); padding: 7px 11px;
@@ -674,16 +623,12 @@
   }
   .dirlist .into:hover { color: var(--head); border-color: var(--teal); }
   .dirlist .dir .ic { color: var(--dimmest); font-size: var(--fs-xs); }
-  /* A checkout, so a folder of thirty shows which few are repositories. Two selectors because `repo` lands on
-     different elements in the two lists the picker draws: on the `.dir` button in the project list, and on the
-     `.drow` wrapper in the directory browser. */
+  /* A checkout, marked in both lists the picker draws: `repo` lands on `.dir` in one and on `.drow` in the other. */
   .dirlist .dir.repo .ic,
   .dirlist .drow.repo .ic { color: var(--teal); }
   .dirlist .dir.repo .nm,
   .dirlist .drow.repo .nm { color: var(--head); font-weight: 600; }
-  /* Repository rows, under a provider and in the picker.
-     `.cardgroup.project` is a DIFFERENT thing: that is grouping cards by project on the board, and a careless
-     grep for `proj` in here hits about twenty lines of it. */
+  /* Repository rows, under a provider and in the picker. Not `.cardgroup.project`, which groups cards on the board. */
   .pvrepos { display: flex; flex-direction: column; gap: var(--vs-1); margin: var(--vs-2) 0; }
   .pvrepos input { width: 100%; }
   .pvrepo {
@@ -707,15 +652,10 @@
   .dirlegend .ic { color: var(--dimmest); }
   .dirlegend .ic.repo { color: var(--teal); }
   .dirlegend b { color: var(--dim); font-weight: 600; }
-  /* `.quickdirs` and `.quickdir` stood here, styling the six directory buttons under the launch dialog's path
-     field. Both the markup and the code that filled them are gone: the list reported which directories already
-     had cards, which is not a reason to start another one there. See docs/backlog/backlog-2026-09-14-005.md. */
   .check { display: flex; align-items: center; gap: var(--sp-3); cursor: pointer; color: var(--label); }
   .check input { width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; }
 
-  /* ── a card's details, small ──────────────────────────────
-     The popover a two-second hover or the menu's "details" opens, and the drawer on the terminal's shortcut
-     strip. One body, js/peek.js. Only palette variables, so every skin draws it in its own colours. */
+  /* ── a card's details, small ────────────────────────────── */
   .peek {
     position: fixed; z-index: 80; width: 420px; max-width: calc(100vw - 16px); left: 0; top: 0;
     opacity: 0; visibility: hidden; transform: translateY(6px) scale(.985); transform-origin: top left;
@@ -837,10 +777,8 @@
     box-shadow: 0 0 12px rgba(var(--danger-rgb),.55);
   }
   .peek-ctx.hot .peek-num b, .peek-ctx.hot .peek-scale span:first-child { color: var(--danger); }
-  /* THE CONTEXT LINE (ctxLine, js/board.js): the same meter as a thin line along the bottom edge of a row, inside
-     the card (the row clips it to its corners), part of the card. 4px sits inside the row's bottom padding, so it
-     never meets the path line or a chip and the row is no taller for having it. Never a fill behind the title
-     and path. The tooltip is the bar's own, so it takes the pointer, and a click on it reaches the row. */
+  /* The context line (ctxLine, js/board.js): the meter as a thin line along a row's bottom edge. It sits inside the
+     bottom padding, so the row is no taller for it. */
   .peek-bar.ctxline {
     position: absolute; left: 0; right: 0; bottom: 0; height: 4px; margin: 0; border-radius: 0;
   }

@@ -173,7 +173,7 @@ func TestCRRefusesWhatCannotBeStored(t *testing.T) {
 		"a newline in title": func(n *CRNew) { n.Title = "a\nb" },
 		"an escape in why":   func(n *CRNew) { n.Why = "a\x1b[31mb" },
 		"a nul in why":       func(n *CRNew) { n.Why = "a\x00b" },
-		"a bidi override":    func(n *CRNew) { n.Title = "a‮b" },
+		"a bidi override":    func(n *CRNew) { n.Title = "a\u202eb" },
 		"a line separator":   func(n *CRNew) { n.Why = "a b" },
 		"no repo":            func(n *CRNew) { n.Repo = "" },
 		"no source branch":   func(n *CRNew) { n.SourceBranch = "" },
@@ -299,7 +299,7 @@ func TestChangeRequestMigrationToleratesBeingThere(t *testing.T) {
 // table) follows it. 0011 (push subscriptions), 0012 (backlog and reports), 0013 (room spec and lock), 0014 (backlog
 // priority), 0015 (the merge flow) 0016 (its epochs) and 0017 (the file drop, the last) come after.
 func TestChangeRequestMigrationIsAtTheEnd(t *testing.T) {
-	n := len(migrations) - 27
+	n := len(migrations) - 31
 	if got := migrations[n-1].name; got != "0018_item" {
 		t.Fatalf("the last migration is %q", got)
 	}
@@ -349,13 +349,13 @@ func TestChangeRequestMigrationAppliesToAnExistingDatabase(t *testing.T) {
 	if _, err := s.db.Exec(`DELETE FROM schema_migration WHERE name = '0009_change_request'`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 
 	s, err = Open(path)
 	if err != nil {
 		t.Fatalf("reopening a database from before 0009: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if c := mustCR(t, s, newCR("claude/x", "main")); c.ID != "cr_1" {
 		t.Fatalf("the first id is %q", c.ID)
 	}
@@ -376,12 +376,12 @@ func TestChangeRequestMigrationKeepsATableThatWasAlreadyThere(t *testing.T) {
 	if _, err := s.db.Exec(`DELETE FROM schema_migration WHERE name = '0009_change_request'`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	s, err = Open(path)
 	if err != nil {
 		t.Fatalf("reopening with the table there: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if rows, _ := s.CRList(CRFilter{}); len(rows) != 1 {
 		t.Fatalf("the row it had: %+v", rows)
 	}

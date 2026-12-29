@@ -356,7 +356,7 @@ func TestTaggingFollowsMembershipOnAnOpenStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: 2 * time.Second, Warm: 2})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -401,7 +401,7 @@ func TestARoomWhoseListenerStopsIsForgotten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: 30 * time.Second, Warm: 1})
 
 	// Its own context, the way a hub's own room gets one.

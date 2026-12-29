@@ -12,9 +12,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A directory that looks like a checkout to `isCheckout`, without being one.
-// A `.git` directory is an ordinary checkout and a `.git` FILE is a worktree or
-// a submodule. Both are working directories a card can start in, so both count.
+// mkCheckout makes a directory that looks like a checkout to `isCheckout`.
 func mkCheckout(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
@@ -187,8 +185,7 @@ func TestDiscoverIsIdempotent(t *testing.T) {
 	}
 }
 
-// THE ONE THAT MATTERS MOST. A root on a drive that is not plugged in must
-// leave every row alone, or one run erases everything the operator typed.
+// Or one run with a drive unplugged would erase everything the operator typed.
 func TestDiscoverDoesNotDeleteRowsWhenTheRootIsGone(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -301,9 +298,7 @@ func TestWorktreeToggleOffRefusesWhenNotEmpty(t *testing.T) {
 	}
 }
 
-// The three names an operating system writes without being asked are ignored,
-// and NOTHING ELSE IS. A dotfile rule would be broader and would let a `.git`
-// under the worktree root pass, which is the half that would silently rot.
+// A dotfile rule would let a `.git` under the worktree root pass.
 func TestWorktreeToggleOffIgnoresOnlyTheThreeNames(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -346,9 +341,6 @@ func TestWorktreeToggleOffAllowsAMissingDirectory(t *testing.T) {
 	}
 }
 
-// UNREADABLE IS NOT EMPTY. Failing open here would fail on exactly the case
-// where the directories are most likely to be there and least likely to be
-// noticed.
 func TestWorktreeToggleOffRefusesAnUnreadableDirectory(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -360,7 +352,7 @@ func TestWorktreeToggleOffRefusesAnUnreadableDirectory(t *testing.T) {
 	if err := os.Chmod(root, 0o000); err != nil {
 		t.Skipf("could not make it unreadable: %v", err)
 	}
-	t.Cleanup(func() { os.Chmod(root, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
 
 	if _, err := worktreeRootBlockers(filepath.ToSlash(root)); err == nil {
 		t.Fatal("an unreadable directory was treated as empty")

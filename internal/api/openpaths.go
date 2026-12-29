@@ -14,6 +14,23 @@ import (
 // line, empty by default.
 const SettingOpenPaths = "open_paths"
 
+// normalizeOpenPaths is the setting as saved. A bare drive is `D:/`, because `d:` alone is the current folder on D
+// and not the root of it, and the drive letter is upper case like the rest of a Windows path.
+func normalizeOpenPaths(v string) string {
+	lines := strings.FieldsFunc(v, func(r rune) bool { return r == '\n' || r == '\r' || r == ';' })
+	for i, p := range lines {
+		p = strings.TrimSpace(p)
+		if len(p) >= 2 && p[1] == ':' && (p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z') {
+			p = strings.ToUpper(p[:1]) + p[1:]
+			if rest := p[2:]; rest == "" || rest == `\` || rest == "/" {
+				p = p[:2] + "/"
+			}
+		}
+		lines[i] = p
+	}
+	return strings.Join(lines, "\n")
+}
+
 // openRoots is the folders the operator put in open_paths, resolved. Nothing else is open beside the asking card's
 // own folder: another card's folder or checkout is reached through that card's own id.
 func (s *Server) openRoots() []string {

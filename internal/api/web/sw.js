@@ -1,17 +1,7 @@
-// Service worker for atrium.
-//
-// A plain `new Notification(...)` cannot carry buttons. Only a notification
-// shown through a service worker registration can, and only the worker can act
-// on a press, so the buttons work with no atrium tab open.
-//
-// Chrome on Windows renders at most two action buttons: approve and block.
-// Editing the command or setting a rule needs the page, so clicking the body
-// opens it.
+// Service worker for atrium. Only a notification shown through a service worker can carry buttons, and they work with
+// no atrium tab open. Chrome on Windows draws at most two: approve and block. Clicking the body opens the page.
 
-// THE PAGE FOR WHEN ATRIUM IS DOWN. A reload or a fresh visit with atrium not
-// running got the browser's own "can't reach this page", which says nothing
-// about atrium and never comes back by itself. So the worker keeps `down.html`
-// and answers with it when opening a page fails. That page stands on its own and
+// The page for when atrium is down. The worker keeps `down.html` and answers with it when opening a page fails, and it
 // reloads onto the board once atrium answers. See js/down.js for the open board.
 const DOWN_CACHE = "atrium-down"
 const DOWN_PAGE = "/down.html"
@@ -29,13 +19,8 @@ self.addEventListener("install", event => event.waitUntil(keepDownPage().then(()
 self.addEventListener("activate", event => event.waitUntil(
   Promise.all([self.clients.claim(), sweepExpired()])))
 
-// Only page loads, and only when they fail. Everything else is left to the
-// browser, and a page that loads is passed through untouched. A load that works
-// refreshes the kept copy, so a new build's `down.html` replaces the old one
-// without waiting for this file to change.
-//
-// A 502 or 504 is a failure too: that is a proxy in front of atrium, a share or
-// an overlay, saying atrium behind it did not answer.
+// Only page loads, and only when they fail. A load that works refreshes the kept copy. A 502 or 504 is a failure too,
+// because that is a proxy saying atrium did not answer.
 self.addEventListener("fetch", event => {
   if (event.request.mode !== "navigate") return
   const down = async () => (await caches.match(DOWN_PAGE, { cacheName: DOWN_CACHE })) || Response.error()
@@ -49,13 +34,8 @@ self.addEventListener("fetch", event => {
 // The page hands over what to show, since the worker has no view of state.
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-// A service worker can be killed at any time, and `waitUntil` only delays that.
-// A worker killed mid-sleep takes its timer with it, and on Windows the
-// notification then stays in the action centre until dismissed by hand.
-//
-// So each notification carries the wall-clock time it should be gone by, and
-// every event that wakes the worker sweeps whatever is overdue: a new
-// notification, a click, activation.
+// A service worker can be killed at any time, and its timer goes with it. So each notification carries the time it
+// should be gone by, and every event that wakes the worker sweeps what is overdue.
 
 // sweepExpired closes every notification whose time has passed.
 async function sweepExpired() {
@@ -74,17 +54,8 @@ async function expireLater(ms) {
   await sweepExpired()
 }
 
-// expire closes ONE notification by tag, for the ones nothing else retires.
-//
-// The sweep above only knows about `expireAt`, which the page sets and the
-// page's own poll clears. A notification the worker raises by itself has
-// neither: no page put it there and no poll will take it away. There is
-// exactly one of those, the "too late" below, and it used to call a function
-// by this name that was never written. So the failure was: press approve on a
-// notification for a request somebody had already answered, and instead of
-// being told you were too late, get a ReferenceError inside a service worker
-// and nothing on screen at all. Which is the same silence the "too late"
-// message exists to prevent, reached by a different route.
+// expire closes one notification by tag, for one the worker raised by itself: no page put it there, so no poll will
+// take it away.
 async function expire(tag, ms) {
   await sleep(ms)
   const list = await self.registration.getNotifications({ tag })
@@ -114,10 +85,7 @@ self.addEventListener("message", event => {
       taskFor: m.taskFor || "", key: m.key || "",
       // The card's readable path, so a window on it is found. See `soloCard`.
       path: m.path || "",
-      // What this notification is about: a request, or the card that went
-      // ready. Carried so an open page can take it down once that has been
-      // answered, which permId alone could not do for anything but a
-      // permission.
+      // What this notification is about, a request or a card, so an open page can take it down once it is answered.
       subject: m.subject || m.permId || "",
       origin: m.origin || self.location.origin, icon: m.icon,
       // Wall clock, not a duration, so a sweep can decide correctly no matter
@@ -142,9 +110,7 @@ async function decide(origin, permId, decision) {
     })
   })
   if (res.ok) return
-  // A request answered elsewhere comes back as a conflict carrying what the
-  // answer was. Pressing a button and seeing nothing happen is worse than
-  // being told you are too late.
+  // A request answered elsewhere comes back as a conflict carrying what the answer was.
   let msg = `could not answer that: ${res.status}`
   try {
     const body = await res.json()
@@ -186,13 +152,8 @@ function isBoard(url) {
   return parts[1] === "room" && parts.length === 3
 }
 
-// Bring an existing window forward rather than piling up new ones, and land
-// the click where `landOnAlert` says.
-//
-// A card popped out into a window of its own lands on that window: only a
-// click can bring a window forward, and this is the click. Otherwise a board,
-// never a popped-out window, since one of those cannot become a board. With no
-// board open, one is opened carrying where to land.
+// Brings an existing window forward and lands the click where `landOnAlert` says. A popped-out card lands on its own
+// window. Otherwise a board, never a popped-out window. With no board open, one is opened carrying where to land.
 async function openBoard(origin, goTo, taskFor, key, path) {
   const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
   const mine = all.filter(c => c.url.startsWith(origin))
@@ -217,18 +178,10 @@ async function openBoard(origin, goTo, taskFor, key, path) {
   await self.clients.openWindow(origin + "/" + (s ? "?" + s : ""))
 }
 
-// ── web push, for a phone with no atrium page open ───────────────────────────
-//
-// The hub sends one small JSON payload, four plain fields and no more: `title` is the card's name, `body` is one phrase
-// for why it wants you, `tag` is the card id so a newer alert for the same card replaces the older, and `path` is the
-// card's `/m` path. Never the command a permission wants to run, a question or a recap.
-//
-// EVERY PUSH SHOWS A NOTIFICATION. iOS revokes a subscription that receives a push and shows nothing, so a payload
-// that cannot be read still shows the generic line. The browser has already decrypted the payload by the time this
-// runs, and `userVisibleOnly` is what promised the browser this.
-//
-// NO ACTION BUTTONS. An approval from a lock screen would be given without seeing the command, which the payload does
-// not carry and must not. A tap opens the card on `/m` and the answer is given there.
+// Web push, for a phone with no atrium page open. The payload is `title`, `body`, `tag` (the card id, so a newer alert
+// replaces the older) and `path`. Never the command, a question or a recap. Every push shows a notification, because
+// iOS revokes a subscription that shows nothing. No action buttons, because an approval from a lock screen would be
+// given without seeing the command.
 const PUSH_ICON = "/m/icons/icon-192.png"
 const PUSH_BADGE = "/m/icons/badge-96.png"
 const PUSH_TITLE_MAX = 60
@@ -266,16 +219,15 @@ self.addEventListener("push", event => {
       icon: PUSH_ICON,
       badge: PUSH_BADGE,
       tag: m.tag,
-      // A newer alert for the same card replaces the older and buzzes again.
-      renotify: true,
+      // A newer alert for the same card replaces the older silently: one buzz per card. It must still show.
+      renotify: false,
       data: { push: true, path: m.path, origin: self.location.origin }
     })
   })())
 })
 
-// The browser rotated or dropped the subscription behind the page's back. Subscribe again with the same key and hand
-// the hub the new one, so a phone does not go quiet without anybody being told. It cannot ask for permission, and a
-// failure here is left for the page to find the next time it opens.
+// The browser rotated or dropped the subscription. Subscribe again with the same key and hand the hub the new one. It
+// cannot ask for permission, so a failure waits for the page's next visit.
 self.addEventListener("pushsubscriptionchange", event => {
   event.waitUntil((async () => {
     const old = event.oldSubscription

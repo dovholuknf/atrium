@@ -63,7 +63,7 @@ func TestARealFailureStillHaltsWhenTheCallerAlsoLeft(t *testing.T) {
 	s := open(t)
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
-	s.db.Close()
+	_ = s.db.Close()
 	if _, err := s.Begin(gone, gitsync.PushRow{Repo: "atrium", Ref: "refs/heads/f"}); !errors.Is(err, ErrHalted) {
 		t.Fatalf("a closed database did not halt: %v", err)
 	}

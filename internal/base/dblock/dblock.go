@@ -1,9 +1,8 @@
-// Package dblock is the hold a store keeps on its database file for as long as it is open.
+// Package dblock is the hold a store keeps on its database file for as long as it is open, because SQLite lets two hubs
+// or two rooms open one file.
 //
-// SQLite lets any number of processes open one file, and two hubs or two rooms doing so would each carry on serving
-// what the other is rewriting. The hold is an operating system lock on a sidecar file next to the database, so a
-// holder that dies gives it up with the process and a crash never blocks a restart. The pid is written into the
-// sidecar only so a refused opener can say who to look at: the lock is the truth, the pid is a hint.
+// It is an operating system lock on a sidecar file, so it ends with the process and a crash never blocks a restart. The
+// pid in the sidecar only tells a refused opener who to look at.
 package dblock
 
 import (
@@ -49,7 +48,7 @@ func Acquire(db string) (*Lock, error) {
 	}
 	if err := lockFile(f); err != nil {
 		pid := readPid(p)
-		f.Close()
+		_ = f.Close()
 		if isHeld(err) {
 			return nil, &HeldError{Path: db, Pid: pid}
 		}
@@ -57,7 +56,7 @@ func Acquire(db string) (*Lock, error) {
 	}
 	// Best effort: the lock is already ours, the pid only helps whoever is refused next.
 	if err := f.Truncate(0); err == nil {
-		f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
+		_, _ = f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
 	}
 	return &Lock{f: f}, nil
 }

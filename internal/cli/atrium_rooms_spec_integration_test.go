@@ -25,7 +25,7 @@ func TestRoomsSpecSetGetAndLockGet(t *testing.T) {
 	if _, err := st.Add("room-d", hubstore.TransportDirect); err != nil {
 		t.Fatal(err)
 	}
-	st.Close()
+	_ = st.Close()
 
 	file := filepath.Join(dir, "room.yaml")
 	if err := os.WriteFile(file, []byte(cliSpec), 0o600); err != nil {
@@ -41,7 +41,9 @@ func TestRoomsSpecSetGetAndLockGet(t *testing.T) {
 		t.Fatalf("get: %v %q", err, out)
 	}
 	bad := filepath.Join(dir, "bad.yaml")
-	os.WriteFile(bad, []byte("version: 1\nname: room-d\npassword: x\n"), 0o600)
+	if err := os.WriteFile(bad, []byte("version: 1\nname: room-d\npassword: x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := runRooms(t, "spec", "set", "room-d", bad, "--atrium-db", db); err == nil || !strings.Contains(err.Error(), "credential") {
 		t.Fatalf("a credential was accepted: %v %s", err, out)
 	}
@@ -56,7 +58,7 @@ func TestRoomsSpecSetGetAndLockGet(t *testing.T) {
 	if _, err := st.PutRoomLock("room-d", []byte(`{"version":1,"os":"windows"}`)); err != nil {
 		t.Fatal(err)
 	}
-	st.Close()
+	_ = st.Close()
 	if out, err := runRooms(t, "lock", "get", "room-d", "--atrium-db", db); err != nil || !strings.Contains(out, `"os":"windows"`) {
 		t.Fatalf("lock get: %v %s", err, out)
 	}
@@ -67,7 +69,9 @@ func TestRoomsAddWithAMismatchedSpecMakesNothing(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "hub.db")
 	file := filepath.Join(dir, "room.yaml")
-	os.WriteFile(file, []byte("version: 1\nname: other\n"), 0o600)
+	if err := os.WriteFile(file, []byte("version: 1\nname: other\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := runRooms(t, "add", "room-d", "--spec", file, "--atrium-db", db, "--link-advertise", "127.0.0.1:1"); err == nil {
 		t.Fatalf("accepted: %s", out)
 	}
@@ -75,7 +79,7 @@ func TestRoomsAddWithAMismatchedSpecMakesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if rs, _ := st.Rooms(); len(rs) != 0 {
 		t.Fatalf("a room was made: %v", rs)
 	}
@@ -86,7 +90,9 @@ func TestRoomsAddWithASpecStoresIt(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "hub.db")
 	file := filepath.Join(dir, "room.yaml")
-	os.WriteFile(file, []byte(cliSpec), 0o600)
+	if err := os.WriteFile(file, []byte(cliSpec), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := (transport.Keys{Dir: dir}).EnsureCA([]string{"127.0.0.1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +104,7 @@ func TestRoomsAddWithASpecStoresIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if sp, err := st.RoomSpecOf("room-d"); err != nil || sp.YAML != cliSpec {
 		t.Fatalf("spec = %+v %v", sp, err)
 	}

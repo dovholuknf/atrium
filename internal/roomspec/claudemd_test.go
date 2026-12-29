@@ -73,7 +73,9 @@ func TestClaudePackInstallsCLAUDEmdAndPutsItBackWhenEdited(t *testing.T) {
 		t.Error("the edited CLAUDE.md was not put back")
 	}
 
-	m.RemoveAll("/home/localai/.claude/CLAUDE.md")
+	if err := m.RemoveAll("/home/localai/.claude/CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
 	if iss := ClaudeMDIssue(m, "/home/localai/.claude"); !strings.Contains(iss, "missing") {
 		t.Errorf("a missing file is not flagged: %q", iss)
 	}

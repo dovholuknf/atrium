@@ -184,8 +184,8 @@ func ClampTail(n int) int {
 	return n
 }
 
-// TailWriter keeps the last Lines lines of what is written to it, within Bytes, WHILE IT IS WRITTEN: what it holds
-// never grows past the two bounds, however much is written. Dropped says how many earlier lines were let go.
+// TailWriter keeps the last Lines lines of what is written to it, within Bytes. It never grows past the two bounds
+// while it is written. Dropped says how many earlier lines were let go.
 type TailWriter struct {
 	Lines int
 	Bytes int

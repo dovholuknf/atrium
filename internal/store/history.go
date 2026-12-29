@@ -2,18 +2,7 @@ package store
 
 import "strings"
 
-// Everything that has ever run here.
-//
-// The board answers "what wants my attention now". This answers "what have I
-// had running", which is a different question and was unanswerable: archived
-// cards were read by nothing, and every list query excludes them by design.
-//
-// The useful cut through it is which ones left an account of themselves. A
-// session that ended with a recap said what it did. One that did not is either
-// still worth writing up or was never worth starting, and both of those are
-// worth being able to see. That cut is only meaningful because an agent can
-// now say it finished; before that, no card had a recap and the column would
-// have been empty.
+// Everything that has ever run here, archived cards included.
 
 // Recap filters for History.
 const (
@@ -40,11 +29,7 @@ type HistoryQuery struct {
 	Offset int
 }
 
-// EverRun lists every card ever created, newest first, archived or not.
-//
-// Not called History, which is taken by the permission log and answers a
-// different question: that one is "what have I been approving", this one is
-// "what have I had running".
+// EverRun lists every card ever created, newest first, archived or not. History is the permission log.
 func (s *Store) EverRun(q HistoryQuery) ([]*Task, int, error) {
 	where := []string{"1=1"}
 	var args []any

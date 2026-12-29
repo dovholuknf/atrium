@@ -11,34 +11,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/claudeconf"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
-// The conversations a directory already has, so resuming can offer a choice.
-//
-// A card carries ONE resume id, the last session atrium saw on it. That is the
-// right default and it is not the whole truth: a directory accumulates
-// conversations, and the one worth picking up is often not the most recent.
-// `claude --resume` answers this in a terminal and there was no answer here.
-//
-// **This reads Claude Code's own transcripts and nothing else writes them.**
-// Held in `~/.claude/projects/<encoded cwd>/<session id>.jsonl`, one JSON
-// object per line. Atrium reads the first handful of lines and stops: a
-// transcript reaches ninety megabytes in a working day and the two facts worth
-// having are both at the top.
-//
-// Harness-specific on purpose, and the only place in atrium that is. A runner
-// row cannot express "and here is where your transcripts live" yet, and
-// inventing that schema for one harness would be guessing at the shape of the
-// second. When codex or another runner needs this, the shape it needs will be
-// visible; until then this answers empty for them, which reads correctly as
-// "no conversations to choose from".
+// The conversations a directory already has, so resuming can offer a choice. Read from Claude Code's own transcripts in
+// `~/.claude/projects/<encoded cwd>/<session id>.jsonl`.
 
-// titleScanLines bounds how far into a transcript the title is looked for.
-//
-// `ai-title` lands around line seventeen in practice, after the mode records
-// and the first exchange. Fifty is generous and costs a few kilobytes against
-// a file that can be a hundred megabytes.
+// titleScanLines bounds how far into a transcript the title is looked for. `ai-title` lands around line seventeen.
 const titleScanLines = 50
 
 // sessionView is one resumable conversation.
@@ -49,29 +30,18 @@ type sessionView struct {
 	// At is the last write, which is when it was last talked to.
 	At    string `json:"at"`
 	Bytes int64  `json:"bytes"`
-	// Current marks the one the card would resume without being asked, so the
-	// board can say which is the default rather than making somebody work it
-	// out from timestamps.
+	// Current marks the one the card would resume without being asked.
 	Current bool `json:"current,omitempty"`
 }
 
-// projectDirFor is where Claude Code keeps a directory's transcripts.
-//
-// The encoding is its own: every character that is not a letter or a digit
-// becomes a dash, so `D:\git\github\dovholuknf\atrium` is
-// `D--git-github-dovholuknf-atrium` and `build.claude` is `build-claude`.
-// Read off the directory rather than documented anywhere, so it is checked by
-// existing rather than trusted.
-//
-// NOT ONLY SEPARATORS. This replaced the colon and the slashes and nothing
-// else, so a card in a directory with a dot in it looked for a folder that was
-// never written and every restart started it fresh.
+// projectDirFor is where Claude Code keeps a directory's transcripts. Every character that is not a letter or a digit
+// becomes a dash. That encoding is undocumented, so the result is checked by existing.
 func projectDirFor(cwd string) (string, error) {
-	home, err := os.UserHomeDir()
+	conf, err := claudeconf.ConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".claude", "projects", encodeProjectDir(cwd)), nil
+	return filepath.Join(conf, "projects", encodeProjectDir(cwd)), nil
 }
 
 // ProjectDirFor is projectDirFor for the daemon's move routes, which read and write a card's transcript folder.
@@ -94,17 +64,8 @@ func encodeProjectDir(cwd string) string {
 	}, cwd)
 }
 
-// LatestSession is the most recently written conversation in a directory, or
-// empty when there is none.
-//
-// What a fixture actually wants. A fixture says "give me back the terminal I
-// had", and anchoring that to a RECORDED id is wrong twice: the id goes stale
-// the moment anything else starts a session in that directory, and it points at
-// nothing at all once that transcript is deleted. Both fail the same silent
-// way, a fresh conversation with nothing saying why.
-//
-// Exported because the daemon starts fixtures and this reads Claude Code's
-// files, which is knowledge that belongs on the side that already has it.
+// LatestSession is the most recently written conversation in a directory, or empty. A fixture uses it because a
+// recorded id goes stale.
 func LatestSession(cwd string) string {
 	dir, err := projectDirFor(cwd)
 	if err != nil {
@@ -130,11 +91,7 @@ func LatestSession(cwd string) string {
 	return best
 }
 
-// SessionExists reports whether a conversation is still on disk.
-//
-// Asking to resume one that has been deleted is not an error anywhere: the
-// runner starts fresh and says nothing, the card keeps pointing at a file that
-// is gone, and every restart repeats it.
+// SessionExists reports whether a conversation is still on disk. Resuming a deleted one silently starts fresh.
 func SessionExists(cwd, id string) bool {
 	if strings.TrimSpace(id) == "" {
 		return false
@@ -199,11 +156,7 @@ func (s *Server) taskSessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sessions": out})
 }
 
-// titleOf is what to call a transcript.
-//
-// Claude Code writes an `ai-title` record once it has enough to name the
-// conversation. Before that there is only what was said first, which is worse
-// but is better than a uuid.
+// titleOf is what to call a transcript: its `ai-title` record, else what was said first.
 func titleOf(path, id string) string {
 	path, err := safepath.LocalDir(path)
 	if err != nil {
@@ -213,7 +166,7 @@ func titleOf(path, id string) string {
 	if err != nil {
 		return id
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	sc := bufio.NewScanner(f)
 	// A single line can be a whole pasted file, and the default limit would
@@ -247,10 +200,8 @@ func titleOf(path, id string) string {
 	return id
 }
 
-// firstLineOf reduces a prompt to something that fits on a row.
-//
-// Slash commands and the caveat block a local command leaves behind are
-// skipped, because a list where three rows all say `/exit` names nothing.
+// firstLineOf reduces a prompt to something that fits on a row. Slash commands and local command caveats are skipped,
+// because they name nothing.
 func firstLineOf(s string) string {
 	for _, line := range strings.Split(s, "\n") {
 		line = strings.TrimSpace(line)
@@ -258,19 +209,14 @@ func firstLineOf(s string) string {
 			continue
 		}
 		if len(line) > 72 {
-			line = line[:72] + "…"
+			line = text.CutBytes(line, 72) + "…"
 		}
 		return line
 	}
 	return ""
 }
 
-// forgetSession deletes one transcript.
-//
-// Resolved through `internal/safepath` against the project directory, so a
-// crafted id cannot name a file outside it. The id comes from the board, which
-// got it from the listing above, and that is exactly the kind of round trip
-// worth not trusting.
+// forgetSession deletes one transcript, contained to the project directory so a crafted id cannot name another file.
 func (s *Server) forgetSession(w http.ResponseWriter, r *http.Request) {
 	task, err := s.st.Get(r.PathValue("id"))
 	if err != nil {

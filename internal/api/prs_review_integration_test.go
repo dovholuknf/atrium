@@ -23,17 +23,25 @@ func TestABlockingFindingIsCountedListedAndMarkable(t *testing.T) {
 	s, st, _ := prServer(t)
 	b := prDecode(t, prDo(s, s.postPR, "POST", "/v1/prs", `{"url":"`+prURL+`","head":"ad5ddf4aaaa"}`, ""))
 	id, dir := b.PR["id"].(string), filepath.FromSlash(b.PR["run_dir"].(string))
-	os.WriteFile(filepath.Join(dir, "findings", "01-blocking-a.go-L1.txt"),
-		[]byte("https://x/pull/1\nBLOCKING a.go line 1: boom()\nhttps://x/l\n\n* bad\n\nEvidence\nId: aaaa111111\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "findings", "02-high-b.go-L2.txt"), []byte("HIGH b.go line 2: x\n"), 0o644)
-	st.SetPRState(id, store.PRReady, "", "")
+	if err := os.WriteFile(filepath.Join(dir, "findings", "01-blocking-a.go-L1.txt"),
+		[]byte("https://x/pull/1\nBLOCKING a.go line 1: boom()\nhttps://x/l\n\n* bad\n\nEvidence\nId: aaaa111111\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "findings", "02-high-b.go-L2.txt"), []byte("HIGH b.go line 2: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetPRState(id, store.PRReady, "", ""); err != nil {
+		t.Fatal(err)
+	}
 
 	got := prDecode(t, prDo(s, s.getPR, "GET", "/x", "", id))
 	if f := got.PR["findings"].(map[string]any); f["high"] != float64(2) {
 		t.Fatalf("a blocking finding is uncounted: %v", f)
 	}
 	var fb findingsBody
-	json.Unmarshal(drawerDo(s, s.getPRFindings, "GET", "", id).Body.Bytes(), &fb)
+	if err := json.Unmarshal(drawerDo(s, s.getPRFindings, "GET", "", id).Body.Bytes(), &fb); err != nil {
+		t.Fatal(err)
+	}
 	if len(fb.Findings) != 2 {
 		t.Fatalf("blocking missing from the list: %+v", fb)
 	}
@@ -57,11 +65,17 @@ func TestASpacedFileNameKeepsOneWalkLineAndReadsBack(t *testing.T) {
 	s, st, _ := prServer(t)
 	b := prDecode(t, prDo(s, s.postPR, "POST", "/v1/prs", `{"url":"`+prURL+`","head":"ad5ddf4aaaa"}`, ""))
 	id, dir := b.PR["id"].(string), filepath.FromSlash(b.PR["run_dir"].(string))
-	os.WriteFile(filepath.Join(dir, "findings", "01-med-my file.go-L1.txt"),
-		[]byte("MED my file.go line 1: x\n\n* y\n\nEvidence\nId: bbbb222222\n"), 0o644)
-	st.SetPRState(id, store.PRReady, "", "")
+	if err := os.WriteFile(filepath.Join(dir, "findings", "01-med-my file.go-L1.txt"),
+		[]byte("MED my file.go line 1: x\n\n* y\n\nEvidence\nId: bbbb222222\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetPRState(id, store.PRReady, "", ""); err != nil {
+		t.Fatal(err)
+	}
 	walkFile := filepath.Join(dir, "walk.txt")
-	os.WriteFile(walkFile, []byte("01-med-my file.go-L1.txt  open\n"), 0o644)
+	if err := os.WriteFile(walkFile, []byte("01-med-my file.go-L1.txt  open\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	for i := 0; i < 2; i++ {
 		if w := drawerDo(s, s.walkPRFinding, "POST", `{"state":"done","url":"https://x.y/z"}`, id, "f-bbbb222222"); w.Code != 200 {
@@ -73,7 +87,9 @@ func TestASpacedFileNameKeepsOneWalkLineAndReadsBack(t *testing.T) {
 		t.Fatalf("walk.txt grew a second line:\n%s", raw)
 	}
 	var fb findingsBody
-	json.Unmarshal(drawerDo(s, s.getPRFindings, "GET", "", id).Body.Bytes(), &fb)
+	if err := json.Unmarshal(drawerDo(s, s.getPRFindings, "GET", "", id).Body.Bytes(), &fb); err != nil {
+		t.Fatal(err)
+	}
 	if len(fb.Findings) != 1 || fb.Findings[0].Walk.State != "done" || fb.Findings[0].Walk.URL != "https://x.y/z" {
 		t.Fatalf("does not read back: %+v", fb.Findings)
 	}
@@ -198,7 +214,9 @@ func TestAPasteWithNoHeadWhileOneIsLiveFindsTheSameReview(t *testing.T) {
 
 	// The fetch step moved the run off pending.
 	dir, _ := st.RunFolder("openziti", "tlsuv", 378, "ad5ddf4")
-	st.SetPRFetched(id, "ad5ddf4aaaa", "t", "a", dir)
+	if _, err := st.SetPRFetched(id, "ad5ddf4aaaa", "t", "a", dir); err != nil {
+		t.Fatal(err)
+	}
 
 	w := prDo(s, s.postPR, "POST", "/v1/prs", `{"url":"`+prURL+`"}`, "")
 	second := prDecode(t, w)
@@ -222,7 +240,7 @@ func TestAHaltedStoreInsideRecogniseIs503(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	s := New(st)
 	s.Recognise = func(string) (*rules.Resolved, error) {
 		// Break the table under the store, then read through it so it halts.
@@ -230,7 +248,7 @@ func TestAHaltedStoreInsideRecogniseIs503(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer raw.Close()
+		defer func() { _ = raw.Close() }()
 		if _, err := raw.Exec(`DROP TABLE recogniser`); err != nil {
 			t.Fatal(err)
 		}
@@ -269,7 +287,9 @@ func TestTheWalkerBriefNamesThePullRequestNumber(t *testing.T) {
 	s, st, id, dir := readyPR(t)
 	var sent map[string]any
 	s.Launch = func(body []byte) (*store.Task, error) {
-		json.Unmarshal(body, &sent)
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Error(err)
+		}
 		return cardIn(t, st, dir), nil
 	}
 	if w := drawerDo(s, s.walkerPR, "POST", ``, id); w.Code != 201 {
@@ -286,7 +306,9 @@ func TestTheWalkerBriefEndsWithTheThreadRuleAndSettingsKeepTheirs(t *testing.T) 
 	s, st, id, dir := readyPR(t)
 	var sent map[string]any
 	s.Launch = func(body []byte) (*store.Task, error) {
-		json.Unmarshal(body, &sent)
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Error(err)
+		}
 		return cardIn(t, st, dir), nil
 	}
 	p, err := st.PRByID(id)

@@ -9,9 +9,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/guard"
 )
 
-// guardRunsSilently says whether Claude Code would have run the original command with no prompt, so a rewrite of it
-// may too: a mode that prompts for no command, or an allow rule in the settings files that matches it with no deny or
-// ask rule that might. Anything it cannot read for certain answers no, which only costs a prompt.
+// guardRunsSilently says whether Claude Code would have run the original command with no prompt, so its rewrite may
+// too. Anything it cannot read for certain is no, which only costs a prompt.
 func guardRunsSilently(in guard.Input, env guard.Env) bool {
 	switch in.PermissionMode {
 	case "bypassPermissions", "auto":

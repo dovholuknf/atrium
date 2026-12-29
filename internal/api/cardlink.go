@@ -10,9 +10,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
 )
 
-// getLink answers the board link for a file in the card's own folder, on the host the human reaches the board on. It is
-// atrium_link for a session whose control server is the room's own, which a lean worker has. `card` answers the card's
-// own readable link instead.
+// getLink answers the board link for a file in the card's own folder, or with `card` the card's own readable link.
 func (s *Server) getLink(w http.ResponseWriter, r *http.Request) {
 	t, err := s.st.Get(r.PathValue("id"))
 	if err != nil {

@@ -38,9 +38,7 @@ func TestIntakeIgnoresLeadingWhitespace(t *testing.T) {
 	}
 }
 
-// An empty body is a source that produced nothing and said so badly. Refused,
-// rather than read as zero items, because zero items and a broken script look
-// identical afterwards and only one of them is fine.
+// Zero items and a broken script would look the same afterwards.
 func TestIntakeRefusesAnEmptyBody(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{"", "   ", "\n"} {

@@ -1,18 +1,5 @@
-// One door for "another window of this browser changed a setting". Loaded by the board and by the phone page, ahead
-// of anything that uses it. No DOM and no other script is needed.
-//
-// A per-browser setting lives in `localStorage`, which every window of the browser shares, and a script reads it once
-// at load. The browser fires `storage` in every OTHER document when a key changes, never in the one that wrote it, so
-// the writer applies its own change the way it always did and this carries it to the rest. `apply` does what the
-// writer's own control does, minus the write, so it is safe to call with the value already stored.
-//
-// `match` is a key, a key prefix ending in `*`, or an array of either. `apply(key)` gets the key that changed, or
-// null when the whole store was cleared. It runs for a clear as well, because every setting just went back to its
-// default.
-//
-//   prefLive("atrium.cardColors", () => { cardColors = readCardColors(); runRefresh(); });
-//
-// An `apply` that throws is reported on the console and does not stop the others.
+// One door for "another window of this browser changed a setting", for the board and the phone page. A script reads
+// localStorage once at load, and the browser fires `storage` in every other document, never in the one that wrote.
 const prefLiveList = [];
 
 function prefLiveMatches(match, key) {

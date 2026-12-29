@@ -411,7 +411,7 @@ func (d Direct) Enrol(ctx context.Context, self, secret string) (string, error) 
 // secret on a connection the transport dialled (`overlaytls.go`). Closes conn.
 func enrolOn(conn net.Conn, keys Keys, hub, self, secret string,
 	key *ecdsa.PrivateKey, csr []byte) (string, error) {
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	br := bufio.NewReader(conn)
 	if err := conn.SetDeadline(time.Now().Add(wire.HandshakeWait)); err != nil {

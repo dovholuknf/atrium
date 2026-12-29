@@ -160,6 +160,8 @@ type Hub struct {
 	// OnLogin hears a room say its claude login needs doing, once per spell: only the edge from fine to needed, never
 	// the beats that repeat it. Nil does nothing. NewProxy wires it to the notifier.
 	OnLogin func(room, reason string)
+	// OnRunaway hears each process a room newly flags, as "name pid N", once while it stays flagged. Nil does nothing.
+	OnRunaway func(room, proc string)
 
 	mu    sync.Mutex
 	rooms map[string]*attached
@@ -199,6 +201,35 @@ func (h *Hub) changedNow() {
 }
 
 // loginChanged is a room saying its claude login needs doing, or no longer does. The board is told at once, and
+// runawayKey is "name pid N" of a host watch line, the part that stays put while its percent and age move.
+func runawayKey(line string) string {
+	if i := strings.Index(line, ": "); i >= 0 {
+		line = line[i+2:]
+	}
+	f := strings.Fields(line)
+	if len(f) < 3 {
+		return line
+	}
+	return strings.Join(f[:3], " ")
+}
+
+// newRunaway is the processes in now that were not in was.
+func newRunaway(was, now string) []string {
+	old := map[string]bool{}
+	for _, l := range strings.Split(was, "\n") {
+		if l != "" {
+			old[runawayKey(l)] = true
+		}
+	}
+	var out []string
+	for _, l := range strings.Split(now, "\n") {
+		if k := runawayKey(l); l != "" && !old[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // OnLogin hears the edge so it can ring once: a beat repeating the same reason never gets here.
 func (h *Hub) loginChanged(room, was, now string) {
 	log.Printf("[hub] %q claude login: %q -> %q", room, was, now)
@@ -340,7 +371,7 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 		if !errors.Is(err, io.EOF) {
 			log.Printf("[hub] refused a connection: %v", err)
 		}
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 
@@ -348,7 +379,7 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 	// that has never joined has nothing to authenticate with. It proves itself
 	// with the one-time secret instead, and leaves with a credential.
 	if hi.Kind == "enrol" {
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		// A CONNECTION WITHOUT TLS CANNOT ENROL. The secret is spent inside the
 		// pinned handshake, which is what proves the hub to the room, so the old
 		// path is never a way to hand a secret over.
@@ -379,7 +410,7 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 	if h.Authenticated != nil && !h.Authenticated(conn) {
 		_ = writeJSON(conn, welcome{OK: false,
 			Error: "this connection presented no credential. run `atrium room join` first"})
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 
@@ -389,7 +420,7 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 	// hub setting, never flipped by anything but a person.
 	if _, legacy := transport.LegacyTransport(conn); legacy && h.LegacyRefused != nil && h.LegacyRefused() {
 		_ = writeJSON(conn, welcome{OK: false, Error: RejoinSentence(hi.Room)})
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 
@@ -409,7 +440,7 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 	}
 	if name == "" {
 		_ = writeJSON(conn, welcome{OK: false, Error: "this room has no name"})
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 
@@ -423,7 +454,7 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 			h.refuseUnproven(name, over, why)
 			_ = writeJSON(conn, welcome{OK: false, Error: "the name " + name + " belongs to a room " +
 				"with a certificate, so it cannot attach without one. " + RejoinSentence(name)})
-			conn.Close()
+			_ = conn.Close()
 			return
 		}
 	}
@@ -437,7 +468,7 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 		// A ROOM SAYING WHAT IT IS HOLDING. Its own connection rather than a
 		// line on the control one, because a card list is not small. See
 		// `announce.go`.
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		h.serveAnnouncement(name, conn, br)
 	case upgradeKind:
 		// A ROOM ASKING FOR THE BINARY IT WAS OFFERED. It dialled this, which
@@ -448,21 +479,21 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 	case relayKind:
 		// A ROOM ASKING FOR SOMETHING TO BE CARRIED TO ANOTHER ROOM. Dialled by
 		// the room, answered once, closed. See `relay.go`.
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		h.serveRelay(ctx, name, conn, br)
 	case dictateKind:
 		// A ROOM SENDING ONE CLIP UP TO THE HUB'S WHISPER, answered once. See `dictate.go`.
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		h.serveDictate(ctx, name, conn, br)
 	case gitKind:
 		// A ROOM FETCHING A REPOSITORY, as HTTP on this connection. Dialled by the room
 		// after the hub said Git. See `git.go`.
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		h.serveGit(name, hi.Session, conn, br)
 	case streamKind:
 		// A ROOM ASKING FOR AN SSH STREAM TO ANOTHER ROOM'S SSHD. Dialled by the room, named by its certificate, then
 		// raw bytes. See stream.go.
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		h.serveStream(name, conn, br)
 	case roomSpecKind:
 		// CERTIFICATE ONLY. Every other kind falls back to the name in the hello for a connection that has no
@@ -473,11 +504,11 @@ func (h *Hub) take(ctx context.Context, conn net.Conn, via string) {
 		if h.Authenticated != nil && identify(conn) == "" {
 			_ = writeJSON(conn, welcome{OK: false, Error: "a room's spec is served only to a room that proves its name " +
 				"with a certificate. " + RejoinSentence(name)})
-			conn.Close()
+			_ = conn.Close()
 			return
 		}
 		// A ROOM ASKING FOR ITS OWN SPEC, or leaving its lock, as HTTP on this connection. See roomspec.go.
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		h.serveRoomSpec(name, conn, br)
 	}
 }
@@ -499,7 +530,7 @@ func (h *Hub) control(ctx context.Context, name string, hi hello, conn net.Conn,
 		if err := h.Attaching(name, hi.Host, hi.Version); err != nil {
 			log.Printf("[hub] refused %q from %s: %v", name, conn.RemoteAddr(), err)
 			_ = writeJSON(conn, welcome{OK: false, Error: err.Error()})
-			conn.Close()
+			_ = conn.Close()
 			return
 		}
 	}
@@ -552,7 +583,7 @@ func (h *Hub) control(ctx context.Context, name string, hi hello, conn net.Conn,
 		log.Printf("[hub] refused a second %q: a different certificate is already attached", name)
 		_ = writeJSON(conn, welcome{OK: false, Error: "a different room is already attached " +
 			"under that name. pick another name, or stop the one that is there"})
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 	if taken {
@@ -640,7 +671,9 @@ func (h *Hub) control(ctx context.Context, name string, hi hello, conn net.Conn,
 			if n.Disk != nil {
 				a.disk = *n.Disk
 			}
+			var fresh []string
 			if n.Runaway != nil {
+				fresh = newRunaway(a.runaway, *n.Runaway)
 				a.runaway = *n.Runaway
 			}
 			was := a.login
@@ -652,6 +685,11 @@ func (h *Hub) control(ctx context.Context, name string, hi hello, conn net.Conn,
 				a.paths = cleanPaths(n.PathStates)
 			}
 			a.mu.Unlock()
+			for _, p := range fresh {
+				if h.OnRunaway != nil {
+					h.OnRunaway(name, p)
+				}
+			}
 			if n.Login != nil && now != was {
 				h.loginChanged(name, was, now)
 			}
@@ -766,11 +804,11 @@ func (h *Hub) data(name string, hi hello, conn net.Conn, br *bufio.Reader, via s
 	// cross their pools and serve one room's board out of another's process.
 	if a == nil || hi.Session == "" || hi.Session != a.session {
 		_ = writeJSON(conn, welcome{OK: false, Error: "that session is not current. reconnect"})
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 	if err := writeJSON(conn, welcome{OK: true}); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 	a.mu.Lock()
@@ -781,7 +819,7 @@ func (h *Hub) data(name string, hi hello, conn net.Conn, br *bufio.Reader, via s
 	default:
 		// More than the pool wants. Closed rather than queued: a connection
 		// nobody will use is a file handle on both machines.
-		conn.Close()
+		_ = conn.Close()
 	}
 }
 
@@ -826,7 +864,7 @@ func (a *attached) close(why string) {
 	for {
 		select {
 		case c := <-a.idle:
-			c.Close()
+			_ = c.Close()
 		default:
 			return
 		}
@@ -1131,13 +1169,6 @@ func newSession() string {
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
 }
-
-// keyOf folds a room name, because a room typed with different capitals on two
-// machines is one room.
-
-func lowerASCII(s string) string { return wire.LowerASCII(s) }
-
-var _ = http.StatusOK
 
 // paths is what the welcome says about how this hub can be reached.
 func (h *Hub) paths() []Path {

@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// THE HUB READS COSTED DELIVERIES with the sender resolved to a card, and the carrier of a turn apart from the ones that
-// share it. A delivery not yet costed is not in it.
+// The hub reads costed deliveries with the sender resolved to a card, and the carrier of a turn apart from the ones
+// that share it. A delivery not yet costed is not in it.
 func TestDeliveryExportResolvesTheSenderAndMarksTheCarrier(t *testing.T) {
 	t.Parallel()
 	s := openTestStore(t)

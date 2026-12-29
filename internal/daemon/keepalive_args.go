@@ -19,7 +19,11 @@ func forkCardArgs(st *store.Store, h *store.Harness, t *store.Task, hk *hooks) (
 	}
 	gateway := st.LeanWorkerGateway()
 	if lean, mcp, kit, _ := leanOptions(shared.LaunchRequest{}, t, gateway); lean {
-		if args, err = leanArgs(args, hk.readUserSettings(), "", mcp, kit, gateway, os.ReadFile, hk); err != nil {
+		user, err := hk.readUserSettings()
+		if err != nil {
+			return nil, err
+		}
+		if args, err = leanArgs(args, user, "", mcp, kit, gateway, os.ReadFile, hk); err != nil {
 			return nil, err
 		}
 	}

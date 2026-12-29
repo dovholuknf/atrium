@@ -57,7 +57,7 @@ func (r *Room) Dictate(ctx context.Context, wav []byte, words []string) (string,
 	if err != nil {
 		return "", err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	defer r.controlDialing()()
 	if err := c.SetDeadline(time.Now().Add(dictateWait)); err != nil {
 		return "", fmt.Errorf("%w: %v", ErrDictateDown, err)

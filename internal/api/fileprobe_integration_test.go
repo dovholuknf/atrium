@@ -61,9 +61,7 @@ func TestAProbeAnswersOnlyForWhatIsThere(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The second half of this list is the reason the endpoint exists: every
-	// one of them is shaped like a filename on a terminal line and none of
-	// them is a file.
+	// The second half are shaped like filenames and are not files.
 	got := probed(t, s, task.ID, []string{
 		"notes.md", "internal",
 		"v2.1.263", "zrok.io", "foo.bar", "Opus", "README.md",
@@ -98,9 +96,6 @@ func TestAProbeTakesAFullPathInsideTheCard(t *testing.T) {
 	}
 }
 
-// The refusal that matters. A path that resolves outside the worktree is
-// simply absent, which is the same answer as one that is not there, so the
-// board learns nothing about the machine it is not already allowed to see.
 func TestAProbeNeverLeavesTheCard(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -112,7 +107,7 @@ func TestAProbeNeverLeavesTheCard(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Remove(outside) })
+	t.Cleanup(func() { _ = os.Remove(outside) })
 
 	got := probed(t, s, task.ID, []string{
 		"../secrets.txt",
@@ -126,9 +121,6 @@ func TestAProbeNeverLeavesTheCard(t *testing.T) {
 	}
 }
 
-// A symlink is a path that resolves somewhere else, so looking at the text of
-// the candidate cannot catch it. Refusing has to happen after the link is
-// followed, or one `ln -s` inside a worktree reads the whole disk.
 func TestAProbeRefusesASymlinkOutOfTheCard(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -138,7 +130,7 @@ func TestAProbeRefusesASymlinkOutOfTheCard(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Remove(outside) })
+	t.Cleanup(func() { _ = os.Remove(outside) })
 
 	link := filepath.Join(work, "shortcut.txt")
 	if err := os.Symlink(outside, link); err != nil {
@@ -152,9 +144,6 @@ func TestAProbeRefusesASymlinkOutOfTheCard(t *testing.T) {
 	}
 }
 
-// The batch is bounded, and going over it is not an error. The board sends
-// what is on a line, and a line it miscounted should cost a truncated answer
-// rather than a failed request that leaves nothing underlined.
 func TestAProbeCapsTheBatchRatherThanRefusingIt(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -176,14 +165,8 @@ func TestAProbeCapsTheBatchRatherThanRefusingIt(t *testing.T) {
 	}
 }
 
-// A candidate longer than the cap is not a path somebody is going to click, it
-// is a line of output that happened to have no spaces in it.
-//
-// The over-long candidate RESOLVES TO A REAL FILE, which is the only way the
-// test says anything: an absent answer for something that is not there would
-// be absent for either reason. Padded with `./` rather than with a long name,
-// because Windows will not create a name past 255 characters and the cap being
-// tested is on the whole path.
+// The over-long candidate resolves to a real file, or its absence would prove nothing. Padded with `./` because Windows
+// refuses a name past 255 characters.
 func TestAProbeIgnoresACandidateLongerThanTheCap(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)

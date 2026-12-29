@@ -1,34 +1,13 @@
-# Open support tickets, as atrium intake items.
+# Open support tickets, as atrium intake items. See docs/runtime/intake-design.md, "Engineering and support are not the
+# same shape".
 #
-# READ THIS BEFORE USING IT. A support case is not an engineering item wearing a
-# different badge, and this script is deliberately worse at describing its items
-# than github-assigned.ps1 is.
+# A support case names a customer and a symptom, not a repo. So an item from here has no suggested_cwd, and cannot be
+# started until a human says where the work happens.
 #
-# docs/runtime/intake-design.md, "Engineering and support are not the same shape", has
-# the argument. The short version, and the two rules it produces:
+# A support case also carries somebody else's data, and atrium's database is not encrypted. So the item holds the
+# identifier and the URL, and the subject line is not copied. The agent reads the ticket through its own tools.
 #
-# 1. A support case names a customer and a symptom. It does not name a repo, so
-#    there is no directory to suggest and no branch to derive. An item from here
-#    arrives with no suggested_cwd on purpose, and cannot be started until a
-#    human answers the one question the ticket does not: where does this work
-#    happen. That is what the inbox is for.
-#
-# 2. A support case carries somebody else's data. The fields it would naturally
-#    fill are title and why, and those land in a database with no encryption,
-#    behind a board with no login, reachable from another machine the moment a
-#    share is up. None of those three is a flaw. Together they mean this is a
-#    fine place for "what was I doing" and a poor place for a customer's
-#    hostnames.
-#
-#    So: the identifier and the URL, and as little prose as gets the job done.
-#    The subject line is NOT copied, even though it is right there and would
-#    make a nicer card. The agent reads the ticket through its own tools four
-#    seconds later, in a session whose transcript is subject to whatever you
-#    already decided about transcripts, and the customer's words never enter
-#    atrium's database at all.
-#
-# The prompt is interrogative rather than imperative, for the same reason: the
-# first job on a support case is working out what the work is.
+# The prompt is a question, because the first job on a support case is working out what the work is.
 
 [CmdletBinding()]
 param(
@@ -45,12 +24,9 @@ if (-not $ZendeskHost) {
     exit 1
 }
 
-# There is no `zd` CLI the way there is a `gh`, so this reads ids from wherever
-# you already have them. Replace this block with whatever your instance gives
-# you: a saved view export, a curl through a credential helper, or a call to
-# mcp-gateway on loopback, which already has zendesk wired.
-#
-# Whatever it is, it holds the credential and atrium holds this path.
+# There is no `zd` CLI, so this reads ids from wherever you already have them. Replace this block with whatever your
+# instance gives you: a saved view export, a curl through a credential helper, or a call to mcp-gateway on loopback. It
+# holds the credential, and atrium holds this path.
 $ticketIds = @()
 if ($env:ATRIUM_ZENDESK_IDS) {
     $ticketIds = $env:ATRIUM_ZENDESK_IDS -split '[,\s]+' | Where-Object { $_ }
@@ -65,9 +41,7 @@ $items = foreach ($id in ($ticketIds | Select-Object -First $Limit)) {
         # The identifier, not the subject. See the header.
         title       = "zendesk-$id"
         why         = 'support case, unread'
-        # The shared tag is the whole relationship between this triage card and
-        # whatever engineering cards come out of it. Neither zendesk nor github
-        # models that well and atrium deliberately does not try.
+        # The shared tag links this triage card to whatever engineering cards come out of it.
         tags        = @('zendesk', 'support', "zendesk-$id")
         # No suggested_cwd. Nothing in the ticket says which repo.
         prompt      = "Read zendesk ticket $id at https://$ZendeskHost/agent/tickets/$id . " +

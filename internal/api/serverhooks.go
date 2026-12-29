@@ -28,10 +28,17 @@ type serverHooks struct {
 	scrapDir *string
 	// removeWaits and leftoverWaits, when non-nil, replace closeRemoveWaits and closeLeftoverWaits.
 	removeWaits, leftoverWaits *[]time.Duration
-	// zitiBin replaces the lookup of the ziti binary; usageFacts replaces UsageFacts; startedAt replaces apiStart.
-	zitiBin    func() (string, error)
-	usageFacts func() (ended, at time.Time)
-	startedAt  *time.Time
+	// zitiBin replaces the lookup of the ziti binary.
+	zitiBin func() (string, error)
+	// walkNow replaces the clock the walk cache's age is read from.
+	walkNow func() time.Time
+}
+
+func (s *Server) walkNow() time.Time {
+	if s.hk.walkNow != nil {
+		return s.hk.walkNow()
+	}
+	return time.Now()
 }
 
 func (s *Server) zitiPath() (string, error) {

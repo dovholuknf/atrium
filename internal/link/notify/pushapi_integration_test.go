@@ -186,7 +186,7 @@ func TestPushSubscribeRoutesRefuseWhatTheyShould(t *testing.T) {
 	}
 	code, body = pr.do("share", http.MethodPost, "/_hub/push/subscriptions", subBody(pr, newBrowser(t), "ninth"))
 	if code != http.StatusConflict ||
-		!strings.Contains(body, "8 devices already get alerts. Remove one in the desktop gear first.") {
+		!strings.Contains(body, "8 devices already get alerts. Remove one in the desktop gear first") {
 		t.Errorf("the ninth: %d %s", code, body)
 	}
 }

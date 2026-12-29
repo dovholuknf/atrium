@@ -1,9 +1,6 @@
-// ── the hub's agent pack, a row in the gear ──────────────────────────────────
-//
-// `GET /_hub/agent-pack` answers {repo, branch, manifest}, the manifest being the layout the hub holds, and the first two both empty when the hub names no pack. `POST` takes {repo, branch} and
-// answers 403 from any machine but the hub's own, and then the row is read-only. An empty repo turns the pack off. Saving
-// tells every attached room to apply it at once, and `POST /_hub/agent-pack/apply` does the same on demand, answering
-// {told, unreached}. Only on a hub: a 404 hides the row. Read when the gear opens and on a stream reopen.
+// The hub's agent pack, a row in the gear. `GET /_hub/agent-pack` answers {repo, branch, manifest}, with repo and
+// branch empty when the hub names no pack. `POST` answers 403 from any machine but the hub's own, and then the row is
+// read-only.
 
 let apDirty = false;
 

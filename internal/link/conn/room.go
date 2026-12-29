@@ -296,7 +296,7 @@ func (r *Room) attach(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	br := bufio.NewReader(conn)
 	w, err := sayHello(conn, br, hello{

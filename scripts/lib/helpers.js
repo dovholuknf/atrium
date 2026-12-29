@@ -13,13 +13,10 @@ const docImgDir = (...tracked) => process.env.REFRESH_DOC_IMAGES === "1"
   ? path.join(SCRIPTS, "..", ...tracked)
   : path.join(SCRIPTS, "..", "build.claude", "doc-images", ...tracked.slice(1));
 
-// A CLICK ON AN ALERT LANDS WHERE IT IS ABOUT. One card with a live terminal:
-// that terminal attached. One card without one: its detail, or its request.
-// Nothing in particular: nowhere, and an open dialog stays open. From a toast,
-// the toast log, a plain desktop notification clicked while the board was
-// unfocused, the service worker's message, a `?land=` address, and a
-// popped-out window. The first case is the race that asked for this: a new
-// card listed a moment before its terminal, which landed on the stack.
+// A click on an alert lands where it is about. One card with a live terminal: that terminal attached. One card without
+// one: its detail, or its request. Nothing in particular: nowhere, and an open dialog stays open. From a toast, the
+// toast log, a desktop notification clicked while the board was unfocused, the service worker's message, a `?land=`
+// address, and a popped-out window. The first case is a new card listed a moment before its terminal.
 async function landContext(browser, unfocused) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await ctx.addInitScript(unfocused => {
@@ -61,13 +58,10 @@ const CTX_USAGE = {
 
 // ── the board is driven by its event stream, not by polling ─────────────────
 //
-// u-009. The board keeps one copy of the cards (js/cards.js) and paints every
-// view from it. A `task` event carrying the whole row (`row: 1`) replaces that
-// card with no request. One without it (an older room) pulls `/v1/tasks` at
-// most once every 5s. A click that only changes how the list is drawn paints
-// in the frame it was made in. `/v1/waiting` is worked out from the cards and
-// never asked for. And the one clock left, the resync, stays quiet while the
-// tab is hidden.
+// The board keeps one copy of the cards (js/cards.js) and paints every view from it. A `task` event carrying the whole
+// row (`row: 1`) replaces that card with no request. One without it (an older room) pulls `/v1/tasks` at most once
+// every 5s. A click that only changes how the list is drawn paints in its own frame. `/v1/waiting` is worked out from
+// the cards. The one clock left, the resync, stays quiet while the tab is hidden.
 function countRequests(ctx) {
   const counts = new Map();
   ctx.on("request", r => {

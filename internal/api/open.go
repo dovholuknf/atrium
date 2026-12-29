@@ -20,26 +20,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// OPEN A LINK: one call from a pasted link to a live card in its own worktree. Item
-// r-open-verb-pr.
-//
-//	POST /v1/open {url, why?, harness?}
-//
-// On a hub the same path is placed first: on the room that already holds the link, or the least busy one (see
-// internal/link/openroute.go). Here, on the room, it is the whole chain the launch dialog used to run in the browser:
-//
-//  1. recognise the link. Nothing matching is 422 no_recogniser.
-//  2. a pull request already under review whose walker card is live answers that card, created false.
-//  3. the worktree, made or found (prWorktree). No provider row is needed.
-//  4. the review row (POST /v1/prs, claimed for this room).
-//  5. the card, launched in the worktree with the recogniser's title, prompt and tags.
-//  6. the card set as the row's walker.
-//
-// A STEP THAT FAILS UNDOES THE STEPS BEFORE IT, newest first, and answers the failing step's sentence. A worktree it
-// found and a row that was already there are not touched, only what this call made.
-//
-// That is a pull request. An issue, a branch and a support link take openOther (openkinds.go): a worktree or a
-// scratch folder and a card, with no review row.
+// POST /v1/open {url, why?, harness?}: from a pasted link to a live card in its own worktree. A step that fails undoes
+// the steps before it, newest first. On a hub, internal/link/openroute.go places it first.
 
 // openHeldKey marks the review row's claim as asked by the open verb. See postPR.
 type openHeldKey struct{}
@@ -200,6 +182,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	wt, status, err := s.prWorktree(withOpSteps(ctx, steps), s.providerByHost(host), prWorktreeRequest{Host: host, Org: org, Repo: repo, Number: num})
 	if err != nil {
+		undoPRWorktree(wt)
 		worktreeFail(w, status, err)
 		return
 	}
@@ -390,9 +373,7 @@ func (s *Server) openOwn(w http.ResponseWriter, in openRequest, got *rules.Resol
 // openMeasureWait is how long the measure after an open may take.
 const openMeasureWait = 5 * time.Second
 
-// measureAfterOpen counts the disk the open made once the answer has gone, so the card starts without waiting for a
-// walk of the tree. A tree too big for the budget is counted as far as the walk got, and the card's measure button
-// counts the rest. The card is published again when the count is in.
+// measureAfterOpen counts the disk the open made after the answer has gone, so the card starts without waiting.
 func (s *Server) measureAfterOpen(task *store.Task) {
 	go func() {
 		mctx, mcancel := context.WithTimeout(context.Background(), openMeasureWait)
@@ -464,9 +445,8 @@ func (s *Server) runnerStartable(id string) bool {
 	return err == nil && h != nil && h.Enabled && RunnerFound(h) != ""
 }
 
-// openLaunchBody is the card's launch: the worktree, what the recogniser filled in, and the tags that tie it to the
-// link. The harness is the caller's, else the review recipe's for the repo, which also stands in for a caller's this
-// room cannot start while the recipe's can be.
+// openLaunchBody is the card's launch. The harness is the caller's, else the repo's review recipe's, which also stands
+// in for one this room cannot start.
 func (s *Server) openLaunchBody(in openRequest, got *rules.Resolved, wt prWorktreeResult, key, org, repo string, num int) []byte {
 	harness := strings.TrimSpace(in.Harness)
 	if harness == "" || !s.runnerStartable(harness) {

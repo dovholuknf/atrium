@@ -206,8 +206,8 @@ type replyPage struct {
 // together on this page.
 func finishPage(rs []Reply, ps []Prompt, n int, floor time.Time) replyPage {
 	cut := floor
-	rs, rcut := trimReplies(rs, n)
-	ps, pcut := trimPrompts(ps, n)
+	rs, rcut := trimNewest(rs, n, replyAt)
+	ps, pcut := trimNewest(ps, n, promptAt)
 	for _, c := range []time.Time{rcut, pcut} {
 		if c.After(cut) {
 			cut = c
@@ -225,35 +225,24 @@ func finishPage(rs []Reply, ps []Prompt, n int, floor time.Time) replyPage {
 	return replyPage{replies: rs, prompts: ps, more: true, next: cut}
 }
 
-// trimReplies keeps the n newest, plus any older ones at the same time as the
-// oldest kept. The second result is that oldest time when something was cut.
-func trimReplies(x []Reply, n int) ([]Reply, time.Time) {
+// trimNewest keeps the n newest, plus any older ones at the same time as the oldest kept. The second result is that
+// oldest time when something was cut.
+func trimNewest[T any](x []T, n int, at func(T) time.Time) ([]T, time.Time) {
 	i := len(x) - n
 	if i <= 0 {
 		return x, time.Time{}
 	}
-	for i > 0 && x[i-1].At.Equal(x[i].At) {
+	for i > 0 && at(x[i-1]).Equal(at(x[i])) {
 		i--
 	}
 	if i == 0 {
 		return x, time.Time{}
 	}
-	return x[i:], x[i].At
+	return x[i:], at(x[i])
 }
 
-func trimPrompts(x []Prompt, n int) ([]Prompt, time.Time) {
-	i := len(x) - n
-	if i <= 0 {
-		return x, time.Time{}
-	}
-	for i > 0 && x[i-1].At.Equal(x[i].At) {
-		i--
-	}
-	if i == 0 {
-		return x, time.Time{}
-	}
-	return x[i:], x[i].At
-}
+func replyAt(r Reply) time.Time   { return r.At }
+func promptAt(p Prompt) time.Time { return p.At }
 
 // dropOldestGroup drops the oldest reply and every reply tied with it, which may
 // lack blocks further back. False when nothing newer is left to set the cut, and
@@ -306,7 +295,7 @@ func readTranscriptPage(path string, n int, hk *hooks) (replyPage, error) {
 		if err != nil {
 			return replyPage{}, err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		mid := info.Size() > hk.repliesWindow
 		if mid {
 			if _, err := f.Seek(info.Size()-hk.repliesWindow, io.SeekStart); err != nil {
@@ -324,7 +313,7 @@ func readTranscriptPage(path string, n int, hk *hooks) (replyPage, error) {
 		// The cap keeps ties together, as a page's own cut does: an entry cut off
 		// at the floor's time would be on neither page.
 		var capped time.Time
-		if replies, capped = trimReplies(replies, repliesMax); !capped.IsZero() {
+		if replies, capped = trimNewest(replies, repliesMax, replyAt); !capped.IsZero() {
 			floor = laterOf(floor, capped)
 		} else if rest, ok := dropOldestGroup(replies); mid && ok {
 			// The oldest may have lost its earlier blocks to the cut, and a `before`
@@ -332,7 +321,7 @@ func readTranscriptPage(path string, n int, hk *hooks) (replyPage, error) {
 			replies = rest
 			floor = laterOf(floor, replies[0].At)
 		}
-		if prompts, capped = trimPrompts(prompts, repliesMax); !capped.IsZero() {
+		if prompts, capped = trimNewest(prompts, repliesMax, promptAt); !capped.IsZero() {
 			floor = laterOf(floor, capped)
 		}
 		c = repliesCached{size: info.Size(), mtime: info.ModTime(), replies: replies, prompts: prompts, floor: floor}
@@ -375,7 +364,7 @@ func readTranscriptBefore(path string, n int, before time.Time, hk *hooks) (repl
 	if err != nil {
 		return replyPage{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return replyPage{}, err
@@ -590,8 +579,6 @@ func scanReplyText(r io.Reader) ([]Reply, error) {
 // assistant reply that has text, one per message id, and every prompt, both in
 // file order.
 func scanTranscriptText(r io.Reader) ([]Reply, []Prompt, error) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
 	replies, prompts, _, err := scanTranscriptWindow(r)
 	return replies, prompts, err
 }
@@ -638,60 +625,58 @@ func (s *textScan) feed(line []byte) {
 		s.prompts = append(s.prompts, p)
 		return
 	}
-	{
-		isUser := bytes.Contains(line, []byte(`"user"`))
-		if !isUser && !bytes.Contains(line, []byte(`"assistant"`)) {
-			return
-		}
-		var rec struct {
-			Type      string `json:"type"`
-			Sidechain bool   `json:"isSidechain"`
-			Meta      bool   `json:"isMeta"`
-			Timestamp string `json:"timestamp"`
-			Origin    *struct {
-				Kind string `json:"kind"`
-			} `json:"origin"`
-			Message struct {
-				ID      string `json:"id"`
-				Content any    `json:"content"`
-			} `json:"message"`
-		}
-		if json.Unmarshal(line, &rec) != nil {
-			return
-		}
-		at, _ := time.Parse(time.RFC3339Nano, rec.Timestamp)
-		if s.firstAt.IsZero() && !at.IsZero() {
-			s.firstAt = at.UTC()
-		}
-		if rec.Sidechain {
-			return
-		}
-		if rec.Type == "user" {
-			if rec.Meta || (rec.Origin != nil && rec.Origin.Kind != "" && rec.Origin.Kind != "human") {
-				return
-			}
-			if p, ok := promptOf(rec.Message.Content); ok {
-				p.At = at.UTC()
-				p.Text, p.Truncated = keepHead(p.Text, replyTextMax)
-				s.prompts = append(s.prompts, p)
-			}
-			return
-		}
-		if rec.Type != "assistant" {
-			return
-		}
-		text := replyText(rec.Message.Content)
-		if text == "" {
-			return
-		}
-		if i, seen := s.index[rec.Message.ID]; seen && rec.Message.ID != "" {
-			s.out[i].Text = s.out[i].Text + "\n\n" + text
-			return
-		}
-		s.index[rec.Message.ID] = len(s.out)
-		s.out = append(s.out, Reply{At: at.UTC(), Text: text})
-		s.ids = append(s.ids, rec.Message.ID)
+	isUser := bytes.Contains(line, []byte(`"user"`))
+	if !isUser && !bytes.Contains(line, []byte(`"assistant"`)) {
+		return
 	}
+	var rec struct {
+		Type      string `json:"type"`
+		Sidechain bool   `json:"isSidechain"`
+		Meta      bool   `json:"isMeta"`
+		Timestamp string `json:"timestamp"`
+		Origin    *struct {
+			Kind string `json:"kind"`
+		} `json:"origin"`
+		Message struct {
+			ID      string `json:"id"`
+			Content any    `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &rec) != nil {
+		return
+	}
+	at, _ := time.Parse(time.RFC3339Nano, rec.Timestamp)
+	if s.firstAt.IsZero() && !at.IsZero() {
+		s.firstAt = at.UTC()
+	}
+	if rec.Sidechain {
+		return
+	}
+	if rec.Type == "user" {
+		if rec.Meta || (rec.Origin != nil && rec.Origin.Kind != "" && rec.Origin.Kind != "human") {
+			return
+		}
+		if p, ok := promptOf(rec.Message.Content); ok {
+			p.At = at.UTC()
+			p.Text, p.Truncated = keepHead(p.Text, replyTextMax)
+			s.prompts = append(s.prompts, p)
+		}
+		return
+	}
+	if rec.Type != "assistant" {
+		return
+	}
+	text := replyText(rec.Message.Content)
+	if text == "" {
+		return
+	}
+	if i, seen := s.index[rec.Message.ID]; seen && rec.Message.ID != "" {
+		s.out[i].Text = s.out[i].Text + "\n\n" + text
+		return
+	}
+	s.index[rec.Message.ID] = len(s.out)
+	s.out = append(s.out, Reply{At: at.UTC(), Text: text})
+	s.ids = append(s.ids, rec.Message.ID)
 }
 
 var (

@@ -39,7 +39,7 @@ func TestTheAddressGoesWhereTheOptionsSay(t *testing.T) {
 	}
 
 	cancel()
-	<-errCh
+	noteEnd(t, <-errCh)
 	if _, err := os.Stat(want); !os.IsNotExist(err) {
 		t.Fatal("the address outlived the daemon, so a hook would aim at a port nobody holds")
 	}
@@ -127,7 +127,7 @@ func TestTheTakeoverWarningIsPrinted(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, logs, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	raw, err := json.Marshal(roomconf.Location{Agent: "http://localhost:9999", PID: os.Getpid() + 1})
 	if err != nil {
@@ -172,7 +172,7 @@ func TestTheAddressRecordsWhichBinaryIsRunning(t *testing.T) {
 	d, _, cancel, errCh := startDaemonWith(t, func(o *Options) { o.AtriumExe = exe })
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	raw, err := os.ReadFile(d.opts.LocationFile)

@@ -1,17 +1,5 @@
-// ── quick replies, one renderer ──────────────────────────────────────────────────────────────────────────────────
-//
-// What a card or a growler offers as one-press answers, drawn the same on the board's growler, the phone board's
-// growler, /m's growler and /m's compose.
-//
-// A plain script with no dependencies, loaded by index.html and m/index.html before the growlers. It declares one
-// global, `replies`, and touches nothing else.
-//
-//   replies.split(text)             {text, choices}: a `{choices}...{/choices}` block taken out of the text
-//   replies.of(card)                the button list for a card or a growler row, `stop` last, or [] for none
-//   replies.buttons(list, opts)     one wrapping row of buttons, `rq-row` holding `rq-btn`
-//
-// A press sends the option's FULL words, never a number and never the cut label, so it stands on its own after the
-// agent has compacted. The label is only what fits.
+// Quick replies: the one-press answers a card or a growler offers, drawn the same on the board, the phone board and /m.
+// A plain script with no dependencies.
 const replies = (function () {
   "use strict";
 
@@ -28,11 +16,9 @@ const replies = (function () {
     return { text: (s.slice(0, m.index) + s.slice(m.index + m[0].length)).trim(), choices };
   }
 
-  // The buttons for a card or a growler row, as the room read them (the card view and the notify payload): `replies`
-  // is the list to offer and `fixed` says to show the fixed four. The room has already chosen between the agent's
-  // `{choices}` and what the hook parsed, and the renderer never chooses again. A row that carries neither but has an
-  // `ask` text still gets that text's own `{choices}` block, so a board talking to a room that predates the fields
-  // keeps what the growler did before. `stop` ends any list, because stopping answers every question.
+  // The buttons for a card or a growler row, as the room read them: `replies` is the list to offer, and `fixed` shows
+  // the fixed four. The renderer never chooses again. A row that carries neither but has an `ask` text gets that text's
+  // own `{choices}` block, for a room that predates the fields.
   function of(card) {
     if (!card || (typeof flagOn === "function" && !flagOn("replies"))) return [];
     let list = Array.isArray(card.replies) ? card.replies.filter(r => typeof r === "string" && r.trim()) : [];
@@ -41,9 +27,8 @@ const replies = (function () {
     return card.fixed ? FIXED.slice() : [];
   }
 
-  // An open question (R5): the room said `fixed: false` and offered nothing, so there are no buttons and the reply box
-  // is the answer. A card that does not say (a room that predates the fields) is not taken for one, or every ready
-  // card would raise the keyboard when it opened.
+  // An open question: the room said `fixed: false` and offered nothing, so the reply box is the answer. A card that
+  // does not say is not one, or every ready card would raise the keyboard.
   function wantsBox(card) {
     return !!card && card.fixed === false && of(card).length === 0;
   }

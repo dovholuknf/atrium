@@ -1,26 +1,11 @@
-// ── the hub restart gate, the board's half ───────────────
-//
-// A hub-only deploy asks the hub before it restarts it, and the hub answers once
-// nobody is using a board. See docs/fabric/hub-restart-gate.md. This file does the
-// three things only a board can:
-//
-//   - says when somebody is using it, so the hub knows what idle means
-//   - shows the countdown, and turns a click on it into a pause
-//   - blocks the board while the hub is away, and lets go when it is back
-//
-// EVERY WINDOW DOES ALL THREE, the popped-out ones included. Each holds its own
-// event stream and the hub says the same thing down all of them, so a click in
-// any window pauses every window.
-//
-// Only on a hub. A plain daemon has no gate, and reporting input to it would be
-// a 404 on every keystroke.
+// The hub restart gate, the board's half. See docs/fabric/hub-restart-gate.md. It says when somebody is using a board,
+// shows the countdown and turns a click on it into a pause, and covers the board while the hub is away. Every window
+// does all three, popped-out ones included. Only on a hub, because a plain daemon has no gate.
 
 // How often input is reported while somebody keeps going. Well under the hub's
 // idle window, so a steady typist never looks idle between reports.
 const HUB_INPUT_EVERY = 3000;
-// How long the restarting cover waits for the stream to drop before deciding the
-// gate was abandoned: the hub said `restarting` and then kept answering, so no
-// restart is behind it.
+// How long the restarting cover waits for the stream to drop before deciding no restart is behind it.
 const HUB_RESTART_GIVEUP = 180000;
 
 let hubInputAt = 0;
@@ -42,9 +27,8 @@ let hubSettleFrom = 0;
 // the hub saying nothing for a while, not the cover merely being old.
 let hubHeardAt = 0;
 
-// The gate's own toasts and cover are not input. A click on the countdown is a
-// pause, and reporting it as input as well would take the countdown down under
-// the pointer before the pause arrived.
+// The gate's own toasts and cover are not input, or a click on the countdown would take it down before the pause
+// arrived.
 function hubInputCounts(e) {
   const t = e.target;
   if (!t || !t.closest) return true;
@@ -65,9 +49,8 @@ function hubReportInput(e) {
 ["keydown", "pointerdown", "wheel", "paste"].forEach(k =>
   document.addEventListener(k, hubReportInput, { capture: true, passive: true }));
 
-// A sticky toast: no timer and no dismiss button, because it is taken down by
-// the hub saying so, not by the clock. `sticky` keeps it out of the toast cap.
-// `held` is the paused one, which wears a pause mark rather than the ring.
+// A sticky toast: no timer and no dismiss button, because the hub takes it down. `sticky` keeps it out of the toast
+// cap. `held` is the paused one.
 function hubToast(title, body, button, onButton, held) {
   const host = document.getElementById("toasts");
   if (!host) return null;
@@ -142,12 +125,9 @@ function hubShowPaused() {
     hubResume, true);
 }
 
-// BOTH TOASTS STAY UNTIL THE HUB SAYS WHAT COMES NEXT. The countdown is the
-// only place to pause, and the paused toast is the only way back out. The cap
-// skips them, and anything else that takes one off the stack sees it put back.
-// Dropping one clears its variable first, so a drop is never undone here.
-// The body rather than the host, because `raiseToasts` moves the host into
-// whichever dialog is on top.
+// Both toasts stay until the hub says what comes next, because they are the only way to pause and to resume. Anything
+// that takes one off the stack sees it put back. Dropping one clears its variable first. The body is watched and not
+// the host, because `raiseToasts` moves the host.
 if (window.MutationObserver) {
   new MutationObserver(() => {
     const host = document.getElementById("toasts");
@@ -158,18 +138,13 @@ if (window.MutationObserver) {
   }).observe(document.body, { subtree: true, childList: true });
 }
 
-// The cover. A modal, so everything under it is inert: nothing typed into a
-// terminal while the hub is away can land half way.
-// A restart takes a few seconds. Past `WRONG` the line under the headline stops
-// promising that and says something is wrong, and the animations stop.
+// The cover, a modal, so nothing typed while the hub is away can land half way. Past `WRONG` it says something is wrong
+// and the animations stop.
 const HUB_RESTART_WRONG = 10000;
 let hubRestartClock = 0;
 
-// THE COVER OUTLIVES A RELOAD. A new board build reloads the page the moment the
-// new hub is seen (see `checkBuild`), and a reload blanks it. Holding the reload
-// back would not help: the page goes bare whenever it reloads. So the cover is
-// written down here while it is up, and a page that loads with it written down
-// puts it straight back, before the board under it has drawn anything.
+// The cover outlives a reload, because a new board build reloads the page (see `checkBuild`). It is written down while
+// it is up, and a page that finds it puts it back before the board draws.
 const HUB_RESTART_KEY = "atrium.hubrestart";
 // Past this a written-down cover is left alone: a tab restored long after has
 // nothing to wait for.
@@ -223,20 +198,9 @@ function hubClearRestarting() {
   if (dlg && dlg.open) dlg.close();
 }
 
-// IS THIS THE NEW HUB. Asked on every stream open while the cover is up, and
-// again each second until the answer comes. A stream reopening is not
-// the answer on its own: the old hub's stream can blip and come back before the
-// old hub goes, and that reopen took the cover down with the hub still to go.
-// Only a hub that names itself differently from the one that said
-// `restarting` is the new one. A plain daemon has no gate and nothing to wait
-// for.
-//
-// THE ONE POLL THE BOARD ALLOWS ITSELF. The stream is a hint, not the only chance:
-// a check can meet the old hub, or be swallowed by one already in flight, and a
-// cover that waits for the next reopen stays up until `HUB_RESTART_STALE`. So
-// while the cover is up, `hubCoverPoll` asks once a second whatever the stream
-// or `#conn` do, and `hubClearRestarting` stops it. It exists only while the
-// cover does.
+// Whether this is the new hub: one that names itself differently from the one that said `restarting`. The old hub's
+// stream can blip and reopen, so a reopen alone is not the answer. While the cover is up, `hubCoverPoll` asks once a
+// second too, because a check can meet the old hub. `hubClearRestarting` stops it.
 const HUB_COVER_POLL = 1000;
 // A check that has not answered by now is given up on, so one hung request
 // cannot hold `hubChecking` and with it the whole poll.
@@ -257,8 +221,7 @@ function hubCheckBack() {
     if (!hubRestarting || hubSettleFrom || !st) return;
     if (st.boot) hubBoot = st.boot;
     hubHeardAt = Date.now();
-    // LIVE DATA FROM A HUB IS THE END OF THE WAIT, whichever process it is: the
-    // stream dropped and a hub answers, or the answer names a different one.
+    // Live data from a hub is the end of the wait, whichever process it is.
     const back = st.plain || hubDropped || (!!st.boot && !!hubRestartFrom && st.boot !== hubRestartFrom);
     if (back) { hubSettle(); return; }
     // Answering, never dropped, and the window is up: nothing is restarting.
@@ -286,10 +249,8 @@ function hubAbandonedClear() {
   hubAbandonedEl = null;
 }
 
-// THE NEW HUB IS UP. The cover stays until the board under it has caught up:
-// the build is read first, so a new one reloads the page under the cover rather
-// than after it, and then one whole refresh pass that began after this point
-// has to finish. `onRefreshSettled` takes it from there.
+// The new hub is up. The cover stays until the build is read and one whole refresh pass that began after this point
+// finishes. `onRefreshSettled` takes it from there.
 function hubSettle() {
   hubSettleFrom = -1;
   plainFetch("/v1/health").then(r => r.ok ? r.json() : Promise.reject(r.status)).then(h => {
@@ -346,9 +307,7 @@ function hubBoardUpdated() {
   // Escape does not take it down, and neither does anything that closes every
   // open dialog on its way somewhere: the hub is still away.
   dlg.addEventListener("cancel", e => e.preventDefault());
-  // A close while it is up is refused outright rather than undone after. The
-  // close event comes a task later, and the frame between is a flash of the
-  // board with the hub still away.
+  // A close while it is up is refused, because the close event comes a task later and the board would flash.
   const close = dlg.close.bind(dlg);
   dlg.close = v => { if (!hubRestarting) close(v); };
   dlg.addEventListener("close", () => {
@@ -397,21 +356,17 @@ function onHubRestart(d) {
   }
 }
 
-// The stream opened. With the cover up, this may be the new hub, and
-// `hubCheckBack` finds out. Otherwise the pause and a running countdown are
-// re-read, since a window that opened after either began never heard the event.
-// A countdown already on screen is left counting: the reopen is not news about
-// it. The hub's name is kept from here, for the cover to wait on.
+// The stream opened. With the cover up, this may be the new hub, and `hubCheckBack` finds out. Otherwise the pause and
+// countdown are read, because a window that opened after either began never heard the event. A countdown on screen is
+// left counting.
 function onHubStreamOpen() {
   if (hubRestarting) { hubCheckBack(); return; }
   if (!hubIsHub || !flagOn("headsup")) return;
   hubWatch();
   plainFetch("/_hub/restart").then(r => r.ok ? r.json() : null).then(st => {
     if (!st || hubRestarting) return;
-    // A DIFFERENT HUB UNDER A COUNTDOWN is the restart it promised, heard by a
-    // window whose stream missed `restarting`. The countdown stayed up while the
-    // hub was away, and the cover takes over from it now until the board has
-    // settled, rather than leaving it at 0s for good.
+    // A different hub under a countdown is the restart it promised, in a window whose stream missed `restarting`. The
+    // cover takes over until the board has settled.
     if (hubCountdown && hubBoot && st.boot && st.boot !== hubBoot) {
       hubDropCountdown();
       hubShowRestarting();

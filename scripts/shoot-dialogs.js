@@ -3,9 +3,8 @@
 //
 //   node scripts/shoot-dialogs.js <out dir> [skin,skin] [shot,shot]
 //
-// No atrium process: the page is `wholeBoard()` and every /v1 read is answered
-// here with a card that fills every field, so a dialog is drawn the way it looks
-// in use rather than empty. One PNG per dialog per skin, named skin-dialog.png.
+// The page is `wholeBoard()` and every /v1 read is answered here with a card that fills every field. One PNG per dialog
+// per skin, named skin-dialog.png.
 
 const http = require("http");
 const fs = require("fs");

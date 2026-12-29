@@ -7,7 +7,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
@@ -182,7 +184,7 @@ func (s *Store) MergeAsked(a MergeAsk) (MergeRequest, bool, error) {
 		case err == nil:
 			if cur.SHA != a.SHA && !strings.HasPrefix(cur.SHA, a.SHA) && !strings.HasPrefix(a.SHA, cur.SHA) {
 				return refuse(fmt.Errorf("request %d already merges %s at %s and is %s. cancel it first", cur.N, cur.Branch,
-					shortSHA(cur.SHA), cur.State))
+					text.ShortSHA(cur.SHA), cur.State))
 			}
 			out, existing = cur, true
 			return nil
@@ -216,13 +218,6 @@ func (s *Store) MergeAsked(a MergeAsk) (MergeRequest, bool, error) {
 		return err
 	})
 	return out, existing, err
-}
-
-func shortSHA(sha string) string {
-	if len(sha) > 7 {
-		return sha[:7]
-	}
-	return sha
 }
 
 // MergeGet is one request, or ErrMergeNotFound.
@@ -431,7 +426,13 @@ func (s *Store) MergeMove(m MergeStep) (MergeRequest, error) {
 			set("tested_at", at)
 		}
 		if !MergeOpen(m.To) {
-			set("ended_at", at)
+			end := at
+			if m.To == MergeLanded {
+				if end, err = mergeLandedAt(t, at); err != nil {
+					return err
+				}
+			}
+			set("ended_at", end)
 		}
 		if _, err := t.Exec(`UPDATE merge_request SET `+strings.Join(sets, ", ")+` WHERE n = ?`, append(args, m.N)...); err != nil {
 			return err
@@ -440,6 +441,22 @@ func (s *Store) MergeMove(m MergeStep) (MergeRequest, error) {
 		return err
 	})
 	return out, err
+}
+
+// mergeLandedAt is at, or 1ms past the last landing: a room's prune catch-up skips one that ends no later than the last.
+func mergeLandedAt(t *sql.Tx, at string) (string, error) {
+	var last string
+	if err := t.QueryRow(`SELECT COALESCE(MAX(ended_at), '') FROM merge_request WHERE state = ?`, MergeLanded).Scan(&last); err != nil {
+		return "", err
+	}
+	if at > last {
+		return at, nil
+	}
+	end, err := time.Parse(TimeFormat, last)
+	if err != nil {
+		return "", err
+	}
+	return ts(end.Add(time.Millisecond)), nil
 }
 
 // MergeRoom reads the configured merge room, "" when unset.
@@ -567,6 +584,10 @@ func (s *Store) MergeLandAdd(l MergeLand) (MergeLand, error) {
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, l.N, l.Repo, l.Commit, l.MainBefore, l.ClaudeBefore, strings.Join(ns, ","), l.By, l.At)
 		return err
 	})
+	if err == nil {
+		org, repo := RepoOwner(l.Repo)
+		s.journalNote("", "", JournalMerged, fmt.Sprintf("land %d of %d request(s)", l.N, len(l.Requests)), org, repo, l.Commit)
+	}
 	return l, err
 }
 

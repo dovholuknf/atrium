@@ -21,14 +21,14 @@ func TestRoomsAwayMarksUndoesAndRefusesAnUnknownRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Close()
+	_ = st.Close()
 
 	marked := func() bool {
 		s, err := hubstore.Open(db)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer s.Close()
+		defer func() { _ = s.Close() }()
 		got, err := s.Get(r.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -42,7 +42,7 @@ func TestRoomsAwayMarksUndoesAndRefusesAnUnknownRoom(t *testing.T) {
 	}
 	s, _ := hubstore.Open(db)
 	got, _ := s.Get(r.ID)
-	s.Close()
+	_ = s.Close()
 	if got.ExpectedOfflineBy == "" || got.ExpectedOfflineNote != "laptop shut" {
 		t.Fatalf("who and why were not kept: %+v", got)
 	}

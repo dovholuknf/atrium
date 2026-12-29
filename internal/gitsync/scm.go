@@ -43,6 +43,13 @@ const SettingCredentialHelper = "git.credential_helper"
 // own words may carry a URL.
 const CloneFailed = "that repo doesn't exist, check it, and if it is private have the operator clone it. Atrium can't."
 
+// cloneFailed is a type so the closing period of the sentence stays, which an errors.New string may not have.
+type cloneFailed struct{}
+
+func (cloneFailed) Error() string { return CloneFailed }
+
+var errCloneFailed error = cloneFailed{}
+
 // Config keys atrium keeps in a clone's own .git/config.
 const (
 	cfgMade    = "atrium.clone"   // "made": atrium made this clone
@@ -80,9 +87,19 @@ func EffectiveSCMRoot(set string) string {
 	return dir
 }
 
+// CloneRootOf is where clones go: git.scm_root when it is set, else the projects folder the operator answered
+// (launch_folder), else EffectiveSCMRoot's default. One answer to "where do your projects live" covers both.
+func CloneRootOf(scmRoot, launchFolder string) string {
+	if strings.TrimSpace(scmRoot) == "" {
+		scmRoot = launchFolder
+	}
+	return EffectiveSCMRoot(scmRoot)
+}
+
 // ErrNoSCMRoot is what a room with no git.scm_root, and no `~/git` to fall back to, answers.
 var ErrNoSCMRoot = errors.New("this room has no scm folder, so atrium has nowhere to clone to. " +
-	"Set git.scm_root on the room (for example `atrium room set scm_root ~/git`), or make ~/git, and ask again")
+	"Pick a projects folder on the board (room settings, new agents, projects folder), or run `atrium room set " +
+	"scm_root <folder>` as the account the room runs as, and ask again")
 
 // ErrAsked is what a clone the operator made answers until the operator says yes: atrium asked
 // on the board and has changed nothing in the clone.
@@ -307,13 +324,13 @@ func (c *SCM) Clone(ctx context.Context, rawURL string) (SCMResult, error) {
 			return SCMResult{}, err
 		}
 		_ = os.RemoveAll(dest)
-		return SCMResult{}, errors.New(CloneFailed)
+		return SCMResult{}, errCloneFailed
 	}
 	if viaHub {
 		// The loopback is gone once this returns, and origin names the forge as any clone's does.
 		if _, err := g.GitCapped(ctx, dest, nil, 4<<10, gitexec.RemoteSetURL{Name: "origin", URL: httpsURL(ref)}); err != nil {
 			_ = os.RemoveAll(dest)
-			return SCMResult{}, errors.New(CloneFailed)
+			return SCMResult{}, errCloneFailed
 		}
 	}
 	if _, err := g.Git(ctx, dest, gitexec.ConfigSet{Key: cfgMade, Value: "made"}); err != nil {

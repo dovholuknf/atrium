@@ -3,8 +3,8 @@
 #
 #   pwsh -NoProfile -File scripts/test-provision-transport.ps1
 #
-# THE REAL FUNCTIONS, Select-JoinTransport and Get-StaleHubTransport, are lifted out of provision-room.ps1 by parsing
-# it, so what is tested is what ships. What this cannot run: the join itself, which needs a hub and a remote.
+# The real Select-JoinTransport and Get-StaleHubTransport are lifted out of provision-room.ps1 by parsing it. What this
+# cannot run: the join itself, which needs a hub and a remote.
 $ErrorActionPreference = 'Stop'
 
 $script:failed = 0

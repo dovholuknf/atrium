@@ -141,7 +141,7 @@ func TestLeanKitAndGatewayTogetherReachTheLaunchAndTheFork(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(leanGatewayMCP), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	hk.readUserSettings = func() []byte { return []byte(`{}`) }
+	hk.readUserSettings = func() ([]byte, error) { return []byte(`{}`), nil }
 
 	f := newKAFix(t)
 

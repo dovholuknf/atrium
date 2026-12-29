@@ -130,7 +130,7 @@
       "check": "git-remote",
       "tools": ["shell"],
       "params": {"verbs": ["push", "pull", "fetch"], "remotes": ["hub", "atrium-hub"]},
-      "reason": "claude never pushes to or fetches from a forge, and no git command may reach a remote. To get any branch, commit or PR head, call the atrium_git_url tool: the hub fetches it from the forge and the answer is a fetch from this room's atrium forwarder that is allowed. Hand to the user only a push to a forge. The one exception is atrium's hub remote: 'git push hub <branch>', 'git push -u hub <branch>', 'git fetch hub', 'git fetch hub <ref>' or 'git fetch <this room's forwarder url> <ref>', optionally after one 'cd <dir>' (newline or &&), and only when that remote points at this room's atrium forwarder."
+      "reason": "claude never pushes to or fetches from a forge, and no git command may reach a remote. To get any branch, commit or PR head, call the atrium_git_url tool: the hub fetches it from the forge and the answer is a fetch from this room's atrium forwarder that is allowed. Hand to the user only a push to a forge. The one exception is atrium's hub remote: 'git push hub <branch>', 'git push -u hub <branch>', 'git fetch hub', 'git fetch hub <ref>' or 'git fetch <this room's forwarder url> <ref>', 'git push hub --delete claude/<branch>', optionally after one 'cd <dir>' (newline or &&) or after local 'git add' and 'git commit' steps joined by &&, and only when that remote points at this room's atrium forwarder. Any other chain with a push in it is blocked: run the push alone in its own call."
     },
     {
       "id": "checkout-home",
@@ -202,12 +202,6 @@
       "reason": "gh api .../pulls/<n>/comments is the correct endpoint for inline review comments."
     },
     {
-      "id": "gh-api-get",
-      "check": "gh-api",
-      "tools": ["shell"],
-      "reason": "gh api calls must start with: gh api -X GET"
-    },
-    {
       "id": "vcpkg-files",
       "check": "path",
       "tools": ["Write", "Edit"],
@@ -242,6 +236,22 @@
       "tools": ["Write", "Edit"],
       "params": {"names": [".env", ".env.*", "*.env"]},
       "reason": "Do not write .env files (they hold secrets). Only default.env may be written."
+    },
+    {
+      "id": "reply-ends-on-promise",
+      "check": "reply-pattern",
+      "tools": ["reply"],
+      "params": {
+        "scope": "end",
+        "patterns": [
+          "(?i)^\\s*(\\*\\*)?Next,? (I|I'll|I will)\\b",
+          "(?i)^\\s*(\\*\\*)?Next is\\b",
+          "(?i)\\bI(?:'m| am) \\w+ing\\b[^.]*\\bnow\\.\\s*$",
+          "(?i)^\\s*(Starting|Picking|Moving on to)\\b[^.]*\\bnow\\b"
+        ],
+        "except": ["waiting", "idle", "watching", "Open Questions", "when it reports", "new context", "until the next", "press ", "click "]
+      },
+      "reason": "You ended the turn on '{name}' without doing it. If nothing waits on the human's answer, do it now or launch a worker for it. Else end on the question, and do not act on anything you asked about."
     }
   ]
 }

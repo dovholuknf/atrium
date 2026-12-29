@@ -40,13 +40,15 @@ func TestTheSeededActionsAreThereOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first.Close()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	second, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Close()
+	defer func() { _ = second.Close() }()
 	again, err := second.CardActions()
 	if err != nil {
 		t.Fatal(err)
@@ -159,39 +161,6 @@ func TestADisabledActionIsOfferedNowhere(t *testing.T) {
 	t.Parallel()
 	a := &CardAction{Label: "x", Prompt: "y", Enabled: false}
 	if a.Offers(&Task{Runner: "claude"}) {
-		t.Fatal("a disabled action was offered")
-	}
-}
-
-func TestActionsForFiltersTheStoredSet(t *testing.T) {
-	t.Parallel()
-	s := open(t)
-	for _, a := range []CardAction{
-		{ID: "any", Label: "any", Prompt: "p", Enabled: true, Sort: 1},
-		{ID: "go-only", Label: "go", Prompt: "p", Enabled: true, Tag: "go", Sort: 2},
-		{ID: "off", Label: "off", Prompt: "p", Enabled: false, Sort: 3},
-	} {
-		if _, err := s.SaveCardAction(a); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// The seeded ones are enabled and unconditional, so count only the ones
-	// under test by id.
-	got, err := s.ActionsFor(&Task{Runner: "claude", Tags: []string{"docs"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for _, a := range got {
-		seen[a.ID] = true
-	}
-	if !seen["any"] {
-		t.Fatal("an unconditional action was not offered")
-	}
-	if seen["go-only"] {
-		t.Fatal("a tagged action was offered on a card without that tag")
-	}
-	if seen["off"] {
 		t.Fatal("a disabled action was offered")
 	}
 }

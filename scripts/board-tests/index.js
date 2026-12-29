@@ -1,12 +1,11 @@
 // The board's headless buckets, one file per page (scripts/test-buckets.json names them and the units each owns). Each file
 // exports `units`, [{ name, run(ctx) }] in suite order, with ctx = { browser, base }, and `sections`, the section names
-// HEADLESS_ONLY takes. The harness (scripts/test-board-headless.js) still decides the order the units run in and runs each
-// through its own unit(), so a bucket file moved here changes nothing about the run.
+// HEADLESS_ONLY takes. The harness (scripts/test-board-headless.js) decides the order the units run in.
 //
 //   node scripts/board-tests/index.js chat pulls     those buckets, and nothing else
 //   node scripts/board-tests/chat.js                 one bucket
 //
-// A unit not listed in a bucket file is still in the harness, waiting to be moved.
+// A unit not listed in a bucket file is still in the harness.
 
 const names = ["backlog", "boot", "chat", "deploy", "homes", "hubrepos", "items", "launch", "merge", "pulls", "rooms", "changereq", "route", "settings", "terminals", "usage"];
 const buckets = {};

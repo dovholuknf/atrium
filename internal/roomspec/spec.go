@@ -1,6 +1,6 @@
-// Package roomspec is what a room is meant to be, as data: room.yaml (desired, written by a person or the hub) and room.lock
-// (observed, written by the room after an apply). `atrium room setup` reads the one, converges the machine, and writes the
-// other. Nothing here is per machine: the machine's choices (V:, the account, the packs) are values in the spec.
+// Package roomspec is what a room is meant to be, as data: room.yaml (desired, written by a person or the hub) and
+// room.lock (observed, written by the room after an apply). `atrium room setup` reads the one, converges the machine,
+// and writes the other.
 //
 // The contract is version 1 and its field names are shared with the hub side. Do not rename one.
 package roomspec
@@ -349,11 +349,11 @@ func within(goos, p, dir string) bool {
 	return safepath.WithinOn(goos, dir, slash(p))
 }
 
-// checkAnotherHome is why a work root lies inside a home that is not the account's own, or "". Under /home, /Users or C:/Users
-// the folder after it is a person's, and only the account's own may hold the root: the one named like the account (a Windows
-// profile of a domain login carries the domain, al.DOMAIN for DOMAIN\al) or, when the account is the one running this, its real home
-// folder (ownHome, "" when not known). root's own home (/var/root, /private/var/root) is never a work root's place, and /Users/Shared and C:/Users/Public
-// are folders everyone uses, not a home.
+// checkAnotherHome is why a work root lies inside a home that is not the account's own, or "". Under /home, /Users or
+// C:/Users only the account's own folder may hold the root: the one named like the account (a Windows profile of a
+// domain login carries the domain, al.DOMAIN for DOMAIN\al) or its real home folder (ownHome, "" when not known).
+// root's own home (/var/root, /private/var/root) is never a work root's place. /Users/Shared and C:/Users/Public are
+// not homes.
 func checkAnotherHome(goos, dir, account, ownHome string) string {
 	if ownHome != "" && within(goos, dir, ownHome) {
 		return ""

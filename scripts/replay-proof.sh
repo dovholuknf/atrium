@@ -1,28 +1,14 @@
 #!/usr/bin/env bash
 #
-# Prove a scrollback change does what it claims, against what the operator
-# actually saw.
+# Check a scrollback change against what the operator saw.
 #
-# The problem this answers: "it is fixed" has been said about this twice and
-# been wrong twice, both times on the strength of tests that agreed with the
-# change because they were written alongside it. A number that only compares a
-# renderer to itself cannot catch that.
+# It compares with two things the change has no say in: a capture of the pane, taken with ctrl-a ctrl-c, and the
+# renderer at HEAD.
 #
-# So this compares against two things neither renderer has any say in:
-#
-#   1. A CAPTURE OF THE PANE, taken with ctrl-a ctrl-c while the operator was
-#      looking at it. That is ground truth for what the running build produces.
-#   2. THE RUNNING BUILD ITSELF, which is whatever `git` has at HEAD.
-#
-# The proof is in two steps and the FIRST ONE IS THE IMPORTANT ONE:
-#
-#   - Render the ring with HEAD's renderer. If that reproduces the capture,
-#     the harness models reality, and the second step means something.
+#   - Render the ring with HEAD's renderer. If that reproduces the capture, the harness models reality.
 #   - Render it with the working tree's renderer and show the difference.
 #
-# If step one does NOT reproduce the capture, stop. The harness is measuring
-# something other than what the operator sees and any improvement it reports is
-# unearned. That is the failure mode worth having a script for.
+# If the first step does not reproduce the capture, stop, because the second one means nothing.
 #
 #   bash scripts/replay-proof.sh <raw.bin> <what-the-pane-showed.txt> <cols> <rows>
 
@@ -42,9 +28,7 @@ render() {
     --out "$out/screen.txt" 2>/dev/null
 }
 
-# HEAD's renderer, swapped in and put back. The working tree is restored on any
-# exit, including a failed build, because leaving somebody's screen.go replaced
-# by an older copy is a worse outcome than any answer this prints.
+# HEAD's renderer, swapped in and put back on any exit, including a failed build.
 keep=$(mktemp)
 cp internal/daemon/screen/screen.go "$keep"
 restore() { cp "$keep" internal/daemon/screen/screen.go; rm -f "$keep"; }
@@ -61,9 +45,8 @@ echo "== step 2: the working tree =="
 render
 cp "$out/screen.txt" "$out/tree.txt"
 
-# Compared on the lines, not the bytes. The capture carries the live tail and a
-# width note that the replay alone does not, so byte equality is the wrong bar.
-# What has to match is the text.
+# Compared on the lines and not the bytes, because the capture carries the live tail and a width note that the replay
+# does not.
 strip "$saw" | sed 's/[[:space:]]*$//' | sort -u > /tmp/saw.lines
 for f in head tree; do
   strip "$out/$f.txt" | sed 's/[[:space:]]*$//' | sort -u > /tmp/$f.lines

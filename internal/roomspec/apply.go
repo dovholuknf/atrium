@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/packlayout"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // Host is a machine an apply may change: the plan's View, and the means to write.
@@ -363,10 +364,7 @@ func packStep(spec *Spec, a Adapter, v View, host *Host, pk Pack, lk *Lock, add 
 		add(name, StatusFail, err.Error())
 		return
 	}
-	short := src.Commit
-	if len(short) > 9 {
-		short = short[:9]
-	}
+	short := text.Shorten(src.Commit, 9)
 	var notes []string
 	if len(res.Edited) > 0 {
 		notes = append(notes, fmt.Sprintf("replaced %d edited here: %s", len(res.Edited), strings.Join(res.Edited, ", ")))
@@ -470,15 +468,9 @@ func linkedHere(f func(string) (Checkout, bool), dir, repo string) bool {
 
 // linkedStatus is the step for a pack run live from a checkout: ok at the hub's commit, a warn when the checkout is elsewhere.
 func linkedStatus(co Checkout, repo, branch, tip string) (string, string) {
-	short := func(c string) string {
-		if len(c) > 9 {
-			return c[:9]
-		}
-		return c
-	}
 	if tip != "" && tip != co.Commit {
 		return StatusWarn, fmt.Sprintf("the agent pack is linked from a checkout of %s at %s, and %s is at %s. nothing was written",
-			repo, short(co.Commit), branch, short(tip))
+			repo, text.Shorten(co.Commit, 9), branch, text.Shorten(tip, 9))
 	}
-	return StatusOK, fmt.Sprintf("the agent pack is linked from a checkout of %s at %s. nothing was written", repo, short(co.Commit))
+	return StatusOK, fmt.Sprintf("the agent pack is linked from a checkout of %s at %s. nothing was written", repo, text.Shorten(co.Commit, 9))
 }

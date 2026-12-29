@@ -6,13 +6,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// ReadMachine is memory from sysctl and CPU from a streaming top (see
-// cpu_darwin.go). HasCPU is false until top has given its first interval, and
-// when top is not there.
+// ReadMachine is memory from sysctl and CPU from a streaming top (see cpu_darwin.go). HasCPU is false until top has
+// given its first interval, and when top is not there.
 //
-// Used is total minus available, where available is free pages plus the
-// file-backed (external) and purgeable pages the kernel gives back on demand.
-// That is close to what Activity Monitor calls memory used.
+// Used is total minus available, where available is free pages plus the file-backed (external) and purgeable pages the
+// kernel gives back on demand.
 func ReadMachine() (MachineReading, error) {
 	total, err := unix.SysctlUint64("hw.memsize")
 	if err != nil {

@@ -93,7 +93,7 @@ func rooms(t *testing.T, hubHost string, fakes ...*fakeRoom) (*httptest.Server, 
 	return front, func() {
 		front.Close()
 		stop()
-		ln.Close()
+		_ = ln.Close()
 	}
 }
 

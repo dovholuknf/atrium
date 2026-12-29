@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -132,8 +133,7 @@ func (p *Proxy) launchCaps() LaunchCaps {
 // notify routes are: see the note at the top of notifyapi.go.
 func (p *Proxy) serveLaunchCaps(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, msg string) {
-		w.WriteHeader(code)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		jsonio.Fail(w, code, msg)
 	}
 	p.mu.Lock()
 	st := p.capStore

@@ -252,24 +252,27 @@ func TestTheHubLimitStartsTheCycle(t *testing.T) {
 	until(t, "the limit prompt", func() bool { return prompts(f) == 1 })
 }
 
-// The runner compacted under its limit before the ack: nothing to cycle, so the
-// cycle ends quietly and what it held is let go.
-func TestACardBackUnderItsLimitDropsTheCycle(t *testing.T) {
+// r-052: a card told to run `atrium ready` that then falls under its limit still gets its ready taken, and clears.
+func TestReadyAfterTheLimitPromptLandsWhenTheCardFellUnder(t *testing.T) {
 	d := testDaemon(t)
 	fastNewContext(t, d)
 	task, f, reply := cycleCard(t, d, 250_000)
 	id := task.ID
 	statuslines(d, id, 1)
-	until(t, "the limit prompt", func() bool { return prompts(f) == 1 })
+	until(t, "the limit prompt noted", func() bool { c := d.Nctx.Get(id); return c != nil && c.Prompted > 0 })
 	reply(90_000)
-	statuslines(d, id, 1)
-	until(t, "the chip to go", func() bool { return d.NewContextFor(id) == nil })
-	if d.HoldingMessages(id) || strings.Contains(f.written(), "/clear") {
-		t.Fatalf("a dropped cycle still holds or cleared: %q", f.written())
+	statuslines(d, id, 2)
+	time.Sleep(100 * time.Millisecond) // wait: a negative check, the cycle must stay through the poll that saw the card under
+	if err := os.WriteFile(cycleFile(d, id), handoffBody, 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if !historyHas(t, d, id, "fell back under its limit") {
-		t.Fatal("the history does not say why the cycle ended")
+	req := httptest.NewRequest(http.MethodPost, "/ready", strings.NewReader(`{"agent":"x","task_id":"`+id+`"}`))
+	rec := httptest.NewRecorder()
+	d.HandleReady(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ready answered %d %s", rec.Code, rec.Body)
 	}
+	until(t, "the clear", func() bool { return strings.Contains(f.written(), "/clear") })
 }
 
 // `atrium ready` is refused with no cycle waiting, and with no handoff written, and

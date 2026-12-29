@@ -25,32 +25,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
-// CLOSING A CARD: the operator's word that the work on a link is over, which frees what the card's inventory lists.
-// Q4. Item r-finish-pr-review.
-//
-//	GET  /v1/tasks/{id}/close                          what a close would free, keep and ask
-//	POST /v1/tasks/{id}/close {confirm, answers}       the same without confirm, else the close
-//
-// "close", never "finish": `atrium finish` is an agent reporting its own work over, and one word does not mean two
-// things.
-//
-// IT NEVER REFUSES AND NEVER DECIDES ALONE. A worktree with uncommitted changes, or commits that are on no remote and
-// not on the hub, is asked about, and the close waits for an answer per worktree, keyed by the row's seq:
-//   - keep: the worktree and its branch stay on disk and on the card. The rest is freed.
-//   - stash: the work is pushed to the hub as stash/<card short id>/<branch> (Server.Stash), then removed. A stash
-//     that does not land keeps the worktree and says why.
-//   - delete: removed as it is.
-//
-// A clean, pushed worktree is not asked about. Open findings and a running review are warnings, not blocks: the
-// review is stopped and its findings stay in its history.
-//
-// THE ORDER is the runner, then its processes (newest first, so a tunneler goes before its controller), its ports and
-// its overlays' folders, then the review, then worktrees, then their branches, then refs. A branch cannot be
-// deleted while a worktree has it checked out, so worktrees go before branches. A row that does not free is left live
-// with what git said, and the rest carry on. The card then goes to done, with an event saying what went.
-//
-// What is kept: the card and its transcript, the inventory rows with freed_at, and the review's run folder minus
-// src/, renamed aside so a later review of the same head gets the head's own folder (Q3).
+// Closing a card frees what its inventory lists. GET previews, POST {confirm, answers} closes. A worktree with work
+// nowhere else has is asked about: keep, stash or delete. Order: runner, processes newest first, ports, overlays,
+// review, worktrees, then branches, since a branch cannot go while checked out.
 
 // Close answers to an asked worktree.
 const (
@@ -107,6 +84,8 @@ type closeAsk struct {
 	Branch   string `json:"branch,omitempty"`
 	Dirty    int    `json:"dirty"`
 	Unpushed int    `json:"unpushed"`
+	// Unread is why git could not read the worktree, so it may hold work. "" when it read.
+	Unread string `json:"unread,omitempty"`
 	// Bytes is what the worktree holds on disk now, ignored trees (node_modules) included.
 	Bytes int64 `json:"bytes"`
 	// Hub is a branch on the hub that is not merged, asked about with keep or delete. Path is the repository and Branch
@@ -356,11 +335,15 @@ func (s *Server) closePreview(ctx context.Context, t *store.Task) (*closePreview
 				it.Bytes = n
 				pv.DiskBytes += n - max(r.Bytes, 0)
 			}
-			dirty, unpushed, branch := worktreeWork(ctx, r.Ref)
-			if dirty > 0 || unpushed > 0 {
+			dirty, unpushed, branch, readErr := worktreeRead(ctx, r.Ref)
+			if dirty > 0 || unpushed > 0 || readErr != nil {
 				it.Action = "ask"
-				pv.Asks = append(pv.Asks, closeAsk{Seq: r.Seq, Path: r.Ref, Branch: branch, Dirty: dirty,
-					Unpushed: unpushed, Bytes: it.Bytes})
+				ask := closeAsk{Seq: r.Seq, Path: r.Ref, Branch: branch, Dirty: dirty, Unpushed: unpushed, Bytes: it.Bytes}
+				if readErr != nil {
+					// Unreadable is not clean: it may hold work, so it is asked about and never freed unasked.
+					ask.Unread = readErr.Error()
+				}
+				pv.Asks = append(pv.Asks, ask)
 			}
 		case store.ResBranch:
 			it.Note = "deleted with its worktree, kept when the worktree is kept"
@@ -496,14 +479,22 @@ func (s *Server) walkedOutside(card string, rows []*store.CardResource) []*store
 // worktreeWork is how much of a worktree is held nowhere else: files git status lists, and commits on HEAD that no
 // remote-tracking branch and no fetched PR ref has. branch is the checked out branch, "" when detached.
 func worktreeWork(ctx context.Context, dir string) (dirty, unpushed int, branch string) {
+	dirty, unpushed, branch, _ = worktreeRead(ctx, dir)
+	return dirty, unpushed, branch
+}
+
+// worktreeRead is worktreeWork, and the error when git status could not read the worktree. Then dirty is not known.
+func worktreeRead(ctx context.Context, dir string) (dirty, unpushed int, branch string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, closeGitWait)
 	defer cancel()
-	if out, err := gitIn(ctx, dir, gitexec.Status{}); err == nil {
+	if out, serr := gitIn(ctx, dir, gitexec.Status{}); serr == nil {
 		for _, l := range strings.Split(out, "\n") {
 			if l = strings.TrimSpace(l); l != "" && l != "?? BRIEF.md" {
 				dirty++
 			}
 		}
+	} else {
+		err = serr
 	}
 	if out, err := gitIn(ctx, dir, gitexec.RevListCount{Revs: []string{"HEAD"}, NotRemotes: true,
 		NotGlob: "refs/atrium/*"}); err == nil {
@@ -512,7 +503,7 @@ func worktreeWork(ctx context.Context, dir string) (dirty, unpushed int, branch 
 	if out, err := gitIn(ctx, dir, gitexec.SymbolicRef{Name: "HEAD", Short: true}); err == nil {
 		branch = strings.TrimSpace(out)
 	}
-	return dirty, unpushed, branch
+	return dirty, unpushed, branch, err
 }
 
 // gitIn runs git in dir and answers its output, and its last lines as the error when it fails.
@@ -833,10 +824,8 @@ func (s *Server) closeCard(t *store.Task, pv *closePreview, answers map[string]s
 	if orphan {
 		return res
 	}
-	// A close the operator made is the clean up a "clean up when done" mark asks for, so the mark goes before the card
-	// reaches done and no board offers the close a second time. See cleanupWhenDone in js/sharing.js.
-	// The closed mark goes on in the same write. The terminals tab leaves a card with it out of the list.
-	// The tags as they are now: a close walks resources for a long while, and the card may have been tagged since t was read.
+	// A close is the clean up the mark asks for, so the mark goes in the same write as the closed one. The tags are
+	// read now: the card may have been tagged since t was read.
 	now := t.Tags
 	if cur, err := s.st.Get(t.ID); err == nil {
 		now = cur.Tags
@@ -875,9 +864,8 @@ func (s *Server) closeCard(t *store.Task, pv *closePreview, answers map[string]s
 	return res
 }
 
-// reclaimInventory frees what a reclaimed worker owns, which is a close without its questions: a worktree that holds
-// work nowhere else has is KEPT, never deleted and never asked about, because the launcher said the work was merged
-// and deployed and did not say this. Best effort, like the rest of a reclaim: a failure is logged and the cull stands.
+// reclaimInventory frees what a reclaimed worker owns, without questions: a worktree holding work nowhere else has is
+// kept. A failure is logged and the cull stands.
 func (s *Server) reclaimInventory(ctx context.Context, t *store.Task) {
 	pv, err := s.closePreview(ctx, t)
 	if err != nil {
@@ -913,6 +901,15 @@ func (s *Server) CloseWhenDone(ctx context.Context, taskID string) {
 	}
 	pv, err := s.closePreview(ctx, t)
 	if err != nil || len(pv.Asks) > 0 {
+		// A worktree git could not read is kept, like one with work in it.
+		if err == nil {
+			for _, a := range pv.Asks {
+				if a.Unread != "" {
+					log.Printf("[atrium api] close-when-done %s: kept %s, git could not read it: %s", logLine(t.ID), a.Path,
+						a.Unread)
+				}
+			}
+		}
 		return
 	}
 	if _, busy := closing.LoadOrStore(t.ID, true); busy {
@@ -922,9 +919,8 @@ func (s *Server) CloseWhenDone(ctx context.Context, taskID string) {
 	s.closeCard(t, pv, map[string]string{}, false, nil)
 }
 
-// POST /v1/tasks/{id}/cleanup-offer claims the one offer of a "clean up when done" close: it swaps cleanup:when-done
-// for cleanup:offered in one step and answers 200 to the single caller that swapped it, 409 to every other, since the
-// mark was already gone. Boards show the close only on a 200, so two open boards never both offer it.
+// postCleanupOffer claims the one offer of a "clean up when done" close: 200 to the caller that swapped the mark, 409
+// to the rest, so two boards never both offer it.
 func (s *Server) postCleanupOffer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, err := s.st.Get(id); err != nil {
@@ -976,11 +972,7 @@ func branchStillThere(repo, branch string) bool {
 	return err == nil
 }
 
-// removeWorktree removes a worktree the inventory names, through git and only through git, so a path that is not a
-// worktree of repo is never deleted. A worktree already gone is pruned. A Windows file a stopped session still held
-// is tried again briefly.
-// removeNote is the one line a failed worktree removal earns, "" when the sweep will retry it and a human has nothing
-// to do. A file in use is the retry's case, and git's raw text names the path a second time.
+// removeNote is the line a failed worktree removal earns, "" when the file was in use and the sweep will retry it.
 func removeNote(path string, err error) string {
 	m := strings.ToLower(err.Error())
 	if strings.Contains(m, "used by another process") || strings.Contains(m, "unlinkat") ||

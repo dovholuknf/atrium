@@ -286,7 +286,7 @@ func (d *Daemon) stopEarlier(taskID string) {
 			time.Sleep(25 * time.Millisecond)
 		}
 	}
-	cardproc.StopCard(taskID)
+	_ = cardproc.StopCard(taskID)
 }
 
 // keptHooks are the seams of waking a kept card.

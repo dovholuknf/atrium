@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 )
 
 // The hub restart gate. See docs/fabric/hub-restart-gate.md.
@@ -427,7 +428,7 @@ func (g *restartGate) ask(ctx context.Context, countdown, idle, wait time.Durati
 			}
 		}
 		g.mu.Lock()
-		paused, last = g.paused, g.lastInput
+		paused = g.paused
 		g.until = time.Time{}
 		g.mu.Unlock()
 		if paused {
@@ -504,8 +505,7 @@ func (p *Proxy) serveRestart(w http.ResponseWriter, r *http.Request, sub string)
 		// script. Pausing is not guarded the same way: a pause only ever holds a
 		// restart back, and the phone board is exactly where one gets clicked.
 		if !edge.LocalOperator(r) {
-			w.WriteHeader(http.StatusForbidden)
-			fmt.Fprintf(w, `{"error":%q}`, "a hub restart is asked for from the machine the hub runs on"+edge.ProxyNote(r))
+			jsonio.Fail(w, http.StatusForbidden, "a hub restart is asked for from the machine the hub runs on"+edge.ProxyNote(r))
 			return
 		}
 		var body struct {

@@ -12,20 +12,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A card by its handle on the room's own port.
-//
-// ONE WRAPPER IN FRONT OF THE MUX, so every `/v1/tasks/{id}...` route takes a
-// name and no handler changes. The segment is looked up the way the room
-// already resolves a name for a message (peers.go, relay.go): the wire name,
-// qualified with this atrium's, then the alias, live before done. Found, the
-// path is rewritten to the id and the request goes on. Not found, a 404 lists
-// the live handles that would have worked.
-//
-// AN ID GOES STRAIGHT THROUGH, untouched and unread. That is every request the
-// board makes, and the hub forwards ids too, having resolved the name itself.
-//
-// A ROOM DOES NOT FORWARD. `name@room` naming another room is a 404 saying to
-// ask the hub, which is the one thing that sees every room.
+// A card by its handle on the room's own port, on every `/v1/tasks/{id}...` route. An id goes straight through. A miss
+// is a 404 listing the live handles, and `name@room` for another room says to ask the hub.
 
 // cardSegment is the `<segment>` of `/v1/tasks/<segment>...`, or empty.
 func cardSegment(path string) string {
@@ -76,9 +64,7 @@ func (s *Server) byName(next http.Handler) http.Handler {
 		}
 		switch {
 		case errors.Is(err, sql.ErrNoRows) && strings.EqualFold(r.Header.Get("Upgrade"), "websocket"):
-			// A TERMINAL IS THE HANDLER'S TO ANSWER. The attach knows cards the
-			// store does not list yet (a runner coming up), and a JSON 404 is no
-			// answer to a websocket handshake anyway.
+			// The attach knows cards the store does not list yet, and a JSON 404 is no answer to a websocket handshake.
 			next.ServeHTTP(w, r)
 			return
 		case errors.Is(err, sql.ErrNoRows):

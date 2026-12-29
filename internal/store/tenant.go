@@ -6,28 +6,14 @@ import (
 	"strings"
 )
 
-// This atrium's name for itself, and what it does to a wire name.
-//
-// `wire_name` is UNIQUE on the task table and is the first thing registration
-// matches, so a collision does not error: it silently hands one session
-// another's card, its history and its permission rules. On one machine that
-// cannot happen, because the names come from directories that cannot collide.
-// Across machines it happens the first time two containers run the same image
-// in the same working directory, which is the normal case rather than an
-// unlucky one.
-//
-// The fix is a prefix nobody else can claim. Asked for once, immutable after,
-// and only needed by an atrium that is going to be part of something larger.
+// This atrium's name for itself, which prefixes a wire name. `wire_name` is unique and is the first thing registration
+// matches, so the same name on two machines would silently hand one session another's card.
 
 // SettingTenant is where the name is kept.
 const SettingTenant = "tenant"
 
-// TenantSep divides a tenant from the name a session chose for itself.
-//
-// A slash, because a wire name already reads like a path. Excluded from a
-// tenant name by NormalizeTenant, so splitting on it is unambiguous: a tenant
-// called `a/b` would otherwise produce names indistinguishable from tenant `a`
-// on a machine with a directory called `b`.
+// TenantSep divides a tenant from the name a session chose for itself. NormalizeTenant keeps it out of a tenant name,
+// so splitting on it is unambiguous.
 const TenantSep = "/"
 
 // Tenant returns this atrium's name, or empty when it has never been named.
@@ -39,11 +25,8 @@ func (s *Store) Tenant() string {
 	return v
 }
 
-// SetTenant names this atrium, once.
-//
-// A change is refused rather than accepted. Accepting one would orphan every
-// card already registered under the old name, and those cards are the history
-// the daemon exists to keep.
+// SetTenant names this atrium, once. A change is refused, because it would orphan every card registered under the old
+// name.
 func (s *Store) SetTenant(name string) error {
 	name = NormalizeTenant(name)
 	if name == "" {
@@ -78,14 +61,8 @@ func NormalizeTenant(in string) string {
 	return out
 }
 
-// Qualify prefixes a session's own name with this atrium's.
-//
-// Idempotent, so a session that reconnects and registers again does not become
-// `sg4/sg4/atrium`.
-//
-// An unnamed atrium returns the name untouched. One machine has nothing to
-// collide with, and renaming every card on a board that will never federate
-// would be a migration for no benefit.
+// Qualify prefixes a session's own name with this atrium's. It is idempotent, and an unnamed atrium returns the name
+// untouched.
 func (s *Store) Qualify(name string) string {
 	return qualifyAs(s.Tenant(), name)
 }

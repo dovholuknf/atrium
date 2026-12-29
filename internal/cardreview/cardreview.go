@@ -319,7 +319,7 @@ func (s *Service) measure(ctx context.Context, dir, mergeBase string, edits []Ed
 	if err != nil {
 		return "", "", 0, err
 	}
-	defer os.RemoveAll(scratch)
+	defer func() { _ = os.RemoveAll(scratch) }()
 
 	rels := map[string]string{}
 	for full := range files {

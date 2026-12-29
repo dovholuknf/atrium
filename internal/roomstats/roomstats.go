@@ -1,15 +1,8 @@
-// Package roomstats keeps one snapshot of how a room is doing and pushes it.
+// Package roomstats keeps one snapshot of how a room is doing and pushes it. One sampler goroutine owns the snapshot,
+// refreshes it every ten seconds and hands the JSON to Publish. `GET /v1/room/stats` returns the last pushed bytes.
 //
-// The rooms dashboard shows each room's token burn, process, disk and runners.
-// The board never polls state, so the room PUSHES: one sampler goroutine owns
-// the snapshot, refreshes it every ten seconds and hands the JSON to Publish.
-// `GET /v1/room/stats` returns the last pushed bytes and does no work of its
-// own. The shape is u-010's event block, see docs/backlog/runtime/r-010.md.
-//
-// A section whose sampler failed keeps its last good values and gains
-// `stale_since`, the time of the first failed sample. A section never sampled
-// successfully is absent. Never zeros. Per-runner `cpu_pct` and `rss_bytes` are
-// still to come.
+// A section whose sampler failed keeps its last good values and gains `stale_since`, the time of the first failed
+// sample. A section never sampled successfully is absent, never zeros.
 package roomstats
 
 import (

@@ -10,27 +10,19 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // The pulls index: one row per PR review run, and the recipe a run follows.
 //
-// A row is an INDEX over a run folder and never holds a finding. The folder is
-// the source of truth for findings and the walk, because three parties write
-// them and a copy here would drift the first time a walker renamed a file while
-// the daemon was down. What the folder cannot hold is the run's own progress and
-// what GitHub says now, and that is this table's part.
-//
-// Everything on a row but `why` is OBSERVED: the runner and the fetch step write
-// it and a person never types it. See
-// docs/review/pulls-api.md.
+// The run folder is the source of truth for findings and the walk. A row holds only the run's progress and what GitHub
+// says now. Everything on a row but `why` is observed. See docs/review/pulls-api.md.
 
-// SettingReviewsRoot is where run folders are made. Empty means the default
-// under the daemon's data directory.
+// SettingReviewsRoot is where run folders are made. Empty means the default under the daemon's data directory.
 //
-// CHANGING IT ORPHANS EXISTING ROWS. A row stores the folder it was made in, and
-// nothing moves the folders when the setting changes. The drawer routes refuse a
-// row whose folder is outside the new root (403 outside), so its findings stop
-// opening until the folders are moved back or the setting is.
+// Changing it orphans existing rows: the folders are not moved, and the drawer routes refuse a row whose folder is
+// outside the new root (403 outside).
 const SettingReviewsRoot = "reviews_root"
 
 // The states of a row, in the order a run goes through them.
@@ -314,12 +306,8 @@ func stateGuard(from []string) (string, []any) {
 	return ` AND state IN (?` + strings.Repeat(`,?`, len(from)-1) + `)`, args
 }
 
-// whyNoRows tells a row that is not there from one that was in the wrong state,
-// after an UPDATE touched nothing.
-//
-// It runs OUTSIDE the guard that made the UPDATE. guard halts the store on any
-// error it does not know, and a wrong state is the caller's answer, not storage
-// failing.
+// whyNoRows tells a row that is not there from one in the wrong state, after an UPDATE touched nothing. It runs outside
+// the guard that made the UPDATE, because guard halts the store on an error it does not know.
 func (st *Store) whyNoRows(id string) error {
 	var n int
 	if err := st.guard(func() error {
@@ -430,12 +418,11 @@ func (st *Store) SetPRRunDir(id, runDir string) error {
 	})
 }
 
-// ResetPR puts a row back to the start for a rerun in runDir: queued, nothing
-// observed about the old run left on it. The head, title and author stay, since
-// they say what the review is of.
+// ResetPR puts a row back to the start for a rerun in runDir: queued, with nothing observed about the old run. The
+// head, title and author stay.
 //
-// Given from, only a row in one of those states is reset, and any other answers
-// ErrPRState. Two retries racing for a failed row cannot both reset it.
+// Given from, only a row in one of those states is reset, and any other answers ErrPRState. So two racing retries
+// cannot both reset it.
 func (st *Store) ResetPR(id, runDir string, from ...string) (*PRReview, error) {
 	guardSQL, guardArgs := stateGuard(from)
 	missed := false
@@ -534,6 +521,7 @@ func (st *Store) SetPRWalker(id, task string) (*PRReview, error) {
 func (st *Store) RequeueInterruptedPRs() ([]string, error) {
 	var ids []string
 	err := st.guard(func() error {
+		ids = nil
 		rows, err := st.db.Query(`SELECT id FROM pr_review WHERE state IN ('fetching', 'running') ORDER BY created_at, id`)
 		if err != nil {
 			return err
@@ -587,9 +575,8 @@ func (st *Store) RunFolder(org, repo string, n int, head string) (string, error)
 //
 //	<root>/<host's first label>-<org>-<repo>/pr-<n>-<head7>/
 //
-// with steps/ and findings/ made inside it. src/ is made by the fetch step,
-// since a checkout wants to create its own directory. An unknown head is named
-// `pending`, and the fetch step moves the run into the right name.
+// with steps/ and findings/ made inside it. The fetch step makes src/, because a checkout creates its own directory. An
+// unknown head is named `pending`, and the fetch step renames the folder.
 func (st *Store) RunFolderOn(host, org, repo string, n int, head string) (string, error) {
 	dir, err := RunFolderPath(st.ReviewsRoot(), host, org, repo, n, head)
 	if err != nil {
@@ -617,10 +604,7 @@ func RunFolderPath(root, host, org, repo string, n int, head string) (string, er
 	}
 	short := "pending"
 	if head != "" {
-		short = strings.ToLower(head)
-		if len(short) > 7 {
-			short = short[:7]
-		}
+		short = text.ShortSHA(strings.ToLower(head))
 	}
 	h := host
 	if i := strings.IndexByte(h, '.'); i > 0 {
@@ -914,6 +898,7 @@ func (st *Store) SetPRClaim(id, claim string) error {
 func (st *Store) PendingClaims() ([]*PRReview, error) {
 	var out []*PRReview
 	err := st.guard(func() error {
+		out = nil
 		rows, err := st.db.Query(`SELECT ` + prColumns + ` FROM pr_review WHERE claim = 'pending' ORDER BY created_at`)
 		if err != nil {
 			return err

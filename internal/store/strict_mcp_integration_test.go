@@ -61,13 +61,8 @@ func TestNoMCPConfigFileIsNamed(t *testing.T) {
 	}
 }
 
-// THE FLAG IS CLAUDE'S SPELLING and belongs to nothing else. Anything handed
-// it would try to execute it, and the backfill that adds it is a `LIKE
-// '%claude%'` over the command, which is the kind of match that catches a
+// The flag is claude's alone. The backfill that adds it is a `LIKE '%claude%'` over the command, which could catch a
 // neighbour.
-//
-// This used to name the shell row, which no longer exists: a shell is the
-// machine's, not a runner.
 func TestOnlyClaudeIsGivenClaudesFlag(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real sqlite database on disk")
@@ -104,8 +99,7 @@ func TestAnExistingClaudeRowIsBackfilled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Put the row back the way it was before this change, and forget the
-	// migration, so reopening has to do the work again.
+	// Put the row back and forget the migration, so reopening has to do the work again.
 	if _, err := s.db.Exec(
 		`UPDATE harness SET args = '[]', resume_args = '["--resume","{resume}"]'
 		   WHERE id = 'claude'`); err != nil {
@@ -123,7 +117,7 @@ func TestAnExistingClaudeRowIsBackfilled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 
 	h, err := reopened.Harness("claude")
 	if err != nil {
@@ -167,7 +161,7 @@ func TestAnEditedClaudeRowIsLeftAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 
 	h, err := reopened.Harness("claude")
 	if err != nil {

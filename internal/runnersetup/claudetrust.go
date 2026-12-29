@@ -11,32 +11,19 @@ import (
 	"time"
 )
 
-// Claude Code's folder trust, written at launch. See backlog-2 item 67 and
-// docs/runtime/runner-setup-design.md.
+// Claude Code's folder trust, written at launch, because a launch into a new folder stops at "Do you trust the files in
+// this folder?" with nobody watching. See docs/runtime/runner-setup-design.md.
 //
-// A launch into a folder claude has never seen stops at "Do you trust the files
-// in this folder?", and the first thing typed into the card answers it "No,
-// exit". Nobody is watching a launched card's terminal, and on a remote room
-// every worktree is new, so the card died "failed to start".
+// Measured from the shipped binary (2.1.284):
 //
-// MEASURED FROM THE SHIPPED BINARY (2.1.284), not from the docs:
-//
-//   - Trust is `projects[<path>].hasTrustDialogAccepted: true` in the global
-//     config, `~/.claude.json`. `CLAUDE_CONFIG_DIR` moves it, and a legacy
-//     `<config dir>/.config.json` wins when it exists.
-//   - The key is the absolute path, with forward slashes on Windows. Claude
-//     walks up from the cwd to the git root looking for one, and outside a git
-//     repository all the way to the filesystem root. That walk is why home and
-//     a filesystem root are never written: either would trust every folder
-//     under it that is not in a repository.
-//   - Every claude session writes this file, under a proper-lockfile lock: a
-//     directory at `<file>.lock`, stale after ten seconds. Under the lock it
-//     re-reads the file and merges its change into `projects`. So atrium takes
-//     the same lock, re-reads, adds its entry and renames a new file into
-//     place. A session writing after that reads the entry back and keeps it.
-//   - `CLAUDE_CODE_SANDBOXED` also skips the dialog, and was not used. It
-//     trusts every folder the session ever moves to and changes how project
-//     permission rules are gated, where this trusts one folder.
+//   - Trust is `projects[<path>].hasTrustDialogAccepted: true` in the global config, `~/.claude.json`.
+//     `CLAUDE_CONFIG_DIR` moves it, and a legacy `<config dir>/.config.json` wins when it exists.
+//   - The key is the absolute path, with forward slashes on Windows. Claude walks up from the cwd to the git root
+//     looking for one, and outside a git repository to the filesystem root. So home and a filesystem root are never
+//     written: either would trust every folder under it that is not in a repository.
+//   - Every claude session writes this file under a proper-lockfile lock: a directory at `<file>.lock`, stale after ten
+//     seconds. Atrium takes the same lock, re-reads, adds its entry and renames a new file into place.
+//   - `CLAUDE_CODE_SANDBOXED` also skips the dialog, but trusts every folder the session moves to, so it is not used.
 
 // claudeLockStale is proper-lockfile's default, which is what claude uses.
 const claudeLockStale = 10 * time.Second
@@ -112,16 +99,11 @@ func tooWideToTrust(env Env, cwd string) bool {
 	return false
 }
 
-// lockClaudeConfig takes claude's own lock on its config file, the way
-// proper-lockfile does: a directory beside it, made atomically. A lock older
-// than claude's stale limit belongs to a session that died holding it.
+// lockClaudeConfig takes claude's own lock on its config file, the way proper-lockfile does: a directory beside it,
+// made atomically. A lock older than claude's stale limit belongs to a session that died holding it.
 //
-// On Windows a directory that was just removed stays "delete pending" while
-// another handle to it is open, and Mkdir on that name answers ACCESS_DENIED
-// (not EEXIST) for that moment. A waiter's own os.Stat of the lock opens such a
-// handle. So a denied Mkdir is a lock still being released: it is retried
-// inside the same wait, and only if it is still denied when the wait ends is it
-// reported, as the permission error it then is.
+// On Windows a directory that was just removed can answer ACCESS_DENIED to Mkdir while another handle to it is open. So
+// a denied Mkdir is retried inside the same wait, and reported only when it is still denied at the end.
 func lockClaudeConfig(env Env, path string) (unlock func(), err error) {
 	lock := path + ".lock"
 	limit, mkdir := env.lockWait, env.mkdirLock

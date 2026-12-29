@@ -1,11 +1,6 @@
-// Times each reply on the phone page, for finding where the seconds between the beep and the text go. Off unless the
-// replytime switch is on (the board's experimental features, or `/m?replytime=1` on the phone, `=0` to end it).
-//
-// A record opens when a card's `output_at` moves, which is the room saying a reply is stored. Every step after it is
-// stamped with the clock and whether the page was visible: how the page learned (stream event or list read), the beep,
-// each replies read with its start and duration, the render of the thread, and the page leaving or coming to the front.
-// It is sent to the room as one `[replytime]` line when the thread has rendered after a read that started once the page
-// knew, or after 30 s with no render. A send that fails waits for the next one.
+// Times each reply on the phone page. Off unless the replytime switch is on (or `/m?replytime=1`, `=0` to end it). A
+// record opens when a card's `output_at` moves, and every step after it is stamped with the clock and whether the page
+// was visible.
 (function () {
   "use strict";
 

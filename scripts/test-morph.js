@@ -1,20 +1,10 @@
-// What the reconciler actually DOES, run rather than read.
+// Runs the board's reconciler. `check-morph.js` checks the shape of the code.
 //
-// `check-morph.js` beside this one checks the shape of the code. This runs it.
-// The claim being tested is not "the board still draws": it is that a row
-// nobody changed comes out of a repaint as THE SAME OBJECT, never written to,
-// because that object is what is holding the scroll position, the text
-// selection and the focus. A reconciler that rebuilds a row it could have kept
-// looks identical on screen and has the original bug.
+// A row nobody changed must come out of a repaint as the same object, never written to, because that object holds the
+// scroll position, the text selection and the focus.
 //
-// There is no browser here and this repo has no npm dependencies, so the tiny
-// piece of DOM the reconciler touches is implemented below and the real
-// functions are lifted out of `index.html` and run against it. That is a
-// narrower test than a browser, and it is the part a browser would not tell
-// you anyway: whether a node survived, or was replaced by an identical one.
-//
-// The fixture markup is deliberately simple. The parser here understands
-// tags, double-quoted attributes and text, which is all these cases need.
+// This repo has no npm dependencies, so the piece of DOM the reconciler touches is implemented below and the real
+// functions are lifted out of the board's scripts.
 const fs = require("fs");
 
 let bad = 0;
@@ -35,8 +25,7 @@ class Node {
     this.previousSibling = null;
     this.firstChild = null;
     this.lastChild = null;
-    // Every write the reconciler makes to this node, so a test can assert
-    // that an unchanged row was LEFT ALONE and not merely left looking right.
+    // Every write the reconciler makes to this node, so a test can assert that an unchanged row was left alone.
     this.writes = [];
   }
   get childNodes() {
@@ -124,9 +113,7 @@ class Element extends Node {
   }
 }
 
-// Tags, double-quoted attributes and text. Nothing self-closing, no voids:
-// the fixtures below do not need them and a parser that guesses is worse than
-// one that refuses.
+// Tags, double-quoted attributes and text. Nothing self-closing, no voids: the fixtures do not need them.
 function parseInto(root, html) {
   const stack = [root];
   const token = /<\/([a-zA-Z0-9]+)\s*>|<([a-zA-Z0-9]+)((?:\s+[a-zA-Z0-9-]+="[^"]*")*)\s*>/g;
@@ -156,9 +143,7 @@ const document = { createElement: (tag) => new Element(tag) };
 
 // ── the real functions, lifted out of the board ─────────
 
-// The board's scripts, concatenated in the order the page loads them. The
-// reconciler is in one of them and this does not care which: what it needs is
-// the text between the two markers, wherever it now lives.
+// The board's scripts, concatenated in the order the page loads them.
 const page = require("./board-source.js").boardScript();
 const from = page.indexOf("function setHTML(el, html) {");
 const to = page.indexOf("// `scrollParent` lived here.");
@@ -194,8 +179,7 @@ const card = (id, age, title) =>
   is(setHTML(el, html), false, "a repaint from the same markup is skipped outright");
 }
 
-// 2. THE CASE THE WHOLE THING IS FOR. One age ticked. The card survives, its
-//    title is untouched, and only the chip's text is written.
+// 2. One age ticked. The card survives, its title is untouched, and only the chip's text is written.
 {
   const el = board(card("a", "3s", "one") + card("b", "9s", "two"));
   const first = el.firstChild;
@@ -245,11 +229,8 @@ const card = (id, age, title) =>
   is(a.writes.length + b.writes.length, 0, "neither was written to");
 }
 
-// 6. A card moves between columns. Keys are matched WITHIN A PARENT, so this
-//    one card is rebuilt under its new column, which is correct: it is the
-//    change. What matters is that the two COLUMNS are keyed as well, so
-//    neither of them is rebuilt around it and the scroll in the one you are
-//    reading does not move because something landed in the other.
+// 6. A card moves between columns. Keys are matched within a parent, so this one card is rebuilt under its new column.
+// The two columns are keyed as well, so neither is rebuilt around it and the scroll does not move.
 {
   const el = board(
     `<section data-column="ready">${card("a", "3s", "one")}</section>` +
@@ -307,9 +288,8 @@ const card = (id, age, title) =>
   is(second.firstChild.nodeValue, "three", "the changed one was updated in place");
 }
 
-// 11. An unkeyed node is never matched against a keyed one. A separator drawn
-//     between the pinned rows and the rest moves as the pinned count changes,
-//     and matching it to a card would rewrite a card into a separator.
+// 11. An unkeyed node is never matched against a keyed one, or a separator that moves as the pinned count changes would
+// be rewritten from a card.
 {
   const el = board(card("a", "3s", "one") + `<div class="pinbreak">the rest</div>` +
     card("b", "9s", "two"));
@@ -352,11 +332,8 @@ const card = (id, age, title) =>
   is(el.childNodes.length, 1, "and comes back");
 }
 
-// 15. A key comes back on a DIFFERENT KIND of node, which is what a group
-//     drawn as a flat list one poll and as a collapsible the next looks like.
-//     The one that goes must not take the reconciler's place in the list with
-//     it, or everything after it lands in the wrong order and the nodes it was
-//     supposed to replace are never removed.
+// 15. A key comes back on a different kind of node, as when a flat list becomes a collapsible. The one that goes must
+// not take the reconciler's place in the list with it, or everything after it lands in the wrong order.
 {
   const el = board(`<div data-id="g">one</div>` + card("a", "3s", "one") +
     card("b", "9s", "two"));
@@ -383,10 +360,8 @@ const card = (id, age, title) =>
   is(el.lastChild, b, "and the row below kept its element");
 }
 
-// 17. And the same again with a row LEAVING after it, which is the shape that
-//     actually catches a stranded cursor: everything past the replacement is
-//     appended to the end, so the row that should have gone is never reached
-//     and stays on the board looking current.
+// 17. The same again with a row leaving after it, which catches a stranded cursor: the row that should have gone is
+// never reached and stays.
 {
   const el = board(`<div data-id="g">one</div>` + card("a", "3s", "one") +
     card("x", "1s", "gone"));

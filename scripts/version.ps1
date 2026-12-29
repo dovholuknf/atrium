@@ -1,5 +1,5 @@
-# What this checkout calls itself, for the PowerShell scripts. The same rule as scripts/version.sh, which is the one
-# to read, and it exists because bash on a Windows PATH may be the WSL stub.
+# What this checkout calls itself, for the PowerShell scripts, because bash on a Windows PATH may be the WSL stub. The
+# same rule as scripts/version.sh.
 #
 #   scripts\version.ps1            the tag on HEAD without its v, else <base>+<shorthash>
 #   scripts\version.ps1 commit     the full commit, or empty

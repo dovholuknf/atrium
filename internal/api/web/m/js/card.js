@@ -1,10 +1,4 @@
-// The card view: a full-height sheet opened by a tap. The browser's back button closes it, through history state, so
-// the back gesture feels native.
-//
-// Top to bottom: the name and the Recap control, anything held or reported for the operator, the last replies as a
-// conversation (with the operator's own messages among them), the open questions, the permission rows (`#m-perms`, perms.js), and the composer pinned
-// under it all (`#m-compose`, compose.js). The live "working" line (`#m-working`) sits between the thread and the
-// composer, where the eye lands. Those two files are another worker's, so every call to them is guarded.
+// The card view: a full-height sheet opened by a tap, closed by the browser's back button through history state.
 (function () {
   "use strict";
 
@@ -20,9 +14,8 @@
   let turnKey = "";
   // The room's `output_at`: the last reply with text, mid-turn too. Absent keeps the last one seen.
   let outAt = "";
-  // `output_at` can stay empty on a row whose room does not report it, so the thread is also read when the card's
-  // `last_activity_at` or `prompted_at` moves. At most one read per ACT_GAP, the last change always read (trailing edge),
-  // and nothing on a timer when nothing moved.
+  // `output_at` can stay empty when a room does not report it, so the thread is also read when `last_activity_at` or
+  // `prompted_at` moves. At most one read per ACT_GAP, with the last change always read.
   const ACT_GAP = 5000;
   let actKey = "", lastRead = 0, actTimer = 0;
   const actOf = t => t ? (t.last_activity_at || "") + "|" + (t.prompted_at || "") : "";
@@ -45,9 +38,9 @@
       (room ? '<span class="pill room">' + U.esc(room) + "</span>" : "") + "</p>" + recapBtnHTML(t);
   }
 
-  // The notice for a message held by text on the card's input line, with that text and a button that throws it away.
-  // `heldLine.from` says where the text came from: "model" is the whole line as atrium followed it, "screen" is the prompt
-  // row read off the terminal and may be cut short, "" is nothing readable.
+  // The notice for a message held by text on the card's input line, with a button that throws that text away.
+  // `heldLine.from`: "model" is the whole line as atrium followed it, "screen" was read off the terminal and may be cut
+  // short, "" is nothing readable.
   const BLOCKED = "There appears to be text in a terminal that is blocking this message. Would you like to force that clear now? Any text will be lost.";
   let heldLine = { id: "", text: "", from: "", busy: false, err: "" };
   function blockedHTML(t) {
@@ -130,9 +123,8 @@
     const room = window.mNet.roomOf(t.id) || t.room || "";
     return nm.main + (room ? "@" + room : "");
   }
-  // The block under the thread draws the last turn's Open Questions, so that turn's own text stops short of them. Only a
-  // trailing section is cut (the heading, as the store reads it, and then nothing but blanks, rules, numbered items and
-  // their indented lines to the end), so a message that says more after its questions keeps every word.
+  // The block under the thread draws the last turn's Open Questions, so they are cut from that turn's text. Only a
+  // trailing section is cut, so a message that says more after its questions keeps every word.
   const OQ_HEAD = /^\s*(#{1,6}\s*)?(\*\*|__)?\s*open questions\s*:?\s*(\*\*|__)?\s*:?\s*$/i;
   const OQ_TAIL = /^(\s*|\s*(-{3,}|\*{3,}|_{3,})\s*|\s{0,3}\d{1,2}[.)]\s+.*|\s+\S.*)$/;
   function withoutOpenQuestions(text) {
@@ -142,11 +134,8 @@
     if (at < 0 || !lines.slice(at + 1).every(l => OQ_TAIL.test(l))) return text;
     return lines.slice(0, at).join("\n").replace(/\s+$/, "").replace(/\n\s*(-{3,}|\*{3,}|_{3,})$/, "").replace(/\s+$/, "");
   }
-  // Whether questionsHTML draws a list for this card: the same test, so a hidden section is always shown somewhere.
-  function questionsDrawn(t) {
-    const s = t.seen || {};
-    return s.answered === false && (s.open_questions || []).length > 0;
-  }
+  // Whether questionsHTML draws this card's open questions: the same test, so a hidden section is always shown somewhere.
+  function questionsDrawn(t) { return window.mAnswers.shows(t); }
 
   function replyHTML(r, screen, who, cut) {
     const text = cut ? withoutOpenQuestions(r.text) : r.text;
@@ -229,20 +218,70 @@
     return st === "pending" ? "sending" : st === "failed" ? "not sent" : st === "queued" ? "queued" : "sent";
   }
 
+  // A hook delivers mid-turn, when no reply lands and the thread is not read again. The room publishes the card on every
+  // delivery, so each new row asks which messages still wait. The row's own count cannot say: it holds peers' too.
+  let askedRow = null, askedMsg = "", asking = false;
+  async function checkQueued(t) {
+    const mine = readSent(t.id).filter(m => m.kind === "queued" && m.msg).pop();
+    if (!mine || asking || (askedRow === t && askedMsg === mine.msg)) return;
+    askedRow = t; askedMsg = mine.msg; asking = true;
+    let r = null;
+    try { r = await window.mNet.api("/v1/tasks/" + encodeURIComponent(t.id) + "/messages"); } catch (e) {}
+    asking = false;
+    if (r) {
+      const waiting = new Set((r.messages || []).map(m => m.id));
+      const a = readSent(t.id);
+      const got = a.filter(m => m.kind === "queued" && m.msg && !waiting.has(m.msg));
+      got.forEach(m => { m.kind = "delivered"; });
+      if (got.length) {
+        try { localStorage.setItem(sentKey(t.id), JSON.stringify(a)); } catch (e) {}
+        if (isOpen(t.id)) paintReplies();
+      }
+      if (!waiting.has(mine.msg)) { try { window.dispatchEvent(new CustomEvent("m-delivered", { detail: { id: t.id } })); } catch (e) {} }
+    }
+    paintWorkingNow();
+  }
+
   function paintWorking(t) {
+    checkQueued(t);
     const w = workingOf(t), sent = sentOf(t);
     const tool = t.activity && t.activity.what === "tool";
-    const sig = sent + "|" + (w ? (tool ? "tool:" : "") + w : "");
+    const st = w && stopping && stopping.id === t.id ? stopping.state : "";
+    if (!w && stopping && stopping.id === t.id) clearStopping();
+    const sig = sent + "|" + (w ? (tool ? "tool:" : "") + w : "") + "|" + st;
     if (els.working.dataset.sig === sig) return;
     els.working.dataset.sig = sig;
     els.working.hidden = !w && !sent;
-    els.working.innerHTML = (sent ? '<span class="wk-sent">' + U.esc(sent) + "</span>" : "") + (sent && w ? '<span class="wk-dot">&middot;</span>' : "") +
-      (w ? '<span class="wk-spin" aria-hidden="true"></span><span class="wk-what">' + (tool ? '<span class="wk-verb">running</span> ' : "") + U.esc(w) + "</span>" : "");
+    els.working.querySelector(".wk-note").innerHTML = (sent ? '<span class="wk-sent">' + U.esc(sent) + "</span>" : "") + (sent && w ? '<span class="wk-dot">&middot;</span>' : "");
+    // The pill is changed in place, never redrawn, so a tap that spans an update still lands on it.
+    const pill = document.getElementById("m-interrupt"), off = st === "stopping";
+    pill.hidden = !w;
+    pill.disabled = off;
+    pill.querySelector(".wk-what").innerHTML = off ? "stopping&hellip;" : (tool ? '<span class="wk-verb">running</span> ' : "") + U.esc(w);
+    pill.querySelector(".wk-do").textContent = off ? "" : st === "failed" ? "not stopped" : "tap to stop";
+  }
+  // A tap on the pill, the same as Esc in the card's terminal on the desktop board. The pill says stopping until the
+  // turn ends. A turn that goes on past STOP_WAIT gets its stop back.
+  const STOP_WAIT = 8000;
+  let stopping = null;   // { id, state: "stopping" | "failed", timer }
+  function clearStopping() { if (stopping) clearTimeout(stopping.timer); stopping = null; }
+  function setStopping(id, state) {
+    clearStopping();
+    const s = stopping = { id, state, timer: 0 };
+    s.timer = setTimeout(() => { if (stopping === s) { stopping = null; paintWorkingNow(); } }, STOP_WAIT);
+    paintWorkingNow();
+  }
+  async function interrupt() {
+    const t = openId && window.mStore.card(openId);
+    if (!t || (stopping && stopping.id === t.id && stopping.state === "stopping")) return;
+    setStopping(t.id, "stopping");
+    const mine = stopping;
+    try { await window.mNet.api("/v1/tasks/" + encodeURIComponent(t.id) + "/interrupt", { method: "POST", body: "{}" }); }
+    catch (e) { if (stopping === mine) setStopping(t.id, "failed"); }
   }
 
-  // ── what the operator sent ───────────────────────────────────────────────
-  // The replies endpoint returns the session's own text only, so the operator's messages are kept on this device, per
-  // card, from what compose.js sent, and put among the replies by time.
+  // What the operator sent. The replies endpoint returns the session's own text only, so these are kept on this device,
+  // per card, and put among the replies by time.
   const SENT = "atrium.msent.";
   const SENT_KEEP = 20;
   function sentKey(id) { return SENT + window.mNet.bareId(id); }
@@ -274,18 +313,18 @@
       live.sort((x, y) => y.last - x.last).slice(SENT_CARDS).forEach(r => localStorage.removeItem(r.k));
     } catch (e) {}
   }
-  function noteSent(id, text, kind) {
+  function noteSent(id, text, kind, msg) {
     if (!id || !text) return;
     const a = readSent(id);
     let t = String(text);
     if (t.length > SENT_CUT) t = t.slice(0, SENT_CUT) + "\n[cut here, the rest was sent but is not kept]";
-    a.push({ at: new Date().toISOString(), text: t, kind: kind === "queued" ? "queued" : "sent" });
+    a.push({ at: new Date().toISOString(), text: t, kind: kind === "queued" ? "queued" : "sent", msg });
     try { localStorage.setItem(sentKey(id), JSON.stringify(a.slice(-SENT_KEEP))); } catch (e) {}
     pruneSent();
     if (isOpen(id)) { stick = true; syncAnchor(); paintReplies(); paintWorkingNow(); toEnd(true); }
   }
   function isOpen(id) { return !!openId && window.mNet.bareId(id) === window.mNet.bareId(openId); }
-  window.addEventListener("m-sent", e => { const d = e.detail || {}; noteSent(d.id, d.text, d.kind); });
+  window.addEventListener("m-sent", e => { const d = e.detail || {}; noteSent(d.id, d.text, d.kind, d.msg); });
 
   // A message on its way, in memory only: pending while the room has not answered, and not sent when it failed, with
   // its text back in the composer. An answered one becomes the kept row above, carrying delivered or queued.
@@ -301,7 +340,7 @@
     if (isOpen(d.id)) { if (d.state === "pending") { stick = true; syncAnchor(); } paintReplies(); paintWorkingNow(); if (d.state === "pending") toEnd(true); }
   });
 
-  const OWN_TAG = { pending: "sending", failed: "not sent, back in the box", sent: "delivered", queued: "queued" };
+  const OWN_TAG = { pending: "sending", failed: "not sent, back in the box", sent: "delivered", queued: "queued", delivered: "delivered" };
   function ownHTML(m) {
     const st = m.state || m.kind || "";
     const k = entryKey(m.at, m.text);
@@ -311,11 +350,10 @@
 
   function questionsHTML(t) {
     const s = t.seen || {};
-    if (s.answered !== false) return "";
-    const qs = s.open_questions || [];
-    if (!qs.length && !s.questions_unparsed) return "";
-    const body = qs.length ? window.mAnswers.html(t) : '<p class="quiet">Its last turn asked questions atrium could not read. Look at the terminal.</p>';
-    return body ? '<section class="block questions"><h2>Open questions' + (qs.length ? ' <span class="q-hint">(tap one to answer)</span>' : "") + "</h2>" + body + "</section>" : "";
+    // Answers picked or typed and not sent are drawn even when the turn that asked is over.
+    const held = window.mAnswers.html(t);
+    const body = held || (s.answered !== false || (s.open_questions || []).length || !s.questions_unparsed ? "" : '<p class="quiet">Its last turn asked questions atrium could not read. Look at the terminal.</p>');
+    return body ? '<section class="block questions"><h2>Open questions' + (held ? ' <span class="q-hint">(tap one to answer)</span>' : "") + "</h2>" + body + "</section>" : "";
   }
 
   // The operator's messages from the oldest reply shown on, in time order with the replies.
@@ -345,13 +383,14 @@
   const opsOf = got => (Array.isArray(got.prompts) ? got.prompts : []).filter(p => p && p.at && p.kind !== "peer" && p.kind !== "command");
   // A queued say is typed once a woken session is ready, which can be minutes after it was sent.
   function ownArrived(m, ops) {
-    const late = (m.state || m.kind) === "queued" ? Infinity : 60000;
-    return ops.some(p => { const d = U.ts(p.at) - U.ts(m.at); return sameText(p.text, m.text) && d >= -60000 && d <= late; });
+    const held = /^(queued|delivered)$/.test(m.state || m.kind), late = held ? Infinity : 60000;
+    // One hook hands over every waiting message as one prompt, a blank line between them.
+    const has = p => sameText(p.text, m.text) || (held && ("\n\n" + String(p.text).trim() + "\n\n").includes("\n\n" + String(m.text).trim() + "\n\n"));
+    return ops.some(p => { const d = U.ts(p.at) - U.ts(m.at); return has(p) && d >= -60000 && d <= late; });
   }
 
-  // ── older replies ──────────────────────────────────────────────────────
-  // Per card: the pages read before the latest window, the room's cursor for the next one, and whether a read is in
-  // flight or failed. The cursor is passed back exactly as the room gave it, never worked out from a timestamp.
+  // Older replies, per card: the pages read, the room's cursor for the next one, and whether a read is in flight or
+  // failed. The cursor is passed back exactly as the room gave it.
   const olderOf = new Map();
   function older(id) {
     const b = window.mNet.bareId(id);
@@ -419,7 +458,8 @@
       els.head.innerHTML = '<h1 class="c-name">This card is gone</h1><p class="c-sub">It was removed or its room went away.</p>';
       els.notices.innerHTML = els.replies.innerHTML = els.extras.innerHTML = "";
       els.working.hidden = true;
-      els.working.dataset.sig = "";
+      // A row that comes back is drawn again, not taken for what is already on screen.
+      els.head.dataset.sig = els.notices.dataset.sig = els.replies.dataset.sig = els.extras.dataset.sig = els.working.dataset.sig = "";
       return;
     }
     const head = headHTML(t);
@@ -427,7 +467,7 @@
     const not = noticesHTML(t);
     if (els.notices.dataset.sig !== not) { els.notices.innerHTML = not; els.notices.dataset.sig = not; }
     const ex = questionsHTML(t);
-    if (els.extras.dataset.sig !== ex) { els.extras.innerHTML = ex; els.extras.dataset.sig = ex; }
+    if (els.extras.dataset.sig !== ex) { window.mAnswers.draw(els.extras, ex, t.id); els.extras.dataset.sig = ex; }
     const rc = recapSheetHTML(t);
     if (els.recap.dataset.sig !== rc) {
       els.recap.innerHTML = rc;
@@ -440,12 +480,10 @@
     if (full) paintReplies();
   }
 
-  // ── staying at the newest message ────────────────────────────────────────
-  // THE RULE. The thread follows its end only while the reader is at the very bottom. The moment a finger, wheel, key or
-  // pointer touches the thread, or it is more than LEAVE px above the bottom, following STOPS and stays stopped until
-  // the reader is back at the very bottom (within AT_END px) themselves or taps the jump arrow. Nothing the page does
-  // moves a reader: output arriving, a reply re-read, the activity row, images, the pinch size. And nothing scrolls the
-  // thread while a touch is down, for about 300 ms after it lifts (a finger's momentum), or while a scroll is running.
+  // Staying at the newest message. The thread follows its end only while the reader is within AT_END px of it. Any
+  // touch, or a scroll past LEAVE px, stops that until the reader returns to the bottom or taps the jump arrow. Nothing
+  // the page does moves a reader, and nothing scrolls the thread while a touch is down, for about 300 ms after it, or
+  // while a scroll is running.
   let stick = true;
   const LEAVE = 24, AT_END = 2, MOMENTUM = 300;
   let touching = false, touchEndAt = 0, lastScrollAt = 0, progUntil = 0, progAt = 0, lastTop = 0, progTop = -1, order = 0, progOrd = 0, userOrd = 0;
@@ -463,10 +501,8 @@
     setTop(els.scroll.scrollHeight);
     els.jump.hidden = true;
   }
-  // While a message is being typed the thread holds still. The composer growing a line, the keyboard coming or going
-  // and every keystroke change the room around the thread, and none of them is a reason to move it. The place it had
-  // when typing began (or where the operator last scrolled it to) is put back after each of those, and stick-to-bottom
-  // is not run. Sending, the jump control, leaving the box and emptying it end it, and the next input pins again.
+  // While a message is being typed the thread holds still. The composer and the keyboard change the room around it, so
+  // its place is put back after each change.
   let typing = false, pinTop = 0;
   function pinned() { if (typing && els && !active() && els.scroll.scrollTop !== pinTop) setTop(pinTop); return typing; }
   function typingOn() { if (!typing && els) { typing = true; pinTop = els.scroll.scrollTop; } }
@@ -479,14 +515,12 @@
     toEnd();
     requestAnimationFrame(() => { if (stick && els) toEnd(); });
   }
-  // Only a scroll the operator made lets go of the end. Layout growth, a restored position or scroll anchoring also
-  // fire scroll events, and none of them is a decision to stop following. A touch, wheel, key or drag marks the
-  // scrolls that follow it as the operator's, and a finger's momentum is covered by the window after it.
+  // Only a scroll the operator made lets go of the end, because layout growth and restored positions fire scroll events
+  // too. A touch, wheel, key or drag marks the scrolls that follow it, and a window after it covers a finger's
+  // momentum.
   let userAt = 0;
-  // ── pinch is text size ───────────────────────────────────────────────────
-  // The browser's own pinch is off (viewport and touch-action). Two fingers on the thread change --m-fs, the message
-  // font size, within 11 to 24 px, kept on this device. The text reflows, the header, composer and buttons keep their
-  // size, and the message under the fingers stays where it is.
+  // Pinch is text size. The browser's own pinch is off, and two fingers change --m-fs within 11 to 24 px, kept on this
+  // device. The message under the fingers stays where it is.
   const FS_KEY = "atrium.mfs", FS_MIN = 11, FS_MAX = 24, FS_DEF = 14;
   function setFs(px) {
     const v = Math.max(FS_MIN, Math.min(FS_MAX, Math.round(px * 10) / 10));
@@ -549,12 +583,9 @@
     ["gesturestart", "gesturechange"].forEach(n => el.addEventListener(n, e => e.preventDefault()));
   }
 
-  // A touch, pointer, wheel or key in the thread lets go of the end at once, before any scroll event.
-  // ── pull down at the very top to reload ──────────────────────────────────
-  // The thread keeps the browser's own pull-to-refresh out (overscroll is contained so a drag at its top does not chain to
-  // the page), so the card has its own: a single finger that goes down at scrollTop 0 and is dragged down far enough
-  // reloads the page. Never from mid-thread, never while older entries are being read, never with a sheet or the picker
-  // open, and it never moves the thread, so it cannot meet the follow rules.
+  // Pull down at the very top to reload. The thread keeps the browser's own pull-to-refresh out, so the card has its
+  // own. Only a single finger that goes down at scrollTop 0, never while older entries are being read or with a sheet
+  // or the picker open. It never moves the thread.
   const PULL_AT = 80;
   function olderBusy() { return typeof older === "function" && !!openId && older(openId).busy; }
   // A message going out or a file going up is lost by a reload: the box is already empty and nothing is left to retry.
@@ -593,10 +624,8 @@
     els.scroll.addEventListener("touchcancel", reset);
   }
 
-  // ── pull up at the very end to reload ────────────────────────────────────
-  // The same reload from the other end, but never on release: a single finger that goes down on a thread already at
-  // its end and is dragged up far enough leaves a tap to reload button, which any scroll, a tap elsewhere or a few seconds
-  // take away. Only the thread listens, so the composer, the mic and attach never start one.
+  // Pull up at the very end shows a tap to reload button, never a reload on release. Any scroll, a tap elsewhere or a
+  // few seconds take it away.
   const PULLUP_AT = 80, PULLUP_TAP_MS = 4000;
   function pullUpInit() {
     const ind = q("m-pullup");
@@ -677,10 +706,8 @@
   }
   function onScroll() {
     if (!els || !openId) return;
-    // A scroll event the page made itself is not the reader's. It does not make the thread look busy and does not
-    // let go of the end. A reader's scroll up does: past LEAVE px from the bottom.
-    // On a slow machine the event of our own scroll can arrive after the short window, so it is also known by the place
-    // it left the thread at: an event that finds the thread exactly where the page put it is the page's, not the reader's.
+    // A scroll event the page made itself is not the reader's. On a slow machine it can arrive after the short window,
+    // so an event that finds the thread where the page put it is the page's too.
     mmSync();
     const mine = userOrd < progOrd && (Date.now() < progUntil || Math.abs(els.scroll.scrollTop - progTop) < 1);
     const moved = els.scroll.scrollTop - lastTop;
@@ -754,10 +781,8 @@
     if (!t) return;
     const html = repliesHTML(t, cache.get(openId));
     if (els.replies.dataset.sig === html) { timeRender(); settle(); return; }
-    // Not under a selection: a redraw replaces every node, so the text being selected would be lost. It is drawn when
-    // the selection goes (selectionchange).
-    // A selection left after a native copy would hold it for good, so the hold ends when the composer takes focus (the
-    // browser moves the selection into the box, and selectionchange draws) or, failing that, after a minute (releaseHold).
+    // Not under a selection, because a redraw replaces every node. Drawn when the selection goes. A selection left
+    // after a native copy ends when the composer takes focus, or after a minute (releaseHold).
     if (selecting()) { heldBySel = true; if (!holdTimer) holdTimer = setTimeout(releaseHold, HOLD_MAX); return; }
     if (!stick && active()) {
       if (!paintLater) paintLater = setTimeout(() => { paintLater = 0; if (els && openId) paintReplies(); }, 150);
@@ -783,9 +808,8 @@
     mmSync();
   }
 
-  // ── my messages ──────────────────────────────────────────────────────────
-  // A small icon by the scrollbar opens up and down arrows over the operator's own bubbles (`.reply.mine`: typed here or
-  // on the terminal, never a peer's or a command). A jump is the reader's choice, so it lets go of the end like a scroll.
+  // A small icon by the scrollbar opens up and down arrows over the operator's own bubbles (`.reply.mine`). A jump lets
+  // go of the end, as a scroll does.
   const MM_SLACK = 8;
   function mmList() {
     const top = els.scroll.getBoundingClientRect().top - els.scroll.scrollTop;
@@ -1007,9 +1031,8 @@
     else closeNow();
   }
 
-  // ── the card picker: the other cards, filtered, one tap to go there ──
-  // Running and needs-you by default, so a long list of finished cards does not bury the live ones. The chips at the top
-  // change that, and the choice is kept on this device. A search box shows when the list is long.
+  // The card picker: the other cards, running and needs-you by default. The choice is kept on this device. A search box
+  // shows when the list is long.
   const PICK_KEY = "atrium.mswitch", PICK_LONG = 12;
   const PICK_CHIPS = [["running", "running"], ["needs", "needs you"], ["ready", "ready"], ["done", "done"], ["all", "all"]];
   function pickSet() {
@@ -1105,9 +1128,8 @@
     try { history.replaceState({ mcard: id, direct }, "", at || location.href); } catch (e) {}
   }
 
-  // ── the card's address ───────────────────────────────────────────────────
-  // `/m/alias/<alias>` and `/m/room/<room>/<name>` open a card, the phone's side of the card URLs. Names
-  // are compared the way the resolver does, without a leading `@` and in lower case. The lookup is one read per open.
+  // `/m/alias/<alias>` and `/m/room/<room>/<name>` open a card. Names are compared the way the resolver does, without a
+  // leading `@` and in lower case.
   const enc = encodeURIComponent;
   const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   const nameOf = s => String(s || "").replace(/^@/, "").toLowerCase();
@@ -1235,9 +1257,7 @@
     say("@" + (s.alias || s.name) + " is on more than one room", rows, s);
   }
 
-  // ── the keyboard ─────────────────────────────────────────────────────────
-  // The layout follows the visual viewport, so the composer stays above the keyboard where the browser does not
-  // resize the layout for it (iOS).
+  // The layout follows the visual viewport, so the composer stays above the keyboard on iOS.
   function followViewport() {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -1287,7 +1307,8 @@
     els.head.addEventListener("click", e => { if (e.target.closest && e.target.closest("#m-recap-open")) openRecap(); });
     els.notices.addEventListener("click", e => { if (e.target.closest && e.target.closest("#m-force-clear")) forceClear(); });
     els.replies.addEventListener("click", e => { if (e.target.closest && e.target.closest("#m-older")) loadOlder(); });
-    window.mAnswers.bind(els.extras, () => { const t = openId && window.mStore.card(openId); return t ? { id: t.id, qs: (t.seen && t.seen.open_questions) || [] } : null; }, () => paint(false));
+    q("m-interrupt").addEventListener("click", interrupt);
+    window.mAnswers.bind(els.extras, () => (openId && window.mStore.card(openId)) || null, () => paint(false));
     els.recap.addEventListener("click", e => {
       if (e.target.id === "m-recap-back" || (e.target.closest && e.target.closest("#m-recap-close"))) closeRecap();
     });

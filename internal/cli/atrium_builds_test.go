@@ -4,12 +4,7 @@ import (
 	"testing"
 )
 
-// A NAME THAT DOES NOT PARSE IS SKIPPED, NOT GUESSED AT.
-//
-// The platform is read from the filename and nothing checks it afterwards: the
-// room trusts the hub about what a binary is for. So a name this cannot read
-// must produce no offer at all. Guessing would mean a room swapping in a
-// binary for another operating system and not starting again.
+// A room trusts the hub about a binary's platform, so a wrong guess would swap in one that cannot start.
 func TestOnlyWellNamedBuildsAreOffered(t *testing.T) {
 	for _, c := range []struct {
 		name       string

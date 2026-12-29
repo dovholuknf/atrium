@@ -10,44 +10,22 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/rolebin"
 )
 
-// WHICH BINARY GOES INTO settings.json.
-//
-// DO NOT ANSWER THIS WITH `os.Executable()`. That is right in exactly one
-// place, inside the daemon, where it is the daemon. Everywhere else it is the
-// binary somebody TYPED, so `atrium hook install` run from a fresh build writes
-// the build directory's path, the daemon is running from somewhere else, and
-// every hook reads as pointing elsewhere. Rebuilding puts the drift back.
-//
-// The identity is the running daemon's binary, which the daemon records in the
-// location file every hook already reads to find the port. A room is a daemon
-// for this purpose, and it runs the same `atrium` binary the hooks run.
+// Which binary goes into settings.json: the running daemon's, not os.Executable(). Outside the daemon that is whatever
+// build somebody typed, and every hook would then point away from the daemon.
 //
 // Resolution, in order:
 //
 //  1. `ATRIUM_HOOK_EXE`.
 //  2. The running daemon's own path, from ATRIUM_LOCATION's file or the default location file.
-//  3. The caller's own path, which is correct when there is no daemon to ask.
+//  3. The caller's own path, when there is no daemon to ask.
 //
-// Never an error. No daemon running is the ordinary case for somebody setting
-// this up, and `whereami.go` is explicit that staleness is not guarded here.
+// Never an error: no daemon running is normal during setup.
 
 // HookExeEnv names the override.
 const HookExeEnv = "ATRIUM_HOOK_EXE"
 
-// locationReader is how this finds the running daemon, injected so the package
-// does not import `internal/daemon` (which imports this one) and so a test can
-// point it somewhere harmless.
-//
-// A function rather than an interface: there is one implementation and one
-// caller, and an interface would be three names for one line. `hookExeWith`
-// takes it as an argument, so a test hands in its own.
-
-// HookExe is the path to write into a settings file, and to compare a
-// registered command against.
-//
-// `fallback` is what to use when nothing better is known. Callers inside the
-// daemon pass their own `os.Executable()`; callers outside pass theirs. Empty
-// means work it out.
+// HookExe is the path to write into a settings file, and to compare a registered command against. fallback is what to
+// use when no daemon is known. Empty means this process's own executable.
 func HookExe(fallback string) string { return hookExeWith(locationPath, fallback) }
 
 // locationPath is the room this caller belongs to: ATRIUM_LOCATION, which a room gives every session it starts, else
@@ -99,21 +77,15 @@ func runningDaemonExe(locate func() (string, error)) string {
 	if strings.TrimSpace(loc.Exe) == "" {
 		return ""
 	}
-	// A recorded path that is no longer there is worse than useless: it would
-	// write a hook naming a binary that cannot run, which fails silently by
-	// design. Falling through to the caller's own path is the better wrong
-	// answer.
+	// A hook naming a missing binary fails silently, so fall through to the caller's own path.
 	if _, err := os.Stat(filepath.FromSlash(loc.Exe)); err != nil {
 		return ""
 	}
 	return normalizeExe(loc.Exe)
 }
 
-// normalizeExe resolves symlinks and uses forward slashes.
-//
-// Symlinks because a shimmed atrium should write the real target and keep
-// working when the shim moves. Forward slashes because settings.json is JSON
-// and a Windows path in it is a string full of escapes otherwise.
+// normalizeExe resolves symlinks, so a hook keeps working when a shim moves, and uses forward slashes, which need no
+// escape in JSON.
 func normalizeExe(p string) string {
 	p = filepath.FromSlash(strings.TrimSpace(p))
 	if real, err := filepath.EvalSymlinks(p); err == nil {
@@ -122,18 +94,8 @@ func normalizeExe(p string) string {
 	return filepath.ToSlash(p)
 }
 
-// defaultLocationPath is `daemon.LocationPath` without the import cycle.
-//
-// DUPLICATED ON PURPOSE, and the duplication is one expression rather than a
-// rule. `internal/daemon` imports this package for the hook definitions, so
-// importing it back is a cycle. The alternative is a third package holding one
-// path, which is more machinery than the thing it holds.
-//
-// If this ever disagrees with `whereami.go`, the symptom is a hook naming a
-// binary that is not the daemon's, which is the exact defect this file exists
-// to fix. `whichexe_test.go` asserts they agree.
-// LocationPathForTest exposes the duplicated path so the daemon's own test can
-// assert the two agree. Exported for that one purpose and named so.
+// LocationPathForTest exposes defaultLocationPath, so a test can assert that it agrees with the daemon's LocationPath.
+// The path is duplicated here because internal/daemon imports this package.
 func LocationPathForTest() (string, error) { return defaultLocationPath() }
 
 func defaultLocationPath() (string, error) {

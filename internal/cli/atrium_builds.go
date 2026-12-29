@@ -11,31 +11,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/conn"
 )
 
-// The binaries a hub can hand out, one per platform.
-//
-// ── the hole this closes ─────────────────────────────────
-//
-// A hub can only offer binaries it has, and the one it is certain to have is
-// the one it is running. That is enough for a fleet of machines like itself
-// and nothing to anybody else: a Windows hub with a Linux room has nothing
-// that room could execute, so the feature would do nothing for exactly the
-// people who have several kinds of machine. Rooms are on OTHER machines. That
-// is what makes them rooms.
-//
-// So a hub may be pointed at a directory of builds and will offer each room
-// the one for what it actually runs on.
-//
-// ── the naming ───────────────────────────────────────────
-//
-// `atrium_<goos>_<arch>`, with `.exe` on Windows, which is what `go build`
-// produces when a release script loops over platforms and what the artifacts
-// of a cross-compiling CI job are already called. Anything that does not parse
-// as that is skipped and said so, rather than guessed at: a binary offered to
-// the wrong platform is a room that will not start after the swap.
-//
-// The hub's own binary is added last and only for platforms the directory did
-// not already cover, so pointing a hub at a directory of releases means those
-// releases win over whatever happens to be running.
+// The binaries a hub can hand out, one per platform: its own, and any named for a platform in a builds directory.
 
 // buildsIn reads a directory of per-platform binaries.
 func buildsIn(dir, version string) ([]conn.Build, error) {
@@ -63,9 +39,7 @@ func buildsIn(dir, version string) ([]conn.Build, error) {
 	return out, nil
 }
 
-// platformOf reads `atrium_linux_amd64` or `atrium_windows_amd64.exe`, and the
-// `atrium2_` names from before the two binaries were one, so a builds directory
-// from either era works.
+// platformOf reads `atrium_linux_amd64` or `atrium_windows_amd64.exe`, and the older `atrium2_` names.
 func platformOf(name string) (goos, arch string, ok bool) {
 	name = strings.TrimSuffix(name, ".exe")
 	parts := strings.Split(name, "_")

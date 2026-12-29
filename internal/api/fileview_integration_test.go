@@ -19,9 +19,7 @@ func viewReq(id, p string) *http.Request {
 	return r
 }
 
-// Whatever is in the file, a card's file is shown inline as text or as a raster
-// image and never as a document. Every one of these would run script on the
-// board's origin if served as itself.
+// Each of these would run script on the board's origin if served as itself.
 func TestAViewIsNeverADocument(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")

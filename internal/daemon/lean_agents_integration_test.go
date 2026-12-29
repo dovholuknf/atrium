@@ -319,7 +319,7 @@ func TestKeepaliveForkOfALeanKitCardKeepsToolsAndPlugin(t *testing.T) {
 	if err := f.st.SetTags(f.task.ID, []string{LeanTag, OriginAgentTag, leanAgentTagPrefix + "codebase-steward"}); err != nil {
 		t.Fatal(err)
 	}
-	hk.readUserSettings = func() []byte { return []byte(`{}`) }
+	hk.readUserSettings = func() ([]byte, error) { return []byte(`{}`), nil }
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
 	if f.forks() != 1 {
@@ -365,8 +365,6 @@ func TestLeanWithoutAgentsIsUnchangedByTheBuiltinRule(t *testing.T) {
 		t.Fatalf("no agents, no allowlist hook: %s %v", raw, err)
 	}
 }
-
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func TestLeanAgentsKeepTheOnlySubagentsGuardOn(t *testing.T) {
 	hk, _, _, _ := kitDirs(t)

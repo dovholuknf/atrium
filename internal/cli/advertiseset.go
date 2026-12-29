@@ -15,16 +15,8 @@ import (
 // advertiseEvery, which only warns, because this one fixes the problem for every attached room.
 const pathsEvery = 30 * time.Second
 
-// advertiseSet is every direct address a room may dial this hub at, best first: the explicit
-// --link-advertise values (a comma list, a host name welcome), then, when the hub is bound wide, this
-// machine's own interface addresses on the same port.
-//
-// A SET, NOT A STRING. A hub that moves from one address to another is still the hub: a room pins the
-// issuer and ignores the address, so every address is just one more rung. See
-// docs/fabric/multi-transport-design.md, "The stale address".
-//
-// A loopback bind adds nothing, because an interface address is not where it listens. `local` is passed in
-// so a test needs no network.
+// advertiseSet is every direct address a room may dial this hub at, best first: the --link-advertise values, then this
+// machine's own addresses when the hub is bound wide.
 func advertiseSet(bind, advertise string, local func() ([]net.IP, error)) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -80,9 +72,7 @@ func dialableInterface(ip net.IP) bool {
 	return !tunnelNet.Contains(ip)
 }
 
-// watchPaths asks for the hub's paths every `every` and calls push when they differ from the last it saw,
-// so a hub that moved tells the rooms already attached on another rung. The first answer is remembered and
-// not pushed: every welcome already carries it.
+// watchPaths calls push when the hub's paths change. The first answer is not pushed: every welcome carries it.
 func watchPaths(ctx context.Context, every time.Duration, paths func() []wire.Path, push func()) {
 	last := paths()
 	t := time.NewTicker(every)

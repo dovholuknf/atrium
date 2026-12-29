@@ -1,17 +1,6 @@
-// The usage tab: what every card has spent over time, drawn by hand as inline SVG.
-//
-// The room sums its session_usage rows into buckets (GET /v1/usage, see
-// internal/api/usage.go) and says so again over the event stream as each row is
-// written (the `usage` event). Nothing here is recorded anywhere. There is no
-// chart library on purpose: the board works offline and has no build step.
-//
-// TWO ROOMS CAN HOLD THE SAME CARD ID. Every per-card key here is the room, a
-// bar and the bare id, never the id or the title alone, so a live event for one
-// room's card cannot land on the other's. A room that is not attached, too old
-// to have the endpoint, or silent is NAMED in the tab. It is never a zero.
-//
-// Colours are skin variables, in the stylesheet (.uck-*), so a skin change
-// recolours a chart already drawn.
+// The usage tab: what every card has spent over time, as inline SVG. The room sums its rows into buckets (GET
+// /v1/usage) and sends a `usage` event as each is written. No chart library, because the board works offline and has no
+// build step. Two rooms can hold the same card id, so every per-card key is the room, a bar and the bare id.
 
 // "week" is not a length: it runs from the last weekly reset (see ucWeekSince), so its span here is the most it can be.
 const UC_RANGES = { "1h": [3600, 60], "6h": [21600, 300], "24h": [86400, 900], "7d": [604800, 3600], "week": [604800, 3600] };
@@ -492,7 +481,7 @@ function ucBurn(series) {
     `aria-label="tokens per minute over time">${band.svg}${bars}${wk.svg}</svg>` +
     `<div class="ucaxis"><span>${ucFmtWhen(ax.first)}</span><span data-n="peak" data-tip="${esc(USAGE_TIPS.peak)}">peak ${usageTokens(Math.round(peak))}/min</span>` +
     `<span>${ucFmtWhen(ax.first + (ax.n - 1) * ax.ms)}</span></div>` +
-    `<div class="ucread" aria-live="off">hover a bar</div></div>`;
+    `<b class="ucburntag" hidden></b><div class="ucread" aria-live="off">hover a bar</div></div>`;
 }
 
 // Where the time axis puts its labels: hours on the day ranges, local midnights on the week. `hourly` is the
@@ -618,9 +607,7 @@ function ucOldLine(name) {
     `Update the room to see its usage here.</div>`;
 }
 
-// The keep-alive phrase: what the refreshes counted, and how many cards they kept warm.
-// The cards are those with a keep-alive row in this range: seen live, or in range and
-// carrying refreshes on the card (the bucket read has no card by cause).
+// The keep-alive phrase: what the refreshes counted, and how many cards they kept warm in this range.
 function ucKeepalivePhrase(causes, cardRows) {
   const ka = causes && causes.keepalive;
   if (!ka || !(ka.rows > 0)) return "";
@@ -801,8 +788,25 @@ document.addEventListener("mousemove", ev => {
     if (x) { b = b || ucSums(); ucAdd(b, x.total); }
   }
   if (!b) return;
+  const d = new Date(t);
+  const when = `${UH_DOW[d.getDay()]} ${ulPad(d.getMonth() + 1)}-${ulPad(d.getDate())} ${ucHM(t)}`;
+  const rate = ucShown(b) / (UC.bw / 60);
   chart.querySelector(".ucread").textContent = ucFmtWhen(t) + " · " +
     nodes.map(k => `${k[1]} ${usageTokens(b[k[0]])}`).join(" · ");
+  const tag = chart.querySelector(".ucburntag");
+  if (!tag) return;
+  tag.textContent = `${when} · ${usageTokens(ucShown(b))} tokens · ${ucNum(rate)}/min`;
+  tag.hidden = false;
+  const r = chart.getBoundingClientRect(), px = ev.clientX - r.left;
+  tag.style.left = px.toFixed(1) + "px";
+  tag.classList.toggle("flip", px + tag.offsetWidth + 10 > r.width && px > r.width - px);
+});
+
+document.addEventListener("mouseout", ev => {
+  const chart = ev.target.closest && ev.target.closest(".ucchart[data-chart=burn]");
+  if (!chart || (ev.relatedTarget && chart.contains(ev.relatedTarget))) return;
+  const tag = chart.querySelector(".ucburntag");
+  if (tag) tag.hidden = true;
 });
 
 const ucNum = n => isFinite(n) ? usageTokens(Math.round(n)) : "–";

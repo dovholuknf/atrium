@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/daemon/hublink"
 	"io"
 	"log"
@@ -248,10 +249,7 @@ func itemNoticeText(task *store.Task, it *store.ItemRow, in FinishRequest, sha s
 	}
 	head += "finished"
 	if sha != "" {
-		if len(sha) > 8 {
-			sha = sha[:8]
-		}
-		head += " " + sha
+		head += " " + text.Shorten(sha, 8)
 	}
 	if line, _, _ := strings.Cut(strings.TrimSpace(recap), "\n"); line != "" {
 		head += ": " + line

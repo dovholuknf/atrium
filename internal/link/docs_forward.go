@@ -69,10 +69,6 @@ func (c *controlMCP) docsMCP() *docs.MCP {
 
 func (c *controlMCP) registerDocs(s *mcp.Server, class ctl.Class) { c.docsMCP().RegisterDocs(s, class) }
 
-func (c *controlMCP) callerCard(ctx context.Context, room, agent string) (*ctlCard, error) {
-	return ctl.CallerCard(ctx, c, room, agent)
-}
-
 type (
 	putInput     = docs.PutInput
 	putOutput    = docs.PutOutput

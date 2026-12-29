@@ -15,10 +15,10 @@ const SCRIPTS = path.join(__dirname, "..");
 const usageSettled = p => p.waitForFunction(() => document.getElementById("conn").classList.contains("live") && !UC.inflight,
   null, { timeout: slow(10000) });
 
-// ── u-032: the cache chip and the cache line ───────────────────────────────────────────────────────────
-// The table of states as `kaModel` answers it at a fixed clock, then the same chips drawn on the stack, the
-// terminals list, the board and the attached terminal's header, then a card whose cache runs out flipping
-// with no request, then a phone. The line counts with the chip's own bucket.
+// ── the cache chip and the cache line ─────────────────────────────────────────────────────────────────
+// The table of states as `kaModel` answers it at a fixed clock, then the same chips drawn on the stack, the terminals
+// list, the board and the attached terminal's header, then a card whose cache runs out flipping with no request, then a
+// phone. The line counts with the chip's own bucket.
 function kaFix(id, ka, over) {
   return landCard(id, Object.assign({ supervised: true, created_at: "2026-09-19T12:00:00Z",
     keepalive: Object.assign({ state: "on", refreshes: 0, state_at: "2026-09-29T00:00:00Z" }, ka) }, over || {}));
@@ -39,7 +39,7 @@ async function cacheChipSection(browser, base) {
     await p.goto(base, { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => typeof kaModel === "function", null, { timeout: slow(15000) });
 
-    // 1. The table, at a fixed clock (local 03:00 on 2026-09-30), so every time is HH:MM.
+    // 1. The table, at a fixed clock, so every time is HH:MM.
     const rows = await p.evaluate(() => {
       const at = (d, h, m) => new Date(2026, 8, d, h, m, 0).getTime();
       const iso = ms => new Date(ms).toISOString();
@@ -193,9 +193,9 @@ async function cacheChipSection(browser, base) {
     });
     check("board", bo);
 
-    // 3. A card 2 seconds from cold flips with no request, from one armed timer. The card arrives warm for an hour, through
-    // the real paint, and its time is brought to two seconds from now in the page once that paint and its fetch are done,
-    // since a busy machine can spend the two seconds on the way here.
+    // 3. A card 2 seconds from cold flips with no request, from one armed timer. The card arrives warm for an hour, and
+    // its time is brought near in the page once that paint is done, since a busy machine can spend the two seconds on
+    // the way.
     kaFix("cc-flip", { why: "not idle", warm_until: new Date(Date.now() + 3600000).toISOString() });
     mock.landList = [mock.LAND["cc-flip"]];
     await p.evaluate(() => switchView("stack"));
@@ -222,8 +222,8 @@ async function cacheChipSection(browser, base) {
     // The open walk re-asks its own two reads when the card changes; the chip itself asks for nothing.
     const flipReqs = reqs.slice(n0).filter(u => !/\/files\/list\?path=findings$|\/diff(\?|$)/.test(u));
     if (flipReqs.length) fail("cacheChip flip: the flip made " + flipReqs.length + " requests: " + flipReqs.join(" "));
-    // A throttled tab is put right when it becomes visible again.
-    // The cold card is no longer remembered, so the card is handed back as it would be by a list.
+    // A throttled tab is put right when it becomes visible again. The cold card is no longer remembered, so it is
+    // handed back as a list would.
     const back = JSON.parse(JSON.stringify(mock.LAND["cc-flip"]));
     back.keepalive.warm_until = new Date(Date.now() + 90 * 60000).toISOString();
     await p.evaluate(t => {
@@ -408,7 +408,8 @@ async function ctxLimitLayersSection(browser, base) {
   }
 }
 
-// THE CONTEXT CYCLE ON THE BOARD (docs/runtime/context-cycle-design.md): the details dialog's switch and limit write the
+// The context cycle on the board (docs/runtime/context-cycle-design.md): the details dialog's switch and limit write
+// the
 // card's overrides, the settings save one per-harness list through the hub, and the chip names the step.
 async function contextCycleSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -463,9 +464,9 @@ async function contextCycleSection(browser, base) {
       new_context: { step, n: step === "clear" ? 2 : 3, of: 3, label: "" } })));
     if (!/2\/3: clearing/.test(words[0]) || !/3\/3: waking/.test(words[1])) fail("the clear and wake chips read " + words.join(" | "));
 
-    // THE WAY OUT AND THE QUEUE. The card says how many messages wait and carries a "let me type" that
-    // stops the cycle; the room refusing a key opens the compose cbox seeded with it; Enter queues it as a
-    // message; "let me type" in the cbox dismisses the cycle and Escape discards.
+    // The way out and the queue. The card says how many messages wait and carries a "let me type" that stops the cycle.
+    // The room refusing a key opens the compose cbox seeded with it, Enter queues it as a message, "let me type" in the
+    // cbox dismisses the cycle and Escape discards.
     const wayOut = await wp.evaluate(() => newContextChip({ id: "x",
       new_context: { step: "limit", n: 1, of: 3, label: "", queued: 1 } }));
     if (!/1 message queued/.test(wayOut)) fail("the cycle chip has no 'N message queued': " + wayOut);
@@ -477,7 +478,7 @@ async function contextCycleSection(browser, base) {
     });
     if (ncbar.hidden || !/1 message queued/.test(ncbar.text) || /let me type/.test(ncbar.text))
       fail("the terminal bar is missing its count or still carries the button: " + JSON.stringify(ncbar));
-    // THE DO-NOT-ENTER SIGN is up from the cycle's first step to its end, and gone for a failed cycle and a capture.
+    // The do-not-enter sign is up from the cycle's first step to its end, and gone for a failed cycle and a capture.
     const sign = step => wp.evaluate(step => {
       composeBar({ new_context: step === "none" ? null : { step, n: 1, of: 3, label: "waiting for atrium ready" } });
       const el = document.getElementById("t-ctxbox");
@@ -546,7 +547,7 @@ async function contextCycleSection(browser, base) {
       sendInput("[I", true);
       return { held, quiet: frames.length };
     });
-    // TYPING IS NEVER BLOCKED: the key releases the hold (one DELETE) and goes through.
+    // Typing is never blocked: the key releases the hold (one DELETE) and goes through.
     await wp.waitForFunction(() => window.gateFrames.some(f => f.d === "asdf"), null, { timeout: slow(5000) });
     if (gate.held.frames || gate.quiet !== 1) fail("a quiet report was held or a key skipped the release: " + JSON.stringify(gate));
     if (freed.length !== 1) fail("typing into a held terminal did not release the hold: " + freed.length);
@@ -586,8 +587,8 @@ async function contextCycleSection(browser, base) {
     await wp.waitForFunction(() => !composeOpen(), null, { timeout: slow(5000) });
     if (composed.length !== 1 || composed[0].text !== "hello after the cycle") fail("Enter did not queue the text: " + JSON.stringify(composed));
     await wp.waitForFunction(() => !composeSending, null, { timeout: slow(5000) });
-    // ONE CLICK QUEUES ONCE (clint 2026-12-01: four clicks typed his line four times). A slow answer must not leave
-    // the text in the box to be queued again, and the next held row must not bring the box back as if nothing went.
+    // One click queues once. A slow answer must not leave the text in the box to be queued again, and the next held row
+    // must not bring the box back.
     let slowGo = null;
     await wp.route("**/v1/tasks/ll-cycle/message", async route => {
       composed.push(JSON.parse(route.request().postData() || "{}"));
@@ -635,7 +636,7 @@ async function contextCycleSection(browser, base) {
     await woke;
     await wp.waitForFunction(() => document.getElementById("t-ctxbox").hidden, null, { timeout: slow(5000) });
     if (freed.length !== 3) fail("'let me type' on the panel did not dismiss the cycle.");
-    // DISMISSABLE AT EVERY STEP: Escape and the x both release the hold, whatever step the cycle is on.
+    // Dismissable at every step: Escape and the x both release the hold, whatever step the cycle is on.
     for (const how of ["Escape", "x"]) for (const step of ["limit", "clear", "wake"]) {
       freed.length = 0;
       await sign(step);
@@ -647,8 +648,7 @@ async function contextCycleSection(browser, base) {
       if (freed.length !== 1) fail(how + " on the " + step + " step did not release the hold: " + freed.length);
     }
     freed.length = 0;
-    // THE END FRAME TAKES THE STRIP AND THE BOX AWAY (r-new-context-strip-stuck-at-1of3). The bar followed only the list
-    // pass, so a window that never ran it kept "1/3" and "let me type" after the cycle ended.
+    // The end frame takes the strip and the box away, even in a window that never runs the list pass.
     const endFrame = await wp.evaluate(() => {
       termTask = { id: "ll-cycle" }; termKind = "runner";
       composeFollow({ id: "ll-cycle", row: 1, new_context: { step: "clear", n: 2, of: 3, label: "clearing the context" } });
@@ -674,7 +674,7 @@ async function contextCycleSection(browser, base) {
     });
     await wp.waitForFunction(() => document.getElementById("t-ncbar").hidden, null, { timeout: slow(5000) });
     if (freed.length !== 1) fail("the modal's 'let me type' did not cancel a cycle that never ends: " + freed.length);
-    // IMAGE PASTE: a file pasted into the panel goes up the way a terminal paste does and its path joins the text.
+    // Image paste: a file pasted into the panel goes up the way a terminal paste does and its path joins the text.
     await wp.route("**/v1/tasks/ll-cycle/files", async route => {
       await route.fulfill({ json: { paths: ["/w/.atrium/incoming/pasted.png"] } });
     });
@@ -773,6 +773,18 @@ async function contextCycleSection(browser, base) {
     const n = posts.length;
     await wp.evaluate(() => saveContextLimits("claude 200"));
     if (posts.length !== n) fail("a list that is not harness=k was sent: " + JSON.stringify(posts.slice(n)));
+    // The usage limits save as their own three settings, and leave the rest of the settings in hand alone.
+    const kept = await wp.evaluate(async () => {
+      document.getElementById("s-usagepause").checked = true;
+      document.getElementById("s-fivehourlimit").value = "";
+      const box = document.getElementById("s-weeklylimit"), had = Object.keys(pastePrefs).length;
+      box.value = "90";
+      await saveUsagePause(box);
+      return Object.keys(pastePrefs).length >= had && box.value === "90";
+    });
+    const pause = posts.slice(n).find(p => "usage_pause" in p);
+    if (JSON.stringify(pause) !== '{"usage_pause":true,"usage_limit_weekly":"90","usage_limit_five_hour":""}') fail("the usage limits saved " + JSON.stringify(posts.slice(n)));
+    if (!kept) fail("saving the usage limits lost the other settings or the value");
     if (errors.length) fail("page errors: " + errors.join("; "));
   } finally {
     mock.tasksMode = was;
@@ -884,11 +896,10 @@ async function ctxLineSection(browser, base) {
       mock.wornTasks = keep;
       await wp.evaluate(async () => { await loadCards().catch(() => {}); await renderTermList(); });
     }
-    // ROWFLOOD_REAL=<tasks.json> ROWFLOOD_REAL_SHOTS=<dir> ROWFLOOD_TAG=before|after: the board drawn from a COPY of a live
-    // /v1/tasks answer, set up like a real operator's: rows with context, five pinned, cards wearing a theme, a room chip
-    // (hub mode) on some, nested children under one, a wide list so full titles show; at default, tight (0.72) and
-    // tightest (0.3) density, on paper and graphite, at 2000px on the desktop board and 390px in a real phone context
-    // (touch, mobile viewport, so phone.css applies).
+    // ROWFLOOD_REAL=<tasks.json> ROWFLOOD_REAL_SHOTS=<dir> ROWFLOOD_TAG=before|after: the board drawn from a copy of a
+    // live /v1/tasks answer: rows with context, five pinned, themed cards, room chips, nested children, a wide list. At
+    // default, tight (0.72) and tightest (0.3) density, on paper and graphite, at 2000px on the desktop and 390px in a
+    // phone context.
     if (process.env.ROWFLOOD_REAL) {
       const d = JSON.parse(require("fs").readFileSync(process.env.ROWFLOOD_REAL, "utf8"));
       const list = (Array.isArray(d) ? d : d.tasks).filter(t => t.context_size).slice(0, 14);
@@ -1067,12 +1078,10 @@ async function ctxLineSection(browser, base) {
   if (errors.length) fail("the terminals list threw: " + errors.join(" | "));
 }
 
-// PAST THE GEAR'S CONTEXT THRESHOLD, A CARD WEARS A MARK AND NO NUMBER, on the
-// stack and the board. The number is in its details, one compact view reached
-// three ways: a second on the card, "details" on its menu, and the expando
-// on the terminal's shortcut strip, which slides it up as a drawer. The details
-// read the card's usage when they open and never before. The gear holds the
-// threshold, 150k by default, and saves it to the room.
+// Past the gear's context threshold a card wears a mark and no number, on the stack and the board. The number is in its
+// details, reached by a second on the card, "details" on its menu, and the expando on the terminal's shortcut strip.
+// The details read the card's usage when they open and never before. The gear holds the threshold, 150k by default, and
+// saves it to the room.
 async function contextSizeSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const sp = await ctx.newPage();
@@ -1247,7 +1256,8 @@ async function contextSizeSection(browser, base) {
       box.dispatchEvent(new Event("change"));
       return before;
     });
-    if (gear.placeholder !== "claude=200" || gear.value !== "") fail("the context limit does not default to claude=200: " + JSON.stringify(gear));
+    // The hub answers a saved claude=200 and an unset limit the same way, so the box shows the limit in effect.
+    if (gear.placeholder !== "claude=200" || gear.value !== "claude=200") fail("the context limit in effect is not shown: " + JSON.stringify(gear));
     await sp.waitForFunction(() => !document.getElementById("s-ctxlimits-reset").hidden, null, { timeout: slow(5000) })
       .catch(() => fail("a saved limit list did not offer a reset to the default."));
     if (!posts.some(p => p.context_limits && p.context_limits.claude === 250 && p.context_limits.codex === 300)) {
@@ -1315,9 +1325,8 @@ async function usageTurnsSection(browser, base) {
   if (errors.length) fail("usageTurns: the page threw: " + errors.join(" | "));
 }
 
-// The usage tab and its cache reads toggle. Off by default: four counted kinds
-// stacked, the cache reads named on one line under the split, five kinds still on
-// the hover. On is the tab as it always was. The choice is the daemon's.
+// The usage tab and its cache reads toggle. Off by default: four counted kinds stacked, the cache reads named on one
+// line under the split, five kinds still on the hover. The choice is the daemon's.
 async function usageCacheReadsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const sp = await ctx.newPage();
@@ -1384,12 +1393,8 @@ async function usageCacheReadsSection(browser, base) {
   if (errors.length) fail("usageCacheReads: the page threw: " + errors.join(" | "));
 }
 
-// u-027: the usage tab's neutral by-card colour, the toggle that says its state, and the chart's total.
-// NOTHING HERE READS THE REAL CLOCK. Every fixture is built from one `now` chosen below and handed to the
-// functions that take it (ucAxis(series, now)) or set as UC.now,
-// which ucNow() answers for the whole tab. USAGE_SHOT=<file.png> also writes a screenshot of the tab.
-// A picture, not a check, so it may use the real clock: a day of turns, four cards, cache reads dominant.
-// It touches nothing that u-027 added, so USAGE_SHOT_ONLY=1 can take the "before" from the old board.
+// USAGE_SHOT=<file.png> writes a screenshot of the tab: a day of turns, four cards, cache reads dominant. A picture and
+// not a check, so it may use the real clock.
 async function usageShot(sp, file) {
   await sp.evaluate(() => {
     UC.cacheReads = false; UC.range = "24h"; UC.bw = 900; UC.group = "card";
@@ -1539,11 +1544,10 @@ async function usageTabSection(browser, base) {
   if (errors.length) fail("usageTab: the page threw: " + errors.join(" | "));
 }
 
-// The usage tab's weekly reset: a "this week" range from the last reset, the reset marked on the charts it
-// crosses, the pace line naming the next one, and the setting that says when it is. NOTHING HERE READS THE REAL
-// CLOCK: UC.now is set. The reset is worked out in its own zone, but the pace line's "by midnight" is the browser's,
-// so that is pinned below.
-// USAGE_WEEK_SHOT=<file.png> also writes a screenshot of the tab, for the before and after pictures.
+// The usage tab's weekly reset: a "this week" range from the last reset, the reset marked on the charts it crosses, the
+// pace line naming the next one, and the setting that says when it is. UC.now is set, so nothing reads the real clock.
+// The pace line's "by midnight" is the browser's zone, so that is pinned below.
+// USAGE_WEEK_SHOT=<file.png> also writes a screenshot of the tab.
 async function usageWeekResetSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 1500 }, timezoneId: "America/New_York" });
   const sp = await ctx.newPage();
@@ -1680,7 +1684,7 @@ async function usageWeekResetSection(browser, base) {
   if (errors.length) fail("usageWeekReset: the page threw: " + errors.join(" | "));
 }
 
-// The usage tab grouped by department or director, and tokens per accepted item (u-014).
+// The usage tab grouped by department or director, and tokens per accepted item.
 async function usageGroupsSection(browser, base) {
   const errors = [];
   const at = new Date(Math.floor(Date.now() / 900000) * 900000 - 900000).toISOString();
@@ -1792,9 +1796,6 @@ async function usageGroupsSection(browser, base) {
   if (errors.length) fail("usageGroups: the page threw: " + errors.join(" | "));
 }
 
-// The usage tab's polish: the too-old line with and without a build, the keep-alive
-// phrase on the cache line, the backfilled label, the fade and the grow on a live
-// event, and reduced motion turning them off.
 // The usage tab's limits: the bars, the 5h band, and the flameout. See js/usage-limits.js.
 async function usageLimitsSection(browser, base) {
   const errors = [];
@@ -1921,6 +1922,16 @@ async function usageLimitsSection(browser, base) {
     await set(sp, [{ agoMin: 2, card: "c1", kind: "five_hour", pct: 60, resetMs: 240 * MIN }]);
     r = await five(sp);
     if (r.proj !== "no pace to project") fail("usageLimits: one reading reads " + JSON.stringify(r));
+    // An account at its limit says so in one line, until its window resets.
+    const paused = ms => sp.evaluate(at => {
+      lastTasks = ["a", "b"].map(id => ({ id, usage_hold: { runner: "claude", text: "claude weekly usage 92% >= limit 90%", resets_at: at } }));
+      ucPaint();
+      return [...document.querySelectorAll("#ul-limits .ulpaused")].map(e => e.textContent);
+    }, iso(ms));
+    let said = await paused(HOUR);
+    if (said.length !== 1 || !/^agents paused.*92% >= limit 90%/.test(said[0])) fail("usageLimits: the pause reads " + JSON.stringify(said));
+    said = await paused(-MIN);
+    if (said.length) fail("usageLimits: a pause past its reset is still drawn: " + JSON.stringify(said));
     // Nothing notifies.
     if (await sp.evaluate(() => document.querySelectorAll(".toast").length)) fail("usageLimits: the flameout raised a toast.");
   });
@@ -2027,10 +2038,9 @@ async function usagePolishSection(browser, base) {
   if (errors.length) fail("usagePolish: the page threw: " + errors.join(" | "));
 }
 
-// The suite's one clock (see CLOCK_OFFSET at the top). The page starts the run at
-// noon or at HEADLESS_CLOCK, a window the page opens agrees, Node and the page
-// read the same time, and the clock still advances. A context that asked for the
-// real clock does not get the shift.
+// The suite's one clock (see CLOCK_OFFSET). The page starts the run at noon or at HEADLESS_CLOCK, a window the page
+// opens agrees, Node and the page read the same time, and the clock still advances. A context that asked for the real
+// clock does not get the shift.
 async function clockSection(browser, base) {
   const spec = process.env.HEADLESS_CLOCK || "12:00";
   const want = spec === "real" ? null : spec.split(":").map(Number);
@@ -2179,8 +2189,8 @@ async function usageHistorySection(browser, base) {
   if (errors.length) fail("usageHistory: the page threw: " + errors.join(" | "));
 }
 
-// A ROOM NO CARD HAS REPORTED FROM says so. No limits bar of dashes, no weekly reset to set, and opening the tab logs no
-// missing renderer, nor does a repaint on capabilities or items. The first reading draws the tab as usual.
+// A room no card has reported from says so: no limits bar of dashes, no weekly reset to set, and no missing renderer
+// logged on opening the tab or on a repaint. The first reading draws the tab as usual.
 async function usageNeverSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const sp = await ctx.newPage();

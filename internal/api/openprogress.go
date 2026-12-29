@@ -6,10 +6,8 @@ import (
 	"time"
 )
 
-// WHAT AN OPEN IS DOING, said while it does it. A pasted link takes as long as a fetch and a worktree take, and a
-// step that is slow must never be silent. The board sends an id with the open, and each step is broadcast as an
-// `open-progress` event carrying that id and a line, which the board shows in a toast-sized strip instead of a dialog.
-// Every step is also logged with its seconds, which is how a slow one is found afterwards.
+// Each step of an open is broadcast as an `open-progress` event with the id the board sent, and logged with its
+// seconds.
 
 // openProgressEvent is the event kind a step is broadcast as.
 const openProgressEvent = "open-progress"

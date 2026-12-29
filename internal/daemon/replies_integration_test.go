@@ -148,7 +148,7 @@ func TestRepliesForSurfacesAStoreError(t *testing.T) {
 	if _, err := d.repliesFor("01a0nosuchcard", 3); !errors.Is(err, errNoSuchCard) {
 		t.Fatalf("an unknown card gave %v", err)
 	}
-	f.st.Close()
+	_ = f.st.Close()
 	_, err := d.repliesFor(f.task.ID, 3)
 	if err == nil || errors.Is(err, errNoSuchCard) {
 		t.Fatalf("a store error was answered as no such card: %v", err)
@@ -168,9 +168,9 @@ func TestReadRepliesSeeksTheTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	for written := 0; written < cycle.TranscriptTail+len(pad); written += len(pad) {
-		fh.WriteString(pad)
+		_, _ = fh.WriteString(pad)
 	}
-	fh.Close()
+	_ = fh.Close()
 	transcriptReply(t, path, "new", base.Add(time.Minute), false, textBlock("recent"))
 	if info, _ := os.Stat(path); info.Size() <= cycle.TranscriptTail {
 		t.Fatalf("the fixture is %d bytes, not over the tail", info.Size())
@@ -215,8 +215,8 @@ func TestReadRepliesCacheInvalidates(t *testing.T) {
 	// Untouched: the cache answers, so a change made behind its back is not seen.
 	info, _ = os.Stat(path)
 	b = []byte(strings.Replace(string(b), "cccc", "dddd", 1))
-	os.WriteFile(path, b, 0o600)
-	os.Chtimes(path, time.Now(), info.ModTime())
+	_ = os.WriteFile(path, b, 0o600)
+	_ = os.Chtimes(path, time.Now(), info.ModTime())
 	if got, _ = readReplies(path, 5, testHooks()); got[1].Text != "cccc" {
 		t.Fatalf("an unchanged size and mtime was read again: %+v", got)
 	}
@@ -254,7 +254,7 @@ func TestRepliesWithBadTimestamps(t *testing.T) {
 		})
 		fh, _ := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		fmt.Fprintln(fh, string(b))
-		fh.Close()
+		_ = fh.Close()
 	}
 	got, err := readReplies(path, 5, testHooks())
 	if err != nil || len(got) != 3 {

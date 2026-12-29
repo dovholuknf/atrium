@@ -13,16 +13,14 @@ func cursorPayload(raw []byte) bool {
 	return json.Unmarshal(raw, &in) == nil && in.CursorVersion != ""
 }
 
-// borrowedByCursor says this hook is one of claude's that cursor ran from ~/.claude/settings.json. Cursor runs those
-// beside atrium's own plugin hooks, which say --runner cursor, so the borrowed copy stays silent and nothing is
-// reported or gated twice.
+// borrowedByCursor says cursor ran this claude hook from ~/.claude/settings.json. Atrium's own cursor hooks say
+// --runner cursor, so the borrowed copy stays silent.
 func borrowedByCursor(runnerFlag string) bool {
 	return !strings.EqualFold(strings.TrimSpace(runnerFlag), "cursor") && cursorPayload(readStdin())
 }
 
-// cursorPreToolUse is the gate's claude-shaped answer in cursor's own words, for a cursor payload. Cursor reads
-// claude's hookSpecificOutput only behind a feature flag, and its `allow` skips nothing unless the card runs with
-// --force, which withCursorLaunch adds for a gated launch.
+// cursorPreToolUse is the gate's answer in cursor's words, for a cursor payload. Its `allow` skips nothing unless the
+// card runs with --force, which withCursorLaunch adds.
 func cursorPreToolUse(out []byte) []byte {
 	if out == nil || !cursorPayload(readStdin()) {
 		return out

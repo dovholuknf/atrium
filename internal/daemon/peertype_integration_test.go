@@ -55,7 +55,7 @@ func typedRunner(t *testing.T, d *Daemon, taskID string) (*runner, *fakePTY) {
 		done:     make(chan struct{}),
 	}
 	d.sup.add(r)
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	return r, f
 }
 

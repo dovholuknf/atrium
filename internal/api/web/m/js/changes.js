@@ -1,16 +1,6 @@
-// The changes sheet: what a card's worktree changed, read on the phone, and a line of it quoted into the composer. Read only:
-// nothing here edits, stages or discards. See docs/backlog/ui/u-new-m-code-review.md.
-//
-// Two ways in. The chip on a reply that edited files ("3 files edited", from the `edited` count /replies carries, with no git
-// number on it) opens THAT turn: one `?turn=<reply at>` call, made when the chip is tapped. The card's "changes" button opens
-// the card's own, uncommitted by default with a toggle for since base. Both draw the same two screens, the file list and one
-// file's hunks, and both read through `GET /v1/tasks/{id}/changes`, whose answer says what it cut and what it may have missed.
-//
-// BACK is history, as the file viewer's is: the chip pushes one entry (the list), a file pushes a second (its hunks), "All files"
-// is history.back(), and back from the list returns to the thread, which was never touched, at the scroll it had. The sheet
-// leaves the composer showing, so a tapped line becomes a chip in the box the operator writes in.
-//
-// Refreshed when it opens and when the card's turn ends, never on a timer. While the card is running the sheet says so.
+// The changes sheet: what a card's worktree changed, read on the phone, with a line of it quoted into the composer.
+// Read only. The chip on a reply opens that turn (`?turn=<reply at>`), and the card's "changes" button opens the
+// uncommitted changes.
 (function () {
   "use strict";
 
@@ -59,10 +49,8 @@
 
   const fileOf = v => v && v.data && (v.data.files || []).find(f => f.path === v.file) || null;
 
-  // ── the unified diff text, as rows ───────────────────────────────────────
-  // Hunks are `@@ -a,b +c,d @@ section` and then lines led by a space, + or -. Anything before the first hunk header (the
-  // diff --git, index, --- and +++ lines) is not a hunk and is skipped. The number shown is the new one on + and context lines
-  // and the old one on - lines.
+  // The unified diff text, as rows. Anything before the first hunk header is skipped. The number shown is the new one
+  // on + and context lines, and the old one on - lines.
   function parseHunks(text) {
     const out = [];
     let h = null, o = 0, n = 0;
@@ -144,9 +132,8 @@
     els.body.replaceChildren(body);
   }
 
-  // ── the Pushed line ──────────────────────────────────────────────────────
-  // One read per repo, branch and head, kept on the view, so a redraw does not ask again and a late answer for an old
-  // head is dropped. The hub not answering, and a branch it has never seen, each have their own sentence.
+  // The Pushed line. One read per repo, branch and head, kept on the view, and a late answer for an old head is
+  // dropped.
   function pushedLine(v, d) {
     const C = window.crCore;
     if (!C || v.kind !== "card" || !d || !d.repo || !d.branch || !d.head) return null;
@@ -187,9 +174,8 @@
       });
       head.appendChild(tog);
     }
-    // The change record's "Pushed" line, read from the hub's push log and not from a forge. Drawn only for the card's own
-    // changes, and only when the answer names the repo and branch (the room's `repo` and `branch` on /changes, which the
-    // hub's `/_hub/git/pushed` takes with the head). A card on no branch, or a room that does not say, gets no line and no guess.
+    // The change record's "Pushed" line, read from the hub's push log. Drawn only for the card's own changes, and only
+    // when the answer names the repo and branch.
     const pl = pushedLine(v, d);
     if (pl) head.appendChild(pl);
     body.appendChild(head);

@@ -10,8 +10,6 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A TWIG STARTS AT THE WORKTREE'S LOCAL HEAD, not origin's, and carries its tracked changes unstaged and its untracked
-// files and folders. The worktree it came from keeps its work, and a name that is already taken is refused.
 func TestTwigBranchesOffLocalHeadAndCarriesUncommittedWork(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	code, out := nh.newWork(t, map[string]any{"name": "src"})
@@ -71,8 +69,6 @@ func TestTwigBranchesOffLocalHeadAndCarriesUncommittedWork(t *testing.T) {
 	}
 }
 
-// A TWIG STARTS ONLY FROM THE ASKING CARD'S OWN WORKTREE or an open_paths folder: another card's worktree, a card with
-// no id and a path outside everything are refused.
 func TestTwigRefusesAWorktreeThatIsNotTheAskersOrOpen(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	_, out := nh.newWork(t, map[string]any{"name": "src"})

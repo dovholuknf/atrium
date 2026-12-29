@@ -46,7 +46,7 @@ func handRoomOn(t *testing.T, ctx context.Context, name, hubAddr string, tm wire
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { _ = d.Run(rctx); close(done) }()
-	t.Cleanup(func() { cancel(); <-done; d.Close() })
+	t.Cleanup(func() { cancel(); <-done; _ = d.Close() })
 	testwait.EventuallyEvery(t, 20*time.Millisecond, 5*time.Second, name+" to answer", func() bool {
 		res, err := http.Get("http://" + human + "/v1/tasks")
 		if err != nil {
@@ -69,7 +69,7 @@ func (r *handRoom) hook(t *testing.T, path string, body map[string]any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, res.Body)
+	_, _ = io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 }
 
@@ -127,14 +127,14 @@ func TestAHandResumeOfAnotherRoomsCardReachesItsCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer boardLn.Close()
+	defer func() { _ = boardLn.Close() }()
 	go func() { _ = http.Serve(boardLn, proxy) }()
 	proxy.SetControl(boardLn.Addr().String())
 	hubLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer hubLn.Close()
+	defer func() { _ = hubLn.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { _ = hub.Serve(ctx, hubLn) }()

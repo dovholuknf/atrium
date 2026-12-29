@@ -108,6 +108,8 @@ type feedSub struct {
 	ch    <-chan wire.Event
 	leave func()
 	stop  chan struct{}
+	// renewed closes when the renew goroutine has returned, so no renewal can post after the zero lease.
+	renewed chan struct{}
 }
 
 // AutoApprover enforces the hub-wide auto-approve flag on the permission relay.
@@ -138,13 +140,13 @@ func NewAutoApprover(c Calls) *AutoApprover {
 	return &AutoApprover{Calls: c, wake: make(chan struct{}, 1), decided: map[string]time.Time{}}
 }
 
-// start launches the loop once. Idempotent: SetInventory may be called more than
+// Start launches the loop once. Idempotent: SetInventory may be called more than
 // once over a hub's life and only the first wiring starts the goroutine.
 func (a *AutoApprover) Start() {
 	a.once.Do(func() { go a.loop(context.Background()) })
 }
 
-// nudge asks the loop to look at the switch now.
+// Nudge asks the loop to look at the switch now.
 func (a *AutoApprover) Nudge() {
 	select {
 	case a.wake <- struct{}{}:
@@ -218,10 +220,13 @@ func (a *AutoApprover) watch(until *time.Time) {
 		return
 	}
 	events, leave := a.Subscribe("")
-	s := &feedSub{ch: events, leave: leave, stop: make(chan struct{})}
+	s := &feedSub{ch: events, leave: leave, stop: make(chan struct{}), renewed: make(chan struct{})}
 	a.watching = s
 	go a.listen(s)
-	go a.renew(s.stop)
+	go func() {
+		defer close(s.renewed)
+		a.renew(s.stop)
+	}()
 }
 
 // unwatch leaves the event feed. The pumps stop with the last subscriber, so
@@ -238,6 +243,7 @@ func (a *AutoApprover) unwatch() {
 	if s != nil {
 		close(s.stop)
 		s.leave()
+		<-s.renewed
 		a.pushLease(context.Background(), a.rooms(), 0)
 	}
 }

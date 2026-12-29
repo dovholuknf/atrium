@@ -237,7 +237,7 @@ func excludeClaudeMD(wt string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	prefix := ""
 	if len(have) > 0 && !strings.HasSuffix(string(have), "\n") {
 		prefix = "\n"

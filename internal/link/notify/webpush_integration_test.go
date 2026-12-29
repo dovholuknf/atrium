@@ -168,14 +168,16 @@ func verifyVAPID(jwt, pub, aud, sub string, at time.Time) error {
 	if err != nil || len(raw) != 65 {
 		return vapidErr("k is not a 65 byte point")
 	}
-	x, y := new(big.Int).SetBytes(raw[1:33]), new(big.Int).SetBytes(raw[33:])
+	key, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+	if err != nil {
+		return vapidErr("k is not a point on the curve: " + err.Error())
+	}
 	sig, err := b64.DecodeString(segs[2])
 	if err != nil || len(sig) != 64 {
 		return vapidErr("the signature is not 64 bytes")
 	}
 	digest := sha256.Sum256([]byte(segs[0] + "." + segs[1]))
-	key := ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}
-	if !ecdsa.Verify(&key, digest[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
+	if !ecdsa.Verify(key, digest[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
 		return vapidErr("the signature does not verify")
 	}
 	claims := string(unbStr(segs[1]))

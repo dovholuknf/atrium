@@ -328,7 +328,9 @@ func TestStopCancelsAndWaitsForGitChildren(t *testing.T) {
 	if !r.Stop(5e9) {
 		t.Fatal("children did not exit within the bound")
 	}
-	<-done
+	if err := <-done; err != nil {
+		t.Logf("the run ended with %v", err)
+	}
 	if _, err := r.Git(bg, "", gitexec.Version{}); err != ErrStopped {
 		t.Fatalf("a stopped runner ran a command: %v", err)
 	}

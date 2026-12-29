@@ -1,40 +1,5 @@
-// ── who owns an alert when a terminal is popped out ──────
-//
-// `inForeground` answers "can you see THIS document". Once a terminal is in
-// its own window there are two documents and the answer differs for each, so
-// the question becomes which one should speak.
-//
-// The popped-out window owns its card. It is the window you alt-tab to, it is
-// the one whose title bar carries the mark, and it is the only document that
-// knows whether you are looking at that session right now. The board keeps
-// everything else, including that card's badges and counts: routing a card
-// off the board entirely would mean a window buried on another desktop
-// silently ate every alert for it, which is worse than the duplicate.
-//
-// A board cannot find its popped-out windows. `window.open` hands back a
-// handle that dies when the board reloads while the window it opened carries
-// on, so ownership is ANNOUNCED, not discovered. Each solo window claims its
-// card, releases it on close, and re-claims whenever a board asks.
-// Claims, with a time on each, because a claim is a heartbeat and not a memory.
-//
-// It was a Set: a window announced itself on load and removed itself on
-// `pagehide`. Anything that skipped that release left the card claimed
-// forever, and the board would then refuse to attach and say it had raised a
-// window that no longer existed. A crash does it, and so does the browser
-// discarding a background tab.
-//
-// So a solo window re-claims on every poll, and a claim that has not been
-// heard in `soloClaimFor` is not believed. Self-healing: the worst case is one
-// poll of being wrong, and it corrects without anybody restarting anything.
-//
-// KEYED BY THE BARE ID, whatever spelling asks. A popped-out window is
-// addressed by the id in its `#term=` hash, fixed when it opened, while the
-// board re-resolves its attached card between `room~id` and bare every time the
-// room set changes (see `retagTermId`). A restart is a room-set change: rooms
-// re-attach one at a time. So a window opened as `sgg~X` claims `sgg~X` for
-// good while the board comes back holding `X`, and a raw-keyed ledger answered
-// "not popped out" to the board and "not mine" to the claim. Both views then
-// attached the one terminal and neither let go.
+// Who owns an alert when a terminal is popped out: the popped-out window owns its card, and the board says nothing
+// about it. Claims are keyed by bare id, so a room-set change keeps them.
 class BareIdMap extends Map {
   get(k) { return super.get(bareId(k)); }
   set(k, v) { return super.set(bareId(k), v); }
@@ -46,56 +11,25 @@ function sameCard(a, b) { return !!a && !!b && bareId(a) === bareId(b); }
 const soloHeld = new BareIdMap();
 const soloClaimFor = 15000;
 const soloBus = ("BroadcastChannel" in window) ? new BroadcastChannel("atrium-solo") : null;
-// Declared up here rather than beside the rest of the solo code, because the
-// bus handler below closes over it and a `let` further down the file would be
-// in its temporal dead zone if a claim ever arrived first.
+// Declared up here because the bus handler below closes over it, and a claim can arrive before a later `let` runs.
 let soloID = "", soloTask = null;
 
-// This window has HANDED ITS TERMINAL OVER to another window and must stop
-// behaving like a viewer of it.
-//
-// Set by `solo-yield`, which is how a second window onto one card is made
-// recoverable in a click rather than a dead end. Two things read it and both
-// have to: `soloRefresh` stops re-claiming, or the window that took the card
-// would be refused on its own next roll call, and the watchdog in the same
-// function stops re-attaching, or a window told to let go would put the
-// terminal straight back on the next poll.
+// This window has handed its terminal over to another window (`solo-yield`). `soloRefresh` stops re-claiming the card
+// and stops reattaching to it.
 let soloYielded = false;
 
-// ── which atrium window says it, and in what form ────────
-//
-// ONE ALERT PER EVENT, ACROSS EVERY ATRIUM WINDOW. That is a rule about the
-// SET of windows, not about any one of them:
-//
-//   - a window has focus  -> THAT window toasts, and nothing else happens
-//   - no window has focus -> ONE desktop notification, and no toast anywhere
-//
-// Never both, and never twice.
-//
-// What was here before could not express it, because each document decided
-// alone out of what it could see. The board asked `inForeground`, a popped-out
-// window asked `onScreen`, and neither can see the other. So a board sitting
-// behind a popped-out window believed itself unattended: it toasted where
-// nobody was looking AND rang Windows, while the window being read said
-// nothing. The symptom is a chime with no notification behind it.
-//
-// `document.hasFocus()` is the whole test, and it is only answerable about the
-// document asking. So the windows tell each other.
+// Which atrium window says it, and in what form. One alert per event across every window: the focused window toasts,
+// and with none focused there is one desktop notification and no toast.
 const thisWindowSays = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-// A FOCUS CLAIM IS A HEARTBEAT, NOT A MEMORY, for the same reason a solo claim
-// is one. A window that dies while focused would otherwise suppress every
-// desktop notification for as long as any other window stayed open, and
-// nothing would ever correct it.
+// A focus claim is a heartbeat, or a window that dies while focused would suppress every desktop notification.
 const focusClaimFor = 12000;
 const focusBeat = 4000;
 let focusedElsewhere = { win: "", at: 0 };
 let hadFocus = false;
 
-// This window's own answer is a fact. Every other window's is a report, and
-// reports go stale.
-// A page that is not visible is not looked at, whatever `hasFocus` says. A phone with the screen off or another app on top can
-// keep answering true, and its alerts were then taken for ones the operator was already reading.
+// A page that is not visible is not looked at, whatever `hasFocus` says: a phone with the screen off can keep answering
+// true.
 function focusIsHere() { return document.hasFocus() && document.visibilityState !== "hidden"; }
 function focusIsElsewhere() {
   if (focusIsHere() || !focusedElsewhere.win) return "";
@@ -111,9 +45,8 @@ function watchedCard() {
   try { return termTask && termWatching(termTask.id) ? bareId(termTask.id) : ""; } catch (e) { return ""; }
 }
 
-// Whether a ready alert for this card is to be said nowhere. A window that is
-// focused and showing the card claims it, and that window's claim covers every
-// other window: the sound, the toast and the toast forwarded to it.
+// Whether a ready alert for this card is to be said nowhere. A focused window showing the card claims it for every
+// window.
 function readySilenced(id) {
   if (!id) return false;
   if (focusIsHere()) {
@@ -123,9 +56,7 @@ function readySilenced(id) {
   return !!focusIsElsewhere() && !!focusedElsewhere.watch && focusedElsewhere.watch === bareId(id);
 }
 
-// Said on every transition AND on a beat while focused. The transition is what
-// makes it prompt and the beat is what makes it survive a window that never
-// got to say goodbye.
+// Said on every transition, to be prompt, and on a beat while focused, because a window may never get to say goodbye.
 function sayWhetherFocused() {
   if (!soloBus) return;
   const now = focusIsHere();
@@ -146,11 +77,8 @@ window.addEventListener("pagehide", () => {
 setInterval(() => { if (focusIsHere()) sayWhetherFocused(); }, focusBeat);
 sayWhetherFocused();
 
-// Whether a desktop notification can actually appear.
-//
-// Asked separately from sending one because `showNotification` hands back
-// `null` on the service worker path whether or not anything was shown, so its
-// return value cannot decide whether to fall back to a toast.
+// Whether a desktop notification can actually appear. `showNotification` answers `null` on the service worker path
+// either way, so its return value cannot say.
 function desktopAllowed() {
   return "Notification" in window && Notification.permission === "granted";
 }
@@ -158,60 +86,44 @@ function desktopAllowed() {
 if (soloBus) {
   soloBus.onmessage = e => {
     const m = e.data || {};
-    // Ahead of the solo branch, because it is the one message every window
-    // cares about equally. A skin is board-wide, and a popped-out terminal
-    // sitting in the old colours beside a board in the new ones is the whole
-    // reason this is broadcast rather than left to the next reload.
+    // Ahead of the solo branch, because a skin is board-wide and every window follows it.
     if (m.type === "skin") {
       applySkin(m.name);
       rememberSkin(m.name === defaultSkin ? "" : m.name);
       return;
     }
-    // A skin being TRIED. Painted and deliberately not remembered: nothing has
-    // been chosen yet, and a window that wrote a preview to storage would come
-    // back wearing a skin somebody cancelled.
+    // A skin being tried. Painted and not stored, because it may be cancelled.
     if (m.type === "skin-preview") {
       applySkin(m.name);
       return;
     }
-    // A restart, learned from whichever window heard it first. A popped-out
-    // window's own stream may be the one that drops before the message lands,
-    // and the board is the window most likely to still be listening.
+    // A restart, learned from whichever window heard it first. A window's own stream may drop before the message lands.
     if (m.type === "going-down") {
       if (!restartComing()) restartAt = Date.now();
       return;
     }
-    // WHO IS IN FRONT. Above the solo branch because every window needs this
-    // one equally: the board has to know a popped-out window is being read,
-    // and that window has to know the board is.
+    // Who is in front. Above the solo branch because every window needs it.
     if (m.type === "win-focus" && m.win) {
       focusedElsewhere = { win: m.win, at: Date.now(), watch: m.watch || "" };
       return;
     }
     if (m.type === "win-blur" && m.win) {
-      // Only the window that made the claim can withdraw it. Otherwise a
-      // window blurring as another takes focus would erase the new claim with
-      // the old one's goodbye.
+      // Only the window that made the claim can withdraw it, or a late goodbye erases the new window's claim.
       if (focusedElsewhere.win === m.win) focusedElsewhere = { win: "", at: 0 };
       return;
     }
-    // SOMETHING FOR THE WINDOW IN FRONT TO SAY, raised somewhere else.
-    //
-    // The window that NOTICES an alert is rarely the window you are looking
-    // at. It hands the toast to the one that is, addressed by name, and says
-    // nothing itself.
+    // Something for the window in front to say, handed over by the window that noticed it.
     if (m.type === "win-toast" && m.win === thisWindowSays) {
       // A ready alert for the card this window is reading is not said here,
       // whoever raised it. Not logged either.
       if (m.ready && termWatching(m.taskFor)) return;
       logKind = m.kind || "";
-      // A muted window you are looking at never shows one: it is listed in the tray, and the raiser says nothing more.
+      // Switched off: it is listed in the tray, and the raiser says nothing more.
       const show = notifyHeld(m.goTo || "") ? recordToLog : toast;
       try { show(m.title || "", m.body || "", m.goTo || "", m.key || null, m.taskFor || null); } finally { logKind = ""; }
       return;
     }
-    // A POPPED-OUT WINDOW WAS ASKED TO GO SOMEWHERE ONLY THE BOARD CAN: an
-    // alert it showed about a card that is not its own. See `landFromSolo`.
+    // A popped-out window was asked to go somewhere only the board can. See `landFromSolo`.
     if (m.type === "land") {
       if (!termOnly()) {
         closeOpenDialogs().then(ok => { if (ok) landOnAlert(m.taskFor || "", m.goTo || "", m.key || ""); });
@@ -220,22 +132,10 @@ if (soloBus) {
       }
       return;
     }
-    // A solo window alerts for its own card and nothing else, so it has no use
-    // for other windows' claims as ALERTS, and answering its own roll call
-    // would have it suppress itself.
-    //
-    // It keeps the ledger anyway, and only for the cards that are not its own.
-    // The switcher is why: a popped-out window can now move to another card,
-    // and moving onto one that already has a window of its own is exactly the
-    // two-views-one-terminal situation `docs/terminal/supervision-design.md` says
-    // nothing arbitrates. `soloSwitch` asks `poppedOut` the same question the
-    // board asks, and it can only answer it if somebody wrote the claims down.
+    // A solo window alerts for its own card only, so it ignores other windows' claims as alerts. It still records them,
+    // because its switcher must not move onto a card that has a window.
     if (termOnly()) {
-      // `soloYielded` silences the answer as well as the heartbeat. A window
-      // that has handed its card over still has `soloID` set, and answering a
-      // roll call with it would tell the window that just took the card that
-      // the holder is still there, which is the one question that answer is
-      // asked to settle.
+      // `soloYielded` silences the answer too, or the window that took the card is told the old holder is still there.
       if (m.type === "solo-who" && soloID && !soloYielded) {
         soloClaim(soloID);
       }
@@ -243,23 +143,8 @@ if (soloBus) {
         if (m.type === "solo-claim") soloHeld.set(m.task, Date.now());
         if (m.type === "solo-release") soloHeld.delete(m.task);
       }
-      // ANOTHER WINDOW IS TAKING THIS CARD, and this one lets go.
-      //
-      // The other half of the refusal in `bootTerminalOnly`. A window opened on
-      // a card somebody else already holds is turned away, and turning it away
-      // with nothing beside it strands whoever cannot find the holder: the
-      // holding window may be behind fourteen others, on another desktop, or
-      // minimised. So the refusal offers to take the card instead, and this is
-      // what that costs the holder.
-      //
-      // The pane is torn down rather than the window closed. A window cannot
-      // reliably close itself (see `closeThisWindow`), and a window that
-      // announced it was closing and then sat there is worse than one that
-      // says plainly what happened to it.
-      //
-      // `clearTermPane(true)` rather than `closeTerm`: the switching form skips
-      // the restore loop, which would otherwise spend ninety seconds trying to
-      // reattach the terminal this window was just asked to give up.
+      // Another window is taking this card, and this one lets go. `bootTerminalOnly` offers that when the card is
+      // already held, because the holder may be hard to find.
       if (m.type === "solo-yield" && sameCard(m.task, soloID)) {
         soloYielded = true;
         soloBus.postMessage({ type: "solo-release", task: soloID });
@@ -270,31 +155,14 @@ if (soloBus) {
         if (m.close) { try { window.close(); } catch (e) {} }
         return;
       }
-      // No `solo-raise` here any more, and it is worth saying why it went.
-      // A window cannot raise itself: `window.focus()` in a background tab has
-      // no user gesture behind it and every browser refuses it, silently. The
-      // board is the one holding the click, so the board raises the window by
-      // NAME. See `reopenByName`.
+      // A window cannot raise itself without a click, so the board raises it by name. See `reopenByName`.
       return;
     }
     if (m.type === "solo-claim" && m.task) {
       soloHeld.set(m.task, Date.now());
-      soloQuiet.set(m.task, !!m.quiet);
       if (typeof growlDraw === "function") growlDraw();
-      // AND THE BOARD LETS GO OF IT.
-      //
-      // Every claim used to be for a card the board had just popped out, and
-      // `popOutTask` tears its own pane down on the way, so there was nothing
-      // to yield. A window that SWITCHES arrives at a card the board may well
-      // be showing, and nobody asked the board first: two views onto one
-      // terminal, both taking input, which is the one thing this whole
-      // ownership dance exists to prevent.
-      //
-      // `closeTerm` rather than `clearTermPane`, so the pane says nothing
-      // attached instead of keeping the old card's title over an empty screen.
-      // The restore it starts gives up immediately, because the first thing
-      // `waitLoop` asks is whether the card is popped out, and the claim above
-      // is already recorded.
+      // And the board lets go of it. A window that switches cards can arrive at one the board is showing, and two views
+      // must not both take input.
       if (termTask && sameCard(termTask.id, m.task)) {
         rlog("another window claimed", m.task, "- letting go of the pane");
         toast("it moved into its own window", "the board let go of that terminal");
@@ -303,36 +171,17 @@ if (soloBus) {
     }
     if (m.type === "solo-release" && m.task) {
       soloHeld.delete(m.task);
-      soloQuiet.delete(m.task);
-      // The HANDLE goes too, or the other half of `poppedOut` keeps saying yes.
-      // A window that switched to another card is still open and still ours,
-      // so the handle outlives the claim, and the board would go on refusing to
-      // attach and "raising" a window that is showing something else entirely.
+      // The handle goes too, because that window is still open but shows another card, and `poppedOut` would keep
+      // saying yes.
       popOuts.delete(m.task);
-      // The board's growler for that card stops saying it is muted, and the board rings it again.
+      // The board rings that card's growler again.
       if (typeof growlDraw === "function") growlDraw();
     }
-    // A popped-out window asking to be closed, because it cannot reliably
-    // close itself.
-    //
-    // SAME ASYMMETRY AS RAISING, and it went unnoticed for the same reason:
-    // `window.close()` is refused silently in every case where the browser
-    // does not agree the script opened that window, and "does not agree" is
-    // broader than it sounds. A window opened from a pasted URL was never
-    // script-opened. One whose opener has been closed or has reloaded through
-    // a build change may no longer count either, and none of that raises an
-    // error, so the countdown finishes and the window simply stays.
-    //
-    // The board holds the handle it got from `window.open`, and closing
-    // through that handle is the case every browser does allow. So the window
-    // asks and the board acts, exactly as it does for focus.
+    // A popped-out window asking to be closed. `window.close()` is refused silently when the browser does not agree a
+    // script opened the window, so its opener does it.
     if (m.type === "solo-close" && m.task) {
       soloHeld.delete(m.task);
-      // By handle, or by NAME when there is no handle. The board reloads
-      // itself whenever the daemon serves a new build, and a reload empties
-      // `popOuts` while leaving every popped window open. Without the second
-      // route the close would fail on exactly the boards that have been up
-      // longest, which is most of them.
+      // By handle, or by name when there is none: a reload of the board empties `popOuts` and leaves the windows open.
       let held = popOuts.get(m.task);
       if (!held || held.closed) held = reopenByName(m.task);
       if (held && !held.closed) {
@@ -345,18 +194,11 @@ if (soloBus) {
 
 // `roomHue` moved to js/cardrules.js, which the phone list reads too.
 
-// ── the master switch (item 79) ─────────────────────────
-//
-// "Off" silences permission requests too. Built first as no, since a session
-// blocks on one until somebody answers, and the operator turned it: "it's
-// notifications in general" (2026-09-29). They are still listed in the drawer.
-// Flipping it back is this one word.
+// The master switch. Off silences permission requests too, and they are still listed in the drawer.
 const NOTIFY_OFF_SILENCES_PERMISSIONS = true;
 const NOTIFY_OFF_KEY = "atrium.notify.off";
 
-// Read from storage on every ask rather than held in a variable, so every
-// window of this browser, popped-out ones included, follows a change with no
-// message between them.
+// Read from storage on every ask, so every window of this browser follows a change.
 function notifyIsOff() {
   try { return localStorage.getItem(NOTIFY_OFF_KEY) === "1"; } catch (e) { return false; }
 }
@@ -371,33 +213,10 @@ function popoutCard() {
   try { return bareId(decodeURIComponent(location.hash.slice("#term=".length))); } catch (e) { return ""; }
 }
 
-// THIS WINDOW'S OWN SWITCH, beside the board-wide one. In sessionStorage, so no other window reads it and a reload
-// keeps it. The value names the kind of window that set it, because a window opened by `window.open` starts with a
-// copy of its opener's sessionStorage, and a board muted for itself must not hand that to every pop-out it opens.
-const WINDOW_OFF_KEY = "atrium.notify.off.window";
-function windowKind() { return inPopout() ? "popout" : "board"; }
-function windowMuted() {
-  try { return sessionStorage.getItem(WINDOW_OFF_KEY) === windowKind(); } catch (e) { return false; }
-}
-function setWindowOff(off) {
-  try {
-    if (off) sessionStorage.setItem(WINDOW_OFF_KEY, windowKind());
-    else sessionStorage.removeItem(WINDOW_OFF_KEY);
-  } catch (e) {}
-  paintNotifyOff();
-  // The board's growler for this card says it is muted in its window, and it learns that from the claim.
-  if (inPopout() && soloID && !soloYielded) soloClaim(soloID);
-}
-function windowToggle() { setWindowOff(!windowMuted()); }
-
-// A pop-out's claim on its card, carrying whether the window is muted. The board keeps that beside the claim.
+// A pop-out's claim on its card.
 function soloClaim(task) {
-  if (soloBus) soloBus.postMessage({ type: "solo-claim", task, quiet: windowMuted() });
+  if (soloBus) soloBus.postMessage({ type: "solo-claim", task });
 }
-const soloQuiet = new BareIdMap();
-
-// THE ONE ANSWER to "is this window silent", for everything that alerts: the board-wide switch or this window's own.
-function windowIsOff() { return notifyIsOff() || windowMuted(); }
 
 // The board-wide switch, the same from every window.
 function setNotifyOff(off) {
@@ -412,18 +231,28 @@ function notifyToggle() { setNotifyOff(!notifyIsOff()); }
 // Whether this alert is held back. A permission request is held too while the
 // constant above says so. `goTo` is how `notify` tells one apart.
 function notifyHeld(goTo) {
-  if (!windowIsOff()) return false;
+  if (!notifyIsOff()) return false;
   if (goTo === "perms" && !NOTIFY_OFF_SILENCES_PERMISSIONS) return false;
   return true;
+}
+
+// The tray's sound button, from the header's own #sound. Called from here and from the sound paint, so either order works.
+function paintTraySound() {
+  const el = document.getElementById("toastlog-sound"), src = document.getElementById("sound");
+  if (!el || !src) return;
+  const off = src.classList.contains("muted");
+  const tip = off ? "turn on: sound is off" : "turn off: sound is on";
+  el.textContent = off ? "\u{1F507}" : "\u266B";
+  el.dataset.tip = tip;
+  el.setAttribute("aria-label", tip);
+  el.setAttribute("aria-pressed", String(off));
 }
 
 // The bells, the drawer's two switches and the gear's checkbox, all repainted from the stored answers. The tip and
 // the aria-label are the same text.
 function paintNotifyOff() {
-  const boardOff = notifyIsOff();
-  const mine = windowMuted();
-  const off = boardOff || mine;
-  const tip = (off ? "notifications are off" + (boardOff ? "" : " in this window") + ". click to see what arrived"
+  const off = notifyIsOff();
+  const tip = (off ? "notifications are off. click to see what arrived"
     : "what the board has told you") + (typeof phoneBellAutoNote === "function" ? phoneBellAutoNote() : "");
   ["toastlog-open", "t-bell"].forEach(id => {
     const bell = document.getElementById(id);
@@ -435,33 +264,28 @@ function paintNotifyOff() {
     bell.classList.toggle("off", off);
   });
   if (typeof phoneBellPaint === "function") phoneBellPaint();
-  const t = document.getElementById("toastlog-toggle");
-  if (t) {
-    t.textContent = boardOff ? "turn on" : "turn off";
-    const tt = boardOff
-      ? "notifications are off in every window. turn them back on"
-      : "hold back toasts, desktop notifications and sound in every window. what arrives is still listed here" +
-        (NOTIFY_OFF_SILENCES_PERMISSIONS ? "" : ". permission requests still come through");
-    t.dataset.tip = tt;
-    t.setAttribute("aria-label", tt);
-  }
-  const w = document.getElementById("toastlog-window");
-  if (w) {
-    w.textContent = mine ? "unmute this window" : "mute this window";
-    const wt = mine
-      ? "this window holds back its toasts, desktop notifications and sound. turn them back on here"
-      : "hold back toasts, desktop notifications and sound in this window only. every other window keeps its own";
-    w.dataset.tip = wt;
-    w.setAttribute("aria-label", wt);
-    w.setAttribute("aria-pressed", String(mine));
-  }
+  // The tray's rail: one glyph each, and the tip says the action, then where it stands now. The same text is the
+  // aria-label. `aria-pressed` is true while it is holding something back.
+  const rail = (id, glyph, tip, held) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = glyph;
+    el.dataset.tip = tip;
+    el.setAttribute("aria-label", tip);
+    el.setAttribute("aria-pressed", String(held));
+  };
+  rail("toastlog-toggle", off ? "\u{1F515}" : "\u{1F514}",
+    off ? "turn on: alerts are off in every window"
+      : "turn off: alerts are on" + (NOTIFY_OFF_SILENCES_PERMISSIONS ? "" : ", permission requests always come through"),
+    off);
+  paintTraySound();
   const scope = document.getElementById("toastlog-scope");
   if (scope) {
     scope.hidden = !off;
-    scope.textContent = boardOff ? "off in every window" : "off in this window";
+    scope.textContent = "off in every window";
   }
   const c = document.getElementById("s-notifyoff");
-  if (c) c.checked = boardOff;
+  if (c) c.checked = off;
 }
 // Another window of this browser flipped the board-wide switch.
 window.addEventListener("storage", e => {
@@ -469,9 +293,7 @@ window.addEventListener("storage", e => {
 });
 addEventListener("DOMContentLoaded", paintNotifyOff);
 
-// Whether THIS window is showing this card's terminal right now: a pop-out for
-// it, or the board on the terminals view with it attached. Said to the ready
-// alert, which has nothing to tell someone reading the screen it is about.
+// Whether this window is showing this card's terminal right now: a pop-out for it, or the board with it attached.
 function termWatching(id) {
   try {
     if (!id || !term || !termTask || !sameCard(termTask.id, id)) return false;
@@ -479,9 +301,8 @@ function termWatching(id) {
   } catch (e) { return false; }
 }
 
-// PTY OUTPUT IS ACTIVITY, for the one card this window has attached. A ready
-// alert waits for quiet and the window reading a terminal is the one that sees
-// it move. At most once a second and it makes no request.
+// Pty output is activity, for the card this window has attached, and a ready alert waits for quiet. At most once a
+// second.
 let readyQuietFedAt = 0;
 function feedReadyQuiet() {
   const now = Date.now();
@@ -493,21 +314,14 @@ function feedReadyQuiet() {
 const alerting = (() => {
   let ctx = null;
   let prefs = loadPrefs();
-  // Ids we have already alerted for, so a 5s refresh does not re-ring.
-  //
-  // A MAP RATHER THAN A VARIABLE PER KIND. There were two, named, and every
-  // site that read one did it with a ternary on the kind, so adding a third
-  // meant editing four places to get one new alert. `null` until the first
-  // pass, which is what makes a reload silent about what was already there.
+  // Ids already alerted for, by kind, so a refresh does not ring again. `null` until the first pass, which only seeds.
   const known = {};
 
   // Set from `/v1/health` while the daemon is bringing sessions back. See
   // internal/daemon/settling.go.
   let settlingNow = false;
 
-  // A one-shot marker: take the next check of this kind as the baseline and
-  // announce nothing. Written into `known[kind]` by `reseed` when the attached
-  // room set changes. See the header on `reseed`.
+  // A one-shot marker in `known[kind]`: take the next check as the baseline and announce nothing. See `reseed`.
   const RESEED = "\0reseed";
 
   // When this page loaded, and whether a timestamp is older. An unreadable one is taken as new, the answer `check`
@@ -520,9 +334,8 @@ const alerting = (() => {
     return !isNaN(t) && t < loadedAt;
   }
 
-  // WHICH KIND OF ALERT THIS IS, for the per-kind switches in the gear. Decided in `play` and `notifyOne` and nowhere
-  // else, so a caller names its kind and never checks the switch. `check` kinds map onto the gear's rows, and an alert
-  // that names none is read off where it goes.
+  // Which kind of alert this is, for the per-kind switches in the gear. Decided only in `play` and `notifyOne`. An
+  // alert that names no kind is read off where it goes.
   const ALERT_OF = { waiting: "ready", perm: "permission" };
   function alertCat(kind) {
     kind = ALERT_OF[kind] || kind;
@@ -544,8 +357,7 @@ const alerting = (() => {
     btn.dataset.tip = muted() ? "muted. click for sound" : "sound on. click to mute";
     btn.setAttribute("aria-label", btn.dataset.tip);
     // The same switch from the bell's drawer, which is where a phone reaches it with the header folded away.
-    const dt = document.getElementById("toastlog-sound");
-    if (dt) dt.textContent = muted() ? "sound off" : "sound on";
+    paintTraySound();
   };
   paint();
   // The board's own sound prefs: mute, volume, the two sounds, expiry, debounce, stuck, quiet doers. `prefs` is read
@@ -562,18 +374,8 @@ const alerting = (() => {
     paint();
   };
 
-  // Browsers refuse to make noise until the page has been interacted with, so
-  // the context is built on a gesture and reused after that. WHICH EVENTS COUNT IS A BROWSER RULE: a touch's
-  // pointerdown and touchstart do not activate the page, its touchend, pointerup and click do, and iOS only lets
-  // a context start from inside one of those. So every one of them tries, and the first that the browser accepts
-  // wins. Listening to pointerdown alone left a phone locked until its second touch, or for good.
-  //
-  // CONSTRUCTING THE CONTEXT IS THE EXPENSIVE PART, once: the first `new AudioContext()` in a page takes 60ms
-  // headless and about 200ms on a real machine (Chrome starting its audio service), and doing it inside the first
-  // pointerdown showed up as a 199ms violation. A context made outside a gesture is simply born suspended, so it is
-  // built in an idle moment after load and the gesture only has to `resume()` it, which is cheap. And once it is
-  // running there is nothing left for the five listeners to do, so they come off rather than running on every
-  // pointerdown on the board for the rest of the session.
+  // Browsers allow sound only after a gesture, and which events count differs: a touch's touchend, pointerup and click
+  // do, its pointerdown does not. So each one tries, and the first accepted wins.
   const makeCtx = () => {
     if (ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -601,9 +403,7 @@ const alerting = (() => {
   };
   unlockEvents.forEach(t => document.addEventListener(t, unlock, { capture: true, passive: true }));
   (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { try { makeCtx(); } catch (e) {} paintAudioState(); }, { timeout: 5000 });
-  // A reload resets the audio context, and a browser will not let it start
-  // until the page has been interacted with. Without a visible signal, silence
-  // looks like a broken feature rather than a browser rule.
+  // A reload resets the audio context, so show that sound is waiting for a gesture.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && ctx && ctx.state === "suspended") ctx.resume();
   });
@@ -627,10 +427,8 @@ const alerting = (() => {
       h.type = "button";
       h.id = "sound-hint";
       h.textContent = "tap to enable sound";
-      // A tap on the pill enables sound and does nothing else. It is a real target, so a tap does not fall through to
-      // the card row, key bar or composer under it. The capture listeners above have already unlocked by now.
-      // The press is marked from the window's capture phase, ahead of the unlock listeners, because unlocking takes
-      // the pill down on pointerup and the click would then land on the row that was under it.
+      // A tap on the pill enables sound and nothing else. The press is marked in the window's capture phase, because
+      // unlocking removes the pill on pointerup and the click would land on the row under it.
       const release = () => { delete h.dataset.press; };
       const press = e => { if (e.target === h) h.dataset.press = "1"; else if (h.dataset.press) { release(); paintSoundHint(audioBlocked()); } };
       ["pointerdown", "touchstart", "mousedown"].forEach(t => window.addEventListener(t, press, true));
@@ -675,13 +473,7 @@ const alerting = (() => {
     s.notes.forEach(n => note(n[0], n[1], n[2], n[3], n[4]));
   }
 
-  // `sound` is the card's own tone when it has one.
-  //
-  // The point of giving a session its own tone is knowing which one it was
-  // without looking, so the card's choice wins over the board default for
-  // both kinds of alert. Losing the ability to tell a permission from a ready
-  // by ear is the trade, and it is the right way round: which agent is the
-  // fact you cannot get any other way while your back is turned.
+  // `sound` is the card's own tone, which wins over the board default, so you can tell which agent it was by ear.
   function play(kind, sound, cat) {
     if (muted()) return;
     if (!alertWants(prefs, alertCat(cat || kind), "sound")) return;
@@ -692,25 +484,8 @@ const alerting = (() => {
     preview(sound || (perm ? prefs.perm : prefs.input));
   }
 
-  // `taskFor` is the card to SUPPRESS for: a popped-out window speaks for its
-  // own card, so the board must not. `artFor` is the card the picture belongs
-  // to, which is the same thing everywhere except in that window, where they
-  // are deliberately different.
-  // ONE ALERT, PUT WHERE YOU ARE. See the header above `thisWindowSays`.
-  //
-  // Every caller hands the whole alert to this and nothing else, because the
-  // choice between a toast and a desktop notification is one decision and it
-  // cannot be made twice. Callers used to make it themselves and then call
-  // `toast` as well, which is how the same event reached you in two forms.
-  //
-  // `opts.quiet` suppresses ONLY the toast in this window, and only when this
-  // window has focus. It is for an alert whose subject is already on screen
-  // with its own buttons: a floating copy of the first 120 characters is a
-  // panel drawn over the answer. It has no bearing on the other two cases,
-  // where by definition you are not looking at anything here.
-  //
-  // `opts.pending` says the subject is a pending item, a card waiting on you or
-  // a request, so the toast and the notification go once it is answered.
+  // One alert, put where you are. `taskFor` is the card to suppress for, because a popped-out window speaks for its own
+  // card. `artFor` is the card the picture belongs to, and they differ only in that window.
   function notify(title, body, goTo, permId, subject, taskFor, mark, artFor, opts) {
     const was = logKind;
     logKind = (opts && opts.kind) || "";
@@ -719,14 +494,11 @@ const alerting = (() => {
   function notifyOne(title, body, goTo, permId, subject, taskFor, mark, artFor, opts) {
     opts = opts || {};
     const cat = catOf(goTo, opts);
-    // A card whose terminal is popped out is spoken for by that window, which
-    // is the only document that can be looked at instead of this one. Decides
-    // WHO RAISES the alert. Where it lands is the rest of this function.
+    // A card whose terminal is popped out is spoken for by that window.
     if (taskFor && poppedOut(taskFor)) return;
 
-    // A GROWLER ALREADY SITS ON THE BOARD, so it never toasts: what it asks for is the operating system's
-    // attention when nobody is looking. The tone is the caller's, through `play`. The toast log line is the
-    // growler's own, written once by js/growl.js, so this path records nothing. See the header above.
+    // A growler already sits on the board, so it never toasts and only asks for a desktop notification. js/growl.js
+    // writes its log line.
     if (opts.growl) {
       if (notifyHeld(goTo) || focusIsHere() || focusIsElsewhere()) return;
       if (!prefs.muted && prefs.desktop !== false && alertWants(prefs, cat, "os") && desktopAllowed()) {
@@ -738,9 +510,8 @@ const alerting = (() => {
       return;
     }
 
-    // THE MASTER SWITCH (item 79), over item 44's filter and over a card's own
-    // tone. HELD BACK MEANS RECORDED: no toast, no desktop notification and no
-    // sound, but the drawer and the bell's badge still get the entry, once.
+    // The master switch, over every other setting. Held back means recorded: the drawer and the bell's badge still get
+    // the entry.
     if (notifyHeld(goTo)) {
       logNotification(title, body, goTo, permId || (opts.pending ? subject : "") || null,
         taskFor || artFor || null);
@@ -754,27 +525,20 @@ const alerting = (() => {
       return;
     }
 
-    // THE KEY IS WHAT RETIRES IT, so only a pending item gets one. `reapToasts`
-    // takes down every keyed toast whose key is not waiting or pending, in the
-    // same poll that raised it. Keyed by any subject, "X is on the board", a
-    // stuck agent, a share that stopped and a fixture that failed all popped
-    // and went in the same breath, and their desktop notifications with them.
+    // Only a pending item gets a key. `reapToasts` takes down every keyed toast whose key is not waiting or pending, so
+    // any other alert with one would vanish at once.
     const key = permId || (opts.pending ? subject : "") || null;
-    // The card a click lands on, which is not the suppression key: a popped-out
-    // window leaves `taskFor` empty so as not to silence itself, and names its
-    // card in `artFor`. See `landOnAlert`.
+    // The card a click lands on. A popped-out window leaves `taskFor` empty so as not to silence itself. See
+    // `landOnAlert`.
     const landOn = taskFor || artFor || null;
 
-    // 1. YOU ARE LOOKING AT THIS WINDOW. The toast is the whole message, and a
-    // second copy from the operating system is noise.
+    // 1. You are looking at this window. The toast is the whole message.
     if (focusIsHere()) {
       if (!opts.quiet) toast(title, body, goTo, key, landOn);
       return;
     }
 
-    // 2. YOU ARE LOOKING AT ANOTHER ATRIUM WINDOW. It toasts, this one says
-    // nothing at all. Addressed by name rather than broadcast, or every window
-    // open would draw the same toast.
+    // 2. You are looking at another atrium window. It toasts, addressed by name so that only one does.
     const elsewhere = focusIsElsewhere();
     if (elsewhere && soloBus) {
       soloBus.postMessage({
@@ -784,24 +548,15 @@ const alerting = (() => {
       return;
     }
 
-    // 3. NOBODY IS LOOKING. Windows says it, and no window toasts.
-    //
-    // Recorded FIRST, because this is the one path that never reaches `toast`
-    // and so the one the toast log never saw. A desktop alert fired while every
-    // window was unfocused rang and popped and then left no trace: the whole
-    // symptom this fixes. Cases 1, 2 and 4 all land on a `toast`, here or in a
-    // sibling window sharing this origin's localStorage, and the wrapper in
-    // toast-log.js records those. Only this branch has to say so itself.
+    // 3. Nobody is looking. A desktop notification, and no toast. Recorded first, because this path never reaches
+    // `toast`, which writes the log.
     if (!muted() && prefs.desktop !== false && alertWants(prefs, cat, "os") && desktopAllowed()) {
       logNotification(title, body, goTo, key, landOn);
       showNotification(title, body, goTo, permId, subject, mark, landOn, key);
       return;
     }
 
-    // Nothing can reach you: notifications are off, denied, or muted. The
-    // toast is then a RECORD rather than a message, and it is worth one,
-    // because the alternative is an event that happened and left no trace in
-    // the log you would go looking through afterwards.
+    // Nothing can reach you: notifications are off, denied or muted. The toast leaves a record in the log.
     toast(title, body, goTo, key, landOn);
   }
 
@@ -814,20 +569,8 @@ const alerting = (() => {
     }
   };
 
-  // A request nobody answers freezes an agent indefinitely. One alert when it
-  // arrives is not enough, because the alert is easy to miss and the cost of
-  // missing it is an agent doing nothing for an hour. So keep asking, at a
-  // widening interval so it stays a reminder rather than an assault.
-  //
-  // Declared BEFORE the return, and this is not a style point. Everything
-  // below that return is unreachable: `function nag` is hoisted so it stays
-  // callable, but a `const` there never runs, and every call to nag threw
-  // "cannot access nagged before initialization" from inside a promise. The
-  // throw took the render with it and the panel came up blank. It went unseen
-  // because nag only fires when a permission has been waiting a minute, and
-  // with auto mode on that is almost never.
-  //
-  // A parser cannot catch this: it is valid JavaScript that fails when run.
+  // A request nobody answers freezes an agent, so keep asking at a widening interval. Declared before the return,
+  // because a `const` below it never runs.
   const nagged = {};
 
   // State for the once-per-wait rule below, declared up here for the same
@@ -839,9 +582,7 @@ const alerting = (() => {
   const held = new Map();
   const lastActive = new Map();
   let liveWaits = new Set();
-  // Held alerts, one bucket per kind. Permissions and ready cards are never
-  // merged into one alert: they say different things and want different
-  // amounts of hurry.
+  // Held alerts, one bucket per kind, because permissions and ready cards say different things.
   const pending = {};
 
   return {
@@ -850,27 +591,14 @@ const alerting = (() => {
     set: (patch) => { Object.assign(prefs, patch); save(); }
   };
 
-  // Re-seed the baseline on the next check of every kind, silently.
-  //
-  // A room attaching or detaching legitimately churns the whole card set, and
-  // when the count crosses 1<->2 it also flips every id between `room~id` and
-  // bare (see the hub's tagFor/splitTag and `bareId`). That is the same churn a
-  // restart causes, so notify should take the next set as its new baseline
-  // rather than diff on it. `settlingNow` does not cover this: the hub did not
-  // restart and the aggregate stream stayed open, so `es.onopen` never fired.
-  // Called from `loadHubRooms` when the attached room set changes.
-  //
-  // Only kinds already being tracked are marked. A kind not yet seen seeds
-  // silently on its own first pass anyway.
+  // Take the next check of every kind as the baseline, silently. A room attaching or detaching changes the card set,
+  // and can flip every id between `room~id` and bare.
   function reseed() {
     Object.keys(known).forEach(kind => { known[kind] = RESEED; });
   }
 
-  // Whether the daemon is still putting back what it had before it restarted.
-  //
-  // Held here rather than read at each call site, because the thing that
-  // learns it is the health poll and the thing that needs it is `check`, and
-  // those are two different requests that do not arrive in a fixed order.
+  // Whether the daemon is still putting back what it had before it restarted. Held here, because the health poll learns
+  // it and `check` needs it.
   function settling(on) {
     if (on === undefined) return settlingNow;
     settlingNow = !!on;
@@ -893,18 +621,13 @@ const alerting = (() => {
       // A growler is on screen for this request and its reminders are the growler's.
       if (typeof growlHas === "function" && growlHas(p.id)) return;
 
-      // THE OPERATOR'S BACKOFF: 1m, 2m, 5m, 10m, 30m, 1h, 2h, 4h, 8h, 24h, then
-      // daily. The same schedule the room uses for a silent stop and a stuck
-      // tool (EscalationBackoff in internal/daemon/a2a.go), so every kind of
-      // stuck rings on one rhythm. Keyed on the request, so a new one starts
-      // over.
+      // The backoff: 1m, 2m, 5m, 10m, 30m, 1h, 2h, 4h, 8h, 24h, then daily, as EscalationBackoff in
+      // internal/daemon/a2a.go. Keyed on the request, so a new one starts over.
       const mins = Math.floor(waitedMs / 60000);
       const slot = nagSlot(mins);
       if (nagged[p.id] === slot) return;
 
-      // Asked before the slot is claimed, because an undecidable answer has to
-      // leave the slot alone. Claiming it and then bailing out would spend the
-      // minute's one alert on a tick that raised nothing.
+      // Asked before the slot is claimed, or an undecidable answer spends the alert on a tick that raised nothing.
       const showing = permShowing(p.id);
       if (showing === "unknown") return;
       nagged[p.id] = slot;
@@ -912,15 +635,8 @@ const alerting = (() => {
       play("permission", soundForAlert(p));
       const body = permLine(p);
       const who = p.agent || "an agent";
-      // `quiet` when the request's own row is on screen, with its command and
-      // its four buttons. A floating copy of the first 120 characters is not
-      // news there, it is a panel drawn over the answer.
-      //
-      // On screen, not merely on the perms tab. A queue of six on a phone is
-      // taller than the phone, and the one frozen twelve minutes may be well
-      // below the fold, where the toast is the only thing that would take you
-      // to it. It only silences the toast in THIS window: a nag that reaches
-      // Windows, or another window, is not about what is on screen here.
+      // `quiet` when the request's own row is on screen, where a toast would cover the answer. On screen and not merely
+      // on the perms tab, because the row may be below the fold.
       notify(`${who} is STUCK on a permission, ${mins} minutes`, body, "perms", p.id, p.id,
         p.task_id || p.id, iconForAlert(p), "", { quiet: showing === "on-screen", pending: true });
     });
@@ -929,36 +645,20 @@ const alerting = (() => {
     Object.keys(nagged).forEach(id => { if (!live.has(id)) delete nagged[id]; });
   }
 
-  // check diffs an incoming set of ids against what we alerted on last time.
-  // The first pass only seeds, so opening the page does not fire for a queue
-  // that was already there.
+  // check diffs an incoming set of ids against what we alerted on last time. The first pass only seeds.
   function check(kind, items, describe) {
     // Diffed on the BARE id, so a card keeps its identity whether the aggregate
     // view tags it `room~id` (two rooms) or leaves it bare (one). See `bareId`.
     const ids = new Set(items.map(i => bareId(i.id)));
     trackWaits(kind, items);
-    // A ROOM SET CHANGE IS NOT A PILE OF NEW AGENTS. `reseed` marked this kind
-    // when a room attached or detached, so take this set as the new baseline
-    // and say nothing, the same way settling and a fresh page load do.
+    // `reseed` marked this kind when a room attached or detached: take this set as the baseline and say nothing.
     if (known[kind] === RESEED) {
       known[kind] = ids;
       rememberRung(kind, items);
       return;
     }
-    // A RESTART IS NOT A PILE OF NEW AGENTS. While the daemon says it is still
-    // coming up, a card arriving or going quiet is a session being put back
-    // rather than something that just happened, so this re-seeds instead of
-    // diffing, which is what a fresh page load does and for the same reason.
-    //
-    // BOTH `arrived` AND `waiting`. The first pass only covered arrivals, and
-    // what came through instead was "X is ready" for a session that had
-    // finished its turn BEFORE the restart: the card was marked dead when its
-    // pid went, came back on the reopen, and reported the same state it was
-    // already in. `justStarted` does not cover it, because the card is old.
-    //
-    // PERMISSIONS STILL RING. An agent that comes back up already blocked is
-    // frozen right now, and that is the one thing during a restart worth being
-    // interrupted for.
+    // While the daemon is still coming up, a card arriving or going quiet is a session being put back, so re-seed.
+    // Permissions still ring, because they block an agent.
     if (settlingNow && (kind === "arrived" || kind === "waiting" || kind === "looksidle")) {
       known[kind] = ids;
       rememberRung(kind, items);
@@ -968,13 +668,8 @@ const alerting = (() => {
     if (prev === null) {
       known[kind] = ids;
       rememberRung(kind, items);
-      // A permission that is already pending when the page loads still needs
-      // answering. Staying silent about it meant every reload swallowed the
-      // alert for whatever was already blocked, which during a working session
-      // is most of them.
-      // The same rule as `announce`: a card with its own window is announced
-      // by that window. This is the path a RELOAD takes, which is every
-      // restart, so getting it wrong here is what you actually hear.
+      // A permission already pending when the page loads still needs answering, so the first pass rings for it. A card
+      // with its own window is announced there.
       const first = items.filter(i => !poppedOut(i.task_id || i.id));
       if (kind === "permission" && first.length) {
         play(kind);
@@ -999,15 +694,10 @@ const alerting = (() => {
     }
     let fresh = items.filter(i => !prev.has(bareId(i.id)));
     known[kind] = ids;
-    // A WAIT THAT HAS RUNG NEVER RINGS AGAIN. Membership flaps (a card out of
-    // the set for one pass and back) make a card look fresh with the same wait.
+    // A wait that has rung never rings again, even when its card drops out of the set for one pass.
     fresh = fresh.filter(i => !rungHas(kind, i));
-    // A WAIT THAT BEGAN BEFORE THIS PAGE LOADED IS NOT AN EVENT, however it got into the list. The first pass seeds
-    // what it sees, but a card can join the list later with a wait that is days old: a room attaching after the
-    // first pass, a hub start that served no cards yet, or a rule change that starts counting a card it left out
-    // (cardsReady took in idle agent cards, and one dormant for a week rang a minute after the deploy, 2026-10-13).
-    // Only a turn that ends while the board is open rings. Remembered as rung so it stays quiet. An arrival is the
-    // same: a card made before the page loaded is one the board had not been shown yet, not a new card.
+    // A wait that began before this page loaded is not an event, even when its card joins the list later, as when a
+    // room attaches.
     const began = kind === "waiting" ? i => i.waiting_since : kind === "arrived" ? i => i.created_at : null;
     if (began) {
       const old = fresh.filter(i => beganBeforeLoad(began(i)));
@@ -1017,7 +707,7 @@ const alerting = (() => {
       }
     }
     if (!fresh.length) return;
-    // A READY ALERT IS HELD UNTIL THE CARD HAS BEEN QUIET. See `holdWaits`.
+    // A ready alert is held until the card has been quiet. See `holdWaits`.
     if (kind === "waiting") {
       holdWaits(fresh, describe);
       return;
@@ -1026,23 +716,12 @@ const alerting = (() => {
     deliver(kind, fresh, describe);
   }
 
-  // ── a wait rings once, and only after the card went quiet ─────────────
-  //
-  // The ready alert rang 17 times for one card in four minutes. `check` diffs
-  // on id membership, so anything that drops a row out of the waiting set for a
-  // single pass (offline, a partial row, needs-input to needs-permission and
-  // back, the merged view losing a room for a moment) brought it back as
-  // fresh. And a busy agent that ends short turns really is waiting, briefly,
-  // many times.
-  //
-  // KEYED ON THE WAIT, not the card: bare id plus `waiting_since`. The same
-  // wait never rings twice however often it leaves and re-enters the set. A new
-  // `waiting_since` is a new wait and may ring. `looksidle` is keyed on the
-  // flag time already, so it only needs the memory and not the hold.
+  // A wait rings once, and only after the card went quiet. Keyed on the card and when the wait began, because a row can
+  // drop out of the set for one pass and come back.
   function rungKey(kind, i) {
     if (kind === "waiting") return bareId(i.id) + "|" + (i.waiting_since || "");
     if (kind === "looksidle") return bareId(i.id);
-    // AN ARRIVAL IS KEYED ON THE CARD ALONE. A card that leaves the list for one poll and returns is not new.
+    // An arrival is keyed on the card alone.
     if (kind === "arrived") return "a:" + bareId(i.id);
     return "";
   }
@@ -1078,14 +757,11 @@ const alerting = (() => {
     while (rung.size > RUNG_CAP) rung.delete(rung.keys().next().value);
   }
 
-  // SECONDS OF QUIET BEFORE A READY ALERT, overridable so a headless test does
-  // not wait for real ones. A plain board never sets it.
-  // A function declaration, because a `const` under the return never runs.
+  // How long a card must be quiet before a ready alert. A headless test overrides it. A function declaration, because a
+  // `const` under the return never runs.
   function quietMs() { return (typeof window !== "undefined" && window.__atriumReadyQuietMs) || 5000; }
 
-  // How long a card has been quiet, in ms. THE ONE PLACE to feed the room's real
-  // pty-output time once it is published: until then the only signal is an
-  // `activity` change heard on the event stream (see `activity` below).
+  // How long a card has been quiet, in ms, from the `activity` changes heard on the event stream.
   function quietFor(i) {
     const at = Math.max(lastActive.get(bareId(i.task_id || i.id)) || 0, (held.get(rungKey("waiting", i)) || {}).at || 0);
     return Date.now() - at;
@@ -1113,9 +789,8 @@ const alerting = (() => {
     settleWaits(describe);
   }
 
-  // One timer per held wait. A timer that fires announces everything held that
-  // is quiet by then, so two quiet waits are one alert, and puts back any that
-  // heard activity in the meantime.
+  // One timer per held wait. When it fires it announces every held wait that is quiet by then, as one alert, and puts
+  // back the rest.
   function settleWaits(describe) {
     held.forEach((h, k) => {
       if (h.timer) return;
@@ -1140,19 +815,14 @@ const alerting = (() => {
   }
 
   function deliver(kind, fresh, describe) {
-    // Held briefly, so several agents finishing together are one alert rather
-    // than a burst. Zero means announce now, which is the default: a delay
-    // between something needing you and being told is a real cost, and it is
-    // only worth paying when the pile-up is worse.
+    // Held briefly, so several agents finishing together are one alert. Zero, the default, means announce now.
     const holdMs = Math.round((Number(prefs.debounce) || 0) * 1000);
     if (holdMs <= 0) {
       announce(kind, fresh, describe);
       return;
     }
-    // A later arrival extends the window rather than starting a second one,
-    // which is what makes three finishing over four seconds one alert. Capped
-    // at three windows, or a steady trickle would postpone the alert forever
-    // and the setting would read as "never tell me".
+    // A later arrival extends the window, capped at three windows, or a steady trickle would postpone the alert
+    // forever.
     const p = pending[kind] || (pending[kind] = { items: [], describe, since: Date.now(), timer: 0 });
     p.items = p.items.concat(fresh);
     p.describe = describe;
@@ -1166,33 +836,18 @@ const alerting = (() => {
 
   // Says one thing about a set of items that all arrived together.
   function announce(kind, fresh, describe) {
-    // A CARD WITH ITS OWN WINDOW IS THAT WINDOW'S TO ANNOUNCE, and that means
-    // the sound and the toast as well as the notification.
-    //
-    // The rule was written down and then applied in exactly one place:
-    // `notify` skipped the desktop notification for a popped-out card, and the
-    // two lines around it went ahead and rang and toasted anyway. So a session
-    // in its own window produced two chimes and two toasts, one from each
-    // document, and the suppression that existed made no observable
-    // difference.
-    //
-    // Dropped here rather than in `check`, so those cards are still recorded
-    // as seen: they were announced, by the window that owns them.
+    // A card with its own window is that window's to announce: the sound and the toast as well as the notification.
     fresh = fresh.filter(i => !poppedOut(i.task_id || i.id));
-    // A FOCUSED WINDOW SHOWING THE CARD SAYS NOTHING ABOUT IT, in every window:
-    // no toast, no sound, and none forwarded. See `readySilenced`. Not logged
-    // either, since the bell counts what you did not see.
+    // A focused window showing the card says nothing about it, in every window. See `readySilenced`. Not logged,
+    // because the bell counts what you did not see.
     if (kind === "waiting" || kind === "looksidle") {
       fresh = fresh.filter(i => {
         if (!readySilenced(i.task_id || i.id)) return true;
         return false;
       });
     }
-    // A CARD AN AGENT LAUNCHED IS LOGGED AND NOT SAID. Its launcher already
-    // hears through `notifyLauncher`, so a toast, a sound or a desktop
-    // notification from it is noise. Dropped before `play` and before the count
-    // in the title, so a pile of three with one worker is a pile of two. The log
-    // line stays, because it is the record that the event happened.
+    // A card an agent launched is logged and not said, because its launcher already hears. Dropped before `play` and
+    // before the count in the title.
     fresh = fresh.filter(i => {
       if (!quietDoer(kind, i)) return true;
       const q = describe(i);
@@ -1204,9 +859,7 @@ const alerting = (() => {
     // One card's own tone when there is exactly one. A pile has no single
     // agent to sound like, so it falls back to the board default.
     play(kind, fresh.length === 1 ? soundForAlert(fresh[0]) : "");
-    // Several at once still says what they are. "3 things need you" made an
-    // agent blocked mid-tool and one that just finished its turn read the
-    // same, and those want different amounts of hurry.
+    // Several at once still says what they are, because a blocked agent and a finished one want different hurry.
     const title = fresh.length > 1
       ? `${fresh.length} ${{
         permission: "agents need permission",
@@ -1225,15 +878,7 @@ const alerting = (() => {
     // One at a time gets its own notification. A summary of several replaces
     // whatever summary was there, which is what you want from a count.
     const subject = fresh.length === 1 ? fresh[0].id : "";
-    // ONE CALL, and it decides the form. The toast that used to follow this
-    // line is now case 1 inside it: a board in front of you toasts and rings
-    // nothing, a board behind something hands the toast to whichever atrium
-    // window you are actually reading, and a board nobody is looking at rings
-    // Windows instead. Two calls could not express that, and what they did
-    // instead was both at once.
-    //
-    // Pending only for the two kinds that are answered. An arrival or a stuck
-    // step is news, and it stays for its full life.
+    // One call, which decides the form. Pending only for the two kinds that wait on somebody.
     notify(title, body, kind === "permission" ? "perms" : kind === "pulls" ? "pulls" : "stack", actionable, subject,
       fresh.length === 1 ? (fresh[0].task_id || fresh[0].id) : "",
       fresh.length === 1 ? iconForAlert(fresh[0]) : "", "",
@@ -1250,30 +895,17 @@ function whoseNames(items) {
   return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
 }
 
-// Whether an alert about this card is to be logged and not said.
-//
-// The gear's "don't notify me about subagents", ticked by default. A subagent is a card tagged `atrium:subagent`, not
-// everything an agent launched, so a director or the orchestrator still notifies.
-// `kind` is the alert's kind, and a permission is never muted: it blocks until a
-// human answers, so silence there is a frozen agent. A card with a tone of its
-// own is the per-card override. The board has no per-card on/off for alerts, and
-// choosing a tone for one card is the one way a card says it wants to be heard.
+// Whether an alert about this card is to be logged and not said: the gear's "don't notify me about subagents", on by
+// default. A subagent is a card tagged `atrium:subagent`. A permission is never muted, because it blocks until a human
+// answers.
 function quietDoer(kind, item) {
   if (kind === "permission" || kind === "perm" || kind === "blocker") return false;
   if (alerting.get().quietDoers === false) return false;
   return isSubagent(item) && !(item.sound && item.sound !== "none");
 }
 
-// THE PERMISSIONS THE BOARD MAY SAY SOMETHING ABOUT, while board-wide auto is on.
-//
-// The hub enforces that switch (internal/link/autoapprove.go) by answering a request after it is already pending in
-// the room, so the board sees every request for the moment between the two. Ringing in that moment is a bell for
-// something nobody is waiting on. So while the switch is on a request is held back until it has been pending for a
-// grace, and is let through if it is still there: the hub approves within a moment, and one it did not approve is one
-// a person has to answer. Held ones raise no ring, toast, growl or desktop notification and leave no log line, and
-// the count and the card keep showing them, since they are real.
-//
-// Measured from when THIS board first saw the request, not its `requested_at`, which is the room's clock.
+// The permissions the board may say something about while board-wide auto is on. The hub (internal/link/autoapprove.go)
+// answers a request after it is pending, so it is held back until it has been pending for a while.
 const permSeen = new Map();
 function autoGraceMs() { return (typeof window !== "undefined" && window.__atriumAutoGraceMs) || 3000; }
 function permsToAnnounce(perms) {
@@ -1292,9 +924,8 @@ function permsToAnnounce(perms) {
   return perms.filter(p => !held.includes(p));
 }
 
-// What a request says it wants, for a line a person reads. A command that is a JSON payload (a subagent's handback
-// carries `{"message":"{\"verdict\":...`) shows its message, or its first field as `name: value`, and not escaped JSON
-// cut mid-string. Anything else is the command as it came.
+// What a request says it wants, for a line a person reads. A JSON payload shows its message, or its first field as
+// `name: value`.
 function permSays(command) {
   let s = String(command || "").trim();
   for (let depth = 0; depth < 3 && /^[{[]/.test(s); depth++) {
@@ -1312,31 +943,16 @@ function permSays(command) {
 }
 function permLine(p) { return `${p.tool}: ${permSays(p.command).slice(0, 120)}`; }
 
-// A card's own tone, for an alert that is about exactly one card.
-//
-// Both shapes carry it: a task has its own sound, and a permission is given
-// the asking card's by the server, which is already joining that row for the
-// agent name. Empty means the board default, which is what every card has
-// until it is given one.
+// A card's own tone, for an alert about exactly one card. The server gives a permission its card's tone. Empty means
+// the board default.
 function soundForAlert(item) { return item.sound || ""; }
 
-// ── desktop notifications ───────────────────────────────
-// Windows renders these itself, so the only things we control are the icon,
-// the text, whether it persists, and what a click does. An icon has to be a
-// raster image, so the mark is drawn to a canvas once and reused.
-// Two marks, distinguishable at a glance: a permission blocks an agent and a
-// waiting task does not.
+// Desktop notifications. The icon has to be a raster image, so the mark is drawn to a canvas once and reused.
 const notifIcons = {};
 function iconDataURL(kind, mark) {
   kind = kind === "perm" ? "perm" : "atrium";
-  // A card's own mark, drawn instead of the A. The kind is still carried, by
-  // the field it is drawn on: amber for an agent that is blocked, dark for one
-  // that is merely ready. So the notification says both which session and how
-  // urgent, where before it said neither.
-  //
-  // Same trade the tone already makes: which agent is the fact you cannot get
-  // any other way while your back is turned, so it wins the picture, and the
-  // kind falls back to the color.
+  // A card's own mark, drawn instead of the A, so the picture says which session. The field behind it carries the kind:
+  // amber for blocked, dark for ready.
   mark = String(mark || "").trim();
   const key = kind + ":" + mark;
   if (notifIcons[key]) return notifIcons[key];
@@ -1353,12 +969,8 @@ function iconDataURL(kind, mark) {
       g.fillStyle = "#FFC64D";
       g.fillRect(0, 0, 128, 128);
     }
-    // Drawn, never inserted. Whatever is on the card arrives here as pixels,
-    // so an icon is one thing that can never be markup however it was set.
-    //
-    // Sized down when it is wider than one glyph, since a card set to a short
-    // word should shrink rather than run off the edge. Measured rather than
-    // guessed from length: an emoji is several code units and one glyph.
+    // Drawn, never inserted, so an icon can never be markup. Sized down when it is wider than one glyph, and measured,
+    // because an emoji is several code units.
     g.fillStyle = kind === "perm" ? "#3A2600" : "#E6EDF6";
     g.textAlign = "center";
     g.textBaseline = "middle";
@@ -1403,29 +1015,17 @@ function iconDataURL(kind, mark) {
   return notifIcons[key];
 }
 
-// A card's own mark, for an alert that is about exactly one card.
-//
-// Both shapes carry it, the same way both carry the tone: a task has its own
-// icon and a permission is given the asking card's by the server, which is
-// already joining that row for the agent name.
+// A card's own mark, for an alert about exactly one card. The server gives a permission its card's mark.
 function iconForAlert(item) { return (item && item.icon) || ""; }
 
-// An uploaded picture, rather than a glyph to draw.
-//
-// `img:` is the marker the card carries. Everything else in that field is a
-// character to render, which is what it has always been.
+// An uploaded picture, marked `img:`. Anything else in that field is a character to draw.
 function iconIsImage(mark) { return String(mark || "").startsWith("img:"); }
 
-// The URL a notification should use for a card's uploaded icon.
-//
-// Served by the daemon rather than inlined as a data URL, so the bytes are not
-// copied into every notification and the service worker can fetch it with no
-// tab open.
+// The URL of a card's uploaded icon. Served by the daemon, so the service worker can fetch it with no tab open.
 function iconURLFor(taskID) { return `/v1/tasks/${taskID}/icon`; }
 
-// The service worker is what makes buttons on a notification possible, and it
-// keeps working with no tab open. Registration is best effort: without it,
-// notifications still appear, just without buttons.
+// The service worker is what makes buttons on a notification possible, and it works with no tab open. Without it
+// notifications still appear, with no buttons.
 let swReg = null;
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js")
@@ -1444,9 +1044,8 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-// `retireBy` is the pending item it goes with, empty for one nothing answers.
-// `opts` is a growler's: its own tag, sticky whatever the reason, the subject to retire it by, and a callback
-// handed the notification when this page made it directly.
+// `retireBy` is the pending item it goes with, empty for one nothing answers. `opts` is a growler's: its own tag,
+// sticky, the subject to retire it by, and a callback handed the notification when this page made it.
 function showNotification(title, body, goTo, permId, subject, mark, taskFor, retireBy, opts) {
   if (!("Notification" in window) || Notification.permission !== "granted") return null;
   opts = opts || {};
@@ -1455,25 +1054,12 @@ function showNotification(title, body, goTo, permId, subject, mark, taskFor, ret
   // blocked agent and wrong forever, so an expiry overrides it.
   const sticky = opts.sticky || (goTo === "perms" && expiry === 0);
 
-  // One tag per subject. A shared tag replaces the notification already on
-  // screen, so two agents finishing within a few seconds of each other showed
-  // one name and the other went by unseen. The subject is the card or the
-  // request, and a summary of several has none, which is correct: those are
-  // meant to replace each other.
+  // One tag per subject, because a shared tag replaces the notification already on screen. A summary of several has
+  // none, so those do replace each other.
   const tag = opts.tag || (goTo === "perms" ? "atrium-perm" : "atrium") + (subject ? ":" + subject : "");
 
-  // An uploaded picture is used as it is. A glyph is drawn.
-  //
-  // `mark` carries `img:<file>` for a card with a picture, and the picture is
-  // served by the daemon rather than inlined, so the bytes are not copied into
-  // every notification and the service worker can fetch it with no tab open.
-  //
-  // The kind of alert stops being carried by the field it is drawn on, since
-  // atrium did not draw this one. The amber and dark backgrounds only apply to
-  // glyphs, and that is the trade for using your own image: it says WHICH
-  // agent, and the title says how urgent.
-  // The CARD id, not the subject: for a permission the subject is the request,
-  // and the picture belongs to the agent that asked.
+  // An uploaded picture is used as it is, and a glyph is drawn. A picture cannot carry the kind of alert, so the words
+  // do.
   const art = iconIsImage(mark) && taskFor
     ? iconURLFor(taskFor)
     : iconDataURL(goTo === "perms" ? "perm" : "atrium", mark);
@@ -1487,8 +1073,6 @@ function showNotification(title, body, goTo, permId, subject, mark, taskFor, ret
       tag,
       sticky, expireMs: opts.sticky ? 0 : expiry * 1000, goTo, permId: permId || "",
       // What this is about, so it can be taken down once that is answered.
-      // permId only exists for a permission, and a card that has gone ready
-      // and then been replied to had nothing to retire it by.
       subject: opts.retire || retireBy || permId || "",
       // Where a click on the body lands. See `landOnAlert`.
       taskFor: taskFor || "", key: retireBy || permId || "",

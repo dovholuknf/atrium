@@ -111,7 +111,7 @@ func TestARoomDialsTheTokenItWasGiven(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.Close()
+		_ = c.Close()
 	}
 	if len(api.dialed) != 2 || api.dialed[0] != hubTok || api.dialed[1] != hubTok {
 		t.Fatalf("the room dialled %v, want %s twice", api.dialed, hubTok)
@@ -130,7 +130,7 @@ func TestZrokRedialsHoldOneContext(t *testing.T) {
 	z.gate.now = func() time.Time { return time.Unix(hour.Add(3600), 0) }
 	for i := 0; i < 200; i++ {
 		if c, err := z.Dial(context.Background()); err == nil {
-			c.Close()
+			_ = c.Close()
 		}
 	}
 	if reg.dialed.Load() != 200 || reg.built.Load() != 1 || zitictx.Live() != 1 {
@@ -154,7 +154,7 @@ func TestARoomAsksForAccessOnceBeforeItDials(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.Close()
+		_ = c.Close()
 	}
 	if len(api.access) != 1 || api.access[0] != "tok" || len(api.dialed) != 3 {
 		t.Fatalf("access %v, dialled %v, want tok once and three dials", api.access, api.dialed)

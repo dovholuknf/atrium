@@ -38,7 +38,6 @@ func walkDiffQuery(t *testing.T, s *Server, id, query string) (int, walkDiffOut,
 	return w.Code, out, w.Body.String()
 }
 
-// A TWO-COMMIT BRANCH IS WALKED AGAINST ITS BASE: the files of both commits are in the patch and nothing of main's.
 func TestWalkDiffOfATwoCommitBranchListsItsFiles(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -76,7 +75,6 @@ func TestWalkDiffOfATwoCommitBranchListsItsFiles(t *testing.T) {
 	}
 }
 
-// A REPO WITH NONE OF THE USUAL BASES STILL WALKS, from its first commit.
 func TestWalkDiffWithNoBaseWalksEveryCommit(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -96,7 +94,6 @@ func TestWalkDiffWithNoBaseWalksEveryCommit(t *testing.T) {
 	}
 }
 
-// THE ROOT COMMIT OF A NO-BASE REPO CAN BE CLICKED, and shows what it added.
 func TestWalkDiffRootCommit(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -135,7 +132,6 @@ func TestWalkDiffWithNoBaseWalksEveryCommitInSha256(t *testing.T) {
 	}
 }
 
-// A WORKING CARD'S UNCOMMITTED EDITS ARE WALKED beside its commits, on a branch atrium did not name.
 func TestWalkDiffCarriesUncommittedChanges(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -167,7 +163,6 @@ func TestWalkDiffCarriesUncommittedChanges(t *testing.T) {
 	}
 }
 
-// A CARD WHOSE BRANCH IS ALREADY IN ITS BASE AND WHOSE WORK IS ONLY NEW FILES still has a walk: docprev on claude-room-e.
 func TestWalkDiffCarriesUntrackedFiles(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -225,7 +220,6 @@ func walkRepo(t *testing.T, work, branch string) func(rel, body string) {
 	return write
 }
 
-// THE WALK OPENS ON UNSTAGED, ELSE STAGED, ELSE BRANCH, and each mode compares only its own side, with every count.
 func TestWalkDiffModesOpenOnTheNearestChange(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -265,7 +259,6 @@ func TestWalkDiffModesOpenOnTheNearestChange(t *testing.T) {
 	}
 }
 
-// A MODE WITH NOTHING IN IT ANSWERS 200 WITH WHY, so a git card with no change still has its walk.
 func TestWalkDiffWithNothingChangedSaysWhy(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -278,7 +271,6 @@ func TestWalkDiffWithNothingChangedSaysWhy(t *testing.T) {
 	}
 }
 
-// A DIFF THAT RUNS OUT OF TIME is the room's 504 naming the folder, said once in the log, before the hub's 503 (g-039).
 func TestWalkDiffOutOfTimeSaysSoOnce(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -306,7 +298,6 @@ func TestWalkDiffOutOfTimeSaysSoOnce(t *testing.T) {
 	}
 }
 
-// A FOLDER THAT IS NOT IN GIT HAS NO WALK.
 func TestWalkDiffOfAFolderNotInGitRefuses(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -325,10 +316,12 @@ func TestWalkDiffOfAFolderNotInGitRefuses(t *testing.T) {
 	}
 }
 
-// A CARD WHOSE FOLDER IS NOT GIT BUT HOLDS ONE REPOSITORY walks that repository: docprev showed no walk.
 func TestWalkDiffOfAFolderHoldingOneRepositoryWalksIt(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
+	// A loaded Windows box ran git past the one minute default here while the whole suite shared it. The walk itself
+	// is under test, not how fast git starts, so it is given room.
+	s.walkWait = 5 * time.Minute
 	inner := filepath.Join(work, "docprev")
 	if err := os.Mkdir(inner, 0o755); err != nil {
 		t.Fatal(err)
@@ -342,7 +335,6 @@ func TestWalkDiffOfAFolderHoldingOneRepositoryWalksIt(t *testing.T) {
 	}
 }
 
-// A WALK LINK ON A CARD WALKS ONLY THAT CARD'S WORKTREE, a folder in open_paths, and never another card's worktree.
 func TestWalkDiffOfAHandedOffWorktree(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -372,8 +364,6 @@ func TestWalkDiffOfAHandedOffWorktree(t *testing.T) {
 	}
 }
 
-// A FRESH BRANCH OFF CLAUDE/MAIN IS WALKED AGAINST CLAUDE/MAIN, not against a main far behind it: walk-interview's
-// "walk branch: 1814 files" of nothing.
 func TestWalkDiffOfAFreshBranchUsesTheNearestBase(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -390,7 +380,6 @@ func TestWalkDiffOfAFreshBranchUsesTheNearestBase(t *testing.T) {
 	}
 }
 
-// A BRANCH OFF CLAUDE/MAIN IS WALKED FROM ITS MERGE BASE WITH CLAUDE/MAIN even when main is fewer commits behind it.
 func TestWalkDiffPrefersClaudeMainOverANearerMain(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -412,8 +401,6 @@ func TestWalkDiffPrefersClaudeMainOverANearerMain(t *testing.T) {
 	}
 }
 
-// A CARD ON CLAUDE/MAIN ITSELF HAS NO BRANCH FILES, so its button counts the unstaged and staged: the orch card on
-// room-e-control showed "walk branch: 396 files" for one dirty package.json.
 func TestWalkDiffOnClaudeMainItselfHasNoBranchFiles(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -435,7 +422,6 @@ func TestWalkDiffOnClaudeMainItselfHasNoBranchFiles(t *testing.T) {
 	}
 }
 
-// A MOCK COPY OF THE BOARD IS NOT THE BRANCH: copy-clean-fixes counted "walk branch: 1844 files" for a small fix.
 func TestWalkDiffBranchLeavesOutAnUntrackedMock(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -458,7 +444,6 @@ func TestWalkDiffBranchLeavesOutAnUntrackedMock(t *testing.T) {
 	}
 }
 
-// THE WALK AGENT'S OWN FILE IS NOT A CHANGE: it turned a clean branch into an uncommitted one.
 func TestWalkDiffLeavesOutTheWalkAgentFile(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -475,7 +460,6 @@ func TestWalkDiffLeavesOutTheWalkAgentFile(t *testing.T) {
 	}
 }
 
-// THE BRANCH'S COMMITS AND ITS UNCOMMITTED FILES COME WITH THE DIFF, and one commit can be walked alone.
 func TestWalkDiffNamesCommitsAndUncommittedFiles(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -499,7 +483,6 @@ func TestWalkDiffNamesCommitsAndUncommittedFiles(t *testing.T) {
 	}
 }
 
-// A BRANCH ALREADY MERGED SAYS WHICH MERGE LANDED IT.
 func TestWalkDiffOfAMergedBranchNamesTheMerge(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -540,8 +523,7 @@ func TestWalkDiffProbeAndSummaryLeaveThePatchOut(t *testing.T) {
 	}
 }
 
-// AN UNCHANGED TREE IS NOT RE-WALKED: a board resyncs its walk every four seconds, and on Windows each git costs
-// real CPU. A change to a dirty file, a clean tracked file, a new file or a base ref is still walked, byte for byte.
+// A board resyncs its walk every four seconds, and on Windows each git costs real CPU.
 func TestWalkDiffOfAnUnchangedTreeRunsNoGitPerFile(t *testing.T) {
 	s, st, work := fileServer(t)
 	write := walkRepo(t, work, "feature")
@@ -552,8 +534,11 @@ func TestWalkDiffOfAnUnchangedTreeRunsNoGitPerFile(t *testing.T) {
 	task := cardIn(t, st, work)
 	// Git off Windows stats in whole seconds, so each settle takes its own second or a same-size edit reads as clean.
 	then := time.Now().Add(-time.Hour).Truncate(time.Second)
+	skew := time.Duration(0)
+	s.hk.walkNow = func() time.Time { return time.Now().Add(skew) }
 	settle := func() {
 		t.Helper()
+		skew += walkMaxAge + time.Second // a change that leaves the index alone shows once the entry is old
 		then = then.Add(-time.Second)
 		if err := filepath.WalkDir(work, func(p string, d os.DirEntry, err error) error {
 			if err == nil && d.IsDir() && d.Name() == ".git" {
@@ -617,5 +602,61 @@ func TestWalkDiffOfAnUnchangedTreeRunsNoGitPerFile(t *testing.T) {
 	same("the base moved to HEAD")
 	if _, out, _ := walkDiffGet(t, s, task.ID); len(out.Commits) != 0 {
 		t.Errorf("the base moved to HEAD but the walk still names %v", out.Commits)
+	}
+}
+
+// A cache hit must stat, not spawn git: the board resyncs every card's walk every few seconds.
+func TestWalkDiffCacheHitSpawnsNoGitAndAChangeMisses(t *testing.T) {
+	s, st, work := fileServer(t)
+	write := walkRepo(t, work, "feature")
+	task := cardIn(t, st, work)
+	skew := time.Duration(0)
+	s.hk.walkNow = func() time.Time { return time.Now().Add(skew) }
+	// Let the files age past walkRacy so the walk is cacheable.
+	old := time.Now().Add(-time.Hour)
+	if err := filepath.WalkDir(filepath.Join(work, ".git"), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		return os.Chtimes(p, old, old)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	trace := filepath.Join(t.TempDir(), "trace.txt")
+	t.Setenv("GIT_TRACE", trace)
+	// The handler still runs one rev-parse per request to confine the card; the walk's own gits, status first, are the cost.
+	gits := func() int {
+		raw, _ := os.ReadFile(trace)
+		return strings.Count(string(raw), "trace: built-in: git ") -
+			strings.Count(string(raw), "trace: built-in: git config -z --show-scope --show-origin --list") -
+			strings.Count(string(raw), "trace: built-in: git rev-parse --show-toplevel")
+	}
+	walkDiffGet(t, s, task.ID)
+	warm := gits()
+	if warm == 0 {
+		t.Fatal("the first walk ran no git, so the trace counts nothing")
+	}
+	walkDiffGet(t, s, task.ID)
+	walkDiffGet(t, s, task.ID)
+	if n := gits() - warm; n != 0 {
+		t.Errorf("a cache hit ran %d gits, want 0", n)
+	}
+
+	skew += walkMaxAge + time.Second
+	walkDiffGet(t, s, task.ID)
+	if gits() == warm {
+		t.Error("an entry older than walkMaxAge ran no git status")
+	}
+
+	write("two.txt", "two\n")
+	git(t, work, "add", "two.txt")
+	git(t, work, "commit", "-q", "-m", "two")
+	mid := gits()
+	_, out, _ := walkDiffGet(t, s, task.ID)
+	if gits() == mid {
+		t.Error("a new commit did not miss the cache")
+	}
+	if !strings.Contains(out.Diff, "two.txt") {
+		t.Errorf("the walk after a commit lacks two.txt:\n%s", out.Diff)
 	}
 }

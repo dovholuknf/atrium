@@ -10,9 +10,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// linkRelay is the daemon's Relay over a room's link to its hub. Here because
-// internal/daemon and internal/link do not import each other, and this is the
-// one place that holds both. See docs/fabric/cross-room-say-design.md.
+// linkRelay is the daemon's Relay over a room's link to its hub. Here because internal/daemon and internal/link do not
+// import each other. See docs/fabric/cross-room-say-design.md.
 type linkRelay struct{ room *conn.Room }
 
 func (l linkRelay) Say(ctx context.Context, s daemon.RelaySay) (daemon.RelayResult, error) {

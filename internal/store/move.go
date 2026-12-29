@@ -285,6 +285,9 @@ func replayFrozenOn(tx *Tx, id string) (int, error) {
 		msgs = append(msgs, m)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	for _, m := range msgs {
 		wait := 0
 		if m.WaitTurn {

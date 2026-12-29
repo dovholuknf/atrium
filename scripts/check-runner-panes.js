@@ -1,14 +1,10 @@
-// Check the runners page partitions, against the real markup, without a browser.
+// Check the runners page partitions against the real markup, without a browser.
 //
-// Same hazard as the settings dialog and the same reason it needs a script.
-// `splitIntoPanes` cuts at every `.r-section` that is a DIRECT child of
-// `#runners`. A heading nested one level deeper is not a pane boundary at
-// runtime, and nothing about that is a syntax error: the page parses, the
-// script runs, and the page comes up as one giant pane with a nav of one.
+// `splitIntoPanes` cuts at every `.r-section` that is a direct child of `#runners`. A heading nested one level deeper
+// is not a pane boundary, and nothing about that is a syntax error.
 //
-// The `data-pane` label matters as much. These headings carry a help bubble,
-// so without an explicit label the nav button would be the heading plus the
-// whole tooltip, which is a paragraph in a button.
+// The `data-pane` label matters too: these headings carry a help bubble, so without the label the nav button would hold
+// the whole tooltip.
 const fs = require("fs");
 
 const html = fs.readFileSync(process.argv[2], "utf8");
@@ -73,9 +69,7 @@ for (const n of topLevel) {
   seen.add(n);
 }
 
-// Every list the render code fills has to end up inside a pane. One left
-// outside would be drawn into an element the split moved away from, so it
-// would silently never appear.
+// Every list the render code fills has to end up inside a pane, or it is drawn where nobody sees it.
 const filled = ["harness-list", "fixture-list", "source-list",
   "recogniser-list", "action-list", "room-list", "dispatch-list"];
 const missing = filled.filter(id => !inner.includes(`id="${id}"`));

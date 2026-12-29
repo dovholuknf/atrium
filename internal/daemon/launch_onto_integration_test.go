@@ -147,7 +147,7 @@ func TestAnOwnedRunnerIsLiveWhateverTheCardSays(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	task, _, err := d.st.Register(store.Observed{
@@ -183,7 +183,7 @@ func TestTheLaunchPathRefusesAShelvedCard(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	task, _, err := d.st.Register(store.Observed{
@@ -220,7 +220,7 @@ func TestStartedOntoLeavesACardAHookAlreadyMoved(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	task, _, err := d.st.Register(store.Observed{
@@ -253,7 +253,7 @@ func TestStartedOntoBringsADeadCardBackWithAReason(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	task, _, err := d.st.Register(store.Observed{

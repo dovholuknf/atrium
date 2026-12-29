@@ -80,7 +80,7 @@ func sizedSession(t *testing.T, d *Daemon, taskID string, cols, rows int) (*fake
 		done:     make(chan struct{}),
 	}
 	d.sup.add(r)
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	return f, r
 }
 

@@ -1,6 +1,5 @@
-// Five alternative views of the rooms panel, for review. A switch on the panel (today, A to E) picks one.
-// The switch and this file go when one is chosen. Nothing here asks the hub for anything new: the board's card list,
-// the room-stats snapshots and the rooms' own /v1/usage, the endpoint the usage tab reads.
+// Alternative views of the rooms panel, for review. A switch on the panel picks one, and this file goes when one is
+// chosen.
 
 const RV_KEY = "atrium.rooms.view";
 const RV_VIEWS = [

@@ -56,7 +56,9 @@ func TestADefaultAliasComesFromTheBranch(t *testing.T) {
 	// The suffix fits inside the length limit.
 	long := strings.Repeat("y", MaxAliasLen)
 	l1, l2 := aliasCard(t, s, "l1"), aliasCard(t, s, "l2")
-	s.GiveDefaultAliasFor(l1.ID, "", long)
+	if _, err := s.GiveDefaultAliasFor(l1.ID, "", long); err != nil {
+		t.Fatal(err)
+	}
 	got, _ := s.GiveDefaultAliasFor(l2.ID, "", long)
 	if len(got) > MaxAliasLen || !strings.HasSuffix(got, "-2") {
 		t.Fatalf("long suffixed = %q", got)

@@ -15,23 +15,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Saying the work is finished.
-//
-// This is the one thing an agent could not tell atrium. Everything it reported
-// landed in `needs-input`, so the board could not tell "go and look at the
-// result" from "answer me", and only a human moving a card by hand ever
-// produced `done`.
-//
-// A command rather than a tool on purpose. A command is the one channel every
-// runner already has: an agent that can run `ls` can run this, with no MCP
-// server, no tool description and no cooperation from the harness. That
-// matters more here than anywhere else, because this has to work for codex and
-// for a bare shell and not only for the runner that happens to have a tool
-// surface.
-//
-// Unlike the hooks, this one is NOT silent. It is run deliberately rather than
-// on a hot path, by somebody or something that wants to know whether it
-// worked, so it says so and exits non-zero when it did not.
+// `atrium finish` says the work is over, which no hook can tell from a turn ending. A command, because every runner can
+// run one.
 
 // finishTimeout is generous, because this is not on any hot path. It runs once
 // at the end of a piece of work.
@@ -92,11 +77,8 @@ func newFinish() *cobra.Command {
 	return c
 }
 
-// pipedRecap reads a recap from stdin when something piped one in.
-//
-// Nothing is read from a terminal. A human typing `atrium finish` at a prompt
-// with no argument means "mark it done, I have nothing to add", and waiting
-// for them to type EOF would look like a hang.
+// pipedRecap reads a recap from stdin when something piped one in. A terminal is not read, or it would look like a
+// hang.
 func pipedRecap() string {
 	if interactive() {
 		return ""
@@ -167,9 +149,7 @@ func reportFinished(out io.Writer, hubURL, name string, rep finishReport) error 
 	}
 	_ = json.Unmarshal(raw, &answer)
 
-	// An agent atrium has never heard of is not a failure, and saying so
-	// plainly is better than a success message about a card that does not
-	// exist.
+	// An agent atrium has never heard of is not a failure, but say so.
 	if !answer.Recorded {
 		fmt.Fprintf(out, "atrium has no card for %s, so there was nothing to mark finished.\n", agent)
 		return nil

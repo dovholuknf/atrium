@@ -29,7 +29,7 @@ func TestARoomThatAttachesIsAskedEachLandingOnceInOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	land := func(branch, c string) {
 		t.Helper()
 		m, _, err := st.MergeAsked(hubstore.MergeAsk{Repo: "github.com/o/r", Branch: branch, SHA: strings.Repeat(c, 40)})

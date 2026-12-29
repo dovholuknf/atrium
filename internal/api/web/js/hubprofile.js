@@ -1,8 +1,6 @@
-// ── who the hub commits as, a row in the gear ───────────────────────────────
-//
-// `GET /_hub/profile` answers the operator's profile, the hub machine's git config --global user.name and user.email
-// until one is written. `POST` takes the profile whole and answers 403 from any machine but the hub's own, and then
-// the row is read-only. Only on a hub: a 404 hides the row. Read when the gear opens and on a stream reopen.
+// Who the hub commits as, a row in the gear. `GET /_hub/profile` answers the operator's profile, or the hub machine's
+// git config until one is written. `POST` answers 403 from any machine but the hub's own, and then the row is
+// read-only.
 
 let hcProfile = {};
 // An edit in the boxes is kept when a stream reopen reads the profile again.

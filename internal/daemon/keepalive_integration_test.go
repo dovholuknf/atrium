@@ -56,7 +56,7 @@ func newKAFix(t *testing.T) *kaFix {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	wt := filepath.Join(dir, "wt")
 	if err := os.MkdirAll(wt, 0o755); err != nil {
 		t.Fatal(err)
@@ -122,6 +122,18 @@ type replyOpt struct {
 	ttl5m bool
 }
 
+func (f *kaFix) must(err error) {
+	f.t.Helper()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *kaFix) mustKA(_ *store.KeepaliveCard, err error) {
+	f.t.Helper()
+	f.must(err)
+}
+
 // reply appends one main assistant reply to the card's transcript.
 func (f *kaFix) reply(at time.Time, o replyOpt) {
 	f.t.Helper()
@@ -153,7 +165,7 @@ func appendReply(t *testing.T, path string, at time.Time, o replyOpt) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(line))
 }
 
@@ -380,22 +392,22 @@ func TestKeepaliveEachRuleBlocksARefresh(t *testing.T) {
 	}{
 		{"switched off", func(f *kaFix) {
 			f.reply(f.now.Add(-56*time.Minute), replyOpt{})
-			f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+			f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 		}},
 		{"room suspended", func(f *kaFix) {
 			f.reply(f.now.Add(-56*time.Minute), replyOpt{})
-			f.st.SetKeepaliveSuspended("test")
+			f.must(f.st.SetKeepaliveSuspended("test"))
 		}},
 		{"not idle", func(f *kaFix) {
 			f.reply(f.now.Add(-56*time.Minute), replyOpt{})
-			f.st.SetStatus(f.task.ID, store.StatusRunning)
+			f.must(f.st.SetStatus(f.task.ID, store.StatusRunning))
 		}},
 		{"permission dialog open", func(f *kaFix) {
 			f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 			if _, _, err := f.st.RecordPermission(f.task.ID, "Bash", "ls", "k1", ""); err != nil {
 				f.t.Fatal(err)
 			}
-			f.st.SetStatus(f.task.ID, store.StatusNeedsInput)
+			f.must(f.st.SetStatus(f.task.ID, store.StatusNeedsInput))
 		}},
 		{"not due yet", func(f *kaFix) { f.reply(f.now.Add(-30*time.Minute), replyOpt{}) }},
 		{"already cold", func(f *kaFix) { f.reply(f.now.Add(-61*time.Minute), replyOpt{}) }},
@@ -410,8 +422,8 @@ func TestKeepaliveEachRuleBlocksARefresh(t *testing.T) {
 		{"local hooks", func(f *kaFix) {
 			f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 			dir := filepath.Join(filepath.FromSlash(f.task.Worktree), ".claude")
-			os.MkdirAll(dir, 0o755)
-			os.WriteFile(filepath.Join(dir, "settings.local.json"),
+			_ = os.MkdirAll(dir, 0o755)
+			_ = os.WriteFile(filepath.Join(dir, "settings.local.json"),
 				[]byte(`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"x"}]}]}}`), 0o600)
 		}},
 	}
@@ -433,8 +445,8 @@ func TestKeepaliveLocalSettingsWithoutHooksAreFine(t *testing.T) {
 	f := newKAFix(t)
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	dir := filepath.Join(filepath.FromSlash(f.task.Worktree), ".claude")
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "settings.local.json"), []byte(`{"permissions":{"allow":["Read"]}}`), 0o600)
+	_ = os.MkdirAll(dir, 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "settings.local.json"), []byte(`{"permissions":{"allow":["Read"]}}`), 0o600)
 	f.tick()
 	if f.forks() != 1 {
 		t.Fatal("a local settings file with no hooks blocked the refresh")
@@ -561,7 +573,7 @@ func TestKeepaliveHandOnRestartsTheBudget(t *testing.T) {
 func TestKeepaliveHandOffSurvivesARealTurn(t *testing.T) {
 	t.Parallel()
 	f := newKAFix(t)
-	f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+	f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 	f.now = f.now.Add(time.Minute)
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
@@ -575,7 +587,7 @@ func TestKeepaliveClassifiesReceiptsInOrder(t *testing.T) {
 	var none *cycle.ForkReceipt
 	parse := func(b []byte) *cycle.ForkReceipt {
 		var r cycle.ForkReceipt
-		json.Unmarshal(b, &r)
+		_ = json.Unmarshal(b, &r)
 		return &r
 	}
 	cases := []struct {
@@ -652,7 +664,7 @@ func TestKeepaliveActedSuspendsTheRoom(t *testing.T) {
 		t.Fatal("the room was not suspended")
 	}
 	// A real turn does not clear an acted stop.
-	f.st.SetKeepaliveSuspended("")
+	f.must(f.st.SetKeepaliveSuspended(""))
 	f.now = f.now.Add(2 * time.Hour)
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
@@ -685,7 +697,7 @@ func TestKeepaliveSuspendedRoomStillClearsAStoppedCard(t *testing.T) {
 	if _, err := f.st.SetKeepaliveStateAt(f.task.ID, store.KeepaliveMiss, f.now.Add(-50*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	f.st.SetKeepaliveSuspended("two refreshes in a row on two cards missed the cache")
+	f.must(f.st.SetKeepaliveSuspended("two refreshes in a row on two cards missed the cache"))
 	f.reply(f.now.Add(-time.Minute), replyOpt{})
 	f.tick()
 	if f.state() != store.KeepaliveOn {
@@ -735,9 +747,9 @@ func TestKeepaliveTwoMissesOnTwoCardsSuspend(t *testing.T) {
 	}
 	// A second card, same transcript shape.
 	other, _, _ := f.st.Register(store.Observed{WireName: "ka-card-2", Worktree: f.task.Worktree, Runner: "claude"})
-	f.st.SetResumeID(other.ID, "card-session-1")
-	f.st.SetStatus(other.ID, store.StatusNeedsInput)
-	f.st.SetKeepaliveState(other.ID, store.KeepaliveOn)
+	f.must(f.st.SetResumeID(other.ID, "card-session-1"))
+	f.must(f.st.SetStatus(other.ID, store.StatusNeedsInput))
+	f.mustKA(f.st.SetKeepaliveState(other.ID, store.KeepaliveOn))
 	f.tick()
 	if f.st.KeepaliveSuspended() == "" {
 		t.Fatal("two misses on two cards did not suspend the room")
@@ -794,7 +806,7 @@ func TestKeepaliveAtLaunch(t *testing.T) {
 		t.Fatalf("no 1h pin: %v", env)
 	}
 	// The default goes off. The existing card keeps its switch on relaunch.
-	f.st.SetKeepaliveDefault(false)
+	f.must(f.st.SetKeepaliveDefault(false))
 	env = map[string]string{}
 	d.KeepaliveAtLaunch(fresh.ID, h, env)
 	if c, _ := f.st.KeepaliveCardOf(fresh.ID); c.State != store.KeepaliveOn {
@@ -879,17 +891,17 @@ func TestKeepaliveNextRefreshOnlyWhenNotDue(t *testing.T) {
 	cases := map[string]func(f *kaFix){
 		"off": func(f *kaFix) {
 			f.reply(f.now.Add(-30*time.Minute), replyOpt{})
-			f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+			f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 		},
 		"stopped": func(f *kaFix) {
 			f.reply(f.now.Add(-30*time.Minute), replyOpt{})
-			f.st.SetKeepaliveState(f.task.ID, store.KeepaliveMiss)
+			f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveMiss))
 		},
 		"cold":     func(f *kaFix) { f.reply(f.now.Add(-2*time.Hour), replyOpt{}) },
 		"under50k": func(f *kaFix) { f.reply(f.now.Add(-30*time.Minute), replyOpt{ctx: 40_000}) },
 		"not idle": func(f *kaFix) {
 			f.reply(f.now.Add(-30*time.Minute), replyOpt{})
-			f.st.SetStatus(f.task.ID, store.StatusRunning)
+			f.must(f.st.SetStatus(f.task.ID, store.StatusRunning))
 		},
 		"inside margin": func(f *kaFix) { f.reply(f.now.Add(-56*time.Minute), replyOpt{}) },
 	}

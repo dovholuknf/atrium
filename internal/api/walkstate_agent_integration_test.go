@@ -37,7 +37,7 @@ func TestWalkAgentFileBecomesCommentsAndRepliesOnce(t *testing.T) {
 	id := walkHash("a", "a.go", "3", "why not a map?")
 	f, _ := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0o644)
 	_, _ = f.WriteString(`{"reply":"` + id + `","text":"because order"}` + "\n" + `{"reply":"nope","text":"lost"}` + "\n")
-	f.Close()
+	_ = f.Close()
 	for i := 0; i < 2; i++ {
 		if code, body = walkSync(s, task.ID); code != 200 || strings.Count(body, `"who":"agent"`) != 2 || strings.Count(body, "because order") != 1 {
 			t.Fatalf("one comment with one reply expected, run %d: %d %s", i, code, body)

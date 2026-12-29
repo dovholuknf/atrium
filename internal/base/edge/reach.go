@@ -5,13 +5,11 @@ import (
 	"net/http"
 )
 
-// Reach is which of the board's listeners a request came in on, when it is not the main one. The main
-// listener (loopback, or wherever the board is bound) is the empty Reach: its requests are told apart by
-// their address, with LocalOperator.
+// Reach is which of the board's listeners a request came in on. The main listener is the empty Reach: its requests are
+// told apart by their address, with LocalOperator.
 //
-// A MARK IS SET BY THE LISTENER'S OWN HANDLER, never read from the request, so nothing a caller sends can
-// change it. The hub's git store uses it to refuse a zrok public share and to take the overlay's reaches as
-// the operator's. See docs/fabric/hub-forge-design.md 3.4.
+// The listener's own handler sets it, never the request, so a caller cannot change it. The hub's git store uses it to
+// refuse a zrok public share. See docs/fabric/hub-forge-design.md 3.4.
 type Reach string
 
 const (

@@ -23,20 +23,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// OPEN A LINK THAT IS NOT A PULL REQUEST.
-// Interview Q6. Item r-open-support-kinds.
-//
-// The kind comes from what the recogniser captured, never from the link's text:
-//
-//   - pr: the row's tags name `pull-request`. open.go.
-//   - issue: org, repo and a number. A worktree on the row's branch (`issue-<N>`) off the default branch.
-//   - branch: org, repo and the row's branch, no number. A worktree on that branch.
-//   - support: no repo in the link (a Zendesk ticket, a Discourse topic). A worktree on the row's branch in the repo
-//     the request names, else the row's default repo, else a scratch folder of the card's own.
-//
-// No review row and no walker. The card is found again by its `link:<key>` tag, and owns its worktree and branch, or
-// its scratch folder, as an open PR card owns its own. A support link runs no fetch (open does not ask the
-// recogniser's fetch for it, and the seeded rows have none), and the prompt says the linked text is data.
+// Opening a link that is not a pull request: an issue, a branch or a support ticket, told apart by what the recogniser
+// captured. No review row and no walker. The card is found again by its `link:<key>` tag.
 
 const (
 	linkPR      = "pr"
@@ -66,10 +54,8 @@ func classify(got *rules.Resolved) linkKind {
 	return linkKind{kind: c.Kind, host: c.Host, org: c.Org, repo: c.Repo, num: c.Num, branch: c.Branch}
 }
 
-// supportFromURLOnly makes a support link's kind, title, tags and branch out of the row's kind and the ticket number
-// alone. Section 11: the card's title is `zendesk-12345`, and a stranger's text never chooses a directory or a branch.
-// A row's fetch may have filled these templates with ticket prose, so none of them is taken from the row. The number
-// comes from the link, or from the address a redirect landed on, which only a numeric group can fill.
+// supportFromURLOnly makes a support link's title, tags and branch from the row's kind and the ticket number alone, so
+// a stranger's text never chooses a directory or a branch.
 func supportFromURLOnly(got *rules.Resolved, k linkKind) (*rules.Resolved, linkKind) {
 	kind := strings.ToLower(strings.TrimSpace(got.Kind))
 	if !supportKindName.MatchString(kind) {
@@ -304,19 +290,7 @@ func (s *Server) openOtherLaunchBody(in openRequest, got *rules.Resolved, cwd, k
 	return body
 }
 
-// branchWorktree finds or makes a worktree of host/org/repo on branch.
-//
-//   - A worktree already on the branch is the answer (`existed: true`).
-//   - A local branch is checked out as it is.
-//   - fresh (an issue, a support link): a branch that is not there is made off the default branch, the clone's
-//     origin/HEAD, else hub/HEAD, else its HEAD.
-//   - not fresh (a branch link): a branch the clone has only as a remote-tracking one is made from it. One it does not
-//     have at all is refused with a sentence, since a branch link names work that exists.
-func (s *Server) branchWorktree(ctx context.Context, p *store.Provider, host, org, repo, branch string, fresh bool) (prWorktreeResult, int, error) {
-	return s.branchWorktreeFrom(ctx, p, host, org, repo, branch, fresh, branchOpts{})
-}
-
-// branchOpts is what new work asks of branchWorktree beyond a link's needs.
+// branchOpts is what new work asks of branchWorktreeFrom beyond a link's needs.
 type branchOpts struct {
 	// fetch updates origin first, so the base is what the remote has now. A failed fetch is not fatal: it is kept on the
 	// result, and the base is whatever was last fetched.
@@ -327,10 +301,13 @@ type branchOpts struct {
 	twig string
 	// fork is the advisory fork a link is on: its remote is added and the link's ref fetched, and the branch made from it.
 	fork *advisoryFork
+	// place names the folder a new worktree goes in, given the clone, instead of the room's worktree layout. "" keeps the
+	// layout. It is not called when the branch has a worktree already.
+	place func(clone string) (string, error)
 }
 
-// branchWorktreeFrom is branchWorktree with opts. With fetch, a branch the remote has and the clone does not is made
-// from it (tracked), else a fresh one forks from opts.from, else the remote's default branch.
+// branchWorktreeFrom finds or makes a worktree of host/org/repo on branch. fresh makes a missing branch off opts.from
+// or the default branch. Not fresh refuses one that exists nowhere, since a branch link names work that exists.
 func (s *Server) branchWorktreeFrom(ctx context.Context, p *store.Provider, host, org, repo, branch string, fresh bool, opts branchOpts) (prWorktreeResult, int, error) {
 	var res prWorktreeResult
 	if p != nil && !p.Worktrees {
@@ -379,6 +356,15 @@ func (s *Server) branchWorktreeFrom(ctx context.Context, p *store.Provider, host
 		}
 	}
 	dest := worktreeDest(wtRoot, org, repo, branch)
+	if opts.place != nil {
+		at, err := opts.place(repoPath)
+		if err != nil {
+			return res, http.StatusInternalServerError, err
+		}
+		if at != "" {
+			dest = at
+		}
+	}
 	if dest == "" {
 		return res, http.StatusBadRequest, errors.New("which repository")
 	}

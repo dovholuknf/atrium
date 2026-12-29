@@ -178,7 +178,7 @@ func TestSuperleanTagsComeOffTheWayTheDesignSays(t *testing.T) {
 
 func TestForkOfASuperleanCardCarriesToolsAndMatchesTheLaunch(t *testing.T) {
 	hk, _, _, _ := kitDirs(t)
-	hk.readUserSettings = func() []byte { return []byte(`{}`) }
+	hk.readUserSettings = func() ([]byte, error) { return []byte(`{}`), nil }
 	f := newKAFix(t)
 	if err := f.st.SetTags(f.task.ID, mergeTags([]string{OriginAgentTag}, leanTags(nil, leanKit{Superlean: true}))); err != nil {
 		t.Fatal(err)
@@ -205,7 +205,8 @@ func TestForkOfASuperleanCardCarriesToolsAndMatchesTheLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	launch, err := leanArgs(args, hk.readUserSettings(), "", mcp, kit, f.st.LeanWorkerGateway(), os.ReadFile, hk)
+	user, _ := hk.readUserSettings()
+	launch, err := leanArgs(args, user, "", mcp, kit, f.st.LeanWorkerGateway(), os.ReadFile, hk)
 	if err != nil {
 		t.Fatal(err)
 	}

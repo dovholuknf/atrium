@@ -142,7 +142,9 @@ func (r *Remote) pr(ctx context.Context, ref Ref, in HubAsk) (HubPR, error) {
 		r.kind = out.Kind
 	}
 	if !in.HeadOnly {
-		r.seen[ref] = out
+		kept := out
+		kept.Diff = nil // the caller has the diff; FetchSpec and PRURL read only the rest
+		r.seen[ref] = kept
 	}
 	r.mu.Unlock()
 	return out, nil

@@ -135,7 +135,7 @@ func TestAModelWithNoPriceShowsAQuestionMarkOnTheRoute(t *testing.T) {
 	x.p.roomLines = room.lines
 	now := time.Now().UTC()
 	room.usage = []map[string]any{usageLine("u1", "b1", "claude-brand-new-1", now.Add(time.Minute), now.Add(2*time.Minute), 10, 1)}
-	x.p.PullRoomUsage(context.Background(), "room-e", now.Add(time.Hour))
+	_, _ = x.p.PullRoomUsage(context.Background(), "room-e", now.Add(time.Hour))
 	c := x.cost(t, "f-x")
 	h := c["headline"].(map[string]any)
 	if h["display"] != "?" || h["known"] != false || h["unpriced_tokens"].(float64) == 0 {

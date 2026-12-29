@@ -4,9 +4,6 @@ package api
 
 import "testing"
 
-// Claude Code names a directory's transcript folder by turning every character
-// that is not a letter or a digit into a dash. A dot missed here meant a card in
-// `build.claude` looked for a folder that was never written and never resumed.
 func TestProjectDirEncodingMatchesClaudeCode(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{

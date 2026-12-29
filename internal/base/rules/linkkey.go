@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// THE KIND AND THE KEY OF A RECOGNISED LINK, in one place so a room (internal/api/openkinds.go) and a hub placing the
-// same paste (internal/link/openroute.go) read the same key off the same link. The hub claims that key for the room.
+// The kind and the key of a recognised link, shared so a room (internal/api/openkinds.go) and the hub
+// (internal/link/openroute.go) read the same key off the same link. The hub claims that key for the room.
 
 // The kinds a link opens as.
 const (

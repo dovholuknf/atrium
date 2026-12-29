@@ -6,10 +6,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
-// WHERE A CARD PUTS THROWAWAY FILES: one folder per card under the room's scratch root. The room decides the root, so
-// nothing here knows about drives or operating systems.
+// Where a card puts throwaway files: one folder per card under the room's scratch root. The room decides the root.
 
 // Env is the variable a runner reads its scratch folder from.
 const Env = "ATRIUM_SCRATCH"
@@ -52,9 +53,7 @@ func Short(title, wire, id string) string {
 	if i := strings.LastIndex(id, "~"); i >= 0 {
 		id = id[i+1:]
 	}
-	if len(id) > 8 {
-		id = id[:8]
-	}
+	id = text.Shorten(id, 8)
 	switch {
 	case slug == "" && id == "":
 		return "card"

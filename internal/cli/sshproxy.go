@@ -21,12 +21,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/sshcfg"
 )
 
-// `atrium ssh-proxy <room>` is ssh's ProxyCommand: stdin and stdout are the ssh protocol, carried through the hub to
-// that room's own sshd.
-//
-// IT WRITES NOTHING TO STDOUT BUT STREAM BYTES. ssh reads stdout as the protocol, so every refusal is one sentence on
-// stderr and exit 255, which ssh prints above its own `Connection closed`. Atrium carries bytes only: it holds no key,
-// password or agent socket, and the login is sshd's.
+// `atrium ssh-proxy <room>` is ssh's ProxyCommand. ssh reads stdout as the protocol, so nothing but stream bytes goes
+// there: every refusal is one sentence on stderr and exit 255.
 
 const streamUpgradeToken = "atrium-stream"
 
@@ -50,10 +46,8 @@ type proxyOpts struct {
 // defaultHubBoard is where `atrium run` serves the hub's board unless told otherwise.
 const defaultHubBoard = "http://127.0.0.1:7778"
 
-// hubDoors is the hub board to try first and the one after it. An explicit --hub is the only one. Otherwise the first
-// is what boardAddress finds (ATRIUM_BOARD_URL, or the board a local daemon or room recorded, which may be a room's own
-// board and not the hub's) and the second is the default hub board, so a hub on its default port is found even when
-// something else recorded itself.
+// hubDoors is the hub board to try first and the one after it. An explicit --hub is the only one. Otherwise
+// boardAddress, which may be a room's own board, then the default hub board.
 func hubDoors(flag string) (first, alt string) {
 	first = boardAddress(flag)
 	if flag != "" || sameBoard(first, defaultHubBoard) {
@@ -175,7 +169,7 @@ func runProxy(stdin io.Reader, stdout, stderr io.Writer, o proxyOpts) int {
 		}
 		return proxyExit
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	joinStdio(stdin, stdout, conn, br, o.parent)
 	return 0
 }
@@ -208,26 +202,25 @@ func openDoor(base, path string, o proxyOpts) (net.Conn, *bufio.Reader, error) {
 	// Bounded while the other end answers, and cleared before ssh's bytes begin.
 	_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
 	if _, err := io.WriteString(conn, sb.String()); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, nil, errNoDoor
 	}
 	br := bufio.NewReader(conn)
 	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodPost})
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, nil, errNoDoor
 	}
 	if resp.StatusCode == http.StatusSwitchingProtocols {
 		_ = conn.SetDeadline(time.Time{})
 		return conn, br, nil
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	var body struct {
 		Error string `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&body)
-	// ONLY A SENTENCE IS AN ANSWER. A 404, or a page from a listener that is not the hub's loopback door (a room's own
-	// board answers this path too, with its own page), means this door is not there, and the next is tried.
+	// Only a sentence is an answer. Anything else is not the hub's door, and the next is tried.
 	if body.Error == "" {
 		return nil, nil, errNoDoor
 	}
@@ -270,9 +263,8 @@ func watchParent() parentWatch {
 // stdinDrain is how long the stream may keep answering after ssh closed its end, so the last bytes still reach ssh.
 const stdinDrain = 5 * time.Second
 
-// joinStdio is the whole of the proxy's work: stdin to the stream, the stream to stdout. It returns when EITHER
-// direction ends or the parent ssh is gone, and closes the stream so the other copy stops: an orphaned proxy would
-// otherwise wait on a far side that may never speak again.
+// joinStdio copies stdin to the stream and the stream to stdout. It returns when either ends or the parent ssh is gone,
+// or an orphaned proxy would wait for ever.
 func joinStdio(stdin io.Reader, stdout io.Writer, conn net.Conn, br *bufio.Reader, w parentWatch) {
 	inDone := make(chan struct{})
 	outDone := make(chan struct{})
@@ -287,7 +279,7 @@ func joinStdio(stdin io.Reader, stdout io.Writer, conn net.Conn, br *bufio.Reade
 		defer close(outDone)
 		_, _ = io.CopyBuffer(stdout, br, make([]byte, 32<<10))
 	}()
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	var gone <-chan time.Time
 	if w.gone != nil && w.every > 0 {
 		t := time.NewTicker(w.every)

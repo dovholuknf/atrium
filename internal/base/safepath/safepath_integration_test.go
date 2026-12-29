@@ -53,7 +53,6 @@ func TestARelativePathIsResolvedAgainstTheRoot(t *testing.T) {
 	}
 }
 
-// The obvious one, and the only one a lexical check catches.
 func TestDotDotIsRefused(t *testing.T) {
 	dir := root(t)
 	for _, p := range []string{"..", "../..", "sub/../../elsewhere", "../sibling/file.txt"} {
@@ -157,9 +156,7 @@ func TestASymlinkPointingInsideIsAllowed(t *testing.T) {
 	}
 }
 
-// The case that gets missed. An upload names a file that is not there yet, so
-// EvalSymlinks on the whole path fails, and the obvious implementation returns
-// an error that reads like a permission problem.
+// An upload names a file that is not there yet, and EvalSymlinks fails on the whole path.
 func TestAPathThatDoesNotExistYetIsStillChecked(t *testing.T) {
 	dir := root(t)
 	got, err := Contained(dir, filepath.Join(dir, "not-yet", "file.png"))

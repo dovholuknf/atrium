@@ -1,8 +1,7 @@
 // Package sshtarget is the list of TCP addresses this room offers to other rooms, the file `ssh_targets.json` beside
-// the room's key.
+// the room's key. Only Add, Remove and Save write it, which `atrium ssh` calls.
 //
-// ATRIUM HOLDS THE NAME OF A TARGET AND WHICH ROOMS MAY REACH IT, NEVER A KEY, PASSWORD OR AGENT SOCKET. The login is
-// sshd's own. Nothing here writes the file except Add, Remove and Save, which `atrium ssh` calls.
+// It holds the name of a target and which rooms may reach it, never a key, password or agent socket.
 package sshtarget
 
 import (

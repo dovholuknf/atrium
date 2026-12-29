@@ -1,9 +1,4 @@
-// Package api is atrium's human-facing surface: the JSON endpoints and SSE
-// stream that the TUI, the SPA, and any future app all consume.
-//
-// This listener is separate from the agent-facing one. When the store halts,
-// the agent listener closes so runners park on connection-refused and stop
-// burning tokens, while this one stays up to explain what broke.
+// Package api is atrium's human-facing JSON and SSE surface. It stays up when the store halts, to say what broke.
 package api
 
 import (
@@ -45,26 +40,22 @@ type Server struct {
 	// Room is the name this daemon is known by on a hub, or empty. It only
 	// words a not-found. See NotOnRoom.
 	Room string
-	// Preflight answers what this room process can see and run, by fixed key.
-	// Human listener only. See internal/daemon/preflight.go for why a body may
-	// never name a command.
+	// Preflight answers what this room process can see and run, by fixed key: a body never names a command.
 	Preflight http.HandlerFunc
 	// ForgeAccess lists the forge alerts open now, on a room with no hub. See internal/daemon/forgeaccess.go.
 	ForgeAccess func() any
-	// Decide resolves a permission. This must go through the daemon rather
-	// than straight to the store, because the agent is blocked on an in-memory
-	// reply channel that only the daemon can signal. Writing the decision without
-	// signalling would leave the runner hanging forever.
+	// Decide resolves a permission. The agent waits on an in-memory channel, so a decision written only to the store
+	// hangs it.
 	Decide func(permID, decision, reason, command string) (*store.Permission, error)
-	// DecideBy is Decide with the decider named: "" is the operator by hand, and
-	// the only other value a caller may send is "global-auto", the hub's switch
-	// (r-020). Owned by the daemon.
+	// DecideBy is Decide with the decider named: "" is the operator, "global-auto" the hub's switch.
 	DecideBy func(permID, decision, reason, command, by string) (*store.Permission, error)
 	// Launch starts a runner. The daemon owns process spawning, so the API
 	// hands the request body straight through rather than reaching for it.
 	Launch func(body []byte) (*store.Task, error)
 	// TaskLaunch starts a task of an item: the daemon makes the folder and writes the brief.
 	TaskLaunch func(body []byte) (*store.Task, error)
+	// NewCardGate refuses a launch that would make a card while the hub has this room draining. Nil allows all.
+	NewCardGate func(r *http.Request, body []byte) error
 	// Kill stops the runner behind a card.
 	Kill func(taskID string) error
 	// EndThrowaway deletes a throwaway card with its folder, as its runner's exit does.
@@ -73,22 +64,12 @@ type Server struct {
 	Closed func(t *store.Task)
 	// CloseHome removes the card's home folder when it holds no file, and answers why it kept one, "" otherwise.
 	CloseHome func(taskID string) string
-	// RunAction says a stored action's prompt to a card, and optionally asks
-	// the runner to leave afterwards. Owned by the daemon, which owns the
-	// terminals and the message queue.
+	// RunAction says a stored action's prompt to a card, and optionally asks the runner to leave afterwards.
 	RunAction http.HandlerFunc
-	// RunSource runs one intake source now rather than on its interval, and
-	// reports how many new items it produced. Owned by the daemon, which owns
-	// process spawning.
-	//
-	// The error it returns is the source's, not the request's: a source that
-	// failed to start is a 200 saying so, because the request worked and the
-	// answer is the failure.
+	// RunSource runs one intake source now and reports how many new items it made. The error is the source's, answered
+	// as a 200.
 	RunSource func(id string) (int, error)
-	// Recognise turns a pasted URL into the fields of a launch dialog. Owned by
-	// the daemon, which owns process spawning: a recogniser's optional fetch is
-	// an operator-written command, and looking at the directory the templates
-	// named needs the daemon's filesystem rather than the browser's.
+	// Recognise turns a pasted URL into the fields of a launch dialog.
 	Recognise func(url string) (*rules.Resolved, error)
 	// PRForge picks the forge for a host, for making a worktree of a pull request. Owned by the daemon.
 	PRForge func(host string) (forge.Forge, error)
@@ -111,9 +92,7 @@ type Server struct {
 	// HubSource is a loopback to one repository of the hub's store, for a room with a hub, which reads a PR head
 	// from there and never from the forge. An error is a room with no hub, or a hub that cannot be reached.
 	HubSource func(ctx context.Context, name string) (url string, done func(), err error)
-	// Stash pushes a worktree's work to the hub as stash/<card short id>/<branch>, dirty files in one WIP commit on
-	// top, and answers the hub branch and repository. A close calls it for a worktree it was told to stash. Nil is
-	// a room that cannot stash. See close.go.
+	// Stash pushes a worktree's work to the hub as stash/<card short id>/<branch>. Nil is a room that cannot stash.
 	Stash func(ctx context.Context, card, dir, branch string) (hubBranch, hubRepo string, err error)
 	// HubDelete deletes a claude/* branch the card pushed from the hub, by a push the hub takes only for a branch that
 	// card pushed. A close calls it for each hub-branch row. Nil is a room with no hub remote. See closehub.go.
@@ -127,23 +106,19 @@ type Server struct {
 	walkWait time.Duration
 	// walkSlowSaid holds the card and folder whose diff ran out of time, so the room log says it once.
 	walkSlowSaid sync.Map
-	// StashRetentionDays is how long the hub keeps a stash before it removes it, for the expiry date a close names. Nil
-	// is 30, the hub's default. The room does not hear the hub's setting, so a hub set to another number removes it
-	// on its own date and this one is what the close could say. 0 is never.
+	// StashRetentionDays is how long the hub keeps a stash. Nil is 30, 0 is never. A hub set to another number is not
+	// heard here.
 	StashRetentionDays func() int
 	// PRFetch fetches a PR head into a ref of the checkout. Nil runs git over https. A seam for tests.
 	PRFetch func(ctx context.Context, dir string, spec forge.FetchSpec, dst string) error
 	// PRRunner runs pull request reviews. Nil means the stub that fails every run
 	// as `runner not built`. See prs.go.
 	PRRunner PRRunner
-	// ClaimPR asks the hub to claim a PR key before this room makes a row. Nil is a room with no hub, which makes the
-	// row with no claim. An error is a hub that could not be asked: the row is made and marked `claim: pending`. See
-	// prclaim.go.
+	// ClaimPR asks the hub to claim a PR key. Nil is a room with no hub. On an error the row is made as `claim:
+	// pending`.
 	ClaimPR func(ctx context.Context, ask PRClaimAsk) (PRClaimReply, error)
-	// Settling reports whether the daemon is still bringing back the sessions
-	// it had before it restarted. Supplied by the daemon, which is the only
-	// thing that knows it is mid-boot. Nil in a build without it, which reads
-	// as "not settling" and is the behavior that existed before.
+	// Settling reports whether the daemon is still bringing back its sessions after a restart. Nil reads as not
+	// settling.
 	Settling func() bool
 	// LoginNeeded is the room's claude login flag for `/v1/health`: nil when fine. LoginHandler is
 	// `/v1/login-needed`, where DELETE lifts it. See internal/daemon/loginneeded.go.
@@ -156,8 +131,12 @@ type Server struct {
 	HostWatch    func() any
 	LoginHandler http.HandlerFunc
 	LoginStatus  http.HandlerFunc
+	// RoomAuth is `/v1/room-auth`: whether a claude sign-in token is stored, and setting or clearing it.
+	RoomAuth http.HandlerFunc
 	// ToolchainMissing is the tools a worker launched here lacked, for `/v1/health`: nil when fine.
 	ToolchainMissing func() map[string]any
+	// ClaudeSettingsIssues is what in the account's claude settings breaks the context handoff, for the setup check.
+	ClaudeSettingsIssues func(home string) []string
 	// Dictate turns a WAV clip into text on this room's whisper-server, primed with words. See internal/daemon/dictate.
 	Dictate func(ctx context.Context, wav []byte, words []string) (string, error)
 	// DictateFirst is true for the first clip this room's whisper-server has served, for the timing log line.
@@ -166,51 +145,23 @@ type Server struct {
 	DictateOff func() error
 	// MicChanged follows the voice switch: off ends this room's whisper-server, on loads it again.
 	MicChanged func(on bool)
-	// CancelPending answers every outstanding request on a task with a block.
-	// Moving a card out of a waiting state has to answer the question rather
-	// than hide it, or the agent stays frozen with nobody coming.
+	// CancelPending blocks every outstanding request on a task, so a card moved out of waiting does not leave its agent
+	// frozen.
 	CancelPending func(taskID, reason string) (int, error)
-	// Attach upgrades to a WebSocket carrying a supervised runner's terminal.
-	// Supplied by the daemon, which owns the processes. Registered only when
-	// set, so a build without supervision has no dead route.
-	//
-	// `?kind=shell` asks for the card's shell instead. Absent means the runner,
-	// which is what every caller written before shells existed sends.
+	// Attach upgrades to a WebSocket carrying a supervised runner's terminal, or the card's shell with `?kind=shell`.
 	Attach http.HandlerFunc
-	// OpenShell starts a plain shell in a card's working directory, beside the
-	// runner's own terminal, and ShutShell ends it.
-	//
-	// The one gap in what the board can do that walking to the machine still
-	// answers: when the agent wedges, the terminal on the card belongs to the
-	// agent and there is nowhere to type `git status`.
+	// OpenShell starts a plain shell in a card's working directory, beside the runner's terminal. ShutShell ends it.
 	OpenShell http.HandlerFunc
 	ShutShell http.HandlerFunc
-	// OlderScrollback serves what this card's terminal held before the last
-	// restart, ASKED FOR RATHER THAN PUSHED.
-	//
-	// It used to be joined onto the front of every attach, and the result was
-	// two copies of the last hour: a resumed session reprints its own recent
-	// history, so the carried bytes ended mid-conversation and the same
-	// conversation began again below the divider. A terminal running claude
-	// shows one session, and this is how the older one is reached when it is
-	// wanted.
+	// OlderScrollback serves what the terminal held before the last restart. Asked for, since a resumed session
+	// reprints it.
 	OlderScrollback http.HandlerFunc
-	// RawScrollback hands back a card's live ring exactly as it is, with the
-	// widths and the height in headers.
-	//
-	// A DEVELOPMENT SURFACE, and it earns its place: every change to how
-	// scrollback renders is in Go, so seeing one meant a build and a restart
-	// and every session interrupted. That loop is slow enough that the
-	// rendering was twice changed on unit tests alone, and both times the
-	// tests measured the wrong thing. This is how a renderer gets run over a
-	// real session offline instead.
+	// RawScrollback answers a card's live ring as it is, sizes in headers, so a renderer can be tried on it offline.
 	RawScrollback http.HandlerFunc
 	// TextScrollback is the same history as plain text, for reading in a tab
 	// rather than in a terminal.
 	TextScrollback http.HandlerFunc
-	// TypingState is atrium's model of the operator's input line on a card's
-	// terminal and whether the peer gate is open, for the board's typing
-	// readout.
+	// TypingState is atrium's model of the operator's input line on a card, and whether the peer gate is open.
 	TypingState http.HandlerFunc
 	// LetThrough is the operator's "let it through" on the held messages chip: clear the typed line, deliver what is
 	// waiting, type the line back. See internal/daemon/letthrough.go.
@@ -221,19 +172,15 @@ type Server struct {
 	// ForceClear is the phone's "Force clear now": discard the text on the card's input line so held messages go in.
 	// See internal/daemon/forceclear.go.
 	ForceClear http.HandlerFunc
-	// DismissAsks takes every outstanding question off a card without telling
-	// the session anything.
-	//
-	// Owned by the daemon rather than answered here, because clearing a
-	// question writes to the event log and publishes the card, and both of
-	// those belong with the other three ways an ask gets settled.
+	// Interrupt is the phone's interrupt button: one Esc into the card's terminal, which stops the turn the way Esc
+	// does on the desktop. See internal/daemon/interrupt.go.
+	Interrupt http.HandlerFunc
+	// DismissAsks takes every outstanding question off a card without telling the session.
 	DismissAsks http.HandlerFunc
 	// Message says something to a running session: typed into its terminal
 	// when atrium owns one, queued for the next hook otherwise.
 	Message http.HandlerFunc
-	// Say is a message by address rather than by card id, `name` on this room
-	// or `name@room` on another, and RoomPeers is who is on the other rooms.
-	// Owned by the daemon, which owns the relay to the hub. See
+	// Say is a message to `name` or `name@room`, and RoomPeers is who is on the other rooms. See
 	// internal/daemon/relay.go.
 	Say http.HandlerFunc
 	// Move answers /v1/move/, the steps of a move between rooms. See daemon/moveroutes.go.
@@ -249,16 +196,12 @@ type Server struct {
 	RoomExit http.HandlerFunc
 	// RoomLaunch starts a session on another room, through the hub.
 	RoomLaunch http.HandlerFunc
-	// Report is a session on a card reporting to whoever launched it: the
-	// hub's `atrium_done` and `atrium_blocked`. Owned by the daemon, which owns the launcher's
-	// queue. See internal/daemon/finish.go.
+	// Report is a session telling its launcher it is done or blocked. See internal/daemon/finish.go.
 	Report http.HandlerFunc
 	// Stamp reads a card's own directory for the hub's `atrium record`: the commit, the dirty flag and the branch, and keeps
 	// the log. Owned by the daemon, which knows where the card is. See internal/daemon/record.go.
 	Stamp http.HandlerFunc
-	// RestartWake queues, reads or clears the prompt typed into a card once its
-	// runner is back after a restart. Owned by the daemon, which owns the
-	// terminal. See internal/daemon/restartwake.go.
+	// RestartWake queues, reads or clears the prompt typed once a runner is back. See internal/daemon/restartwake.go.
 	RestartWake http.HandlerFunc
 	// Need is a lean worker naming what it lacks, which the daemon adds and restarts it with.
 	Need http.HandlerFunc
@@ -270,9 +213,7 @@ type Server struct {
 	// HubRemote is where this room's hub forwarder is, `http://127.0.0.1:<agent port>/git/`, for the hub's
 	// atrium_git_url to build a card's URLs on. Empty until the agent listener is bound. Owned by the daemon.
 	HubRemote func() string
-	// HubGitURL is the hub's atrium_git_url answer for a card here, `GET /v1/hub/git/url?repo=&branch=&room=`, asked
-	// of the hub over the link, with the URLs on the link's base for the caller to put on the forwarder. Owned by
-	// the daemon, which holds the link. See internal/daemon/hubremote.go.
+	// HubGitURL is the hub's atrium_git_url answer for a card here. See internal/daemon/hubremote.go.
 	HubGitURL http.HandlerFunc
 	// HubCI is `atrium ci` for a session here, `POST /v1/hub/ci`, asked of the hub over the link, which runs the forge CLI
 	// and answers the runs, logs and artifacts. Owned by the daemon. See internal/daemon/hubci.go.
@@ -293,9 +234,7 @@ type Server struct {
 	// Hold reads, sets or lifts the room deploy hold. Owned by the daemon, which
 	// runs the permission chain it acts in. See internal/daemon/roomhold.go.
 	Hold http.HandlerFunc
-	// NewContext starts a card's capture, clear and wake sequence, reads it or
-	// takes its chip off. Owned by the daemon, which owns the terminal. See
-	// internal/daemon/newcontext.go.
+	// NewContext starts, reads or dismisses a card's capture, clear and wake. See internal/daemon/newcontext.go.
 	NewContext http.HandlerFunc
 	// Resume wakes a parked card. Supplied by the daemon. See daemon/park.go.
 	Resume http.HandlerFunc
@@ -306,16 +245,12 @@ type Server struct {
 	// SendNote turns a card's note into one message and clears it. Owned by
 	// the daemon, which owns delivery.
 	SendNote http.HandlerFunc
-	// SwitchModel types `/model <id>` into a live claude card and records the
-	// choice, `POST /v1/tasks/{id}/model`. Owned by the daemon, which owns the
-	// terminal. See daemon/modelswitch.go.
+	// SwitchModel types `/model <id>` into a live claude card and records it. See daemon/modelswitch.go.
 	SwitchModel http.HandlerFunc
 	// CloneSource answers what the board's clone form is filled from, `GET /v1/tasks/{id}/clone`. See daemon/clone.go.
 	CloneSource http.HandlerFunc
-	// DrainAuto approves everything already waiting, when auto mode is turned
-	// on with a full queue. Supplied by the daemon for the same reason Decide
-	// is: each waiting agent is parked on an in-memory reply channel, and a
-	// decision written straight to the store never reaches it.
+	// DrainAuto approves everything already waiting when auto mode is turned on. Each agent waits on an in-memory
+	// channel.
 	DrainAuto func() (int, error)
 	// Shutdown winds the daemon down. Supplied by the daemon, which is the only
 	// thing that can stop itself and owns the access rules for doing so.
@@ -337,13 +272,8 @@ type Server struct {
 	StopRunner func(taskID string) error
 	// StopRunnerBy is StopRunner naming who asked, so the exit is recorded as asked for. Preferred when set.
 	StopRunnerBy func(taskID, by string) error
-	// Cull asks a merged worker to leave and removes its worktree and branch.
-	// Supplied by the daemon, which owns the terminal and makes every check.
-	// See internal/daemon/cull.go.
-	//
-	// `tip` is a merge proof made on another machine: the commit the area branch
-	// was checked to contain, which this room's worktree has to be sitting on.
-	// Empty when the proof is made here.
+	// Cull asks a merged worker to leave and removes its worktree and branch. `tip` is a merge proof made on another
+	// machine.
 	Cull func(taskID, into, tip string) (any, error)
 	// Homes is the Disk view and HomeRemove its remove button, which takes a ledger row id and never a path. See
 	// internal/daemon/homedisk.go.
@@ -353,28 +283,19 @@ type Server struct {
 	// GitPush is POST /v1/tasks/{id}/git-push: the room pushes one plain branch from the card's own directory to the
 	// hub through its hub forwarder, under the same rules as `git push hub <branch>`. See internal/daemon/hubremote.go.
 	GitPush func(ctx context.Context, taskID, branch string) (any, error)
-	// HoldCull keeps a worker: the merged-cull mark is dropped and nothing marks
-	// it again. A route of its own, and not a flag on cull, because a room that
-	// predates the hold would read `hold=true` as an ordinary cull and cull it.
+	// HoldCull keeps a worker from being culled. Its own route: an older room would read `hold=true` as a plain cull.
 	HoldCull func(taskID, by string) error
 	// WorktreesAudit is POST /v1/worktrees/audit, `atrium worktree audit`: one line per worktree of a repository. Nil leaves the
 	// route off. See internal/daemon/worktrees.go.
 	WorktreesAudit func(w http.ResponseWriter, r *http.Request)
-	// Merged is the post-merge hook's request: mark the finished workers a merge
-	// into `into` covered, limited to `branches` when given. Human listener only,
-	// never the guest allowlist.
+	// Merged marks the finished workers a merge into `into` covered. Human listener only, never the guest allowlist.
 	Merged func(into string, branches []string) (any, error)
 	// ArchiveWorkers is the one-time tidy of done worker cards. Human listener
 	// only. `dryRun` changes nothing and lists what would go.
 	ArchiveWorkers func(dryRun bool) (any, error)
-	// MergeProof is the proof half of a cross-room cull: is `ref` (a fetched
-	// `<room>/claude/<id>`) contained in `into`, in the repository of `dir`.
-	// Answers `{into, ref, tip, merged}`. Human listener only.
+	// MergeProof answers whether `ref` is contained in `into`, in the repository of `dir`. Human listener only.
 	MergeProof func(dir, ref, into string) (any, error)
-	// RestartRunner asks a runner to exit, waits for it to be gone, and starts
-	// the same conversation again on the SAME card. Unshelve without the shelve,
-	// for a wedged session or one running an old binary. Supplied by the daemon,
-	// which owns the terminal and process spawning.
+	// RestartRunner asks a runner to exit, waits, and starts the same conversation again on the same card.
 	RestartRunner func(taskID string) (*store.Task, error)
 	// CardOfToken is the card a git token of the room's forwarder belongs to, so a request can prove which card sent it.
 	CardOfToken func(token string) (string, bool)
@@ -387,37 +308,28 @@ type Server struct {
 	// UsageOf is a card's token use on record, for its details. Owned by the
 	// daemon. See internal/daemon/usage.go.
 	UsageOf func(taskID string, limit int) (any, error)
-	// Replies is a card's last n replies as text, for the phone's conversation
-	// page (r-024), or the n older than before when it is not zero. Owned by the
-	// daemon, which reads the transcript. See internal/daemon/replies.go.
+	// Replies is a card's last n replies as text, or the n older than before when it is not zero.
 	Replies func(taskID string, n int, before time.Time) (any, error)
 	// RepliesAll answers `replies?all=1`: every reply the card's transcripts still hold, bounded, for the copy
 	// clean button. See internal/daemon/repliesall.go.
 	RepliesAll func(taskID string) (any, error)
-	// Changes is what a card's worktree has changed, or what one turn's edit calls
-	// changed when turn is not zero. Owned by the daemon, which runs git. A refusal
-	// is a *ChangesError. See internal/daemon/changes.go.
+	// Changes is what a card's worktree has changed, or one turn's edits when turn is not zero. A refusal is a
+	// *ChangesError.
 	Changes func(ctx context.Context, taskID, against string, turn time.Time) (any, error)
-	// RoomStats is the last `room-stats` snapshot the sampler pushed, as JSON,
-	// or nil before the first. Does no work of its own. Owned by the daemon.
-	// See internal/roomstats.
+	// RoomStats is the last `room-stats` snapshot as JSON, or nil before the first.
 	RoomStats func() []byte
 	// KillOrphan is the room alert's kill: a process under a closed card's home, read again first. Owned by
 	// the daemon. See internal/daemon/roomalert.go.
 	KillOrphan func(pid int) error
 
-	// Overlays reports how the board can be reached from elsewhere, and turns
-	// those ways on and off. Supplied by the daemon, which owns the child
-	// process a share runs as.
+	// Overlays reports how the board can be reached from elsewhere, and turns those ways on and off.
 	Overlays func() any
 	// SaveOverlay stores one overlay's configuration.
 	SaveOverlay func(kind string, body []byte) error
 	// StartOverlay opens a share, StopOverlay closes it.
 	StartOverlay func(kind string) error
 	StopOverlay  func(kind string) error
-	// SetupOverlay does the one thing standing between this machine and being
-	// able to share at all: a zrok environment, or a ziti identity. Returns
-	// what the tool said, on failure as well as success.
+	// SetupOverlay makes a zrok environment or a ziti identity, and returns what the tool said, on failure too.
 	SetupOverlay func(kind string, body []byte) (string, error)
 	// AccessZitiDir is where an OpenZiti entry's identity is kept, one file per entry.
 	AccessZitiDir func() string
@@ -432,18 +344,13 @@ type Server struct {
 	// Capabilities asks a ziti network what this identity may bind, so
 	// "is this going to work" is answerable without pressing start.
 	Capabilities func() any
-	// ZrokAccount reports what the zrok account behind this machine is already
-	// using, so an account at a limit is visible before a button is pressed
-	// rather than several seconds after. `internal/daemon/overlay_limits.go`
-	// has what zrok will and will not tell an account token.
+	// ZrokAccount reports what the zrok account already uses, so an account at a limit shows before a share is tried.
 	ZrokAccount func() any
 	// SetApiEndpoint points this machine at a zrok instance other than the
 	// public one. Empty puts it back on zrok's default.
 	SetApiEndpoint func(own bool, endpoint string) error
 
-	// Lending ONE session to one person, which is a different thing from
-	// publishing the board and is deliberately not built on it: the board
-	// share hands over every card, and this hands over a single terminal.
+	// Lending one session to one person. The board share hands over every card, and this hands over a single terminal.
 	ShareCard     func(taskID, mode string) (any, error)
 	StopCardShare func(taskID string) error
 	GuestShares   func() any
@@ -457,32 +364,19 @@ type Server struct {
 	DocShareSetup   func() any
 	Previews        PreviewsAPI
 
-	// BuildExport hands back this atrium's configuration as something a
-	// repository can hold, or REFUSES and says why. Refusing is the interesting
-	// case: it means something in the configuration looks like a credential,
-	// and a secret pushed to a repository is still in its history after it is
-	// deleted. See `internal/daemon/export.go`.
-	// AuthConfig reports the login in front of the PUBLISHED board, WITHOUT
-	// its client secret, and SaveAuth stores one. See `internal/daemon/auth.go`
-	// for what this does and does not apply to.
+	// AuthConfig reports the published board's login without its client secret, and SaveAuth stores one. BuildExport
+	// refuses a configuration that looks like it holds a credential.
 	AuthConfig func() any
 	SaveAuth   func(body []byte) error
 
-	// Rooms is the other machines reporting into this hub, and RoomCheckIn is
-	// how one does it. Held by the daemon, in memory, because a room's cards
-	// belong to that room's database and a durable copy here would be a second
-	// source of truth. See `internal/daemon/rooms.go`.
+	// Rooms is the other machines reporting into this hub, and RoomCheckIn is how one does it. In memory: each room
+	// owns its cards.
 	Rooms       func() any
 	RoomCheckIn func(w http.ResponseWriter, r *http.Request)
-	// RoomDecide answers a permission request raised on one of those machines.
-	// It queues the decision for the room to collect, and nothing more: the
-	// blocked channel is in that room's process, so the room unblocks its own
-	// request. This is not `Decide`, which resolves a request in this store.
+	// RoomDecide queues an answer for another machine's permission request. That room collects it and unblocks its own
+	// agent.
 	RoomDecide func(w http.ResponseWriter, r *http.Request)
-	// RoomJoin is what to run on another machine to make it a room. Read only,
-	// and pressing nothing here creates anything: a room exists exactly when
-	// it checks in. RoomForget drops one early, which is the same thing time
-	// does and is equally not durable.
+	// RoomJoin is what to run on another machine to make it a room. Read only. RoomForget drops one early.
 	RoomJoin func() any
 	HubLink  func() any
 	// SSHWizard runs the read only checks for turning ssh on, `GET /v1/ssh/wizard`. A check only reads, so the
@@ -493,12 +387,8 @@ type Server struct {
 	PackSyncFailed func() string
 	RoomForget     func(w http.ResponseWriter, r *http.Request)
 
-	// The other direction: work queued for another machine, which rides the
-	// reply to the check-in that room was already making. Unlike the room list
-	// this IS durable, because it is this machine's own record of something it
-	// asked for rather than a copy of somebody else's card.
-	// `DispatchResult` is the room reporting back and carries its own token, so
-	// it is not gated on anything this layer knows.
+	// Work queued for another machine, sent in the reply to its check-in. Durable. DispatchResult carries its own
+	// token.
 	Dispatches     func() any
 	QueueDispatch  func(body []byte) (any, error)
 	CancelDispatch func(id string) error
@@ -511,9 +401,7 @@ type Server struct {
 	StateDir string
 
 	BuildExport func() (any, error)
-	// ApplyImport reads one back. `apply` false answers what it WOULD do, which
-	// is the question somebody restoring a machine actually has, and is the
-	// default for that reason.
+	// ApplyImport reads an export back. With `apply` false it answers what it would do.
 	ApplyImport func(body []byte, apply, force bool) (any, error)
 
 	// The browse roots the settings answer last showed. See `browseRootsShown`.
@@ -538,10 +426,7 @@ func (s *Server) forever(permID, decision, reason, prefix, kind string) error {
 	if err != nil {
 		return err
 	}
-	// An MCP tool has no command to cut a prefix from: what it would cut is the
-	// compacted JSON of this one call, a rule that matches that input and nothing
-	// else. The rule is about the tool, so it is written as one, and the name is
-	// what is recorded against the request.
+	// An MCP tool has no command prefix to cut, so its rule is written for the tool.
 	if mcprule.Is(p.Tool) {
 		rule, err := s.st.AddMCPRule(p.Tool, decision, reason, "")
 		if err != nil {
@@ -627,8 +512,7 @@ func (s *Server) Handler() http.Handler {
 	if s.RoomDecide != nil {
 		mux.HandleFunc("POST /v1/rooms/{room}/permissions/{id}/decide", s.RoomDecide)
 	}
-	// HOW THIS ROOM'S LINK TO ITS HUB IS DOING, for the room's own board. Read per request because the room
-	// sets it after the server is built, and 404 on a plain daemon, which has no hub to be down.
+	// Read per request because the room sets it after the server is built. A plain daemon has no hub and answers 404.
 	mux.HandleFunc("GET /v1/hub-link", func(w http.ResponseWriter, r *http.Request) {
 		if s.HubLink == nil {
 			http.NotFound(w, r)
@@ -636,7 +520,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, s.HubLink())
 	})
-	// WHAT TURNING SSH ON WOULD DO, as the wizard's steps. Read only: it never writes the switch, a key or a file.
+	// What turning ssh on would do, as the wizard's steps. Read only.
 	mux.HandleFunc("GET /v1/ssh/wizard", func(w http.ResponseWriter, r *http.Request) {
 		if s.SSHWizard == nil {
 			http.NotFound(w, r)
@@ -652,9 +536,6 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, s.SSHWizard(r))
 	})
 	if s.RoomJoin != nil {
-		// Before the wildcard, or `join` is read as a room called join. Go's
-		// mux prefers the more specific pattern, but stating it here keeps the
-		// two lines in the order somebody reads them.
 		mux.HandleFunc("GET /v1/rooms/join", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, s.RoomJoin())
 		})
@@ -703,9 +584,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /v1/overlays/zrok/endpoint", s.setApiEndpoint)
 	}
 	if s.Capabilities != nil {
-		// A GET that talks to a controller. Slow enough to be worth its own
-		// press rather than riding the overlay poll, which runs every time the
-		// gear opens.
+		// A press of its own, because it asks a controller and is too slow for the overlay poll.
 		mux.HandleFunc("GET /v1/overlays/ziti/services", s.zitiServices)
 	}
 	if s.ZrokAccount != nil {
@@ -718,11 +597,7 @@ func (s *Server) Handler() http.Handler {
 	// the view, because the view carries what is true only this second.
 	mux.HandleFunc("GET /v1/state", s.roomState)
 	mux.HandleFunc("GET /v1/tasks/{id}", s.getTask)
-	// Every question this card is waiting on, oldest first.
-	//
-	// The card itself carries only the oldest, which is what a row draws. This
-	// is for the dialog, where somebody is reading the card rather than
-	// scanning it, and it is the only place the rest of them exist.
+	// Every question this card is waiting on, oldest first. The card itself carries only the oldest.
 	mux.HandleFunc("GET /v1/tasks/{id}/asks", s.listAsks)
 	mux.HandleFunc("POST /v1/tasks/{id}/seen", s.markSeen)
 	mux.HandleFunc("POST /v1/tasks/{id}/questions/dismiss", s.dismissQuestions)
@@ -840,11 +715,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/prs/export", s.exportPR)
 	mux.HandleFunc("POST /v1/prs/import", s.importPR)
 	mux.HandleFunc("POST /v1/prs/{id}/archive", s.archivePR)
-	// WHERE A REPOSITORY LIVES ON THIS MACHINE, declared rather than guessed.
-	// A provider is a root and a layout, and it holds no credential, makes no
-	// network call and clones nothing. See `docs/runtime/providers-design.md`, and note
-	// that `scm` in `docs/runtime/scm-design.md` is two OTHER features: this is a third
-	// thing under a name of its own so that the word keeps meaning one thing.
+	// Where a repository lives on this machine. A provider holds no credential and makes no network call. See
+	// docs/runtime/providers-design.md.
 	mux.HandleFunc("GET /v1/providers", s.listProviders)
 	mux.HandleFunc("PUT /v1/providers/{name}", s.saveProvider)
 	mux.HandleFunc("DELETE /v1/providers/{name}", s.deleteProvider)
@@ -947,15 +819,10 @@ func (s *Server) Handler() http.Handler {
 	if s.OlderScrollback != nil {
 		mux.HandleFunc("GET /v1/tasks/{id}/scrollback/older", s.OlderScrollback)
 	}
-	// The live ring, unprocessed, so how a replay renders can be worked on
-	// without restarting the daemon to see the result. Registered separately
-	// because it is the supervisor's rather than the carry directory's.
+	// Registered separately because it is the supervisor's, not the carry directory's.
 	if s.RawScrollback != nil {
 		mux.HandleFunc("GET /v1/tasks/{id}/scrollback/raw", s.RawScrollback)
 	}
-	// The same history as plain text in a tab. The pane is a terminal and the
-	// terminal is what is under suspicion, so there has to be a way to read a
-	// card's scrollback that does not go through one.
 	if s.TextScrollback != nil {
 		mux.HandleFunc("GET /v1/tasks/{id}/scrollback/text", s.TextScrollback)
 	}
@@ -969,6 +836,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.ForceClear != nil {
 		mux.HandleFunc("POST /v1/tasks/{id}/force-clear", s.ForceClear)
+	}
+	if s.Interrupt != nil {
+		mux.HandleFunc("POST /v1/tasks/{id}/interrupt", s.Interrupt)
 	}
 	if s.TypeAnyway != nil {
 		mux.HandleFunc("POST /v1/tasks/{id}/type-anyway", s.TypeAnyway)
@@ -988,6 +858,8 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Message != nil {
 		mux.HandleFunc("POST /v1/tasks/{id}/message", s.Message)
+		mux.HandleFunc("GET /v1/tasks/{id}/verdict", s.getVerdict)
+		mux.HandleFunc("POST /v1/tasks/{id}/verdict", s.postVerdict)
 	}
 	if s.SwitchModel != nil {
 		mux.HandleFunc("POST /v1/tasks/{id}/model", s.SwitchModel)
@@ -1076,6 +948,11 @@ func (s *Server) Handler() http.Handler {
 	if s.LoginStatus != nil {
 		mux.HandleFunc("GET /v1/login-status", s.LoginStatus)
 	}
+	if s.RoomAuth != nil {
+		mux.HandleFunc("GET /v1/room-auth", s.RoomAuth)
+		mux.HandleFunc("PUT /v1/room-auth", s.RoomAuth)
+		mux.HandleFunc("DELETE /v1/room-auth", s.RoomAuth)
+	}
 	if s.Hold != nil {
 		mux.HandleFunc("GET /v1/hold", s.Hold)
 		mux.HandleFunc("POST /v1/hold", s.Hold)
@@ -1118,10 +995,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/usage/limits", s.roomLimits)
 	mux.HandleFunc("GET /v1/usage/items", s.roomUsageItems)
 	mux.HandleFunc("GET /v1/usage/turns", s.roomTurnCost)
-	// What has been said and not yet arrived. A queued message waits for the
-	// session's next tool call or its Stop hook, which can be a while, and a
-	// board that does not show the queue makes that look like nothing
-	// happened.
+	// What has been said and not yet arrived: a queued message waits for the next tool call or Stop hook.
 	mux.HandleFunc("GET /v1/tasks/{id}/messages", s.pendingMessages)
 	mux.HandleFunc("GET /v1/events", s.events)
 	mux.HandleFunc("GET /user.css", s.userCSS)
@@ -1145,10 +1019,7 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 // fail maps a store error to a response. A halted store is reported as 503
 // with its cause, since explaining that is what this listener is for.
 func (s *Server) fail(w http.ResponseWriter, err error) {
-	// A ROW THAT IS NOT THERE IS AN ANSWER, NOT A FAILURE. Every `{id}` route
-	// reads its card through here, and an unknown id answered 500, which a
-	// script cannot tell from a broken room. The hub's card routing asks rooms
-	// for ids it does not own and reads anything but 200 as `not here`.
+	// An unknown id is 404, not 500: the hub's card routing asks rooms for ids they do not own.
 	if errors.Is(err, sql.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such card"})
 		return
@@ -1179,9 +1050,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if halted {
 		body["cause"] = fmt.Sprint(cause)
 	}
-	// Here for the same reason `build` is: this is the one thing every page
-	// already asks, on a timer and on every reconnect, and a restart is
-	// exactly when a page is reconnecting. See internal/daemon/settling.go.
+	// Here because every page asks this on each reconnect, which is when a restart is settling.
 	if s.Settling != nil && s.Settling() {
 		body["settling"] = true
 	}
@@ -1235,28 +1104,18 @@ func (s *Server) roomStats(w http.ResponseWriter, r *http.Request) {
 type view struct {
 	*store.Task
 	DisplayTitle string `json:"display_title"`
-	// LauncherID is the BARE id of the card on this room that launched this one, computed by
-	// store.LauncherID and never stored. Absent for an operator launch, an unlaunched session and a
-	// launcher on another room (spawned_by keeps `name@room`). The hub's aggregate list tags only `id`, so this
-	// goes through BARE and a client pairs it with the row's `room`. A remembered (offline) card is served
-	// from the cached stored row and has none.
+	// LauncherID is the bare id of the card on this room that launched this one. Computed, never stored. Absent for an
+	// operator launch or a launcher on another room.
 	LauncherID string `json:"launcher_id,omitempty"`
-	// DisplayRepo is the repo a client should render: an override, else what
-	// the launcher recorded, else a guess read off the worktree path.
-	//
-	// Beside `display_title` and resolved the same way, rather than replacing
-	// `repo`. A client that wants to know whether atrium was TOLD the repo
-	// still asks `repo`, which is the difference between what is known and
-	// what is shown. See store.DisplayRepo.
+	// DisplayRepo is the repo to render: an override, else the launcher's, else a guess from the path. `repo` is what
+	// was told.
 	DisplayRepo string `json:"display_repo"`
 	IdleSeconds int64  `json:"idle_seconds"`
 	WaitSeconds int64  `json:"wait_seconds"`
 	// Observed marks a session atrium is only watching. The board uses it to
 	// offer resume rather than a prompt box, and to stay quiet about it.
 	Observed bool `json:"observed"`
-	// Supervised marks a runner atrium owns and can therefore attach to. A
-	// window mode launch is not supervised, so offering attach on it would be
-	// a button that cannot work.
+	// Supervised marks a runner atrium owns and can attach to. A window mode launch is not one.
 	Supervised bool `json:"supervised"`
 	// Starting marks a card atrium is launching whose runner is not up yet. The board draws it as starting, not as
 	// joined from a terminal atrium does not hold.
@@ -1264,93 +1123,57 @@ type view struct {
 	// Revive marks a card a failure killed: it had a runner, has none, and nobody closed, paused or parked it. The
 	// room starts it again on its next start, and the switcher offers it now. See daemon/reopen.go.
 	Revive bool `json:"revive,omitempty"`
-	// Shell marks a card that already has a plain shell open beside its runner,
-	// so the board can offer to go to it rather than to open a second one.
-	//
-	// Asked every time rather than remembered in the page. A shell outlives a
-	// reload and is closed by an idle sweep the browser knows nothing about, so
-	// a board keeping its own list would be wrong within the hour.
+	// Shell marks a card with a plain shell open. Asked every time, since a shell outlives a reload and an idle sweep
+	// closes it.
 	Shell bool `json:"shell,omitempty"`
-	// Activity is what the runner is doing right now, as opposed to what it
-	// needs. Absent when atrium has heard nothing recently, which is the case
-	// for a runner with no hooks and after a daemon restart. See
+	// Activity is what the runner is doing right now. Absent when nothing was heard recently. See
 	// docs/runtime/activity-design.md.
 	Activity any `json:"activity,omitempty"`
-	// Telemetry is how much context the session has burned and how close its
-	// account is to a limit, as its statusline last reported. Absent for a
-	// runner whose statusline does not post, which is every runner until one
-	// is wired up. See docs/runtime/statusline-telemetry.md.
-	//
-	// Its own field rather than part of Activity: the two expire on different
-	// clocks, and a session that has been idle for twenty minutes has no
-	// activity worth drawing and a context figure that still decides whether
-	// you resume it.
+	// Telemetry is the context used and account limits its statusline last reported. Not in Activity: it expires on
+	// another clock. See docs/runtime/statusline-telemetry.md.
 	Telemetry any `json:"telemetry,omitempty"`
-	// Escalation is an agent-launched card that is stuck: it stopped without
-	// reporting, or one tool call has run too long. Its `count` steps up on the
-	// operator's backoff and the board rings each time it does. Absent when
-	// the card is fine. See docs/runtime/a2a-reliability-design.md.
+	// Escalation is a stuck agent-launched card. The board rings each time its `count` steps up. See
+	// docs/runtime/a2a-reliability-design.md.
 	Escalation any `json:"escalation,omitempty"`
-	// Budget is an agent-launched card that has spent past the worker budget: what it has spent and the line it
-	// crossed, in dollars at list price. Absent when the budget is off or the card is under it. A report, never an
-	// action. See internal/daemon/workerpolicy.go.
+	// Budget is an agent-launched card past the worker budget, in dollars at list price. A report, never an action.
 	Budget any `json:"budget,omitempty"`
-	// RestartWake is the prompt waiting to be typed in once this card's runner
-	// is back after a restart. Absent when there is none. See
-	// docs/runtime/restart-wake.md.
+	// RestartWake is the prompt waiting to be typed once this card's runner is back. See docs/runtime/restart-wake.md.
 	RestartWake any `json:"restart_wake,omitempty"`
 	// Held is the room deploy hold this card is held by: kind, by, since. Absent
 	// when it is not held. The board draws it as a badge, never a column.
 	Held any `json:"held,omitempty"`
-	// NewContext is the card's capture, clear and wake sequence: the step it is
-	// on, or why it stopped. Absent when none is under way. See
-	// internal/daemon/newcontext.go.
+	// UsageHold is the usage limit this card's account is at, while atrium holds its agents: text, kind, pct, limit,
+	// resets_at, since. On every card of the account, a person's own included, which is not itself held.
+	UsageHold any `json:"usage_hold,omitempty"`
+	// NewContext is the step the card's capture, clear and wake sequence is on, or why it stopped.
 	NewContext any `json:"new_context,omitempty"`
-	// Keepalive is the card's cache keep-alive switch and its current idle
-	// stretch. Absent on a card with no switch, which is every card that is
-	// not Claude. See docs/runtime/cache-keepalive-design.md.
+	// Keepalive is the card's cache keep-alive switch and idle stretch. Claude only. See
+	// docs/runtime/cache-keepalive-design.md.
 	Keepalive any `json:"keepalive,omitempty"`
-	// ContextSize is the card's context in tokens, read from its transcript
-	// and never stored, and whether it is past the threshold. Absent on a card
-	// that is not Claude or has no transcript yet. See docs/runtime/activity-design.md.
+	// ContextSize is the card's context in tokens, and whether it is past the threshold. Absent when there is no
+	// transcript.
 	ContextSize any `json:"context_size,omitempty"`
 	// Mem is what the card's processes hold in bytes, from the pty host's job objects or cgroups. Absent with
 	// pty_host off.
 	Mem int64 `json:"mem,omitempty"`
-	// Autocompact is the limit atrium holds the card to and the compaction window its
-	// runner is started with, both in thousands of tokens. Absent for a runner that
-	// takes no such flag. Worked out by the daemon, never stored.
+	// Autocompact is the limit atrium holds the card to and its runner's compaction window, in thousands of tokens.
 	Autocompact any `json:"autocompact,omitempty"`
-	// OutputAt is when the card's transcript last gained an assistant reply with
-	// text, mid-turn too, RFC3339. The phone re-reads the card's replies when it
-	// moves. Absent when not known: not Claude, no transcript, or not read since
-	// the daemon started. Never stored. See internal/daemon/outputat.go.
+	// OutputAt is when the transcript last gained a reply with text, RFC3339. Absent when not known. Never stored.
 	OutputAt string `json:"output_at,omitempty"`
-	// HeldNotices is how many notices held on this card it has not read, and
-	// OldestHeldAt is when the oldest was held, RFC3339. Only a card that holds its
-	// notices carries them, and only while there are some. A read is an
-	// `atrium task --notices` by the card itself. See internal/daemon/a2a.go.
+	// HeldNotices is how many held notices this card has not read, and OldestHeldAt when the oldest was held, RFC3339.
 	HeldNotices int `json:"held_notices,omitempty"`
-	// Owed is how many workers owe this card an answer (the row's `ðŸ“¬ N owed`), OwedSince when the
-	// oldest opened, and OwedNoLauncher that an item on this row is its own, with no launcher to
-	// keep it. Open items only: reading the notices does not change them.
+	// Owed is how many workers owe this card an answer, OwedSince the oldest, OwedNoLauncher an item of its own.
 	Owed           int    `json:"owed,omitempty"`
 	OwedSince      string `json:"owed_since,omitempty"`
 	OwedNoLauncher bool   `json:"owed_no_launcher,omitempty"`
 	OldestHeldAt   string `json:"oldest_held_at,omitempty"`
-	// AsksOpen is how many questions this card has outstanding.
-	//
-	// `Task.Ask` is the OLDEST of them and is what the row draws. That was the
-	// whole card until an ask became a row, and it is still the right thing to
-	// show first, but on its own it says a card has one question when it may
-	// have six. The bug this replaces was a second question DESTROYING the
-	// first; drawing one of several without saying so would be the same lie
-	// told more quietly.
-	//
-	// Counted for the whole list in one query rather than per card, the way
-	// `UndeliveredCounts` already does for messages. Absent when it is one or
-	// zero, because the row says that much by drawing the ask or not.
+	// AsksOpen is how many questions this card has outstanding, since `Task.Ask` is only the oldest. Absent at one or
+	// zero.
 	AsksOpen int `json:"asks_open,omitempty"`
+	// Verdict is the human's last Approve or Request changes on one of this card's pages. Absent once the card asks again.
+	Verdict *store.PageVerdict `json:"verdict,omitempty"`
+	// Outside is whether a terminal atrium does not hold ran this card's session, so quitting it there ended it.
+	Outside bool `json:"outside,omitempty"`
 	// MessagesUndelivered is how many says to this card have been accepted and not yet read by it. They are kept on
 	// the card until it next runs. Absent at zero. See docs/changes/r-nothing-gets-lost.md.
 	MessagesUndelivered int `json:"messages_undelivered,omitempty"`
@@ -1360,19 +1183,12 @@ type view struct {
 	// RepliesOwed is how many says to this card asked for a reply that has not
 	// come. Absent at zero. Task JSON only, no chip. See docs/runtime/say-lifecycle-design.md.
 	RepliesOwed int `json:"replies_owed,omitempty"`
-	// Seen is whether the operator has seen this card's latest turn, and the
-	// Open Questions that turn left that nobody has answered. Absent on a card
-	// no turn has ever ended on. Durable, unlike Activity. See
+	// Seen is whether the operator has seen the latest turn, and its unanswered Open Questions. See
 	// docs/runtime/seen-design.md.
 	Seen *store.SeenView `json:"seen,omitempty"`
-	// Mercurius says which server a lean card got under the key `mercurius`
-	// when lean_worker_gateway is set: "mercurius: mercurius-worker" or
-	// "mercurius: mercurius (wide)". Absent when the setting is off.
+	// Mercurius says which server a lean card got under the key `mercurius`. Absent when lean_worker_gateway is off.
 	Mercurius string `json:"mercurius,omitempty"`
-	// Merged is the chip's data: the branch this worker's merge covered, when it
-	// will be culled, and who held it. Absent on a card that is neither marked
-	// nor held. Durable.
-	// Embedded, so the fields sit flat on the card: cull_at, cull_into, cull_held.
+	// Merged is the branch this worker's merge covered, when it will be culled, and who held it. Absent when neither.
 	*store.MergedView
 	// LandedKept is why a card whose work landed has not been reclaimed: a tag, a hold, a question, uncommitted changes.
 	LandedKept any `json:"landed_kept,omitempty"`
@@ -1395,9 +1211,7 @@ var IsStarting func(taskID string) bool
 // Supplied by the daemon for the same reason.
 var HasShell func(taskID string) bool
 
-// LiveRings counts runner and shell scrollback rings, supplied by the daemon.
-// Multiply by the per-ring setting to report total capacity; each companion
-// shell allocates its own ring.
+// LiveRings counts runner and shell scrollback rings. Each companion shell allocates its own.
 var LiveRings func() (runners, shells int)
 
 // CloseShellFor ends a card's shell, called as the card is deleted.
@@ -1411,9 +1225,7 @@ var ActivityOf func(taskID string) any
 // daemon for the same reason: it is held in memory there and never stored.
 var TelemetryOf func(taskID string) any
 
-// EscalationOf returns an agent-launched card's escalation, or nil. Supplied
-// by the daemon, which works it out on the reaper's tick and holds it in
-// memory. See internal/daemon/a2a.go.
+// EscalationOf returns an agent-launched card's escalation, or nil. See internal/daemon/a2a.go.
 var EscalationOf func(taskID string) any
 
 // MemOf returns what a card's processes hold in bytes, or 0. Supplied by the daemon, from the pty host.
@@ -1429,6 +1241,9 @@ var RestartWakeOf func(taskID string) any
 // HeldOf returns the room deploy hold a card is held by, or nil. Supplied by the
 // daemon, read from memory.
 var HeldOf func(taskID string) any
+
+// UsageHoldOf returns the usage limit a card's account is at, or nil. Supplied by the daemon, read from memory.
+var UsageHoldOf func(taskID string) any
 
 // LandedKeptOf is why a card whose work landed is still here, or nil. Supplied by the daemon.
 var LandedKeptOf func(taskID string) any
@@ -1464,6 +1279,7 @@ func (s *Server) toView(t *store.Task) view {
 		DisplayRepo:  t.DisplayRepo(),
 		IdleSeconds:  int64(time.Since(t.LastActivityAt).Seconds()),
 		Observed:     t.Observed(),
+		Outside:      t.LaunchCmd == nil && t.PID > 0,
 	}
 	if sup := s.supervised(); sup != nil {
 		v.Supervised = sup(t.ID)
@@ -1491,6 +1307,9 @@ func (s *Server) toView(t *store.Task) view {
 	}
 	if HeldOf != nil {
 		v.Held = HeldOf(t.ID)
+	}
+	if UsageHoldOf != nil {
+		v.UsageHold = UsageHoldOf(t.ID)
 	}
 	if LandedKeptOf != nil {
 		v.LandedKept = LandedKeptOf(t.ID)
@@ -1538,16 +1357,8 @@ func (s *Server) toViews(ts []*store.Task) []view {
 	return out
 }
 
-// withAskCounts stamps how many questions each card has outstanding.
-//
-// ONE QUERY FOR THE WHOLE LIST. The alternative is asking per card, which is
-// the N+1 this board already avoids for undelivered messages, and the list is
-// drawn on every event.
-//
-// A failure here is swallowed on purpose. The count is a decoration on a row
-// whose ask is already drawn from the card itself, so a board that cannot say
-// "and two more" is worth serving; a board that answers 500 because a count
-// query failed is not.
+// withAskCounts stamps how many questions each card has outstanding, in one query. A failure is swallowed: the row
+// still serves.
 func (s *Server) withAskCounts(vs []view) []view {
 	if live, err := s.st.LiveCards(); err == nil && len(live) > 0 {
 		was := make(map[string]bool, len(live))
@@ -1581,6 +1392,13 @@ func (s *Server) withAskCounts(vs []view) []view {
 			}
 		}
 	}
+	if vd, err := s.st.LatestVerdicts(); err == nil {
+		for i := range vs {
+			if vs[i].Task != nil {
+				vs[i].Verdict = standingVerdict(vs[i].Task, vd[vs[i].Task.ID])
+			}
+		}
+	}
 	counts, err := s.st.OpenAskCounts()
 	if err != nil {
 		return s.withSeen(vs)
@@ -1593,9 +1411,7 @@ func (s *Server) withAskCounts(vs []view) []view {
 	return s.withSeen(vs)
 }
 
-// taskEvent builds the row /v1/tasks would return for this one card, with one
-// card's worth of queries. A failed decoration query is swallowed, as in
-// withAskCounts.
+// taskEvent builds the row /v1/tasks would return for this one card. A failed decoration query is swallowed.
 func (s *Server) taskEvent(t *store.Task) view {
 	v := s.toView(t)
 	v.LauncherID = s.st.LauncherID(t)
@@ -1605,6 +1421,9 @@ func (s *Server) taskEvent(t *store.Task) view {
 	}
 	if n, err := s.st.OpenAskCount(t.ID); err == nil {
 		v.AsksOpen = n
+	}
+	if vd, err := s.st.LatestVerdict(t.ID); err == nil {
+		v.Verdict = standingVerdict(t, vd)
 	}
 	if n, err := s.st.UndeliveredCount(t.ID); err == nil {
 		v.MessagesUndelivered = n
@@ -1619,14 +1438,8 @@ func (s *Server) taskEvent(t *store.Task) view {
 	return v
 }
 
-// PublishTask broadcasts a "task" event carrying the same row a /v1/tasks
-// list holds for the card, so the board can upsert it without a re-fetch.
-// Every "task" broadcast goes through here.
-//
-// It does not run the queries: it marks the card pending and returns. A mark
-// already standing for the card (taskCoalesce) absorbs the call, and the send
-// reads the card then, so the event always carries the latest state and a
-// burst costs one card's worth of queries per window. See flushTask.
+// PublishTask broadcasts the card's /v1/tasks row as a "task" event. It only marks the card pending, so a burst costs
+// one send per window. See flushTask.
 func (s *Server) PublishTask(t *store.Task) {
 	if t == nil {
 		return
@@ -1685,11 +1498,8 @@ func (p *taskPending) close() {
 	}
 }
 
-// flushTask sends the card's "task" event from the row as it is now. A card
-// that is gone (deleted between the publish and the send) sends nothing: its
-// "task-removed" is the event for that, and a task event here would put it back
-// on the board. A halted store sends nothing either, quietly, since every
-// call fails the same way.
+// flushTask sends the card's "task" event from the row as it is now. A deleted card sends nothing, or it would come
+// back on the board.
 func (s *Server) flushTask(id string) {
 	if !s.pend.take(id) {
 		return
@@ -1703,9 +1513,7 @@ func (s *Server) flushTask(id string) {
 	s.Broadcast("task", s.taskEvent(t))
 }
 
-// withSeen stamps each card's seen state, for the whole list in one query and
-// swallowing a failure for the same reason `withAskCounts` does: it decorates
-// a row that is worth serving without it.
+// withSeen stamps each card's seen state in one query. A failure is swallowed, as in withAskCounts.
 func (s *Server) withSeen(vs []view) []view {
 	// One SELECT for a list, the per-card resolve for a single row.
 	var launchers map[string]string
@@ -1748,13 +1556,8 @@ func (s *Server) withSeen(vs []view) []view {
 	return vs
 }
 
-// markSeen is the board saying a window showed this card's terminal to
-// somebody. The rule for when it may say so is the board's, because only a
-// browser knows whether its window is in front. See docs/runtime/seen-design.md.
-//
-// `turn_ended_at` is the turn the board was showing. One older than the stored
-// turn marks nothing, and the answer carries `stale` and the current state so
-// the board can start over on the newer turn.
+// markSeen is the board saying a window showed this card's terminal. A `turn_ended_at` older than the stored turn marks
+// nothing and answers `stale`. See docs/runtime/seen-design.md.
 func (s *Server) markSeen(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
@@ -1787,9 +1590,8 @@ func (s *Server) markSeen(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// dismissQuestions is the operator clicking `? N`: the set they were shown is
-// answered without a reply. `questions_at` names that set, so a stale render
-// cannot dismiss newer questions, and `stale` says that is what happened.
+// dismissQuestions answers the shown questions without a reply. `questions_at` names the set, so a stale render cannot
+// dismiss newer ones.
 func (s *Server) dismissQuestions(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
@@ -1851,10 +1653,8 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("status"); raw != "" {
 		statuses = strings.Split(raw, ",")
 	}
-	// ?name= is the one card a handle, alias or id means, as a list of one (or none), for a caller that
-	// wants a single card's tags and not the whole board. The row is the thinner one a single GET
-	// gives (no per-list decorations beyond asks, seen and launcher_id), not the list's. A room older than this ignores it and answers
-	// the whole list, which a caller then matches itself.
+	// ?name= is the one card a handle, alias or id means, as a list of one or none. The row carries fewer decorations
+	// than the list's.
 	if name := strings.TrimSpace(r.URL.Query().Get("name")); name != "" {
 		one := []*store.Task{}
 		if t := s.st.LocalCard(name); t != nil {
@@ -1868,11 +1668,12 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	views := s.toViews(tasks)
 	// launch_cmd was three quarters of the hub's list (b-hub-tasks-4mb-slow). The card details read it from GET one.
 	for _, t := range tasks {
 		t.LaunchCmd = nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tasks": s.withAskCounts(s.toViews(tasks))})
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": s.withAskCounts(views)})
 }
 
 func (s *Server) waiting(w http.ResponseWriter, r *http.Request) {
@@ -1884,11 +1685,7 @@ func (s *Server) waiting(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": s.withAskCounts(s.toViews(tasks))})
 }
 
-// listAsks answers with the questions a card is still waiting on.
-//
-// Open ones only. The answered ones are in the event log, which is where a
-// history belongs; a dialog listing forty settled questions above the one that
-// matters is worse than not listing them.
+// listAsks answers with the questions a card is still waiting on. The answered ones are in the event log.
 func (s *Server) listAsks(w http.ResponseWriter, r *http.Request) {
 	asks, err := s.st.OpenAsks(r.PathValue("id"))
 	if err != nil {
@@ -1912,9 +1709,7 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// autoModeReason answers a request already waiting when auto mode is switched
-// on. Named, because "approved" alone does not separate a human clicking from a
-// mode change sweeping the queue.
+// autoModeReason marks a waiting request approved by the switch to auto mode, not by a click.
 const autoModeReason = "auto mode was switched on, so this was approved without being asked"
 
 type patchBody struct {
@@ -1930,9 +1725,7 @@ type patchBody struct {
 	// AutoMinutes is how long to leave it on. Zero or absent means no
 	// deadline, which is what this did before deadlines existed.
 	AutoMinutes int `json:"auto_minutes"`
-	// PeerTyping is whether another session's message goes into this card's
-	// terminal or only into its queue. A pointer, so leaving it out is not the
-	// same as turning it off.
+	// PeerTyping is whether another session's message goes into this card's terminal or only into its queue.
 	PeerTyping *bool `json:"peer_typing"`
 	// Tags is the whole set, not an addition. A pointer to a slice so that
 	// clearing every tag is distinguishable from not mentioning them.
@@ -1940,34 +1733,19 @@ type patchBody struct {
 	// Pinned keeps a card at the top of every list and in the terminal
 	// switcher whether it is running or not.
 	Pinned *bool `json:"pinned"`
-	// Theme names the terminal palette. Empty means the board picks one from
-	// the project, so clearing it is a meaningful value rather than an
-	// omission.
+	// Theme names the terminal palette. Empty means the board picks one from the project.
 	Theme *string `json:"theme"`
-	// Sound names the tone this card rings with. Empty means the board-wide
-	// default for whichever kind of alert fired, so clearing it is a
-	// meaningful value rather than an omission.
+	// Sound names the tone this card rings with. Empty means the board-wide default.
 	Sound *string `json:"sound"`
-	// Icon is the mark this card wears on a desktop notification. Empty means
-	// the atrium mark, so clearing it is a meaningful value rather than an
-	// omission, the same as the two above.
+	// Icon is the mark this card wears on a desktop notification. Empty means the atrium mark.
 	Icon *string `json:"icon"`
-	// Where this work came from. Not pointers, because SetOrigin already
-	// treats an empty string as "not mentioned": these three are only ever
-	// filled in, and unlinking a card from the ticket it came from is not a
-	// thing anybody has wanted.
+	// Where this work came from. Not pointers: SetOrigin reads an empty string as "not mentioned".
 	Source     string `json:"source"`
 	ExternalID string `json:"external_id"`
 	URL        string `json:"url"`
-	// Prompt is the instruction an offered card carries. A pointer, because
-	// clearing it is a decision: a source's default wording is a guess by
-	// something that has never read the ticket, and deleting it is a
-	// reasonable edit.
+	// Prompt is the instruction an offered card carries. A pointer, because clearing it is a decision.
 	Prompt *string `json:"prompt"`
-	// Recap is what the session said it did. Editable, because deciding an
-	// account was wrong is the operator's call and read-only text somebody
-	// disagrees with is worse than no text. A pointer, so clearing it is a
-	// decision rather than an omission.
+	// Recap is what the session said it did. A pointer, because clearing it is a decision.
 	Recap *string `json:"recap"`
 	// Note is the card's scratch pad. A pointer, because clearing it is a
 	// decision and it is also what sending does.
@@ -1987,26 +1765,26 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 		norm := store.NormalizeStatus(*body.Status)
 		body.Status = &norm
 	}
-	// One read up front so the ordering log lines below can say oldâ†’new, and
-	// so a card this room does not hold is a 404 that says so, not the store's
-	// "sql: no rows" from whichever write below tried first.
+	// Read up front for the ordering log lines, and so an unknown card is a 404 that says so.
 	before, err := s.st.Get(id)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeErr(w, http.StatusNotFound, NotOnRoom(id, s.Room))
 		return
 	}
 	logOrderPatch(id, before, &body)
+	// Ahead of every write, so a refused alias leaves the card as it was. A clash is only known at the write.
+	if body.Alias != nil {
+		if err := store.ValidAlias(store.NormalizeAlias(*body.Alias)); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+	}
 	canceled := 0
-	// Whether resuming started the runner again, and why not when it did not.
-	// Returned to the caller so the board can say so rather than leaving the
-	// operator to notice nothing happened.
+	// Whether resuming started the runner again, and why not, for the board to say.
 	resumed := false
 	resumeNote := ""
 	if body.Status != nil {
-		// Answer anything outstanding before the card moves. A request left
-		// pending on a card that is no longer waiting keeps its agent frozen
-		// and stays in the queue to be approved later against a situation the
-		// operator has already walked away from.
+		// Answer anything outstanding before the card moves, or its agent stays frozen.
 		if *body.Status != store.StatusNeedsPermission && s.CancelPending != nil {
 			reason := fmt.Sprintf("the operator moved this task to %s in atrium", *body.Status)
 			if *body.Status == store.StatusPaused {
@@ -2019,10 +1797,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 			}
 			canceled = n
 		}
-		// Shelving stops the runner. The card, its history and its resume id
-		// stay, so resuming starts the same conversation again. Before the
-		// status changes, or the runner's own exit would race it and land the
-		// card in dead.
+		// Shelving stops the runner. Before the status changes, or the runner's own exit would land the card in dead.
 		if *body.Status == store.StatusPaused && s.Shelve != nil {
 			if err := s.Shelve(id); err != nil {
 				s.fail(w, err)
@@ -2043,9 +1818,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		// Coming back off the shelf starts the runner again. After the status
-		// change, so a relaunch that fails leaves the card where the operator
-		// asked for it rather than stuck in paused.
+		// After the status change, so a relaunch that fails does not leave the card stuck in paused.
 		if was != nil && was.Status == store.StatusPaused &&
 			*body.Status != store.StatusPaused && s.Unshelve != nil {
 			started, why, err := s.Unshelve(id)
@@ -2063,12 +1836,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if body.Alias != nil {
-		// A bad shape is the caller's to fix, and a clash names who holds it,
-		// so neither is a server error.
-		if err := store.ValidAlias(store.NormalizeAlias(*body.Alias)); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+		// A clash names who holds it, so it is not a server error.
 		if err := s.st.SetAlias(id, *body.Alias); err != nil {
 			var taken *store.AliasTakenError
 			if errors.As(err, &taken) {
@@ -2250,13 +2018,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	// Before the card goes, not after. A pty holding the card's working
-	// directory open once the card is gone is a process nothing on the board
-	// accounts for, and on Windows it locks the directory against the removal
-	// that is usually the next thing somebody does.
-	//
-	// The daemon's own sweep catches the bulk paths, where there is no single
-	// id to act on. This is here because the operator is watching this one.
+	// Before the card goes: an orphaned shell is on no card, and on Windows it locks the directory against removal.
 	if CloseShellFor != nil {
 		CloseShellFor(id)
 	}
@@ -2288,21 +2050,8 @@ func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// pinOrder writes the order of the pinned bucket, as the whole list.
-//
-// NOT A PATCH ON A CARD, which is what every other field on a card is. A
-// position is a statement about the cards around it, so one card's new place
-// is meaningless without theirs, and a patch per card would be a request per
-// row for one drag. The list is the unit and the store writes it in a
-// transaction, so a reorder either happened or did not.
-//
-// Ids nobody recognises are the store's problem rather than this handler's,
-// and it ignores them. A card unpinned in another tab between the drag and the
-// drop is the ordinary case, not an error worth refusing a reorder over.
-// logOrderPatch prints one line for each ordering-relevant field a PATCH is
-// about to write, tagged so the operator can grep for the whole story of a
-// hand-placed order from the hub log. `before` may be nil when the id is
-// unknown; the log line still records what was asked for.
+// logOrderPatch prints one line for each ordering field a PATCH is about to write. `before` may be nil when the id is
+// unknown.
 func logOrderPatch(id string, before *store.Task, body *patchBody) {
 	if body.Rank != nil {
 		was := "?"
@@ -2342,11 +2091,7 @@ func (s *Server) pinOrder(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
-	// The aggregate board addresses a card as `room~id`. The hub proxy rewrites
-	// that in the request PATH, but these ids ride in the BODY, so they arrived
-	// tagged, matched no row, and the drag wrote nothing. A card id is a uuid and
-	// has no `~` of its own, so the first `~` is the tag join. This is a safety
-	// net under the board's own untagging, the same one Launch carries.
+	// The aggregate board's ids are `room~id`, and the hub proxy untags only the path, not the body.
 	for i, id := range body.IDs {
 		if j := strings.IndexByte(id, '~'); j > 0 {
 			body.IDs[i] = id[j+1:]
@@ -2357,9 +2102,6 @@ func (s *Server) pinOrder(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// Every board says so, because the bucket is the same bucket in every tab
-	// and a drag in one leaves the others showing an order that is no longer
-	// true.
 	s.Broadcast("tasks-changed", map[string]int{"pinned": len(body.IDs)})
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -2373,7 +2115,10 @@ func (s *Server) pruneTasks(w http.ResponseWriter, r *http.Request) {
 		// Statuses narrows the sweep to one column. Empty means all prunable.
 		Statuses []string `json:"statuses"`
 	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("the prune body does not parse: %w", err))
+		return
+	}
 	var age time.Duration
 	if body.OlderThanHours != nil && *body.OlderThanHours > 0 {
 		age = time.Duration(*body.OlderThanHours * float64(time.Hour))
@@ -2396,9 +2141,7 @@ func (s *Server) taskEvents(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// rolled_off tells the board that older events left the db hot window, so it
-	// can say history rolled off rather than present the window as the whole
-	// history. False under the default, where nothing rolls off.
+	// rolled_off tells the board that older events left the db hot window.
 	rolledOff, err := s.st.HistoryRolledOff(r.PathValue("id"))
 	if err != nil {
 		s.fail(w, err)
@@ -2429,10 +2172,7 @@ func (s *Server) noticesUnread(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"notices": list})
 }
 
-// noticesRead is a card saying it read the notices held on it, which is what an
-// `atrium task --notices` by that card is. The count on its row drops and the
-// board hears it. The body carries `through`, the `at` of the newest notice it was handed,
-// and nothing newer than that is marked read.
+// noticesRead is a card saying it read the notices held on it, up to `through`, the `at` of the newest it was handed.
 func (s *Server) noticesRead(w http.ResponseWriter, r *http.Request) {
 	t, err := s.st.Get(r.PathValue("id"))
 	if err != nil {
@@ -2454,9 +2194,7 @@ func (s *Server) noticesRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "changed": changed})
 }
 
-// owedDismiss is a launcher closing the owed item a worker left on its card, which is what
-// `atrium task --dismiss` is. Only the card the item is kept on can close it: the body
-// names the worker, and an item kept elsewhere is left alone.
+// owedDismiss is a launcher closing the owed item a worker left. Only the card the item is kept on can close it.
 func (s *Server) owedDismiss(w http.ResponseWriter, r *http.Request) {
 	t, err := s.st.Get(r.PathValue("id"))
 	if err != nil {
@@ -2487,10 +2225,7 @@ func (s *Server) owedDismiss(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "closed": closed})
 }
 
-// reviewTask answers "what did this session actually do".
-//
-// The counterpart to auto mode: it folds repeats, groups by tool, and puts the
-// decisions nobody saw at the top.
+// reviewTask answers what this session did: repeats folded, grouped by tool, decisions nobody saw at the top.
 func (s *Server) reviewTask(w http.ResponseWriter, r *http.Request) {
 	rev, err := s.st.ReviewTask(r.PathValue("id"))
 	if err != nil {
@@ -2501,28 +2236,17 @@ func (s *Server) reviewTask(w http.ResponseWriter, r *http.Request) {
 }
 
 // permView is a request with the session that made it named.
-//
-// A permission carries a task id, which tells a reader nothing. With several
-// sessions running, the same command means different things from the one
-// working on the parser and the one deploying.
 type permView struct {
 	*store.Permission
 	Agent    string `json:"agent"`
 	Worktree string `json:"worktree,omitempty"`
-	// Sound is the asking card's own tone, so an alert about one request can
-	// ring as that agent without the board having to hold every task in memory
-	// to look it up. The join is already being done here for the name.
+	// Sound is the asking card's own tone, joined here so the board need not hold every task.
 	Sound string `json:"sound,omitempty"`
-	// Icon rides along for the same reason and on the same join: a
-	// notification about a blocked agent should carry that agent's mark, and
-	// the alternative is the board holding every task in memory to look one up.
+	// Icon is the asking card's mark, joined here so the board need not hold every task.
 	Icon string `json:"icon,omitempty"`
 }
 
-// namePermissions attaches the asking session to each request.
-//
-// One pass over the tasks rather than a lookup per permission: the decisions
-// log runs to hundreds of rows and this paints it.
+// namePermissions attaches the asking session to each request, in one pass over the tasks.
 func (s *Server) namePermissions(perms []*store.Permission) []permView {
 	out := make([]permView, 0, len(perms))
 	if len(perms) == 0 {
@@ -2581,15 +2305,9 @@ func (s *Server) decidePermission(w http.ResponseWriter, r *http.Request) {
 		Forever  bool   `json:"forever"`
 		Prefix   string `json:"prefix"`
 		Command  string `json:"command"`
-		// Kind is how Prefix should be read: a command shape, or a folder that
-		// covers everything inside it. Empty means command, which is what
-		// every caller sent before folders existed.
+		// Kind is how Prefix is read: a command shape (empty too), or a folder and everything in it.
 		Kind string `json:"kind"`
-		// By names who decided when it was not the operator by hand. Only
-		// "global-auto" is accepted, which is the hub's board-wide auto switch
-		// forwarding its approval (r-020). Empty means the operator, as always.
-		// Anything else is refused, so no caller can forge a rule's name or
-		// another decider into the record.
+		// By names who decided when not the operator. Only "global-auto" is accepted, so no caller can forge a decider.
 		By string `json:"by"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -2609,9 +2327,7 @@ func (s *Server) decidePermission(w http.ResponseWriter, r *http.Request) {
 	if body.Forever {
 		if err := s.forever(r.PathValue("id"), body.Decision, body.Reason,
 			body.Prefix, body.Kind); err != nil {
-			// A rejected pattern is the caller's problem, not a server fault,
-			// so it must not be reported as one. Only a halted store gets to
-			// take the 5xx path here.
+			// A rejected pattern is the caller's problem. Only a halted store takes the 5xx path.
 			if halted, _ := s.st.Halted(); halted {
 				s.fail(w, err)
 				return
@@ -2624,9 +2340,7 @@ func (s *Server) decidePermission(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, fmt.Errorf("no agent transport wired"))
 		return
 	}
-	// Answering something already answered silently returns the original
-	// decision, which from a notification button looks like nothing happened.
-	// Say so instead, and say what the answer was.
+	// Say so when it was already answered, or a notification button looks like it did nothing.
 	if existing, err := s.st.GetPermission(r.PathValue("id")); err == nil && existing.DecidedAt != nil {
 		by := existing.DecidedBy
 		if by == "" || by == store.DecidedBySelf {
@@ -2673,12 +2387,7 @@ func (s *Server) permissionHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"permissions": s.namePermissions(perms)})
 }
 
-// addRule writes a standing answer by hand.
-//
-// A rule could previously only be born from a request just read, through always
-// or never. That misses the case where the answer is already known: "this tool
-// may work under this folder". Waiting to be asked once per command shape so
-// you can press always is not a workflow.
+// addRule writes a standing answer by hand, for when the answer is known before anything asks.
 func (s *Server) addRule(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Tool     string `json:"tool"`
@@ -2686,11 +2395,6 @@ func (s *Server) addRule(w http.ResponseWriter, r *http.Request) {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
 		// Scope narrows a rule to one worktree. Empty means every session.
-		//
-		// It changes which requests a rule is even considered for, so a caller
-		// that omits it gets a rule that applies everywhere. That is the right
-		// default for a hand-written rule, and it is stated here because
-		// getting it wrong silently produces a rule that never fires.
 		Scope string `json:"scope"`
 		// Kind is "command" (a prefix or glob) or "path" (a directory).
 		Kind string `json:"kind"`
@@ -2714,9 +2418,7 @@ func (s *Server) addRule(w http.ResponseWriter, r *http.Request) {
 	)
 	switch {
 	case mcprule.Is(strings.TrimSpace(body.Tool)):
-		// A rule about an MCP tool matches the tool and takes any input. Refusing
-		// anything narrower here keeps the fragile rule, a prefix cut from
-		// compacted JSON, from being created by hand.
+		// An MCP rule takes any input: a prefix cut from compacted JSON would be fragile.
 		if body.Kind == store.KindPath {
 			writeErr(w, http.StatusBadRequest, fmt.Errorf("an MCP rule names a tool, not a folder"))
 			return
@@ -2845,9 +2547,7 @@ func (s *Server) importRules(w http.ResponseWriter, r *http.Request) {
 			add = s.st.AddBroadRule
 		}
 		if mcprule.Is(e.Tool) && !e.Broad {
-			// Entries may also arrive from a caller rather than from settings.json.
-			// An MCP rule takes any input, so a narrower pattern is refused here as
-			// it is on the add route.
+			// An MCP rule takes any input, so a narrower pattern is refused, as on the add route.
 			if e.Pattern != mcprule.AnyInput {
 				err = fmt.Errorf("%s", mcprule.ReasonArguments)
 			} else {
@@ -2921,17 +2621,24 @@ func (s *Server) launchWith(w http.ResponseWriter, r *http.Request, launch func(
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	if s.NewCardGate != nil {
+		if err := s.NewCardGate(r, body); err != nil {
+			writeErr(w, http.StatusConflict, err)
+			return
+		}
+	}
 	task, err := launch(body)
 	if err != nil {
-		// A refused resume is the one launch failure with somewhere to go. It
-		// carries the card already holding the conversation, so the board can
-		// offer to attach to it or to start without resuming, rather than
-		// describing both in prose under an `ok` button. 409 because the
-		// request was well formed and something else has the thing.
+		// A refused resume carries the card already holding the conversation, so the board can offer to attach to it.
 		if busy, ok := err.(interface{ ResumeConflict() map[string]any }); ok {
 			body := busy.ResumeConflict()
 			body["error"] = err.Error()
 			writeJSON(w, http.StatusConflict, body)
+			return
+		}
+		// Refused for now and not for good, which the hub's task runner keeps pending.
+		if later, ok := err.(interface{ LaunchWaits() bool }); ok && later.LaunchWaits() {
+			writeErr(w, http.StatusLocked, err)
 			return
 		}
 		// A bad harness, a missing directory or a mode that is not built are
@@ -2943,11 +2650,7 @@ func (s *Server) launchWith(w http.ResponseWriter, r *http.Request, launch func(
 	writeJSON(w, http.StatusOK, s.toView(task))
 }
 
-// queueDispatch files a launch for another machine.
-//
-// A bad room name, a missing runner id or a queue that is already full are all
-// the caller's problem, so they come back as 400 the way `launch` does. Nothing
-// here is checked against THIS machine's harnesses: see
+// queueDispatch files a launch for another machine. Nothing is checked against this machine's harnesses: see
 // `daemon.QueueDispatch`.
 func (s *Server) queueDispatch(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
@@ -3070,9 +2773,7 @@ func (s *Server) holdCull(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// merged is `atrium merged`: a merge into a branch happened. 400 only for a
-// body that names no branch. Anything else the room could not do is a 409, and
-// the CLI logs it and exits 0 either way.
+// merged is `atrium merged`. 400 only for a body that names no branch, 409 for anything else the room could not do.
 func (s *Server) merged(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Into     string   `json:"into"`
@@ -3113,7 +2814,10 @@ func (s *Server) archiveWorkers(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		DryRun bool `json:"dry_run"`
 	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&body)
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("the archive body does not parse: %w", err))
+		return
+	}
 	res, err := s.ArchiveWorkers(body.DryRun)
 	if err != nil {
 		writeErr(w, http.StatusConflict, err)
@@ -3122,9 +2826,7 @@ func (s *Server) archiveWorkers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// restartRunner stops a card's runner and starts the same conversation again on
-// the same card. The refreshed card is broadcast so the board follows the new
-// runner rather than the one that just left.
+// restartRunner stops a card's runner and starts the same conversation again on the same card.
 func (s *Server) restartRunner(w http.ResponseWriter, r *http.Request) {
 	task, err := s.RestartRunner(r.PathValue("id"))
 	if err != nil {
@@ -3161,9 +2863,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case msg, ok := <-sub:
-			// A closed channel means the daemon is shutting down. Returning
-			// releases the request, which is what lets the listener close
-			// instead of waiting out an open stream.
+			// Closed means the daemon is shutting down. Returning lets the listener close.
 			if !ok {
 				return
 			}
@@ -3176,9 +2876,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Close releases every SSE subscriber. An event stream is an open request, and
-// http.Server.Shutdown waits for those, so without this a single browser tab
-// holds the board listener open until the shutdown grace period expires.
+// Close releases every SSE subscriber. http.Server.Shutdown waits for open streams.
 func (s *Server) Close() {
 	s.pend.close()
 	s.bus.close()
@@ -3216,9 +2914,7 @@ func (b *bus) subscribe() chan message {
 func (b *bus) unsubscribe(ch chan message) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if _, ok := b.subs[ch]; ok {
-		delete(b.subs, ch)
-	}
+	delete(b.subs, ch)
 }
 
 // close releases every subscriber exactly once.
@@ -3253,10 +2949,6 @@ func (b *bus) publish(kind string, payload any) {
 }
 
 // pendingMessages lists what has been said to a card and has not arrived yet.
-//
-// A queued message waits for the session's next tool call or its Stop hook,
-// which can be minutes. Without this the board has nothing to show between
-// sending and delivery, and the send looks like it did nothing.
 func (s *Server) pendingMessages(w http.ResponseWriter, r *http.Request) {
 	msgs, err := s.st.PendingMessages(r.PathValue("id"))
 	if err != nil {

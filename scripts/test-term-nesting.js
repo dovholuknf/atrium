@@ -1,28 +1,15 @@
-// What the terminal strip's grouping DRAWS, run rather than read.
+// The terminal strip's grouping, as drawn. `termTree` can be right while the markup from `termNodeHTML` puts a row
+// under a heading it does not belong to.
 //
-// The tree was already checked, and checking the tree is what let a mis-nested
-// strip through. `termTree` can be perfectly right while the markup that comes
-// out of `termNodeHTML` puts a row under a heading it does not belong to, and
-// nothing about the tree says so: the failure is entirely in how the tree is
-// flattened into headings and containers.
+// It runs the real functions over a list of sessions, parses the html, and works out which headings each row is inside
+// from the `.tnest` containers around it. The invariant: a row is inside the headings that spell its own path, and no
+// others.
 //
-// So this asserts the RENDERED nesting. It runs the real functions over a list
-// of sessions, parses the html they produce, and for every row it works out
-// which headings the row is actually inside by walking the `.tnest` containers
-// around it. The invariant is one sentence:
+// The case that fails when the flattening is wrong is a group with several members followed by a single member sibling
+// at a shallower level.
 //
-//   A ROW IS INSIDE THE HEADINGS THAT SPELL ITS OWN PATH, AND NO OTHERS.
-//
-// The case that fails whenever the flattening is wrong is a group with several
-// members followed by a single member sibling at a shallower level, which on
-// the real board is `dovholuknf/atrium` with six sessions in it followed by
-// `openziti-test-kitchen` with one. A renderer that stops drawing a heading
-// because the group holds one row, without also CLOSING the containers that
-// row is not in, leaves the single member inside the previous group.
-//
-// There is no browser here and this repo has no npm dependencies, so the html
-// is parsed by the small parser below. It understands tags, double quoted
-// attributes and text, which is all this markup is.
+// This repo has no npm dependencies, so the html is parsed by the small parser below: tags, double quoted attributes
+// and text.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -36,11 +23,7 @@ function is(got, want, what) {
 
 // ── the real functions, lifted out of the board ─────────
 //
-// SEARCHED FOR BY NAME, never sliced at a fixed offset. A checker that reads a
-// window of characters from the top of a file fails the day somebody adds a
-// paragraph of comment, which has nothing to do with what it protects. Each
-// function is taken whole, from its own `function` keyword to the next one at
-// the left margin.
+// Found by name and taken whole, from the `function` keyword to the next one at the left margin.
 const page = boardScript();
 
 function lift(name) {
@@ -55,10 +38,8 @@ function lift(name) {
   return page.slice(at, end < 0 ? page.length : end);
 }
 
-// `roomOf` lives in notify.js beside `bareId`, and what follows it there is a
-// `const`, not another top-level function, so `lift`'s "slice to the next
-// function" would drag that whole block in with it. This cuts the function at
-// its own closing brace instead, so only `roomOf` comes across.
+// What follows `roomOf` in notify.js is a `const`, which `lift` would drag in. This cuts the function at its own
+// closing brace.
 function liftFn(name) {
   const at = page.indexOf(`function ${name}(`);
   if (at < 0) {
@@ -85,28 +66,21 @@ if (foldKeyAt < 0) {
 }
 const foldKey = page.slice(foldKeyAt, page.indexOf("\n", foldKeyAt));
 
-// `termExtraName`, `termRowName` and `termNoteDuplicates` decide what a row
-// is CALLED, not which heading it lands under, so nothing here exercises them.
-// They are lifted because `termRow` calls them, and a name it cannot resolve is
-// a ReferenceError in the middle of the markup this parses. `termSuffix` is a
-// `let` between two of them and comes along with the one above it.
+// `termExtraName`, `termRowName` and `termNoteDuplicates` decide what a row is called, not where it lands. They are
+// lifted because `termRow` calls them.
 const names = ["shortLabel", "termPathOf", "termPlaceOf", "termExtraName", "termRowName",
   "termNoteDuplicates", "termTree", "workingNow", "termStateSlot", "termRunningIn", "termHeldAge", "termHeldTip", "termHeldChip",
-  "termRoomChip", "waitsOf", "waitRowCls", "waitChip", "askMark", "termRowChips", "termCold", "termHeldLine", "termLeftoverChip", "termJoined", "dormantOn", "termRowWear", "termKidTotal", "termKidsShut", "termRow", "termKidsKey", "termKidsCount", "termKidsToggle",
+  "termRoomChip", "waitsOf", "waitRowCls", "waitChip", "termWaitingChip", "verdictChip", "askMark", "termRowChips", "termCold", "termHeldLine", "termLeftoverChip", "termJoined", "dormantOn", "termRowWear", "termKidTotal", "termKidsShut", "termRow", "termKidsKey", "termKidsCount", "termKidsToggle",
   "termHeading", "termHoldsOn", "termNodeRows", "termFolded", "termNodeHTML", "termCount", "termRowsCount", "termGroupsHTML",
   "termFlatGroupsHTML", "termAgeOrder"];
-// Whatever sits between two functions comes along with the one above it, so
-// the key may already be in there. Declaring it twice is a syntax error, which
-// is a confusing way to be told the file was reordered.
+// Whatever sits between two functions comes along with the one above it, so the key may already be in there, and
+// declaring it twice is a syntax error.
 const lifted = [liftFn("bareId"), liftFn("roomOf"), liftFn("cardKidsCount"), liftFn("cardKidsKey"),liftFn("roomHue"), liftFn("forgeHostLabel"), liftFn("originParts"), ...names.map(lift)].join("\n");
 const forgeAt = page.indexOf("const FORGE_HOST_LABELS =");
 const forgeLabels = page.slice(forgeAt, page.indexOf("\n", forgeAt));
 const src = (lifted.includes("const TERM_FOLDED =") ? "" : foldKey + "\n") + forgeLabels + "\n" + lifted;
 
-// The globals the strip reaches for. Everything here is either a browser thing
-// or a function from another part of the board, and none of it is what is
-// being tested: what a row's colours are does not change which heading it is
-// under.
+// The globals the strip reaches for. None of them changes which heading a row is under.
 const store = new Map();
 const localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -117,22 +91,16 @@ const esc = (s) => String(s)
 // The label is `terminalLabel`'s job and it has its own tests. Here it is the
 // INPUT: a fixture says what a session's label is and this hands it over.
 const terminalLabel = (t) => t.label || "";
-// `terminalParts` lives in `solo.js` beside `terminalLabel`, so it is stubbed
-// here the same way and for the same reason: what is under test is which
-// heading a row lands under, not how a label is composed. The rule it stubs is
-// the real one, which is that the branch is taken from the TASK and the rest of
-// the label is the path.
+// `terminalParts` lives in `solo.js`. The rule stubbed is the real one: the branch is taken from the task and the rest
+// of the label is the path.
 const terminalParts = (t) => {
   const label = terminalLabel(t);
   const branch = String(t.branch || "").trim();
   if (!branch || !label.endsWith(":" + branch)) return { where: "", branch: "", leaf: label };
   return { where: label.slice(0, label.length - branch.length - 1), branch, leaf: branch };
 };
-// `isWaiting` and `over` decide whether a row's mark is drawn as working, and
-// a mark is not nesting: both answer false so every fixture takes the same
-// path through `termStateSlot` and the markup this parses stays the markup
-// the nesting is about. `seenChips` (js/seen.js) draws nothing here for the
-// same reason: an unread mark is not a heading.
+// `isWaiting` and `over` answer false so every fixture takes the same path through `termStateSlot`. `seenChips`
+// (js/seen.js) draws nothing here.
 const built = new Function("localStorage", "esc", "terminalLabel", "terminalParts",
   "themeFor", "themeSource", "NO_WEAR", "termWear", "runnerMark", "poppedOut", "termTask", "isWaiting", "over", "seenChips",
   "newCardClass", "newCardChip", "isFolded", "attachIsInFlight", "ctxLine", "ctxWarnMark", "isMinion", "cardLead", "flagOn",
@@ -145,9 +113,8 @@ const { termGroupsHTML, termPathOf, termRoomChip, roomOf } = built;
 
 // ── enough html parsing to see the nesting ──────────────
 
-// Tags, double quoted attributes and text. The strip's markup writes tags
-// across several lines and closes them with the `>` on a line of its own, so
-// whitespace inside a tag is allowed anywhere a space is.
+// Tags, double quoted attributes and text. The strip's markup writes tags across several lines, so whitespace inside a
+// tag is allowed anywhere a space is.
 function parse(html) {
   const root = { tag: "#root", attrs: {}, kids: [], text: "" };
   const stack = [root];
@@ -185,12 +152,9 @@ const deepText = (el, wanted) => {
   return null;
 };
 
-// Every row that got drawn, with the headings it is actually INSIDE.
+// Every row that got drawn, with the headings it is inside.
 //
-// A `.tnest` is the container a heading opens, so the heading it belongs to is
-// the button immediately before it. Walking the containers is the only honest
-// way to ask this question: it is what the eye does when it reads the strip,
-// and it is what an indent and a guide line down the left say on screen.
+// A `.tnest` is the container a heading opens, so the heading it belongs to is the button immediately before it.
 function drawn(html) {
   const rows = [], heads = [];
   const walk = (el, under) => {
@@ -228,9 +192,7 @@ function drawn(html) {
   return { rows, heads };
 }
 
-// The `data-tip` on the name, which is the whole label. A row drawn under the
-// headings that spell its path shows its LEAF, and the tooltip is where the rest
-// of it still is.
+// The `data-tip` on the name, which is the whole label. The row itself shows its leaf.
 function findTitle(el) {
   if (has(el, "tname")) return el.attrs["data-tip"] || "";
   for (const k of el.kids) {
@@ -242,9 +204,7 @@ function findTitle(el) {
 
 // ── the fixtures ────────────────────────────────────────
 
-// Labels as `terminalLabel` writes them: where a session lives, then a colon,
-// then the branch. These are the real board's, which is where the bug was
-// seen.
+// Labels as `terminalLabel` writes them: where a session lives, then a colon, then the branch.
 const LIVE = [
   "github/dovholuknf/atrium:b2-01-favicon",
   "github/dovholuknf/atrium:b2-14-short-write",
@@ -256,15 +216,9 @@ const LIVE = [
   "github/openziti-test-kitchen/docpreview:aug-revisions",
   "github/netfoundry/docusaurus-shared:add-cni-draft",
 ];
-// A fixture is a label and, with it, the branch that label ends in. The strip
-// takes the two halves from the TASK now rather than splitting the label back
-// apart, because a field carrying a colon of its own made that split wrong:
-// a card whose branch was recorded as `main:desktop-edge-win` produced a label
-// with two colons and got a heading of its own beside the repo it belongs to.
-//
-// So a fixture may say its branch outright. `"label|branch"` is that, and a
-// plain label means the branch is whatever follows its last colon, which is
-// true of every real one here.
+// A fixture is a label and the branch it ends in. The strip takes the two halves from the task, because a branch can
+// carry a colon of its own. `"label|branch"` says the branch outright, and a plain label means the branch is whatever
+// follows its last colon.
 const sessions = (labels) => labels.map((spec, i) => {
   const bar = spec.indexOf("|");
   const label = bar < 0 ? spec : spec.slice(0, bar);
@@ -276,9 +230,8 @@ const sessions = (labels) => labels.map((spec, i) => {
   return { id: "t" + i, label, branch, origin: where ? "https://" + where + ".git" : "", supervised: true };
 });
 
-// What the invariant says the strip must look like, worked out from the labels
-// alone rather than written down twice: a row is under the headings that spell
-// its own path, and it shows its leaf.
+// What the strip must look like, worked out from the labels alone: a row is under the headings that spell its own path,
+// and it shows its leaf.
 function expected(list) {
   const want = new Map();
   for (const t of list) {
@@ -311,9 +264,7 @@ function checkNesting(list, what, opts = {}) {
   }
   is(rows.length, list.length - hidden.size, `${what}: how many rows were drawn`);
 
-  // A heading says where it is twice, once by where it sits and once in the
-  // path it folds. Those two disagreeing is the same bug seen from the other
-  // side: the container is open somewhere its name does not belong.
+  // A heading says where it is twice, by where it sits and in the path it folds. The two must agree.
   for (const h of heads) {
     if (h.path === "uncategorized") continue;
     is(h.path, h.under.concat([h.name]).join("/"),
@@ -328,12 +279,7 @@ function checkNesting(list, what, opts = {}) {
   return { rows, heads, shownIds };
 }
 
-// 1. THE CASE THE WHOLE THING IS FOR. A group with several members, then a
-//    single member sibling one level shallower. `dovholuknf/atrium` holds
-//    three sessions and `openziti-test-kitchen` holds one, and the one landed
-//    inside `atrium` for as long as the bug existed, wearing the rest of its
-//    own path on the row because the renderer knew it had segments it had not
-//    turned into headings.
+// 1. A group with several members, then a single member sibling one level shallower.
 {
   const list = sessions(LIVE);
   const { rows, heads } = checkNesting(list, "the real board's shape");
@@ -351,11 +297,8 @@ function checkNesting(list, what, opts = {}) {
     "the orgs under github, an org holding one repo merged with it");
 }
 
-// 2. ORDER INDEPENDENT. The strip is drawn from a list sorted by pinned first
-//    and then by name or by activity, and none of those is the grouping key. A
-//    grouper that walks the list comparing each row with the one before it
-//    nests correctly only while the list happens to arrive grouped, and starts
-//    mis-nesting the moment somebody clicks `sorted by activity`.
+// 2. Order independent. The strip's list is sorted by pinned first and then by name or by activity, and none of those
+// is the grouping key.
 {
   const forwards = sessions(LIVE);
   const back = sessions(LIVE.slice().reverse());
@@ -369,13 +312,8 @@ function checkNesting(list, what, opts = {}) {
   is(key(shuffled), key(forwards), "and in any other order");
 }
 
-// 2b. AND THE HEADINGS COME OUT IN THE SAME ORDER, not merely holding the same
-//    rows. Check 2 sorts its key before comparing, so it proves nesting and
-//    says nothing about the order the tree is drawn in. That order came from a
-//    Map built by walking the rows, which means it WAS the row order: under
-//    `sorted by activity` two repos traded places every poll while nothing
-//    about either had changed. A heading names a place. Rows under it move
-//    when the sort says so, and the place does not.
+// 2b. The headings come out in the same order, not merely holding the same rows. Check 2 sorts its key before
+// comparing, so it says nothing about the order the tree is drawn in.
 {
   const heading = (list) => drawn(termGroupsHTML(list)).heads
     .map(h => h.under.concat([h.name]).join("/")).join("\n");
@@ -385,11 +323,7 @@ function checkNesting(list, what, opts = {}) {
   is(heading(sessions([LIVE[4], LIVE[0], LIVE[8], LIVE[2], LIVE[6],
     LIVE[1], LIVE[7], LIVE[3], LIVE[5]])), forwards,
     "and when they arrive in activity order");
-  // Siblings, not the whole list: the tree is drawn depth first, so a parent is
-  // followed by everything under it and the full paths are not in order
-  // globally. What has to hold is that headings sharing a parent are in name
-  // order, which is the comparison somebody actually makes when they look for
-  // a repo in the strip.
+  // Siblings, not the whole list: the tree is drawn depth first, so full paths are not in order globally.
   const kids = new Map();
   for (const path of forwards.split("\n")) {
     const cut = path.lastIndexOf("/");
@@ -403,10 +337,8 @@ function checkNesting(list, what, opts = {}) {
   }
 }
 
-// 3. FOLDING HIDES ROWS. IT DOES NOT MOVE THEM. What is left has to be nested
-//    exactly as it was, which is the half of folding that fails quietly: a
-//    container closed one level too early spills everything after it into the
-//    heading above.
+// 3. Folding hides rows and does not move them. A container closed one level too early spills everything after it into
+// the heading above.
 {
   store.set("atrium.termfolded", JSON.stringify(["github/dovholuknf"]));
   const list = sessions(LIVE);
@@ -417,17 +349,8 @@ function checkNesting(list, what, opts = {}) {
   store.delete("atrium.termfolded");
 }
 
-// 3b. A COLON IN THE BRANCH DOES NOT INVENT A DIRECTORY.
-//
-//     A card launched from a shell had `main:desktop-edge-win` recorded as its
-//     branch. The label then carried two colons, the strip split on the last
-//     one, and `desktop-edge-win:main` became a path segment: the card got a
-//     heading of its own beside the repo it actually belongs under, with the
-//     repo name as the row.
-//
-//     Nothing validates the branch and nothing should. What is pinned here is
-//     that the two halves are taken from the task rather than parsed back out
-//     of a string they were just joined into.
+// 3b. A colon in the branch does not invent a directory. Nothing validates the branch, so the two halves are taken from
+// the task and not parsed back out of the label.
 {
   const list = sessions(LIVE.concat([
     "github/openziti/desktop-edge-win:main:desktop-edge-win|main:desktop-edge-win",
@@ -448,10 +371,8 @@ function checkNesting(list, what, opts = {}) {
     "a branch with a colon still nests under its own repo");
 }
 
-// 4. A SESSION WITH NO PATH IS NOT SOMEBODY ELSE'S. A directory atrium cannot
-//    read a forge and an org out of has no headings to sit under, and the
-//    place it must not end up is inside whichever group happens to be open
-//    when it is drawn.
+// 4. A session whose directory names no forge or org has no headings to sit under, and must not end up inside whichever
+// group is open when it is drawn.
 {
   const list = sessions(LIVE.concat(["worktrees/random-help"]));
   const { rows } = checkNesting(list, "a session with no path");
@@ -460,9 +381,7 @@ function checkNesting(list, what, opts = {}) {
     "a pathless session is under the catch-all and not under the last group");
 }
 
-// 5. NOTHING BUT PATHLESS SESSIONS. No headings at all then, and the rows show
-//    their whole label, since there is nothing above them saying where they
-//    are.
+// 5. Nothing but pathless sessions. No headings, and the rows show their whole label.
 {
   const list = sessions(["scratch", "somewhere-else"]);
   const { rows, heads } = drawn(termGroupsHTML(list));
@@ -472,7 +391,7 @@ function checkNesting(list, what, opts = {}) {
     "and each says its whole label");
 }
 
-// 6. ONE MEMBER ALL THE WAY DOWN. A chain of levels each holding only the next is one heading, named by the whole
+// 6. One member all the way down. A chain of levels each holding only the next is one heading, named by the whole
 //    chain, with the row inside it. Never zero headings, and never one per level.
 {
   const list = sessions(["claude/atrium/rnd/rnd-card:main"]);
@@ -483,7 +402,7 @@ function checkNesting(list, what, opts = {}) {
   is(rows[0].under.join("/"), "claude/atrium/rnd/rnd-card", "and the row is inside it");
 }
 
-// 6b. A SPLIT KEEPS THE HEADING, and a fold on the merged path does not carry over to the split.
+// 6b. A split keeps the heading, and a fold on the merged path does not carry over to the split.
 {
   const one = sessions(["claude/atrium/rnd:a"]);
   store.set("atrium.termfolded", JSON.stringify(["claude/atrium/rnd"]));
@@ -496,11 +415,9 @@ function checkNesting(list, what, opts = {}) {
   store.delete("atrium.termfolded");
 }
 
-// 7. A CARD NAMES ITS ROOM ONLY WHEN THERE IS MORE THAN ONE. The hub tags a
-//    card id `room~id` exactly while a second room is attached (see the hub's
-//    tagFor / splitTag and `roomOf`), so the room chip must appear on a tagged
-//    id and vanish on a bare one. This is the whole feature: the operator could not tell
-//    an room-e card from an room-g one, and the tag is the only per-card room signal.
+// 7. A card names its room only when there is more than one. The hub tags a card id `room~id` exactly while a second
+// room is attached (see the hub's tagFor / splitTag and `roomOf`), so the room chip must appear on a tagged id and
+// vanish on a bare one.
 {
   is(roomOf("claude-room-g~01a0-beef"), "claude-room-g", "roomOf reads the tag off a tagged id");
   is(roomOf("01a0-beef"), "", "roomOf answers empty for a bare id");

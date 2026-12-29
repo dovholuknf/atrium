@@ -11,16 +11,11 @@ import (
 	"time"
 )
 
-// fileSink is a cold, write-only sink: it appends one JSON line per event to
-// files under a directory, rolling to a new file by day and by size. An
-// operator moves a closed file off the machine and deletes it; nothing here
-// reads them back, so Recent is unsupported.
+// fileSink is a cold, write-only sink: it appends one JSON line per event to files under a directory, rolling to a new
+// file by day and by size. Recent is unsupported.
 //
-// It is best effort, which the daemon's resilience rules make non-negotiable: a
-// hook must never fail a session, so a slow or full disk cannot be allowed to
-// block Append. Events are handed to a channel and written on the sink's own
-// goroutine. When the channel is full the event is DROPPED and a loss counter
-// ticks, rather than the caller stalling behind the disk.
+// A slow or full disk must not block Append, because that would stall a hook. So events go to a channel and the sink's
+// own goroutine writes them. When the channel is full the event is dropped and counted.
 type fileSink struct {
 	dir      string
 	maxBytes int64
@@ -184,7 +179,7 @@ func (fs *fileSink) roll(at time.Time) error {
 
 func (fs *fileSink) closeFile() {
 	if fs.f != nil {
-		fs.f.Close()
+		_ = fs.f.Close()
 		fs.f = nil
 	}
 }

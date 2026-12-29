@@ -109,24 +109,6 @@ func procPaths(pid int) (image, cwd, cmdline string) {
 	return image, cwd, cmdline
 }
 
-// StopInDir ends every process InDir finds, with the processes under it, and returns them for WaitGone.
-func StopInDir(dir string) map[int]string {
-	found := InDir(dir)
-	all := map[int]string{}
-	for pid := range found {
-		for p, at := range Tree(pid) {
-			all[p] = at
-		}
-	}
-	for pid := range all {
-		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid)); err == nil {
-			_ = windows.TerminateProcess(h, 1)
-			_ = windows.CloseHandle(h)
-		}
-	}
-	return all
-}
-
 // OfCard is every process, bar this one and atrium's own, whose environment says ATRIUM_TASK_ID=card, each with its
 // start time. A shell the runner started keeps that environment after its parent dies and after it leaves the
 // runner's job, which Claude Code's background shells do.

@@ -116,3 +116,43 @@ func TestARoomThatAttachesLaterIsSentTheContextLimits(t *testing.T) {
 		t.Fatalf("the default was sent as %v", got)
 	}
 }
+
+func TestTheUsagePauseReachesEveryRoomAndALateOne(t *testing.T) {
+	a, b := &lagRoom{name: "alpha"}, &lagRoom{name: "beta"}
+	front, _, done := two(t, a, b)
+	defer done()
+	p := front.Config.Handler.(*Proxy)
+	st := withLimitsStock(t, p)
+
+	if code := postLimits(t, front.URL, "", `{"usage_pause":true,"usage_limit_weekly":"90"}`); code != http.StatusOK {
+		t.Fatalf("the ALL view answered %d", code)
+	}
+	if got := st.m["usage_pause"]; !strings.Contains(got, `"usage_limit_weekly":"90"`) || !strings.Contains(got, `"usage_pause":true`) {
+		t.Fatalf("the hub stored %q", got)
+	}
+	for _, room := range []*lagRoom{a, b} {
+		if got := room.writes(); len(got) != 1 || !strings.Contains(got[0], `"usage_limit_weekly":"90"`) {
+			t.Errorf("room %s was sent %v", room.name, got)
+		}
+	}
+	if code := postLimits(t, front.URL, "", `{"usage_limit_weekly":"150"}`); code != http.StatusBadRequest {
+		t.Fatalf("a bad limit answered %d", code)
+	}
+	if len(a.writes()) != 1 {
+		t.Fatal("a bad limit was passed on")
+	}
+
+	// A named room gets the write itself and the hub passes it to the other.
+	if code := postLimits(t, front.URL, "alpha", `{"usage_limit_five_hour":"80"}`); code != http.StatusOK {
+		t.Fatalf("answered %d", code)
+	}
+	waitFor(t, 5*time.Second, func() bool { return len(b.writes()) == 2 })
+	if got := b.writes()[1]; !strings.Contains(got, `"usage_limit_five_hour":"80"`) || !strings.Contains(got, `"usage_limit_weekly":"90"`) {
+		t.Fatalf("the other room was sent %q, wanted the merged value", got)
+	}
+
+	p.PushUsagePause("alpha")
+	if len(a.writes()) != 3 {
+		t.Fatalf("the attaching room was sent %v", a.writes())
+	}
+}

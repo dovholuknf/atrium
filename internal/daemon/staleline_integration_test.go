@@ -201,3 +201,35 @@ func TestAHeldSayClearsALineLeftForFiveMinutesAndGoesIn(t *testing.T) {
 		t.Fatalf("cleared-line events: %v", evs)
 	}
 }
+
+func TestAClearedLineNoticeNamesItsCard(t *testing.T) {
+	t.Parallel()
+	d := testDaemon(t)
+	id := cardFor(t, d, "listener").ID
+	if err := d.st.SetOverrides(id, map[string]string{"title": "fix the auth bug"}); err != nil {
+		t.Fatal(err)
+	}
+	w := watchNotices(t, d, id)
+
+	d.keepClearedLine(id, "", "", staleLineAfter)
+
+	want := "fix the auth bug: You had 'text atrium could not read' on the line"
+	evs := clearedLineEvents(t, d, id)
+	if len(evs) != 1 {
+		t.Fatalf("cleared-line events: %v", evs)
+	}
+	if text, _ := evs[0]["text"].(string); !strings.HasPrefix(text, want) {
+		t.Fatalf("event text %q, want it to start %q", text, want)
+	}
+	ns := w.notices()
+	if len(ns) != 1 {
+		t.Fatalf("notices %v, want one", ns)
+	}
+	var n map[string]any
+	if err := json.Unmarshal([]byte(ns[0]), &n); err != nil {
+		t.Fatal(err)
+	}
+	if toast, _ := n["toast"].(string); !strings.HasPrefix(toast, want) {
+		t.Fatalf("toast %q, want it to start %q", toast, want)
+	}
+}

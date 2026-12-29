@@ -180,3 +180,16 @@ func TestSweepListsAWorktreeNobodyOwns(t *testing.T) {
 		t.Error("a sweep removed a worktree nobody owns")
 	}
 }
+
+func TestSweepLooksUnderTheProjectsFolderWhenNoScmRootIsSet(t *testing.T) {
+	t.Parallel()
+	oh := newOpenHarness(t, &fakeForge{})
+	projects := t.TempDir()
+	if err := oh.srv.st.SetSetting(SettingLaunchFolder, projects); err != nil {
+		t.Fatal(err)
+	}
+	rep := sweepNow(t, oh)
+	if want := filepath.ToSlash(filepath.Join(projects, "worktrees")); rep.Root != want {
+		t.Fatalf("sweep root %q, want %q", rep.Root, want)
+	}
+}

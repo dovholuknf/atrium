@@ -49,7 +49,7 @@ func homeLooseFiles(dir string) (files []capFile, why string) {
 		rel = filepath.ToSlash(rel)
 		switch {
 		case e.Name() == ".git":
-			why = "it holds a git checkout at " + filepath.ToSlash(filepath.Dir(rel))
+			why = "it holds a git checkout at " + filepath.ToSlash(filepath.Dir(p))
 			return fs.SkipAll
 		case e.IsDir():
 			if regenerableDirs[e.Name()] {

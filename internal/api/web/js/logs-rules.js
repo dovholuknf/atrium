@@ -1,7 +1,4 @@
-// ── sorting the decision log ────────────────────────────
-// Newest first is the right default and was the only option, with nothing on
-// screen saying so. Four columns are worth sorting by, and which one is active
-// is shown in the header rather than left to be guessed.
+// Sorting the decision log, newest first by default. The header shows which column is active.
 const HIST_SORTS = {
   when: { label: "when", cmp: (a, b) => (b.decided_at || "").localeCompare(a.decided_at || "") },
   agent: { label: "agent", cmp: (a, b) => (a.agent || "").localeCompare(b.agent || "") },
@@ -35,19 +32,10 @@ function paintHistSort() {
     ).join("");
 }
 
-// hintsFor offers a few ready-made patterns per request, so widening a rule to
-// a whole repo is one click instead of typing a path by hand.
-// Colors the change block. The hook marks removals and additions with the
-// same --- and +++ a diff uses, so the lines under each marker are tinted
-// accordingly and a change is readable at a glance.
-// The hook sends the whole before and after text. Tinting both wholesale makes
-// a one word change look like a hundred line rewrite, so the two are diffed
-// here and only the lines that actually differ are marked. Unchanged context
-// stays dim, and within a replaced line the changed words are picked out.
+// The hook sends the whole before and after text under --- and +++ markers, so the two are diffed here and only the
+// lines that changed are tinted.
 function splitChange(text) {
-  // Scanned line by line rather than matched with a regex: an end anchor under
-  // the multiline flag matches at every line break, which silently truncated
-  // the removed block to nothing and made every line look added.
+  // Scanned line by line, because a regex end anchor under the multiline flag matches at every line break.
   const hunks = [];
   let cur = null, into = null;
   for (const line of (text || "").split("\n")) {
@@ -128,10 +116,8 @@ function diffHTML(text) {
         html += line("ctx", esc(ops[k].s));
         continue;
       }
-      // Gather the whole run of removals, then the whole run of additions that
-      // follows. Pairing only a single removal with a single addition missed
-      // every multi line replacement, which is most real edits, and left them
-      // as two undifferentiated blocks of red and green.
+      // Gathers the whole run of removals, then the whole run of additions that follows, so a multi line replacement is
+      // paired.
       const dels = [];
       while (k < ops.length && ops[k].t === "del") dels.push(ops[k++].s);
       const adds = [];
@@ -152,15 +138,8 @@ function diffHTML(text) {
   }).join("");
 }
 
-// hintsFor offers ready-made patterns, ordered the way the path reads: broad
-// on the left, narrow on the right. Every one carries an explicit trailing *
-// so what you see is what it matches.
-// Directories mentioned anywhere in a command, shallowest first, so "let it
-// work in here" is one click.
-//
-// As a command pattern the same thing means writing a glob that accounts for
-// the quoting around the path, and `rm -f "C:/x/*"` silently fails to match
-// `rm -f "C:/x/y.db"` over the closing quote alone.
+// Directories mentioned anywhere in a command, shallowest first. A directory rule and not a command pattern, because a
+// glob has to account for the quoting around the path: `rm -f "C:/x/*"` does not match `rm -f "C:/x/y.db"`.
 function dirsIn(command) {
   const out = [];
   const seen = new Set();
@@ -250,10 +229,7 @@ const RULE_TOOLBAR = `
     <input type="file" id="rules-file" accept="application/json" hidden onchange="importFile(this)">
   </div>`;
 
-// Dates on a rule and a decision answer "when did I agree to this". Absolute
-// for anything older than a day, relative while it is still fresh.
-// Always both: the timestamp you can read or copy, and how long ago that was.
-// Showing only one of the two makes you do arithmetic.
+// A date on a rule or a decision, always both ways: the timestamp, and how long ago that was.
 function when(iso) {
   if (!iso) return "";
   const t = new Date(iso.endsWith("Z") ? iso : iso + "Z");
@@ -280,10 +256,7 @@ async function renderRules() {
   paintRules();
 }
 
-// ── sorting the rules ───────────────────────────────────
-// Most used first was the only order and nothing said so. With a hundred and
-// thirty rules, "which of these has never fired" and "what did I add last" are
-// both questions the list could not answer.
+// Sorting the rules, most used first by default.
 const RULE_SORTS = {
   hits: { label: "most used", cmp: (a, b) => (b.hits || 0) - (a.hits || 0) },
   newest: { label: "newest", cmp: (a, b) => (b.created_at || "").localeCompare(a.created_at || "") },
@@ -369,16 +342,8 @@ function wireSeg(seg, repaint) {
   }));
 }
 
-// "Let it work in here, stop asking."
-//
-// A rule could otherwise only be born from a request just read, through always
-// or never, which misses the case where the answer is already known.
-//
-// A folder rule rather than a command glob: the glob has to account for the
-// quoting around the path, and `rm -f "C:/x/*"` silently fails against
-// `rm -f "C:/x/y.db"` over the closing quote alone.
-// One at a time, so a second press while the first is asking or writing does
-// not write the rules twice. See oneAtATime in js/core.js.
+// Lets a folder work without asking, as a folder rule, because a command glob has to account for the quoting around the
+// path. One at a time, so a second press does not write the rules twice (see oneAtATime in js/core.js).
 function allowFolder() { return oneAtATime("rules-write", allowFolderNow); }
 
 async function allowFolderNow() {
@@ -487,9 +452,7 @@ async function runImportNow(body) {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
     });
     const failed = res.failed || [];
-    // A clean import is a toast: you answered a dialog to get here and the
-    // rules list is about to show the result. A partial one is a dialog,
-    // because a list of patterns that did not make it has to be read.
+    // A clean import is a toast. A partial one is a dialog, because the list of patterns that failed has to be read.
     if (!failed.length) {
       toast("imported", `added ${res.added}, updated ${res.updated}`);
     } else {
@@ -579,11 +542,8 @@ function exportRulesView(fmt) {
   }, null, 2), "application/json");
 }
 
-/* ── alerting ───────────────────────────────────────────
-   Two tones, so you can tell from the next room which one it is: a permission
-   is a rising two-note that needs you now, a task waiting for input is one
-   softer note. Tones are synthesised rather than shipped as audio files so the
-   binary stays self-contained. */
+/* Alerting. Two tones: a permission is a rising two-note, and a task waiting for input is one softer note.
+   Synthesised, so there are no audio files. */
 
 // SOUNDS, DEFAULT_PREFS and loadPrefs live in js/sounds.js, which the phone page loads too.
 
@@ -591,18 +551,8 @@ function inForeground() {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
-// Whether this document is on a screen at all, without asking whether it has
-// the keyboard.
-//
-// The two questions are different and the difference is the whole of a bug
-// somebody hit: a popped-out terminal on a second monitor is VISIBLE and not
-// FOCUSED, so `inForeground` said no and the window announced, out loud, a
-// thing the operator was watching happen.
-//
-// Which test to use depends on what the document is FOR. The board is a tab
-// among many and being visible does not mean you are reading it, so it keeps
-// `inForeground`. A popped-out window holds one session and exists to be
-// looked at, so for that one, visible is enough.
+// Whether this document is on a screen at all, with or without the keyboard. For a popped-out window, which can be
+// watched on a second monitor without focus. The board keeps `inForeground`, because a visible tab is not a read one.
 function onScreen() {
   return document.visibilityState === "visible";
 }

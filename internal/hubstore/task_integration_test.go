@@ -111,7 +111,7 @@ func TestOnlyAPendingTaskBeginsAndAHeldOneDoesNot(t *testing.T) {
 	if items, _ := s.TaskItemsWithPending(); len(items) != 0 {
 		t.Fatalf("a held task is pending: %v", items)
 	}
-	s.TaskSetHeld("f-x", "t1", false)
+	_, _ = s.TaskSetHeld("f-x", "t1", false)
 	got, began, err := s.TaskBegin("f-x", "t1", "room-e")
 	if err != nil || !began || got.State != TaskRunning || got.Attempt != 1 || got.Room != "room-e" {
 		t.Fatalf("begin: %+v %v %v", got, began, err)
@@ -156,8 +156,8 @@ func captured(attempt int) TaskEvent {
 func TestACapturedResultIsWrittenOnceAndAReplayIsANoOp(t *testing.T) {
 	s := taskStore(t)
 	addTask(t, s, "one")
-	s.TaskBegin("f-x", "t1", "room-e")
-	s.TaskLaunched("f-x", "t1", "room-e~c1", false, "")
+	_, _, _ = s.TaskBegin("f-x", "t1", "room-e")
+	_ = s.TaskLaunched("f-x", "t1", "room-e~c1", false, "")
 	if moved, _ := s.TaskCapturingNow(captured(1)); !moved {
 		t.Fatal("capturing")
 	}
@@ -189,8 +189,8 @@ func TestACapturedResultIsWrittenOnceAndAReplayIsANoOp(t *testing.T) {
 func TestAFailedTaskIsRetriedAsANewAttemptAndTheOldAttemptIsIgnored(t *testing.T) {
 	s := taskStore(t)
 	addTask(t, s, "one")
-	s.TaskBegin("f-x", "t1", "room-e")
-	s.TaskLaunched("f-x", "t1", "room-e~c1", false, "")
+	_, _, _ = s.TaskBegin("f-x", "t1", "room-e")
+	_ = s.TaskLaunched("f-x", "t1", "room-e~c1", false, "")
 	got, applied, _ := s.TaskFailedAs(TaskEvent{BacklogID: "f-x", TaskID: "t1", Attempt: 1, Folder: "/cards/a1", Reason: "exit 1"})
 	if !applied || got.State != TaskFailed || got.Folder != "/cards/a1" {
 		t.Fatalf("failed: %+v", got)

@@ -17,19 +17,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Sessions that can address each other.
-//
-// Commands rather than tools, for the reason `atrium finish` is a command:
-// it is the one channel every runner already has. An agent that can run `ls`
-// can run these, with no MCP server and no cooperation from the harness, which
-// matters because the sessions worth introducing to each other are not all
-// claude.
-//
-// The cost of that choice, stated plainly because the Charon read names it:
-// their version makes listing MANDATORY before sending, enforced by the tool
-// description. A bare subcommand enforces nothing. So `tell` re-derives it: a
-// handle that does not resolve comes back with the list of ones that would
-// have worked, which turns the failure into the discovery.
+// `atrium peers`, `tell` and `ask`: sessions that can address each other. Commands, because every runner can run one.
 
 const peerTimeout = 5 * time.Second
 
@@ -169,11 +157,6 @@ type peerRow struct {
 }
 
 // The buckets, in the order the daemon ranks them, with a heading each.
-//
-// Held here as well as in the daemon rather than printed from the wire, because
-// the heading is what makes the four confusable states read differently and it
-// is a sentence, not a field. An unknown bucket from a newer daemon still
-// prints, under its own name, at the end.
 var peerBuckets = []struct{ want, heading string }{
 	{"blocked", "STOPPED AND ASKING. These cannot go on until you answer."},
 	{"permission", "HELD AT THE GATE. A decision each, and they are stopped too."},
@@ -206,6 +189,10 @@ func listPeers(out io.Writer, hubURL, name string, fleet bool, since string) err
 		return fmt.Errorf("no daemon answered at %s: %w", url, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<12))
+		return fmt.Errorf("the daemon answered %s: %s", resp.Status, strings.TrimSpace(string(raw)))
+	}
 
 	var body struct {
 		Peers []peerRow `json:"peers"`
@@ -221,12 +208,7 @@ func listPeers(out io.Writer, hubURL, name string, fleet bool, since string) err
 	return nil
 }
 
-// printPeers draws the list grouped by what each card wants.
-//
-// GROUPED RATHER THAN SORTED, because a sorted list of sixteen still has to be
-// read from the top to find out where the part that wants you stops. A heading
-// says how many there are and what answering one of them means, and the
-// dispatcher reads the first group and stops.
+// printPeers draws the list grouped by what each card wants, so a reader can stop after the first group.
 func printPeers(out io.Writer, peers []peerRow) {
 	width := 0
 	for _, p := range peers {
@@ -260,9 +242,7 @@ func printPeers(out io.Writer, peers []peerRow) {
 		seen[b.want] = true
 		group(b.want, b.heading)
 	}
-	// A bucket this binary has never heard of still prints. An older CLI
-	// against a newer daemon drops a whole group otherwise, silently, which is
-	// the worst way for this to be wrong.
+	// A bucket from a newer daemon still prints.
 	for _, p := range peers {
 		if !seen[p.Want] {
 			seen[p.Want] = true
@@ -272,9 +252,7 @@ func printPeers(out io.Writer, peers []peerRow) {
 }
 
 func printPeerRow(out io.Writer, width int, p peerRow) {
-	// The note is what the daemon decided this card wants, in a sentence. It
-	// falls back to the operator's `why` and then to the path, which is what
-	// this printed before there was anything better.
+	// The daemon's sentence, else the operator's `why`, else the path.
 	what := p.Note
 	if what == "" {
 		what = p.Why
@@ -282,12 +260,7 @@ func printPeerRow(out io.Writer, width int, p peerRow) {
 	if what == "" {
 		what = p.Worktree
 	}
-	// WHO WAS ASKED, when the question went to a peer rather than to a human.
-	//
-	// `Note` already says a session is asking something. It cannot say who is
-	// on the hook for the answer, because the daemon writes that sentence
-	// without knowing who is reading it. In a list a model is scanning for
-	// work, "asking someone else" and "asking you" are different rows.
+	// Who was asked, when it was a peer. `Note` cannot say, because the daemon does not know who is reading.
 	if p.AskPeer != "" {
 		what += " (asked " + p.AskPeer + ")"
 	}
@@ -313,11 +286,7 @@ func peerLabel(p peerRow) string {
 	return p.Handle + " @" + p.Alias
 }
 
-// oneLine flattens and bounds a field that may hold a paragraph.
-//
-// A recap is up to two thousand characters and an ask up to five hundred, and
-// both are drawn here in a list somebody is scanning. Cut to a width a terminal
-// holds rather than wrapped: the rest is on the card.
+// oneLine flattens a field that may hold a paragraph and cuts it to a terminal's width.
 func oneLine(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	const max = 90
@@ -360,12 +329,8 @@ type peerAnswer struct {
 	Peers     []peerRow `json:"peers"`
 }
 
-// sendToPeer posts one session's words to another and reports the refusal in
-// the one shape every caller wants.
-//
-// `verb` is what the caller was trying to do, so a handle that does not
-// resolve offers the list under the right heading rather than under a generic
-// one.
+// sendToPeer posts one session's words to another. `verb` is what the caller was trying to do, for the refusal's
+// heading.
 func sendToPeer(out io.Writer, hubURL, name, to, text, route, verb, when, kind string, wake bool) (*peerAnswer, error) {
 	from := whoAmI(name)
 	if from == "" {
@@ -471,10 +436,7 @@ func answerPeer(out io.Writer, hubURL, name, to, text string) error {
 	if err != nil {
 		return err
 	}
-	// Whether a question came off a card is the part worth saying. An answer
-	// to a session that had nothing outstanding still arrives, and a session
-	// that believes it closed something it did not is the one wrong reading
-	// available here.
+	// Say whether a question came off the card, since an answer to a session with none outstanding still arrives.
 	if answer.Answered {
 		fmt.Fprintf(out, "answered %s, and its card is no longer asking.\n", to)
 	} else {

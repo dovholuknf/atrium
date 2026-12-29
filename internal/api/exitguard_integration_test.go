@@ -122,9 +122,6 @@ func TestExitGuardForeignCallerIsNotTheLocalCard(t *testing.T) {
 	}
 }
 
-// A card launched from another room records its launcher as `name@room`, and the
-// foreign asker of that name may exit it without force. Any other foreign name
-// may not.
 func TestExitGuardForeignLauncherMayExitItsChild(t *testing.T) {
 	t.Parallel()
 	srv, st, stopped := exitGuardRoom(t)

@@ -57,9 +57,7 @@ func TestTwoSessionsInOneRepoGetTwoNames(t *testing.T) {
 	}
 }
 
-// A linked worktree's directory is named for its BRANCH, so naming a card
-// after it loses which repository it is. Two worktrees of one repo became
-// `2026-08-21` and `aug-21-2026` with nothing tying either to `ziti-tv`.
+// A linked worktree's directory is named for its branch, so the repository has to come from git.
 func TestAWorktreeKnowsItsRepo(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

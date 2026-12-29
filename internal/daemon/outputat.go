@@ -137,7 +137,7 @@ func (d *Daemon) outputMoved(t *store.Task) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return false
 	}

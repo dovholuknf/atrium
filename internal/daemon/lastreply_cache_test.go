@@ -22,9 +22,9 @@ func appendTo(t testing.TB, path, s string, mtime time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.WriteString(s)
-	f.Close()
-	os.Chtimes(path, mtime, mtime)
+	_, _ = f.WriteString(s)
+	_ = f.Close()
+	_ = os.Chtimes(path, mtime, mtime)
 }
 
 // BenchmarkLastReply30Cards reads 30 cards' 2 MB transcripts, as one board

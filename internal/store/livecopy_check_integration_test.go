@@ -7,12 +7,8 @@ import (
 	"testing"
 )
 
-// Run the migrations against a COPY of a real database, which is the rule in
-// internal/store/CLAUDE.md and the only way to find out what a guarded UPDATE
-// does to rows that already exist.
-//
-// Skipped unless ATRIUM_LIVE_COPY names one, so the suite stays hermetic. Copy
-// the database out, point this at the copy, delete the copy.
+// Run the migrations against a copy of a real database, to find out what a guarded UPDATE does to rows that already
+// exist. Skipped unless ATRIUM_LIVE_COPY names the copy.
 func TestMigrationsAgainstACopyOfALiveDatabase(t *testing.T) {
 	t.Parallel()
 	path := os.Getenv("ATRIUM_LIVE_COPY")
@@ -23,7 +19,7 @@ func TestMigrationsAgainstACopyOfALiveDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opening a copy of a real database failed, so the migration would halt a daemon: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 
 	hs, err := s.Harnesses()
 	if err != nil {

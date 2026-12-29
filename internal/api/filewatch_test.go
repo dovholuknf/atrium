@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// A WATCH NEVER HOLDS THE FILE OR ITS FOLDERS: the file, then the folder, then its parent are deleted while a preview
-// watches, and the watcher stops with its last subscriber.
 func TestAWatchDoesNotBlockDeletingTheFileItsFolderOrItsParent(t *testing.T) {
 	root := t.TempDir()
 	parent := filepath.Join(root, "parent")

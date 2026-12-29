@@ -127,7 +127,7 @@ func TestTypeAnywayTypesWhatIsHeld(t *testing.T) {
 		t.Fatalf("answered %d: %s", w.Code, w.Body.String())
 	}
 	got := f.written()
-	if strings.Index(got, "first words") < 0 || strings.Index(got, "second words") < strings.Index(got, "first words") {
+	if !strings.Contains(got, "first words") || strings.Index(got, "second words") < strings.Index(got, "first words") {
 		t.Fatalf("held messages not typed in order: %q", got)
 	}
 	if strings.Contains(got, "\x03") {

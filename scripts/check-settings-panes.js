@@ -1,11 +1,7 @@
 // Check the settings partition against the real markup, without a browser.
 //
-// The nav is built at runtime from `h3.s-section` headings that are DIRECT
-// children of the dialog body. If that assumption is wrong the dialog opens
-// with one giant pane or none, and no parse check would catch it.
-//
-// So: pull the settings dialog out of index.html and count what the selector
-// would match, plus what each pane would contain.
+// The nav is built at runtime from `h3.s-section` headings that are direct children of the dialog body. This pulls the
+// dialog out of index.html and counts what the selector would match, and what each pane would contain.
 const fs = require("fs");
 
 const html = fs.readFileSync(process.argv[2], "utf8");
@@ -66,9 +62,9 @@ if (missing.length) {
 console.log("\nall " + wanted.length + " settings controls are inside the body.");
 console.log("the partition is sound.");
 
-// Help under a field is a ? after its label (house rule), so a new paragraph of it fails here. A hintline that holds
-// an id is a status line the code writes, and a field with no label has nowhere for the ? to go.
-// A hint with its angle brackets taken out, so what is left cannot hold a tag.
+// Help under a field is a ? after its label, so a new paragraph of it fails here. A hintline that holds an id is a
+// status line the code writes, and a field with no label has nowhere for the ? to go.
+// hintText is a hint with its angle brackets taken out, so what is left cannot hold a tag.
 const hintText = text => text.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
 const helpParas = [];
 for (const id of ["settings", "roomcfg"]) {

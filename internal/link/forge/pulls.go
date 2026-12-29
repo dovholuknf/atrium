@@ -38,7 +38,7 @@ import (
 // anyone reads, which is exactly the difference a hash precondition exists to catch. So the answer is rewritten as raw
 // JSON values, and only `pr.id`, `pr.walker_task` and `pr.room` are replaced. See retagPR.
 
-// prIDIn pulls the row id out of `/v1/prs/<id>/...`, which is the only shape that carries one.
+// PRIDIn pulls the row id out of `/v1/prs/<id>/...`, which is the only shape that carries one.
 func PRIDIn(path string) string {
 	const pre = "/v1/prs/"
 	if !strings.HasPrefix(path, pre) {
@@ -51,7 +51,7 @@ func PRIDIn(path string) string {
 	return rest
 }
 
-// walkerLaunch reports whether r is `POST /v1/prs/<id>/walker` asking to LAUNCH, which makes a card and so is new work.
+// WalkerLaunch reports whether r is `POST /v1/prs/<id>/walker` asking to LAUNCH, which makes a card and so is new work.
 // `action` is `launch` by default, and an empty body is a launch. `set` and `clear` only record a card that exists.
 // The body is read and put back for the room. A body that is not JSON is left to the room to refuse, and is not a launch.
 func WalkerLaunch(r *http.Request) bool {
@@ -76,7 +76,7 @@ func WalkerLaunch(r *http.Request) bool {
 	return body.Action == "" || body.Action == "launch"
 }
 
-// placePR routes a request that names a row to the room that holds it. The pulls twin of `placeCard`.
+// PlacePR routes a request that names a row to the room that holds it. The pulls twin of `placeCard`.
 //
 //  1. `room~pr_...` names the room outright. The answer is tagged on the way back, as a tagged card's is.
 //  2. A room named in a header or a query is trusted. A plain id only reaches a board that is scoped to one room,
@@ -172,7 +172,7 @@ func (p *Service) roomHasPR(ctx context.Context, room, bare string) bool {
 // goes through whole and untagged, which is a worse answer than the room's own and not a wrong one.
 const prRetagLimit = 16 << 20
 
-// retagPR puts the room back on a tagged row's answer. The pulls twin of `retagCard`, and the other half of `untag`.
+// RetagPR puts the room back on a tagged row's answer. The pulls twin of `retagCard`, and the other half of `untag`.
 //
 // ONLY FOR A REQUEST THAT ARRIVED TAGGED, and only a 2xx JSON answer. A scoped board asked a room directly and wants
 // the room's own ids, and an error body names no row. `pr.id` and `pr.walker_task` (a card id) are tagged and `pr.room`
@@ -258,7 +258,7 @@ func tagRaw(room string, v json.RawMessage) json.RawMessage {
 
 // ── the ALL view's list ──────────────────────────────────
 
-// pullsList answers `GET /v1/prs` from every attached room.
+// PullsList answers `GET /v1/prs` from every attached room.
 //
 // Rows get the room and a tagged `id`, and a tagged `walker_task` when there is one. `counts` is summed key by key and
 // `nav_count` is summed. The rows are sorted newest first by `created_at` with the tagged id breaking ties, so a board
@@ -403,7 +403,7 @@ func (p *Service) askPulls(r *http.Request, room string) (body map[string]any, w
 	return body, false, nil
 }
 
-// foldPRRows is the safety net for one row per PR across rooms: two rows with one key on different rooms show as the
+// FoldPRRows is the safety net for one row per PR across rooms: two rows with one key on different rooms show as the
 // one the claim names (the earliest, when nothing claimed it), and the others are listed on it as `folded`, with their
 // room, id and state. Nothing is deleted on a room, since a finished review is worth more shown twice than lost.
 // `counts` loses the folded rows' states, so the tabs add up to the rows drawn. Rows of one room are never folded,

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
 	"github.com/dovholuknf/atrium/internal/wtfree"
@@ -136,7 +137,7 @@ func (d *Daemon) cullProved(taskID, into, tip string, idle bool, prior *cullPlan
 	res.Branch = plan.branch
 	if plan.moved != "" {
 		return nil, fmt.Errorf("%s was not culled: new commits since the merged branch was fetched: %s vs %s",
-			t.DisplayTitle(), shortRef(plan.moved), shortRef(plan.tip))
+			t.DisplayTitle(), text.Shorten(plan.moved, 10), text.Shorten(plan.tip, 10))
 	}
 	if !plan.merged {
 		return nil, fmt.Errorf("%s was not culled: its branch %s is not merged into %s",
@@ -250,13 +251,6 @@ func (d *Daemon) culled(t *store.Task, res *CullResult) *CullResult {
 		d.ap.Broadcast("task-removed", nil)
 	}
 	return res
-}
-
-func shortRef(s string) string {
-	if len(s) > 10 {
-		return s[:10]
-	}
-	return s
 }
 
 func finishedStatus(s string) bool {

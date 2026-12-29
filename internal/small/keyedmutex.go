@@ -6,19 +6,10 @@ import (
 	"sync"
 )
 
-// KeyedMutex serializes work that shares a key.
+// KeyedMutex serializes work that shares a key. A launch holds it from the check that no runner is live on a card to
+// the spawn, so two callers cannot both start a runner on one conversation.
 //
-// It is the lock that makes a launch's check-then-spawn region atomic against
-// another caller. `launch.go` reads whether a runner is live on a card, or
-// whether a conversation is already resumed somewhere, and only afterwards
-// spawns and registers the process that would change those answers. Two callers
-// racing through that gap both see "not live" and both spawn onto the one
-// conversation, which is the braided-transcript corruption launch.go's own
-// comments warn about. Holding this across the gap closes it.
-//
-// A mutex is created on first use and kept. The keys are card ids and resume
-// ids, a bounded set, so a handful of idle mutexes left behind cost nothing and
-// buy a design with no reference counting to get wrong.
+// A mutex is created on first use and kept. The keys are card ids and resume ids, a bounded set.
 type KeyedMutex struct {
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
@@ -40,14 +31,8 @@ func (k *KeyedMutex) get(key string) *sync.Mutex {
 	return m
 }
 
-// Lock takes every key's mutex and returns the release.
-//
-// SORTED AND DEDUPED, which is the whole reason a caller passes the set at once
-// rather than locking one key and then another. Two callers asking for the same
-// two keys in the opposite order would deadlock, each holding the one the other
-// wants; a single sorted acquisition order removes that. An empty set is a
-// valid no-op, so a plain launch that names neither a card nor a resume is not
-// serialized against anything.
+// Lock takes every key's mutex and returns the release. The keys are sorted and deduped, so two callers asking for the
+// same two keys cannot deadlock. An empty set is a valid no-op.
 func (k *KeyedMutex) Lock(keys ...string) func() {
 	seen := map[string]bool{}
 	uniq := make([]string, 0, len(keys))

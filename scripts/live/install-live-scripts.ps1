@@ -1,12 +1,8 @@
-# Copy this directory's scripts over the live ones in C:\Users\claude\.atrium2\scripts\, and say which changed.
+# Copy this directory's scripts over the live ones in C:\Users\claude\.atrium2\scripts\, and say which changed. The live
+# copies are what runs a deploy, so run this after any change to scripts/live lands on claude/main. -WhatIf lists what
+# would change and copies nothing.
 #
-# The live copies are what actually runs a deploy, and nothing kept them in step with the repo. By 2026-09-29 they
-# had drifted for days: the live Save-Revert still named its snapshot after the hub's board hash, so the snapshot
-# taken during the room deadlock held the deadlocked build. Run this after any change to scripts/live lands on
-# claude/main. -WhatIf lists what would change and copies nothing.
-#
-# Every file the scripts read goes with them, not only the .ps1: room-ssh.json is read from beside the scripts, and
-# without it the deploy logged in to sgg as claude. Only the README stays behind. -Dest is for tests.
+# Every file the scripts read goes with them, such as room-ssh.json. Only the README stays behind. -Dest is for tests.
 param([switch]$WhatIf, [string]$Dest = 'C:\Users\claude\.atrium2\scripts')
 
 $dest = $Dest

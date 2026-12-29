@@ -1,13 +1,9 @@
-// Package cardurl is which page a readable card address is: stage R3 of the card URLs.
+// Package cardurl is which page a readable card address is.
 //
-// `/alias/<alias>`, `/room/<room>` and `/room/<room>/<name>` are the board page,
-// and `/m/alias/<alias>` and `/m/room/<room>/<name>` the phone page. The server
-// serves the same static page for any name and never resolves one: the page
-// asks `GET /v1/tasks/<name>` itself, so there is one resolver and one place
-// that says "no such card" well.
+// `/alias/<alias>`, `/room/<room>` and `/room/<room>/<name>` are the board page, and `/m/alias/<alias>` and
+// `/m/room/<room>/<name>` the phone page. The server never resolves a name: the page asks `GET /v1/tasks/<name>`.
 //
-// ONE FUNCTION FOR BOTH SERVERS, the hub's `asset` and the room's `webHandler`,
-// so the two cannot disagree on a shape.
+// The hub's `asset` and the room's `webHandler` share it, so the two agree on every shape.
 package cardurl
 
 import (

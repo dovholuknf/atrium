@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// A ROOM WITH NO RECORD AND NO LOCK, whose ~/.claude is linked into a checkout of the pack, reports the pack installed at the
-// checkout's HEAD, so the hub raises no "no agent pack installed".
 func TestSetupCheckReportsALinkedCheckoutAsTheInstalledPack(t *testing.T) {
 	root := t.TempDir()
 	co := filepath.Join(root, "dotfiles")

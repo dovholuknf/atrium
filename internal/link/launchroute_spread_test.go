@@ -57,3 +57,17 @@ func TestSpreadKeepsALightRoomLast(t *testing.T) {
 		t.Fatalf("got %q %q", room, why)
 	}
 }
+
+func TestLocalRepoPathStaysHome(t *testing.T) {
+	for repo, want := range map[string]bool{
+		"D:/git/github/openziti/ziti": true,
+		`C:\git\ziti`:                 true,
+		"/home/a/ziti":                true,
+		"github.com/openziti/ziti":    false,
+		"":                            false,
+	} {
+		if got := localRepoPath(repo); got != want {
+			t.Errorf("localRepoPath(%q) = %v, want %v", repo, got, want)
+		}
+	}
+}

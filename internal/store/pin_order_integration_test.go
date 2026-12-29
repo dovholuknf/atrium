@@ -7,12 +7,6 @@ import (
 	"testing"
 )
 
-// Three pinned cards, arranged by hand.
-//
-// The point of the column is that the arrangement is a fact about the cards
-// rather than a consequence of the sort above them, so what these assert is
-// that the number written is the number read back, and that writing the order
-// again moves what it names and leaves everything else where it was.
 func pinned(t *testing.T, s *Store, wire string) string {
 	t.Helper()
 	task, _, err := s.Register(Observed{WireName: wire, Worktree: "/w/" + wire, Runner: "claude"})
@@ -38,10 +32,7 @@ func order(t *testing.T, s *Store, ids ...string) []int {
 	return out
 }
 
-// A NEW CARD HAS NO PLACE IN THE BUCKET, and that has to read as a tie rather
-// than as a position. Everything starts at zero so a board nobody has dragged
-// on looks exactly as it did before the column existed: the pinned set sorts
-// among itself by whatever the strip's own sort says.
+// A new card starts at zero, which reads as a tie and not as a position.
 func TestAPinnedCardStartsWithNoOrderOfItsOwn(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -77,13 +68,8 @@ func TestTheOrderWrittenIsTheOrderReadBack(t *testing.T) {
 	}
 }
 
-// AN ID THAT IS NOT THERE DOES NOT SINK THE REORDER.
-//
-// The board sends the ids it can see, and between the drag starting and the
-// drop landing a card can be unpinned in another tab or deleted outright. That
-// is the ordinary case rather than an error, and refusing the whole order over
-// it would mean a drag that silently did nothing. The cards that ARE there
-// still get the positions they were given.
+// An id that is not there does not sink the reorder: a card can be unpinned in another tab or deleted between the drag
+// and the drop. The cards that are there still get their positions.
 func TestAnUnknownIDDoesNotSinkTheReorder(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -101,9 +87,7 @@ func TestAnUnknownIDDoesNotSinkTheReorder(t *testing.T) {
 	}
 }
 
-// FF6. A CARD UNPINNED BEFORE THE ORDER LANDS KEEPS THE RANK IT HAD. The order
-// writes rank, which every view sorts by, so writing it to a card that is no
-// longer in the strip would move that card in its group.
+// A card unpinned before the order lands keeps the rank it had. The order writes rank, which every view sorts by.
 func TestAnUnpinnedCardKeepsItsRankWhenTheOrderLands(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -157,17 +141,8 @@ func TestUnpinningKeepsThePlace(t *testing.T) {
 	}
 }
 
-// THE COLUMN ARRIVES ON A DATABASE THAT ALREADY HAS CARDS IN IT, and every
-// pinned card in it keeps its pin.
-//
-// `0051` adds a column with a default, which is the cheap kind of migration
-// and still the kind worth checking against something real: a board that has
-// run for weeks has pinned cards on it, and the failure worth catching is the
-// one where they come back unpinned, or where the open halts outright. A halt
-// is not a degraded mode here, it is a daemon that refuses to start.
-//
-// Skipped unless ATRIUM_LIVE_COPY names a COPY, the same rule as
-// `livecopy_check_test.go`. Never the real database.
+// The column arrives on a database that already has cards in it, and every pinned card keeps its pin. Skipped unless
+// ATRIUM_LIVE_COPY names a copy, as in `livecopy_check_integration_test.go`.
 func TestPinOrderLandsOnALiveDatabase(t *testing.T) {
 	t.Parallel()
 	path := os.Getenv("ATRIUM_LIVE_COPY")
@@ -178,7 +153,7 @@ func TestPinOrderLandsOnALiveDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("0051 halted a real database: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 
 	tasks, err := s.List()
 	if err != nil {

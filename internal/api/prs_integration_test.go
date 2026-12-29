@@ -22,7 +22,9 @@ type fakePRRunner struct {
 
 func (f *fakePRRunner) Start(id string) {
 	f.started = append(f.started, id)
-	f.st.SetPRState(id, store.PRRunning, "panel", "")
+	if _, err := f.st.SetPRState(id, store.PRRunning, "panel", ""); err != nil {
+		panic(err)
+	}
 }
 
 func (f *fakePRRunner) Abort(id string) { f.aborted = append(f.aborted, id) }
@@ -176,7 +178,9 @@ func TestListingAndTheNavCount(t *testing.T) {
 		w := prDo(s, s.postPR, "POST", "/v1/prs", `{"url":"https://github.com/o/r/pull/`+n+`"}`, "")
 		id := prDecode(t, w).PR["id"].(string)
 		if n == "1" {
-			st.SetPRState(id, store.PRReady, "", "")
+			if _, err := st.SetPRState(id, store.PRReady, "", ""); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	// 1 is ready, 2 and 3 are failed by the stub
@@ -193,7 +197,9 @@ func TestListingAndTheNavCount(t *testing.T) {
 		t.Fatalf("%s", w.Body)
 	}
 	w = prDo(s, s.listPRs, "GET", "/v1/prs?state=ready", "", "")
-	json.Unmarshal(w.Body.Bytes(), &out)
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
 	if len(out.PRs) != 1 || out.NavCount != 3 {
 		t.Fatalf("filtered: %s", w.Body)
 	}
@@ -237,7 +243,9 @@ func TestARowReadsItsFolderForCountsAndLog(t *testing.T) {
 	if got.PR["findings"].(map[string]any)["med"] != float64(0) || got.RunLog != "14:02:11 fetch start\n" {
 		t.Fatalf("running row: %+v", got)
 	}
-	st.SetPRState(id, store.PRReady, "", "")
+	if _, err := st.SetPRState(id, store.PRReady, "", ""); err != nil {
+		t.Fatal(err)
+	}
 	got = prDecode(t, prDo(s, s.getPR, "GET", "/v1/prs/"+id, "", id))
 	f, wk := got.PR["findings"].(map[string]any), got.PR["walk"].(map[string]any)
 	if f["med"] != float64(2) || f["nit"] != float64(1) || f["leak"] != float64(1) || f["high"] != float64(0) {
@@ -252,8 +260,12 @@ func TestTheRunLogTailStartsAtALine(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	dir := filepath.Join(root, "run")
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "run.log"), []byte("aaaa\nbbbb\ncccc\n"), 0o644)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "run.log"), []byte("aaaa\nbbbb\ncccc\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if got := tailLog(filepath.ToSlash(root), filepath.ToSlash(dir), 8); got != "cccc\n" {
 		t.Fatalf("%q", got)
 	}
@@ -266,9 +278,13 @@ func TestTheRunLogTailStartsAtALine(t *testing.T) {
 	}
 	// A run.log that links out of the folder is not followed.
 	secret := filepath.Join(t.TempDir(), "secret.txt")
-	os.WriteFile(secret, []byte("secret\n"), 0o644)
+	if err := os.WriteFile(secret, []byte("secret\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	linked := filepath.Join(root, "linked")
-	os.MkdirAll(linked, 0o755)
+	if err := os.MkdirAll(linked, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(secret, filepath.Join(linked, "run.log")); err == nil {
 		if got := tailLog(filepath.ToSlash(root), filepath.ToSlash(linked), 1000); got != "" {
 			t.Fatalf("followed a link out: %q", got)
@@ -345,7 +361,9 @@ func TestAbortLeavesAFolderOutsideTheRootAlone(t *testing.T) {
 	t.Parallel()
 	s, st, _ := prServer(t)
 	outside := t.TempDir()
-	os.WriteFile(filepath.Join(outside, "keep.txt"), []byte("x"), 0o644)
+	if err := os.WriteFile(filepath.Join(outside, "keep.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	p, _, err := st.CreatePR(store.NewPR{Org: "o", Repo: "r", Number: 1, Host: "github.com",
 		RunDir: filepath.ToSlash(outside)})
 	if err != nil {
@@ -375,7 +393,9 @@ func TestRetryOfAFailedRowAndStartOfAQueuedOne(t *testing.T) {
 	if b = prDecode(t, w); w.Code != 202 || b.PR["state"] != "running" || b.PR["run_error"] != "" {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	st.ResetPR(id, "")
+	if _, err := st.ResetPR(id, ""); err != nil {
+		t.Fatal(err)
+	}
 	if w := prDo(s, s.startPR, "POST", "/x", "", id); w.Code != 202 || len(run.started) != 2 {
 		t.Fatalf("start: %d %s", w.Code, w.Body)
 	}

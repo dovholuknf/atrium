@@ -7,7 +7,7 @@
 #   scripts/multihub.sh rehome NAME HUB [--root DIR] [--base PORT]               join a room to another hub, keeping its log
 #   scripts/multihub.sh hub N [--root DIR] [--base PORT]                         start one more empty hub, a late joiner
 #
-# A room is joined to ONE hub: -r m1a:0 -r m1b:2 puts m1a on hub 0 and m1b on hub 2. Never the real hub or room: every
+# A room is joined to one hub: -r m1a:0 -r m1b:2 puts m1a on hub 0 and m1b on hub 2. Never the real hub or room: every
 # process runs under --root with its own HOME, its own ports (hub i at BASE+10i and +1, room j at BASE+100+10j and +1)
 # and --isolated. The binary is $ATRIUM_BIN, default build.claude/atrium.exe.
 set -u

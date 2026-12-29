@@ -36,7 +36,7 @@ func soloHub(t *testing.T, name string) (*httptest.Server, func()) {
 		t.Fatalf("one room attached is not only mode: only=%q", hub.Only())
 	}
 	front := httptest.NewServer(NewProxy(hub, nil, "", nil))
-	return front, func() { front.Close(); stop(); ln.Close() }
+	return front, func() { front.Close(); stop(); _ = ln.Close() }
 }
 
 // listenWith opens a stream with a header set, which `listen` cannot.

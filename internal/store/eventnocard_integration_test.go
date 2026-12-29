@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// AN EVENT ON A CARD THAT IS NOT THERE IS REFUSED, NEVER A HALT
-// (r-new-review-c184ae8c). The foreign key failure used to halt the room.
+// An event on a card that is not there is refused, never a halt.
 func TestAnEventOnNoCardDoesNotHalt(t *testing.T) {
 	t.Parallel()
 	s := open(t)

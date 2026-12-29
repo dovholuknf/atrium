@@ -6,16 +6,8 @@ import (
 	"strings"
 )
 
-// `atrium hook --event no-poll`: refuses the commands a worker uses to wait on
-// something it started, because every poll is a paid turn.
-//
-// It rides PreToolUse on Bash and PowerShell, in the `--settings` atrium writes
-// for a lean worker (internal/daemon/lean.go). A worker that wants a test result
-// runs the test in ONE foreground call with a long timeout and gets the answer
-// when it ends.
-//
-// A HOOK MUST NEVER FAIL A SESSION. Anything unreadable, unrecognised or
-// surprising prints nothing and exits 0, and the tool call runs.
+// `atrium hook --event no-poll` refuses the commands a worker uses to wait on something it started, because every poll
+// is a paid turn. It rides in the settings of a lean worker (internal/daemon/lean.go).
 
 // noPollEvent is the --event value that selects this hook.
 const noPollEvent = "no-poll"

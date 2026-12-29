@@ -1,18 +1,5 @@
-// ── the top nav: whole tabs, or the overflow menu ────────────────────────
-//
-// The chips on the right give way first (css/topnav.css). A tab that still has no room is hidden whole and listed in the `more`
-// menu, so no tab is ever cut mid-word. Only on a desktop width: the phone and tablet header keeps its scrolling nav.
-//
-// Laid out again when the row changes size, never on a timer: a ResizeObserver on the bar, the nav, the chips and the tabs (a
-// count badge or a tab that appears changes its width), and a MutationObserver on the nav for which tab is `on`. A hidden tab
-// keeps its place in the layout (`visibility`), so the widths measured here do not move when the answer does.
-//
-// YOUR ORDER AND PLACEMENT. `atrium.tabs` in localStorage holds `{ order: [view...], place: { view: "menu" | "hidden" } }`, per
-// browser like the other board preferences. The order is the DOM order of the nav. `menu` puts a tab in the `...` menu always
-// (`.umenu`), `hidden` takes it off the bar and the menu (`.uhide`). The author's `hidden` attribute is left alone, since the
-// docs, pulls, audit, repos and backlog tabs reveal themselves with it. A hidden tab that has a count waiting is NOT hidden: it
-// goes into the `...` menu, and the `...` button carries the sum of the counts of everything in the menu, so nothing that waits
-// on the human goes quiet. The overflow above still runs over the tabs left in the bar.
+// The top nav. The chips on the right give way first (css/topnav.css), and a tab that still has no room is hidden whole
+// and listed in the `more` menu. Only on a desktop width, because the phone and tablet header scrolls.
 
 (function () {
   const bar = document.querySelector("header .bar");

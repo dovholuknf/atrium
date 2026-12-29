@@ -1,9 +1,8 @@
 // Package worktrees audits the git worktrees of one repository: which are clean, which carry work the integration
 // branch does not, and which could be removed. See docs/runtime/worktrees-tool-design.md.
 //
-// It runs git and nothing else. What only the room knows, whether atrium made a worktree and whether a card is still
-// using it, comes in through Input.Judge, so the git half is tested against a real repository and the card half where
-// the cards are.
+// It runs git and nothing else. What only the room knows, whether atrium made a worktree and whether a card still uses
+// it, comes in through Input.Judge.
 package worktrees
 
 import (
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
@@ -236,7 +236,7 @@ func parseList(out string) []Line {
 	for i := range lines {
 		l := &lines[i]
 		if l.Detached {
-			l.Branch = "detached@" + short(l.head, 7)
+			l.Branch = "detached@" + text.Shorten(l.head, 7)
 		}
 		if !l.Missing {
 			if _, err := os.Stat(filepath.FromSlash(l.Path)); err != nil {
@@ -330,7 +330,7 @@ func measure(ctx context.Context, run *gitsync.Runner, repo, ref string, lines [
 		d, ok := landed[l.head]
 		if !ok {
 			if l.Unknown == "" {
-				l.Unknown = "landed: no answer for " + short(l.head, 7)
+				l.Unknown = "landed: no answer for " + text.Shorten(l.head, 7)
 			}
 			continue
 		}
@@ -426,7 +426,7 @@ func Format(res *Result) string {
 	if res.Total == 1 {
 		n = "1 worktree"
 	}
-	fmt.Fprintf(&b, "%s %s from %s, %s\n", strings.TrimPrefix(strings.TrimPrefix(res.Ref, "refs/remotes/hub/"), "refs/heads/"), short(res.RefSHA, 8), res.From, n)
+	fmt.Fprintf(&b, "%s %s from %s, %s\n", strings.TrimPrefix(strings.TrimPrefix(res.Ref, "refs/remotes/hub/"), "refs/heads/"), text.Shorten(res.RefSHA, 8), res.From, n)
 	width := 0
 	for _, l := range res.Lines {
 		width = max(width, len([]rune(l.Path)))
@@ -464,7 +464,7 @@ func (l Line) Format(width int) string {
 		case l.Unknown != "":
 			dirt, landed = "unknown", "unknown"
 		case l.Unlanded > 0:
-			landed = fmt.Sprintf("unlanded %d %s %q", l.Unlanded, short(l.Newest, 7), cut(l.Subject, subjectCut))
+			landed = fmt.Sprintf("unlanded %d %s %q", l.Unlanded, text.Shorten(l.Newest, 7), text.CutRunes(strings.TrimSpace(l.Subject), subjectCut))
 			if l.Unlanded > 1 {
 				landed += fmt.Sprintf(" +%d", l.Unlanded-1)
 			}
@@ -480,21 +480,6 @@ func (l Line) Format(width int) string {
 		v = "keep: " + strings.Join(l.Keep, ", ")
 	}
 	return l.Path + strings.Repeat(" ", pad) + "  " + l.Branch + "  " + dirt + "  " + landed + "  " + v
-}
-
-func cut(s string, n int) string {
-	r := []rune(strings.TrimSpace(s))
-	if len(r) > n {
-		r = r[:n]
-	}
-	return string(r)
-}
-
-func short(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }
 
 // firstLine is the first line of a git error.

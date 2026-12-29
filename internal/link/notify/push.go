@@ -76,6 +76,12 @@ type PushStore interface {
 	PushOutcome(id string, ok bool, reason string, limit int) (failures int, err error)
 }
 
+// pushReasons are the only reasons that reach a phone: a card or the operator needs an answer, or atrium parked a card.
+// Input and finished are every turn's end, runaway is a CPU warning and CI is a plain notice, all of them on the board
+// and the desktop sink but nothing to wake a phone for.
+var pushReasons = map[string]bool{ReasonPermission: true, ReasonQuestion: true, ReasonLogin: true, ReasonReminder: true,
+	ReasonAutoPark: true, ReasonUsage: true}
+
 // pushBody is the phrase for a reason.
 func pushBody(reason string) string {
 	switch reason {
@@ -89,10 +95,16 @@ func pushBody(reason string) string {
 		return "finished its turn"
 	case ReasonLogin:
 		return "needs a claude login: run /login on that machine"
+	case ReasonRunaway:
+		return "is hogging a CPU: see the board"
 	case ReasonCI:
 		return "a CI post reached the hub"
 	case ReasonReminder:
 		return "set a reminder for now"
+	case ReasonAutoPark:
+		return "was parked after sitting idle"
+	case ReasonUsage:
+		return "paused its agents at a usage limit"
 	case "test":
 		return "this is a test alert"
 	}
@@ -122,7 +134,15 @@ func payloadFor(n Notice) pushPayload {
 	if title == "" {
 		title = "atrium"
 	}
-	return pushPayload{Title: title, Body: pushBody(n.Reason), Tag: n.Card, Path: "/m/#term=" + url.QueryEscape(n.Card)}
+	body := pushBody(n.Reason)
+	if n.Reason == ReasonAutoPark && n.Idle != "" {
+		body = "was parked after " + n.Idle + " idle"
+	}
+	path := "/m/#term=" + url.QueryEscape(n.Card)
+	if n.Card == "" {
+		path = "/m/"
+	}
+	return pushPayload{Title: title, Body: body, Tag: n.Card, Path: path}
 }
 
 // pushTopic is the RFC 8030 Topic for a card: at most 32 characters of the base64url alphabet, so the card id is
@@ -369,6 +389,9 @@ type pushSink struct{ p *Push }
 // none of the others. The result is ok when no subscription was due one or at least one took it.
 func (s pushSink) Send(ctx context.Context, n Notice) Result {
 	began := time.Now()
+	if !pushReasons[n.Reason] {
+		return Result{OK: true}
+	}
 	subs, err := s.p.st.PushSubs()
 	if err != nil {
 		return Result{ExitCode: -1, Err: err.Error()}

@@ -14,11 +14,11 @@ import (
 
 func TestAddressIsAHashOfTheStateDir(t *testing.T) {
 	a, b := t.TempDir(), t.TempDir()
-	if Address(a) != Address(a) || Address(a) == Address(b) {
+	if again := Address(a); Address(a) != again || Address(a) == Address(b) {
 		t.Fatalf("the address is not a stable, distinct function of the state dir: %s %s", Address(a), Address(b))
 	}
-	// no path in it: the name is a hash, whatever the platform puts around it
-	name := filepath.Base(Address(a))
+	// The fixed prefix is cut first: the temp dir may itself sit under a folder named atrium.
+	name := strings.TrimPrefix(strings.TrimPrefix(filepath.Base(Address(a)), "atrium-"), "ptyhost-")
 	for _, part := range strings.Split(filepath.ToSlash(a), "/") {
 		if len(part) > 3 && strings.Contains(strings.ToLower(name), strings.ToLower(part)) {
 			t.Fatalf("the address %q reveals the path segment %q", name, part)
@@ -54,7 +54,7 @@ func TestStartRunsADetachedHostFromACopy(t *testing.T) {
 		t.Fatalf("dial: %v\nhost log:\n%s", err, data)
 	}
 	t.Logf("dialed after %s", time.Since(since))
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	pr, err := c.Hello("test-client", false)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,9 @@ func TestStartRunsADetachedHostFromACopy(t *testing.T) {
 	if len(matches) != 1 {
 		t.Fatalf("the copy: %v", matches)
 	}
-	c.Close()
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-done:
 	case <-time.After(15 * time.Second):

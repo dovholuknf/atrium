@@ -34,7 +34,7 @@ func newMergeFix(t *testing.T) *mergeFix {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	x.st = st
 	x.p.SetBacklog(st)
 	srv := httptest.NewServer(x.p)
@@ -320,7 +320,7 @@ func TestMergeMergerAsksWithOfAndLandsTheConflict(t *testing.T) {
 	}
 	c := out.Request
 	must(x.st.MergeMove(hubstore.MergeStep{N: c.N, From: hubstore.MergeQueued, To: hubstore.MergeMerging, Room: "room-e"}))
-	x.p.forgeService().MergeEnd(context.Background(), x.st, hubstore.MergeStep{N: c.N, From: hubstore.MergeMerging, To: hubstore.MergeLanded, Landed: sha})
+	_, _ = x.p.forgeService().MergeEnd(context.Background(), x.st, hubstore.MergeStep{N: c.N, From: hubstore.MergeMerging, To: hubstore.MergeLanded, Landed: sha})
 	if got := must(x.st.MergeGet(m.N)); got.State != hubstore.MergeLanded || got.Landed != sha {
 		t.Fatalf("the conflict lands through its merger: %+v", got)
 	}

@@ -3,11 +3,16 @@
 package hubstore
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/dblock"
 )
 
 // A SNAPSHOT OF A RUNNING STORE HAS EVERYTHING IN IT.
@@ -22,7 +27,7 @@ func TestASnapshotHasWhatWasJustWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 
 	added(t, s, "sparta")
 	added(t, s, "athens")
@@ -41,7 +46,7 @@ func TestASnapshotHasWhatWasJustWritten(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the snapshot does not open: %v", err)
 	}
-	defer back.Close()
+	defer func() { _ = back.Close() }()
 	rooms, err := back.Rooms()
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +150,7 @@ func TestRestoringKeepsWhatItReplaced(t *testing.T) {
 	}
 	// Something that happened after the snapshot, which restoring undoes.
 	added(t, s, "athens")
-	s.Close()
+	_ = s.Close()
 
 	aside, err := Restore(db, b.Path)
 	if err != nil {
@@ -162,7 +167,7 @@ func TestRestoringKeepsWhatItReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer back.Close()
+	defer func() { _ = back.Close() }()
 	rooms, err := back.Rooms()
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +182,7 @@ func TestRestoringKeepsWhatItReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatalf("what was moved aside does not open: %v", err)
 	}
-	defer undo.Close()
+	defer func() { _ = undo.Close() }()
 	if rooms, err := undo.Rooms(); err != nil || len(rooms) != 2 {
 		t.Fatalf("what was moved aside is not what was replaced: %+v, %v", rooms, err)
 	}
@@ -213,7 +218,7 @@ func TestWhatIsKeptAsideIncludesWritesStillInTheLog(t *testing.T) {
 	// leaves it. `Close` on the driver may checkpoint, so the test does not
 	// depend on whether it did: what matters is that the aside copy is whole
 	// either way.
-	s.Close()
+	_ = s.Close()
 
 	aside, err := Restore(db, b.Path)
 	if err != nil {
@@ -224,7 +229,7 @@ func TestWhatIsKeptAsideIncludesWritesStillInTheLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("what was kept aside does not open: %v", err)
 	}
-	defer back.Close()
+	defer func() { _ = back.Close() }()
 	rooms, err := back.Rooms()
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +257,7 @@ func TestARestoreIsNotUndoneByALeftoverLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	added(t, s, "athens")
-	s.Close()
+	_ = s.Close()
 
 	if _, err := Restore(db, b.Path); err != nil {
 		t.Fatal(err)
@@ -266,7 +271,7 @@ func TestARestoreIsNotUndoneByALeftoverLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer back.Close()
+	defer func() { _ = back.Close() }()
 	rooms, err := back.Rooms()
 	if err != nil {
 		t.Fatal(err)
@@ -287,7 +292,7 @@ func TestADamagedSnapshotIsRefusedBeforeAnythingMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	added(t, s, "sparta")
-	s.Close()
+	_ = s.Close()
 
 	bad := filepath.Join(dir, "bad.db")
 	if err := os.WriteFile(bad, []byte("this is not a database"), 0o600); err != nil {
@@ -309,8 +314,116 @@ func TestADamagedSnapshotIsRefusedBeforeAnythingMoves(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the store it refused to replace will not open: %v", err)
 	}
-	defer back.Close()
+	defer func() { _ = back.Close() }()
 	if rooms, _ := back.Rooms(); len(rooms) != 1 {
 		t.Fatalf("the store it refused to replace lost its rooms: %+v", rooms)
+	}
+}
+
+func TestReproRestoreReplacesDamagedStore(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "hub.db")
+	s, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	added(t, s, "sparta")
+	b, err := s.Snapshot(filepath.Join(dir, "backups"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	junk := []byte(strings.Repeat("not a database ", 500))
+	if err := os.WriteFile(dbPath, junk, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	aside, err := Restore(dbPath, b.Path)
+	if err != nil {
+		t.Fatalf("restore refuses the damaged store it is meant to replace: %v", err)
+	}
+	if kept, err := os.ReadFile(aside); err != nil || string(kept) != string(junk) {
+		t.Fatalf("the damaged file was not kept as it was at %s: %v", aside, err)
+	}
+	back, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("the restored store will not open: %v", err)
+	}
+	defer func() { _ = back.Close() }()
+	if rooms, _ := back.Rooms(); len(rooms) != 1 {
+		t.Fatalf("the restored store lost its rooms: %+v", rooms)
+	}
+}
+
+func TestRestoreStillRefusesABusyStore(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "hub.db")
+	s, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	added(t, s, "sparta")
+	b, err := s.Snapshot(filepath.Join(dir, "backups"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+
+	holder, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close() }()
+	conn, err := holder.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Restore(dbPath, b.Path); err == nil {
+		t.Fatal("a store something else holds was restored over")
+	}
+	if isDamaged(nil) {
+		t.Fatal("no error is not damage")
+	}
+	matches, _ := filepath.Glob(dbPath + "*.damaged-*")
+	if len(matches) != 0 {
+		t.Fatalf("a busy store was moved aside as damaged: %v", matches)
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		t.Fatalf("the busy store is gone: %v", err)
+	}
+}
+
+// An idle hub has the store open with no transaction running, so its checkpoint finishes and is no sign of it.
+func TestRestoreRefusesAnIdleOpenStore(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "hub.db")
+	s, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	added(t, s, "sparta")
+	b, err := s.Snapshot(filepath.Join(dir, "backups"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	added(t, s, "athens")
+
+	if aside, err := Restore(dbPath, b.Path); !errors.Is(err, dblock.ErrHeld) || aside != "" {
+		t.Fatalf("a store an idle hub holds was restored over: aside %q, err %v", aside, err)
+	}
+	// The hub it refused still reads and writes the store at that path.
+	added(t, s, "corinth")
+	back, err := OpenShared(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = back.Close() }()
+	if rooms, err := back.Rooms(); err != nil || len(rooms) != 3 {
+		t.Fatalf("the held store was changed by the refused restore: %+v, %v", rooms, err)
 	}
 }

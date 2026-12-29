@@ -68,7 +68,7 @@ func TestAWakeSurvivesTheDaemonComingBack(t *testing.T) {
 	if _, _, err := d.QueueWake(card.ID, "we up", "orchestrator"); err != nil {
 		t.Fatal(err)
 	}
-	d.Close()
+	_ = d.Close()
 
 	d = open()
 	got := d.Wake.Get(card.ID)

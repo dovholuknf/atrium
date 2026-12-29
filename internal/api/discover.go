@@ -11,16 +11,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// Finding out which runners this machine actually has.
-//
-// A runner is a row in a table, which means enabling one is filling in a
-// command line. Nothing checked whether that command existed, so a runner could
-// look configured and fail on first use, and a runner you already have
-// installed still had to be typed in from memory.
-//
-// Both answers come from PATH. `userenv.LookPath` is the same lookup the daemon
-// does when it starts a runner, so what discovery reports is what launching
-// will find.
+// Finding out which runners this machine has, by the same PATH lookup launching uses.
 
 // harnessView is a configured runner plus whether its command is really there.
 type harnessView struct {
@@ -39,9 +30,7 @@ type candidate struct {
 	Label string `json:"label"`
 	Cmd   string `json:"cmd"`
 	Found string `json:"found"`
-	// Args and ResumeArgs are filled in only where the invocation is known.
-	// A guessed flag produces a runner that fails on first use and looks like
-	// atrium is broken, so unknown is left empty and said out loud.
+	// Filled in only where the invocation is known: a guessed flag makes a runner that fails on first use.
 	Args       []string `json:"args"`
 	ResumeArgs []string `json:"resume_args"`
 	ForkArgs   []string `json:"fork_args"`
@@ -53,9 +42,6 @@ type candidate struct {
 }
 
 // knownRunners are the command names worth probing for.
-//
-// The list is short on purpose. Probing PATH for everything an agent could
-// possibly be would turn a helpful answer into a list to read.
 var knownRunners = []candidate{
 	{
 		ID: "claude", Label: "claude code", Cmd: "claude",
@@ -109,9 +95,7 @@ var knownRunners = []candidate{
 	},
 }
 
-// LookPath resolves a command the same way launching will, and reports the
-// path so a caller can show what would actually run. Empty when it is not
-// there.
+// LookPath resolves a command the way launching will. Empty when it is not there.
 func LookPath(cmd string) string {
 	if strings.TrimSpace(cmd) == "" {
 		return ""
@@ -123,12 +107,8 @@ func LookPath(cmd string) string {
 	return filepath.ToSlash(p)
 }
 
-// RunnerFound is where a runner's binary actually is on this machine, or "" when
-// it is not resolvable. An explicit BinPath is checked directly, so a runner
-// installed off the room process PATH still reports as available; otherwise Cmd
-// is resolved against PATH. exec.LookPath validates an absolute path too, so the
-// same "is it really there and runnable" check covers both. See
-// docs/fabric/runner-scoping-design.md.
+// RunnerFound is where a runner's binary is on this machine, or "". An explicit BinPath is checked directly, so one off
+// PATH still counts.
 func RunnerFound(h *store.Harness) string {
 	if p := strings.TrimSpace(h.BinPath); p != "" {
 		return LookPath(p)
@@ -136,9 +116,8 @@ func RunnerFound(h *store.Harness) string {
 	return LookPath(h.Cmd)
 }
 
-// DefaultRunner is the runner to start when none was named: claude when it is on and found, so a setup that had it
-// keeps it, else the first one on and found in the room's order. looked is every enabled runner's id, for the refusal
-// when id is "".
+// DefaultRunner is the runner to start when none was named: claude when on and found, else the first one on and found.
+// looked is every enabled id, for the refusal.
 func DefaultRunner(hs []*store.Harness, found func(*store.Harness) string) (id string, looked []string) {
 	for _, h := range hs {
 		if h.Enabled && h.ID == "claude" && found(h) != "" {
@@ -181,19 +160,8 @@ func NoRunnerFound(looked []string, where string, off ...string) string {
 	return msg
 }
 
-// listHarnesses returns the configured runners, each saying whether its command
-// exists on this machine, and the model names this board has been asked for
-// before.
-//
-// THE MODELS RIDE ALONG rather than getting a route of their own, because the
-// launch dialog already asks for this and the two answers are read in the same
-// breath: which runners can take a model, and what has been typed into that box
-// before. A second round trip would be a second thing to fail.
-//
-// ATRIUM DOES NOT KNOW WHICH MODELS EXIST and must never hold a list. They
-// change every few months and one written here ships wrong. This is a history
-// of what somebody typed, offered as a convenience, and typing something new is
-// always allowed.
+// listHarnesses returns the configured runners, whether each is on this machine, and the model names typed before.
+// Atrium holds no list of models: one written here ships wrong.
 func (s *Server) listHarnesses(w http.ResponseWriter, r *http.Request) {
 	hs, err := s.st.Harnesses()
 	if err != nil {
@@ -214,28 +182,20 @@ func (s *Server) listHarnesses(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// AND THE OPERATOR'S OWN PICKER, which is not a list atrium holds. See
-	// `internal/base/claudeconf/models.go`: it is read from their settings file,
-	// the same one Claude Code reads it from, so the names are whatever they
-	// decided and they change when the operator changes them.
+	// The operator's own picker, read from the settings file Claude Code reads. See internal/base/claudeconf/models.go.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"harnesses": out, "models": models, "model_picker": claudeconf.Models(),
 	})
 }
 
-// discoverRunners reports runners this machine has that are not set up yet.
-//
-// Only ones actually on PATH, and only ones without a row already, so the
-// answer is a short list of things you could turn on rather than a catalog.
+// discoverRunners reports runners on PATH that have no row yet.
 func (s *Server) discoverRunners(w http.ResponseWriter, r *http.Request) {
 	hs, err := s.st.Harnesses()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	// A row already exists for these, so discovery has nothing to offer.
-	// Matched on the command as well as the id, since a row called something
-	// else may already run the same binary.
+	// Matched on the command as well as the id, since another row may run the same binary.
 	haveID := map[string]bool{}
 	haveCmd := map[string]bool{}
 	for _, h := range hs {

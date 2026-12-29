@@ -5,21 +5,16 @@ import (
 	"time"
 )
 
-// What a card that holds its notices has not read yet. See holdNotice in
-// internal/daemon/a2a.go.
-//
-// DURABLE, AND NOT AN EVENT. A held notice is a `notified` event already. "Read" is one
-// timestamp per card, kept as a setting so no new event kind widens the event table's
-// CHECK. A held notice is unread when it is newer than that stamp.
+// What a card that holds its notices has not read yet. See holdNotice in internal/daemon/a2a.go. A held notice is
+// already a `notified` event. "Read" is one timestamp per card, kept as a setting, and a notice newer than it is
+// unread.
 
 // NoticesReadKey is the setting that holds when a card last read its held notices.
 func NoticesReadKey(taskID string) string { return "notices_read:" + taskID }
 
-// MarkNoticesRead records that a card read its held notices up to `through`, the `at` of the
-// newest one it was handed, and reports whether that moved the count. NEVER NOW: a notice
-// held between the read and this stamp is newer than `through`, so it stays unread. The
-// marker only moves forward, so a late or repeated stamp cannot unread anything. A
-// `through` that is empty or not an RFC3339 time changes nothing.
+// MarkNoticesRead records that a card read its held notices up to `through`, the `at` of the newest one it was handed,
+// and reports whether that moved the count. Never now: a notice held between the read and this stamp must stay unread.
+// The marker only moves forward. A `through` that is empty or not an RFC3339 time changes nothing.
 func (s *Store) MarkNoticesRead(taskID, through string) (bool, error) {
 	// An event's `at` comes back from a JSON round trip as RFC3339Nano, which drops trailing
 	// zeros, so it is parsed as that and rewritten in the store's fixed width.
@@ -68,6 +63,7 @@ func (s *Store) UnreadHeldNotices(taskID string) ([]HeldNotice, error) {
 	}
 	var out []HeldNotice
 	err = s.guard(func() error {
+		out = nil
 		rows, err := s.db.Query(`SELECT at, payload FROM (SELECT at, payload FROM event
 			WHERE task_id = ? AND kind = ? AND at > ? AND payload LIKE '%"held":true%' ORDER BY at DESC LIMIT 50)
 			ORDER BY at`, taskID, EventNotified, read)

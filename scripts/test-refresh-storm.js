@@ -1,21 +1,12 @@
 // A flapping room must not turn the board into a fetch storm.
 //
-// A room that attaches and detaches every few seconds makes the hub emit a
-// `rooms` event on every flip, and the board answers each one with a refresh
-// that fans out seven-plus fetches. With nothing bounding that, a flap storm
-// stacked passes until the tab had emptied Chrome's per-tab socket pool and
-// every request after that failed with ERR_INSUFFICIENT_RESOURCES.
-//
-// Three guards fix it and all three are exercised here against the real code:
-//   - DEBOUNCE: a burst of triggers collapses into ONE refresh (`refreshSoon`),
+// The hub emits a `rooms` event on every attach and detach, and the board answers each one with a refresh of seven-plus
+// fetches, enough to empty Chrome's per-tab socket pool. Three guards, run here against the real code:
+//   - debounce: a burst of triggers collapses into one refresh (`refreshSoon`),
 //     with a cap so a room that never stops flapping still repaints eventually.
-//   - SINGLE-FLIGHT: a trigger while a pass is running queues EXACTLY ONE more
-//     pass, it does not start a second overlapping fan-out (`runRefresh`).
-//   - SUPERSEDE + BACK OFF: the next pass aborts the last one's fetches, and a
+//   - single-flight: a trigger while a pass is running queues exactly one more pass (`runRefresh`).
+//   - supersede and back off: the next pass aborts the last one's fetches, and a
 //     run of failed fetches delays the queued pass rather than re-firing it.
-//
-// The functions are lifted by name from the concatenated board so a paragraph
-// of comment added above one does not break the test that protects it.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -106,11 +97,9 @@ const harness = new Function("hooks", `
   };
 `)({ autoSettle: false });
 
-// The in-flight cap in `api()` is what bounds the fetches soloRefresh and the
-// hub-room poll make, since a popped-out window rides the same api() and the
-// same cappedFetch. Lift the cap machinery and prove no more than the cap ever
-// runs at once, however many callers pile in, and that the failure streak the
-// backoff reads climbs on a rejection and resets on success.
+// The in-flight cap in `api()` bounds the fetches soloRefresh and the hub-room poll make. Lift it and prove no more
+// than the cap ever runs at once, and that the failure streak the backoff reads climbs on a rejection and resets on
+// success.
 const capSrc =
   region("const API_MAX_INFLIGHT", "\nlet apiFailStreak") +
   "\nlet apiFailStreak = 0;\n" +
@@ -169,8 +158,7 @@ async function main() {
   }
 
   // ── single-flight: triggers during a pass queue exactly one more ──────────
-  // The first pass is still in flight (never settled). Fire twenty more
-  // triggers; not one may start a second overlapping pass.
+  // The first pass is still in flight. Fire twenty more triggers.
   for (let i = 0; i < 20; i++) {
     harness.refreshSoon();
     harness.advance(400);
@@ -204,8 +192,7 @@ async function main() {
   }
 
   // ── back off while the wire is down ───────────────────────────────────────
-  // A pass is in flight, a trigger marks it dirty, and every fetch has been
-  // failing. The requeued pass must WAIT, not fire at once.
+  // A pass is in flight, a trigger marks it dirty, and every fetch has been failing. The requeued pass must wait.
   harness.setFail(3);         // three failures in a row -> ~1500ms wait
   harness.refreshSoon();
   harness.advance(300);
@@ -229,8 +216,7 @@ async function main() {
   await drain();
 
   // ── the debounce still fires under a never-ending flap ────────────────────
-  // Events every 250ms forever would reset a plain trailing debounce and the
-  // board would never repaint. The max-wait cap must force a refresh anyway.
+  // Events every 250ms forever would reset a plain trailing debounce. The max-wait cap must force a refresh.
   harness.setAutoSettle(true);
   const before = harness.starts();
   for (let i = 0; i < 12; i++) {   // 12 * 250ms = 3s of sub-debounce flapping
@@ -246,9 +232,7 @@ async function main() {
   }
 
   // ── a hung pass does not wedge the board for good ─────────────────────────
-  // A fetch that never resolves or rejects would leave the in-flight flag set
-  // forever and the board frozen on its last paint. The watchdog must abort the
-  // hung pass past RUN_TIMEOUT and let the next one run.
+  // The watchdog must abort a pass whose fetch never settles past RUN_TIMEOUT and let the next one run.
   harness.setAutoSettle(false);   // the next pass will hang
   harness.setFail(0);
   await drain();
@@ -279,8 +263,7 @@ async function main() {
   await drain();
 
   // ── the cap bounds the solo-path and hub-room fetches ─────────────────────
-  // Twenty callers pile in at once, as a solo window under a flap would. No more
-  // than the cap may ever be on the wire.
+  // Twenty callers pile in at once, as a solo window under a flap would.
   cap.launch(20);
   await drain();
   if (cap.peak() !== cap.max - 1) {
@@ -307,9 +290,8 @@ async function main() {
   }
 
   // ── the solo path rides the same guards (source invariants) ───────────────
-  // soloRefresh has no debounce or single-flight of its own. What makes it safe
-  // is that refresh() hands a popped-out window to it, so it runs INSIDE
-  // runRefresh. Lock that, and lock that the hub endpoints a flap polls go
+  // soloRefresh has no debounce or single-flight of its own, so refresh() must hand a popped-out window to it inside
+  // runRefresh, and the hub endpoints a flap polls must go
   // through the cap rather than a raw plainFetch.
   if (!/if\s*\(termOnly\(\)\)\s*return soloRefresh\(\)/.test(page)) {
     fail("refresh() no longer delegates to soloRefresh, so a popped-out window " +

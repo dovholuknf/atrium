@@ -1,16 +1,7 @@
-// The pulls view: the PRs atrium is reviewing, one row each, newest first.
-//
-// Over the API in docs/review/pulls-api.md (/v1/prs). A row is a fact about a
-// run, written by the daemon. This file holds the rows it was told about and draws them, and decides nothing.
-//
-// LIVE THE WAY THE REST OF THE BOARD IS: the rows are read once at load and again when the event stream reopens,
-// and a `pr` event carries the whole row, which replaces the one held. The one timer counts up the seconds of the step a
-// live run is on, and runs only while one is drawn. ONE RENDER FUNCTION draws a row
-// whether it came from the list answer or from an event (`pullRowHTML`).
-//
-// THE NAV COUNT is the rows waiting on the operator, ready plus failed and not archived, recounted from the held
-// rows on every change, so an event moves it without a read. It rides the alerting path a question does
-// (`alerting.check` in notify.js, kind "pulls") and the window title (`retitleAgain`).
+// The pulls view: the PRs atrium is reviewing, newest first, over the API in docs/review/pulls-api.md (/v1/prs). The
+// rows are read at load and when the event stream reopens, and a `pr` event replaces the row it carries. The one timer
+// counts a live run's step. The nav count is the rows waiting on the operator, ready plus failed and not archived, and
+// goes through `alerting.check` in notify.js and `retitleAgain`.
 
 const pulls = {
   rows: [],          // every row held, newest first
@@ -154,10 +145,8 @@ function onPrEvent(ev) {
 // The stream opened: events may have been missed while it was down, so read the index again.
 function onPullsStreamOpen() { loadPulls(); }
 
-// ── the words ───────────────────────────────────────────
-// A row is drawn from what the daemon sent and, for the card, from the board's own task
-// list. The daemon does not write a verdict, a tests total or per-stage status yet,
-// so the board derives them and prefers the daemon's word the day it sends one (`verdict`, `tests`, `stages`).
+// A row is drawn from what the daemon sent and the board's own card list. The board derives a verdict, a tests total
+// and per-stage status, and prefers the daemon's when it sends one (`verdict`, `tests`, `stages`).
 
 const PULL_STAGES = ["worktree", "deps", "panel", "review"];
 // The word before the colon in a run_error, to the stage it names. The fetch is the worktree.
@@ -332,9 +321,8 @@ function pullBtn(act, id, label, tip, cls) {
     (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + esc(label) + "</button>";
 }
 
-// WHAT A LIVE RUN IS DOING, from the tail of run.log the row carries while it is fetching or running. A line is
-// `HH:MM:SS text` in UTC. `X start` and `X end 0.12` are the steps and `X error why` is a failure, and any other line is a
-// sub-step the runner said, such as `fetch: forge answered (3.1s)`.
+// What a live run is doing, from the tail of run.log. A line is `HH:MM:SS text` in UTC. `X start` and `X end 0.12` are
+// the steps, `X error why` is a failure, and any other line is a sub-step.
 const PULL_STEPS_SHOWN = 6;
 
 function pullLogLines(r) {
@@ -601,9 +589,8 @@ async function pullsWalk(id) {
   if (!dock.open && typeof termTask !== "undefined" && termTask && termTask.id === task) walkProbe(termTask);
 }
 
-// ── leftovers: what no live card holds ──────────────────
-// internal/api/sweep.go. One sweep per room (each named on a hub), drawn grouped by owner with one close per group.
-// Nothing is removed until that close is pressed, and it is the card's own close (closeCardAsk in js/sharing.js).
+// Leftovers: what no live card holds (internal/api/sweep.go). One sweep per room, drawn grouped by owner with one close
+// per group. Nothing is removed until that close is pressed (closeCardAsk in js/sharing.js).
 
 const pullsLeft = { groups: [], notOwned: [] };
 
@@ -676,9 +663,8 @@ async function pullsLeftClose(i) {
   loadPulls();
 }
 
-// ── moving a review to another room ─────────────────────
-// The hub moves the claim and the review with it, then this makes the PR's worktree
-// on the new room, launches a new card there and sets it as the walker. The old card is left alone.
+// Moves a review to another room. The hub moves the claim and the review, then this makes the PR's worktree there,
+// launches a new card and sets it as the walker. The old card is left alone.
 
 // The online rooms. Nothing to move to when there is one, and the action is not drawn.
 function prMoveRooms() {
@@ -731,7 +717,7 @@ async function prMove(row, to, from, walker) {
     const wt = await makePastedWorktree(pr, at);
     if (!wt) throw new Error("no provider makes worktrees for " + (pr.host || "that host"));
     const review = await startPastedReview(pr, to, at);
-    const task = await api("/v1/launch", {
+    const task = await launchConfirmed("/v1/launch", {
       method: "POST", headers: { "Content-Type": "application/json", "X-Atrium-Room": to },
       body: JSON.stringify({
         harness: (walker && walker.harness) || "claude", task_id: "", cwd: wt.path,

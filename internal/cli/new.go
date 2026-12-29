@@ -22,9 +22,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/roommove"
 )
 
-// `atrium new <name>`: gwt's `new` from a checkout. Run it inside any clone or worktree, and the room fetches origin,
-// makes a worktree named <name> off origin's default branch (or --from, or origin/<name> when the remote has it) and
-// starts a card there. The clone you are in is never checked out or pulled. `POST /v1/new`, internal/api/newwork.go.
+// `atrium new <name>`, run inside a clone or worktree: the room makes a worktree and starts a card there. The clone is
+// never checked out or pulled. See internal/api/newwork.go.
 
 type newOpts struct {
 	boardURL string
@@ -188,7 +187,9 @@ func startNew(repo, name string, o newOpts) error {
 		return fmt.Errorf("could not read the response: %w", err)
 	}
 	if o.asJSON {
-		os.Stdout.Write(raw)
+		if _, err := os.Stdout.Write(raw); err != nil {
+			return err
+		}
 		fmt.Println()
 	} else {
 		printNew(board, got)
@@ -223,7 +224,7 @@ func printNew(board string, n newWorkReply) {
 	row("patch not applied", n.Patch)
 	row("carry failed", n.CarryError)
 	row("board", strings.TrimRight(board, "/")+"/#term="+url.QueryEscape(n.Card))
-	w.Flush()
+	_ = w.Flush()
 }
 
 // cardGitToken is the card's own token for the room's forwarder, which the room put in its git environment, "" outside

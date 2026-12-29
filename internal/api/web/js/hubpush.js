@@ -1,9 +1,5 @@
-// ── the hub's Web Push, in the settings gear (u-new-web-push-build) ─────────
-//
-// The operator's half of phone alerts: the switch, the contact the push service can reach, the list of subscribed
-// devices with remove, a test to every device, and a new key. A phone subscribes itself from the board's bell
-// (m/js/push.js). The routes are in internal/link/pushapi.go and are the machine's own operator only, so a guest, a
-// hub that is too old and a board reached over an overlay get a 404 or 403 and draw no row.
+// The hub's Web Push, in the settings gear: the switch, the contact, the subscribed devices, a test, and a new key. A
+// phone subscribes itself (m/js/push.js). The routes are in internal/link/pushapi.go and are the hub machine's own.
 
 function hpEl(id) { return document.getElementById(id); }
 

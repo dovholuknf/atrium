@@ -284,7 +284,13 @@ func (d *Daemon) onSession(in SessionEvent) error {
 	}
 	created := false
 	if !bound {
+		obs.NoCreate = in.Event == "" || in.Event == "start" || in.Event == "join"
+		obs.NoCreate = obs.NoCreate && d.hubDraining()
 		t, made, err := d.st.Register(obs)
+		if errors.Is(err, store.ErrNoCreate) {
+			log.Printf("[atrium] this room is draining: the session started outside atrium in %s gets no card", logLine(obs.Worktree))
+			return nil
+		}
 		if errors.Is(err, store.ErrStaleName) {
 			// A directory name that only a finished card holds says nothing about which session this is, so a start
 			// gets a card of its own. Dropped, a session started by hand ran with no card on the board at all.
@@ -530,6 +536,11 @@ func (d *Daemon) onSession(in SessionEvent) error {
 			}
 		}
 		d.sayLapsed(task.ID)
+		if in.TaskID == "" && in.Resumable != nil && !*in.Resumable {
+			if err := d.dropUnused(task.ID, in.Resume); err != nil {
+				return err
+			}
+		}
 	default:
 		if err := d.st.AppendEvent(task.ID, store.EventLaunched, map[string]any{
 			"by": "session hook", "source": in.Source, "pid": in.PID,
@@ -629,12 +640,37 @@ func endedAs(task *store.Task) string {
 // no task id: `claude --resume <id>` of a card's conversation lands back on that card. Nil when no card holds it, or
 // when the card has a live runner of its own, which makes this a second copy and not the card's session.
 func (d *Daemon) heldConversation(in SessionEvent) *store.Task {
-	t, err := d.st.GetByResumeID(in.Resume)
+	t := d.conversationCard(in.Resume)
+	if t != nil {
+		log.Printf("[atrium] a session started outside atrium resumed %s, adopted onto its card %s", logLine(in.Resume), t.ID)
+	}
+	return t
+}
+
+func (d *Daemon) conversationCard(resume string) *store.Task {
+	t, err := d.st.GetByResumeID(resume)
 	if err != nil || t.ArchivedAt != nil || t.MovedTo != "" || d.sup.Get(t.ID) != nil {
 		return nil
 	}
-	log.Printf("[atrium] a session started outside atrium resumed %s, adopted onto its card %s", logLine(in.Resume), t.ID)
 	return t
+}
+
+// outsideName is the name a hook's report goes under. A name made up from the directory may be another card's, so a
+// session atrium did not launch is found by its conversation, then by its process.
+func (d *Daemon) outsideName(agent, nameSource, taskID, resume string, pid int) (string, string) {
+	if nameSource != store.NameFromDir || taskID != "" {
+		return agent, nameSource
+	}
+	t := d.conversationCard(resume)
+	if t == nil {
+		if got, err := d.st.GetLiveByPID(pid); err == nil && d.sup.Get(got.ID) == nil {
+			t = got
+		}
+	}
+	if t == nil || t.WireName == "" {
+		return agent, nameSource
+	}
+	return t.WireName, ""
 }
 
 // outsideSuffix tells apart the card of a session started outside atrium from the finished card holding its name.

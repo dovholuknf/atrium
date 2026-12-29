@@ -1,9 +1,8 @@
 // The tones and the sound preferences, shared by the board and the phone page so the two read one state: the
 // `atrium.sound` entry of this browser's localStorage. No DOM and no other script is needed.
 
-// Each sound is a list of notes: [frequency, startSeconds, durationSeconds,
-// gain, waveform]. Synthesised rather than shipped as files so the binary
-// stays self-contained.
+// Each sound is a list of notes: [frequency, startSeconds, durationSeconds, gain, waveform]. Synthesised, so there are
+// no audio files.
 const SOUNDS = {
   chime:  { label: "chime",       notes: [[880,0,.18,.9,"sine"], [1318,.14,.3,.8,"sine"]] },
   rise:   { label: "rise",        notes: [[523,0,.12,.8,"sine"], [784,.1,.12,.8,"sine"], [1046,.2,.3,.7,"sine"]] },
@@ -18,28 +17,22 @@ const SOUNDS = {
   none:   { label: "silent",      notes: [] }
 };
 
-// expiry is how many seconds a desktop notification stays on screen. 0 keeps it
-// until it is answered or clicked, which on Windows is what made them pile up.
-// debounce holds an alert for a moment so several agents finishing together
-// are one alert rather than a burst. Off by default: a delay between something
-// needing you and being told is a real cost, and it is only worth paying once
-// the pile-up is worse than the wait.
+// expiry is how many seconds a desktop notification stays on screen, and 0 keeps it until it is answered. debounce
+// holds an alert for a moment so several agents finishing together are one alert. Off by default.
 const DEFAULT_PREFS = {
   muted: false, volume: 0.35, input: "chime", perm: "alarm",
   desktop: true, expiry: 30, debounce: 0,
   // A launched card that is stuck: "alert" rings and marks the card, "mark"
   // only marks it, "off" does neither.
   stuck: "alert",
-  // A subagent (`atrium:subagent`) raises no toast, desktop
-  // notification or sound. Its marks and its toast log line stay. A permission
-  // request from it still notifies. See `quietDoer` in notify.js.
+  // A subagent (`atrium:subagent`) raises no toast, desktop notification or sound, except for a permission request. Its
+  // marks and toast log line stay. See `quietDoer` in notify.js.
   quietDoers: true
 };
 
-// ONE ROW PER KIND OF ALERT, each with two switches: an operating system notification and a sound. The tray records
-// every kind whatever these say, and the bell's "turn off" and the speaker stay the master switches over all of them.
-// A kind absent from `prefs.alerts` takes the default here, so nothing needs migrating. Only a finished turn starts
-// without a notification: the sound says it is done, and a question or a permission is the thing worth a banner.
+// One row per kind of alert, with a switch each for the desktop notification and the sound. The tray records every
+// kind, and the bell's "turn off" and the speaker are master switches. A kind absent from `prefs.alerts` takes the
+// default here. Only a finished turn starts without a notification.
 const ALERT_KINDS = [
   { id: "permission", label: "needs permission", note: "an agent is held at a permission request" },
   { id: "blocker", label: "blocked", note: "a launched agent is held at a prompt" },
@@ -66,14 +59,5 @@ function loadPrefs() {
   } catch (e) { return Object.assign({}, DEFAULT_PREFS); }
 }
 
-// Whether the board is the thing you are looking at right now.
-//
-// `visibilityState` alone is not that, and believing it was is why a
-// notification never arrived while the browser sat behind an editor. It only
-// says the tab is the active tab of a window that is not minimised, which
-// stays true when the whole browser is buried three windows deep. Focus is the
-// missing half: `hasFocus()` is false as soon as any other application has the
-// keyboard.
-//
-// Both are needed. Focus alone would call a background tab of a focused
-// browser the foreground.
+// Whether the board is what you are looking at now. `visibilityState` stays true when the browser is buried behind
+// other windows, and `hasFocus()` alone would pass a background tab, so both are needed.

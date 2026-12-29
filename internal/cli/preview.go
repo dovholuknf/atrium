@@ -14,52 +14,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// A board you can look at without touching the one you work in.
-//
-// The problem this solves is not tenancy and not scale. It is that changing
-// the board means changing files under `internal/api/web/`, and the only way to
-// SEE the change was to install the binary and restart the daemon that every
-// live session on the machine is attached to. So a session working on the UI
-// had to interrupt everybody else to show its work, and the operator had to
-// take the interruption before knowing whether the work was any good.
-//
-// A preview is a whole daemon: its own database, its own ports, and its own
-// address file. What makes it safe is the third one.
-//
-// ADDRESS FILE FIRST, because it is the thing that goes wrong. Every daemon
-// records where it is listening, and every hook in every claude session on the
-// machine reads that file to find one. A second daemon that writes the same
-// file silently steals every hook on the box, and the symptom is not an error:
-// it is activity, permissions and session lifecycle arriving at a daemon
-// nobody is looking at. `--location-file` already existed for exactly this and
-// this subcommand is what makes remembering it unnecessary.
-//
-// ITS OWN DATABASE, and `--from` COPIES one to start from.
-//
-// An empty board hides most of what a change to the board did: no columns with
-// anything in them, no waiting card to make the alerting visible, no terminal
-// to attach to. Judging a layout against that is judging the empty state,
-// which is the one state nobody was working on.
-//
-// A copy rather than the real file, and the difference is not a nicety. Two
-// daemons on one sqlite file is two writers, and the preview is the one that
-// gets restarted and thrown away. Copying takes the `-wal` and `-shm` with it,
-// because sqlite keeps recent writes in the first of those and a database
-// copied without it is one that opens and then disagrees with itself.
-//
-// EPHEMERAL PORTS BY DEFAULT. Twelve worktrees cannot each pick 7778, and
-// asking somebody to hand out port numbers is how they collide anyway. The
-// operating system knows which ports are free, so it picks, and the address is
-// printed because a port nobody can predict is a port somebody has to be told.
-//
-// WHAT IT IS NOT is a second control plane. Hooks are machine-wide, so a
-// session started under a preview still files its activity to the real daemon.
-// That is a limitation and not a bug: a preview is for LOOKING at a board.
+// `atrium preview` runs a second, throwaway daemon on its own ports with a copy of the database, so a board change can
+// be seen without restarting the daemon every live session is attached to.
 
-// previewDir is where a preview keeps its state inside the worktree.
-//
-// Inside the tree it belongs to, so throwing away the worktree throws away the
-// preview with it, and two worktrees cannot share a database by accident.
+// previewDir is where a preview keeps its state, inside the worktree so it goes when the worktree does.
 const previewDir = ".atrium/preview"
 
 func newPreview() *cobra.Command {
@@ -98,10 +56,7 @@ func newPreview() *cobra.Command {
 	c.Flags().IntVar(&agentPort, "agent", 0, "agent listener port (default: whatever is free)")
 	c.Flags().BoolVar(&fresh, "fresh", false,
 		"throw away this preview's previous cards before starting")
-	// A preview still serves the board the BINARY carries, so looking at a
-	// change to the page means building and reinstalling first. This serves
-	// the worktree's own `internal/api/web` instead, and the change is a
-	// refresh away.
+	// Serves the worktree's own `internal/api/web`, so a change is a refresh and not a build.
 	c.Flags().BoolVar(&live, "live-board", false,
 		"serve the board out of this worktree's internal/api/web rather than the "+
 			"copy built into the binary, so editing the page needs only a refresh")
@@ -134,9 +89,7 @@ func runPreview(ctx context.Context, o previewOpts) error {
 
 	state := filepath.Join(dir, filepath.FromSlash(previewDir))
 	if o.Fresh {
-		// The whole state directory, not just the database. A sqlite file
-		// leaves a `-wal` and a `-shm` beside it, and removing one of three
-		// produces a database that opens and disagrees with itself.
+		// The whole directory, because sqlite leaves a `-wal` and a `-shm` beside the file.
 		if err := os.RemoveAll(state); err != nil {
 			return fmt.Errorf("could not clear the previous preview: %w", err)
 		}
@@ -160,10 +113,7 @@ func runPreview(ctx context.Context, o previewOpts) error {
 		}
 	}
 
-	// Asked for now rather than left to the listener, because the address has
-	// to be PRINTED and a port the operating system picks is not knowable
-	// until something has bound it. Held open until the daemon binds, which is
-	// the ordinary race here and is why the two ports are taken together.
+	// Asked for now, because the address has to be printed. Held open until the daemon binds.
 	human, closeHuman, err := freePort(o.HTTPPort)
 	if err != nil {
 		return err
@@ -181,15 +131,11 @@ func runPreview(ctx context.Context, o previewOpts) error {
 		HumanAddr: fmt.Sprintf("127.0.0.1:%d", human),
 		DBPath:    filepath.ToSlash(db),
 		LongPoll:  60 * time.Second,
-		// THE LINE THAT MAKES THIS SAFE. Without it this daemon records itself
-		// as the machine's atrium and every hook in every live session starts
-		// arriving here instead of at the one you are working in.
+		// Without its own location file this daemon would record itself as the machine's, and every live hook would
+		// arrive here.
 		LocationFile: filepath.Join(state, "daemon.json"),
-		// A WINDOW, NOT A SECOND OPERATOR. Everything in a copied database is
-		// real, and an ordinary start acts on it: fixtures spawn, lent shares
-		// are re-bound, dead ones are swept off the account. The first version
-		// of this did exactly that and went after the operator's zrok name
-		// from a process meant to be a preview.
+		// Passive, because the copied rows are real: an ordinary start would spawn fixtures and touch the operator's
+		// shares.
 		Passive: true,
 	}
 	if o.LiveBoard {
@@ -205,19 +151,8 @@ func runPreview(ctx context.Context, o previewOpts) error {
 	return runDaemon(ctx, opts)
 }
 
-// copyForPreview duplicates a database so the preview has real cards on it.
-//
-// NEVER OPENS THE SOURCE. Two daemons on one sqlite file is two writers, and
-// the preview is the one that gets restarted and thrown away, so it works on a
-// copy and the original is only ever read.
-//
-// THE SIDECARS COME TOO. sqlite in WAL mode keeps recent writes in `-wal` and
-// its index in `-shm`, so a database copied on its own is one that opens fine
-// and is missing whatever happened most recently, which reads as a board that
-// is mysteriously out of date rather than as a bad copy.
-//
-// Refuses rather than overwrites. A preview that has been used has cards
-// somebody may be looking at, and `--fresh` is how you say to throw them away.
+// copyForPreview duplicates a database, with its `-wal` and `-shm`, which hold recent writes. The source is only read,
+// never opened.
 func copyForPreview(from, to string) (bool, error) {
 	if from == "live" {
 		loc, ok := daemon.ReadLocation()
@@ -232,9 +167,7 @@ func copyForPreview(from, to string) (bool, error) {
 		return false, fmt.Errorf("nothing to copy at %s: %w", from, err)
 	}
 	if _, err := os.Stat(to); err == nil {
-		// Already has one. Said out loud rather than silently kept, because
-		// "why are these cards stale" is the question this would otherwise
-		// produce an hour later.
+		// Said, or stale cards would be a puzzle later.
 		fmt.Printf("  (keeping the cards this preview already had. --fresh to start over)\n")
 		return false, nil
 	}
@@ -256,11 +189,8 @@ func copyForPreview(from, to string) (bool, error) {
 	return true, nil
 }
 
-// freePort answers a port that is free right now, or checks the one asked for.
-//
-// The listener is handed BACK to the caller to close rather than closed here,
-// so that two ports can be reserved at once. Taking one and releasing it
-// before taking the second is how both end up being the same number.
+// freePort answers a port that is free now, or checks the one asked for. The caller closes the listener, so two ports
+// can be held at once and never be the same.
 func freePort(want int) (int, func(), error) {
 	listen := func() (net.Listener, error) { return net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", want)) }
 	if want == 0 {

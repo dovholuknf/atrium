@@ -35,7 +35,7 @@ func TestMigrationRepairsDatabaseMissingPermRule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopening a pre-rules database failed: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 
 	if _, err := reopened.AddRule("Bash", "go build", "approve", "", ""); err != nil {
 		t.Fatalf("perm_rule was not restored: %v", err)
@@ -73,7 +73,7 @@ func TestMigrationsAreIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	var n int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM schema_migration`).Scan(&n); err != nil {
 		t.Fatal(err)

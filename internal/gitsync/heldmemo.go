@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,9 @@ type heldAnswer struct {
 	// Known is that Paths was read: the files tip changes since its merge base with At, none with no merge base.
 	Known bool     `json:"known,omitempty"`
 	Paths []string `json:"paths,omitempty"`
+	// Lacks is that cherryHeld said no of the tip against At. The key is not `lacks`, which a hub wrote while every
+	// branch with a merge commit was a no.
+	Lacks bool `json:"cherry_no,omitempty"`
 	// Day is the last day it was asked. A save drops an answer not asked for heldKeepDays.
 	Day int64 `json:"day"`
 }
@@ -43,6 +47,9 @@ const (
 	moveMaxCommits = 5000
 	moveMaxRoots   = 16
 	movesMax       = 64
+	// mergeAskMax is how many tips one merge-tree is asked of. One merge can take over a second on a big store, so
+	// one git for every branch of a repository could run past CommandBound and lose all its answers.
+	mergeAskMax = 40
 )
 
 func heldDay() int64 { return time.Now().Unix() / 86400 }
@@ -64,7 +71,7 @@ func (s *Store) heldPut(key string, a heldAnswer) {
 	if c.held == nil || len(c.held) > heldMax {
 		c.held = map[string]heldAnswer{}
 	}
-	if old, ok := c.held[key]; ok && old.At == a.At && old.Held == a.Held && old.Day == a.Day {
+	if old, ok := c.held[key]; ok && old.At == a.At && old.Held == a.Held && old.Lacks == a.Lacks && old.Day == a.Day {
 		return
 	}
 	c.held[key] = a
@@ -245,10 +252,10 @@ func (s *Store) tipPaths(ctx context.Context, dir, tip, at string) (known bool, 
 }
 
 // heldAsk answers holdsAll for every tip of a pass in a few git whatever their number: the answers kept or carried
-// over a move first, then for the rest one rev-list, one log of their files and one merge-tree of them all. A tip it
-// could not answer is left to holdsAll.
-func (s *Store) heldAsk(ctx context.Context, dir string, tips []string) {
-	at, err := s.resolveTip(ctx, dir, ClaudeMainRef)
+// over a move first, then for the rest one rev-list, one log of their files and one merge-tree of each mergeAskMax. A
+// tip it could not answer is left to holdsAll.
+func (s *Store) heldAsk(ctx context.Context, dir string, tips []string, into string) {
+	at, err := s.resolveTip(ctx, dir, into)
 	if err != nil || at == "" {
 		return
 	}
@@ -299,7 +306,6 @@ func (s *Store) heldAsk(ctx context.Context, dir string, tips []string) {
 		return
 	}
 	var merge []string
-	var in strings.Builder
 	for _, tip := range need {
 		switch o := own[tip]; {
 		case o.inMain:
@@ -308,11 +314,24 @@ func (s *Store) heldAsk(ctx context.Context, dir string, tips []string) {
 			s.heldPut(dir+"\x00"+tip, heldAnswer{At: at, Known: true})
 		default:
 			merge = append(merge, tip)
-			in.WriteString(at + " " + tip + "\n")
 		}
 	}
-	if len(merge) == 0 {
-		return
+	for part := range slices.Chunk(merge, mergeAskMax) {
+		if ctx.Err() != nil {
+			return
+		}
+		s.askMerges(ctx, dir, at, strings.TrimSpace(tree), part, own, facts)
+		// Saved as it goes, so a hub stopped in a long pass does not ask these again.
+		s.saveHeld()
+	}
+}
+
+// askMerges keeps holdsAll's answer of each tip from one merge-tree of them all.
+func (s *Store) askMerges(ctx context.Context, dir, at, tree string, merge []string, own map[string]ownCommits,
+	facts map[string]commitFacts) {
+	var in strings.Builder
+	for _, tip := range merge {
+		in.WriteString(at + " " + tip + "\n")
 	}
 	env, done, err := s.scratchEnv(dir)
 	if err != nil {
@@ -343,7 +362,7 @@ func (s *Store) heldAsk(ctx context.Context, dir string, tips []string) {
 				}
 			}
 		}
-		s.heldPut(dir+"\x00"+tip, heldAnswer{At: at, Held: merged == strings.TrimSpace(tree), Known: true, Paths: paths})
+		s.heldPut(dir+"\x00"+tip, heldAnswer{At: at, Held: merged == tree, Known: true, Paths: paths})
 	}
 }
 

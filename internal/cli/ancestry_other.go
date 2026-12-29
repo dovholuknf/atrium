@@ -34,13 +34,8 @@ func runnerPID() int {
 	return 0
 }
 
-// argv0Base is the lowercased basename of a process's argv[0], or "" when it
-// cannot be read.
-//
-// The name in /proc/<pid>/stat is not enough on its own: the native claude
-// install is a file named for its version, so the kernel says "2.1.285" while
-// argv[0] says "claude". Only asked when the name did not match, so node and
-// the shells in between cost nothing extra. The darwin file does the same.
+// argv0Base is the lowercased basename of a process's argv[0], or "". The native claude install is a file named for its
+// version, so only argv[0] says "claude".
 func argv0Base(pid int) string {
 	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
 	if err != nil {
@@ -56,10 +51,8 @@ func argv0Base(pid int) string {
 	return strings.ToLower(arg)
 }
 
-// procStat reads a process's name and parent from /proc/<pid>/stat.
-//
-// The name is in parentheses and may itself contain them, so the fields after
-// it are found from the LAST close paren rather than by splitting the line.
+// procStat reads a process's name and parent from /proc/<pid>/stat. The name may contain parentheses, so the fields
+// after it are found from the last one.
 func procStat(pid int) (name string, parent int, ok bool) {
 	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {

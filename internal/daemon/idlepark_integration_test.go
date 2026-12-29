@@ -5,6 +5,7 @@ package daemon
 import (
 	"testing"
 
+	"github.com/dovholuknf/atrium/internal/base/endoflife"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
@@ -106,35 +107,20 @@ func TestOrchestratorIgnoresFixturesAndShells(t *testing.T) {
 	}
 }
 
-func TestOrchestratorRuleIsNotTheOptInTag(t *testing.T) {
+func TestIdleParkSubjectsOperatorCardsButNotKeepOpen(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
-	// A card a human started is never subject, whatever it is tagged: not plain,
-	// not park-idle, not orchestrator.
 	plain := peerCard(t, d, "plain")
-	if mayPark(t, d, plain.ID) {
-		t.Fatal("an untagged operator card is subject")
+	if !mayPark(t, d, plain.ID) {
+		t.Fatal("an operator card is not subject")
 	}
-	opt := peerCard(t, d, "optin")
-	if err := d.st.SetTags(opt.ID, []string{ParkIdleTag}); err != nil {
-		t.Fatal(err)
-	}
-	if mayPark(t, d, opt.ID) {
-		t.Fatal("an operator card tagged park-idle is subject")
-	}
-	humanOrch := peerCard(t, d, "humanorch")
-	if err := d.st.SetTags(humanOrch.ID, []string{OrchestratorTag}); err != nil {
-		t.Fatal(err)
-	}
-	if mayPark(t, d, humanOrch.ID) {
-		t.Fatal("an operator-started orchestrator is subject")
-	}
-	busy := peerCard(t, d, "busy2")
-	liveRunner(d, busy.ID)
-	orch := orchestratorCard(t, d)
-	liveRunner(d, orch.ID)
-	if mayPark(t, d, orch.ID) {
-		t.Fatal("the orchestrator ignored a live card")
+	for _, tags := range [][]string{{endoflife.KeepOpenTag}, {OriginAgentTag, endoflife.KeepOpenTag}} {
+		if err := d.st.SetTags(plain.ID, tags); err != nil {
+			t.Fatal(err)
+		}
+		if mayPark(t, d, plain.ID) {
+			t.Fatalf("a card tagged %v is subject", tags)
+		}
 	}
 }
 

@@ -40,10 +40,8 @@ func packSyncFailure() string {
 	return ""
 }
 
-// packSyncLoop keeps this room's agent pack in step with the hub: the packs of the room's own spec when it names any,
-// else the hub's default (`atrium rooms pack set`). A pack whose record names the commit the hub has is left alone.
-// It is fetched through the room's own hub forwarder on agent, as a read with no card, and installed by the same
-// step as `atrium room setup`. A pass that cannot be done is logged once per change and tried again.
+// packSyncLoop keeps this room's agent packs in step with the hub: the ones its spec names, else the hub's default.
+// Fetched through the room's own hub forwarder and installed as `atrium room setup` does.
 func packSyncLoop(ctx context.Context, room string, d wire.Dialer, agent string) {
 	t := time.NewTimer(30 * time.Second)
 	defer t.Stop()

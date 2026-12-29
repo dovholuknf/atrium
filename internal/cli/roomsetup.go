@@ -221,7 +221,7 @@ func (execTools) Query(argv []string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -302,7 +302,7 @@ func (f packFetcher) FetchWith(repo, branch, from string, manifest []byte) (*roo
 		if err != nil {
 			return nil, err
 		}
-		defer os.RemoveAll(tmp)
+		defer func() { _ = os.RemoveAll(tmp) }()
 		root = filepath.Join(tmp, "pack")
 		if _, err := f.git(ctx, "", gitexec.Clone{URL: f.url(repo), Dir: root, Branch: branch}); err != nil {
 			return nil, err
@@ -331,9 +331,8 @@ func (f packFetcher) FetchWith(repo, branch, from string, manifest []byte) (*roo
 	return src, nil
 }
 
-// walkManifest reads <root>/atrium-pack.yaml, at the root of the repo, and into src.Extra every file it names, by its path in
-// the repo. A link is never followed and a secret-looking file is named in Skipped, as for agents and skills. A pack with no
-// manifest names nothing.
+// walkManifest reads <root>/atrium-pack.yaml and puts every file it names into src.Extra. A link is never followed, and
+// a secret-looking file is named in Skipped.
 func walkManifest(base string, src *roomspec.PackSource) error {
 	mp := filepath.Join(base, roomspec.ManifestFile)
 	fi, err := os.Lstat(mp)

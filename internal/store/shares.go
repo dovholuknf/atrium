@@ -5,23 +5,9 @@ import (
 	"strings"
 )
 
-// A card that is lent out, remembered across restarts.
-//
-// The first version of sharing was deliberately amnesiac: an address was
-// generated, handed over, and released on shutdown, so a share lived exactly
-// as long as the process that made it. That was defended on the grounds that
-// the address IS the credential, since there is no login, and a reserved
-// address would mean handing out the same guessable one forever.
-//
-// The defence conflated two independent things. UNGUESSABLE and DURABLE are
-// not the same property. A name generated once, at random, held by the
-// controller, and asked for again on every start is both: nobody can guess
-// `atrium-k4m2p9x7qd3f`, and the link somebody was given still works tomorrow.
-//
-// So a share is a fact about a card now, not a fact about a process. What is
-// stored is enough to put the same address back up and nothing more: which
-// overlay, which mode, the reserved name, the last token, and whether the
-// operator still wants it up.
+// A card that is lent out, remembered across restarts. The row stores what puts the same address back up: the overlay,
+// the mode, the reserved name, the last token, and whether the operator still wants it. The address is the credential,
+// so the name is random.
 
 // CardShare is one card's standing share.
 type CardShare struct {
@@ -60,11 +46,6 @@ type CardShare struct {
 }
 
 // PutCardShare records a share, or updates the one already there.
-//
-// Upsert rather than insert, because rebinding writes the same row with a new
-// token and re-sharing a card that was stopped writes it with a new name. A
-// caller that had to know which it was doing would get it wrong on the path
-// that matters least and fail on the path that matters most.
 func (s *Store) PutCardShare(c CardShare) error {
 	mode := strings.TrimSpace(c.Mode)
 	kind := strings.TrimSpace(c.Kind)
@@ -99,12 +80,8 @@ func (s *Store) PutCardShare(c CardShare) error {
 	})
 }
 
-// CardShareFor reads one card's share, or nil when there is none.
-//
-// A card that has never been shared and a card whose share was stopped both
-// answer nil. They are the same state: `wanted` is false and there is nothing
-// to put back up. What is kept for the second one is the row, so the name can
-// be released rather than left on the account.
+// CardShareFor reads one card's share, or nil when there is none. A stopped share also answers nil. Its row is kept so
+// the name can be released.
 func (s *Store) CardShareFor(taskID string) (*CardShare, error) {
 	var c CardShare
 	var wanted int
@@ -135,6 +112,7 @@ func (s *Store) CardShareFor(taskID string) (*CardShare, error) {
 func (s *Store) WantedCardShares() ([]CardShare, error) {
 	var out []CardShare
 	err := s.guard(func() error {
+		out = nil
 		rows, err := s.db.Query(
 			`SELECT task_id, kind, mode, namespace, name, token, address, created_at, bound_at
 			   FROM card_share WHERE wanted = 1 ORDER BY task_id`)
@@ -156,12 +134,8 @@ func (s *Store) WantedCardShares() ([]CardShare, error) {
 	return out, err
 }
 
-// UnwantCardShare records that the operator stopped this share.
-//
-// The row SURVIVES, holding the name that is still reserved on the account.
-// Deleting it here would lose the only record of a name atrium reserved, which
-// is how an account fills up with names nothing will ever ask for again.
-// `ForgetCardShare` is the one that removes it, once the name is released.
+// UnwantCardShare records that the operator stopped this share. The row stays, because it is the only record of a name
+// still reserved on the account. `ForgetCardShare` removes it once the name is released.
 func (s *Store) UnwantCardShare(taskID string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(
@@ -178,15 +152,11 @@ func (s *Store) ForgetCardShare(taskID string) error {
 	})
 }
 
-// StaleCardShares is every share row whose card has gone.
-//
-// A card can be pruned while its share is recorded, and the row left behind
-// names a reserved name on the account that nothing will ever ask for again.
-// Answering with them is how the sweep finds what to release: the name outlives
-// the card and only this join knows it.
+// StaleCardShares is every share row whose card has gone, so the sweep can release the reserved name.
 func (s *Store) StaleCardShares() ([]CardShare, error) {
 	var out []CardShare
 	err := s.guard(func() error {
+		out = nil
 		rows, err := s.db.Query(
 			`SELECT cs.task_id, cs.kind, cs.mode, cs.namespace, cs.name, cs.token,
 			        cs.address, cs.wanted, cs.created_at, cs.bound_at

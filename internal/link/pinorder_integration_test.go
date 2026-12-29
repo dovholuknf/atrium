@@ -23,7 +23,7 @@ type pinRoom struct {
 
 func (p *pinRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/v1/tasks/pin-order" {
-		io.WriteString(w, `{}`)
+		_, _ = io.WriteString(w, `{}`)
 		return
 	}
 	b, _ := io.ReadAll(r.Body)
@@ -42,7 +42,7 @@ func (p *pinRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	io.WriteString(w, `{"ok":true}`)
+	_, _ = io.WriteString(w, `{"ok":true}`)
 }
 
 func (p *pinRoom) bodies() []string {

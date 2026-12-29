@@ -1,8 +1,5 @@
-// ── the review view ──────────────────────────────────────────────────────
-//
-// A read-only view of an atrium review (kind: review) beside chat and terminal in the chat tab. A card tagged
-// `atrium:review` is asked for GET /v1/tasks/<id>/atrium-review, and a 404 means it has no review yet. Stage 1 has no
-// buttons: the human answers in chat. The footer is the two lines the agent wrote, verbatim.
+// The review view: a read-only view of an atrium review beside chat and terminal in the chat tab. A card tagged
+// `atrium:review` is asked for GET /v1/tasks/<id>/atrium-review, and a 404 means it has no review yet.
 
 const REVIEW_TAG = "atrium:review";
 const REVIEW_POLL_MS = 3000;

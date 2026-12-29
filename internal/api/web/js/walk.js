@@ -1,23 +1,9 @@
-// The walk drawer: a fixed list of items an agent produced, a rail beside the terminal, and one item at a time.
-//
-// The drawer sits BESIDE the one xterm in the terms view and never builds a
-// second one, so every guard `openTerm` has still applies and a popped-out `#term=` window gets the drawer too.
-//
-// TWO HALVES, deliberately. The `dock*` functions are the drawer and the rail: open and close, the poll, the
-// selection, `j` `k` `g`, the progress bar. A TENANT supplies the rest: how to tell a card is one, where its items
-// come from, how one is drawn, and what a key does. The walk is the first tenant (`walkTenant`, further down).
-// Open Questions (u-004) is meant to be the second, with its own source, renderer and respond action, and must not
-// need this half rewritten. Do not build it here.
-//
-// WHERE STATE LIVES. Walk state is a `Walk:` line in each finding file, never the store. The walker reads the
-// same file, the line survives a renumbering, and it sits under Evidence so it is never copied into a comment.
-// Every write goes through `PUT files/text` carrying the hash it read, which is the daemon's refusal of a stale
-// write. Nothing here posts to GitHub.
-//
-// A REVIEW THE PULLS VIEW KNOWS IS READ AND WRITTEN THROUGH `/v1/prs/{id}`. When the attached card is the walker of
-// a pulls row, the findings come from `GET findings`, an edit is `PUT findings/{key}` with the hash it read, and a
-// mark is `POST findings/{key}/walk`, which the daemon keeps in walk.txt. The card's own files are only read for a
-// findings folder no pulls row names. Same drawer either way.
+// The walk drawer: a list of items an agent produced, a rail beside the terminal, and one item at a time. It sits
+// beside the one xterm and never builds a second. The `dock*` functions are the drawer and the rail, and a tenant
+// supplies the items, how one is drawn and what a key does (`walkTenant`, further down). Walk state is a `Walk:` line
+// in each finding file, and every write carries the hash it read, so a stale one is refused. Nothing here posts to
+// GitHub. When the attached card is the walker of a pulls row, everything goes through `/v1/prs/{id}`, and else through
+// the card's own files.
 
 // ── the drawer and the rail ─────────────────────────────
 
@@ -135,9 +121,8 @@ function dockClose() {
 }
 function walkClose() { dock.want = ""; dockClose(); }
 
-// NO POLL. The list is read again when something says it may have changed: an event for this card (`dockKick`,
-// from `onTaskEvent`), the tab becoming visible, and the 60s resync (`dockResync`). Findings are files an agent
-// writes during a turn and no event says one landed, so the card's own events stand in. A burst is one read.
+// No poll. The list is read again on an event for this card (`dockKick`), when the tab becomes visible, and on the 60s
+// resync (`dockResync`). No event says a findings file landed, so the card's own events stand in. A burst is one read.
 const DOCK_KICK_MS = 1000;
 function dockKick(id) {
   if (!dock.tenant) { walkReprobe(id); return; }
@@ -313,7 +298,7 @@ const walkNameRe = /^(\d+)-([a-z]+)-(.+)-L(\d+)\.txt$/i;
 const walkLabelRe = /^(\S+)\s+(\S+)\s+line\s+(\d+):\s?(.*)$/;
 
 // One turn of the talk about a finding, under Evidence: `Thread: reviewer 2026-11-09T14:13:00Z the answer`. A newline
-// in the text is written `\n`, so a turn stays one line and the file's other lines are never touched.
+// in the text is written `\n`, so a turn stays one line.
 const walkThreadRe = /^Thread:\s*(operator|reviewer)\s+(\S+)\s?(.*)$/;
 
 function walkParseName(name) {
@@ -364,9 +349,8 @@ function walkParseFinding(name, text, hash, eol, meta) {
   };
 }
 
-// Which finding this is, across a rename. The `Id:` line when there is one, else the path and the code on the
-// label line. The fallback is a display heuristic and never an identity: two findings on repeated code in one
-// file collide on it, which `walkUniqueKeys` breaks by order.
+// Which finding this is, across a rename: the `Id:` line, else the path and the code on the label line. The fallback
+// can collide on repeated code, which `walkUniqueKeys` breaks by order.
 function walkKeyOf(it) { return it.id ? "id:" + it.id : "pc:" + it.path + "\u0001" + it.code; }
 function walkUniqueKeys(items) {
   const seen = new Map();
@@ -411,9 +395,8 @@ function walkRebuild(text, comment) {
   return out.join("\n");
 }
 
-// pr.diff into `path -> hunks`, each hunk a run of lines in diff order. A removed line is kept as `t: "-"` with no
-// number: it is drawn so the change reads, and a number only the old side has is no use to a comment, so nothing
-// anchors to one.
+// pr.diff into `path -> hunks`, each a run of lines in diff order. A removed line is kept as `t: "-"` with no number,
+// so no comment anchors to it.
 function walkParseDiff(text) {
   const files = new Map();
   const src = text.split("\n");
@@ -628,8 +611,8 @@ function walkChange(dir) {
   if (el) el.scrollIntoView({ block: "center" });
 }
 
-// A HUB BRANCH, WALKED WITH NO CARD, against its repository's main (GET /_hub/git/walk). walk.html opens one from
-// #repo=&branch=, and a right click on a branch name in a terminal on the hub board opens that page.
+// A hub branch, walked with no card, against its repository's main (GET /_hub/git/walk). walk.html opens one from
+// #repo=&branch=.
 function walkHubDiffPath(repo, branch) {
   return "/_hub/git/walk?repo=" + encodeURIComponent(repo) + "&branch=" + encodeURIComponent(branch);
 }

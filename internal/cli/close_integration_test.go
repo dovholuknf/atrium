@@ -3,6 +3,9 @@
 package cli
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -41,5 +44,36 @@ func TestCloseWithNoAnswerStashesWhenTheRoomCanAndKeepsWhenItCannot(t *testing.T
 		if defaultCloseAnswer(can) == "delete" {
 			t.Error("delete was a default")
 		}
+	}
+}
+
+func TestCloseYesKeepsTheHubBranchAndStashesTheWorktree(t *testing.T) {
+	var sent map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"card":"c1","can_stash":true,"asks":[
+				{"seq":2,"path":"/wt/a","branch":"claude/x","dirty":1},
+				{"seq":3,"path":"github/o/r","branch":"claude/x","hub":true}]}`))
+			return
+		}
+		var in struct {
+			Answers map[string]string `json:"answers"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		sent = in.Answers
+		if sent["3"] == "stash" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"a branch on the hub is kept or deleted, not stashed"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"card":"c1","closed":true}`))
+	}))
+	defer srv.Close()
+	if _, err := stdoutOf(t, func() error { return closeCardCmd("c1", closeOpts{boardURL: srv.URL, yes: true}) }); err != nil {
+		t.Fatal(err)
+	}
+	if sent["2"] != "stash" || sent["3"] != "keep" {
+		t.Fatalf("answers %v, want the worktree stashed and the hub branch kept", sent)
 	}
 }

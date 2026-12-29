@@ -1,35 +1,20 @@
-  /* The frame around every view: the header and its tabs, the halt banner, the guest-only page, the `main`
-     element, and the scrollbar styling for the whole board.
-
-     Loads after tokens.css and before everything that draws inside main. The scrollbar block near the bottom
-     is universal, so anything loaded later that wants its own bar has to say so and will win on specificity. */
+  /* The frame around every view: the header and its tabs, the halt banner, the guest-only page, `main`, and the
+     board's scrollbars. Loads after tokens.css and before everything that draws inside main. */
   /* ── header ─────────────────────────────────────────── */
   header {
     position: sticky; top: 0; z-index: 20;
-    /* Opaque on purpose. A blurred translucent header is re-blurred every frame anything moves behind it, and
-       the sound button's pulse used to keep that going at 60 fps. Every skin sets --bg1-rgb, so this reads the
-       same on all of them. */
+    /* Opaque, because a blurred header is re-blurred every frame anything moves behind it. */
     background: rgb(var(--bg1-rgb));
     border-bottom: 1px solid var(--stroke-dim);
   }
-  /* One line, always. A button that breaks across two lines reads as broken, and the header is the row people
-     navigate by. The tabs give up their width first because they can scroll, and the actions on the right keep
-     theirs.
-
-     The padding answers to --density as well as --uiscale. The header is on screen in every view, so its
-     height is paid on every tab. */
+  /* One line, always. The tabs give up their width first because they can scroll, and the actions keep theirs. */
   .bar {
     display: flex; align-items: center; gap: var(--sp-5);
     padding: calc(11px * var(--uiscale) * var(--density)) var(--row-x);
     flex-wrap: nowrap; min-width: 0;
   }
   .bar > * { flex: none; }
-  /* The tabs give up their width first, as the note above says. `.bar > *` sets
-     every child to `flex: none`, which is what keeps the action buttons their
-     size, but it also caught the nav and pinned it at its full content width, so
-     between 900px and a wide desktop the header ran off the right edge and every
-     view scrolled sideways with it. This wins on specificity and lets the nav
-     shrink and scroll again, which is what its own `overflow-x: auto` is for. */
+  /* `.bar > *` sets every child to `flex: none`, which would pin the nav at its full width too. */
   .bar > nav { flex: 0 1 auto; min-width: 0; }
   .wordmark {
     font-size: var(--fs-3xl); font-weight: 700; letter-spacing: .34em; margin: 0;
@@ -69,9 +54,7 @@
   }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
   .conn.live .dot { background: var(--teal); box-shadow: 0 0 9px var(--teal); }
-  /* Down, the chip is a pill in the room chip's shape, in smaller type than the live chip: the header is
-     already full at a laptop's width, and `reconnecting` is a long word. The dot breathes, because something
-     is happening. */
+  /* Down, the chip is a pill in smaller type, because `reconnecting` is long and the header is full. */
   .conn.down {
     font-size: var(--fs-sm); color: var(--danger-text); white-space: nowrap;
     padding: 6px 12px; border-radius: var(--r-pill);
@@ -86,32 +69,21 @@
     100% { box-shadow: 0 0 0 7px rgba(var(--danger-rgb),0); }
   }
 
-  /* ── changing rooms ─────────────────────────────────────
-     A reload shows the view the markup says (the stack) and then the script puts you back on the one you were
-     reading, so a switch made from the terminals meant watching somebody else's screen draw on the way past.
-     `html.switching` is set by an inline script in the head, before the first paint, so the board underneath is
-     never seen mid-change. Removed once the board is on the right view. */
+  /* Changing rooms. `html.switching` is set by an inline script before the first paint, so the board is not seen
+     mid-change, and removed once the right view is up. */
   #switching { display: none; }
   html.switching #switching {
     display: flex; position: fixed; inset: 0; z-index: 500;
     align-items: center; justify-content: center;
     background: var(--bg-1);
   }
-  /* The board is not merely covered, it is not drawn. A cover over a live board still lets a terminal attach,
-     a poll land and a pane repaint underneath, which is work thrown away and, on a slow machine, a cover that
-     arrives after the flash it was meant to hide. */
+  /* Not drawn at all, because a covered board still attaches, polls and repaints underneath. */
   html.switching body > header,
   html.switching body > main { visibility: hidden; }
   /* The card itself is the wait family's. See `.waitcard` in css/dialogs.css. */
   #switching .s-what b { color: var(--teal); font-weight: 600; }
 
-  /* ── which room ─────────────────────────────────────────
-     Only ever drawn on a hub, which is an atrium that serves this board and holds nothing. It reads as a
-     counter and behaves as a selector: `2/2 rooms` is every machine at once, a name is one machine and the
-     whole board is that machine's atrium.
-
-     Sits beside the connection dot and is styled like it, because they answer neighbouring questions: one says
-     whether the board is live, the other says what it is live to. */
+  /* Which room. Only drawn on a hub. A counter that is also a selector: `2/2 rooms` is every machine, a name is one. */
   .rooms {
     font: 500 var(--fs-xl)/1 var(--mono); color: var(--dim); cursor: pointer;
     display: flex; align-items: center; gap: var(--sp-3);
@@ -254,18 +226,14 @@
     width: min(36rem, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain;
     display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2);
     border: 1px solid var(--stroke); border-radius: var(--r-md);
-    /* --shell-0 and not --bg-1, which is the page. A popover wants the panel colour, and it is the same one
-       #cardmenu uses so the two look like the same kind of thing. An undefined token here resolves to
-       transparent, which reads as a z-index fault: the border and the text draw, and the page shows through. */
+    /* --shell-0, the panel colour #cardmenu uses. --bg-1 is the page. */
     background: var(--shell-0); border: 1px solid var(--stroke);
     box-shadow: 0 14px 40px rgba(var(--shadow-rgb),.55);
   }
   /* `display: flex` above beats the browser's own `[hidden] { display: none }`, because an author rule wins
      over the user agent one whatever the specificity. Without this the menu is never closed. */
   .rooms-menu[hidden] { display: none; }
-  /* One line per room: a state dot, the name, and the meta pushed to the right.
-     The dot carries the state the way the header chip does, so live and offline
-     read at a glance from the same colours. */
+  /* One line per room: a state dot, the name, and the meta on the right. */
   .rooms-menu button {
     display: flex; flex-direction: row; align-items: center; gap: var(--sp-3);
     padding: var(--sp-3) var(--sp-4); border: 0; border-radius: var(--r-sm);
@@ -288,10 +256,7 @@
     font: 500 var(--fs-sm)/1 var(--mono); color: var(--dim); white-space: nowrap;
   }
   .rooms-menu .none { padding: var(--sp-4); font-size: var(--fs-sm); color: var(--dim); line-height: 1.5; }
-  /* The reject affordance on a not-attached row. Dim until the row is hovered,
-     so it is out of the way of the ordinary click and there to reach for when
-     wanted. It carries its own hover so the target it hits is obvious, and it
-     turns danger-coloured because forgetting a room is the destructive one. */
+  /* The reject affordance on a not-attached row. Dim until hovered, and danger-coloured because it forgets the room. */
   .rooms-menu button .roomx {
     flex: none; margin-left: var(--sp-2); width: 1.25rem; height: 1.25rem;
     display: flex; align-items: center; justify-content: center;
@@ -300,9 +265,7 @@
   }
   .rooms-menu button:hover .roomx { opacity: .7; }
   .rooms-menu button .roomx:hover { opacity: 1; color: var(--danger); background: var(--chip); }
-  /* The per-room settings cog on a live row. Sits at the right edge after the host meta, and unlike the reject
-     `x` it stays visible rather than waiting on hover: it is the quick way into one room's own settings, not a
-     rare destructive action. Dim at rest so the room name reads first, and it lifts on hover like a control. */
+  /* The per-room settings cog on a live row. Always visible, dim at rest. */
   .rooms-menu button .roomcog {
     flex: none; margin-left: var(--sp-2); width: 1.25rem; height: 1.25rem;
     display: flex; align-items: center; justify-content: center;
@@ -312,9 +275,7 @@
   .rooms-menu button:hover .roomcog { opacity: .85; }
   .rooms-menu button .roomcog:hover { opacity: 1; color: var(--teal); background: var(--chip); }
 
-  /* ── the room tiles, from js/rooms-dash.js ──────────────────────────────────────────────────────────────
-     One tile per room, three bands side by side, stacked at phone width. Every colour is a skin variable, so a
-     light skin gets light tiles without a rule of its own. */
+  /* The room tiles (js/rooms-dash.js): three bands side by side, stacked at phone width. */
   .rtile {
     display: flex; flex-direction: column; gap: var(--sp-2);
     padding: var(--sp-3); border-radius: var(--r-md); cursor: pointer; text-align: left;
@@ -528,10 +489,7 @@
   .rp-h.warm { background: rgba(var(--warn-rgb), .22); color: var(--warn); } .rp-h.hot { background: rgba(var(--danger-rgb), .3); color: var(--danger-text); }
   @media (max-width: 640px) { .rp-rk-h { grid-template-columns: 1rem 5rem 1fr 3.4rem; } .rp-rk-h .rd-spark, .rp-rk-h .rp-rate, .rp-rk-h .rp-go { display: none; } }
 
-  /* WHICH MACHINE THESE ARE ON, said once above them instead of on every row.
-     A runner, a fixture, a source, a recogniser and an action all belong to one machine, so looking at several
-     machines means several lists rather than one long one with a repeated label near the right edge. The
-     heading is the boundary and the boundary is the point. */
+  /* Which machine these are on, said once above them instead of on every row. */
   .roomgroup {
     margin: var(--vs-4) 0 var(--sp-3);
     font: 600 var(--fs-md)/1 var(--mono); color: var(--teal);
@@ -565,17 +523,8 @@
   body.guestonly main,
   body.guestonly #halted { display: none !important; }
 
-  /* Full width, with no cap. A cap left a third of a wide screen empty while a diff scrolled inside a box.
-
-     main never scrolls. The view inside it does. A scrollbar on main is drawn inside main's padding, over the
-     right edge of whatever is showing, which put it on top of the terminal.
-
-     min-height:0 is what lets main shrink at all. A flex item defaults to its content's height, which pushes
-     the page taller than the window.
-
-     It is a flex column as well as a flex item. The board asked for 100% of main and then sat below the group
-     bar and inside main's padding, so the total was taller by the bar plus the padding. A percentage height
-     cannot see its siblings and flex can. */
+  /* Full width. main never scrolls and the view inside it does, or the scrollbar would lie over a terminal.
+     min-height:0 lets main be shorter than its content. */
   main {
     position: relative; z-index: 1; padding: 20px 26px;
     flex: 1 1 auto; min-height: 0; overflow: hidden;
@@ -595,9 +544,7 @@
      never scrolls, so neither is here. */
   main > #perms,
   main > #runners { overflow-y: auto; overflow-x: hidden; }
-  /* The stack scrolls its list rather than itself, so the filter pills, sort pills and search box stay on
-     screen once there are enough cards to scroll. Inside the scroll box they left the top of the screen
-     exactly when the list got long enough to need them, and the scrollbar ran up past them as well. */
+  /* The stack scrolls its list, so its pills and search box stay on screen. */
   main > #stack {
     display: flex; flex-direction: column; overflow: hidden; gap: 0;
   }
@@ -609,9 +556,7 @@
   #backlog > #newitem-open { align-self: flex-start; }
   #backlog > #backlog-items { flex: 1 1 60%; min-height: 0; overflow-y: auto; overflow-x: hidden; }
   #backlog > #backlog-reports { flex: 0 1 30%; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-  /* The audit and history panes the same way: the heading and the filters stay put and the list scrolls
-     under them. A view left out of both lists above is as tall as its rows, and main clips the rest. A new
-     top-level view goes in one of them. */
+  /* The audit and history panes the same way. A new top-level view goes in one of these two lists, or main clips it. */
   main > #audit,
   main > #chatter,
   main > #history,
@@ -625,36 +570,7 @@
   #chatter > #chatter-list,
   #history > #history-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
   /* ── scrollbars ─────────────────────────────────────── */
-  /* Every scrollbar on the board, in one universal rule, with one carve-out.
-
-     The page has twenty-odd boxes that can scroll: the stack, the perms list, the runners page, each board
-     lane, the file lists, the session switcher, every dialog body, the overlay log, every wide code block, and
-     the nav on a narrow window. Styling them by name styles the five somebody noticed, and the sixteenth
-     arrives as the operating system's grey strip. A new scrolling box inherits this without anybody coming
-     back here.
-
-     The carve-out is `#t-screen *`, the whole terminal subtree, and not `.xterm-viewport`. Read this before
-     narrowing it, because there are two reasons and fixing one still leaves the other:
-
-       1. The fit addon works out how many columns fit by measuring its viewport's scrollbar. Anything that
-          changes that width makes xterm draw rows wider than the box, and the text runs under the bar.
-       2. xterm renders five elements: `.xterm`, `.xterm-viewport`, `.xterm-screen`, the canvases, and
-          `textarea.xterm-helper-textarea`, a 20x20 box parked at the cursor. Excluding the viewport by name
-          left the other four inside the universal rule, and one of them grew a second scrollbar down the right
-          of the terminal beside xterm's own.
-
-     So nothing under `#t-screen` gets a scrollbar from this board. xterm owns its own geometry, and the only
-     thing set on it is at `.xterm-viewport` in terminal.css.
-
-     `scrollbar-color` only paints and cannot move anything, so it is set on `html` and inherits everywhere
-     including the terminal, which is what the terminal wants.
-
-     Firefox reads the two `scrollbar-*` properties and ignores the pseudo elements. Chromium is the other way
-     round. Both are set, and neither is a fallback for the other.
-
-     `:where()` rather than a bare `:not()` is load-bearing. A universal rule has to lose every argument, and
-     three places hide their bar with `scrollbar-width: none`. A plain `*:not(.xterm-viewport)` carries the
-     specificity of the class inside it and outranks all of them. `:where()` scores zero. */
+  /* Every scrollbar on the board, in one universal rule, so a new scrolling box needs nothing. */
   html { scrollbar-color: var(--stroke-dim) transparent; }
   *:where(:not(#t-screen, #t-screen *)) { scrollbar-width: thin; }
   *:where(:not(#t-screen, #t-screen *))::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -672,10 +588,7 @@
      theme. */
   *:where(:not(#t-screen, #t-screen *))::-webkit-scrollbar-corner { background: transparent; }
 
-  /* Room for the bar on the boxes whose content reaches their right edge. A scrollbar is drawn inside the
-     padding box, so without this a row's border sits under it. The space is not claimed back with a negative
-     margin, because main clips and a box wider than main loses the strip the bar is in along with the last of
-     the content. */
+  /* Room for the bar on the boxes whose content reaches their right edge. No negative margin: main clips. */
   #stack-list,
   #audit-list,
   #chatter-list,

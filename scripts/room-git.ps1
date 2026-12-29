@@ -1,8 +1,7 @@
-# Git for a room, run from THIS side: the clone is made by PUSH, and its work comes back by FETCH.
+# Git for a room, run from this side: the clone is made by push, and its work comes back by fetch.
 #
-# SUPERSEDED for init, push-base and fetch by `atrium rooms git sync <room> --init` and `atrium rooms git collect
-# <room>`, and by the hub doing both on its own timers. See docs/fabric/git-sync-design.md (f-019). worktree and remove
-# stay here until stage 2.
+# `atrium rooms git sync <room> --init` and `atrium rooms git collect <room>` do init, push-base and fetch, and the hub
+# does both on its own timers. See docs/fabric/git-sync-design.md.
 #
 #   pwsh -File scripts\room-git.ps1 init      m1mini [-Target user@host] [-Repo <path>] [-Path <remote path>]
 #   pwsh -File scripts\room-git.ps1 init      m1mini -Check [-Path <remote path>] [-From claude/main]
@@ -11,44 +10,37 @@
 #   pwsh -File scripts\room-git.ps1 worktree  m1mini fb02-proof [-Base hub-main] [-Root <remote dir>]
 #   pwsh -File scripts\room-git.ps1 remove    m1mini [-Force]   undo init, keeping the clone when it holds unpushed work
 #
-# WHY PUSH. A room holds no GitHub credential and has no route back to this machine, so a private repository
-# cannot be cloned there. The operator's own ssh reaches the room already, so this side makes the repository on the
-# remote (`git init`) and pushes into it. The remote needs no credential and no route back.
+# A room holds no GitHub credential and has no route back to this machine, so a private repository cannot be cloned
+# there. This side makes the repository on the remote (`git init`) and pushes into it over the operator's own ssh.
 #
-# THE SHAPE, per room:
+# The shape, per room:
 #   remote clone     ~/git/github/<owner>/<repo>  (Windows: $HOME\git\github\<owner>\<repo>), owner and repo read
 #                    from this repository's origin URL. receive.denyCurrentBranch=updateInstead, so a push to the
 #                    branch that is checked out moves the work tree, and is refused when the work tree is dirty.
-#   hub-main         the branch the clone has checked out. It MIRRORS claude/main here (push-base, force), tracks
+#   hub-main         the branch the clone has checked out. It mirrors claude/main here (push-base, force), tracks
 #                    nothing, and nobody commits on it.
 #   worktrees        <clone>-worktrees/<name> on branch claude/<name>, off hub-main. A sibling of the clone, never
 #                    inside its work tree. The path it prints is the `cwd` for `atrium_launch room=<room>`.
 #   a git remote     `<room>` in this repository, url ssh://<host>/<absolute path>. Shared by every worktree of this
 #                    repository, because a remote is repository config.
-#   coming back      `fetch` brings the room's claude/* branches to refs/remotes/<room>/claude/*. The Release
-#                    department merges those here. THIS SCRIPT NEVER MERGES.
+#   coming back      `fetch` brings the room's claude/* branches to refs/remotes/<room>/claude/*. This script never
+#                    merges.
 #
-# ALL GIT LIVES HERE, run by an operator or a director. The atrium binary never learns git or makes a worktree
-# (docs/fabric/remote-launch.md section 3).
+# The remote runs plain `sh -s` on Unix and Windows PowerShell 5.1 (-EncodedCommand) on Windows. Only git is needed
+# there. When git is missing on macOS or Linux the script names the install (they need sudo or xcode-select) and stops
+# with exit 3.
 #
-# THE REMOTE runs plain `sh -s` on Unix and Windows PowerShell 5.1 (-EncodedCommand) on Windows, the way
-# provision-room.ps1 does. No pwsh is needed there, only git. When git is missing on macOS or Linux the script names the
-# install (they need sudo or xcode-select) and stops with exit 3.
+# On a Windows remote with no git, `init` installs MinGit itself: the latest git-for-windows release (or -GitVersion
+# 2.56.0), its zip downloaded here, checked against the SHA256 the release publishes, copied over, checked again there,
+# unpacked to ~\.local\git and ~\.local\git\cmd put on the user's Path. Step line: `room-git git done MinGit <version>
+# ...`. `init -Check` installs nothing and reports git as missing. `remove` takes the clone, not git.
 #
-# GIT ON A BARE WINDOWS BOX. A Windows remote with no git has no winget and no admin over ssh either, so `init` installs
-# MinGit itself: the latest git-for-windows release (or -GitVersion 2.56.0), its zip for the remote's architecture
-# downloaded HERE, checked against the SHA256 the release publishes, copied over, checked again there, unpacked to
-# ~\.local\git and ~\.local\git\cmd put on the user's Path. Nothing is pinned silently, and a zip that does not match is
-# never unpacked. Step line: `room-git git done MinGit <version> ...`. A rerun finds git and says `ok`. `init -Check`
-# installs nothing and reports git as missing. Nothing undoes it (`remove` takes the clone, not git).
+# git-over-ssh runs `git-upload-pack '<path>'` in the ssh server's default shell. That works in PowerShell and cannot
+# work in cmd, which does not understand single quotes. remote.<room>.uploadpack and receivepack are set to `git
+# upload-pack` and `git receive-pack`, so only git.exe has to be on the PATH the ssh session gets. The url is scp-style,
+# `host:C:/Users/...`, because an ssh:// url sends `/C:/Users/...`, which git on Windows does not resolve.
 #
-# WINDOWS REMOTES. git-over-ssh runs `git-upload-pack '<path>'` in the ssh server's default shell. That works in
-# PowerShell, which is what a stock OpenSSH for Windows install uses here. It cannot work in cmd, which does not
-# understand single quotes. remote.<room>.uploadpack and receivepack are set to `git upload-pack` and
-# `git receive-pack`, so only git.exe has to be on the PATH the ssh session gets. The url is scp-style, `host:C:/Users/...`,
-# because an ssh:// url sends `/C:/Users/...` and git on Windows does not resolve that.
-#
-# ONE LINE PER STEP, the same shape as provision-room.ps1, prefixed room-git:
+# One line per step, prefixed room-git:
 #
 #   room-git <step> <status> <detail>
 #
@@ -63,11 +55,11 @@
 #   4  a remote step failed: init, config, checkout or worktree
 #   5  a push or fetch failed, most often a remote work tree that is dirty: see the output under the fail line
 #
-# init -Check WRITES NOTHING, here or there, so it is safe against a room in use. It reports one line per fact:
+# init -Check writes nothing, here or there, so it is safe against a room in use. It reports one line per fact:
 # remote (the git remote is an ssh url), git (on the remote, and Git for Windows on Windows: a Cygwin or MSYS git
 # counts as missing), clone (present, receive.denyCurrentBranch=updateInstead), checkout (hub-main is checked out),
 # fresh (hub-main there equals -From here), and a warn when the clone's work tree is dirty. Every fail names its fix.
-# Its exit codes are its own, and scripts/room-check.ps1 calls exactly this:
+# Its exit codes are its own, and scripts/room-check.ps1 reads them:
 #   0  every fact holds
 #   1  a local problem, as above
 #   2  ssh could not reach the target
@@ -159,7 +151,7 @@ $Repo = (Resolve-Path -LiteralPath $Repo).Path
 $sshBase = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=25') + $SshOption
 . (Join-Path $PSScriptRoot 'room-mingit.ps1')
 
-# SCP FROM BESIDE SSH, when it was not named, as provision-room.ps1 does: Git's own scp runs its own ssh.
+# scp from beside ssh, when it was not named: Git's own scp runs its own ssh.
 if (-not $PSBoundParameters.ContainsKey('Scp')) {
     $sshPath = (Get-Command $Ssh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     if ($sshPath) {
@@ -186,10 +178,9 @@ $script:remoteOS = $null
 # and pwsh untouched. Unix gets the script on stdin to `sh -s`, so nothing in it meets the login shell's quoting.
 function Invoke-Remote {
     param([string] $script, [string] $sshTarget = $script:sshTarget)
-    # THE ROOM'S OWN TOOLCHAIN, when room-toolchain.ps1 recorded one, so this git is the git the room's workers run. The
-    # machine Path alone can put a Cygwin git first, and a worktree that git adds has a /cygdrive/c/... gitfile that Git
-    # for Windows cannot resolve (seen on sg3: `git status` failed in it). Then git's own folder first, because git finds
-    # its children on PATH and a Cygwin git exits 127 without it.
+    # The room's own toolchain, when room-toolchain.ps1 recorded one, because the machine Path alone can put a Cygwin
+    # git first, and Git for Windows cannot resolve the /cygdrive/c/... gitfile it writes. Then git's own folder first,
+    # because git finds its children on PATH.
     $pre = "`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n" +
         "`$g = (Get-Command git -ErrorAction SilentlyContinue).Source; if (`$g) { `$env:Path = (Split-Path -Parent `$g) + ';' + `$env:Path }`n"
     Invoke-RemoteScript -Script $script -Target $sshTarget -Os $script:remoteOS -WinPrefix $pre -ErrorPref 'Continue'
@@ -333,9 +324,8 @@ function Get-ClonePath {
 # ── init ────────────────────────────────────────────────────────────────────
 
 function Invoke-PushBase {
-    # HUB-MAIN MIRRORS CLAUDE/MAIN AND NOTHING ELSE. Every worker on the room branches from it, so pointing it at an
-    # unmerged department branch starts every other department's workers on work that has not landed (sg3, 09-29).
-    # The refusal without -Force is at the top, before init writes anything.
+    # hub-main mirrors claude/main and nothing else, because every worker on the room branches from it. The refusal
+    # without -Force is at the top, before init writes anything.
     if ($From -ne 'claude/main') {
         Step 'push-base' 'warn' "-Force: hub-main on $Room will mirror $From, not claude/main. every worker there branches from it"
     }
@@ -421,7 +411,7 @@ if (-not ((Test-Path -LiteralPath (Join-Path $x 'git-http-backend.exe')) -or (Te
     if ($clone -eq '~') { $clone = $home_ } elseif ($clone.StartsWith('~/')) { $clone = $home_ + $clone.Substring(1) }
     if ($clone -notmatch '^(/|[A-Za-z]:/)') { Fail 'repo' 1 "the remote path must be absolute: $clone" }
 
-    # The clone, READ ONLY: no git init, no config, no checkout.
+    # The clone, read only: no git init, no config, no checkout.
     $c = if ($script:remoteOS -eq 'windows') {
         "`$C = $(Quote-Ps $clone)`n" + @'
 if (-not (Test-Path -LiteralPath (Join-Path $C '.git'))) { 'clone=missing'; exit 0 }
@@ -499,7 +489,7 @@ function Invoke-Init {
     if ($existing -and $existing.Path -and -not $Path) { $clone = $existing.Path }
     if ($clone -notmatch '^(/|[A-Za-z]:/)') { Fail 'repo' 1 "the remote path must be absolute: $clone" }
 
-    # THE REPOSITORY ON THE REMOTE. HEAD stays on an unborn branch until hub-main has been pushed.
+    # The repository on the remote. HEAD stays on an unborn branch until hub-main has been pushed.
     $s = if ($script:remoteOS -eq 'windows') {
         "`$C = $(Quote-Ps $clone)`n" + @'
 New-Item -ItemType Directory -Force -Path $C | Out-Null
@@ -529,9 +519,8 @@ if [ "$(git config receive.denyCurrentBranch 2>/dev/null)" = updateInstead ]; th
     elseif ($kv.config -eq 'changed') { Step 'repo' 'done' "$clone existed, receive.denyCurrentBranch is now updateInstead" }
     else { Step 'repo' 'ok' "$clone" }
 
-    # THE REMOTE HERE. The host is what ssh was told, so an alias keeps working. The path is absolute, since `~` in
-    # an ssh:// url is not portable. A Windows remote is host:DRIVE:/Users/..., since an ssh:// url sends /C:/Users/...,
-    # which git on Windows does not resolve.
+    # The remote here. The host is what ssh was told, so an alias keeps working. The path is absolute, since `~` in an
+    # ssh:// url is not portable.
     $url = if ($script:remoteOS -eq 'windows') { "$($script:sshTarget):$clone" } else { "ssh://$($script:sshTarget)$clone" }
     if (-not $existing) {
         $a = Invoke-Git @('remote', 'add', $Room, $url)
@@ -545,9 +534,8 @@ if [ "$(git config receive.denyCurrentBranch 2>/dev/null)" = updateInstead ]; th
         Step 'remote' 'ok' "$Room = $url"
     }
     if ($script:remoteOS -eq 'windows') {
-        # A WRAPPER, because git's children are found on PATH and the ssh session's PATH may not hold git's folder
-        # (measured on sg3, a Cygwin git: receive-pack ran, its unpack-objects child exited 127). The wrapper puts
-        # git's own folder first, then runs git. It is one small .cmd in ~\.room-git, and PowerShell runs it.
+        # A wrapper, because git's children are found on PATH and the ssh session's PATH may not hold git's folder. It
+        # is one small .cmd in ~\.room-git that puts git's own folder first, then runs git.
         $w = Invoke-Remote @'
 $g = (Get-Command git).Source
 $d = Split-Path -Parent $g
@@ -571,8 +559,7 @@ if (-not (Test-Path $f) -or (Get-Content $f -Raw) -ne $body) { [IO.File]::WriteA
 
     Invoke-PushBase
 
-    # HUB-MAIN CHECKED OUT, tracking nothing. A push cannot move a branch that is not checked out, so this is what
-    # makes the next push-base reach the work tree.
+    # hub-main checked out, tracking nothing, because a push reaches the work tree only of a branch that is checked out.
     $c = if ($script:remoteOS -eq 'windows') {
         "`$C = $(Quote-Ps $clone)`n" + @'
 Set-Location $C
@@ -684,10 +671,10 @@ echo worktree=done
 
 # ── remove ──────────────────────────────────────────────────────────────────
 
-# Invoke-Remove undoes init: the clone on the remote (and <clone>-worktrees, and ~\.room-git on Windows), then the
-# git remote here. THE CLONE MAY HOLD WORK THAT EXISTS NOWHERE ELSE, so it goes only when every branch and stash in it
-# is on this machine, and its work tree and worktrees are clean. Otherwise it stays, the remote here stays with it
-# (it is how the work gets fetched), and a warn line names what kept it and the command that removes it anyway.
+# Invoke-Remove undoes init: the clone on the remote (and <clone>-worktrees, and ~\.room-git on Windows), then the git
+# remote here. The clone goes only when every branch and stash in it is on this machine, and its work tree and worktrees
+# are clean. Otherwise it stays, with the remote here, and a warn line names what kept it and the command that removes
+# it anyway.
 function Invoke-Remove {
     if (-not $existing) { Step 'remote' 'skip' "this repository has no remote called $Room, so there is nothing of init to undo"; return }
     $clone = Get-ClonePath
@@ -741,8 +728,7 @@ done
     if ($kept) { Step 'clone' 'warn' "-Force: removing $clone although $($kept -join '; ')" }
 
     if (-not $gone) {
-        # ONLY UNDER THE REMOTE HOME. The path came from a git remote url, and a delete keyed on it should not be able
-        # to reach outside where init put things by default.
+        # Only under the remote home, because the path came from a git remote url.
         $s = if ($script:remoteOS -eq 'windows') {
             "`$C = $(Quote-Ps $clone)`n" + @'
 $h = $HOME -replace '\\', '/'

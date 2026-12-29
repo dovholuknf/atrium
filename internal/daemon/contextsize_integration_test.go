@@ -43,7 +43,7 @@ func withTranscript(t *testing.T, d *Daemon, card *store.Task) func(tokens int64
 		if _, err := f.WriteString(line); err != nil {
 			t.Fatal(err)
 		}
-		f.Close()
+		_ = f.Close()
 	}
 }
 

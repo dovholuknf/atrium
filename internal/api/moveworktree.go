@@ -12,11 +12,10 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/rules"
 )
 
-// MoveWorktree is room B's half of carrying a card's branch on a move: the repo is found or cloned as POST /v1/new
-// does, the bundle is fetched into refs/heads/<branch> fast-forward only, and the worktree is made at this room's own
-// layout. With fromRemote the branch is made at tip from what a remote of this clone has. With no bundle the branch is made at base, a commit origin has. A branch that already has a worktree here
-// answers that worktree. branchCreated says the branch was not here before, so an undo deletes it.
-func (s *Server) MoveWorktree(ctx context.Context, slug, branch, base string, bundle []byte, tip string, fromRemote bool) (path string, created, branchCreated bool, status int, err error) {
+// MoveWorktree is the receiving room's half of carrying a card's branch: find or clone the repo, fetch the bundle
+// fast-forward only, make the worktree. fromRemote makes the branch at tip, no bundle makes it at base. branchCreated
+// lets an undo delete it. place names the new worktree's folder, see branchOpts.
+func (s *Server) MoveWorktree(ctx context.Context, slug, branch, base string, bundle []byte, tip string, fromRemote bool, place func(clone string) (string, error)) (path string, created, branchCreated bool, status int, err error) {
 	slug = strings.Trim(strings.TrimSpace(slug), "/")
 	if !rules.RepoSlug(slug) {
 		return "", false, false, http.StatusBadRequest, errors.New("repo is host/org/repo")
@@ -38,7 +37,7 @@ func (s *Server) MoveWorktree(ctx context.Context, slug, branch, base string, bu
 		if err != nil {
 			return "", false, false, http.StatusInternalServerError, err
 		}
-		defer os.Remove(f.Name())
+		defer func() { _ = os.Remove(f.Name()) }()
 		_, werr := f.Write(bundle)
 		if cerr := f.Close(); werr == nil {
 			werr = cerr
@@ -75,7 +74,7 @@ func (s *Server) MoveWorktree(ctx context.Context, slug, branch, base string, bu
 			return "", false, false, http.StatusConflict, err
 		}
 	}
-	res, status, err := s.branchWorktreeFrom(ctx, p, host, org, repo, branch, false, branchOpts{})
+	res, status, err := s.branchWorktreeFrom(ctx, p, host, org, repo, branch, false, branchOpts{place: place})
 	if err != nil {
 		return "", false, false, status, err
 	}

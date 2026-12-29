@@ -4,13 +4,15 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/small"
 )
 
 // An ssh stream, from a person on this machine to another room's sshd, through the hub.
@@ -63,9 +65,7 @@ func (d *Service) HandleStreamStatus(w http.ResponseWriter, r *http.Request) {
 // handleStream is `POST /stream`, `{"room": ...}` in the X-Atrium-Room header, upgraded to raw bytes.
 func (d *Service) HandleStream(w http.ResponseWriter, r *http.Request) {
 	refuse := func(status int, msg string) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		small.WriteJSONErr(w, status, errors.New(msg))
 	}
 	if !LoopbackPeer(r) {
 		refuse(http.StatusForbidden, "ssh streams are opened from this machine only")
@@ -93,19 +93,19 @@ func (d *Service) HandleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	hj, ok := w.(http.Hijacker)
 	if !ok {
-		up.Close()
+		_ = up.Close()
 		refuse(http.StatusInternalServerError, "this connection cannot be taken over")
 		return
 	}
 	c, rw, err := hj.Hijack()
 	if err != nil {
-		up.Close()
+		_ = up.Close()
 		return
 	}
 	_ = c.SetDeadline(time.Time{})
 	if _, err := io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: "+StreamUpgrade+"\r\n\r\n"); err != nil {
-		c.Close()
-		up.Close()
+		_ = c.Close()
+		_ = up.Close()
 		return
 	}
 	// The hub counts and audits. This hop only joins two connections, with half close, and the hub's own linger bound

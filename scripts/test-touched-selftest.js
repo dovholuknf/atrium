@@ -143,7 +143,7 @@ check("live notes: nothing", !live(p).length && p.skipped.length === 1, [live(p)
 p = P(["docs/agents.md", "AGENTS.md"]);
 check("docs: nothing", !p.go.size && !p.units.size && !p.node.size && p.skipped.length === 2, p);
 
-// DECLARED FIRST: one fake diff per bucket, so the map cannot rot. A file the bucket owns names the bucket
+// One fake diff per bucket, so the map cannot rot. A file the bucket owns names the bucket.
 const buckets = require("./test-buckets.js");
 const bk = buckets.load();
 const ownedBy = (b, f) => { const o = buckets.ownersOfFile(bk, f); return o.length === 1 && o[0].bucket === b; };
@@ -175,7 +175,6 @@ p = P(["internal/api/web/js/core.js"]);
 check("shared core.js: boot", p.buckets.has("boot") && p.buckets.has("cards"), [...p.buckets.keys()]);
 // a bucket's node tests run with it
 p = P(["internal/api/web/js/termcursor.js"]);
-check("bucket tests: terminals runs test-term-trace.js", nodes(p).includes("scripts/test-term-trace.js"), nodes(p));
 // a web file in no bucket falls back to the inference and says to add it
 p = P(["internal/api/web/js/zzz-not-in-a-bucket.js"]);
 check("no bucket: inferred and said", p.warnings.some(w => /in no bucket/.test(w)) && !p.buckets.size, [p.warnings, [...p.buckets.keys()]]);

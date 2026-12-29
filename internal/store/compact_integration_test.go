@@ -22,7 +22,9 @@ func legacyStore(t *testing.T, cards, eventsPerCard int) (string, []string) {
 	if _, err := raw.Exec("CREATE TABLE legacy (a TEXT)"); err != nil {
 		t.Fatal(err)
 	}
-	raw.Close()
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	s, err := Open(path)
 	if err != nil {
@@ -60,7 +62,7 @@ func eventRows(t *testing.T, path string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	var n int64
 	if err := db.QueryRow(`SELECT COUNT(*) FROM event`).Scan(&n); err != nil {
 		t.Fatal(err)
@@ -96,7 +98,7 @@ func TestCompactCopiesEverythingAndSwitchesMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("copy does not open as a store: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if !s.IncrementalVacuumOn() {
 		t.Fatal("copy is not in incremental auto_vacuum mode")
 	}
@@ -123,7 +125,7 @@ func TestCompactWindowAndDropKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	for _, id := range ids {
 		got, err := s.Events(id, 0)
 		if err != nil {
@@ -149,7 +151,7 @@ func TestCompactRefusesAnOpenDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	// A room reads and writes while it runs; do the same so it holds its locks.
 	if _, err := s.List(); err != nil {
 		t.Fatal(err)

@@ -28,7 +28,7 @@ func newBacklogRig(t *testing.T) *backlogRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	t.Cleanup(func() { p.WaitWork(10 * time.Second) })
 	p.SetBacklog(st)
 	x := &backlogRig{p: p, feed: &sub{ch: make(chan wire.Event, 16)}}

@@ -76,12 +76,14 @@ func reopenWithSettings(t *testing.T, kv map[string]string) (*Store, string) {
 			t.Fatal(err)
 		}
 	}
-	first.Close()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s, err := Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s, dbPath
 }
 
@@ -195,7 +197,7 @@ func TestRollOffPreservedInFileSink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s2.Close()
+	defer func() { _ = s2.Close() }()
 	hot, err := s2.Events(task.ID, 0)
 	if err != nil {
 		t.Fatal(err)

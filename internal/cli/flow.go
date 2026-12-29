@@ -14,9 +14,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
 
-// `atrium flow`: the merge flow kept on the hub, what atrium_flow did, over /_hub/flow. Like `atrium backlog` it asks
-// the hub's board, and from another room it asks through this room's link, which stamps who is asking. Roles, the
-// repo, the mock stages and the epoch are written only on the hub's machine. See internal/link/flow.go.
+// `atrium flow`: the merge flow kept on the hub, over /_hub/flow, or through this room's link from another room. Roles,
+// the repo, the mock stages and the epoch are written only on the hub's machine. See internal/link/flow.go.
 
 func flowCmd() *cobra.Command {
 	c := &cobra.Command{

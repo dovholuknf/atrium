@@ -35,13 +35,8 @@ func runnerPID() int {
 	return 0
 }
 
-// argv0Base is the lowercased basename of a process's argv[0], or "" when it
-// cannot be read.
-//
-// The name from procInfo is not enough on its own: the native claude install
-// is a file named for its version, so P_comm says "2.1.285" while argv[0] says
-// "claude". Only asked when the name did not match, so node and the shells in
-// between cost nothing extra.
+// argv0Base is the lowercased basename of a process's argv[0], or "". The native claude install is a file named for its
+// version, so only argv[0] says "claude".
 func argv0Base(pid int) string {
 	raw, err := unix.SysctlRaw("kern.procargs2", pid)
 	if err != nil || len(raw) < 4 {
@@ -67,10 +62,8 @@ func argv0Base(pid int) string {
 	return strings.ToLower(arg)
 }
 
-// procInfo reads a process's lowercased name and parent from the kernel.
-//
-// P_comm is NUL terminated and the kernel truncates it to 16 bytes, which is
-// long enough for every name in runnerNames.
+// procInfo reads a process's lowercased name and parent from the kernel. P_comm is cut to 16 bytes, enough for every
+// name in runnerNames.
 func procInfo(pid int) (name string, parent int, ok bool) {
 	kp, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
 	if err != nil {

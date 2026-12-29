@@ -17,13 +17,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The room's half of the hub file drop. The hub's `atrium drop get` sends the bytes of a drop file here, over the link, and
-// this writes them inside the card the tool was called from.
-//
-// NOT THROUGH UPLOAD. Upload follows paste_keep, and in scrap mode it writes to ScrapDir, which is outside the card.
-// This always resolves against the card's own directory with safepath.Contained, before and after it creates
-// anything, and it takes a destination the caller chose, which makes it the second endpoint in atrium that needs
-// containment to be right.
+// The room's half of the hub file drop. Not through upload, which in scrap mode writes outside the card: the caller's
+// destination is contained before and after anything is made.
 
 // dropRoot is the card's directory, or why there is not one to write into. The same three refusals uploadTargetIn
 // gives, without making `.atrium/incoming`, which a drop with a destination has no use for.
@@ -60,9 +55,7 @@ func destEscapes(dest string) bool {
 	return false
 }
 
-// dropIn takes raw bytes and writes them into the card.
-//
-//	PUT /v1/tasks/{id}/files/drop?name=&dest=&replace=
+// dropIn takes raw bytes and writes them into the card: PUT /v1/tasks/{id}/files/drop?name=&dest=&replace=
 func (s *Server) dropIn(w http.ResponseWriter, r *http.Request) {
 	task, err := s.st.Get(r.PathValue("id"))
 	if err != nil {
@@ -143,8 +136,7 @@ func (s *Server) dropIn(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.AppendEvent(task.ID, store.EventNotified, map[string]any{
 		"by": "drop", "files": []string{path},
 	}); err != nil {
-		// THE FILE IS ALREADY WRITTEN, so a failed event is logged and the answer is still 200. A 500 here would
-		// make the caller retry a drop that landed.
+		// The file is already written, so a failed event is only logged: a 500 would make the caller retry.
 		log.Printf("drop: %s was written but its event was not: %v", logLine(path), err)
 	}
 	rel, _ := realRelative(task.Worktree, target)
@@ -153,9 +145,8 @@ func (s *Server) dropIn(w http.ResponseWriter, r *http.Request) {
 
 var errDropEmpty = errors.New("an empty file was sent, nothing was saved")
 
-// writeDrop copies body to target. Without replace the file is made exclusively, so a file already there is
-// os.ErrExist. With it the bytes go to a temp file beside the target and are renamed over it, so a reader never sees
-// half a file. Whatever was written is removed on a failure, and an empty body writes nothing.
+// writeDrop copies body to target. Without replace an existing file is os.ErrExist. With it the bytes are renamed over
+// it, so a reader never sees half a file.
 func writeDrop(body io.Reader, target string, replace bool) error {
 	dst := target
 	if replace {

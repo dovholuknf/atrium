@@ -1,10 +1,5 @@
-// Check the runner setup chip and dialog, against the real page, without a browser.
-//
-// The setup report rides on each runner row and the board draws it. None of the
-// ways this breaks is a syntax error: a dialog id that moved, a chip that stops
-// being drawn, a fix button that posts somewhere else, or an explained fix that
-// loses its command. So the functions are pulled out of the page and RUN
-// against a fake row, and what they draw is checked.
+// Check the runner setup chip and dialog, without a browser. The functions are pulled out of the page and run against a
+// fake row, and what they draw is checked.
 const fs = require("fs");
 const vm = require("vm");
 

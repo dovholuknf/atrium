@@ -34,7 +34,7 @@ func newOcFix(t *testing.T, session string, out func() ([]byte, error)) *ocFix {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	if _, err := st.SaveHarness(store.Harness{ID: "opencode", Label: "opencode", Enabled: true, Cmd: "opencode"}); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestOpencodeOneExportInFlightAndCached(t *testing.T) {
 	f.d.hk.opencodeTTL = time.Minute
 	done := make(chan struct{})
 	for i := 0; i < 8; i++ {
-		go func() { f.d.repliesFor(f.card, 3); done <- struct{}{} }()
+		go func() { _, _ = f.d.repliesFor(f.card, 3); done <- struct{}{} }()
 	}
 	for i := 0; i < 8; i++ {
 		<-done

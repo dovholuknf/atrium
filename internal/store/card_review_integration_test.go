@@ -16,12 +16,14 @@ func TestReviewMigrationIsRecordedAndReopensClean(t *testing.T) {
 	if err := s.ReviewStart("c1", "main", "abc", "[]"); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s, err = Open(path)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if r, err := s.ReviewOf("c1"); err != nil || r.Base != "main" {
 		t.Fatalf("%+v %v", r, err)
 	}

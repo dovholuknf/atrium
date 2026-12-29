@@ -57,7 +57,9 @@ func TestOpenRefusesAFileThatIsNotADatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s, err := Open(path); err == nil {
-		s.Close()
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
 		t.Fatal("a file of rubbish opened as the room's store")
 	}
 }

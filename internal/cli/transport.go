@@ -17,16 +17,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// Choosing a transport, on both sides.
-//
-// The whole point of the shape `internal/link` asks for is that this file is
-// the only place that knows there is more than one. A hub gets a
-// `net.Listener`, a room gets something that returns a `net.Conn`, and nothing
-// else in the atrium or the room can tell them apart.
+// Choosing a transport, on both sides. Only this file knows there is more than one.
 
 // zitiIdentity is the identity file, set by the hub command's --identity flag.
-// A package variable because both the hub and the room need it and cobra binds
-// flags to addresses rather than returning them.
 var zitiIdentity string
 
 // transports is what `--transport` accepts, in the order they are worth using.
@@ -41,18 +34,7 @@ type hubSide struct {
 	// enrol is nil for a transport that carries its own identity.
 	enrol func(conn net.Conn, br *bufio.Reader) (string, error)
 	auth  func(net.Conn) bool
-	// joinString wraps up a paste-able line for ONE NAMED ROOM.
-	//
-	// The name and the secret both come from the hub's store, which is the only
-	// thing that can say which room a credential belongs to. This assembles
-	// what the transport adds: an address and a fingerprint, or a service, or a
-	// share.
-	//
-	// The secret is ignored by every transport that carries its own identity,
-	// and the name never is. Under zrok private the hub knows a connection came
-	// through its own share and not who sent it, so the name is the only thing
-	// standing between two rooms on one share and either of them being the
-	// other.
+	// joinString makes a paste-able line for one named room: the store's name and secret, with what the transport adds.
 	joinString func(name, secret string) (string, error)
 	// release is called on the way out. Only zrok has anything to release.
 	release func()
@@ -71,19 +53,14 @@ type hubSide struct {
 
 func (s *hubSide) on() bool { return s.enabled == nil || s.enabled() }
 
-// openHub prepares one side of one transport.
-//
-// `spend` answers a join secret with the room the hub minted it for. It comes
-// from the hub's store and is handed in here rather than reached for, because
-// `internal/link` must not learn that the hub has a database.
+// openHub prepares one side of one transport. `spend` answers a join secret with its room. It is passed in because
+// `internal/link` does not know the hub has a database.
 func openHub(kind string, keys linktransport.Keys, linkAddr, advertise, service string,
 	spend func(string) (string, error)) (*hubSide, error) {
 	switch kind {
 	case "", "direct":
-		// THE ADDRESS A ROOM DIALS, resolved once. A wide --link with no
-		// --link-advertise is refused here rather than minting a loopback token
-		// that fails for every remote room. This same address names the hub in
-		// its certificate, so a room dialling it can pin what the hub proves.
+		// The address a room dials, which also names the hub in its certificate. A wide --link with no --link-advertise
+		// is refused.
 		adv, err := advertiseFor(linkAddr, advertise)
 		if err != nil {
 			return nil, err
@@ -121,8 +98,8 @@ func openHub(kind string, keys linktransport.Keys, linkAddr, advertise, service 
 		return &hubSide{
 			kind: "ziti", path: wire.Path{Transport: "ziti", Service: service},
 			listen: overlayListen(z.Listen, d, "ziti"),
-			// THE CERTIFICATE NAMES THE ROOM, as it does over direct. The overlay
-			// decides only who may reach this service, so enrolment runs inside it.
+			// The overlay only decides who may reach this service. The certificate names the room, so enrolment runs
+			// inside it.
 			enrol: d.ServeEnrolment,
 			auth:  linktransport.OverlayAuthenticated,
 			joinString: func(name, secret string) (string, error) {
@@ -139,17 +116,8 @@ func openHub(kind string, keys linktransport.Keys, linkAddr, advertise, service 
 		kind, strings.Join(transports, ", "))
 }
 
-// overlayDirect is the direct transport's half a hub over an overlay borrows: its
-// certificate authority and its enrolment. No address, because the overlay
-// supplies the listener. A hub that was ziti-only now keeps the same key directory
-// a direct hub keeps.
-//
-// The hub certificate names no host: a room's `clientTLS` checks the issuer and
-// ignores the address, so no name matters over an overlay.
-//
-// AN AUTHORITY ALREADY THERE IS LEFT ALONE. `EnsureCA` re-mints the hub's own
-// certificate against the hosts it is given, and a hub serving direct beside the
-// overlay minted it with the hosts direct needs.
+// overlayDirect is the direct transport's certificate authority and enrolment, for a hub over an overlay. The hub
+// certificate names no host, because a room checks the issuer and ignores the address.
 func overlayDirect(keys linktransport.Keys, spend func(string) (string, error)) (linktransport.Direct, error) {
 	if _, _, err := keys.CA(); err != nil {
 		if err := keys.EnsureCA(nil); err != nil {
@@ -159,9 +127,7 @@ func overlayDirect(keys linktransport.Keys, spend func(string) (string, error)) 
 	return linktransport.Direct{Keys: keys, Spend: spend}, nil
 }
 
-// hubSet is a hub on every transport `--transport` named, at once. The first is
-// the primary: join strings are minted for it, and a hub on one transport is a
-// set of one.
+// hubSet is a hub on every transport `--transport` named, at once. Join strings are minted for the first.
 type hubSet struct {
 	sides []*hubSide
 }
@@ -218,9 +184,8 @@ func (s hubSet) overlay() bool {
 	return false
 }
 
-// auth is `Hub.Authenticated` for the whole set. One side keeps its own. More
-// than one with an overlay takes the overlay's, which asks the certificate of a
-// direct connection exactly as direct does.
+// auth is `Hub.Authenticated` for the whole set. An overlay's also asks a direct connection for its certificate, so it
+// serves for both.
 func (s hubSet) auth() func(net.Conn) bool {
 	if len(s.sides) == 1 || !s.overlay() {
 		return s.primary().auth
@@ -252,8 +217,8 @@ func (s hubSet) paths(order []string) []wire.Path {
 	return linktransport.Arrange(out, order)
 }
 
-// hubOrder reads the hub's order from its store. A stored order that no longer
-// parses is the default, because a typo must not leave rooms with no list.
+// hubOrder reads the hub's order from its store. One that no longer parses is the default, so a typo leaves no room
+// without a list.
 func hubOrder(read func() (string, error)) []string {
 	v, err := read()
 	if err != nil {
@@ -266,12 +231,8 @@ func hubOrder(read func() (string, error)) []string {
 	return order
 }
 
-// overlayListen wraps an overlay's ROOM-LINK listener so it serves certificate
-// rooms and, until the operator says otherwise, rooms on the old path.
-//
-// ONLY THIS LISTENER. The board is served over an overlay by a different
-// listener, built under internal/daemon and by the board share in atrium_run.go,
-// and neither goes through here: a browser has no client certificate.
+// overlayListen wraps an overlay's room-link listener, so it serves certificate rooms and, until the operator says
+// otherwise, rooms on the old path. Never the board's listener: a browser has no client certificate.
 func overlayListen(inner func() (net.Listener, error), d linktransport.Direct, transport string) func() (net.Listener, error) {
 	return func() (net.Listener, error) {
 		cfg, err := d.ServerTLS()
@@ -298,12 +259,8 @@ func roomZitiListen(keys linktransport.Keys, spend func(string) (string, error))
 	}
 }
 
-// zrokHub is the hub's side of the room link over a private zrok share.
-//
-// THE SHARE OUTLIVES THE HUB. Its token is in every zrok join string, so a hub that reserved a new share at each
-// start would cut every zrok room off at each deploy. `listen` asks zrok whether the share written in `zrok-share`
-// is still there, uses it when it is, and reserves a new one only when it is gone. A clean stop deletes nothing. The
-// share ends with `atrium rooms retire-share`.
+// zrokHub is the hub's side of the room link over a private zrok share. The share outlives the hub, because its token
+// is in every zrok join string. A new one is reserved only when the written one is gone.
 type zrokHub struct {
 	keys linktransport.Keys
 	z    *linktransport.Zrok
@@ -406,12 +363,8 @@ func retireZrokShare(keys linktransport.Keys, api linktransport.ZrokAPI) (string
 	return token, nil
 }
 
-// zrokShareFile is where a hub over zrok writes the private share it reserved, so it is found again after a restart
-// and `atrium rooms token` can mint a zrok join string from beside it.
-//
-// THE HUB'S OWN SHARE, not somebody else's credential. It sits in the hub's key directory, 0600, beside the CA key
-// that is already the more valuable secret there. A share deleted outside atrium leaves it naming one that is gone:
-// the next hub start sees that and reserves a new one.
+// zrokShareFile is where a hub over zrok writes the private share it reserved, for a restart and for `atrium rooms
+// token`. 0600, beside the CA key.
 func zrokShareFile(keys linktransport.Keys) string { return filepath.Join(keys.Dir, "zrok-share") }
 func writeZrokShare(keys linktransport.Keys, token string) error {
 	if err := os.MkdirAll(keys.Dir, 0o700); err != nil {
@@ -434,13 +387,8 @@ func readZrokShare(keys linktransport.Keys) (string, error) {
 	return strings.TrimSpace(string(raw)), nil
 }
 
-// roomDialer is the room's half, chosen by what the join string says.
-//
-// A ROOM WHOSE JOIN IS THE NEW FORM AND THAT HOLDS A CERTIFICATE DIALS AN OVERLAY
-// INSIDE TLS, and every kind of connection goes through the one Dialer returned
-// here, so none can skip it. An old-form join never wraps, whatever is in the keys
-// directory: a stray room.crt from an earlier direct enrolment, maybe to another
-// hub, would otherwise start a handshake against the wrong CA and drop the room.
+// roomDialer is the room's half, chosen by the join string. A new-form join with a certificate dials an overlay inside
+// TLS. An old-form join never wraps, since a stray room.crt may be another hub's.
 func roomDialer(j linktransport.Join, keys linktransport.Keys, identity string) (wire.Dialer, error) {
 	d, err := rawRoomDialer(j, keys, identity)
 	if err != nil {
@@ -471,11 +419,8 @@ func rawRoomDialer(j linktransport.Join, keys linktransport.Keys, identity strin
 	return nil, fmt.Errorf("no transport called %q", j.Transport)
 }
 
-// roomLadder is every transport this room can reach its hub on, best first.
-//
-// Built from the join, the hub's list as last heard and what was told to this
-// room on its own machine (`atrium room transports`). `skipped` names what could
-// not be a rung and why, for the log.
+// roomLadder is every transport this room can reach its hub on, best first, from the join, the hub's list and this
+// room's own settings. `skipped` names what could not be a rung and why.
 func roomLadder(keys linktransport.Keys, saved linktransport.Saved, tr linktransport.RoomTransports) (*conn.Ladder, []string, error) {
 	rungs, skipped := roomRungs(keys, saved, tr, nil)
 	if len(rungs) == 0 {
@@ -516,13 +461,8 @@ func reuse(had []conn.Rung, p wire.Path) wire.Dialer {
 	return nil
 }
 
-// rungDialer is one rung's dialer.
-//
-// AN OVERLAY RUNG RUNS INSIDE THE ROOM'S CERTIFICATE when this room's certificate
-// is this hub's: it joined over direct, or over an overlay with a proven string.
-// The hub refuses a name that enrolled a certificate on the old path, so a
-// direct room falling back to ziti without it would be turned away by name. An
-// old-form overlay join never wraps, for the reason `roomDialer` gives.
+// rungDialer is one rung's dialer. An overlay rung runs inside the room's certificate when it is this hub's, or the hub
+// would refuse the name. An old-form overlay join never wraps.
 func rungDialer(keys linktransport.Keys, saved linktransport.Saved, p wire.Path) (wire.Dialer, error) {
 	d, err := rawRoomDialer(linktransport.Join{
 		Transport: p.Transport, Addr: p.Addr, Service: p.Service, ShareToken: p.Share,
@@ -566,9 +506,8 @@ func ladderSays(rungs []conn.Rung) string {
 	return strings.Join(out, ", then ")
 }
 
-// learnHubPaths writes the hub's list down when it changed and rebuilds the
-// ladder from it, so the next start knows the fallback even when the hub cannot
-// be reached. Best effort: a room that cannot write keeps what it has.
+// learnHubPaths writes the hub's list down when it changed and rebuilds the ladder, so the next start knows the
+// fallback. Best effort.
 func learnHubPaths(keys linktransport.Keys, saved linktransport.Saved, l *conn.Ladder, ps []wire.Path) {
 	tr, err := keys.Transports()
 	if err != nil {

@@ -20,13 +20,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// sshConfigCmd is `atrium ssh config add|rm|show`: the opt-in helper that writes the Host blocks `atrium ssh-proxy
-// --print-config` prints.
-//
-// THE ONE EXCEPTION to atrium never editing ~/.ssh/config, and a narrow one. It writes its own file,
-// ~/.ssh/atrium_config, and adds one `Include atrium_config` line at the top of ~/.ssh/config when that is missing,
-// after a timestamped backup. Nothing else in that file is touched, and `rm` never removes the Include. It is
-// not run by anything but a person typing it.
+// sshConfigCmd is `atrium ssh config add|rm|show`. It writes its own ~/.ssh/atrium_config, and adds one Include line to
+// ~/.ssh/config after a backup. Nothing else in atrium edits that file.
 func sshConfigCmd() *cobra.Command {
 	var hub string
 	home := func() (string, error) {
@@ -213,9 +208,8 @@ func pathOwn(home string) string {
 	return own
 }
 
-// hubForConfig is the hub board to write into a ProxyCommand, or "" when the hub is on its default board and the proxy
-// finds it unaided. An explicit --hub is written as given. Otherwise the boards the proxy would try are asked in its
-// order, and the first that answers as a hub is the one found.
+// hubForConfig is the hub board to write into a ProxyCommand, or "" when the proxy finds it unaided. An explicit --hub
+// is written as given.
 func hubForConfig(flag string) string {
 	if flag != "" {
 		if b := boardAddress(flag); !sameBoard(b, defaultHubBoard) {

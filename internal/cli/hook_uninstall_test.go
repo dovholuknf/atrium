@@ -20,6 +20,7 @@ func firstRunHome(t *testing.T, settings string) string {
 		t.Fatal(err)
 	}
 	t.Setenv("CLAUDE_CODE_GIT_BASH_PATH", bash)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv(claudeconf.HookExeEnv, "/opt/atrium/atrium.exe")
 	path := filepath.Join(home, ".claude", "settings.json")
 	if settings != "" {
@@ -37,16 +38,25 @@ func TestFirstRunWiresHooksIntoSettingsThatHaveNone(t *testing.T) {
 	path := firstRunHome(t, `{"model":"opus"}`)
 	var out bytes.Buffer
 	wireHooksOnFirstRun(&out, false)
-	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), "wired atrium's hooks") ||
-		!strings.Contains(out.String(), ".bak") {
-		t.Fatalf("want one line naming the backup, got %q", out.String())
+	if strings.Count(out.String(), "\n") != 2 || !strings.Contains(out.String(), "wired atrium's hooks") ||
+		!strings.Contains(out.String(), ".bak") || !strings.Contains(out.String(), "status line") {
+		t.Fatalf("want a line naming the backup and one for the status line, got %q", out.String())
 	}
 	if !claudeconf.HasAtriumHooks(claudeconf.Claude) {
 		t.Fatal("the hooks were not written")
 	}
 	raw, _ := os.ReadFile(path)
-	if !strings.Contains(string(raw), `"model": "opus"`) {
-		t.Fatalf("the user's own setting is gone:\n%s", raw)
+	if !strings.Contains(string(raw), `"model": "opus"`) || !strings.Contains(string(raw), "atrium.exe statusline") {
+		t.Fatalf("the user's own setting is gone or the status line is not set:\n%s", raw)
+	}
+}
+
+func TestFirstRunKeepsTheUsersOwnStatusLine(t *testing.T) {
+	path := firstRunHome(t, `{"statusLine":{"type":"command","command":"mine.sh"}}`)
+	var out bytes.Buffer
+	wireHooksOnFirstRun(&out, false)
+	if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), "mine.sh") || strings.Contains(string(raw), "atrium.exe statusline") {
+		t.Fatalf("the user's status line was replaced:\n%s", raw)
 	}
 }
 

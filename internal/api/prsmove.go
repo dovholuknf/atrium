@@ -20,16 +20,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A REVIEW MOVES WITH ITS PR. The hub's move of a claim (internal/link/prclaim.go) asks the old room for this archive,
-// hands it to the new room and then has the old room archive its row. The hub streams the bytes and keeps none.
-//
-//	GET  /v1/prs/export?key=host/org/repo/number   the live row and its run folder as a tar.gz
-//	POST /v1/prs/import                            the same tar.gz, makes the row here
-//	POST /v1/prs/{id}/archive                      the old room's last step: archive the row, stop its run
-//
-// The archive is `row.json` first, then `files/<path relative to the run folder>`. The checkout under `src/` is left
-// out, since the fetch step makes it again from the hub when the run resumes. Nothing in an archive is a link, and
-// every file on both sides goes through internal/safepath.
+// A review moves with its PR: the hub has the old room export the row and run folder as a tar.gz, the new room import
+// it, then the old room archive its row. See internal/link/prclaim.go.
 
 // PRArchiveCap bounds an archive, both as sent and as unpacked. A test sets `hk.prArchiveCap` on its server so it need not make 64 MiB.
 const PRArchiveCap int64 = 64 << 20
@@ -175,7 +167,7 @@ func addRunFile(tw *tar.Writer, dir string, f runFile) error {
 	if err != nil {
 		return err
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fi, err := fh.Stat()
 	if err != nil || !fi.Mode().IsRegular() {
 		return errors.New("not a regular file: " + f.rel)
@@ -297,9 +289,8 @@ func (s *Server) importArchive(in io.Reader) (*store.PRReview, bool, error) {
 	return row, true, nil
 }
 
-// freshRunFolder makes a run folder for the row under this room's reviews root, from RunFolderOn when its own name is
-// free. A name an earlier row holds, which an archived row does when the review comes back to a room it once left, or
-// a folder that has something in it, gets `-moved-N` after it. The folder is empty and ours to remove on a failure.
+// freshRunFolder makes an empty run folder for the row under this room's reviews root, with `-moved-N` when the name is
+// taken.
 func (s *Server) freshRunFolder(t store.PRTransfer) (string, error) {
 	root := s.st.ReviewsRoot()
 	base, err := store.RunFolderPath(root, t.Host, t.Org, t.Repo, t.Number, t.Head)
@@ -408,10 +399,7 @@ func unpackRunFiles(tr *tar.Reader, dir string, limit int64) error {
 	}
 }
 
-// POST /v1/prs/{id}/archive
-//
-// The old room's last step of a move. The row is archived and a run that is going is stopped. THE FOLDER STAYS, so
-// nothing is lost if the import on the other room failed.
+// POST /v1/prs/{id}/archive is the old room's last step of a move. The folder stays, in case the import failed.
 func (s *Server) archivePR(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.PRByID(r.PathValue("id"))
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/link/notify"
 	"io"
 	"log"
@@ -81,10 +82,10 @@ func (p *Service) roomSessions(ctx context.Context, room string) (n int, ok bool
 	return n, true
 }
 
-// placeLoadWait is how long placement waits for the rooms' session counts.
+// PlaceLoadWait is how long placement waits for the rooms' session counts.
 const PlaceLoadWait = 1500 * time.Millisecond
 
-// roomLoad is what placement knows of one room. n is running sessions, negative for a room not to be used, ok whether
+// RoomLoad is what placement knows of one room. n is running sessions, negative for a room not to be used, ok whether
 // it answered, idle the idle CPU percent it last reported and nil when it never has.
 type RoomLoad struct {
 	Room string
@@ -95,7 +96,7 @@ type RoomLoad struct {
 	Idle *float64
 }
 
-// lessLoaded is whether l is a better home than o: fewer sessions, then more idle CPU with a room that reported a
+// LessLoaded is whether l is a better home than o: fewer sessions, then more idle CPU with a room that reported a
 // figure ahead of one that did not, then the lower name.
 func (l RoomLoad) LessLoaded(o RoomLoad) bool {
 	if l.N != o.N {
@@ -110,7 +111,7 @@ func (l RoomLoad) LessLoaded(o RoomLoad) bool {
 	return wire.KeyOf(l.Room) < wire.KeyOf(o.Room)
 }
 
-// placePRRoom picks the room for a new PR: the least busy online room, a tie to the one with more idle CPU, then the
+// PlacePRRoom picks the room for a new PR: the least busy online room, a tie to the one with more idle CPU, then the
 // lower name.
 // `fallback` is the answer when no room could be asked, which is the asker for a claim and nothing for a paste.
 func (p *Service) PlacePRRoom(ctx context.Context, fallback string) string {
@@ -131,7 +132,7 @@ func (p *Service) roomHolds(ctx context.Context, room, repo string) bool {
 	return p.RoomGet(ctx, room, "/v1/scm/has?repo="+url.QueryEscape(repo), &body) && body.Has
 }
 
-// placeRoomHolding is placePRRoomExcept that prefers, among the rooms it would take, one that already holds a checkout
+// PlaceRoomHolding is placePRRoomExcept that prefers, among the rooms it would take, one that already holds a checkout
 // of repo. A room with the clone opens the link in seconds, and any other clones the repo first, which is the slow part
 // of a pasted link. repo "" asks nothing and places by load alone. The holders are asked beside the session counts, so
 // placement waits no longer than it did.
@@ -192,7 +193,7 @@ func (p *Service) PlaceRoomHolding(ctx context.Context, fallback string, skip ma
 
 // ── a paste with no room named ──────────────────────────
 
-// placeNewPR sends `POST /v1/prs` with two or more rooms and none named to the least busy one. With one room, or a
+// PlaceNewPR sends `POST /v1/prs` with two or more rooms and none named to the least busy one. With one room, or a
 // room named by header, query or tag, nothing here runs. That room then asks for the claim itself and may be told the
 // key is someone else's, so this chooses only where the paste is recognised.
 //
@@ -280,6 +281,9 @@ func (p *Service) claimPR(ctx context.Context, st *hubstore.Store, asker string,
 				return ans, nil
 			}
 			if _, err := p.MovePRClaimWith(ctx, ask.Key, asker, ""); err != nil {
+				if p.Has(c.Room) {
+					return ans, err
+				}
 				// An owner that is offline cannot hand its review over, and the pick still stands: the claim moves alone.
 				if mv, err2 := st.MovePRClaim(ask.Key, asker); err2 == nil {
 					ans.Owner = mv.Room
@@ -314,7 +318,7 @@ func (p *Service) claimPR(ctx context.Context, st *hubstore.Store, asker string,
 	}
 	status, body, ferr := p.forwardPR(ctx, c.Room, ask)
 	if ferr != nil {
-		log.Printf("[hub] pr %s placed on %s but it did not take it (%v), so %s keeps it", logLine(ask.Key), c.Room, ferr, logLine(asker))
+		log.Printf("[hub] pr %s placed on %s but it did not take it (%v), so %s keeps it", text.LogLine(ask.Key), c.Room, ferr, text.LogLine(asker))
 		if mv, err := st.MovePRClaim(ask.Key, asker); err == nil {
 			ans.Owner = mv.Room
 		}
@@ -352,7 +356,7 @@ func (p *Service) forwardPR(ctx context.Context, room string, ask prClaimAsk) (i
 
 // ── the operator's routes ───────────────────────────────
 
-// servePRClaims lists the claims and takes the operator's move. THE MOVE IS THE ONE WAY AN OWNER CHANGES. The room
+// ServePRClaims lists the claims and takes the operator's move. THE MOVE IS THE ONE WAY AN OWNER CHANGES. The room
 // handoff that moves a PR's card calls it, and so does an operator by hand.
 func (p *Service) ServePRClaims(w http.ResponseWriter, r *http.Request, sub string) {
 	st := p.PRClaims()
@@ -429,7 +433,7 @@ func prWaitID(key string, n int) string { return "prwait|" + key + "|" + ItoaN(n
 
 func ItoaN(n int) string { return strconv.Itoa(n) }
 
-// prWarnSweep raises a WARNING growler for every claim whose room is offline and ends it when the room is back or the
+// PRWarnSweep raises a WARNING growler for every claim whose room is offline and ends it when the room is back or the
 // claim moved. It is the growler's own ticker doing it, so nothing new runs. The growler is the board's alert and it
 // reaches every screen, the bell and the phone. The PR stays where it is: this only says so.
 //
@@ -479,6 +483,7 @@ func (p *Service) PRWarnSweep(g *notify.Growler) bool {
 				Body:  "It stays claimed and waits for " + c.Room + " to return. Move it by hand to run it elsewhere."})
 			if err != nil {
 				log.Printf("[hub] growlers could not raise the offline warning for pr %s: %v", c.Key, err)
+				_, _, _ = st.PRClaimWarn(c.Key, false)
 				continue
 			}
 			changed = changed || raised

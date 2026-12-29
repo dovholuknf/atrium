@@ -18,7 +18,7 @@ import (
 const PushMax = 8
 
 // ErrPushFull is a subscribe over the cap.
-var ErrPushFull = errors.New("8 devices already get alerts. Remove one in the desktop gear first.")
+var ErrPushFull = errors.New("8 devices already get alerts. Remove one in the desktop gear first")
 
 // ErrNoPushSub is an id or an endpoint nobody holds.
 var ErrNoPushSub = errors.New("no such subscription")

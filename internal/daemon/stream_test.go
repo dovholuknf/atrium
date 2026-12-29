@@ -36,7 +36,7 @@ func streamReq(t *testing.T, srv *httptest.Server, room string) (net.Conn, *bufi
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Close() })
+	t.Cleanup(func() { _ = c.Close() })
 	fmt.Fprintf(c, "POST /stream HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: atrium-stream\r\n"+
 		"X-Atrium-Room: %s\r\nX-Atrium-Claim: claude@room-e\r\n\r\n", room)
 	br := bufio.NewReader(c)
@@ -52,10 +52,10 @@ func TestTheRoomDoorJoinsTheCallerToTheHubStream(t *testing.T) {
 	tcpA, tcpB := tcpPairT(t)
 	// The hub's end echoes after the caller finishes writing, as sshd does.
 	go func() {
-		defer tcpB.Close()
-		io.WriteString(tcpB, "SSH-2.0-fake\r\n")
+		defer func() { _ = tcpB.Close() }()
+		_, _ = io.WriteString(tcpB, "SSH-2.0-fake\r\n")
 		b, _ := io.ReadAll(tcpB)
-		tcpB.Write(append([]byte("echo:"), b...))
+		_, _ = tcpB.Write(append([]byte("echo:"), b...))
 	}()
 	f := &fakeStreamer{up: tcpA}
 	d := &Daemon{}
@@ -75,8 +75,8 @@ func TestTheRoomDoorJoinsTheCallerToTheHubStream(t *testing.T) {
 	if line != "SSH-2.0-fake\r\n" {
 		t.Fatalf("first bytes %q", line)
 	}
-	io.WriteString(c, "hi")
-	c.(*net.TCPConn).CloseWrite()
+	_, _ = io.WriteString(c, "hi")
+	_ = c.(*net.TCPConn).CloseWrite()
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	rest, err := io.ReadAll(br)
 	if err != nil || string(rest) != "echo:hi" {
@@ -90,7 +90,7 @@ func tcpPairT(t *testing.T) (a, b net.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	got := make(chan net.Conn, 1)
 	go func() { c, _ := ln.Accept(); got <- c }()
 	a, err = net.Dial("tcp", ln.Addr().String())

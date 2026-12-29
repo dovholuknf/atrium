@@ -48,6 +48,11 @@ func StopTree(pid int) error {
 	target := pid
 	if pg, err := syscall.Getpgid(pid); err == nil && pg == pid {
 		target = -pid
+	} else if errors.Is(err, syscall.ESRCH) {
+		if !leftGroup(pid) {
+			return nil
+		}
+		target = -pid
 	}
 	if err := syscall.Kill(target, syscall.SIGTERM); err != nil {
 		if errors.Is(err, syscall.ESRCH) {
@@ -56,7 +61,8 @@ func StopTree(pid int) error {
 		return err
 	}
 	for i := 0; i < 30; i++ {
-		if _, err := StartTime(pid); errors.Is(err, ErrGone) {
+		// The whole target, not pid alone: a child can outlive the leader of its group.
+		if err := syscall.Kill(target, 0); errors.Is(err, syscall.ESRCH) {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -88,8 +94,41 @@ func Tree(pid int) map[int]string {
 	return treeOf(pid, kids, nil)
 }
 
-// StopOrphans is nothing here: an orphan is reparented and loses its parent, and StopTree ends the whole group instead.
-func StopOrphans(root int, since string) map[int]string { return map[int]string{} }
+// leftGroup is whether pid is gone and the process group it led still has members. The kernel never reuses a pid while
+// a group has that id. A pid of 1 or less is refused, since kill reads 0 and -1 as other targets.
+func leftGroup(pid int) bool {
+	if pid <= 1 {
+		return false
+	}
+	_, err := syscall.Getpgid(pid)
+	return errors.Is(err, syscall.ESRCH) && syscall.Kill(-pid, 0) == nil
+}
+
+// StopOrphans ends the process group a dead root left behind, and answers its members for WaitGone. A root that still
+// runs is left alone, since its pid may be someone else's by now. since is read on Windows only.
+func StopOrphans(root int, since string) map[int]string {
+	out := map[int]string{}
+	if !leftGroup(root) {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if raw, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,pgid=").Output(); err == nil {
+		for _, l := range strings.Split(string(raw), "\n") {
+			f := strings.Fields(l)
+			if len(f) != 2 || f[1] != strconv.Itoa(root) {
+				continue
+			}
+			if p, perr := strconv.Atoi(f[0]); perr == nil {
+				if at, serr := StartTime(p); serr == nil {
+					out[p] = at
+				}
+			}
+		}
+	}
+	_ = StopTree(root)
+	return out
+}
 
 // OwnGroup makes cmd lead a process group of its own, so StopTree ends what it starts too.
 func OwnGroup(cmd *exec.Cmd) {

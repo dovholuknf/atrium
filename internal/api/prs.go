@@ -19,20 +19,11 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The pulls routes: starting a review of a pull request and reading the index.
-//
-// The contract is docs/review/pulls-api.md and it does not change incompatibly,
-// because the pulls view is built against it. None of this makes a card, and a
-// board pause does not apply: a review somebody asked for is not a director's
-// work.
+// The pulls routes: starting a review of a pull request and reading the index. The contract is
+// docs/review/pulls-api.md.
 
-// PRRunner runs a review. The daemon's runner replaces the stub that stands
-// here until one is built.
-//
-// Start hands a queued row to the runner and returns once the row is in the
-// state the runner left it. Abort stops a run that is going. Neither returns an
-// error: a runner that cannot do its job writes `failed` and a reason on the
-// row, which is where the person looks.
+// PRRunner runs a review. Start returns once the row is in the state the runner left it, and Abort stops a run. A
+// failure is written on the row, not returned.
 type PRRunner interface {
 	Start(id string)
 	Abort(id string)
@@ -56,10 +47,8 @@ func (s *Server) prRunner() PRRunner {
 	return unbuiltPRRunner{s.st}
 }
 
-// prOpMu serialises the operations that start, restart or stop a run. Each is
-// short: Start returns once the row is in the state the runner left it. The
-// conditional UPDATEs in the store are what refuse a second caller, and this lock
-// is what makes the row the runner moved visible to that caller's check.
+// prOpMu serialises the operations that start, restart or stop a run, so a second caller's check sees the row the
+// runner moved.
 var prOpMu sync.Mutex
 
 // prView is a row with the counts that are read from its run folder.
@@ -222,8 +211,7 @@ func (s *Server) postPR(w http.ResponseWriter, r *http.Request) {
 			"that url matched a recogniser, but it is not a pull request: it has to capture host, org, repo and num", nil)
 		return
 	}
-	// ASK THE HUB BEFORE MAKING A ROW, and not under prOpMu: the hub may hand the paste to another room. A room that
-	// already has a live row for the PR says so, and is recorded as its owner. See prclaim.go.
+	// Ask the hub before making a row, and not under prOpMu: it may hand the paste to another room. See prclaim.go.
 	claim := ""
 	if s.ClaimPR != nil {
 		// The open verb was placed here by the hub already, so this room is the owner unless another holds the key.
@@ -242,9 +230,8 @@ func (s *Server) postPR(w http.ResponseWriter, r *http.Request) {
 	}
 	prOpMu.Lock()
 	defer prOpMu.Unlock()
-	// With no head the folder is named `pending` and the fetch step moves it, so a
-	// second paste would name a folder no row has. The pull request is the identity
-	// while a review of it is under way.
+	// With no head the folder is `pending` until the fetch moves it, so the pull request is the identity while a review
+	// is under way.
 	if body.Head == "" {
 		live, err := s.st.LivePR(host, org, repo, num)
 		if err != nil {
@@ -276,7 +263,9 @@ func (s *Server) postPR(w http.ResponseWriter, r *http.Request) {
 	}
 	if created || row.State == store.PRFailed || row.State == store.PRAborted {
 		if _, err := s.st.RunFolderOn(host, org, repo, num, body.Head); err != nil {
-			s.st.SetPRState(row.ID, store.PRFailed, "", "folder: "+err.Error())
+			if _, serr := s.st.SetPRState(row.ID, store.PRFailed, "", "folder: "+err.Error()); serr != nil {
+				log.Printf("[api] review %s was not marked failed: %v", row.ID, serr)
+			}
 			s.prAnswer(w, http.StatusInternalServerError, row.ID, map[string]any{"created": created})
 			return
 		}
@@ -371,7 +360,9 @@ func (s *Server) retryPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.st.RunFolderOn(p.Host, p.Org, p.Repo, p.Number, p.Head); err != nil {
-		s.st.SetPRState(p.ID, store.PRFailed, "", "folder: "+err.Error())
+		if _, serr := s.st.SetPRState(p.ID, store.PRFailed, "", "folder: "+err.Error()); serr != nil {
+			log.Printf("[api] review %s was not marked failed: %v", p.ID, serr)
+		}
 		s.prAnswer(w, http.StatusInternalServerError, p.ID, nil)
 		return
 	}
@@ -379,9 +370,7 @@ func (s *Server) retryPR(w http.ResponseWriter, r *http.Request) {
 	s.prAnswer(w, http.StatusAccepted, p.ID, nil)
 }
 
-// prStateConflict answers the store's refusal to move a row that was in the wrong
-// state as a 409 carrying the state it is in, and anything else as the usual
-// failure.
+// prStateConflict answers the store's refusal to move a row as a 409 carrying the state it is in.
 func (s *Server) prStateConflict(w http.ResponseWriter, id string, err error, code, msg string) {
 	if !errors.Is(err, store.ErrPRState) {
 		s.prFail(w, err)
@@ -439,9 +428,7 @@ func (s *Server) abortPR(w http.ResponseWriter, r *http.Request) {
 	s.prAnswer(w, http.StatusOK, p.ID, nil)
 }
 
-// removeRunFolder deletes a run's folder (standing rule 44), and only when it is
-// inside the reviews root. A row whose run_dir points anywhere else is left
-// alone: deleting is the one thing here that cannot be undone.
+// removeRunFolder deletes a run's folder, only when it is inside the reviews root.
 func (s *Server) removeRunFolder(p *store.PRReview) {
 	if p.RunDir == "" {
 		return

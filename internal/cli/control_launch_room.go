@@ -10,13 +10,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// atrium_launch with `room`, on the stdio control server. See docs/fabric/cross-room-say-design.md.
-//
-// THE SAME ROAD AS atrium_exit AND `atrium task` on another room: this room's daemon
-// (POST /v1/peers/launch) asks its hub, and the hub launches on the target exactly as its
-// own atrium_launch with `room` does. Nothing is written or looked at on THIS machine:
-// the brief travels in the request and the target room writes BRIEF.md on its own disk,
-// and `cwd` is a path over there.
+// atrium_launch with `room`, on the stdio server. This room's daemon asks its hub, and nothing is read or written on
+// this machine. See docs/fabric/cross-room-say-design.md.
 
 // launchAcrossWait bounds the whole trip. Longer than the daemon's own bound on the hub, so
 // the daemon's sentence reaches the caller rather than this giving up first.

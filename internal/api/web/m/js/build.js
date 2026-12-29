@@ -1,20 +1,6 @@
-// A new build reaches the phone page without a hand reload.
-//
-// The hub's `/v1/health` carries `build`, a hash of the whole `web/` tree. The board remembers the first one it saw
-// and reloads when it changes (js/terminal-links.js `checkBuild`). This page read nothing of the kind, and a phone
-// page stays alive: an installed app or a tab in the background is never navigated, so it kept the build it opened
-// with for days after a deploy. The HTTP cache was not the cause; every `/m/` file is `no-cache` with an ETag.
-//
-// Same signal, asked at the moments a hub restart shows: the stream coming back (`live`) and the page coming to the
-// front. No clock of its own.
-//
-// A reload throws away what is on screen, so it waits while the person is in the middle of something: a draft in any
-// box, a box with focus, text selected, a send or an upload in flight. A quiet "update ready" button shows while it
-// waits, and the reload happens once the page is clear. Pressing it reloads at once.
-//
-// NO LOOP. A tab remembers when it last reloaded for a build, and waits out GUARD_MS before reloading again, so a hub
-// that keeps answering with a different id costs one reload every GUARD_MS at most. A page that sees the id it already
-// runs drops whatever it was waiting for.
+// A new build reaches the phone page without a hand reload. The hub's `/v1/health` carries `build`, a hash of the
+// `web/` tree, and the page reloads when it changes, as the board does (`checkBuild` in js/terminal-links.js). An
+// installed app or a background tab is never navigated, so it would keep its old build.
 (function () {
   "use strict";
 
@@ -34,6 +20,8 @@
 
   function busy() {
     if (window.mCompose && window.mCompose.busy && window.mCompose.busy()) return true;
+    // Picked answers too, on any card.
+    if (window.mAnswers && window.mAnswers.holding()) return true;
     // Attached files and review comments are held in memory only, so they count as much as typed text.
     if (window.mCompose && window.mCompose.holding && window.mCompose.holding()) return true;
     if (window.atriumVoice && window.atriumVoice.busy && window.atriumVoice.busy()) return true;

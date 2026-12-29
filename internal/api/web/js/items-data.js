@@ -96,9 +96,8 @@ function itemsStatsFrom(list, given) {
     landed_week: g.landed_week == null ? null : g.landed_week, landed_median: g.landed_median || "", landed_cost: g.landed_cost == null ? null : g.landed_cost };
 }
 
-// ---- one row per backlog id ----
-// `/_hub/items` answers one ASSIGNMENT per card. A row is a BACKLOG id, so the assignments are folded here
-// (docs/ui/items-tab-ux-pass.md). Everything in this section is pure, so scripts/test-items-fold.js runs it on stubs.
+// `/_hub/items` answers one assignment per card, and a row is a backlog id, so the assignments are folded here
+// (docs/ui/items-tab-ux-pass.md). Everything in this section is pure, so scripts/test-items-fold.js can run it.
 
 // The steps a CARD does. Approved is the human's, deployed and pushed are atrium's: only a card step can be idle.
 const ITEM_CARD_STEPS = ["designed", "building", "tested", "reviewed", "landed"];
@@ -123,18 +122,17 @@ function itemCardKind(a, tasks, stateOf) {
 // The question an assignment holds for the person: its ask text, else its note. Empty is nothing to answer.
 function itemQuestionText(a) { return ((a.ask && a.ask.text) || a.note || "").trim(); }
 
-// THE ONE ANSWER to "does this item need the operator". The header chip, the group and the tab's badge all read it. A design waiting on
-// the approval, or a block owned by the human that carries a question. A block with no text is nothing to answer, and a block owned
-// by a session is that session's to answer.
+// Whether this item needs the operator, for the header chip, the group and the tab's badge: a design waiting on
+// approval, or a block owned by the human that carries a question.
 function itemNeedsYou(it) {
   if (!it) return false;
   if (it.fold) return it.fold.group === "needs-you";
   return itemAwaitsApproval(it) || (it.state === "blocked" && it.owner_kind === "human" && !!itemQuestionText(it));
 }
 
-// Fold assignments (each already an item, with the work steps laid over it) into one row per backlog id. A row is its driver's fields
-// plus `assignments` (all of them, newest first) and `fold`: { group, cards, live, offline, ended, waitingOn, noCard, cancelled, step }.
-// The driver is the newest assignment whose card is live, else one on an offline room, else the newest open one, else the newest.
+// Folds assignments into one row per backlog id: its driver's fields plus `assignments` (newest first) and `fold`. The
+// driver is the newest assignment whose card is live, else one on an offline room, else the newest open one, else the
+// newest.
 function foldItems(list, tasks, stateOf) {
   const by = new Map();
   for (const a of list) {
@@ -190,9 +188,9 @@ function itemCurrent(it) {
 // POSTs to /_hub/work/<backlog id> (L2), not a line typed to a worker.
 function itemAwaitsApproval(it) { return !!it && it.state === "blocked" && !!it.ask && it.ask.kind === "approval"; }
 
-// What /_hub/work (L2) says of one backlog id, laid over the item: its steps, and the approval when the human is the party. A
-// step row is { step, state, party, started_at, ended_at, sha, cards, reason }, `cards` a JSON list. The item row stays whatever
-// the hub's `/_hub/items` said unless the engine is waiting on the human for the design.
+// What /_hub/work says of one backlog id, laid over the item: its steps ({ step, state, party, started_at, ended_at,
+// sha, cards, reason }, `cards` a JSON list), and the approval when the human is the party. The item's own state stays
+// unless the engine waits on the human for the design.
 function itemWithWork(it, w) {
   const tasks = w && Array.isArray(w.tasks) && w.tasks.length ? w.tasks : null;
   if (!w || !Array.isArray(w.steps) || !w.steps.length) return tasks ? Object.assign({}, it, { tasks }) : it;

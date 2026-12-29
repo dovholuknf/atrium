@@ -254,7 +254,7 @@ type closeAtEOF struct {
 func (c closeAtEOF) Read(p []byte) (int, error) {
 	n, err := c.Reader.Read(p)
 	if err != nil {
-		c.st.Close()
+		_ = c.st.Close()
 	}
 	return n, err
 }

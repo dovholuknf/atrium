@@ -7,26 +7,11 @@ import (
 	"strings"
 )
 
-// The secret checks a hub document passes before it is stored.
+// The secret checks a hub document passes before it is stored. They catch the unambiguous shapes only, for the accident
+// of a model that pastes `.env` into a report. They are not a guarantee.
 //
-// ── a speed bump, not a guarantee ───────────────────────
-//
-// These catch the shapes that are unambiguous and nothing else. They cannot see
-// a secret in a screenshot, in a password written as a sentence, or split over
-// two lines, and the publish tool says so. What they are for is the accident: a
-// model that reads `.env` to be helpful and pastes it into a report.
-//
-// ── two checks, and the second runs on every way in ─────
-//
-// BY NAME, on the RESOLVED target of a path (SecretFileName). Checking the name
-// that was asked for is not enough: a link `notes.md -> .env` inside the card
-// passes containment and passes a name check on `notes.md`. The caller resolves
-// first and asks about the result.
-//
-// BY CONTENT (SecretContent), on `path`, on `content` AND on a board upload. An
-// agent can read `.env` itself and hand it over as `content`, so a check on
-// `path` alone would be a door left open beside a locked one. DocAdd runs it, so
-// there is no way into the store that skips it.
+// SecretFileName checks the resolved target of a path, because a link `notes.md -> .env` passes a check on the name
+// that was asked for. SecretContent checks every way in, because an agent can read `.env` and send it as content.
 
 // Rule names, as the API answers them. Part of the contract with the board.
 const (
@@ -126,11 +111,9 @@ func windowsName(seg string) string {
 	return strings.TrimRight(seg, ". \t")
 }
 
-// SecretFileName reports whether a path, which the caller has ALREADY RESOLVED
-// through symlinks and made relative to the card, is a file that is refused by
-// name. Case-insensitive, because `.ENV` is the same file on two of the three
-// systems atrium runs on. The match is on every segment for the directories
-// (`.git/`, `.ssh/`) and on the last for the file.
+// SecretFileName reports whether a path is refused by name. The caller has already resolved it through symlinks and
+// made it relative to the card. It ignores case, matches directories (`.git/`, `.ssh/`) on every segment, and matches
+// files on the last.
 func SecretFileName(rel string) bool {
 	rel = strings.ReplaceAll(rel, `\`, "/")
 	segs := strings.Split(rel, "/")

@@ -22,7 +22,7 @@ func transcriptUser(t *testing.T, path string, at time.Time, content any, extra 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(b))
 }
 

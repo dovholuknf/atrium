@@ -1,6 +1,5 @@
-// Check that stack and terminal strip order is independent of input order,
-// including ties on every sort field. Also exercise cards with missing fields
-// so a comparator cannot break the whole repaint.
+// Stack and terminal strip order is independent of input order, including ties on every sort field, and a card with
+// missing fields does not break the comparator.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -9,9 +8,6 @@ function fail(msg) {
   bad++;
 }
 
-// The real code, searched for by name rather than sliced at an offset, for the
-// same reason as the other checkers here: a paragraph of comment added above it
-// must not break the test that protects it.
 const page = boardScript();
 
 function lift(start, end) {
@@ -40,9 +36,8 @@ const tied = (over) => over.map(id => ({
   status: "running", idle_seconds: 30, wait_seconds: 5, tags: ["x"], supervised: true
 }));
 
-// Oldest first, and the id decides between the two raised in the same second.
-// Spelled out rather than left to "the two runs match", since two runs that are
-// both wrong the same way would match.
+// Oldest first, and the id decides between the two raised in the same second. Spelled out, because two runs that are
+// wrong the same way would match.
 const TIED_ORDER = "abdc";
 const arrived = ["c", "a", "d", "b"];
 
@@ -78,8 +73,8 @@ for (const mode of Object.keys(STACK_SORTS)) {
   }
 }
 
-// THE ACTIVITY RULE, shared with the phone page (js/cardrules.js). `last_activity_at` is a fact about the card and wins over
-// `idle_seconds`, a count taken when the row was read, so a stale row cannot outrank a newer one.
+// The activity rule, shared with the phone page (js/cardrules.js). `last_activity_at` is a fact about the card and wins
+// over `idle_seconds`, a count taken when the row was read.
 {
   const cmp = STACK_SORTS.activity.cmp;
   const ago = s => new Date(Date.now() - s * 1000).toISOString();
@@ -97,20 +92,15 @@ for (const mode of Object.keys(STACK_SORTS)) {
   if (sorted !== "fresh,idle,stale,none") fail("the activity sort came out " + sorted + ", wanted fresh,idle,stale,none");
 }
 
-// Pass sort mode in a mutable object so tests can toggle it. Stub waiting
-// state, live-activity and labels, whose own behavior is tested elsewhere (the
-// activity ordering itself is covered by the headless strip test). `workingNow`
-// reads the same live badge the sort now leads with; here it answers off a
-// fixture field so the tie fixtures, which carry none, all read as not working.
+// Pass sort mode in a mutable object so tests can toggle it. Waiting state, live activity and labels are stubbed.
+// `workingNow` answers off a fixture field, so the tie fixtures all read as not working.
 const strip = new Function("cardWaiting", "workingNow", "terminalLabel", "mode",
   "var termSortStarted = false;\n" + tieBreak + "\n" + activity + "\n" + lift("function cardListOrder(", "\n}") + "\n" + lift("function termOrder(", "\n}") +
   "\nreturn (tasks) => { termSortStarted = mode.on === \"started\"; sortByActivity = mode.on === true; return termOrder(tasks); };")(
   (t) => t.status === "needs-input", (t) => !!t.working,
   (t) => t.label || "", (globalThis.__mode = { on: true }));
 
-// `sortByActivity` is declared in terminal-list.js and lifted out of its
-// declaration, so the function above needs it to exist. Declared here as the
-// same kind of binding the board gives it.
+// `sortByActivity` is lifted out of its declaration, so it is declared here for the function above.
 const mode = globalThis.__mode;
 
 const stripOrder = (list) => strip(tied(list).slice()).map(t => t.id).join("");
@@ -138,9 +128,7 @@ for (const on of [true, false, "started"]) {
   }
 }
 
-// The name sort has to actually sort, which the tie fixtures above cannot show:
-// they all carry the same label on purpose. A session named `zed` handed over
-// first belongs last.
+// The name sort has to actually sort. The tie fixtures above all carry the same label.
 mode.on = false;
 const named = [
   { id: "1", created_at: "2026-09-11T10:00:01Z", label: "zed" },
@@ -154,9 +142,7 @@ if (byName !== "alpha,mid,zed") {
     `delivered.`);
 }
 
-// THE NAME THE ROW LEADS WITH, not its address. A named card draws its name
-// first and the address dim under it, and the sort read the address, so the
-// untagged group came out in path order under a tray saying `sorted by name`.
+// By the name the row leads with, not its address.
 const titled = [
   { id: "1", created_at: "2026-09-11T10:00:01Z", display_title: "sa67", label: "claude/atrium/x:y" },
   { id: "2", created_at: "2026-09-11T10:00:02Z", display_title: "discourse", label: "github/openziti/ziti:d" },
@@ -192,10 +178,8 @@ if (kidOrder !== "new,toast,beep,doc") {
   fail(`by started ranked ${kidOrder}, expected new,toast,beep,doc: newest instant first whatever the offset.`);
 }
 
-// WORKING NOW SORTS ABOVE EVERYTHING under `by activity`, which is the whole
-// point of the mode and used to be inverted: a session logging nothing during a
-// long build read as idle and sank. A card doing work outranks a waiting one,
-// and a waiting one outranks a plain idle one, whatever order they arrived in.
+// Working now sorts above everything under `by activity`: a card doing work outranks a waiting one, and a waiting one
+// outranks a plain idle one, whatever order they arrived in.
 mode.on = true;
 const act = [
   { id: "idle", created_at: "2026-09-11T10:00:01Z", idle_seconds: 5 },
@@ -209,8 +193,8 @@ if (actOrder !== "work,wait,idle") {
     `on the working card must not sink it.`);
 }
 
-// THE SCREENSHOT: dormant cards from yesterday with open asks sat above cards active minutes ago. Recency decides, as
-// instants across offsets, and waiting only breaks a tie. A just-launched card with no activity ranks by created_at.
+// Recency decides, as instants across offsets, and waiting only breaks a tie. A just-launched card with no activity
+// ranks by created_at.
 {
   const ago = s => new Date(Date.now() - s * 1000).toISOString();
   const day = [

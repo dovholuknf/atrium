@@ -7,9 +7,8 @@ function esc(s) {
     c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-// The body up to `cap` bytes and no further: a server that ignores a range, or a file with no known size, would otherwise
-// be read whole before being cut. The read is cancelled past the cap. `over` says the body ran past it, `total` is the
-// whole file's size as the headers tell it, and `cut` is either of those saying there was more than `bytes`.
+// The body up to `cap` bytes, because a server may ignore a range. The read is cancelled past the cap. `over` says the
+// body ran past it, `total` is the size the headers tell, and `cut` is whether there was more than `bytes`.
 async function readCapped(r, cap) {
   const range = /\/(\d+)$/.exec(r.headers.get("Content-Range") || "");
   const total = range ? Number(range[1]) : Number(r.headers.get("Content-Length")) || 0;

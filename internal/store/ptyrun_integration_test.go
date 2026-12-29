@@ -59,7 +59,7 @@ func TestThePtyRunMigrationAppliesFreshAndToAnExistingDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("an existing database did not migrate: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if _, err := s.Get(card.ID); err != nil {
 		t.Fatalf("the card did not survive: %v", err)
 	}

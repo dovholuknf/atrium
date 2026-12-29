@@ -1,7 +1,5 @@
-// ── tooltips ────────────────────────────────────────────
-// One floating panel, measured and then placed. It prefers to sit below and
-// left-aligned with its bubble, and flips or slides whenever that would put it
-// off screen, so a bubble near the right edge or the bottom still reads.
+// Tooltips: one floating panel, measured and then placed below its bubble, and flipped or slid when it would go off
+// screen.
 const tipEl = document.getElementById("tip");
 
 function placeTip(anchor, text) {
@@ -20,16 +18,8 @@ function placeTip(anchor, text) {
 
 function hideTip() { tipEl.classList.remove("on"); tipSoon(null); tipAt = null; }
 
-// HALF A SECOND OF STAYING PUT, then it appears.
-//
-// Instant was right for a control you went to on purpose and wrong for
-// everything else, and the board is dense with these: moving the pointer
-// across a card set off three bubbles on the way to whatever you were
-// reaching for. A delay is the difference between hovering something and
-// passing over it, and it is the only thing that can tell them apart.
-//
-// Keyboard focus is NOT delayed. Tabbing to a `?` is deliberate every time,
-// and waiting half a second after a keystroke reads as the page being slow.
+// Appears after half a second of staying put, so passing over a control does not set it off. Keyboard focus is not
+// delayed.
 const tipAfter = 500;
 let tipTimer = 0;
 
@@ -38,14 +28,8 @@ function tipSoon(fn) {
   if (fn) tipTimer = setTimeout(fn, tipAfter);
 }
 
-// EVERY `data-tip` ON THE BOARD, not only the `?` bubbles. A native `title`
-// draws the browser's own white box in the system font whatever the skin is,
-// so the board does not use one: `scripts/check-titles.sh` fails the build on
-// a new one. The listeners are on the document, so nothing is wired per render
-// and a card repainted every second costs nothing here.
-//
-// On a phone a tap fires pointerout on lift, before the timer, so a tap never
-// opens one and a long press does.
+// Every `data-tip` on the board, and no native `title`: `scripts/check-titles.sh` fails the build on a new one. The
+// listeners are on the document, so nothing is wired per render. A long press opens one on a phone, and a tap does not.
 function tipAnchor(node) {
   const a = node && node.closest && node.closest("[data-tip]");
   return a && a.dataset.tip ? a : null;
@@ -65,9 +49,7 @@ document.addEventListener("pointerover", e => {
   // A card's details popover is that card's one hover (js/peek.js).
   if (a && typeof peekOwnsTip === "function" && peekOwnsTip(a, e)) a = null;
   if (!a) { if (tipAt) hideTip(); return; }
-  // Re-read when it fires rather than captured now, so a tooltip whose text
-  // was rewritten while you hovered shows what it says at the moment it
-  // appears.
+  // Read when it fires, because the text may have changed while you hovered.
   tipSoon(() => showTip(a));
   tipAt = a;
 });
@@ -83,9 +65,7 @@ document.addEventListener("pointerdown", hideTip, true);
 document.addEventListener("focusin", e => {
   const a = tipAnchor(e.target);
   if (!a) return;
-  // A `?` opens on any focus, which is how it has always been read. Anything
-  // else only for the keyboard, or every click on a button would pin its
-  // tooltip up until the pointer left.
+  // A `?` opens on any focus. Anything else only for the keyboard, or a click on a button would pin its tooltip.
   if (!a.classList.contains("help") && !e.target.matches(":focus-visible")) return;
   tipSoon(null);
   showTip(a);

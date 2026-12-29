@@ -114,3 +114,42 @@ func TestAMoveAfterAWrittenHandoffLaunchesFreshWithThePrompt(t *testing.T) {
 		})
 	}
 }
+
+func TestACheckRefusesWhatTheMoveWouldAndFreezesNothing(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		pre  map[string]any
+		repo string
+		want string
+	}{
+		{"dirty", map[string]any{"failures": []string{"dirty: 2 files. pass --wip to commit them"}, "origin": "https://github.com/o/r.git"}, "", "--wip"},
+		{"no origin", map[string]any{"origin": ""}, "", "--repo"},
+		{"no origin with a repo", map[string]any{"origin": ""}, "github.com/o/r", ""},
+		{"no worktree", map[string]any{"skipped": "not a git worktree"}, "github.com/o/r", "has to be in a git worktree"},
+		{"a room with no precheck", nil, "", "cannot check"},
+		{"clean", map[string]any{"origin": "https://github.com/o/r.git"}, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			reply := func(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(v) }
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/v1/tasks/c1":
+					reply(w, map[string]any{"id": "c1", "runner": "claude"})
+				case r.URL.Path == "/v1/harnesses":
+					reply(w, map[string]any{"harnesses": []map[string]any{{"id": "claude", "enabled": true}}})
+				case r.URL.Path == "/v1/move/precheck" && c.pre != nil:
+					reply(w, c.pre)
+				case r.URL.Path == "/v1/move/precheck":
+					http.NotFound(w, r)
+				default:
+					t.Errorf("a check asked for %s", r.URL.Path)
+				}
+			}))
+			defer s.Close()
+			err := Run(io.Discard, "c1", Opts{From: "a", To: "b", FromURL: s.URL, ToURL: s.URL, Repo: c.repo, Check: true})
+			if (err == nil) != (c.want == "") || (err != nil && !strings.Contains(err.Error(), c.want)) {
+				t.Fatalf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}

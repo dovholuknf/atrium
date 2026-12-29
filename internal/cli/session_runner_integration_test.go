@@ -37,9 +37,7 @@ func TestSessionReportsTheRunnerItsHookNames(t *testing.T) {
 	}
 }
 
-// Nothing said means claude, which is what every already-installed
-// settings.json says and what every caller meant before there was a second
-// runner.
+// An installed settings.json that says nothing means claude.
 func TestSessionWithNothingSaidIsStillClaude(t *testing.T) {
 	t.Setenv("ATRIUM_RUNNER", "")
 	if got := postedRunner(t, ""); got != "claude" {
@@ -47,10 +45,7 @@ func TestSessionWithNothingSaidIsStillClaude(t *testing.T) {
 	}
 }
 
-// The environment wins, because it names the harness ROW rather than the
-// runner. Two rows can both run codex against different models and both read
-// the same hooks.json, so the file's answer is the right default and never the
-// better one.
+// Two rows can run codex and read the same hooks.json, so only the environment names the row.
 func TestLaunchedSessionPrefersTheRowItWasStartedAs(t *testing.T) {
 	t.Setenv("ATRIUM_RUNNER", "codex-fast")
 	if got := postedRunner(t, "codex"); got != "codex-fast" {

@@ -81,7 +81,7 @@ func oneRoom(t *testing.T, name string, h http.Handler) (*Proxy, func()) {
 
 	proxy := NewProxy(hub, nil, "", nil)
 	front := httptest.NewServer(proxy)
-	return proxy, func() { front.Close(); stop(); ln.Close() }
+	return proxy, func() { front.Close(); stop(); _ = ln.Close() }
 }
 
 // board-wide auto ON: the hub approves a request the room only ever reported,

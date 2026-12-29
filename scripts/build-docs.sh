@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Build the atrium docs site (website/) into a static folder ready for GitHub Pages.
-#
-# All of the docs publishing logic lives here, so it runs the same on this machine as in
-# .github/workflows/docs.yml. The workflow only checks out, calls this, and hands the output folder to the Pages
-# actions. Nothing here publishes anything: it builds, checks, and stops.
-#
-# The workflow runs on a push to main that touches website/, docs/, the workflow or this script, and by hand.
+# Build the atrium docs site (website/) into a static folder ready for GitHub Pages. It publishes nothing.
+# .github/workflows/docs.yml only checks out, calls this, and hands the output folder to the Pages actions.
 #
 # Checks, each fatal:
 #   - npm ci, from the committed lockfile, so a build is the same build everywhere

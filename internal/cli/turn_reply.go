@@ -9,19 +9,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/guard"
 )
 
-// replyGuard is the guard's reply rules, run on a Stop payload. It answers a
-// block for turnEnded to print, or keepGoing.
-//
-// IT FAILS OPEN, unlike the PreToolUse guard. A Stop that blocks keeps a
-// session working, so a guard that failed closed here is a session that never
-// stops. A rule set that does not load, a panic and a payload with no message
-// all answer keepGoing. The first is logged to stderr, once per run, and the
-// session ends as it would have.
-//
-// IT BLOCKS AT MOST ONCE A TURN. stop_hook_active means the model is already
-// answering a block, and blocking that answer never terminates.
-//
-// It corrects and cannot prevent: the reply is written before a Stop fires.
+// replyGuard is the guard's reply rules, run on a Stop payload. It answers a block, or keepGoing. It fails open, unlike
+// the PreToolUse guard: failing closed here is a session that never stops.
 func replyGuard(in turnInput, env guard.Env) (out string) {
 	defer func() {
 		if p := recover(); p != nil {

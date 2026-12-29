@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// shortSum is what `buildID` used to do to one file.
+// shortSum hashes one file.
 func shortSum(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
@@ -37,10 +37,7 @@ func TestEveryScriptThePageLoadsIsServed(t *testing.T) {
 			"be embedded and served", rec.Code, rec.Body.Len())
 	}
 
-	// Every stylesheet the page links, discovered from the page rather than
-	// named here. The board's CSS is a set of files now and a list written in
-	// this test would be a second place to remember, which is how a new one
-	// ships unembedded.
+	// Read from the page, so a new stylesheet cannot be missed.
 	for _, f := range styleFiles(t) {
 		rec := get("/css/" + f.name)
 		if rec.Code != http.StatusOK {
@@ -64,13 +61,7 @@ func TestEveryScriptThePageLoadsIsServed(t *testing.T) {
 	}
 }
 
-// The board must never be used from cache without asking, and that has to hold
-// for the new files too.
-//
-// A cached script after a rebuild looks exactly like a bug that was not fixed,
-// and with the board split across two dozen files there are now two dozen ways
-// to get half an old board and half a new one. `no-cache` asks every time, and
-// the ETag makes an unchanged file a 304. See internal/webasset.
+// A cached script after a rebuild gives half an old board. `no-cache` asks every time, and the ETag makes it a 304.
 func TestTheSplitBoardIsNotCached(t *testing.T) {
 	t.Parallel()
 	h := webHandler("")
@@ -100,14 +91,7 @@ func TestTheSplitBoardIsNotCached(t *testing.T) {
 	}
 }
 
-// The build id has to move when any part of the board moves.
-//
-// It used to hash `index.html`, which was the whole board. It is now a loader,
-// so a hash of it alone would be identical across a change to any script, and
-// the reload that happens when a new daemon is installed would stop firing for
-// the changes it exists for. There is no way to ask the running binary about a
-// tree it does not have, so this asserts the property that makes that true:
-// every file under `web/` is part of the hash.
+// A hash of `index.html` alone would not move when a script does, and open pages would not reload.
 func TestTheBuildIDCoversMoreThanThePage(t *testing.T) {
 	t.Parallel()
 	if BuildID == "" {

@@ -530,7 +530,7 @@ func TestASlowMachineIsBounded(t *testing.T) {
 	}
 }
 
-// A ROOM THE HUB NAMES THAT IS NOT A NAME never reaches ssh, where -oProxyCommand= would run a local command.
+// A bad room name from the hub never reaches ssh, where -oProxyCommand= would run a local command.
 func TestStep9NeverPassesAHostileRoomToSSH(t *testing.T) {
 	m := winMachine().withKey()
 	m.peersErr = nil

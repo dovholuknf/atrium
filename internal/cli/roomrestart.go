@@ -24,28 +24,15 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// Restarting a room because its hub asked it to.
-//
-// The hub spawns NOTHING on this machine. It sends the instruction over the link
-// and this is the whole of the room's part: park the other agents so nothing is
-// interrupted mid-tool, spawn a detached restarter that outlives this process,
-// and wind down the way ctrl-c does. The restarter waits for this room to
-// release its ports, then starts `atrium room` again on the same database.
-//
-// A room started by hand and asked to restart therefore comes back, which is the
-// difference from an upgrade: an upgrade relies on a supervisor to start the new
-// binary, and a restart brings itself back because a hub asked and there may be
-// no supervisor.
+// Restarting a room because its hub asked it to: park the other agents, spawn a detached restarter that waits for this
+// room's ports, and wind down.
 
 const (
 	// roomRestartDelay is how long the detached restarter waits before touching
 	// anything, long enough for this process to begin winding down.
 	roomRestartDelay = 4 * time.Second
-	// roomStopGrace bounds how long the restarter waits for this room's ports to
-	// come free before it starts the new one. The stop first holds for work in
-	// progress up to the daemon's StopGateGiveUp, then a wind-down gives every
-	// runner ten seconds, a stuck one two more to die, and the listeners five.
-	// A minute past the gate leaves room for that.
+	// roomStopGrace is how long the restarter waits for this room's ports: the daemon's StopGateGiveUp, then a minute
+	// for the wind-down.
 	roomStopGrace = daemon.StopGateGiveUp + 60*time.Second
 	// restartLogName is the restarter's own record, kept beside the room's keys.
 	// See restartLog.
@@ -56,10 +43,8 @@ const (
 	roomParkPoll = 2 * time.Second
 )
 
-// roomLaunch is everything that decides WHICH room `atrium room` becomes. The
-// restarter has to pass all of it on. Leaving one out starts a different room:
-// without --dir it reads the default key directory, which on a machine joined
-// more than once holds some other room's name and hub.
+// roomLaunch is everything that decides which room `atrium room` becomes. The restarter must pass on all of it, or it
+// starts a different room.
 type roomLaunch struct {
 	dir, db, human, agent string
 	isolated, upgrades    bool
@@ -102,14 +87,8 @@ func (l roomLaunch) args(extra ...string) []string {
 	return args
 }
 
-// restartLog appends one line to restart.log in the room's key directory, and
-// says it on the log as well.
-//
-// THE RESTARTER IS OTHERWISE SILENT. It is detached, so nobody is reading its
-// output, and the process that spawned it is gone by the time it matters. A
-// restart that dies on the way back leaves nothing behind unless it writes it
-// somewhere itself, and this file is that somewhere. Best effort: failing to
-// write it never stops a restart.
+// restartLog appends one line to restart.log in the room's key directory. The restarter is detached, so nothing else
+// would say why it failed.
 func restartLog(dir, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	log.Printf("[atrium] %s", msg)
@@ -117,7 +96,7 @@ func restartLog(dir, format string, args ...any) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	fmt.Fprintf(f, "%s  pid %d  %s\n", time.Now().Format(time.RFC3339), os.Getpid(), msg)
 }
 
@@ -246,20 +225,8 @@ func canAppend(p string) bool {
 	return true
 }
 
-// waitForRoomRestart is what `--restart-after` does: give the old room time to
-// let go of its address, then return so startup can bind it. It reports whether
-// the address came free inside the grace.
-//
-// A LISTEN, NOT A CONNECT. The question is whether this process can take the
-// port, and the only honest test of that is trying to. Starting while the old
-// one still holds it produces a second room that cannot bind and exits, which
-// looks exactly like the restart having done nothing.
-//
-// BINDING THE PORT IS TAKEN AS PROOF THE OLD ROOM'S DATABASE IS GONE TOO. That
-// coupling is real because the old room closes its store on the way down, in the
-// daemon's shutdown before Run returns, and only then does the process exit and
-// free this port. See internal/daemon/daemon.go shutdown, which closes the store
-// explicitly so this is a guarantee rather than a side effect of process exit.
+// waitForRoomRestart is what `--restart-after` does: wait, then report whether the old room let go of its address
+// inside the grace. By listening on it, since only that proves this process can.
 func waitForRoomRestart(after time.Duration, human string) bool {
 	return waitForRoomPort(after, human, roomStopGrace)
 }
@@ -292,13 +259,8 @@ type parkCard struct {
 	} `json:"activity"`
 }
 
-// parkRoomAgents tells everything working on this room to stop, then waits for
-// it, and returns whoever was still busy when the wait ran out.
-//
-// A compact port of the CLI control server's parkAgents, against this room's own
-// loopback board. The rules are the same and the header there carries the
-// reasoning: a session waiting on a human is safe, a session that said it was
-// over is not working, and stale activity is not activity.
+// parkRoomAgents tells everything working on this room to stop, waits, and returns whoever was still busy. The rules
+// are parkAgents'.
 func parkRoomAgents(boardURL, why string, wait time.Duration) []string {
 	busy := busyRoomAgents(boardURL)
 	if len(busy) == 0 {
@@ -352,9 +314,7 @@ func busyRoomAgents(boardURL string) map[string]string {
 	return busy
 }
 
-// tellRoomToPark queues the stop-now message on a session, delivered as a block
-// on its next tool call. Best effort: a session that cannot be told is one that
-// gets interrupted, which is the situation without any of this.
+// tellRoomToPark queues the stop-now message on a session. Best effort.
 func tellRoomToPark(boardURL, id, why string) error {
 	text := "atrium is about to restart, so this terminal is going to close. " +
 		"Stop at a safe point NOW: finish or abandon the edit you are in the middle of, " +

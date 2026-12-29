@@ -1,9 +1,7 @@
 // Package linkfetch is the recogniser's built-in `redirect` fetch: follow a pasted link to where it lands and read the
-// facts out of that address.
+// facts out of that address. A Discourse topic pasted as /t/<slug>, for example, redirects to /t/<slug>/<num>.
 //
-// A Discourse topic pasted as /t/<slug> carries no topic number, and Discourse answers it with a redirect to
-// /t/<slug>/<num>. gwt asks the same way (a HEAD, then the final URL). The fetch knows nothing about Discourse: the
-// row's argument is a pattern with named groups, matched against the address the link landed on.
+// The row's argument is a pattern with named groups, matched against the address the link landed on.
 package linkfetch
 
 import (

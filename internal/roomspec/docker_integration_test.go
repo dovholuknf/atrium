@@ -44,7 +44,7 @@ func TestLinuxAdapterInDocker(t *testing.T) {
 	}
 	// create, copy in, start, wait, read the log: a foreground `docker run` loses its output in some harnesses
 	id := run(docker, "create", "-e", "ROOMSPEC_IN_DOCKER=1", "ubuntu:24.04", "/usr/local/bin/rs.test", "-test.v", "-test.run=RealFS|Linux|Darwin")
-	t.Cleanup(func() { exec.Command(docker, "rm", "-f", id).Run() })
+	t.Cleanup(func() { _ = exec.Command(docker, "rm", "-f", id).Run() })
 	run(docker, "cp", bin, id+":/usr/local/bin/rs.test")
 	run(docker, "start", id)
 	code := run(docker, "wait", id)

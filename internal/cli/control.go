@@ -22,38 +22,14 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
 
-// Turning atrium off and on again, from inside a session atrium is running.
-//
-// The chicken and egg: a runner supervised by the daemon cannot restart the
-// daemon, because the daemon owns that runner's pseudo terminal and closing it
-// takes the runner with it. Anything that does the restart has to outlive both.
-//
-// This is that third party, as an MCP server. Held here rather than in the
-// daemon for the reason the whole problem exists: THE DAEMON IS THE THING
-// GOING AWAY. It is a stdio server, so
-// it can be a subprocess of a claude session, a backend of mcp-gateway, or
-// both, and none of those arrangements change what it does.
-//
-// **The restart is scheduled, never immediate, and that is the load-bearing
-// decision.** A tool call that kills its own caller never returns: the session
-// is resumed later with a tool call that has no result, which is a state
-// nothing has tested and the model has no way to reason about. So the tool
-// spawns a detached process, answers "scheduled", and the turn ends normally
-// before the floor goes away.
+// An MCP server that restarts atrium from inside a session atrium runs. Apart from the daemon, because stopping the
+// daemon ends the runner that asked.
 
-// restartDelay is how long the detached restarter waits before touching
-// anything.
-//
-// Long enough for the tool result to reach the model, the turn to end, and the
-// session hook to fire. Short enough that nobody wonders whether it worked.
+// restartDelay lets the tool result reach the model and the turn end before anything stops.
 const restartDelay = 4 * time.Second
 
-// stopGrace is how long to wait for the old daemon to actually be gone.
-//
-// `atrium stop` returns as soon as the daemon accepts the request, and the
-// wind-down after that gives supervised runners ten seconds. Starting the new
-// one before the port is free produces a second daemon that fails to listen
-// and exits, which looks exactly like the restart having done nothing.
+// stopGrace is how long to wait for the old daemon to be gone. Starting before the port is free gives a second daemon
+// that exits.
 const stopGrace = 20 * time.Second
 
 func newControl() *cobra.Command {
@@ -132,9 +108,7 @@ type StatusOutput struct {
 	Board   string `json:"board,omitempty"`
 	DB      string `json:"db,omitempty"`
 	PID     int    `json:"pid,omitempty"`
-	// Halted is the store having failed. The daemon is up and the agent
-	// listener is closed, which is a state worth reporting as its own thing
-	// rather than as "running".
+	// Halted is the store having failed: the daemon is up and the agent listener is closed.
 	Halted bool   `json:"halted,omitempty"`
 	Cause  string `json:"cause,omitempty"`
 	Cards  int    `json:"cards,omitempty"`
@@ -197,15 +171,10 @@ func roomStatus() StatusOutput {
 // ── restart ─────────────────────────────────────────────────────────────────
 
 type RestartInput struct {
-	// Why is recorded in the log the restarter writes, so a board that came
-	// back has an account of who asked and what for. It is also what the other
-	// agents are told, so it is worth writing as a sentence.
+	// Why is logged, and is what the other agents are told.
 	Why string `json:"why,omitempty" jsonschema:"what this restart is for"`
-	// Force skips waiting for other agents to reach a stopping point.
-	//
-	// Off by default and it should stay off. The whole reason this exists is
-	// that a restart closes every terminal atrium owns, and closing one kills
-	// the process in it. Forcing is for a board that is already broken.
+	// Force skips waiting for other agents to reach a stopping point. A restart closes every terminal atrium owns, so
+	// it is for a board that is already broken.
 	Force bool `json:"force,omitempty" jsonschema:"restart even if other agents are still working"`
 	// WaitSeconds bounds how long to wait for them. Zero uses the default.
 	WaitSeconds int `json:"wait_seconds,omitempty" jsonschema:"how long to wait for other agents, in seconds"`
@@ -227,11 +196,7 @@ type RestartOutput struct {
 func restartHandler(ctx context.Context, _ *mcp.CallToolRequest, in RestartInput) (
 	*mcp.CallToolResult, RestartOutput, error) {
 
-	// The database is captured NOW, while the daemon is still up, because
-	// `atrium stop` deletes the address file on its way out. Reading it
-	// afterwards would find nothing and the new daemon would pick a database
-	// from whatever environment the detached process happened to inherit,
-	// which is the exact confusion `--db` exists to end.
+	// Captured while the daemon is up, because `atrium stop` deletes the address file.
 	db := ""
 	if loc, err := readLocation(); err == nil {
 		db = strings.TrimSpace(loc.DB)
@@ -251,15 +216,8 @@ func restartHandler(ctx context.Context, _ *mcp.CallToolRequest, in RestartInput
 			"cannot tell which database to reopen. start the daemon once with --db and try again")
 	}
 
-	// NOBODY ELSE GETS THE RUG PULLED.
-	//
-	// The restart closes every terminal atrium owns and takes the process in
-	// each one with it. The caller signed up for that; nothing else did. So
-	// anything supervised and working is told what is coming and given a
-	// chance to stop, and the restart does not happen until they have.
-	//
-	// Skipped entirely when the board is not answering: there is nothing to
-	// ask and nothing to interrupt.
+	// A restart ends every supervised process, so the working ones are told and given a chance to stop. Skipped when
+	// the board is not answering.
 	var parked []string
 	if loc, err := readLocation(); err == nil && strings.TrimSpace(loc.Board) != "" {
 		wait := parkWait
@@ -305,11 +263,8 @@ func restartHandler(ctx context.Context, _ *mcp.CallToolRequest, in RestartInput
 	}, nil
 }
 
-// runRestart is the detached half: wait, stop, wait for the port, start.
-//
-// Everything here is logged to stderr, which goes nowhere useful, and that is
-// accepted. The thing that reports whether this worked is `atrium status`
-// afterwards, because by definition whoever asked for it is gone.
+// runRestart is the detached half: wait, stop, wait for the port, start. `atrium status` afterwards says whether it
+// worked.
 func runRestart(db, delay string) error {
 	wait := restartDelay
 	if d, err := time.ParseDuration(delay); err == nil && d > 0 {
@@ -326,9 +281,7 @@ func runRestart(db, delay string) error {
 	// to end with one running, not to have stopped one.
 	_ = stopDaemon(board, "", true, false)
 
-	// Wait for it to actually be gone rather than sleeping a guessed amount.
-	// The wind-down gives supervised runners ten seconds, and starting during
-	// that produces a second daemon that cannot bind and exits.
+	// Wait for it to be gone: runners get ten seconds, and a start during that cannot bind.
 	deadline := time.Now().Add(stopGrace)
 	client := &http.Client{Timeout: time.Second}
 	for time.Now().Before(deadline) {
@@ -344,28 +297,17 @@ func runRestart(db, delay string) error {
 	if err != nil {
 		return err
 	}
-	// The daemon is DOWN right now, which is the only moment its binary can be
-	// replaced. Anything staged beside it goes in here, the control server
-	// included.
+	// The daemon is down, the only moment its binary can be replaced.
 	swapAllStaged(exe)
 	return spawnDetached(exe, restartDaemonArgs(db, loc, locErr == nil))
 }
 
-// restartDaemonArgs is the command line the daemon comes back with.
-//
-// THE BIND IS CARRIED, NEVER REBUILT. The restart used to pass only --db, so a
-// daemon started on 127.0.0.1 came back on the flag default and listened on
-// every interface: the board open to the LAN with no login. What the old daemon
-// bound is in the location file, and that is what it gets back. A daemon that
-// was started wide keeps it, because the operator asked for that. Anything the
-// file cannot say (no file, or one written before it recorded the bind) falls
-// to loopback on the old port and never to a wider one.
+// restartDaemonArgs is the command line the daemon comes back with. The bind is carried from the location file: the
+// flag default would open a loopback board to the LAN.
 func restartDaemonArgs(db string, loc daemon.Location, haveLoc bool) []string {
 	args := []string{"daemon", "--db", db}
 	agentFlag := "--addr"
 	// A room comes back as a room: `atrium daemon` would drop the hub link.
-	// Its agent flag is --agent, and its database is its own default unless
-	// the file names one.
 	if haveLoc && strings.TrimSpace(loc.Room) != "" {
 		args = []string{"room"}
 		if strings.TrimSpace(loc.RoomDir) != "" {
@@ -401,16 +343,8 @@ func keepBind(listen, reach string) string {
 	return ""
 }
 
-// daemonExe is which binary to start as the daemon.
-//
-// A sibling `atrium.exe` when there is one, and this process otherwise.
-//
-// The two are separated because they cannot be the same file. This process is
-// the MCP server, held open by whatever claude session registered it, for as
-// long as that session lives. A binary cannot be overwritten while it is
-// running, so if the daemon and the control server were one file there would
-// be no moment at which a rebuild could be installed: exactly the chicken and
-// egg this command exists to break, one level down.
+// daemonExe is which binary to start as the daemon: a sibling `atrium.exe`, else this one. Two files, because a session
+// holds this one open and a running binary cannot be overwritten.
 func daemonExe() (string, error) {
 	self, err := rolebin.Executable()
 	if err != nil {
@@ -432,27 +366,8 @@ func exeSuffix() string {
 	return ""
 }
 
-// swapStaged installs a newer binary left beside the daemon's.
-//
-// A rebuild cannot overwrite a running daemon, so it writes `atrium.next` and
-// leaves it. This is the one instant that file can be moved into place: after
-// the stop and before the start.
-//
-// A failure here is logged and stepped over rather than returned. The staged
-// binary not landing means the daemon comes back on the old one, which is a
-// disappointment. Not coming back at all is an outage.
-// swapAllStaged installs whatever has been staged beside the running binaries.
-//
-// TWO BINARIES, and forgetting the second one is a trap worth naming. The
-// daemon is `atrium`, and the MCP server that schedules this restart is
-// `atrium-control`, split apart precisely because neither can overwrite a file
-// the other is running. Swapping only the daemon means a change to the control
-// server sits staged forever: the daemon comes back new, spawns claude, claude
-// spawns the OLD control binary, and nothing about the tool has changed.
-//
-// The control binary is swapped by a copy of ITSELF, which is fine for the
-// same reason the daemon swap is: Windows permits renaming an open file, and
-// the running image keeps its handle to the file under its new name.
+// swapAllStaged installs newer binaries left as `*.next` beside the daemon's, between the stop and the start. A failure
+// is logged and stepped over, so the daemon still comes back on the old one.
 func swapAllStaged(daemonExe string) {
 	if err := swapStaged(daemonExe); err != nil {
 		log.Printf("[atrium] could not install the staged daemon: %v", err)
@@ -482,18 +397,7 @@ func swapStaged(exe string) error {
 	}
 	aside := filepath.Join(dir, base+".old"+exeSuffix())
 
-	// THE OUTGOING BINARY IS MOVED ASIDE, NOT DELETED, and on Windows that
-	// distinction is the whole reason this works.
-	//
-	// Windows refuses to delete a file that is open, and an executable is open
-	// for as long as anything is running it. It permits a RENAME within the
-	// same directory, which is how every self-updater on this platform does
-	// it: the running image keeps its handle, the name is freed, and the new
-	// file takes it.
-	//
-	// Without that, this had to be done by hand from a shell outside atrium,
-	// with the daemon stopped, which is exactly the chore `atrium restart`
-	// exists to remove.
+	// Moved aside, not deleted: Windows refuses to delete a running executable but lets it be renamed.
 	_ = os.Remove(aside) // last time's, now that nothing is running it
 	if err := os.Rename(exe, aside); err != nil && !os.IsNotExist(err) {
 		return err
@@ -501,9 +405,7 @@ func swapStaged(exe string) error {
 	// A rename rather than a copy, so there is no instant where the daemon's
 	// binary is half written.
 	if err := os.Rename(staged, exe); err != nil {
-		// Put it back. A failure here with the old one moved aside would leave
-		// no binary at that name at all, which is an outage rather than a
-		// disappointment.
+		// Put it back, or no binary is left at that name.
 		_ = os.Rename(aside, exe)
 		return err
 	}
@@ -523,12 +425,7 @@ func readLocation() (daemon.Location, error) {
 	return loc, nil
 }
 
-// lastDatabase reads which database the last daemon opened, for when none is
-// running.
-//
-// A different file from the address, on purpose: the address is deleted on a
-// clean wind-down and this is not, which is precisely the case a restart is in
-// the middle of.
+// lastDatabase reads which database the last daemon opened. A clean stop deletes the address file and leaves this one.
 func lastDatabase() (string, bool) {
 	path, err := daemon.LocationPath()
 	if err != nil {
@@ -548,11 +445,8 @@ func lastDatabase() (string, bool) {
 	return prev.DB, prev.DB != ""
 }
 
-// spawnDetached starts a process that outlives this one.
-//
-// The whole point: this process is about to be killed, or is a short-lived
-// tool call, and the thing it starts has to survive that. Standard streams are
-// left nil so the child holds no handle on a console that is going away.
+// spawnDetached starts a process that outlives this one. Standard streams are nil, so it holds no handle on a closing
+// console.
 func spawnDetached(exe string, args []string) error {
 	cmd := exec.Command(exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil

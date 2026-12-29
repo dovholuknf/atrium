@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/link/notify"
 	"io"
 	"log"
@@ -151,7 +152,7 @@ func (f *HubForge) forgeFor(host string) (forge.Forge, error) {
 	return forge.For(host, f.entries(), f.run)
 }
 
-// toolOf is the CLI a forge kind runs through, and the command it is called by on this hub.
+// ToolOf is the CLI a forge kind runs through, and the command it is called by on this hub.
 func (f *HubForge) ToolOf(kind, host string) (tool, cmd string) {
 	tool = map[string]string{forge.GitHub: "gh", forge.Bitbucket: "bb", forge.GitLab: "glab"}[kind]
 	cmd = tool
@@ -274,7 +275,7 @@ func (p *Service) ServeForge(w http.ResponseWriter, r *http.Request) {
 	crJSON(w, http.StatusOK, out)
 }
 
-// forgeAccess is an access failure on the hub: the forge, which CLI, and why.
+// ForgeAccess is an access failure on the hub: the forge, which CLI, and why.
 type ForgeAccess struct {
 	Kind string
 	Err  error
@@ -380,7 +381,7 @@ func (p *Service) forgeHold(ctx context.Context, ask forge.HubAsk) (string, erro
 	return g.Store().Hold(ctx, "https://"+ask.Host+"/"+ask.Org+"/"+ask.Repo)
 }
 
-// forgeRefusal is the answer to a failed question, and raises the hub's alert when the failure is a login the hub is
+// ForgeRefusal is the answer to a failed question, and raises the hub's alert when the failure is a login the hub is
 // missing: a CLI that is not installed or not logged in, or a head fetch the forge refused a credential for.
 func (p *Service) ForgeRefusal(f *HubForge, room string, ask forge.HubAsk, err error) (int, *forge.HubError) {
 	var (
@@ -493,7 +494,7 @@ func (f *HubForge) raise(p *Service, room, tool, cmd, host string, notInstalled 
 	raised, err := rs.Raise(room, notify.GrowlRow{ID: id, Reason: notify.ReasonQuestion, Subject: key,
 		Title: "The hub cannot use " + cmd + " for " + host, Body: msg})
 	if err != nil {
-		log.Printf("[hub] growlers could not raise the forge alert for %s: %v", logLine(key), err)
+		log.Printf("[hub] growlers could not raise the forge alert for %s: %v", text.LogLine(key), err)
 		return msg
 	}
 	f.Open[key] = id
@@ -520,7 +521,7 @@ func (f *HubForge) alerted() ([]string, error) {
 func (f *HubForge) markAlerted(alerted []string, key string) {
 	raw, _ := json.Marshal(append(alerted, key))
 	if err := f.st.SetHubSetting(SettingForgeAlerted, string(raw)); err != nil {
-		log.Printf("[hub] could not save the forge alert for %s as raised: %v", logLine(key), err)
+		log.Printf("[hub] could not save the forge alert for %s as raised: %v", text.LogLine(key), err)
 	}
 }
 
@@ -664,7 +665,7 @@ func (f *HubForge) check(ctx context.Context, p *Service, tool, host string, sco
 	return st
 }
 
-// serveForgeAdmin is the operator's side: the entries per host, and the check of the hub's logins.
+// ServeForgeAdmin is the operator's side: the entries per host, and the check of the hub's logins.
 func (p *Service) ServeForgeAdmin(w http.ResponseWriter, r *http.Request, rest string) {
 	f := p.ForgeSide()
 	if f == nil {

@@ -1,9 +1,8 @@
-// MARK UP A PREVIEW: the queue's mark-up (yqmark.js) on a card's /files/ page, behind the `markup` flag. readview.js
-// loads it. The marks go to the card that owns the file as one message. An html file's frame has no sandbox attribute,
-// but the room serves the file with a CSP sandbox, so its opaque origin cannot be read from here. pagemarkframe.js,
-// which the room puts in it, reports its scroll and answers what is under a mark.
+// Marks up a preview: yqmark.js on a card's /files/ page, behind the `markup` flag, loaded by readview.js. The marks go
+// to the card that owns the file as one message. The room serves the file with a CSP sandbox, so its frame cannot be
+// read from here, and pagemarkframe.js inside it reports.
 const yqView = { ask: { key: "page", pages: [document.body.dataset.path] }, page: 0 };
-const pmark = { card: document.body.dataset.card, scroll: { x: 0, y: 0 }, events: new EventTarget(), asks: {}, n: 0, sent: "" };
+const pmark = { card: document.body.dataset.card, scroll: { x: 0, y: 0 }, events: new EventTarget(), asks: new Map(), n: 0, sent: "" };
 
 function yqCard() { return { id: pmark.card }; }
 function yqBoxVal() { return ""; }
@@ -44,9 +43,9 @@ function pmarkRemote(frame) {
     if (m.atrium === "mark-scroll") {
       pmark.scroll = { x: Number(m.x) || 0, y: Number(m.y) || 0 };
       pmark.events.dispatchEvent(new Event("scroll"));
-    } else if (m.atrium === "mark-hits" && pmark.asks[m.id]) {
-      const mark = pmark.asks[m.id];
-      delete pmark.asks[m.id];
+    } else if (m.atrium === "mark-hits" && pmark.asks.has(m.id)) {
+      const mark = pmark.asks.get(m.id);
+      pmark.asks.delete(m.id);
       if (mark.kind === "arrow") { mark.from = m.from || mark.from; mark.at = m.at || mark.at; } else if (Array.isArray(m.hits)) mark.hits = m.hits;
     }
   });
@@ -54,7 +53,7 @@ function pmarkRemote(frame) {
   yqm.doc = () => ({ win: pmark.events, doc: { scrollingElement: { scrollLeft: pmark.scroll.x, scrollTop: pmark.scroll.y }, elementFromPoint: () => null } });
   yqm.resolve = (mark) => {
     const id = "m" + (++pmark.n);
-    pmark.asks[id] = mark;
+    pmark.asks.set(id, mark);
     if (mark.kind === "arrow") { mark.from = mark.from || none; mark.at = mark.at || none; }
     const ask = { atrium: "mark-at", id, kind: mark.kind };
     for (const k of ["x1", "y1", "x2", "y2", "x", "y", "rx", "ry"]) if (k in mark) ask[k] = mark[k];

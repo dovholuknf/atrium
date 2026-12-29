@@ -299,6 +299,16 @@ func (s *Store) Holding() ([]string, error) {
 	return out, err
 }
 
+// CardCountLeft is CardCount without the finished cards: what a draining room still has to run out.
+func (s *Store) CardCountLeft(roomID string) (int, error) {
+	var n int
+	err := s.guard(func() error {
+		return s.db.QueryRow(
+			`SELECT COUNT(*) FROM room_card WHERE room_id = ? AND status NOT IN ('done','archived')`, roomID).Scan(&n)
+	})
+	return n, err
+}
+
 // CardCount is how many cards a room was last holding.
 //
 // For the rooms tab, which says what would be lost sight of by forcing a room

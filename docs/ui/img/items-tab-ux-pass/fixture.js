@@ -1,6 +1,5 @@
-// Rows shaped like the live hub: /_hub/items answers one ASSIGNMENT per card (item_id, work_id, card, state, note), /_hub/work answers
-// one row per BACKLOG id with the eight steps. Nothing here is real data, it reproduces what the operator saw on 2026-10-16: several
-// assignments for one backlog id, blocked assignments with an empty note, ended worker and minion cards still "running", no usage.
+// Rows shaped like the live hub: /_hub/items answers one assignment per card (item_id, work_id, card, state, note), and
+// /_hub/work answers one row per backlog id with the eight steps. Nothing here is real data.
 const NAMES = ["designed", "approved", "building", "tested", "reviewed", "landed", "deployed", "pushed"];
 const ago = m => new Date(Date.now() - m * 60000).toISOString();
 

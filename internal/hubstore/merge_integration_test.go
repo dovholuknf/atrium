@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 const mqRepo = "github.com/dovholuknf/atrium"
@@ -92,7 +93,7 @@ func TestMergeMoveFollowsTheTableAndNeverLeavesAnEnd(t *testing.T) {
 	if _, err := s.MergeMove(MergeStep{N: 99, To: MergeMerging}); !errors.Is(err, ErrMergeNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
-	s.MergeMove(MergeStep{N: a.N, To: MergeMerging, Base: "0000000"})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeMerging, Base: "0000000"})
 	m, err := s.MergeMove(MergeStep{N: a.N, To: MergeTesting, Candidate: "1111111", Room: "ROOM-E"})
 	if err != nil || m.Candidate != "1111111" || m.Room != "room-e" || m.StartedAt == "" {
 		t.Fatalf("testing: %+v %v", m, err)
@@ -104,8 +105,8 @@ func TestMergeMoveFollowsTheTableAndNeverLeavesAnEnd(t *testing.T) {
 	if err != nil || r.Retries != 1 || r.Candidate != "" || r.StartedAt != "" || r.EndedAt != "" {
 		t.Fatalf("requeue: %+v %v", r, err)
 	}
-	s.MergeMove(MergeStep{N: a.N, To: MergeMerging, Base: "2222222"})
-	s.MergeMove(MergeStep{N: a.N, To: MergeTesting, Candidate: "3333333"})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeMerging, Base: "2222222"})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeTesting, Candidate: "3333333"})
 	red, err := s.MergeMove(MergeStep{N: a.N, To: MergeRed, Failing: []string{"TestA", "TestB"}, Output: "--- FAIL: TestA\n"})
 	if err != nil || red.TestedAt == "" || red.EndedAt == "" || len(red.Failing) != 2 {
 		t.Fatalf("red: %+v %v", red, err)
@@ -124,9 +125,9 @@ func TestMergeListKeepsTheOutputOutUnlessAskedAndPutsOpenFirst(t *testing.T) {
 	s := open(t)
 	a := mqAsk(t, s, "claude/a", "aaaaaaa1")
 	mqAsk(t, s, "claude/b", "bbbbbbb1")
-	s.MergeMove(MergeStep{N: a.N, To: MergeMerging, Base: "0000000"})
-	s.MergeMove(MergeStep{N: a.N, To: MergeTesting, Candidate: "1111111"})
-	s.MergeMove(MergeStep{N: a.N, To: MergeLanded, Landed: "1111111", Output: "ok\n"})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeMerging, Base: "0000000"})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeTesting, Candidate: "1111111"})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeLanded, Landed: "1111111", Output: "ok\n"})
 	mqAsk(t, s, "claude/c", "ccccccc1")
 	got, err := s.MergeList(MergeFilter{Repo: mqRepo})
 	if err != nil || len(got) != 3 || got[0].Branch != "claude/c" || got[1].Branch != "claude/b" || got[2].Output != "" {
@@ -165,8 +166,8 @@ func TestMergeSetMergerOnlyOnAConflict(t *testing.T) {
 	if _, err := s.MergeSetMerger(a.N, "m1@room-e"); !errors.Is(err, ErrMergeMove) {
 		t.Fatalf("queued: %v", err)
 	}
-	s.MergeMove(MergeStep{N: a.N, To: MergeMerging})
-	s.MergeMove(MergeStep{N: a.N, To: MergeConflict, Reason: "conflicts in x"})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeMerging})
+	_, _ = s.MergeMove(MergeStep{N: a.N, To: MergeConflict, Reason: "conflicts in x"})
 	m, err := s.MergeSetMerger(a.N, "m1@room-e")
 	if err != nil || m.Merger != "m1@room-e" || m.State != MergeConflict {
 		t.Fatalf("set: %+v %v", m, err)
@@ -177,7 +178,7 @@ func TestMergeLandAddCarriesEachLandedRequestOnce(t *testing.T) {
 	s := open(t)
 	land := func(m MergeRequest, candidate string) {
 		t.Helper()
-		s.MergeMove(MergeStep{N: m.N, To: MergeMerging})
+		_, _ = s.MergeMove(MergeStep{N: m.N, To: MergeMerging})
 		if _, err := s.MergeMove(MergeStep{N: m.N, To: MergeLanded, Candidate: candidate, Landed: "abcdef1"}); err != nil {
 			t.Fatal(err)
 		}
@@ -222,5 +223,26 @@ func TestMergeLandAddCarriesEachLandedRequestOnce(t *testing.T) {
 	l.N = 2
 	if _, err := s.MergeLandAdd(l); !IsRefusal(err) {
 		t.Fatalf("a request carried twice: %v", err)
+	}
+}
+
+func TestLandingsAtOneClockReadingEndInOrder(t *testing.T) {
+	s := open(t)
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	s.clock = func() time.Time { return now }
+	last := ""
+	for i, branch := range []string{"claude/a", "claude/b", "claude/c"} {
+		if i == 2 {
+			now = now.Add(-time.Second)
+		}
+		m := mqAsk(t, s, branch, "aaaaaaa1")
+		if _, err := s.MergeMove(MergeStep{N: m.N, To: MergeMerging}); err != nil {
+			t.Fatal(err)
+		}
+		m, err := s.MergeMove(MergeStep{N: m.N, To: MergeLanded})
+		if err != nil || m.EndedAt <= last {
+			t.Fatalf("%s ended %q after %q: %v", branch, m.EndedAt, last, err)
+		}
+		last = m.EndedAt
 	}
 }

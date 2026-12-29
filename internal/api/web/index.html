@@ -88,6 +88,7 @@
 <link rel="stylesheet" href="/css/chat.css">
 <link rel="stylesheet" href="/css/review.css">
 <link rel="stylesheet" href="/css/growl.css">
+<link rel="stylesheet" href="/css/journal.css">
 <link rel="stylesheet" href="/css/cardurl.css">
 <link rel="stylesheet" href="/css/yourqueue.css">
 <link rel="stylesheet" href="/m/compose.css">
@@ -503,7 +504,7 @@ Exports honor whatever filter is applied.">?</span>
               data-tip="this card's terminal">terminal</button>
           </span>
           <!-- Chat, attach and exit live under the cog (`termSettings`). -->
-          <button onclick="sendSignal('int')"
+          <button id="t-ctrlc" onclick="sendSignal('int')"
             data-tip="ctrl-c copies when text is selected, so send an interrupt explicitly">ctrl-c</button>
           <!-- The picker behind the cog's attach row and the phone key bar's. No `accept`, since a narrow one blocks
                HEIC and the camera on iOS and Android. -->
@@ -670,23 +671,6 @@ Exports honor whatever filter is applied.">?</span>
             <button class="go" id="t-dead-resume" type="button">Resume</button>
             <button id="t-dead-new" type="button">Launch new</button>
             <button id="t-dead-cancel" type="button">Cancel</button>
-          </div>
-        </div>
-        <!-- The paste that needs no permission.
-             Reading the clipboard from script is a permission, and it is
-             granted per ORIGIN. Loopback is one origin an operator has
-             answered the prompt for once; every share is a new one, so over a
-             share the prompt is up, unanswered, and `navigator.clipboard`
-             never settles. Pasting INTO a text box is the same clipboard
-             arriving by the other door: the browser hands it over because a
-             person pressed the key, and no permission is involved. -->
-        <div class="pastebox" id="t-paste" hidden>
-          <div class="pastebox-say" id="t-paste-say"></div>
-          <textarea id="t-paste-in" spellcheck="false" autocomplete="off"
-            placeholder="press ctrl-v here"></textarea>
-          <div class="pastebox-row">
-            <button onclick="sendPasteBox()" data-tip="send it (ctrl-enter)">send</button>
-            <button onclick="closePasteBox()" aria-label="close (escape)" data-tip="close (escape)">&times;</button>
           </div>
         </div>
         <!-- The compose panel: atrium is typing into this card for a new context. It shows the step, and what is
@@ -1459,17 +1443,23 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 
 <dialog id="toastlog">
   <div class="dlg-head">
-    <div class="grow"><div class="dlg-eyebrow">the tray</div><h2>notifications</h2></div>
-    <span id="toastlog-scope" class="hintline" hidden></span>
-    <button id="toastlog-mine" onclick="trayMineToggle()" aria-pressed="false" data-tip="rows about cards another session launched: dimmed, or hidden">all</button>
-    <button id="toastlog-toggle" onclick="notifyToggle()">turn off</button>
-    <button id="toastlog-window" onclick="windowToggle()" aria-pressed="false">mute this window</button>
-    <button id="toastlog-sound" onclick="document.getElementById('sound').click()">sound on</button>
-    <button id="toastlog-phone" onclick="try { sessionStorage.removeItem('atrium.m.desktop'); } catch (e) {} location.replace('/m/')">phone view</button>
-    <button onclick="clearToastLog()">clear</button>
-    <button onclick="document.getElementById('toastlog').close()">close</button>
+    <button id="toastlog-clear" class="tl-clear" onclick="clearToastLog()" data-tip="clear: empty the log and close notifications">clear</button>
+    <div class="grow"><h2>Notifications</h2></div>
+    <div class="tl-rail">
+      <button id="toastlog-toggle" class="tl-ico" onclick="notifyToggle()" aria-pressed="false">&#128276;</button>
+      <button id="toastlog-sound" class="tl-ico" onclick="document.getElementById('sound').click()" aria-pressed="false">&#9835;</button>
+    </div>
+    <button id="toastlog-close" class="tl-x" onclick="document.getElementById('toastlog').close()" data-tip="close notifications" aria-label="close notifications">&#10005;</button>
   </div>
-  <div class="dlg-body">
+  <div class="tl-sub">
+    <span id="toastlog-scope" class="hintline" hidden></span>
+    <span class="grow"></span>
+    <button id="toastlog-phone" onclick="try { sessionStorage.removeItem('atrium.m.desktop'); } catch (e) {} location.replace('/m/')">phone view</button>
+    <button id="toastlog-journal" onclick="journalToggle()" aria-pressed="false" hidden>journal</button>
+  </div>
+  <!-- `autofocus` on the body, so opening the tray does not put focus, and its ring, on the first button. -->
+  <div class="dlg-body" tabindex="-1" autofocus>
+    <div id="journal-panel" hidden></div>
     <div id="toastlog-list" class="toastlog"></div>
   </div>
 </dialog>
@@ -1710,7 +1700,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
       </div>
 
       <div class="ac-block">
-        <h4 class="ac-title">Agents <span class="help" tabindex="0" data-tip="The first three are the hub's and reach every room. Land the plane is this browser's.">?</span></h4>
+        <h4 class="ac-title">Agents <span class="help" tabindex="0" data-tip="The first four are the hub's and reach every room. Land the plane is this browser's.">?</span></h4>
         <div class="ac-grid s-grid">
           <label for="s-ctxlimits">context limit <span class="help" tabindex="0" data-tip="Past its limit atrium cycles a card's context: the agent writes a handoff, runs atrium ready, is cleared and reads the handoff back. One harness=k per entry, in thousands of tokens: claude=200, codex=300. A card can set its own in its details. From 50 to 2000.">?</span></label>
           <div class="picker" id="s-ctxlimits-field">
@@ -1727,6 +1717,15 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
             <input id="s-workerbudget" type="number" min="0" step="0.5" placeholder="off" class="s-num"
               onchange="saveWorkerPolicy()">
             <span class="unit">USD</span>
+          </div>
+          <label for="s-weeklylimit">usage limits <span class="help" tabindex="0" data-tip="At this much of an account's weekly or 5-hour usage, atrium starts no agent on it, parks each working agent at the end of its turn, and resumes them when the window resets. Cards you started or are using are left alone. Empty is no limit. Needs pause at a usage limit, under Experimental.">?</span></label>
+          <div class="picker" id="s-usagelimits-field">
+            <input id="s-weeklylimit" type="number" min="1" max="100" placeholder="off" class="s-num" aria-label="weekly usage limit, percent"
+              onchange="saveUsagePause(this)">
+            <span class="unit">% weekly</span>
+            <input id="s-fivehourlimit" type="number" min="1" max="100" placeholder="off" class="s-num" aria-label="5-hour usage limit, percent"
+              onchange="saveUsagePause(this)">
+            <span class="unit">% 5-hour</span>
           </div>
           <label for="s-landk">land the plane <span class="help" tabindex="0" data-tip="This browser's setting. Match it to the status line's LAND THE PLANE. Past it a card's row floods red with a LAND badge. From 10 to 2000.">?</span></label>
           <div class="picker" id="s-landk-field">
@@ -1817,8 +1816,9 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <div class="dk-map" id="dk-map"></div>
     <div class="dk-table">
       <label class="eyebrow">push-to-talk key
-        <span class="help" tabindex="0" data-tip="Hold it, talk, let go. Space only listens when nothing that takes typing has the focus, so a space in a terminal is still a space. The mic in the header works with any choice. Kept in this browser only.">?</span></label>
+        <span class="help" tabindex="0" data-tip="Hold it, talk, let go. Space only listens when nothing that takes typing has the focus, so a space in a terminal is still a space. The mic in the header works with any key. Off turns off the key and hides the mic. Kept in this browser only.">?</span></label>
       <div class="dk-seg" id="dk-ptt">
+        <button type="button" data-v="none" onclick="setDictKey('none')"><span class="key">off</span></button>
         <button type="button" data-v="right-ctrl" onclick="setDictKey('right-ctrl')"><span class="key">Right Ctrl</span></button>
         <button type="button" data-v="space" onclick="setDictKey('space')"><span class="key">Space</span></button>
         <button type="button" data-v="off" onclick="setDictKey('off')"><span class="key">mic only</span></button>
@@ -1944,7 +1944,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <div class="field">
       <label class="check">
         <input type="checkbox" id="s-notifyoff" onchange="setNotifyOff(this.checked)">
-        <span>turn notifications off <span class="help" tabindex="0" onclick="event.preventDefault()" data-tip="The same switch as the one in the notification tray. No toast, sound or desktop notification, and it beats a card's own tone. Everything held back is still listed in the tray. A permission request still notifies. Kept in this browser.">?</span></span>
+        <span>turn notifications off <span class="help" tabindex="0" onclick="event.preventDefault()" data-tip="The same switch as the one in notifications. No toast, sound or desktop notification, and it beats a card's own tone. Everything held back is still listed in notifications. A permission request still notifies. Kept in this browser.">?</span></span>
       </label>
     </div>
     <div class="field">
@@ -2014,7 +2014,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     </div>
     <div class="field" id="s-alerts-field">
       <label class="eyebrow">what each kind of alert does
-        <span class="help" tabindex="0" data-tip="One row per kind of event. The tray records every one of them whatever is ticked here. The speaker and the bell's turn off stay the master switches over the whole table, and the operating system switch above has to be on for a notification to appear at all. A finished turn starts as sound only.">?</span></label>
+        <span class="help" tabindex="0" data-tip="One row per kind of event. Notifications records every one of them whatever is ticked here. The speaker and the bell's turn off stay the master switches over the whole table, and the operating system switch above has to be on for a notification to appear at all. A finished turn starts as sound only.">?</span></label>
       <table class="alerts-table" id="s-alerts"></table>
     </div>
     <div class="field">
@@ -2234,6 +2234,10 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
             <label>gate bar <span class="help" tabindex="0" data-tip="The bar under a card's terminal that shows its open gate or ask with the queue's buttons.">?</span></label>
             <label class="ac-check"><input type="checkbox" data-flag="gatebar" onchange="flagSet(this.dataset.flag, this.checked)"> bar under the terminal</label>
           </div>
+          <div class="xrow" data-xname="journal">
+            <label>journal <span class="help" tabindex="0" data-tip="A Journal tab in notifications: what was shipped, dropped or lost, and what waits on you, for yesterday, today or the week, in one report for your own repos and one for openziti. Built on the hub with no model. It also asks at 07:30 whether to generate today's report.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="journal" onchange="flagSet(this.dataset.flag, this.checked)"> use the journal tab</label>
+          </div>
           <div class="xrow" data-xname="pane chat toggle">
             <label>pane chat toggle <span class="help" tabindex="0" data-tip="A chat and terminal toggle in each terminal pane's header. It flips that one card's pane between its terminal and its chat view, and remembers the choice per card.">?</span></label>
             <label class="ac-check"><input type="checkbox" data-flag="panechat" onchange="flagSet(this.dataset.flag, this.checked)"> chat or terminal in each pane</label>
@@ -2272,6 +2276,10 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <div class="xrow" data-xname="mic lock">
             <label>mic lock <span class="help" tabindex="0" data-tip="While you dictate, the text box or terminal the words are going to is locked and marked, so typing cannot disturb them. With nothing to type into, a bubble offers the words with a Copy to clipboard button.">?</span></label>
             <label class="ac-check"><input type="checkbox" data-flag="miclock" onchange="flagSet(this.dataset.flag, this.checked)"> lock and mark the target while dictating</label>
+          </div>
+          <div class="xrow" data-xname="must-acknowledge notifications">
+            <label>must-acknowledge notifications <span class="help" tabindex="0" data-tip="A notification you have to see, such as a card atrium parked after it sat idle, stays on the board and the phone until you press acknowledge. It cannot be dismissed or snoozed. Off, it is an ordinary notification.">?</span></label>
+            <label class="ac-check"><input type="checkbox" data-flag="mustack" onchange="flagSet(this.dataset.flag, this.checked)"> keep must-see notifications until acknowledged</label>
           </div>
           <div class="xrow" data-xname="reply timing">
             <label>reply timing <span class="help" tabindex="0" data-tip="The phone page times each reply, from the room storing it to its text on screen, and sends the steps to the room's log as [replytime] lines. This browser only. On the phone, open /m?replytime=1.">?</span></label>
@@ -2318,6 +2326,10 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <div class="xrow" data-xname="stuck in a tool call">
             <label>stuck in a tool call <span class="help" tabindex="0" data-tip="A card whose tool call has run 15 minutes or more while its processes used almost no CPU is flagged stuck, and its launcher is told. Saved on this room.">?</span></label>
             <label class="ac-check"><input id="s-stuckintool" type="checkbox" data-saves="saveStuckInTool"> flag a tool call that waits on nothing</label>
+          </div>
+          <div class="xrow" data-xname="pause at a usage limit">
+            <label>pause at a usage limit <span class="help" tabindex="0" data-tip="Atrium pauses agents itself when an account reaches the usage limits set under Agents, and resumes them at the reset. Saved on the hub for every room.">?</span></label>
+            <label class="ac-check"><input id="s-usagepause" type="checkbox" onchange="saveUsagePause(this)"> pause agents at the limits set under Agents</label>
           </div>
           <div class="xrow" data-xname="say through a typed line">
             <label>say through a typed line <span class="help" tabindex="0" data-tip="A say that meets text you have typed and not sent copies it, clears the line, is typed in and sent, and your text is typed back. Off, it waits for the line to be empty. Saved on this room.">?</span></label>
@@ -2384,6 +2396,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
     <div class="field dlg-sec" id="rc-facts-field">
       <table class="kv" id="rc-facts"></table>
       <div class="picker"><button id="rc-mark" onclick="busyWhile(this, markFromCog)" hidden></button><span class="help" tabindex="0" id="rc-mark-help" data-tip="Starts no new cards on this room and lets running work finish. It is the step before removing the room with atrium rooms. Press again to take the mark off.">?</span></div>
+      <div class="picker"><button id="rc-drain" onclick="busyWhile(this, drainFromCog)" hidden></button><span class="help" tabindex="0" data-tip="Lets this room's cards run out. Running, paused and dormant cards carry on. A new card needs your approval, and the pickers skip the room. Press again to end it.">?</span></div>
       <div class="picker" id="rc-eo" hidden>
         <input id="rc-eo-note" spellcheck="false" autocomplete="off" placeholder="note, optional">
         <button id="rc-eo-btn" onclick="busyWhile(this, expectOfflineFromCog)"></button>
@@ -2580,6 +2593,17 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           placeholder="empty means whatever this machine has">
       </div>
       <span class="hintline">Right now that comes out as <b id="s-shell-now"></b></span>
+    </div>
+
+    <div class="field">
+      <label class="eyebrow" for="s-claudetoken">Claude sign-in token
+        <span class="help" tabindex="0" data-tip="Paste the token that claude setup-token prints on any machine you are signed in on. It is stored on this room only, owner-only, and never shown again, so this page only says whether one is set. Takes effect on the next launch.">?</span></label>
+      <div class="picker">
+        <input id="s-claudetoken" type="password" autocomplete="off" spellcheck="false" placeholder="paste a token">
+        <button onclick="saveClaudeToken()">save</button>
+        <button onclick="clearClaudeToken()">clear</button>
+      </div>
+      <span class="hintline"><b id="s-claudetoken-state"></b></span>
     </div>
 
     <!-- A room keeps no forge login. The hub runs gh and bb for every room, so the alert for a missing login is the
@@ -3612,6 +3636,8 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
           <div class="cb-list" id="na-repo-list" hidden></div>
         </div>
         <input type="text" id="na-cwd" spellcheck="false" autocomplete="off" placeholder="~/src/myproject" hidden>
+        <button type="button" class="linkbtn" id="na-cwd-browse" hidden data-tip="pick a folder on the machine the room runs on">browse&hellip;</button>
+        <input type="text" id="na-clonedir" hidden tabindex="-1" aria-hidden="true">
         <div class="resolved" id="na-resolved"></div>
       </div>
       <div class="field notw">
@@ -3906,6 +3932,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/emerging.js"></script>
 <script src="/js/stalls.js"></script>
 <script src="/js/cardrules.js"></script>
+<script src="/js/shared-view.js"></script>
 <script src="/js/sounds.js"></script>
 <script src="/js/fetchyield.js"></script>
 <script src="/js/core.js"></script>
@@ -3953,6 +3980,7 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <!-- AFTER `toast-log.js` for the same reason: it wraps the wrapper. -->
 <script src="/js/replies.js"></script>
 <script src="/js/growl.js"></script>
+<script src="/js/journal.js"></script>
 <script src="/js/keepalive.js"></script>
 <script src="/js/alias.js"></script>
 <script src="/js/parent.js"></script>
@@ -4011,7 +4039,6 @@ Once a room has taken an item there is no withdrawing it from here. Stop it on t
 <script src="/js/compose.js"></script>
 <script src="/js/peek-debug.js"></script>
 <script src="/js/theme-debug.js"></script>
-<script src="/js/termtrace.js"></script>
 <script src="/js/runners.js"></script>
 <script src="/js/fixtures.js"></script>
 <script src="/js/browser-dialogs.js"></script>

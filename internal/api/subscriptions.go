@@ -9,10 +9,8 @@ import (
 	"strings"
 )
 
-// A card's subscriptions to hub events, for `atrium subscribe` and `atrium unsubscribe`. One handler: both act on the
-// calling session's own card, named in the path, and the hub keeps the rows. The room says only the card's id. The hub
-// puts the room in front of it from the link, so a room can never write another room's card. See
-// docs/fabric/land-webhook-design.md, 3.
+// A card's subscriptions to hub events. The hub keeps the rows and adds the room from the link, so a room cannot write
+// another room's card. See docs/fabric/land-webhook-design.md.
 
 const hubSubsPath = "/_hub/events/subs"
 
@@ -68,6 +66,8 @@ func (s *Server) cardRemind(w http.ResponseWriter, r *http.Request) {
 		Card   string `json:"card"`
 		In     string `json:"in"`
 		At     string `json:"at"`
+		Every  string `json:"every"`
+		Cron   string `json:"cron"`
 		Text   string `json:"text"`
 		Wake   bool   `json:"wake"`
 	}
@@ -86,7 +86,7 @@ func (s *Server) cardRemind(w http.ResponseWriter, r *http.Request) {
 		in.Action = "list"
 	}
 	body, _ := json.Marshal(map[string]any{"action": in.Action, "id": strings.TrimSpace(in.ID), "in": strings.TrimSpace(in.In),
-		"at": strings.TrimSpace(in.At), "text": in.Text, "wake": in.Wake, "card": target.ID})
+		"at": strings.TrimSpace(in.At), "every": strings.TrimSpace(in.Every), "cron": strings.TrimSpace(in.Cron), "text": in.Text, "wake": in.Wake, "card": target.ID})
 	code, data, msg := s.HubCall(r.Context(), t.WireName, http.MethodPost, hubRemindPath, body)
 	if code != http.StatusOK {
 		writeJSON(w, code, map[string]string{"error": msg})

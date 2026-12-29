@@ -1,32 +1,12 @@
-// ── opening a link, from the switcher ───────────────────────────────────────
-//
-// A link is typed or pasted into the switcher (js/switcher.js) like anything else it is asked, and the top result
-// says what Enter would open: "open PR review zrok#12". There is no second box. Ctrl+Alt+R, the link button in the
-// header and the "paste a link" button in the switcher all open that same bar, so the key somebody learned still
-// works and so does a click. A link pasted on the board skips the bar and opens at once (js/fixtures.js).
-// The recogniser fills the launch dialog, and the dialog's own launch is what starts the card, pull request chain and
-// all (`launchNow` in js/fixtures.js). On Enter the dialog is filled in out of sight and never shown, and the card is
-// on the board from the keypress on, naming the step that is running (js/link-opening.js). The rest of the board
-// stays usable meanwhile. Nothing here knows what a link is.
-//
-// ENTER STARTS AT ONCE, SHIFT-ENTER STOPS FOR EDITING. Enter is "open this", a
-// pull request, an issue, a branch or a ticket in its own worktree, which is
-// what the key is for nine times in ten. Shift-Enter opens the launch dialog
-// filled in and leaves it there, for the prompt, the room, or a ticket's repo
-// somebody wants to change first. A link that leaves something to fix (a hole in a
-// template, a fetch that failed, a room with no runner) fails on its card with the
-// reason, and the card's `edit` is the dialog. There is no setting to always ask:
-// shift-enter is that, once.
-//
-// The board's, not the machine's. It works while the page has focus, inside a
-// terminal too, and nowhere else.
+// Opening a link from the switcher (js/switcher.js), from Ctrl+Alt+R, the header's link button or a paste. The
+// recogniser fills the launch dialog, and the dialog's own launch starts the card (`launchNow` in js/fixtures.js).
+// Enter opens it at once, with the dialog out of sight and the card naming the step that is running
+// (js/link-opening.js). Shift-Enter opens the dialog to edit first. A link that leaves something to fix fails on its
+// card, and the card's `edit` is the dialog.
 const QUICKPASTE_KEY = "ctrl+alt+KeyR";
 
-// Capture on `window`, and stopped there, for the switcher's reason: xterm
-// listens on its own textarea, so letting the keystroke through would open the
-// bar and send a control character to the runner. Some layouts send ctrl+alt
-// for AltGr, and AltGr+r is a letter somebody meant to type, so that is left
-// alone, the same rule as ctrl-alt-n in js/terminal.js.
+// Captured on `window` and stopped there, because xterm listens on its own textarea. Some layouts send ctrl+alt for
+// AltGr, so a letter typed that way is left alone, as for ctrl-alt-n in js/terminal.js.
 addEventListener("keydown", e => {
   if (swCapturing || comboOf(e) !== QUICKPASTE_KEY || !flagOn("paste")) return;
   if (e.getModifierState && e.getModifierState("AltGraph")) return;
@@ -50,9 +30,8 @@ function quickPasteSay(url, text, warn) {
   swRepaint();
 }
 
-// WHAT THE BAR READ THE LINK AS, LIVE. The same /v1/recognise a paste on the board asks, a moment after the typing
-// stops, and nothing is started or filled in by it. The kind is `pastedOpenKind`'s, read off the captures, so the
-// chip says what Enter would open and a link the open verb takes no card for is plainly just a link.
+// What the bar read the link as, live, from /v1/recognise a moment after the typing stops. The kind is
+// `pastedOpenKind`'s, so the chip says what Enter would open.
 const QUICKPASTE_KINDS = { pr: "PR", issue: "issue", support: "ticket", branch: "branch", "": "link" };
 let quickPasteTimer = 0;
 let quickPasteSeq = 0;
@@ -165,10 +144,8 @@ async function openQuickPaste(url, say) {
   await quickPasteFromClipboard();
 }
 
-// THE CLIPBOARD, WHEN IT ANSWERS IN TIME. Raced against the same wait as a
-// terminal paste, because an unanswered permission prompt never settles. A
-// link goes in and is selected, so typing over it is one keystroke. Anything
-// else is left out, and so is a bar somebody already typed into.
+// The clipboard, raced against a wait, because an unanswered permission prompt never settles. A link goes in selected.
+// Anything else is left out, and so is a bar somebody already typed into.
 async function quickPasteFromClipboard(force) {
   const dlg = switcherDlg();
   const box = document.getElementById("sw-q");
@@ -242,9 +219,8 @@ function linkKeyOf(got) {
   return "";
 }
 
-// The machine a link starts on, and the dialog's room box and runner list moved to match, so a room with no runner
-// never decides the open. `want` first, then the room the dialog came up on, then any other with a runner that works.
-// null when no machine can start anything.
+// The machine a link starts on, with the dialog's room box and runner list moved to match. `want` first, then the
+// dialog's room, then any other with a runner that works. null when no machine can start anything.
 function quickPasteRoom(want) {
   const field = document.getElementById("l-room-field");
   if (!field || field.hidden) return launchableHarnesses("").length ? "" : null;
@@ -259,10 +235,9 @@ function quickPasteRoom(want) {
   return pick;
 }
 
-// A LINK OPENS AS A CARD (u-005). Plain Enter, or a paste on the board, draws the card at once (js/link-opening.js),
-// fills the launch dialog in out of sight with the defaults it would have had, and opens the link: clone if needed,
-// worktree, card. A link that leaves something to fix fails on that card with the reason, and its `edit` is the way
-// to the dialog. Shift-Enter (`edit`) is the dialog first, filled in and left open.
+// A link opens as a card. Plain Enter, or a paste on the board, draws the card at once (js/link-opening.js) and opens
+// the link with the launch dialog's defaults. A failure shows on that card, and its `edit` opens the dialog.
+// Shift-Enter (`edit`) opens the dialog first.
 async function quickPasteGo(url, edit, name) {
   clearTimeout(quickPasteTimer);
   quickPasteSeq++;

@@ -37,6 +37,9 @@ function naShort(ref) {
   return ref.replace(/^github(\.com)?\//i, "");
 }
 
+function naDraining(r) {
+  return (typeof hubInventory === "undefined" ? [] : hubInventory || []).some(x => x.name === r && x.draining);
+}
 function naRooms() {
   const rooms = (typeof hubRooms === "undefined" ? [] : hubRooms) || [];
   const scoped = typeof roomNow === "function" ? roomNow() : "";
@@ -86,7 +89,7 @@ function naParse(text) {
 }
 
 const naOpens = () => !!(naS.link && naS.link.num);
-const naFolder = () => (naS.kind === "folder" && !naS.tw ? naEl("na-cwd").value.trim().replace(/(.)[\\/]+$/, "$1") : "");
+const naFolder = () => (naS.kind === "folder" && !naS.tw ? naEl("na-cwd").value.trim().replace(/\\/g, "/").replace(/(.)\/+$/, "$1") : "");
 function naAutoTitle() {
   const what = naClip(naFirstLine(naS.what), 64);
   if (naFolder()) return what || naShort(naFolder());
@@ -236,7 +239,7 @@ function naPaintConflicts() {
     el.innerHTML = `<div class="cf"><div class="msg"><code>${esc(want)}</code> is checked out by ${who}. git keeps a branch in one worktree at a time, so this card gets <code>${esc(c.free)}</code>.</div>` +
       (t ? `<div class="act"><button type="button" class="linkbtn" id="na-open-holder">open that card instead</button></div>` : "") + `</div>`;
     const b = naEl("na-open-holder");
-    if (b) b.onclick = () => { naEl("na").close(); switchView("terms"); openTerm(t); };
+    if (b) b.onclick = () => { if (window.frNoBack) frNoBack(); naEl("na").close(); switchView("terms"); openTerm(t); };
     return;
   }
   if (c.exists) {
@@ -345,7 +348,7 @@ function naPaintHow() {
   const seg = (k, opts) => `<div class="seg" data-k="${k}">` + opts.map(([v, label, sub]) =>
     `<button type="button" data-v="${esc(v)}" class="${(how[k] || "") === v ? "on" : ""}">${esc(label)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</button>`).join("") + `</div>`;
   const rooms = naRooms();
-  if (rooms.length) rows.push(["room", seg("room", rooms.map(r => [r, r]))]);
+  if (rooms.length) rows.push(["room", seg("room", rooms.map(r => [r, r, naDraining(r) ? "draining" : ""]))]);
   const usable = launchableHarnesses(how.room || "");
   rows.push(["runner", usable.length ? seg("harness", usable.map(x => [x.id, x.label || x.id]))
     : `<span class="none">no runner on ${esc(naRoomName())} is turned on and installed</span>`]);
@@ -377,8 +380,12 @@ function naPaintHow() {
 
 function naPaintPreview(title, br) {
   const h = naHarness(), how = naS.how, r = naS.link, el = naEl("na-preview");
-  const short = naS.ref ? naShort(naS.ref) : "";
-  const where = naFolder() ? naFolder() : !short ? "its own folder under the card root" : r && r.num ? short + "#" + r.num + ", on the branch the room names" : short + ":" + br;
+  // Folder mode names the folder and never the repo picked before the switch. A copy of a folder lives under the card root,
+  // so its line says whose copy it is and not the original's path.
+  const fold = naS.kind === "folder" && !naS.tw, dir = naFolder();
+  const short = !fold && naS.ref ? naShort(naS.ref) : "";
+  const where = fold ? (!dir ? "pick a folder" : naS.copy ? "a copy of " + naShort(dir) + ", on its own branch" : dir) :
+    !short ? "its own folder under the card root" : r && r.num ? short + "#" + r.num + ", on the branch the room names" : short + ":" + br;
   const pinTip = naS.pinned ? "pinned when it starts. click to unpin" : "keep it at the top and in terminals when it starts";
   const model = h && naCanModel(h) && how.model ? naModelLabel(how.model) : "";
   const effort = h && naCanEffort(h) && how.effort ? how.effort + " effort" : "";
@@ -386,7 +393,6 @@ function naPaintPreview(title, br) {
   const chips = naS.groups.map(g => `<span class="chip accent">${esc(g)}</span>`).join("") +
     (model || effort ? `<span class="chip" data-tip="started with this model and effort">${esc([model, effort].filter(Boolean).join(" · "))}</span>` : "") +
     (r && r.num ? `<span class="chip" data-tip="${esc(r.url)}">#${r.num}</span>` : "") +
-    `<span class="chip">starting</span>` +
     (rooms.length && room ? `<span class="chip room" style="--rhue:${roomHue(room)}" data-tip="this card runs in room ${esc(room)}">${esc(room)}</span>` : "");
   el.innerHTML = `<div class="term-list na-pv"><div class="card tab"><div class="card-line"><div class="title">` +
     `<span class="pin ${naS.pinned ? "on" : ""}" id="na-pin" role="button" tabindex="0" aria-label="${pinTip}" data-tip="${pinTip}">${naS.pinned ? "&#9733;" : "&#9734;"}</span>` +
@@ -401,7 +407,8 @@ function naPaintPreview(title, br) {
 }
 
 function naRender() {
-  if (!naS) return;
+  // Held while a copy of a folder launches as a repo, so the dialog keeps showing the folder the user picked.
+  if (!naS || naS.frozen) return;
   const d = naEl("na");
   d.classList.toggle("tw-mode", naS.tw);
   naEl("na-h").textContent = naS.clone ? "duplicate agent" : naS.tw ? "⚡ quick throwaway" : "new agent";
@@ -436,6 +443,7 @@ function naRender() {
   const fold = naS.kind === "folder";
   naEl("na-repo").closest(".cb").hidden = fold;
   naEl("na-cwd").hidden = !fold;
+  naEl("na-cwd-browse").hidden = !fold;
   naEl("na-cwd").placeholder = naCwdHint();
   naEl("na-kind-lbl").textContent = fold ? "folder" : "repo";
   naEl("na-kind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === (fold ? "folder" : "repo")));
@@ -444,6 +452,7 @@ function naRender() {
   naEl("na-need").hidden = !!t.trim();
   if (t.trim()) naEl("na-title").classList.remove("missing");
   naEl("na-reset").hidden = !(naS.titleTouched || naS.branchTouched) || !naS.ref;
+  naEl("na-reset").textContent = naS.link ? "\u21BA from the link" : "\u21BA name it again";
 
   naPaintPreview(t, br);
   naEl("na-sum").innerHTML = naSummary();
@@ -451,21 +460,60 @@ function naRender() {
   naEl("na-change").setAttribute("aria-expanded", String(naS.howOpen));
   naEl("na-how").hidden = !naS.howOpen;
   if (naS.howOpen) naPaintHow();
-  naEl("na-go").firstElementChild.textContent = naS.tw ? "start throwaway" : "launch";
+  naGoLabel(naS.tw ? "start throwaway" : "launch");
   naEl("na-go").disabled = !naHarness();
   naPaintList();
+}
+// The launch button's word. Not while a launch is in flight: `busyWhile` has swapped the button's contents for a spinner
+// and "starting...", and the first child is then the spinner, which turned "launch" and spun it over the busy label.
+function naGoLabel(text) {
+  const go = naEl("na-go");
+  if (go.dataset.busy || !go.firstElementChild || go.firstElementChild.classList.contains("busy-spin")) return;
+  go.firstElementChild.textContent = text;
 }
 // A folder as the room's machine writes one. A room that does not say its OS is guessed from this browser.
 function naCwdHint() {
   const rooms = (typeof hubRooms === "undefined" ? [] : hubRooms) || [];
   const r = rooms.find(x => x.name === naRoomName());
   const os = (r && r.os) || (/Win/.test(navigator.platform || "") ? "windows" : /Mac/.test(navigator.platform || "") ? "darwin" : "linux");
-  return os === "windows" ? "d:/git/myproject" : os === "darwin" ? "/Users/you/git/myproject" : "/home/you/git/myproject";
+  return os === "windows" ? "C:/git/myproject" : os === "darwin" ? "/Users/you/git/myproject" : "/home/you/git/myproject";
 }
 function naSay(text, warn) {
   const n = naEl("na-note");
   n.textContent = text || "";
   n.classList.toggle("warn", !!warn);
+}
+
+// The board's directory picker over a field, then `input` on it so the dialog reads the new value.
+// `fresh` empties the field first, so closing the picker with no pick leaves it empty and `then` gets "".
+function naBrowse(fieldID, then, fresh) {
+  const dlg = document.getElementById("browse");
+  if (fresh) naEl(fieldID).value = "";
+  dlg.addEventListener("close", () => {
+    const f = naEl(fieldID);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
+    if (then) then(f.value.trim());
+  }, { once: true });
+  browseInto(fieldID);
+}
+naEl("na-cwd-browse").onclick = () => naBrowse("na-cwd");
+
+// A repo is copied under the room's projects folder. A room with none cannot clone, and its refusal is met with a picker
+// for the folder in place of a command to run. The pick is saved as the projects folder and the launch goes on.
+const naNoCloneFolder = msg => /\b(scm folder|scm_root|nowhere to clone|projects folder|clone folder)\b/i.test(msg || "");
+function naOfferCloneFolder(msg) {
+  naSay(msg, true);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "linkbtn"; b.id = "na-pickclone"; b.textContent = "choose a projects folder";
+  b.onclick = () => naBrowse("na-clonedir", async dir => {
+    if (!dir) return;
+    try {
+      await api("/v1/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ launch_folder: dir }) });
+    } catch (e) { naSay("could not save that folder: " + e.message, true); return; }
+    naSay("projects folder set to " + dir);
+    naLaunch(naS.tw);
+  }, true);
+  naEl("na-note").append(" ", b);
 }
 
 async function naLoadRepos() {
@@ -490,6 +538,8 @@ async function openNewAgent(tw, prefill, clone) {
   let lf = {};
   if (!clone && !tw) { try { lf = await api("/v1/settings"); } catch (e) {} }
   if (lf.launch_folder) naEl("na-cwd").value = lf.launch_folder + "/";
+  // What the projects dialog saved, for whatever decorates this dialog (js/firstrun.js reads it for in place or in a copy).
+  naS.launchMode = lf.launch_mode || "";
   naEl("na-groups").dataset.open = "";
   naSay("");
   naGrowWhat();
@@ -572,6 +622,9 @@ naEl("na-change").onclick = () => { naS.howOpen = !naS.howOpen; naRender(); };
 naEl("na-kind").querySelectorAll("button").forEach(b => b.onclick = () => {
   naS.kind = b.dataset.v;
   naS.listOpen = false;
+  // What the last launch said belongs to the mode it was tried in.
+  naSay("");
+  document.querySelectorAll("#na .busy-why").forEach(x => x.remove());
   naRender();
   naEl(naS.kind === "folder" ? "na-cwd" : "na-repo").focus();
 });
@@ -649,6 +702,9 @@ function naBody(h) {
   return body;
 }
 
+// naDrainOK is the human's yes to a launch on a draining room, for the one retry.
+let naDrainOK = false;
+
 async function naLaunch(tw) {
   const h = naHarness();
   if (!h) return;
@@ -661,6 +717,7 @@ async function naLaunch(tw) {
   naS.tw = !!tw;
   const room = naS.how.room || "";
   const headers = launchRepoHeaders(room, { "Content-Type": "application/json" });
+  if (naDrainOK) headers["X-Atrium-Drain-Approved"] = "yes";
   const body = naBody(h);
   return busyWhile("na-go", async () => {
     naSay("");
@@ -696,7 +753,11 @@ async function naLaunch(tw) {
         task = await api("/v1/launch", { method: "POST", headers, body: JSON.stringify(body) });
       }
     } catch (e) {
-      naSay(e.message, true);
+      if (/is draining/.test(e.message) && !naDrainOK && confirm("This room is draining. Launch here anyway?")) {
+        naDrainOK = true;
+        try { return await naLaunch(tw); } finally { naDrainOK = false; }
+      }
+      if (naNoCloneFolder(e.message)) naOfferCloneFolder(e.message); else naSay(e.message, true);
       return;
     }
     if (!tw && naS.pinned && task) task = await naPin(task);

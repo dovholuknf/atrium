@@ -1,6 +1,6 @@
-// YOUR QUEUE, MARK UP: on a TRY or APPROVE ask the operator draws arrows, circles and boxes on the agent's page and writes a
-// note on each, then sends the batch to the agent. A mark carries where it points as a selector and text from the page
-// plus page pixels, so the agent can act on it without a screenshot. The frame is same-origin, which lets us read it.
+// Your queue, mark up: on a TRY or APPROVE ask the operator draws on the agent's page, writes a note on each mark and
+// sends the batch. A mark carries a selector, text from the page and page pixels, so the agent needs no screenshot. The
+// frame is same-origin, so it can be read.
 const yqm = { on: false, tool: "arrow", cur: -1, marks: {}, draft: null, hide: 0 };
 const YQM_KIND = { arrow: "arrow", circle: "circle", box: "box" };
 
@@ -173,6 +173,7 @@ function yqmPaintChrome() {
   const n = yqmList().length;
   const send = document.getElementById("yqm-send");
   if (send) { send.hidden = !n; send.textContent = "Send " + n + " mark" + (n === 1 ? "" : "s") + " to the agent"; }
+  if (typeof verdictMarks === "function") verdictMarks(n);
 }
 
 function yqmPaint() {

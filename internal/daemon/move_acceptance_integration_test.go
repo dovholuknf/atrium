@@ -63,7 +63,7 @@ func TestAWorkerMovesBetweenRoomsThroughTheRoomRoutes(t *testing.T) {
 	b, _, cancel, errCh := startDaemonWith(t, func(o *Options) { o.Room = "room-a" })
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	// A's relay is room B: a say lands on B as it would from the hub.
 	fa.set(func(s hublink.RelaySay) (hublink.RelayResult, error) {

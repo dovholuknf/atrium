@@ -1,44 +1,14 @@
-// A phone, in pixels.
-//
-// THIS NUMBER IS DECLARED TWICE, HERE AND AS `@media (max-width: 480px)`, AND
-// THE TWO HAVE TO AGREE. There is no way to have one: a media query cannot
-// read a constant and `matchMedia` would put the literal back on this side
-// anyway. What can be done is to notice when they drift, so
-// `scripts/check-phone.js` reads both out of this file and compares them.
-//
-// Two of them apart is not a crash. It is a toast cap that applies at a width
-// where the layout it was written for has not started yet, which looks like
-// nothing at all until somebody counts toasts on a phone.
+// A phone, in pixels. Declared here and as `@media (max-width: 480px)`, because a media query cannot read a constant.
+// `scripts/check-phone.js` checks that the two agree.
 const PHONE = 480;
 
-// The columns, in the order you should read them: what is blocking an agent
-// right now, then what is waiting on you, then what is moving, then what is
-// over, then what you put down.
-//
-// `statuses` is what a column holds. Only `finished` holds more than one, and
-// it groups them: done and dead are both over, and separating them across the
-// board put two columns of things needing nothing next to each other.
-//
-// `takes` is the status a card filed into the column by hand lands in, since a
-// column holding two statuses has to pick one. `accepts: false` means the
-// column is not offered as a destination at all.
-//
-// `backlog` is the inbox now. It used to be absent from this list, because
-// nothing ever created a card in it and an empty column on every screen is a
-// column you learn to skip past. Intake creates cards in it: work that is real
-// and has no session yet.
-//
-// It stays hidden while it is empty, which is the same judgement as before
-// rather than a reversal of it. Nobody who has not wired up a source should
-// have a permanently empty column in front of them.
+// The columns, in reading order. `statuses` is what a column holds. `takes` is the status a card filed there by hand
+// gets. `accepts: false` means the column is not offered as a destination. `backlog` is the inbox, and stays hidden
+// while it is empty.
 const COLUMNS = [
   {
-    // Last in the DOM, first here, because reading order is what this array
-    // decides and an inbox is where you start. See docs/runtime/intake-design.md.
-    //
-    // `accepts: false` for the usual reason plus one of its own: filing a
-    // card back into the inbox would claim it had never been started, and the
-    // session it already had would still be running.
+    // First, because an inbox is where you start. See docs/runtime/intake-design.md. `accepts: false`, because filing a
+    // card back here would claim it was never started.
     id: "backlog", label: "inbox", statuses: ["backlog"],
     accepts: false, hideWhenEmpty: true,
     why: "Work a source found that nobody has started.\n\n" +
@@ -46,10 +16,7 @@ const COLUMNS = [
       "anything. Press start to give one a runner.\n\n" +
       "Hidden until you wire up a source."
   },
-  // `accepts: false` keeps these two out of the move-to menu. They are
-  // reports, not buckets: a card is in them because an agent said so. Filing
-  // one into needs-permission would claim a request that does not exist, and
-  // into needs-input would claim an agent is waiting when it is not.
+  // `accepts: false` keeps these two out of the move-to menu, because a card is in them only when an agent said so.
   {
     id: "needs-permission", label: "needs permission", statuses: ["needs-permission"],
     accepts: false,
@@ -58,16 +25,7 @@ const COLUMNS = [
       "because it is the one costing time right now."
   },
   {
-    // `ready` rather than `needs input`. The status stored underneath is
-    // still `needs-input`, and this is only what it is called.
-    //
-    // The word comes from the gwt session ledger, which has been in daily use
-    // far longer than this board and calls the same moment `done`: the turn
-    // ended and it is your move. `done` was not available here, because a
-    // board also has to say "this work is finished, stop showing it to me",
-    // which is a claim only a human makes and which no ledger tracking
-    // sessions has a word for. Two vocabularies for one event is worse than
-    // either, so this takes the third word that means what both do.
+    // Called `ready`, stored as `needs-input`. Not `done`, which is a claim only a human makes.
     id: "needs-input", label: "ready", statuses: ["needs-input"],
     accepts: false,
     why: "The turn ended and it is your move.\n\n" +
@@ -75,10 +33,7 @@ const COLUMNS = [
       "permissions."
   },
   {
-    // The counterpart to `ready`, and the ledger's `thinking`. Kept as
-    // `running` because a card here may be running a build or a test rather
-    // than a model, and the live activity badge already says `thinking` when
-    // that is what it is actually doing.
+    // The counterpart to `ready`. `running` and not `thinking`, because a card may be running a build or a test.
     id: "running", label: "running", statuses: ["running"],
     why: "Working, or believed to be.\n\n" +
       "With a known process id, atrium asks the operating system every twenty " +
@@ -105,9 +60,9 @@ const COLUMNS = [
   }
 ];
 
-// THE BOARD'S COLUMNS, which follow the card's state and not its stored status (`boardColumnOf`, js/cardrules.js). `COLUMNS`
-// above is still the stored statuses, which the stack's pills, the move-to menu and the reveal use. A board column holds a card
-// when `boardColumnOf` says so, and `takes` is the status a card moved into it by hand lands in.
+// The board's columns, which follow the card's state (`boardColumnOf`, js/cardrules.js). `COLUMNS` above is the stored
+// statuses, for the stack's pills, the move-to menu and the reveal. `takes` is the status a card moved here by hand
+// gets.
 const BOARD_COLUMNS = [
   {
     id: "backlog", label: "inbox", takes: "backlog", accepts: false, hideWhenEmpty: true,
@@ -138,41 +93,19 @@ const BOARD_COLUMNS = [
   }
 ];
 
-// What a status is called, as opposed to what it is stored as.
-//
-// The stored names are the schema's and they are not changing: they are in
-// CHECK constraints, in the rules, in the API and in every card's history. This
-// is the one place that decides what a human reads, so the column heading, the
-// stack chip, the terminal switcher and the card dialog cannot drift apart and
-// call one state three things.
+// What a status is called, as opposed to how it is stored. The one place that decides what a human reads.
 const STATUS_LABEL = {
   "needs-input": "ready",
   "needs-permission": "needs permission",
-  // Stored as `backlog` since the first migration. Called `offered` because
-  // that is what it means now: something found this and nobody has picked it
-  // up. Backlog is a word for a list you are behind on, and an inbox nobody
-  // has looked at is not the same feeling as one you are behind on.
+  // Stored as `backlog`, called `offered`: something found this and nobody has picked it up.
   "backlog": "offered"
 };
 const statusLabel = (s) => STATUS_LABEL[s] || s;
 
 // cardTieBreak is in js/cardrules.js.
 
-// Tell extensions to leave the board's text boxes alone.
-//
-// A password manager or an email alias extension decides what to offer from
-// the shape of an input, and a bare text box with no autocomplete hint is the
-// shape they guess at. One of them drew a "create a random email that forwards
-// to your inbox" card over the terminal's find bar, and the board has fifty
-// five text inputs it could do that to.
-//
-// NONE OF THESE IS A STANDARD. They are the flags the common extensions
-// actually read, and an extension is free to ignore all of them, in which case
-// it is the place to turn it off. This is the most a page can do.
-//
-// Stamped in one pass rather than written on fifty five tags, and again on
-// focus so a box built by a dialog after load is covered without a mutation
-// observer watching the whole document.
+// Tells extensions to leave the board's text boxes alone. These are not standards, only the flags the common extensions
+// read. Stamped in one pass, and again on focus for a box a dialog builds later.
 const NO_AUTOFILL = {
   autocomplete: "off",
   "data-1p-ignore": "",
@@ -199,57 +132,23 @@ function stampInputs(root) {
 addEventListener("DOMContentLoaded", () => stampInputs());
 addEventListener("focusin", e => leaveThisAlone(e.target));
 
-// Is this card's activity describing a process that is no longer there.
-//
-// Activity is held in memory and outlives the status change that filed the
-// card, so a card can sit in `done` carrying a `thinking` from an hour ago. The
-// board and the terminal strip both suppressed the live marks for anything
-// `done` OR `dead` because of that, and it was too blunt: a session filed done
-// and then kept working showed no spinner at all while its terminal scrolled.
-//
-// `dead` IS the one status that means the process is known to have gone, and
-// `done` is not. That distinction is already made where `terminate` is offered,
-// for the same reason and in the same words: a card is filed when its work is
-// finished and its runner may still be sitting at a prompt.
-//
-// So the test is the runner rather than the column. Atrium owning a live pty is
-// what makes the activity current, because the hooks feeding it belong to that
-// process. A card that is over with nothing supervised is the stale case this
-// was always guarding against.
-//
-// Both surfaces read this one function, so they cannot drift into two answers
-// about one card.
-// `staleActivity` is in js/cardrules.js now, so the phone page asks the same function.
+// Whether this card's activity describes a process that is no longer there. Activity is held in memory and outlives the
+// status change. The test is the runner and not the column, because a card filed done may still have a live one.
 
 const detail = document.getElementById("detail");
 let current = null;
 
-// Fits a box to its content: a textarea cannot say "as tall as what is in me",
-// so the height is cleared, measured, then set. The CSS cap turns a very long
-// command into a scroll rather than a card that runs off the page.
-//
-// Called after a value is set and on every keystroke, since editing adds and
-// removes lines.
+// Fits a textarea to its content. The CSS cap turns a very long command into a scroll. Called after a value is set and
+// on every keystroke.
 function autosize(el) {
   if (!el) return;
   el.style.height = "auto";
   el.style.height = (el.scrollHeight + 2) + "px";
 }
 
-// A session that ran out, on a page that never navigates.
-//
-// The published board asks who you are and that session expires. Every request
-// this page makes is a fetch, so the redirect the guard sends a browser is
-// never followed by anything: the board simply fills up with failures while
-// the answer, a login, is one navigation away.
-//
-// Sent to renew rather than to sign in. A provider that still knows this
-// browser answers without showing anybody anything, so an expiry in the middle
-// of a working day costs a page load and no typing. `back` is the page as it
-// stands, so a renewal puts somebody back where they were.
-//
-// ONCE. A board mid-poll has several requests in flight and they all come back
-// unauthorized together, and each one would otherwise start its own navigation.
+// A session that ran out, on a page that never navigates. A fetch does not follow the redirect to the login, so the
+// page goes there itself, once, however many requests come back unauthorized together. `back` returns to the page as it
+// stands.
 let signingInAgain = false;
 function signInAgain() {
   if (signingInAgain) return;
@@ -258,16 +157,8 @@ function signInAgain() {
     encodeURIComponent(location.pathname + location.search));
 }
 
-// A CAP ON HOW MANY BOARD FETCHES ARE IN FLIGHT AT ONCE.
-//
-// Every request the board makes goes through here, and a flapping room used to
-// answer each flap with a whole fresh fan-out of seven-plus fetches, none of
-// them bounded. A room that attaches and detaches every few seconds stacked
-// those passes until the tab had emptied Chrome's per-tab socket pool, and from
-// then on every fetch failed with ERR_INSUFFICIENT_RESOURCES, which fed still
-// more retries. Past the cap a call waits its turn rather than opening one more
-// socket, so a storm can never exhaust the pool no matter the event rate.
-// The browser's six sockets per host less the event stream's: a sixth fetch waits inside the browser, unseen here.
+// A cap on how many board fetches are in flight at once, because a flapping room stacks whole refresh passes until the
+// tab runs out of sockets.
 const API_MAX_INFLIGHT = 5;
 // Writes hold half the slots at most: the browser also spends a socket per event stream, so reads need the rest.
 const API_MAX_WRITES = API_MAX_INFLIGHT / 2;
@@ -310,20 +201,12 @@ function apiRelease(write) {
   next();
 }
 
-// How many fetches in a row have failed at the socket, so the refresh loop can
-// back off rather than re-firing the same storm into a tab that cannot reach the
-// hub. A fetch that resolves at all, even a 500, clears it: the wire is up.
+// How many fetches in a row have failed at the socket, so the refresh loop can back off. Any answer, even a 500, clears
+// it.
 let apiFailStreak = 0;
 
-// ONE SETTINGS READ AT A TIME PER SCOPE.
-//
-// A load asks `/v1/settings` from the skin, the global auto button, and again
-// from each of those when the hub's room list lands, all inside the first
-// read's round trip. On a hub that answer costs over 100ms, so four reads were
-// four times that. A plain read made while one for the same scope is in flight
-// waits for it instead, and each caller gets its own copy of the answer. Only
-// the in-flight read is shared, never a finished one, so a read made after a
-// save or a reconnect still asks the daemon.
+// One settings read at a time per scope. A read made while one is in flight shares its answer, each caller with its own
+// copy. A finished read is never shared, so a read after a save asks the daemon.
 const settingsInflight = new Map();
 const api = async (path, opts) => {
   if (path === "/v1/settings" && !opts) {
@@ -338,31 +221,14 @@ const api = async (path, opts) => {
   return apiFetch(path, opts);
 };
 
-// A READ THAT DOES NOT ANSWER GIVES ITS SLOT BACK.
-//
-// After a hub-only restart, the room can sit attached and silent for minutes,
-// and the hub holds every proxied read open for as long as that lasts. Each of
-// those held a slot above until the room came back, so a board filled the cap
-// with them and queued everything behind: the watchdog aborts only what carries
-// its signal. Worse, the browser allows six connections per host across every
-// tab and popped-out window on it, each event stream takes one, and the held
-// reads took the rest, so even `/v1/health`, which the hub answers itself,
-// never left the browser. A read is bounded here, whoever made it, and so is its
-// wait for a slot. A write is bounded more loosely, since six hung writes held
-// every slot and froze the board. An upload is not: it may take as long as it
-// takes.
+// A read that does not answer gives its slot back. The hub holds a proxied read for as long as its room is silent, and
+// the browser allows six connections per host. A write is bounded more loosely, and an upload is not bounded.
 const API_READ_TIMEOUT = 15000;
 const API_WRITE_TIMEOUT = 60000;
 
-// ONE HUB-HEALTH GATE FOR EVERY POLLER.
-//
-// A hub restart used to answer every poller on the board with its own 503: themes,
-// settings, harnesses, providers, prs, permissions, rooms, shares, usage, tasks,
-// each logging a failure for a thing that was already known. A read that comes
-// back 502/503/504 (or never reaches the hub at all) closes this gate, and from
-// then on every read waits here instead of asking. One probe of `/v1/health`,
-// which the hub answers itself, opens it again. Writes are never held: a person
-// who clicked something should see it fail.
+// One hub-health gate for every poller. A read that comes back 502/503/504, or never reaches the hub, closes it, and
+// later reads wait. One probe of `/v1/health` opens it again. Writes are never held, because a person who clicked
+// should see it fail.
 let hubGateP = null;
 const HUB_GATE_PROBE_MS = 1000;
 const hubGateStatus = (s) => s === 502 || s === 503 || s === 504;
@@ -418,9 +284,8 @@ const apiFetch = async (path, opts) => {
     res = await fetch(path, opts);
   } catch (err) {
     clearTimeout(timer);
-    // A network or resource error, not an HTTP status. This is where a socket
-    // pool run dry shows up, and where an aborted superseded fetch lands too.
-    // A read that timed out is the wire failing, not a pass being superseded.
+    // A network error and not an HTTP status. An aborted superseded fetch lands here too, but a read that timed out
+    // counts as the wire failing.
     if (timedOut || !(err && err.name === "AbortError")) apiFailStreak++;
     if (read && !(err && err.name === "AbortError")) hubGateTrip();
     apiRelease(!read);
@@ -439,15 +304,7 @@ const apiFetch = async (path, opts) => {
 const apiFinish = async (res) => {
   if (res.status === 401) signInAgain();
   if (!res.ok && res.status !== 204) {
-    // THE BODY, WHATEVER SHAPE IT IS IN.
-    //
-    // Most of the daemon answers a failure as `{"error": "..."}`, and this read
-    // that field and fell back to `res.statusText` when the parse failed. Every
-    // refusal written with `http.Error` is a plain sentence, so it failed the
-    // parse and arrived here as the word `Forbidden` with the sentence thrown
-    // away. `guestHandler` is where that showed: a lent session refusing an
-    // upload says what the link is and what it is for, and the board printed
-    // "that did not go up: Forbidden".
+    // The body, whatever shape it is in: `{"error": "..."}`, or the plain sentence `http.Error` writes.
     let msg = "";
     let body = null;
     try { msg = await res.text(); } catch (e) {}
@@ -456,16 +313,8 @@ const apiFinish = async (res) => {
       msg = body.error || msg;
     } catch (e) {}
     const err = new Error(String(msg).trim() || res.statusText);
-    // THE REST OF THE BODY, FOR A REFUSAL THAT HAS SOMEWHERE TO GO.
-    //
-    // Most failures are a sentence and the sentence is the whole answer. A few
-    // carry the fields needed to DO something about them: a refused resume
-    // names the card already holding the conversation, so the dialog can offer
-    // to attach to it rather than describing that in prose. Throwing only the
-    // message threw those away.
-    //
-    // On the error rather than a second return value, so every existing caller
-    // is untouched and the ones that care opt in.
+    // The rest of the body, for a refusal with the fields to do something about it. A refused resume names the card
+    // holding the conversation.
     err.status = res.status;
     if (body && typeof body === "object") err.body = body;
     throw err;
@@ -473,14 +322,8 @@ const apiFinish = async (res) => {
   return res.status === 204 ? null : res.json();
 };
 
-// One fetch through the same in-flight cap and failure accounting api() uses,
-// for the few callers that CANNOT go through api(). The hub endpoints are the
-// case: they are fetched with `plainFetch` on purpose, to skip the room header
-// api() would carry, and so they would otherwise open sockets outside the cap.
-// A flapping room polls `/_hub/rooms` and `/_hub/inventory`, so a popped-out
-// window that never touched the board's own refresh could still drain the pool
-// through this door. `read` runs while the slot is still held, so the socket is
-// counted until its body is drained, not just until the headers arrive.
+// One fetch through the same cap and failure accounting as api(), for callers that must skip the room header api()
+// carries, such as the hub endpoints.
 async function cappedFetch(fetchFn, path, opts, read) {
   const isRead = !opts || !opts.method || opts.method === "GET";
   for (;;) {
@@ -519,13 +362,8 @@ function diskLabel(n) {
   return (n / 1073741824).toFixed(1) + " GB";
 }
 
-// ── holding a reader's place across a redraw ────────────────────────────────
-//
-// A newest-first list that redraws on a live event gets its new rows on top, and
-// every row below moves down. Holding scrollTop alone still moves what the reader
-// was on, so the top visible row is noted by its `data-id` and put back at the
-// same offset. Only when the reader has scrolled down: at the top there is
-// nothing to hold, and the new rows show. Used by the audit and history panes.
+// Holds a reader's place across a redraw of a newest-first list: a row is found again and put back at the same offset.
+// Only when the reader has scrolled down. Used by the audit and history panes.
 function scrollAnchor(list, rowSel) {
   if (!list || list.scrollTop <= 0) return null;
   const top = list.getBoundingClientRect().top;
@@ -546,20 +384,7 @@ function restoreScrollAnchor(list, rowSel, a) {
   list.scrollTop += (row.getBoundingClientRect().top - top) - a.offset;
 }
 
-// ── the atrium mark ─────────────────────────────────────────────────────────
-//
-// An A for atrium: two legs and a crossbar. It is drawn rather than fetched,
-// so there is no image file anywhere and nothing to load before it appears.
-//
-// ONE DRAWING, TWO PLACES. The tab wears it and every desktop notification
-// wears it. A second copy of these dozen lines is how the two end up nearly
-// the same, which reads worse than either being wrong: a mark that shifts
-// between the tab and the notification looks like a rendering fault.
-//
-// The coordinates are written for a 128 box and scaled, because a notification
-// wants a large mark and a tab wants a small one. The line width scales with
-// them, which is the reason to scale at all: a 12px stroke on a 16px icon is a
-// smear.
+// The atrium mark, an A drawn as two legs and a crossbar, so there is no image file to fetch.
 function drawAtriumA(g, size) {
   const s = size / 128;
   const grad = g.createLinearGradient(24 * s, 96 * s, 104 * s, 32 * s);
@@ -578,11 +403,7 @@ function drawAtriumA(g, size) {
   g.stroke();
 }
 
-// The mark on its own navy field, as a PNG data URL.
-//
-// The field is part of the mark. A tab strip is somebody else's background,
-// and the gradient on whatever white or grey a browser is using that day is a
-// shape with no weight to it.
+// The mark on its own navy field, as a PNG data URL, because a tab strip can be any colour.
 function atriumMarkURL(size) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
@@ -593,36 +414,17 @@ function atriumMarkURL(size) {
   return c.toDataURL("image/png");
 }
 
-// ONE REQUEST PER PRESS, AND THE PRESS SHOWS.
-//
-// Every button that fires a request goes through here. The moment it is
-// pressed it wears a spinner and a working label, and it and the other actions
-// in its row are disabled until the request answers.
-// A second press, a second Enter, or a second call from code while the first is
-// in flight is refused here, not left for the daemon to reject: the resume
-// dialog took two clicks on a `launch` that showed nothing, and the second one
-// raised an error on a card the first had already started.
-//
-// `work` answers or throws. A throw re-enables everything and says why: inside
-// a dialog, as a line in that dialog, so the failure is not a modal stacked on
-// the modal that raised it and the form is still there to correct; anywhere
-// else, as a `tellUser`. Callers that already report their own failures catch
-// them and never throw, and lose nothing.
-//
-// `btn` is the element or its id. A missing button runs `work` unguarded, so a
-// caller reached from somewhere the button is not drawn still works. Answers
-// what `work` answered, or undefined when refused or failed.
+// One request per press, and the press shows: a spinner and a working label, with the row's other actions disabled
+// until it answers. A second call while the first is in flight is refused. `work` answers or throws, and a throw is
+// shown in the dialog it came from, else as a `tellUser`. `btn` is the element or its id.
 async function busyWhile(btn, work, label) {
   if (typeof btn === "string") btn = document.getElementById(btn);
   if (!btn) return work();
   return busyNow(btn, work, label);
 }
 
-// The same guard for a request with no button left to wear it: a card menu
-// entry that closed its menu, or a confirmation that answered and went away.
-// Keyed by what the request is about, `kill:<card id>` say, so a second
-// `terminate` on the same card while the first is still asking or posting is
-// refused, and one on another card is not.
+// The same guard for a request with no button left to wear it. Keyed by what the request is about, such as `kill:<card
+// id>`.
 const busyKeys = new Set();
 async function oneAtATime(key, work) {
   if (busyKeys.has(key)) return undefined;
@@ -636,10 +438,8 @@ async function oneAtATime(key, work) {
 
 async function busyNow(btn, work, label) {
   if (btn.dataset.busy) return undefined;
-  // The row of actions the button sits in, which is where its siblings are: a
-  // dialog's footer or toolbar, or a card's `.actions`. The whole dialog only
-  // when the button is in none, so a message sent from the card dialog does
-  // not grey out every control on the card.
+  // The row of actions the button sits in: a dialog's footer or toolbar, or a card's `.actions`. The whole dialog only
+  // when the button is in none.
   const scope = btn.closest(".dlg-foot, .toolbar, .actions") || btn.closest("dialog");
   const held = scope
     ? [...scope.querySelectorAll("button")].filter(b =>

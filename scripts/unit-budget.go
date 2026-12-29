@@ -1,28 +1,23 @@
 //go:build ignore
 
-// Reads `go test -json` on stdin, prints it the way plain `go test` would (the output of a failing test, one line per
-// package; everything with -v), and fails a unit run in which any test
-// took more than 20ms. Run by scripts/test.sh in unit mode:
+// Reads `go test -json` on stdin, prints it the way plain `go test` would, and fails a unit run in which any test took
+// more than 20ms. Run by scripts/test.sh in unit mode:
 //
 //	go test -json ./... | go run scripts/unit-budget.go
 //
-// A UNIT TEST IS UNDER 10ms. One that is not is doing something a unit test does not do (opening a store,
-// touching a disk, waiting on a timer or a socket), so the run fails with its name and time and the fix is to move
-// it into a `*_integration_test.go` file under `//go:build integration`, not to raise the number.
+// Over 10ms is printed. A test over 20ms is run once more on its own, and fails the run when it is over 20ms again.
+// Move such a test into a `*_integration_test.go` file under `//go:build integration`, and do not raise the number. A
+// test in `fine` is printed and never fails the run: Windows scheduling pushes it past 10ms now and then. -tags is the
+// build tags that rerun needs.
 //
-// The time is the gap between the test's run and its end events, which has the millisecond precision
-// that go test's own two-decimal `Elapsed` lacks. A test that paused for t.Parallel is measured by Elapsed.
+// The time is the gap between the test's run and end events, because go test's `Elapsed` has two decimals only. A test
+// that paused for t.Parallel is measured by Elapsed.
 //
-// Over 10ms is printed. Over 20ms fails the run. A test in `fine` is printed and never fails it: each is pure
-// in-memory work that Windows scheduling pushes past 10ms now and then.
+// -times writes every top-level test's time and result to a table, slowest first. -budget=false turns the 10ms and 20ms
+// checks off, which an integration run needs.
 //
-// A test over 20ms is run once more on its own and fails the run only when it is over 20ms again: a loaded machine
-// pushes a fast test over once, a slow test is over every time. -tags is the build tags that rerun needs.
-//
-// -times writes every top-level test's time and result to a table, slowest first. -budget=false turns the 10ms
-// and 20ms checks off, which an integration run needs.
-//
-// Exit status 1 when a test failed, a package failed, or (with the budget on) a test not in `fine` took over 20ms.
+// Exit status 1 when a test failed, a package failed, or (with the budget on) a test not in `fine` took over 20ms
+// twice.
 package main
 
 import (

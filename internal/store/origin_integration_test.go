@@ -174,10 +174,8 @@ func TestPromptArgsAreSeededOnlyWhereTheyWork(t *testing.T) {
 		t.Fatalf("claude takes a prompt as %q", claude.PromptArgs[0])
 	}
 
-	// The shell row this used to check is gone: a shell is the machine's, not
-	// a runner. What is left is the rule itself, over whatever is seeded. A
-	// runner that declares prompt arguments has to put the prompt somewhere in
-	// them, or a launch carrying one silently drops it.
+	// A runner that declares prompt arguments has to put the prompt somewhere in them, or a launch carrying one drops
+	// it.
 	rows, err := s.Harnesses()
 	if err != nil {
 		t.Fatal(err)

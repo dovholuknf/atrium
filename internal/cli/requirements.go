@@ -12,11 +12,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/requirements"
 )
 
-// newRequirements is `atrium requirements <file> --json`.
-//
-// The binary is the one parser of atrium.requirements.yaml so the schema has one
-// set of rules and one set of messages. scripts/room-check.ps1 reads the JSON.
-// It reads and prints. It runs no check, touches no room, and learns no git.
+// newRequirements is `atrium requirements <file> --json`, the one parser of atrium.requirements.yaml.
+// scripts/room-check.ps1 reads the JSON. It runs no check.
 func newRequirements() *cobra.Command {
 	var asJSON bool
 	c := &cobra.Command{
@@ -32,7 +29,7 @@ func newRequirements() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			// One byte over the limit is enough to know, and nothing larger is read.
 			data, err := io.ReadAll(io.LimitReader(f, requirements.MaxSize+1))
 			if err != nil {

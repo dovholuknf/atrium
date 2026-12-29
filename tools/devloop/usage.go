@@ -234,7 +234,7 @@ func writeCSV(path string, header []string, rows [][]string) error {
 	_ = w.WriteAll(rows)
 	w.Flush()
 	if err := w.Error(); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	return f.Close()
@@ -269,7 +269,7 @@ func readTurns(path, room string) ([]turn, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []turn
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)

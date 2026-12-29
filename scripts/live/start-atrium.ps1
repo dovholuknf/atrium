@@ -3,16 +3,14 @@
 # C:\Users\claude\.atrium\bin\atrium.exe, sg4-control from its own copy in .atrium\ctl-bin. Any one already running is
 # left alone.
 #
-# RUN FROM A SHELL ATRIUM DOES NOT SUPERVISE. The room owns its terminals, so a later stop of the room takes a script
-# running inside one of them down with it.
+# Run it from a shell atrium does not supervise, or a later stop of the room takes it down too.
 #
 #     pwsh -File C:\Users\claude\.atrium2\scripts\start-atrium.ps1
 #
-# -WhatIf says what it would do and does nothing. sg4-control starts by default, outside any job, and the script exits 1
-# when it does not answer on 7791. -NoControl skips it. -NoRemote skips the remote rooms, which also exit 1 when one
-# does not come back on the hub. -Control and -IKnowItKillsMyShell are accepted and ignored: they
-# guard stopping it, not starting it. -Switch is accepted and ignored: it replaced the rollback pair, which no longer
-# exists.
+# -WhatIf says what it would do and does nothing. sg4-control starts outside any job, and the script exits 1 when it
+# does not answer on 7791. -NoControl skips it. -NoRemote skips the remote rooms, which also exit 1 when one does not
+# come back on the hub. -Control,
+# -IKnowItKillsMyShell and -Switch are accepted and ignored.
 param([switch]$Switch, [switch]$NoLagLog, [switch]$NoControl, [switch]$WhatIf, [switch]$Control,
   [switch]$IKnowItKillsMyShell, [switch]$NoRemote)
 

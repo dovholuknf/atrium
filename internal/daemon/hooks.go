@@ -74,6 +74,7 @@ type opencodeHooks struct {
 
 type procHooks struct {
 	// setPriorityClass raises a process. Windows only, see priority_windows.go.
+	//lint:ignore U1000 set only in priority_windows.go
 	setPriorityClass func(h uintptr, class uint32) error
 	pidAlive         func(pid int) bool
 	procAncestors    func(pid, max int) []cardproc.Proc

@@ -96,7 +96,6 @@ func (d *Daemon) handleNeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[atrium] %s needs %s: %s", task.ID, strings.Join(in.Needs, ", "), logLine(in.Why))
-	out := map[string]any{"card": task.ID, "refused": refused}
 	lean := small.HasTag(task.Tags, LeanTag)
 	if !small.HasTag(task.Tags, ChatTag) {
 		var kept []string
@@ -109,6 +108,7 @@ func (d *Daemon) handleNeed(w http.ResponseWriter, r *http.Request) {
 		}
 		tags = kept
 	}
+	out := map[string]any{"card": task.ID, "refused": refused}
 	var given []string
 	for _, n := range in.Needs {
 		n = strings.TrimSpace(n)

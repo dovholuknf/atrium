@@ -152,11 +152,12 @@ func TestGlobalAutoSurvivesAReopen(t *testing.T) {
 	}
 	cancel()
 	select {
-	case <-errCh:
+	case err := <-errCh:
+		noteEnd(t, err)
 	case <-time.After(30 * time.Second):
 		t.Fatal("the daemon did not stop")
 	}
-	d.Close()
+	_ = d.Close()
 
 	// A connection a goroutine was still using when the store closed is let go when that query ends, and until then
 	// the reopen is refused as busy. A restart is a new process, which never sees that.
@@ -169,7 +170,7 @@ func TestGlobalAutoSurvivesAReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	if !st.GlobalAuto() {
 		t.Fatal("global auto was forgotten across a restart")
 	}

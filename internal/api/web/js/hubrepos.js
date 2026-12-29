@@ -1,27 +1,5 @@
-// The hub's repos: what rooms have pushed to the hub, and the clone URL of each.
-//
-// docs/fabric/hub-forge-design.md sections 2, 3.2 and 7 (u-new-hub-repos-list). A list, not a code browser: each repo
-// shows its `main`, the branches rooms pushed (room, card, when) and a clone URL to copy.
-//
-// THREE VIEWS OF ONE SET OF DATA, chosen with the switcher in the tab head and remembered per browser (two more are not the
-// repos at all: `requests`, the change requests between rooms, drawn by js/changereq.js in the same area, and `branches`,
-// drawn from GET /_hub/git/branches in the BRANCHES section below):
-//   shelf   (the default)  a grid of repo cards: identicon tile, branch count, main sha, a heat strip of pushes
-//   ledger                 a repo list and the selected repo as a hero, with its branches on a vertical rail
-//   feed                   every push of every repo, newest first, with the repos as a rail of filters
-// They share every helper below (identicon, heat strip, ages, who pushed, copy, the card-title lookup) and ONE empty
-// state, `hubReposHero`: a hub nothing has been pushed to reads as an invitation, in all three.
-//
-// HUB-ONLY, like the audit tab: it reveals itself once the hub probe finds a hub (`paintHubReposTab`, called from
-// rooms.js). READ WHEN YOU GO THERE and again on the refresh button. No stream event and no timer.
-//
-// THE CARD TITLE IS NOT IN THE ANSWER. It is looked up from the board's own card list by room and card id, and a card
-// that is gone shows just its room and id.
-//
-// THE VIEW IS A PER-BROWSER PREFERENCE, `atrium.reposView`, kept the way the growler switch is: a localStorage key,
-// every read and write inside try/catch, and a `storage` listener so another open window follows. An unknown value is
-// Shelf. Which repo the ledger has open, the feed's filter, an ssh/http choice and an expanded card are this window's
-// and not remembered.
+// The hub's repos: the `main` of each, the branches rooms pushed, and a clone URL to copy. See
+// docs/fabric/hub-forge-design.md. Several views of one set of data, chosen in the tab head and remembered per browser.
 
 const hubRepos = { repos: [], loaded: false, note: "", inflight: false, mem: "", sel: null, filter: "", mode: {}, open: {},
   // The branches view's own state, this window's and nobody else's. See BRANCHES below.
@@ -452,22 +430,9 @@ function hubReposFeed(repos) {
   return rail + top + '<div class="hr-feedmain"><section class="hr-feedcol">' + hubReposGrouped(events, hubReposFeedItem) + '</section><aside class="hr-side">' + (filterRepo ? "" : clones) + rooms + "</aside></div>";
 }
 
-// ---- BRANCHES ------------------------------------------------------------------------------------------------------
-//
-// docs/fabric/branch-status-design.md section 9, phase 2. Which branches of the hub are landed on claude/main, by what they
-// change and not by ancestry, and which are not: the list where work gets lost. The one action is the operator's delete,
-// armed in the row and posted to /_hub/git/delete, which refuses main, claude/main and a board off the hub's machine.
-// Only what phase 1 computes has rows, so `open` and `room-only` have no chip until the hub counts one.
-//
-// ONE READ, EVERY REPOSITORY. GET /_hub/git/branches with no repo answers every repo the hub holds, and the repo choice
-// only narrows what is drawn. Read on entry and on the refresh button, like the rest of the tab. `computed` is shown so a
-// stale snapshot is visible, and an answer still `building` is asked again.
-//
-// THIS WINDOW'S STATE ALONE. Which chips are on, the repo and the kind filter live in hubRepos.br and nowhere else: not
-// localStorage, not the storage event. The view itself is not remembered either (see hubReposView).
-//
-// LANDED IS FOLDED by default: it is the one status with no action. The chip counts are over every branch of the chosen
-// repo, whatever is folded or filtered, as the API's own counts are.
+// Branches: which of the hub's are landed on claude/main, by what they change and not by ancestry. See
+// docs/fabric/branch-status-design.md section 9. The one action is the operator's delete, armed in the row and posted
+// to /_hub/git/delete, which refuses main, claude/main and a board off the hub's machine.
 
 const HR_BR_STATUSES = ["orphaned", "room-only", "open", "landed"];
 

@@ -82,7 +82,7 @@ func (d *Daemon) scopeHubRemote(cwd string) {
 		fail(err)
 		return
 	}
-	if want != shared {
+	if inLocal && want != shared {
 		// Park the shared url in every worktree that has none, then drop it from the shared config.
 		list, err := g.Git(ctx, cwd, gitexec.WorktreeList{})
 		if err != nil {

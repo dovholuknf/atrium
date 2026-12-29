@@ -34,8 +34,8 @@ func copyDB(t *testing.T, src string) string {
 		if _, err := io.Copy(out, in); err != nil {
 			t.Fatal(err)
 		}
-		in.Close()
-		out.Close()
+		_ = in.Close()
+		_ = out.Close()
 	}
 	return filepath.ToSlash(filepath.Join(dir, "atrium.db"))
 }

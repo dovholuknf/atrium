@@ -46,6 +46,8 @@ type landIndexCache struct {
 	heldOnce  sync.Once
 	saveMu    sync.Mutex
 	moves     map[string]heldMove
+	// clean is cleanMerge's answer, keyed by dir and the merge's sha.
+	clean map[string]bool
 }
 
 type refTip struct{ stamp, sha string }

@@ -1,7 +1,7 @@
-# The one click behind "deploy ready": build the tip the board showed, then run today's hub-only deploy.
+# Build the tip the board showed, then run the hub-only deploy.
 #
 # The hub starts this detached with -Tip, the full SHA the board displayed. It refuses when claude/main has moved, so a
-# click never deploys a commit nobody saw a verdict line for. By hand: pwsh -File scripts\live\deploy-ready.ps1 -Tip <sha> -WhatIf
+# click never deploys a commit nobody saw. By hand: pwsh -File scripts\live\deploy-ready.ps1 -Tip <sha> -WhatIf
 param(
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Tip,
   [switch]$WhatIf

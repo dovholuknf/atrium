@@ -74,7 +74,7 @@ func TestTheReportThroughHTTP(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
 	_, r := sizedSession(t, d, "rep-card", 30, 10)
-	r.buf.Write([]byte(repairStream()))
+	_, _ = r.buf.Write([]byte(repairStream()))
 
 	got := repairGet(t, d, "rep-card", "repair=report&mode=raw&ansi=1&collapse=0")
 	lines := strings.Split(strings.TrimRight(got, "\n"), "\n")
@@ -103,7 +103,7 @@ func TestTheReportReadsAShellWhenAsked(t *testing.T) {
 		taskID: "rep-shell", pty: newFakePTY(), started: time.Now(),
 		buf: newRingSized(1<<16, 30, 10), watchers: map[chan []byte]struct{}{}, done: make(chan struct{}),
 	}
-	sh.buf.Write([]byte(repairStream()))
+	_, _ = sh.buf.Write([]byte(repairStream()))
 	d.sup.addShell(sh)
 
 	if got := repairGet(t, d, "rep-shell", "repair=report"); strings.Contains(got, "\trepaired\t") {
@@ -120,7 +120,7 @@ func TestThePlainReplayIsUnchangedByTheDetector(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
 	_, r := sizedSession(t, d, "rep-plain", 30, 10)
-	r.buf.Write([]byte(repairStream()))
+	_, _ = r.buf.Write([]byte(repairStream()))
 
 	b, cuts, rows, _ := r.buf.ReplayCuts()
 	before := string(screen.ReplayCut(b, "screen", cuts, rows))

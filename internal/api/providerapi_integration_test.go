@@ -49,11 +49,6 @@ func post(t *testing.T, h http.Handler, path string, body any) *httptest.Respons
 	return rec
 }
 
-// THE WHOLE REQUEST IS REFUSED, not half of it.
-//
-// A body that turns the toggle off AND moves the root has to leave the root
-// alone. Applying half and reporting a failure is the worst of both: the caller
-// reads an error and the machine has changed anyway.
 func TestSaveProviderRefusedWholeOnBlockedToggle(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -288,7 +283,6 @@ func TestMakeWorktreeRefusedWhenTheToggleIsOff(t *testing.T) {
 	}
 }
 
-// ATRIUM DOES NOT CLONE. A repository that is not there is a sentence.
 func TestMakeWorktreeRefusesToCloneAnything(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -340,9 +334,7 @@ func TestMakeWorktreeRefusesEscapingNamesAndOptionBranches(t *testing.T) {
 	}
 }
 
-// The destination is worked out from the declared layout, and a branch with a
-// slash in it is flattened so it cannot leave an empty parent behind, which
-// would block the feature's own toggle.
+// A slash left in would leave an empty parent behind and block the toggle.
 func TestWorktreeDestinationAndBranchFlattening(t *testing.T) {
 	t.Parallel()
 	got := worktreeDest("d:/worktrees/github", "dovholuknf", "atrium", "rb1")

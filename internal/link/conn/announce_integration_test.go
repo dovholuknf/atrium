@@ -179,7 +179,7 @@ func cachingWith(t *testing.T, state http.Handler, tune func(*Hub)) (*Hub, *[]an
 		})
 	}
 
-	return hub, &got, &mu, func() { stop(); ln.Close() }
+	return hub, &got, &mu, func() { stop(); _ = ln.Close() }
 }
 
 // ATTACHING IS ITSELF AN ANNOUNCEMENT, and it is the important one. A room that
@@ -420,7 +420,7 @@ func TestAnAnnouncementThatFailedIsSentAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: time.Second, Warm: 1})
 
 	var mu sync.Mutex
@@ -478,7 +478,7 @@ func TestARoomDoesNotAnnounceAtAHubThatKeepsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: time.Second, Warm: 1})
 
 	var tried int

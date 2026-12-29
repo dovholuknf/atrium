@@ -10,23 +10,7 @@ import (
 	zroksdk "github.com/openziti/zrok/v2/sdk/golang/sdk"
 )
 
-// Serving the hub's board onto a zrok share, so it can be reached off this box.
-//
-// The hub's board is one http.Handler already, and both zrok and ziti hand back
-// a net.Listener, so reaching it from elsewhere is `http.Serve(listener,
-// handler)` on a second listener. This is the same move `internal/daemon/
-// overlay_native.go` makes for the v1 daemon, kept here rather than shared
-// because the hub is a different binary and the daemon's plumbing does not come
-// with it.
-//
-// The link transport in `transport.go` already drives zrok, but for the ROOM
-// link, which is a TCP tunnel carrying raw bytes. The board is HTTP, so this
-// asks for a PROXY backend instead. Two different shares for two different
-// jobs, on the same account.
-//
-// PRIVATE IS THE DEFAULT AND PUBLIC IS A DECISION. A private share is closed, reachable only by this account and the
-// ones granted to it. A public share is a URL anyone can open, in front of a board that reads files, answers
-// permission prompts and types into terminals, so the hub opens one only behind a working sign-in (the guard).
+// Serving the hub's board onto a zrok share: the same handler on a second listener.
 
 // boardShare is a zrok share the hub is answering its board on.
 type boardShare struct {
@@ -39,9 +23,8 @@ type boardShare struct {
 	Mode string
 }
 
-// openBoardShare creates a zrok share for the board and returns the listener to
-// serve on. The caller serves the board handler on the listener and calls
-// release on the way out.
+// openBoardShare creates a zrok share for the board and returns the listener to serve on. The caller calls release on
+// the way out.
 func openBoardShare(mode string) (*boardShare, net.Listener, error) {
 	mode = strings.TrimSpace(mode)
 	if mode == "" {
@@ -61,17 +44,12 @@ func openBoardShare(mode string) (*boardShare, net.Listener, error) {
 	}
 
 	req := &zroksdk.ShareRequest{
-		// PROXY, not a tunnel: the board is an HTTP server and zrok's proxy
-		// backend is what serves one. The link transport uses a tunnel because
-		// it carries raw bytes, and that difference is the whole reason this is
-		// a second share rather than a reuse of the link one.
+		// Proxy, because the board is HTTP. The link transport uses a tunnel for raw bytes.
 		BackendMode: zroksdk.ProxyBackendMode,
 		ShareMode:   zroksdk.ShareMode(mode),
 		// A private share is closed: only this account, and accounts granted by name. A public one is the sign-in's.
 		PermissionMode: closedIfPrivate(mode),
-		// Names the share on the account. Nothing dials it: this process
-		// answers the listener itself. The `atrium-` prefix is what makes a
-		// leftover share identifiable on an account that also holds others.
+		// Nothing dials it. The `atrium-` prefix makes a leftover share identifiable on the account.
 		Target: "atrium-hub-board",
 	}
 	if mode == "public" {
@@ -106,11 +84,7 @@ func openBoardShare(mode string) (*boardShare, net.Listener, error) {
 	return bs, ln, nil
 }
 
-// release deletes the share the hub created.
-//
-// A STOPPED HUB MUST NOT LEAVE ONE BEHIND. A share nothing answers is a dead
-// entry on the account, and starting again would make a second, so a night of
-// restarts would leave a list somebody tidies by hand.
+// release deletes the share, or every restart would leave a dead one on the account.
 func (b *boardShare) release() {
 	if b == nil || b.share == nil || b.root == nil {
 		return

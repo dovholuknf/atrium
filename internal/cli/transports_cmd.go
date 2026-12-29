@@ -16,10 +16,7 @@ import (
 // The two halves of the transport order: the hub's, which every room is told,
 // and a room's own, which wins on that machine.
 
-// roomTransportsCmd is `atrium rooms transports`, the hub's order.
-//
-// ON THE HUB'S MACHINE, like `rooms legacy`, because it changes how rooms reach
-// the hub and the board can be reached over a share. It orders, it does not
+// roomTransportsCmd is `atrium rooms transports`, the hub's order. Only on the hub's machine. It orders and does not
 // enable: the hub listens on what `--transport` says.
 func roomTransportsCmd(prefix string) *cobra.Command {
 	var f hubStoreFlags
@@ -38,7 +35,7 @@ func roomTransportsCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			out := cmd.OutOrStdout()
 			if len(args) == 0 {
 				v, err := store.RoomTransportOrder()
@@ -73,11 +70,8 @@ func roomTransportsCmd(prefix string) *cobra.Command {
 	return c
 }
 
-// roomTransportsLocalCmd is `atrium room transports`, this room's own settings.
-//
-// It writes `transports.json` in the room's key directory and nothing else, so it
-// works on a stopped room and on a room that cannot reach its hub, which is when
-// it is needed. A running room reads it at its next start.
+// roomTransportsLocalCmd is `atrium room transports`, this room's own settings. It writes only `transports.json`, so it
+// works on a stopped room. A running room reads it at its next start.
 func roomTransportsLocalCmd() *cobra.Command {
 	var dir string
 	keysOf := func() transport.Keys { return transport.Keys{Dir: orDefault(dir, roomDir())} }

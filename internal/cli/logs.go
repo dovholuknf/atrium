@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -40,6 +39,5 @@ func newLogs() *cobra.Command {
 	c.Flags().StringVar(&component, "component", "", "only lines of this component: hub, room, ptyhost, link, supervisor")
 	c.Flags().IntVarP(&n, "lines", "n", 50, "how many lines to show, 0 for all")
 	c.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing new lines")
-	_ = os.Stdout
 	return c
 }

@@ -153,7 +153,7 @@ func (d *Daemon) startTerm(taskID, kind, name, resolved string, args []string, c
 	c.Dir = cwd
 	c.Env = env
 	if err := c.Start(); err != nil {
-		p.Close()
+		_ = p.Close()
 		return nil, fmt.Errorf("could not start %s: %w", name, err)
 	}
 	// The operator types into this one too.

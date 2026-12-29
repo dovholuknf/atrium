@@ -20,7 +20,7 @@ func TestRoomThatNeverConnectedRemovesWithoutForce(t *testing.T) {
 	if _, err := st.Add("ghost", hubstore.TransportDirect); err != nil {
 		t.Fatal(err)
 	}
-	st.Close()
+	_ = st.Close()
 	out, err := runRooms(t, "rm", "ghost", "--atrium-db", db)
 	if err != nil || !strings.Contains(out, "gone") {
 		t.Fatalf("rm: %v %s", err, out)

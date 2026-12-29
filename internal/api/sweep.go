@@ -22,24 +22,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// THE SWEEP: what the inventory still lists that no live card holds.
-// section 8. Item r-inventory-sweep.
-//
-//	GET  /v1/sweep                              the last sweep, or a fresh one when there is none
-//	POST /v1/sweep                              sweep now
-//	POST /v1/sweep/close {owner, confirm, answers}   close what an owner with no card holds, as a card's close does
-//
-// It runs once when the room starts and when the board asks. It walks every row not freed yet:
-//   - a row of a live card (running, waiting, backlog, paused) is left alone, except a process that exited.
-//   - a row whose thing is gone (its path, its branch, its ref, its review row) is marked freed, with why.
-//   - a stash is left alone: it is on the hub, and nothing on a room frees it.
-//   - the rest are LEFTOVERS, grouped by owner, of a card that is done or dead and was never closed, or of an owner
-//     with no card at all (a card forgotten, an open that died before its card started). The board offers one close
-//     per group. NOTHING IS REMOVED HERE: removing is the close, after that press.
-//
-// THE OTHER DIRECTION: a worktree under the room's own worktree folder (`<scm>/worktrees`) that no inventory row and no
-// card names is listed as NOT OWNED, and nothing is offered for it. A provider's worktree folder is not walked: gwt
-// keeps its own worktrees there, and those are not atrium's to list.
+// The sweep: what the inventory still lists that no live card holds. It runs when the room starts and when the board
+// asks. A row whose thing is gone is marked freed, and the rest are offered for a close, grouped by owner. Nothing is
+// removed here. A worktree under `<scm>/worktrees` that no row names is only listed.
 
 // sweepPendingGrace is how long an open's pending owner is left alone, so a sweep does not offer what an open in
 // flight is still making.
@@ -234,7 +219,8 @@ func (s *Server) Sweep(ctx context.Context) *sweepReport {
 	}
 	root := ""
 	set, _ := s.st.Setting(gitsync.SettingSCMRoot)
-	if scm := gitsync.EffectiveSCMRoot(set); strings.TrimSpace(scm) != "" {
+	lf, _ := s.st.Setting(SettingLaunchFolder)
+	if scm := gitsync.CloneRootOf(set, lf); strings.TrimSpace(scm) != "" {
 		root = filepath.ToSlash(filepath.Join(filepath.FromSlash(strings.TrimSpace(scm)), "worktrees"))
 	}
 	rep.Root = root

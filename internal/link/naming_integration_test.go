@@ -118,8 +118,8 @@ func TestEnrolmentNamesTheRoomFromItsSecret(t *testing.T) {
 	}}
 
 	hub, room := net.Pipe()
-	defer hub.Close()
-	defer room.Close()
+	defer func() { _ = hub.Close() }()
+	defer func() { _ = room.Close() }()
 
 	done := make(chan string, 1)
 	go func() {
@@ -168,8 +168,8 @@ func TestAHubThatCannotSpendASecretEnrolsNobody(t *testing.T) {
 	d := Direct{Keys: hubKeys(t)}
 
 	hub, room := net.Pipe()
-	defer hub.Close()
-	defer room.Close()
+	defer func() { _ = hub.Close() }()
+	defer func() { _ = room.Close() }()
 
 	go func() { _, _ = d.ServeEnrolment(hub, bufio.NewReader(hub)) }()
 
@@ -194,8 +194,8 @@ func TestASpentSecretEnrolsNothing(t *testing.T) {
 	}}
 
 	hub, room := net.Pipe()
-	defer hub.Close()
-	defer room.Close()
+	defer func() { _ = hub.Close() }()
+	defer func() { _ = room.Close() }()
 
 	go func() { _, _ = d.ServeEnrolment(hub, bufio.NewReader(hub)) }()
 

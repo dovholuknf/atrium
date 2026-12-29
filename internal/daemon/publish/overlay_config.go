@@ -2,7 +2,6 @@ package publish
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 )
 
@@ -179,53 +178,6 @@ func (d *Service) SaveOverlayConfig(key string, v any) error {
 		return err
 	}
 	return d.st.SetSetting(key, string(b))
-}
-
-// zrokArgs builds the share command.
-//
-// `--headless` because there is no terminal to draw in: atrium runs this as a
-// child and reads its output. Without it zrok paints a full-screen interface
-// into a pipe and nothing useful can be read back.
-func (c ZrokConfig) zrokArgs() ([]string, error) {
-	backend := strings.TrimSpace(c.Backend)
-	if backend == "" {
-		return nil, fmt.Errorf("nothing to share: set what zrok should publish")
-	}
-	mode := strings.TrimSpace(c.Mode)
-	if mode != "public" && mode != "private" {
-		return nil, fmt.Errorf("share mode must be public or private, not %q", mode)
-	}
-	args := []string{"share", mode, backend, "--headless"}
-
-	// Each mode keeps a stable address a different way, and neither flag
-	// exists on the other subcommand. Sending the wrong one is an unknown
-	// flag error from zrok rather than anything atrium could explain.
-	switch mode {
-	case "private":
-		if t := strings.TrimSpace(c.ShareToken); t != "" {
-			args = append(args, "--share-token", t)
-		}
-	case "public":
-		if n := strings.TrimSpace(c.Name); n != "" {
-			args = append(args, "--name-selection", n)
-		}
-	}
-	return append(args, SplitExtra(c.Extra)...), nil
-}
-
-// zitiArgs builds the hosting command.
-//
-// `ziti tunnel host` binds every service this identity is allowed to bind and
-// forwards each to whatever its own configuration says. Atrium passes the
-// identity path through and never opens the file: the key inside it is the
-// tunneler's business.
-func (c ZitiConfig) zitiArgs() ([]string, error) {
-	id := strings.TrimSpace(c.Identity)
-	if id == "" {
-		return nil, fmt.Errorf("no identity: point atrium at an enrolled identity file")
-	}
-	args := []string{"tunnel", "host", "--identity", id}
-	return append(args, SplitExtra(c.Extra)...), nil
 }
 
 // splitExtra turns a free-text options field into arguments. Whitespace only,

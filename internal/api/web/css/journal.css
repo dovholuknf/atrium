@@ -1,0 +1,19 @@
+  /* The Journal tab of the tray. Every colour is an existing skin variable with a default. */
+  #journal-panel { display: flex; flex-direction: column; gap: var(--sp-2, 6px); color: var(--body, #9fbdd4); font-size: var(--fs-sm, 12.5px); }
+  #journal-panel[hidden] { display: none; }
+  #journal-panel .jr-bar { display: flex; gap: var(--sp-2, 6px); align-items: center; flex-wrap: wrap; }
+  #journal-panel .jr-gap { flex: 1; }
+  #journal-panel button {
+    background: none; color: var(--body, #9fbdd4); border: 1px solid var(--stroke, #2a4860);
+    border-radius: var(--r-sm, 6px); padding: 2px 9px; cursor: pointer;
+  }
+  #journal-panel button.on { background: var(--accent, #3b5bdb); color: var(--head, #f2f8ff); }
+  #journal-panel .jr-ask {
+    border: 1px solid var(--warn, #e0a53a); border-left-width: 3px; border-radius: var(--r-sm, 6px);
+    padding: 6px 10px; display: flex; gap: var(--sp-2, 6px); align-items: center;
+  }
+  #journal-panel .jr-t { margin: 4px 0 0; color: var(--head, #f2f8ff); font-size: var(--fs-md, 14px); }
+  #journal-panel .jr-h { margin: 8px 0 2px; color: var(--label, #7fa6c4); font-size: var(--fs-sm, 12.5px); }
+  #journal-panel ul { margin: 0; padding-left: 18px; }
+  #journal-panel .jr-park { display: flex; gap: var(--sp-3, 8px); align-items: center; justify-content: space-between; }
+  #journal-panel .jr-mut { color: var(--label, #7fa6c4); }

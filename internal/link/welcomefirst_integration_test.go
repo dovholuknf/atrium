@@ -26,7 +26,7 @@ func TestTheWelcomeIsTheFirstFrameEvenWhenAnAttachHookWantsAConnection(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: 2 * time.Second, Warm: 1})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -35,7 +35,7 @@ func TestTheWelcomeIsTheFirstFrameEvenWhenAnAttachHookWantsAConnection(t *testin
 			dctx, cancel := context.WithTimeout(ctx, time.Second)
 			defer cancel()
 			if c, err := hub.Dial(dctx, name); err == nil {
-				c.Close()
+				_ = c.Close()
 			}
 		}()
 		time.Sleep(100 * time.Millisecond) // wait: a slow OnAttach widens the race under test
@@ -49,7 +49,7 @@ func TestTheWelcomeIsTheFirstFrameEvenWhenAnAttachHookWantsAConnection(t *testin
 		}
 		br := bufio.NewReader(conn)
 		w, err := sayHello(conn, br, hello{Kind: "control", Room: "raced"})
-		conn.Close()
+		_ = conn.Close()
 		if err != nil {
 			t.Fatalf("attach %d: %v (welcome %+v)", i, err, w)
 		}

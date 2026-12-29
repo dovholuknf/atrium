@@ -10,6 +10,10 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/dblock"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Snapshots of the hub's store, taken while it runs.
@@ -93,10 +97,7 @@ func (s *Store) Snapshot(dir string) (Backup, error) {
 	// timestamp and a directory the caller chose, so the only quoting needed is
 	// SQLite's own for a single quote in a directory name.
 	q := "VACUUM INTO '" + strings.ReplaceAll(path, "'", "''") + "'"
-	if err := s.guard(func() error {
-		_, err := s.db.Exec(q)
-		return err
-	}); err != nil {
+	if _, err := s.db.Exec(q); err != nil {
 		return b, fmt.Errorf("could not write %s: %w", path, err)
 	}
 	st, err := os.Stat(path)
@@ -287,7 +288,15 @@ func Restore(dbPath, from string) (aside string, err error) {
 	if err != nil {
 		return "", fmt.Errorf("that backup cannot be opened, so it is not being restored: %w", err)
 	}
-	probe.Close()
+	_ = probe.Close()
+
+	// The hub's own hold, kept until the restore is done. An idle hub has no transaction open, so the checkpoint below
+	// succeeds beside it, and only Windows refuses to rename an open file.
+	lock, err := dblock.Acquire(dbPath)
+	if err != nil {
+		return "", fmt.Errorf("could not take hold of the store. if a hub is running on it, stop it first: %w", err)
+	}
+	defer func() { _ = lock.Release() }()
 
 	if _, err := os.Stat(dbPath); err == nil {
 		// FOLDED INTO ONE FILE BEFORE IT IS MOVED, and this is the whole of what
@@ -303,14 +312,26 @@ func Restore(dbPath, from string) (aside string, err error) {
 		// It also fails early and for the right reason: a hub still running
 		// holds this open, so this is where "stop it first" is discovered,
 		// before anything has been moved.
-		if err := checkpoint(dbPath); err != nil {
+		damaged := false
+		if err := checkpoint(dbPath); isDamaged(err) {
+			damaged = true
+			aside = dbPath + ".damaged-" + wallNow().UTC().Format(backupStamp)
+			for _, tail := range []string{"", "-wal", "-shm"} {
+				if err := os.Rename(dbPath+tail, aside+tail); err != nil &&
+					!errors.Is(err, os.ErrNotExist) {
+					return "", fmt.Errorf("could not move the damaged store aside: %w", err)
+				}
+			}
+		} else if err != nil {
 			return "", fmt.Errorf("could not settle the current store, which usually means "+
 				"a hub is running on it. stop it first: %w", err)
 		}
-		aside = dbPath + ".replaced-" + wallNow().UTC().Format(backupStamp)
-		if err := os.Rename(dbPath, aside); err != nil {
-			return "", fmt.Errorf("could not move the current store aside, which usually means "+
-				"a hub is running on it. stop it first: %w", err)
+		if !damaged {
+			aside = dbPath + ".replaced-" + wallNow().UTC().Format(backupStamp)
+			if err := os.Rename(dbPath, aside); err != nil {
+				return "", fmt.Errorf("could not move the current store aside, which usually means "+
+					"a hub is running on it. stop it first: %w", err)
+			}
 		}
 	}
 	// AND THE LEFTOVERS GO, OR NOTHING IS RESTORED.
@@ -347,7 +368,27 @@ func checkpoint(path string) error {
 	if err != nil {
 		return err
 	}
-	defer s.Close()
-	_, err = s.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
-	return err
+	defer func() { _ = s.Close() }()
+	// A checkpoint that cannot finish is a row with busy set, not an error, so an unread row lets a held store through.
+	var busy, frames, done int
+	if err := s.db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return errors.New("the store is busy: something else holds it")
+	}
+	return nil
+}
+
+// isDamaged is true only for the driver's own NOTADB and CORRUPT codes, never for BUSY, and never by message text.
+func isDamaged(err error) bool {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return false
+	}
+	switch se.Code() & 0xff {
+	case sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT:
+		return true
+	}
+	return false
 }

@@ -154,20 +154,49 @@ func (d *Daemon) reapOnce() error {
 		if processAlive(t.PID) {
 			continue
 		}
-		if err := d.st.AppendEvent(t.ID, store.EventExited, map[string]any{
-			"pid": t.PID, "by": "reaper", "detected": "process is gone",
-		}); err != nil {
+		if err := d.fileProcessGone(t); err != nil {
 			return err
 		}
-		if err := d.st.SetStatus(t.ID, store.StatusDead); err != nil {
-			return err
-		}
-		// Nothing a gone process was doing is still true.
-		d.act.forget(t.ID)
-		log.Printf("[atrium] %s is dead: pid %d is gone", t.DisplayTitle(), t.PID)
-		d.Publish(t.ID)
 	}
 	return nil
+}
+
+func (d *Daemon) fileProcessGone(t *store.Task) error {
+	if err := d.st.AppendEvent(t.ID, store.EventExited, map[string]any{
+		"pid": t.PID, "by": "reaper", "detected": "process is gone",
+	}); err != nil {
+		return err
+	}
+	if err := d.st.SetStatus(t.ID, store.StatusDead); err != nil {
+		return err
+	}
+	// Nothing a gone process was doing is still true.
+	d.act.forget(t.ID)
+	log.Printf("[atrium] %s is dead: pid %d is gone", t.DisplayTitle(), t.PID)
+	if t.ResumeID != "" && d.transcriptGone(t.Runner, t.Worktree, t.ResumeID) {
+		if err := d.dropUnused(t.ID, t.ResumeID); err != nil {
+			return err
+		}
+	}
+	d.Publish(t.ID)
+	return nil
+}
+
+// dropUnused takes the card of a session started outside atrium off the board when it ended with nothing said. The
+// caller has established that `resume` has no conversation written.
+func (d *Daemon) dropUnused(id, resume string) error {
+	t, err := d.st.Get(id)
+	if err != nil {
+		return err
+	}
+	if t.LaunchCmd != nil || t.PID <= 0 || d.sup.Get(id) != nil || t.Pinned || t.Why != "" || small.IsParked(t) ||
+		t.StopHookSeenAt != nil || t.ToolHookSeenAt != nil || (t.ResumeID != "" && t.ResumeID != resume) {
+		return nil
+	}
+	if n, err := d.st.UndeliveredCount(id); err != nil || n > 0 {
+		return err
+	}
+	return d.st.ArchiveCulled(id, "the session ended with nothing said in it")
 }
 
 func (d *Daemon) reap(ctx context.Context, every time.Duration) {
@@ -218,6 +247,8 @@ func (d *Daemon) reap(ctx context.Context, every time.Duration) {
 		// A card idle past `idle_park_after` is parked, a director after writing
 		// its handoff. Off the tick's path: it starts goroutines. See idletick.go.
 		d.parkIdle(time.Now())
+		// Agents on an account at its usage limit. See usagepause.go.
+		d.usageTick(time.Now())
 		// Agent-launched work nobody has heard from. Same tick, after liveness,
 		// so a card the reaper just marked dead is not reported as stuck. See
 		// a2a.go.

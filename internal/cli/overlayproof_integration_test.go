@@ -52,7 +52,7 @@ func TestRoomsLegacyVerbSetsShowsAndFlipsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused, err := store.OverlayLegacyRefused()
-	store.Close()
+	_ = store.Close()
 	if err != nil || !refused {
 		t.Fatalf("the store says refused=%v, %v, want true", refused, err)
 	}
@@ -123,9 +123,7 @@ func provenZitiJoin(t *testing.T) transport.Join {
 	return j
 }
 
-// An old-form join never wraps, whatever is in the keys directory. A stray
-// room.crt from a direct enrolment, maybe to another hub, must not start a TLS
-// handshake against the wrong CA and drop the room.
+// A stray room.crt, maybe from another hub, must not start a TLS handshake against the wrong CA.
 func TestRoomDialerNeverWrapsAnOldFormJoin(t *testing.T) {
 	keys := transport.Keys{Dir: t.TempDir()}
 	writeStrayRoomCert(t, keys)
@@ -180,7 +178,7 @@ func TestJoinStringForZitiMintsTheProvenForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	r, err := store.Add("vm1", hubstore.TransportZiti)
 	if err != nil {
 		t.Fatal(err)
@@ -204,10 +202,8 @@ func TestJoinStringForZitiMintsTheProvenForm(t *testing.T) {
 	}
 }
 
-// The board is served over an overlay to browsers, which hold no client
-// certificate. Only the room-link listener may peek and wrap, so the wrapper
-// is named nowhere outside the link package and the file that builds the hub's
-// room listener.
+// Browsers hold no client certificate, so the wrapper may be named only in the link package and the file that builds
+// the room listener.
 func TestOnlyTheRoomLinkListenerIsWrapped(t *testing.T) {
 	roots := []string{".", "../daemon", "../api"}
 	for _, root := range roots {

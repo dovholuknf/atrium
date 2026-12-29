@@ -957,8 +957,7 @@ func (r *runner) Write(p []byte) error {
 
 // The bracketed paste markers the board wraps a paste in.
 var (
-	pasteStart = []byte("\x1b[200~")
-	pasteEnd   = []byte("\x1b[201~")
+	pasteEnd = []byte("\x1b[201~")
 )
 
 // noteOperatorTyped records that the PERSON sent these bytes.
@@ -1041,10 +1040,7 @@ const peerQuiet = 20 * time.Second
 // opens the gate mid-line, so a message can only land in a genuine pause.
 const peerGateIdle = 2 * time.Second
 
-// howBusy says whether another session may type into this terminal now.
-//
-// Three answers, and they are the design rather than an implementation
-// detail. See `handleTell`.
+// peerRoom says how busy the operator is at this terminal, for a peer message typed into it. See `handleTell`.
 type peerRoom int
 
 const (
@@ -1063,9 +1059,7 @@ const (
 	peerMidLine
 )
 
-// Reads the typing state under typeMu, the same small lock noteOperatorTyped
-// writes it under, so this can be asked at any moment without contending with a
-// peer injection or output fanout.
+// howBusy reads the typing state under typeMu, the small lock noteOperatorTyped writes it under.
 func (r *runner) howBusy() peerRoom {
 	r.typeMu.Lock()
 	defer r.typeMu.Unlock()
@@ -1082,16 +1076,9 @@ func (r *runner) howBusy() peerRoom {
 // peerGateOpen reports whether a peer message may be typed into this terminal
 // right now.
 //
-// THE GATE, and it is stricter than `howBusy`. Two things have to hold at once:
-// the operator's current line is empty (`typedLine.empty`, which counts a line
-// typed and then backspaced to nothing as empty), and no keystroke has landed
-// in the last `peerGateIdle`. So a message lands only in a real gap, never into
-// a part written line and never a fraction of a second after the operator
-// stopped. A terminal nobody has ever typed into is open at once, which is the
-// agent-to-agent case this exists for.
-//
-// Read under typeMu, the same small lock the keystroke path writes, so it can
-// be asked at any moment without waiting behind a peer injection or fanout.
+// It is stricter than `howBusy`: the operator's current line is empty (a line typed and backspaced to nothing counts)
+// and no keystroke has landed in the last `peerGateIdle`. A terminal nobody has typed into is open at once.
+// Read under typeMu, so it never waits behind a peer injection or fanout.
 func (r *runner) peerGateOpen() bool {
 	r.typeMu.Lock()
 	defer r.typeMu.Unlock()
@@ -2403,7 +2390,7 @@ func (d *Daemon) spawnPTYRunner(taskID, cmdName string, args []string, cwd strin
 	// One reader owns the pty. Everything else subscribes to it.
 	go func() {
 		if tap != nil {
-			defer tap.Close()
+			defer func() { _ = tap.Close() }()
 		}
 		chunk := make([]byte, 8192)
 		for {
@@ -2619,6 +2606,10 @@ func (d *Daemon) fileExitChecked(x runExit) (bool, error) {
 		}
 	}
 
+	// A runner's end and any relaunch after it are not activity on the card.
+	if err := d.st.HoldActivity([]string{x.taskID}); err != nil {
+		log.Printf("[atrium] hold activity for %s: %v", x.taskID, err)
+	}
 	d.taskRunnerEnded(x)
 	// The room announces the exit with its reason, which the hub cannot see: it
 	// watches a card go dead, not why. See lifecycle.go.

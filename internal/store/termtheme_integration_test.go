@@ -14,7 +14,7 @@ func themeStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	return st
 }
 
@@ -106,12 +106,7 @@ func TestTheThreeOptionalColoursMayBeAbsent(t *testing.T) {
 	}
 }
 
-// A name that every JavaScript object already answers to.
-//
-// `themeFor` looks a theme up by name and tests the answer for truthiness, so
-// before the board's table was given a null prototype, a card set to
-// `constructor` handed xterm a function. The board is fixed and this is the
-// second defence: see `reservedNames`.
+// `themeFor` looks a theme up by name, so a card set to `constructor` could hand xterm a function. See `reservedNames`.
 func TestANameEveryObjectAlreadyAnswersToIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"constructor", "prototype", "toString", "valueOf", "__proto__"} {
@@ -135,10 +130,8 @@ func TestAThemeNameIsLowercaseLettersDigitsAndHyphens(t *testing.T) {
 	}
 }
 
-// THIRTY TWO IS NOT ARBITRARY. The configuration export refuses itself when
-// anything in it looks like a credential, and one of those shapes is forty
-// alphanumeric characters in a row. A name that could reach forty would be a
-// legal theme that stops the whole export with an error about a key.
+// The configuration export refuses itself on forty alphanumeric characters in a row, so a theme name must not reach
+// that.
 func TestAThemeNameCannotReachTheExportSecretThreshold(t *testing.T) {
 	t.Parallel()
 	th := TermTheme{Name: strings.Repeat("a", 40), Palette: good()}

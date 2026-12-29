@@ -81,6 +81,7 @@ type loginState struct {
 	expired    map[string]expiredMemo
 	restarting map[string]bool
 	credsPath  string
+	home       string
 	restart    func(taskID string) (*store.Task, error)
 	signedOut  func() bool
 	// probe runs the runner's sign-in check, onboarded reads its first-run state, and readyAt is when the room last

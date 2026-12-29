@@ -20,7 +20,7 @@ func (m *machineSeq) read() (MachineReading, error) {
 	return MachineReading{HasCPU: true, CPUIdle: m.n * 25, CPUTotal: m.n * 100, MemUsed: 4 << 30, MemTotal: 16 << 30}, nil
 }
 
-// THE IDLE METER needs two readings, then reports the idle share of the window between them.
+// The idle meter needs two readings, then reports the idle share of the window between them.
 func TestIdleMeterNeedsTwoReadings(t *testing.T) {
 	var idle, total uint64
 	m := &IdleMeter{
@@ -43,7 +43,7 @@ func TestIdleMeterNeedsTwoReadings(t *testing.T) {
 	}
 }
 
-// A PLATFORM WITH NO TICK COUNTERS falls back to the load estimate, and with neither says nothing.
+// A platform with no tick counters falls back to the load estimate, and with neither says nothing.
 func TestIdleMeterFallsBackToLoad(t *testing.T) {
 	m := &IdleMeter{
 		read: func() (MachineReading, error) { return MachineReading{}, nil },

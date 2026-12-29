@@ -146,12 +146,18 @@ type AuthConfig struct {
 
 // authConfig reads it, with the defaults that make being unconfigured safe.
 func (d *Guard) AuthConfig() AuthConfig {
+	c, _ := d.readAuthConfig()
+	return c
+}
+
+// readAuthConfig is AuthConfig with the failed read told apart from no row, which is an unconfigured board.
+func (d *Guard) readAuthConfig() (AuthConfig, error) {
 	var c AuthConfig
 	raw, err := d.St.Setting(SettingAuth)
 	if err == nil && raw != "" {
 		_ = json.Unmarshal([]byte(raw), &c)
 	}
-	return c
+	return c, err
 }
 
 // ready reports whether this configuration could actually let somebody in.

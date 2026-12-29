@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,10 +15,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Export a Claude Code transcript as raw JSONL or conversation text.
-// Transcripts live under the user's home, outside the card directory, so resolve
-// the requested session id with safepath against its project directory.
-// Stream both formats; allow lines up to four megabytes for pasted content.
+// Exporting a Claude Code transcript as raw JSONL or conversation text. Transcripts live under the user's home, so the
+// session id is contained to its project directory.
 
 // exportSession streams raw JSONL for ?mode=raw, or reduced Markdown otherwise.
 func (s *Server) exportSession(w http.ResponseWriter, r *http.Request) {
@@ -46,27 +45,25 @@ func (s *Server) exportSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, errors.New("no such conversation"))
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	name := safepath.SafeName(want)
-	// ALWAYS an attachment, and never a type a browser renders. A transcript
-	// is full of text somebody else wrote, and the board's own origin holds
-	// every card and every setting.
+	// Always an attachment: a transcript is full of text somebody else wrote, and this is the board's origin.
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.URL.Query().Get("mode") == "raw" {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.jsonl"`)
-		io.Copy(w, f)
+		if _, err := io.Copy(w, f); err != nil {
+			log.Printf("[api] transcript export ended early: %v", err)
+		}
 		return
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.md"`)
 	boilDown(w, f, titleOf(full, want), want)
 }
 
-// boilDown keeps user prompts and assistant text. Skip user tool results
-// with array content and filter assistant records by block type.
-// Skip sidechain conversations and report their count. Export only the requested
-// file, without following resume chains, and keep compaction markers visible.
+// boilDown keeps user prompts, assistant text and compaction markers. Tool results are skipped, and sidechain
+// conversations are skipped and counted.
 func boilDown(w io.Writer, r io.Reader, title, id string) {
 	fmt.Fprintf(w, "# %s\n\n`%s`\n\n", title, id)
 

@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// The room's atrium_say no longer says a wake is local only.
 func TestTheRoomsWakeParameterIsNotDescribedAsLocalOnly(t *testing.T) {
 	f, ok := reflect.TypeOf(SayInput{}).FieldByName("Wake")
 	if !ok {

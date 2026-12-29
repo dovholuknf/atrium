@@ -264,7 +264,7 @@ func rawConn(t *testing.T, srv *httptest.Server) net.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Close() })
+	t.Cleanup(func() { _ = c.Close() })
 	return c
 }
 
@@ -426,7 +426,7 @@ func chunkedPass(clock *fakeIdleClock, next <-chan struct{}) *Pass {
 	p := quickPass(rtFunc(func(r *http.Request) (*http.Response, error) {
 		pr, pw := io.Pipe()
 		go func() {
-			defer pw.Close()
+			defer func() { _ = pw.Close() }()
 			for {
 				select {
 				case <-next:

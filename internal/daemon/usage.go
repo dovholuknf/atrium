@@ -57,9 +57,6 @@ import (
 // a turn a blocked Stop continued is not folded into the one before it.
 const usageSettle = 1500 * time.Millisecond
 
-// usagePricesVersion names the price table a row's cost was worked out on.
-const usagePricesVersion = "usageprices-2026-11-06"
-
 // usageOnlyPrices are the models a usage row prices that keep-alive must not
 // refresh, because keepalivePrices is also the list of models keep-alive may
 // refresh. Per million tokens, from
@@ -404,7 +401,7 @@ func (u *usageTracker) record(t *store.Task, seg usageSegment) (*store.SessionUs
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if info, err := f.Stat(); err == nil && info.Size() < cur.offset {
 		// Rewritten under us. The times still say what was counted.
 		cur.offset = 0
@@ -553,7 +550,7 @@ func readSubagentFiles(subs *subagentCursors, stop time.Time, set *replySet) err
 		if err != nil {
 			return nil
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if _, err := f.Seek(cur.offset, io.SeekStart); err != nil {
 			return nil
 		}
@@ -652,11 +649,6 @@ func (s *replySet) row(t *store.Task) *store.SessionUsage {
 		row.CacheRead += one.CacheRead
 		row.CacheWrite5m += w5
 		row.CacheWrite1h += w1
-		// Money is not worked out any more (item 37b). To bring it back:
-		//   if p, ok := usagePriceFor(r.Model); ok {
-		//       row.Cost += usageCost(one, p); row.Prices = usagePricesVersion }
-		// and drop the `json:"-"` on the Cost fields in the store.
-		_ = one
 	}
 	return row
 }

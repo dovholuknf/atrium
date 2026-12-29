@@ -17,7 +17,7 @@ func TestTheReaperBringsBackADeadCardItStillOwnsARunnerFor(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 
@@ -61,7 +61,7 @@ func TestTheReaperBringsBackAnArchivedCardWithALiveRunner(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 
@@ -109,7 +109,7 @@ func TestTheReaperLeavesAShelvedCardAlone(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 
@@ -148,7 +148,7 @@ func TestTheReaperLeavesADeadCardWithNoRunnerAlone(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 

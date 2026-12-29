@@ -73,7 +73,7 @@ func TestARoomSessionsBacklogToolReachesTheHubOverTheLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	t.Cleanup(func() { x.proxy.WaitWork(10 * time.Second) })
 	x.proxy.SetBacklog(st)
 

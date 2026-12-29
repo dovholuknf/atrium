@@ -12,27 +12,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Finding a file so it can be taken back out.
-//
-// Bytes going IN already worked: paste, drop and upload all land under a
-// card's own directory. `GET /v1/tasks/{id}/files?path=` serves one back and
-// nothing called it, because nothing could say what was in there.
-//
-// This is that missing half, and it is deliberately NOT `browse.go`. That one
-// lists the daemon's whole filesystem so a launch can pick a directory, takes
-// no card, and has no containment. This takes a card and resolves everything
-// through safepath against that card's worktree.
-//
-// **It works over an overlay for free**, which is the reason it is worth
-// having at all. The download is the board's own HTTP, so whatever already
-// carries the board carries this. Nothing new is published and there is no
-// second transport to configure or secure.
+// Listing a card's own files so one can be taken back out. Contained to the card, unlike `browse.go`.
 
 // maxListEntries bounds one directory listing.
-//
-// A working directory with a `node_modules` in it has more entries than any
-// person is going to read, and the answer to that is a shorter list and a note
-// saying so, not a slow board.
 const maxListEntries = 500
 
 // fileEntry is one row in the panel.
@@ -80,17 +62,13 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	dir, _, err := containedOrOpen(root, want, roots)
 	if err != nil {
-		// One answer for outside and for missing, so this cannot be used to
-		// find out what is on the machine outside the card. Same rule the
-		// download endpoint follows.
+		// One answer for outside and for missing, so this is no oracle for what is on the machine.
 		writeErr(w, http.StatusForbidden, safepath.ErrOutside)
 		return
 	}
 	fi, err := os.Stat(dir)
 	if err != nil {
-		// Already known to be inside the card, so saying it is missing leaks
-		// nothing. An empty list, because the board asks for folders such as
-		// findings on every card and most do not have one yet.
+		// Inside the card, so saying it is missing leaks nothing. The board asks for folders most cards do not have.
 		if os.IsNotExist(err) {
 			parent := ""
 			if !sameDir(dir, root) {
@@ -111,9 +89,6 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !fi.IsDir() {
-		// A file was asked for. Answer with its directory rather than an
-		// error, since clicking a file in a picker meaning "show me where that
-		// is" is a reasonable thing to have meant.
 		dir = filepath.Dir(dir)
 	}
 
@@ -183,9 +158,7 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 		entries = append(entries, row)
 	}
 
-	// Where up goes, or empty at the card's own directory. Computed here so the
-	// board never has to do path arithmetic, which is where a traversal would
-	// come from if one were going to.
+	// Computed here so the board never does path arithmetic.
 	parent := ""
 	if !sameDir(dir, root) {
 		if up, err := safepath.Contained(root, filepath.Dir(dir)); err == nil {
@@ -203,13 +176,8 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// sameDir reports whether a listing has reached the card's own directory,
-// which is where walking up stops.
-//
-// Both sides are already resolved by the time this is called: `dir` came back
-// from safepath.Contained, and `root` is the card's worktree. So this is a
-// comparison and not a second containment check, and writing it as one would
-// read as a bug the next time somebody looks.
+// sameDir reports whether a listing has reached the card's own directory. Both sides are already contained, so this is
+// only a comparison.
 func sameDir(dir, root string) bool {
 	return safepath.Same(dir, root)
 }

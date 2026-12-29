@@ -6,8 +6,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -26,7 +28,7 @@ func TestResolveRepoMapsTheBareGithubHostToTheClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	root := t.TempDir()
 	if err := st.SetSetting(gitsync.SettingSCMRoot, filepath.ToSlash(root)); err != nil {
 		t.Fatal(err)
@@ -45,5 +47,37 @@ func TestResolveRepoMapsTheBareGithubHostToTheClone(t *testing.T) {
 		if got == "" || real(got) != real(clone) {
 			t.Errorf("%q resolved to %q, want %q", repo, got, clone)
 		}
+	}
+}
+
+func TestTheProjectsFolderIsTheCloneRootUntilAnScmRootIsSet(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(filepath.Join(t.TempDir(), "atrium.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	d := &Service{St: st}
+	projects, scm := "D:/projects", "D:/scm"
+	if err := st.SetSetting(api.SettingLaunchFolder, projects); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.CloneRoot(); got != projects {
+		t.Fatalf("clone root with only a projects folder = %q, want %q", got, projects)
+	}
+	if roots := d.CloneRoots(); !slices.Contains(roots, projects) {
+		t.Fatalf("clone roots with only a projects folder = %v, want %q in them", roots, projects)
+	}
+	if err := st.SetSetting(gitsync.SettingSCMRoot, scm); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.CloneRoot(); got != scm {
+		t.Fatalf("clone root with an scm root = %q, want it to win over %q", got, projects)
+	}
+	if err := st.SetSetting(api.SettingLaunchFolder, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.CloneRoot(); got != scm {
+		t.Fatalf("clearing the projects folder moved the clone root to %q", got)
 	}
 }

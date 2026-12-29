@@ -11,9 +11,9 @@
 #     pwsh -File scripts/move-rig.ps1 -Stop                   # everything, and the data dir deleted
 #
 # Nothing of the live atrium is touched: its own ports (hub board -Port, link +1, room i board +10i+2, agents +10i+3),
-# its own data dir (-Data), every room --isolated with its own ATRIUM_LOCATION and its own HOME, so each room has its
-# own ~/.claude and its own git identity, the way two machines would. The binary is build.claude/atrium.exe of this
-# checkout, copied into the data dir. Build it first: `go build -o build.claude/atrium.exe ./cmd/atrium`.
+# its own data dir (-Data), every room --isolated with its own ATRIUM_LOCATION and its own HOME, the way two machines
+# would. The binary is build.claude/atrium.exe of this checkout. Build it first: `go build -o build.claude/atrium.exe
+# ./cmd/atrium`.
 #
 # The runner is `fake`, a pwsh script that behaves like claude where a move can see it: it writes a transcript under
 # ~/.claude/projects/<encoded cwd>/<session>.jsonl, reports SessionStart to its room, takes -Resume <session> and refuses

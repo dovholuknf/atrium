@@ -245,6 +245,7 @@ type RelayTask struct {
 	Handle  string       `json:"handle,omitempty"`
 	Title   string       `json:"title,omitempty"`
 	Status  string       `json:"status"`
+	Tags    []string     `json:"tags,omitempty"`
 	Doing   string       `json:"doing,omitempty"`
 	Where   string       `json:"where,omitempty"`
 	Why     string       `json:"why,omitempty"`

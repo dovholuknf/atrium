@@ -1,11 +1,8 @@
-// The seen report, RUN against stubs for the board globals.
+// The seen report, run against stubs for the board globals.
 //
-// The rule is that a turn is reported seen only after a visible, focused window
-// has shown that card's runner terminal, attached and scrolled to the bottom,
-// for the whole dwell. Every way it can go wrong is silent: a report sent from
-// a window behind another one marks a turn read that nobody read, which is the
-// failure this exists to stop. So each condition is dropped in turn and the
-// report must not go. See docs/runtime/seen-design.md.
+// A turn is reported seen only after a visible, focused window has shown that card's runner terminal, attached and
+// scrolled to the bottom, for the whole dwell. Each condition is dropped in turn and the report must not go. See
+// docs/runtime/seen-design.md.
 const fs = require("fs");
 const path = require("path");
 

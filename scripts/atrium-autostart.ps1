@@ -1,79 +1,31 @@
-# Register atrium to start when you log in, or take that registration away.
+# Register atrium to start when you log in, or take that registration away. The task pins one command line and one
+# database.
 #
-# Why this exists: the daemon on this machine was started by hand once, months
-# ago, and stayed up. Nothing brought it back, so `atrium stop` looked like
-# losing everything, and starting it again from a different shell opened a
-# DIFFERENT DATABASE, because which one you get depends on WORKTREE_ROOT in the
-# environment you happened to be in.
-#
-# Both halves of that are fixed by pinning it down once: one command line, one
-# database, started the same way every time.
-#
-# A scheduled task rather than a Windows service. A service runs as SYSTEM in
-# session 0, which cannot open a pseudo terminal a person can attach to, and
-# supervision is most of what the daemon is for. A logon task runs as you, in
-# your session, with your PATH, which is what a runner needs.
+# A logon task and not a Windows service: a service runs in session 0, which cannot open a pseudo terminal a person can
+# attach to. A logon task runs as you, with your PATH.
 
-# NO [CmdletBinding()], AND THAT IS NOT AN OVERSIGHT. It was here, and it meant
-# this script could not run at all:
-#
-#   The parameter 'Db' cannot be specified because it conflicts with the
-#   parameter alias of the same name for parameter 'Debug'.
-#
-# CmdletBinding adds the common parameters, and -Debug carries the alias `db`.
-# A parameter named $Db collides with it and PowerShell refuses to bind ANY
-# invocation, including `-Remove`, with a message about an alias nobody wrote.
-# The script was written, reviewed and documented and had never been executed.
-#
-# The alternative is renaming the parameter to $Database, which changes the
-# thing every doc and every muscle memory says. Dropping CmdletBinding costs
-# -Verbose and -WhatIf, neither of which this uses.
+# No [CmdletBinding()]: it adds -Debug, whose alias `db` collides with $Db, and PowerShell then refuses every
+# invocation.
 param(
-    # Where the atrium binary is.
-    #
-    # DEFAULTS TO AN INSTALLED COPY, not to the build in this repo. That was
-    # the first of three defects in this script and it is the one that made the
-    # other two hard to see.
-    #
-    # A path under `build.claude\` is a moving identity: it changes with the
-    # checkout, every `go build` rewrites it, and on Windows it cannot be
-    # written at all while the daemon is running from it, so rebuilding during a
-    # working session fails with a sharing violation that reads like a virus
-    # scanner. A logon task pointing there survives exactly until the repo moves.
-    #
-    # Left empty, this looks for `atrium` on PATH first, which is where a
-    # package manager puts it, and falls back to `~\.atrium\bin\atrium.exe` for
-    # a copy placed there by hand.
+    # Where the atrium binary is. Empty looks for `atrium` on PATH, then `~\.atrium\bin\atrium.exe`. It is not the build
+    # in this repo, because that moves with the checkout and cannot be rebuilt on Windows while the daemon runs from it.
     [string] $Exe,
 
-    # Which database. **Passed explicitly on purpose.** Leaving it out means
-    # the task inherits whatever WORKTREE_ROOT happens to be at logon, which is
-    # the thing that caused the confusion this script exists to end.
+    # Which database. Passed explicitly, or the task would use whatever WORKTREE_ROOT is at logon.
     [string] $Db = (Join-Path $env:USERPROFILE '.atrium\atrium.db'),
 
     [string] $TaskName = 'atrium',
 
-    # The two listen addresses, and where this daemon records itself.
-    #
-    # ALL THREE DEFAULT TO EMPTY, which means the flag is not passed at all and
-    # the daemon uses its own defaults. That is deliberate: writing `--addr
-    # :7777` into the task would freeze today's default into a registration
-    # that outlives it.
-    #
-    # They exist because a SECOND registration has to be possible without
-    # damaging the first. Testing this script otherwise means registering a task
-    # that starts a daemon on the ports the real one is already using, against
-    # the same database, and stealing the location file every hook reads to find
-    # a port. `scripts/atrium-service.ps1 selftest` uses all three.
+    # The two listen addresses, and where this daemon records itself. Empty does not pass the flag, so the daemon uses
+    # its own defaults. They let a second registration run beside the first, as `scripts/atrium-service.ps1 selftest`
+    # does.
     [string] $Addr,
     [string] $Http,
     [string] $LocationFile,
 
-    # What the task runs. `daemon` is a machine's own atrium with no hub. `room`
-    # is the same daemon attached to the hub this machine already joined, which
-    # is what scripts/provision-room.ps1 installs. For a room, -Addr is its
-    # agent address and -Http its own board, and -LocationFile does not apply.
-    # `run` is the default: the hub plus this machine's own room. `daemon` still works.
+    # What the task runs. `run`, the default, is the hub plus this machine's own room. `daemon` is a machine's own
+    # atrium with no hub. `room` is the daemon attached to the hub this machine joined, which scripts/provision-room.ps1
+    # installs. For a room, -Addr is its agent address and -Http its own board, and -LocationFile does not apply.
     [ValidateSet('run', 'daemon', 'room')]
     [string] $Verb = 'run',
 
@@ -100,16 +52,11 @@ if (-not (Test-Path -LiteralPath $Exe)) {
     throw "no atrium at $Exe. install it, or pass -Exe with the full path."
 }
 
-# schtasks.exe, NOT THE ScheduledTask CMDLETS. Those go through CIM, and a session
-# that arrived over ssh is denied CIM ("Cannot connect to CIM server. Access
-# denied", seen on sg3). schtasks.exe talks to the task scheduler directly, works
-# in every session, and registers a logon task for your own account without
-# admin. Registration is by XML because the flags cannot say everything the
-# settings below do.
+# schtasks.exe and not the ScheduledTask cmdlets, because those go through CIM, which an ssh session is denied. It is
+# registered by XML, because the flags cannot say every setting below.
 #
-# Continue, because Windows PowerShell with Stop turns the first line a native
-# command writes to stderr, which is how schtasks says "no such task", into a
-# terminating error.
+# Continue, because with Stop Windows PowerShell turns a native command's first stderr line into a terminating error,
+# and that is how schtasks says "no such task".
 function Invoke-Schtasks {
     $ErrorActionPreference = 'Continue'
     $o = & schtasks.exe @args 2>&1
@@ -154,33 +101,12 @@ if (-not (Test-Path $dbDir)) {
     New-Item -ItemType Directory -Path $dbDir -Force | Out-Null
 }
 
-# WHO THIS RUNS AS.
-#
-# The second defect. Both the trigger and the principal took `$env:USERNAME`,
-# which is a bare name with no domain. On a machine joined to a domain, or one
-# signed in with a Microsoft account, the identity is `DOMAIN\user` or
-# `MicrosoftAccount\you@example.com`, and a bare name either fails to register
-# or registers against the wrong account and never fires. It happens to work on
-# a local-only account, which is why it survived.
-#
-# The current identity's own name is what Windows itself calls this user, in
-# whatever form this machine uses.
+# Who this runs as, in the form Windows uses. `$env:USERNAME` has no domain, and registers wrongly on a domain machine
+# or with a Microsoft account.
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 
-# THE CONSOLE WINDOW.
-#
-# The third defect was a comment claiming a behaviour the code did not
-# implement: it said `-WindowStyle Hidden` and `New-ScheduledTaskAction` has no
-# such parameter, so a console window appeared at every logon and stayed there
-# to be closed by accident, taking the daemon and every supervised runner with
-# it.
-#
-# A scheduled task's window is controlled by the PRINCIPAL, not the action:
-# `-LogonType Interactive` gets a window, `S4U` does not but also cannot open a
-# pseudo terminal. So the window is hidden by launching through `conhost.exe
-# --headless`, which is the documented way to run a console program with no
-# window on Windows 10 1809 and later, and falls back to the plain invocation
-# where that is not available.
+# The console window is hidden by launching through `conhost.exe --headless` (Windows 10 1809 and later). `S4U` would
+# also hide it but cannot open a pseudo terminal.
 if ($Verb -eq 'room') {
     $daemonArgs = "room --db `"$Db`""
     if ($Addr)         { $daemonArgs += " --agent `"$Addr`"" }
@@ -199,13 +125,11 @@ if ($Verb -eq 'room') {
 }
 
 # ConvertTo-PsLiteral puts a value inside PowerShell text as a single-quoted literal. PowerShell ends such a string at
-# U+2018 to U+201B as well as at the ASCII quote (macOS autocorrects ' to them), so all four are doubled, and a folder or
-# exe path holding one cannot end the string early and run what follows.
+# U+2018 to U+201B as well as at the ASCII quote, so all are doubled.
 function ConvertTo-PsLiteral { param([string] $s) "'" + ($s -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
 
 # Get-RoomTaskCommand is the command Windows PowerShell 5.1 runs for a room's logon task: the toolchain's room-env.ps1
-# when it exists, then the detached room. Every value is a quoted literal. The text stays readable, because
-# provision-room.ps1 reads the task back to see whether it is already right. scripts/test-autostart-quote.ps1 runs it.
+# when it exists, then the detached room. The text stays readable, because provision-room.ps1 reads the task back.
 function Get-RoomTaskCommand {
     param([string] $Exe, [string] $Db, [string] $Addr, [string] $Http)
     $roomArgs = "room --detach --db $(ConvertTo-PsLiteral $Db)"
@@ -216,11 +140,8 @@ function Get-RoomTaskCommand {
 
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 if ($Verb -eq 'room') {
-    # A ROOM'S TASK STARTS THE DETACHED ROOM, so a room started by hand, by provision and by a logon is one path:
-    # `room --detach` returns once the room answers. The toolchain's room-env.ps1 is dot-sourced first when
-    # room-toolchain.ps1 wrote one, for the PATH its runners need. The command stays readable text, because
-    # provision-room.ps1 reads the task back to see whether it is already right.
-    # Windows PowerShell 5.1 runs this over ssh, so no -replace with a scriptblock.
+    # A room's task starts the detached room, the same path as by hand and by provision. `room --detach` returns once
+    # the room answers. Windows PowerShell 5.1 runs this over ssh, so no -replace with a scriptblock.
     $ps = Get-RoomTaskCommand -Exe $Exe -Db $Db -Addr $Addr -Http $Http
     $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $shellArgs = "-NoProfile -ExecutionPolicy Bypass -Command `"$($ps -replace '"', '\"')`""
@@ -237,14 +158,9 @@ if ($Verb -eq 'room') {
 
 # The task, as XML. What each setting is for:
 #   LogonTrigger for this user   starts when you log in.
-#   ExecutionTimeLimit PT0S      no time limit: this is meant to run all day. The
-#                                default is three days, after which the task host
-#                                stops it and the board vanishes for no visible reason.
+#   ExecutionTimeLimit PT0S      no time limit. The default stops the task after three days.
 #   RestartOnFailure             three tries a minute apart.
-#   InteractiveToken, Least...   Interactive, so the daemon runs as you in your own
-#                                session and can open a pseudo terminal. A task that
-#                                runs whether or not you are logged on cannot. No
-#                                elevation.
+#   InteractiveToken, Least...   runs as you in your own session, which a pseudo terminal needs. No elevation.
 function Esc { param([string] $s) [Security.SecurityElement]::Escape($s) }
 $taskXml = @"
 <?xml version="1.0" encoding="UTF-16"?>
@@ -266,16 +182,8 @@ $taskXml = @"
 </Task>
 "@
 
-# STOP THE OLD ONE BEFORE REPLACING IT.
-#
-# `-Force` overwrites the registration and leaves a running instance alone, so
-# re-running this script while atrium was up left the old daemon running and
-# registered a task that would start a second one at the next logon. Two daemons
-# on one database is a mistake the daemon itself warns about, and the warning
-# only appears in a log nobody is reading at logon.
-#
-# The task is stopped, not the process: killing the daemon takes every
-# supervised runner with it, and `atrium stop` is the wind-down that does not.
+# Stop the old one before replacing it. `-Force` leaves a running instance alone, and the next logon would then start a
+# second daemon on one database. The task is stopped and not the process, because a kill takes every runner with it.
 if (Test-TaskExists) {
     if ((Get-TaskStatus) -eq 'Running') {
         Write-Host "the existing '$TaskName' task is running. stopping it first."

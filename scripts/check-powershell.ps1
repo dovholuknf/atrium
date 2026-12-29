@@ -1,8 +1,4 @@
 # Parse-check every PowerShell file in the repo, without running any of them.
-#
-# These ship as things the operator runs, and nothing has ever checked they
-# parse. A syntax error in one is found by somebody at a prompt, which is the
-# worst place to find it.
 $ErrorActionPreference = 'Stop'
 
 $root = $PSScriptRoot

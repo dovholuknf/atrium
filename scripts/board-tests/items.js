@@ -11,9 +11,8 @@ const { fail } = require("../lib/results.js");
 const { docImgDir } = require("../lib/helpers.js");
 
 // ── a ready alert rings once per wait, and only after the card went quiet ────
-// The alert rang 17 times for one card. `check` diffed on id membership, so a card out of the set for
-// one pass came back fresh. Keyed on bare id plus waiting_since now, held for quiet first. The quiet is
-// shortened through window.__atriumReadyQuietMs so the test does not sit through five real seconds.
+// Keyed on bare id plus waiting_since, and held for quiet first. window.__atriumReadyQuietMs shortens the quiet, so the
+// test does not wait five real seconds.
 async function readyOnceSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const page = await ctx.newPage();
@@ -493,7 +492,8 @@ async function kidCountsSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// THE UNIFIED CARD ON THE BOARD: columns follow cardState (needs you, working, done), one count line, grey only for off,
+// The unified card on the board: columns follow cardState (needs you, working, done), one count line, grey only for
+// off,
 // the one orange for waiting, a neutral runner mark, chips that wrap, and a capped done column with no pinned group.
 async function unifiedCardSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -638,10 +638,9 @@ async function noReadyChildrenSection(browser, base) {
 }
 
 // ── a wait found, not happened, never rings ──────────────────────────────────
-// 2026-10-13: a minute after a hub deploy the operator was told about a card whose turn ended a week before. Only a
-// turn that ends while the board is open is news. A card waiting since days ago is quiet whether it is there at load,
-// arrives after a hub start served no cards, or starts counting later (an idle agent card cardsReady now takes in).
-// Nobody is looking, so every alert would reach the OS notification, and each one is also in the bell's log.
+// Only a turn that ends while the board is open is news. A card waiting since days ago is quiet whether it is there at
+// load, arrives after a hub start served no cards, or starts counting later. Nobody is looking, so every alert would
+// reach the OS notification, and each one is also in the bell's log.
 async function readyNoSeedSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const page = await ctx.newPage();
@@ -706,13 +705,9 @@ async function readyNoSeedSection(browser, base) {
   if (!bad) console.log("readyNoSeed ok");
 }
 
-// The hub's repos list (js/hubrepos.js): a mocked /_hub/git/repos, two repos (one empty), branches with and without a known
-// card, a released one, both clone URLs, the empty state and a failing fetch.
-// THE ITEMS TAB: grouped by state with blocked first and finished folded, the question and answer box on a blocked row,
-// cancel behind a confirm, a detail with the history, a count of what waits on the human, and a refresh on the `item`
-// event. The hub is a route here, so the POSTs it is sent can be read. See js/items.js.
-// The items tab on the shape the live hub answers: an assignment row names its backlog item by `work_id` and carries no title, and
-// the titles and steps are the work rows' (`/_hub/work`). Titles, steps, and moving between list, detail and back.
+// The items tab on the shape the live hub answers: an assignment row names its backlog item by `work_id` and carries no
+// title, and the titles and steps are the work rows' (`/_hub/work`). The hub is a route here, so the POSTs can be read.
+// See js/items.js.
 async function itemsRealShapeSection(browser, base) {
   const wasHub = mock.hubMode;
   mock.hubMode = true;
@@ -758,7 +753,7 @@ async function itemsRealShapeSection(browser, base) {
     if (!/^step 1 of 8 · .*designed/.test(by["Backlog title 0"])) fail("itemsRealShape: item 0 reads " + by["Backlog title 0"] + ", want designed");
     if (!/^step 6 of 8 · .*landed/.test(by["Backlog title 5"])) fail("itemsRealShape: item 5 reads " + by["Backlog title 5"] + ", want landed");
     if (new Set(Object.values(by).map(v => v.replace(/ · .*/, ""))).size < 4) fail("itemsRealShape: the rows read " + JSON.stringify([...new Set(Object.values(by))]));
-    // A POLL THAT FOUND NOTHING NEW repaints nothing: the row node is the same one.
+    // A poll that found nothing new repaints nothing: the row node is the same one.
     await p.evaluate(() => { document.querySelector(".it-row").dataset.mark = "1"; });
     await p.evaluate(() => loadItems());
     if (!await p.evaluate(() => !!document.querySelector('.it-row[data-mark="1"]'))) fail("itemsRealShape: a poll with no change repainted the list");
@@ -837,7 +832,7 @@ async function itemsViewSection(browser, base) {
     await p.goto(base + "/", { waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => { const t = document.querySelector('.tab[data-view="items"]'); return t && !t.hidden; }, null, { timeout: slow(15000) });
     await p.waitForFunction(() => history.state && history.state.atrium, null, { timeout: slow(5000) }).catch(() => {});
-    // THE BADGE: only what is blocked on the human, before the tab is ever opened.
+    // The badge: only what is blocked on the human, before the tab is ever opened.
     await p.waitForFunction(() => document.getElementById("c-items").textContent === "1", null, { timeout: slow(10000) });
     await p.evaluate(() => {
       lastTasks = [{ id: "c-it-blk", room: "room-e", title: "pick the signing key", display_title: "pick the signing key", wire_name: "room-e-keys", status: "running" }];
@@ -866,7 +861,7 @@ async function itemsViewSection(browser, base) {
       fs.mkdirSync(process.env.ITEMS_SHOTS, { recursive: true });
       await p.screenshot({ path: path.join(process.env.ITEMS_SHOTS, "items-after.png") });
     }
-    // THE CARD LINK opens that card's terminal.
+    // The card link opens that card's terminal.
     await p.evaluate(() => { window.__attached = null; window.attachTask = async id => { window.__attached = id; }; });
     await p.click('.it-row[data-item="it-blk"] .it-cards summary');
     await p.click('.it-row[data-item="it-blk"] .it-cards .it-card');
@@ -900,7 +895,7 @@ async function itemsViewSection(browser, base) {
     await p.click('[data-act=back]');
     await p.waitForFunction(() => !document.querySelector('.it-detail') && document.querySelector('.it-row[data-item="it-run"] .it-state').textContent === "cancelled", null, { timeout: slow(10000) });
     if (posts[1].do !== "cancel" || posts[1].id !== "it-run" || posts[1].by !== "board") fail("itemsView: the cancel posted " + JSON.stringify(posts[1]));
-    // THE FOLD: finished shows the cancelled ones by their word, and folds shut.
+    // The fold: finished shows the cancelled ones by their word, and folds shut.
     const fin = await p.evaluate(() => [...document.querySelectorAll('.it-group[data-state="finished"] .it-row')].map(r => r.dataset.item + ":" + r.querySelector(".it-state").textContent).join());
     if (fin !== "it-run:cancelled,it-done:finished,it-can:cancelled") fail("itemsView: the finished group reads " + fin);
     // DETAIL: a click on the row opens it with the note and the timeline, a second click shuts it.
@@ -910,7 +905,7 @@ async function itemsViewSection(browser, base) {
     if (!det.includes("done: abc123") || !det.includes("orch@room-e") || !det.includes("room room-e")) fail("itemsView: the detail reads " + det);
     await p.click('[data-act=back]');
     if (await p.locator(".it-detail").count()) fail("itemsView: back did not return to the list");
-    // THE EVENT: a new blocked item shows up and the badge follows, without the tab being touched.
+    // The event: a new blocked item shows up and the badge follows, without the tab being touched.
     items = [mk("it-new", "blocked", { note: "again?" }), ...items];
     await p.evaluate(() => onItemEvent());
     await p.waitForFunction(() => !!document.querySelector('.it-row[data-item="it-new"]') && document.getElementById("c-items").textContent === "2", null, { timeout: slow(10000) });
@@ -919,8 +914,9 @@ async function itemsViewSection(browser, base) {
   if (!bad) console.log("itemsView ok");
 }
 
-// THE EFFICACY PAGE of the items tab, on the fixtures: a dash is not a 0%, a week with too few landed items says so, "observed only"
-// refetches and drops the reported inputs, a reported figure wears its tag, and css/efficacy.css holds no raw colour.
+// The efficacy page of the items tab, on the fixtures: a dash is not a 0%, a week with too few landed items says so,
+// "observed only" refetches and drops the reported inputs, a reported figure wears its tag, and css/efficacy.css holds
+// no raw colour.
 async function itemsEfficacySection(browser, base) {
   const css = fs.readFileSync(path.join(WEB_ROOT, "css", "efficacy.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const raw = (css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).concat((css.match(/\b(?:rgba?|hsla?)\([^)]*\)/g) || []).filter(c => !/var\(/.test(c)));
@@ -958,8 +954,8 @@ async function itemsEfficacySection(browser, base) {
   if (!bad) console.log("itemsEfficacy ok");
 }
 
-// THE ITEMS TAB, on the fixtures (`?itemsmock=1`): list, detail and blocked draw from js/items-mock.js, an answer posts through the mock,
-// a skin change repaints the tab, and css/items.css holds no raw colour. Nothing here touches a hub.
+// The items tab, on the fixtures (`?itemsmock=1`): list, detail and blocked draw from js/items-mock.js, an answer posts
+// through the mock, a skin change repaints the tab, and css/items.css holds no raw colour. Nothing here touches a hub.
 async function itemsMockSection(browser, base) {
   const css = fs.readFileSync(path.join(WEB_ROOT, "css", "items.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const raw = (css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).concat((css.match(/\b(?:rgba?|hsla?)\([^)]*\)/g) || []).filter(c => !/var\(/.test(c)));
@@ -980,13 +976,13 @@ async function itemsMockSection(browser, base) {
     const list = await p.evaluate(() => ({ stats: document.querySelectorAll(".it-chip").length, segs: document.querySelector(".it-prog").children.length,
       mock: !!document.getElementById("it-mockbar"), blocked: document.querySelectorAll(".it-row.st-needs-you").length }));
     if (list.stats < 4 || list.segs !== 8 || !list.mock || list.blocked < 1) fail("itemsMock: the list is " + JSON.stringify(list));
-    // A SKIN CHANGE repaints the tab: the same elements read another colour.
+    // A skin change repaints the tab: the same elements read another colour.
     const paint = () => p.evaluate(() => [".it-chip.hot b", ".it-prog span.d"].map(q => { const e = document.querySelector(q); return e ? getComputedStyle(e).color + "|" + getComputedStyle(e).backgroundColor : "none"; }).join());
     const before = await paint();
     await p.evaluate(() => document.documentElement.setAttribute("data-skin", "paper"));
     if (await paint() === before) fail("itemsMock: a skin change did not repaint the tab: " + before);
     await p.evaluate(() => document.documentElement.removeAttribute("data-skin"));
-    // THE DETAIL: a timeline of eight steps and the side column.
+    // The detail: a timeline of eight steps and the side column.
     await p.click(".it-row .it-title >> nth=0");
     await p.waitForSelector(".it-detail .it-step");
     const det = await p.evaluate(() => ({ steps: document.querySelectorAll(".it-detail .it-step").length, side: !!document.querySelector(".it-side .it-big"),
@@ -999,12 +995,13 @@ async function itemsMockSection(browser, base) {
     await p.fill('.it-answer-box[data-id="' + id + '"]', "go ahead");
     await p.click('.it-row[data-item="' + id + '"] .it-send');
     await p.waitForFunction(i => { const it = itemsList.find(x => x.id === i); return it && it.state !== "blocked"; }, id, { timeout: slow(10000) });
-    // THE QUESTION ON THE ROW: a worker's suggested answers are buttons on the row, the first one orange, and a click types that answer.
+    // The question on the row: a worker's suggested answers are buttons, the first one orange, and a click types that
+    // answer.
     await p.evaluate(() => loadItems());
     const opts = await p.evaluate(() => ({ rows: document.querySelectorAll(".it-row.st-needs-you").length,
       btns: [...document.querySelectorAll(".it-row.st-needs-you .it-opt")].map(b => b.textContent + (b.classList.contains("go") ? "*" : "")) }));
     if (opts.rows !== 1 || opts.btns.length !== 0) fail("itemsMock: after the first answer the rows are " + JSON.stringify(opts));
-    // APPROVE and SEND BACK go in the same box for a design waiting on the human, and are not an answer to a worker.
+    // Approve and send back go in the same box for a design waiting on the human, and are not an answer to a worker.
     const dsn = await p.evaluate(() => { const r = document.querySelector(".it-row.st-needs-you"); return { id: r.dataset.item, approve: !!r.querySelector("[data-act=approve]"),
       send: !!r.querySelector('[data-act=ask]'), opts: r.querySelectorAll(".it-opt").length }; });
     if (dsn.id !== "rd-item-lifecycle" || !dsn.approve || !dsn.send || dsn.opts) fail("itemsMock: the design's row is " + JSON.stringify(dsn));
@@ -1017,7 +1014,7 @@ async function itemsMockSection(browser, base) {
     await p.click('.it-row[data-item="rd-item-lifecycle"] [data-act=sendback]');
     await p.waitForFunction(() => { const it = itemsList.find(x => x.id === "rd-item-lifecycle"); return it && it.state === "running" && it.steps[0].state === "active"; }, null, { timeout: slow(10000) });
     if (!/Sent rd-item-lifecycle back/.test(await p.textContent("#items-note"))) fail("itemsMock: no notice after a send back");
-    // THE WORKER'S QUESTION in the detail: its three suggested answers, the first orange, and a click answers.
+    // The worker's question in the detail: its three suggested answers, the first orange, and a click answers.
     await p.evaluate(() => history.replaceState(null, ""));
     await p.reload({ waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => { const t = document.querySelector('.tab[data-view="items"]'); return t && !t.hidden; }, null, { timeout: slow(15000) });
@@ -1046,9 +1043,9 @@ async function itemsMockSection(browser, base) {
   if (!bad) console.log("itemsMock ok");
 }
 
-// THE ITEMS ON THE PHONE (/m, `?itemsmock=1`): the door shows, the list is one column with the same rows, a blocked row carries its question and
-// its suggested answers as full width buttons, an item's page has the question above the timeline, and an answer and an approval go through.
-// m/items.css holds no raw colour. Nothing here touches a hub.
+// The items on the phone (/m, `?itemsmock=1`): the door shows, the list is one column with the same rows, a blocked row
+// carries its question and suggested answers as full width buttons, an item's page has the question above the timeline,
+// and an answer and an approval go through. m/items.css holds no raw colour. Nothing here touches a hub.
 async function itemsPhoneSection(browser, base) {
   const css = fs.readFileSync(path.join(WEB_ROOT, "m", "items.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const raw = (css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).concat((css.match(/\b(?:rgba?|hsla?)\([^)]*\)/g) || []).filter(c => !/var\(/.test(c)));
@@ -1081,14 +1078,14 @@ async function itemsPhoneSection(browser, base) {
     if (list.firstBlocked !== "f-ptyhost-reconnect" || list.btns.join("|") !== "Fresh host, accept the loss*:true|Keep a stub pipe:true|Ask me later:true|other:true")
       fail("itemsPhone: the blocked row is " + JSON.stringify(list));
     if (!/tokens/.test(list.nums) || !/\$/.test(list.nums)) fail("itemsPhone: the numbers line is " + list.nums);
-    // THE PAGE: the question above the timeline, eight steps, the same buttons.
+    // The page: the question above the timeline, eight steps, the same buttons.
     await p.click('#m-items .im-row[data-item="f-ptyhost-reconnect"] .im-main');
     await p.waitForSelector("#m-items .im-page .im-step");
     const page = await p.evaluate(() => { const q = document.querySelector("#m-items .im-qbox"), t = document.querySelector("#m-items .im-tl");
       return { above: !!(q.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), steps: t.children.length, opts: q.querySelectorAll(".im-opts .im-btn").length,
         title: document.getElementById("m-items").querySelector(".im-title").textContent, box: !!q.querySelector(".im-box") }; });
     if (!page.above || page.steps !== 8 || page.opts !== 3 || !page.box || page.title !== "f-ptyhost-reconnect") fail("itemsPhone: the page is " + JSON.stringify(page));
-    // A BUTTON ANSWER is sent, with a notice that does not claim the item is running yet.
+    // A button answer is sent, with a notice that does not claim the item is running yet.
     await p.click("#m-items .im-qbox .im-opts .im-btn >> nth=1");
     await p.waitForFunction(() => /Sent the answer for f-ptyhost-reconnect/.test(document.querySelector("#m-items .im-note").textContent), null, { timeout: slow(10000) });
     await p.waitForFunction(() => !document.querySelector("#m-items .im-qbox"), null, { timeout: slow(10000) });
@@ -1110,9 +1107,9 @@ async function itemsPhoneSection(browser, base) {
   if (!bad) console.log("itemsPhone ok");
 }
 
-// THE ITEMS TAB UX PASS (docs/ui/items-tab-ux-pass.md), on rows shaped like the live hub (docs/ui/img/items-tab-ux-pass/fixture.js): one row per backlog id,
-// no "(no reason given)", the header equal to the rows that need you, named steps and a legend, idle and offline cards, no empty spend, and the
-// layout at 2338 and 1280 wide. The current segment must read apart from a done one in every skin.
+// Rows shaped like the live hub (docs/ui/img/items-tab-ux-pass/fixture.js): one row per backlog id, no "(no reason
+// given)", the header equal to the rows that need you, named steps and a legend, idle and offline cards, no empty
+// spend, and the layout at 2338 and 1280 wide. See docs/ui/items-tab-ux-pass.md.
 async function itemsUxSection(browser, base) {
   const fx = require("../../docs/ui/img/items-tab-ux-pass/fixture.js");
   const { SKINS } = require("../lib/mock.js");
@@ -1173,7 +1170,7 @@ async function itemsUxSection(browser, base) {
       idle: [...document.querySelectorAll('.it-group[data-state="idle"] .it-row')].map(r => [...r.querySelectorAll(".it-btn")].map(b => b.textContent + (b.disabled ? "!" : "")).join()),
       off: [...document.querySelectorAll(".it-row")].filter(r => r.querySelector(".it-note") && /offline/.test(r.querySelector(".it-note").textContent)).map(r => r.querySelectorAll(".it-btn").length) }));
     if (acts.idle.some(a => a !== "cancel item,relaunch!") || acts.off.some(n => n)) fail("itemsUx: idle actions " + JSON.stringify(acts));
-    // THE CURRENT SEGMENT reads apart from a done one in every skin, and is underlined.
+    // The current segment reads apart from a done one in every skin, and is underlined.
     for (const skin of SKINS) {
       await p.evaluate(s => document.documentElement.setAttribute("data-skin", s), skin);
       const c = await p.evaluate(() => {
@@ -1199,7 +1196,7 @@ async function itemsUxSection(browser, base) {
   if (!bad) console.log("itemsUx ok");
 }
 
-// THE TASKS OF AN ITEM in its detail, read only (stage T1): one row per task from the hub's `tasks` of /_hub/work/<id>, in order,
+// The tasks of an item in its detail, read only: one row per task from the hub's `tasks` of /_hub/work/<id>, in order,
 // with its state, line, why, files and reason, no buttons, and no folder path. The hub is a route here.
 async function itemsTaskListSection(browser, base) {
   const wasHub = mock.hubMode;
@@ -1256,8 +1253,8 @@ async function itemsTaskListSection(browser, base) {
   if (!failed) console.log("itemsTaskList ok");
 }
 
-// THE ITEMS LIST, on the fixtures: no sideways scroll at any width, the departments are one select (not a row of chips), a step select filters the
-// rows to the ones at that step, and each bar names its steps with the current one marked.
+// The items list, on the fixtures: no sideways scroll at any width, the departments are one select, a step select
+// filters the rows to the ones at that step, and each bar names its steps with the current one marked.
 async function itemsListFiltersSection(browser, base) {
   const wasHub = mock.hubMode;
   mock.hubMode = true;

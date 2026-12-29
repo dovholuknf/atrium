@@ -1,6 +1,6 @@
-// Share previews with anyone: the row under Public Connections in Atrium connections and the list of pages on that
-// share. It speaks /v1/previews/ on whichever machine the board is looking at: the hub's in the ALL view,
-// a room's when one is named. access.js calls pvLoad, pvForm and pvCard.
+// Share previews with anyone: the row under Public Connections in Atrium connections, and the pages on that share. It
+// speaks /v1/previews/ on the hub in the ALL view, and on the named room otherwise. access.js calls pvLoad, pvForm and
+// pvCard.
 
 const pvUI = { s: null, checks: [], timer: 0 };
 

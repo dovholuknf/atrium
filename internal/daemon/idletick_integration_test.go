@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/endoflife"
 	"github.com/dovholuknf/atrium/internal/base/testwait"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -234,29 +235,73 @@ func TestIdleParkDoesNothingUntilSet(t *testing.T) {
 	}
 }
 
-func TestIdleParkExemptsOperatorCards(t *testing.T) {
+// The operator's own card waits the fourteen days however short the setting is, and a keep-open one never parks.
+func TestIdleParkOperatorCards(t *testing.T) {
 	d := testDaemon(t)
 	quickPark(t, d)
-	plain := peerCard(t, d, "operators")
-	if err := d.st.SetStatus(plain.ID, store.StatusNeedsInput); err != nil {
-		t.Fatal(err)
+	mine := func(name string, tags ...string) *store.Task {
+		card := idleAgent(t, d, name, store.StatusNeedsInput)
+		if err := d.st.SetTags(card.ID, tags); err != nil {
+			t.Fatal(err)
+		}
+		return card
 	}
-	liveRunner(d, plain.ID)
-	opted := peerCard(t, d, "optedin")
-	if err := d.st.SetTags(opted.ID, []string{ParkIdleTag}); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.st.SetStatus(opted.ID, store.StatusDone); err != nil {
-		t.Fatal(err)
-	}
-	liveRunner(d, opted.ID)
+	plain := mine("operators")
+	kept := mine("kept", endoflife.KeepOpenTag)
 
-	d.parkIdle(idleAfter(3 * time.Hour))
-	if parkedNow(t, d, opted.ID) {
-		t.Fatal("an operator card tagged park-idle was parked")
+	d.parkIdle(idleAfter(13 * 24 * time.Hour))
+	if settlesTo(t, d, plain.ID, false) {
+		t.Fatal("an operator card was parked before fourteen days")
 	}
-	if parkedNow(t, d, plain.ID) {
-		t.Fatal("an operator card with no tag was parked")
+	d.parkIdle(idleAfter(15 * 24 * time.Hour))
+	if !settles(t, d, plain.ID) {
+		t.Fatal("an operator card idle fifteen days was not parked")
+	}
+	got, _ := d.st.Get(plain.ID)
+	if days := got.ParkedIdle / 86400; days < 14 || days > 15 {
+		t.Fatalf("the card says it sat idle %d seconds, want about fifteen days", got.ParkedIdle)
+	}
+	if settlesTo(t, d, kept.ID, false) {
+		t.Fatal("a keep-open card was parked")
+	}
+	if _, err := d.st.Unpark(plain.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = d.st.Get(plain.ID); got.ParkedIdle != 0 {
+		t.Fatal("an unparked card still says how long it sat idle")
+	}
+}
+
+// A paused card has no runner, so the mark is the whole park and it stays paused.
+func TestIdleParkPausedCards(t *testing.T) {
+	d := testDaemon(t)
+	quickPark(t, d)
+	paused := func(name string, tags ...string) *store.Task {
+		card := peerCard(t, d, name)
+		if err := d.st.SetTags(card.ID, tags); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.st.SetStatus(card.ID, store.StatusPaused); err != nil {
+			t.Fatal(err)
+		}
+		return card
+	}
+	mine, agents := paused("mine"), paused("agents", OriginAgentTag)
+	kept := paused("keptpaused", endoflife.KeepOpenTag)
+
+	d.parkIdle(idleAfter(13 * 24 * time.Hour))
+	if parkedNow(t, d, mine.ID) || parkedNow(t, d, agents.ID) {
+		t.Fatal("a paused card was parked before fourteen days")
+	}
+	d.parkIdle(idleAfter(15 * 24 * time.Hour))
+	for _, c := range []*store.Task{mine, agents} {
+		got, _ := d.st.Get(c.ID)
+		if !small.IsParked(got) || got.Status != store.StatusPaused || got.ParkedIdle < 14*86400 {
+			t.Fatalf("%s: parked %v, status %s, idle %d", c.WireName, small.IsParked(got), got.Status, got.ParkedIdle)
+		}
+	}
+	if parkedNow(t, d, kept.ID) {
+		t.Fatal("a paused keep-open card was parked")
 	}
 }
 

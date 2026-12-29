@@ -10,8 +10,6 @@ import (
 // because a containment check that is right most of the time is a containment
 // check that is wrong.
 
-// SafeName. Belt and braces, because the upload path computes its own
-// destination, but a name that can mean something is a name worth neutering.
 func TestSafeNameStripsEverythingStructural(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"screenshot.png", "screenshot.png"},
@@ -36,8 +34,8 @@ func TestSafeNameStripsEverythingStructural(t *testing.T) {
 // The right-to-left override renders `gpj.exe` as `exe.jpg`, which is the
 // oldest trick there is for making an executable look like an image.
 func TestSafeNameStripsDirectionOverrides(t *testing.T) {
-	got := SafeName("photo‮gpj.exe")
-	if strings.ContainsRune(got, '‮') {
+	got := SafeName("photo\u202egpj.exe")
+	if strings.ContainsRune(got, '\u202e') {
 		t.Fatalf("a direction override survived: %q", got)
 	}
 }

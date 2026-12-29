@@ -24,9 +24,6 @@ func TestAHubAlwaysOffersItsOwnBuild(t *testing.T) {
 	}
 }
 
-// A RELEASE SOMEBODY PUT THERE BEATS WHATEVER IS RUNNING. A hub pointed at a
-// directory of builds is being told what to hand out, and its own binary is
-// the fallback for platforms that directory did not cover.
 func TestADirectoryWinsForItsOwnPlatform(t *testing.T) {
 	dir := t.TempDir()
 	mine := filepath.Join(dir, "atrium2_"+runtime.GOOS+"_"+runtime.GOARCH+exeSuffix())

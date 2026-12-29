@@ -13,6 +13,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/hubstore"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -106,8 +107,7 @@ func (p *Service) ServePush(w http.ResponseWriter, r *http.Request, rest string)
 		return
 	}
 	fail := func(code int, msg string) {
-		w.WriteHeader(code)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		jsonio.Fail(w, code, msg)
 	}
 	write := r.Method != http.MethodGet && r.Method != http.MethodHead
 	// A page on another origin cannot write here, as the documents routes do it. A browser on the operator's machine
@@ -217,8 +217,7 @@ func (p *Service) ServePush(w http.ResponseWriter, r *http.Request, rest string)
 func (p *Service) pushStatus(w http.ResponseWriter, x *Push) {
 	subs, err := x.st.PushSubs()
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(w, `{"error":%q}`, "could not read the subscriptions")
+		jsonio.Fail(w, http.StatusInternalServerError, "could not read the subscriptions")
 		return
 	}
 	views := make([]pushSubView, 0, len(subs))

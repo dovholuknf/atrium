@@ -1,21 +1,8 @@
-// The audit pane: a cross-cutting operational feed, newest first, read-only.
-//
-// It answers "what happened to atrium", which nothing else did: a room
-// attaching, the hub starting, a launch refused by the cap, the board put on a
-// share. Those were scattered across logs and the per-card stream. See
-// docs/fabric/audit-design.md.
-//
-// HUB-ONLY. `/_hub/audit` is a 404 on a plain daemon, so the tab reveals itself
-// only once the hub probe in rooms.js has found a hub, the same way the room
-// counter does. `paintAuditTab` is called from there.
-//
-// LIVE THE WAY THE REST OF THE BOARD IS: it fetches on open, again on stream
-// reconnect, and again on an `audit` delta. A missed delta costs one re-fetch,
-// which is the recovery the whole event stream already rests on.
+// The audit pane: what happened to atrium, newest first, read-only. See docs/fabric/audit-design.md. Hub-only:
+// `/_hub/audit` is a 404 on a plain daemon, so the tab shows itself only once it answers.
 
-// The kinds the hub records, for the filter. A fixed list rather than one built
-// from the current page, so filtering by a kind does not collapse the choice of
-// kinds. Unknown kinds still show in the list, they are just not offered here.
+// The kinds the hub records, for the filter. A fixed list, so filtering by one kind does not remove the others. Unknown
+// kinds still show in the list.
 const AUDIT_KINDS = [
   "hub-started", "hub-restart", "room-attached", "room-detached", "room-going-down",
   // the hub's mutating control calls (f-020). A refused launch is ctl-launch with a "refused: ..." outcome now,

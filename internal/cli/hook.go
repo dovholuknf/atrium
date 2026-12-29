@@ -19,14 +19,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The activity hook, as a subcommand rather than a script, so the command
-// written into settings.json is this binary's own path. Atrium knows that and
-// can install the entries itself; a script in somebody's dotfiles holds a path
-// only their machine has.
-//
-// Everything in `docs/runtime/hooks.md` under "rules every atrium hook follows" is
-// enforced here: exit 0 whatever happens, one attempt, one second, and silence
-// on success.
+// The activity hook. A subcommand, so the command written into settings.json is this binary's own path. It exits 0
+// whatever happens, tries once and prints nothing. See docs/runtime/hooks.md.
 
 // hookTimeout is the whole budget. This runs before every tool call in every
 // session, so it is the operator's latency, not atrium's.
@@ -77,62 +71,42 @@ func hookWarning(hookEvent, runner, msg string) []byte {
 // activityHookEvents are the claude hook events behind the activity arguments that take additionalContext.
 var activityHookEvents = map[string]string{"tool-start": "PreToolUse", "tool-end": "PostToolUse", "prompt": "UserPromptSubmit"}
 
-// hookEvents are the events a hook may report, mapped to what /activity calls
-// them. Named here rather than passed through, so a typo in settings.json is
-// caught by this command instead of being posted and ignored.
+// hookEvents are the events a hook may report, mapped to what /activity calls them. Named here, so a typo in
+// settings.json is caught.
 var hookEvents = map[string]string{
 	"tool-start": "tool-start",
 	"tool-end":   "tool-end",
-	// A tool that failed also stopped running, and a badge that only says what
-	// is running now cannot tell the difference. Its own argument so that a
-	// registered command can be matched back to the hook that wrote it, and
-	// the same activity event because the card means the same thing.
+	// The same activity as tool-end, but its own argument, so a registered command matches back to its hook.
 	"tool-failed":    "tool-end",
 	"prompt":         "prompt",
 	"subagent-start": "subagent-start",
 	"subagent-end":   "subagent-end",
 	"idle":           "idle",
 	"waiting":        "waiting",
-	// Notification, filtered. Most of what it carries is not a card wanting a
-	// human, so this one decides for itself whether to post at all. See
-	// wantsAHuman.
+	// Filtered. See wantsAHuman.
 	"notification": "waiting",
 }
 
-// notifying names the events whose payload decides whether to post at all.
-//
-// Everything else on the activity path posts unconditionally, which is what
-// makes it cheap. This one cannot: Notification fires for twelve kinds of
-// thing and nine of them would put a card in front of you for no reason.
+// notifying names the event whose payload decides whether to post at all.
 const notifying = "notification"
 
-// hookInput is the part of Claude Code's hook payload atrium reads. Everything
-// else in it is ignored, and a payload that will not parse is not an error:
-// the event still carries which hook fired, which is most of the value.
+// hookInput is the part of Claude Code's hook payload atrium reads. A payload that will not parse still says which hook
+// fired.
 type hookInput struct {
 	ToolName  string `json:"tool_name"`
 	CWD       string `json:"cwd"`
 	SessionID string `json:"session_id"`
-	// AgentID and AgentType identify a subagent. Claude Code sends both on
-	// SubagentStart and SubagentStop, and they are what turns "3 subagents"
-	// into three named things: the id to pair a stop with its start, the type
-	// to say what it is.
+	// AgentID and AgentType identify a subagent, so a stop can be paired with its start.
 	AgentID   string `json:"agent_id"`
 	AgentType string `json:"agent_type"`
 	// ToolUseID identifies one tool-use ATTEMPT, which is what a dedup key
 	// wants and what a hash of the command can never be.
 	ToolUseID string `json:"tool_use_id"`
-	// NotificationType says which kind of notification fired. Only the few
-	// that mean a card wants a human are worth a badge. See wantsAHuman.
-	//
-	// Two spellings because the reference and the payload have disagreed
-	// about this field's name, and reading both costs nothing while guessing
-	// wrong costs the whole hook.
+	// NotificationType says which kind of notification fired. Two spellings, because the reference and the payload have
+	// disagreed. See wantsAHuman.
 	NotificationType string `json:"notification_type"`
 	Type             string `json:"type"`
-	// Reason says why a session ended. `clear` and `resume` both mean another
-	// one is starting immediately, so the card should not die and come back a
-	// second later.
+	// Reason says why a session ended. After `clear` and `resume` another starts at once, so the card must not die.
 	Reason string `json:"reason"`
 	// ToolResponse and Error are a finished tool's output, read only for a shell's command not found.
 	ToolResponse json.RawMessage `json:"tool_response"`
@@ -174,35 +148,8 @@ func skillName(arg string, in hookInput) string {
 	return ""
 }
 
-// wantsAHuman reports whether a notification means a card is waiting on you.
-//
-// Claude Code's Notification hook fires for around a dozen kinds of thing and
-// most of them are not that. Wiring it unfiltered would put a badge on a card
-// for a background message nobody has to answer, and a badge that appears when
-// nothing is wanted is a badge you learn to ignore, which costs the ones that
-// do matter.
-//
-// `permission_prompt` IS included, and it used to be excluded. The reasoning
-// for excluding it was that atrium's own gate is what put that prompt on
-// screen, so reporting it back would be the card telling itself something it
-// already knows. That is true of a prompt atrium raised and false of every
-// other one, and the difference matters more than the badge does.
-//
-// A dialog atrium did NOT raise is a dialog atrium will type into. `runner.Say`
-// writes the text and then writes Enter, and an Enter landing on a dialog
-// answers it with whatever option was highlighted. While atrium's own gate is
-// holding a request the runner is blocked inside a hook and draws nothing, so
-// there is nothing to hit. Everything else is exposed: a session with the gate
-// off, a trust prompt, a plan approval, anything a future release adds.
-//
-// So the kind is sent and the DAEMON decides. It knows whether it has a pending
-// request for that card, which is the one fact that tells its own prompt apart
-// from somebody else's, and it is not a fact this process has.
-//
-// An unrecognized type does NOT count. This is a filter whose whole purpose is
-// to be quiet, and a new notification kind arriving in a future release should
-// stay silent until somebody decides it is worth a badge, rather than turning
-// into noise on upgrade.
+// wantsAHuman reports whether a notification means a card is waiting on you. Most kinds do not, and a badge for nothing
+// is one you learn to ignore.
 func wantsAHuman(in hookInput) bool {
 	switch notificationKind(in) {
 	case "idle_prompt", "agent_needs_input", "elicitation_dialog", "permission_prompt", "toolpermission":
@@ -301,10 +248,7 @@ func newHook() *cobra.Command {
 	return c
 }
 
-// newHookInstall registers hooks in settings.json from a terminal.
-//
-// The same edit the board's button makes. Correctness needs no daemon: the
-// board re-reads settings.json on every poll and would find this anyway. The
+// newHookInstall registers hooks in settings.json from a terminal. The board re-reads that file on every poll, so the
 // ping afterwards only removes the wait.
 func newHookInstall() *cobra.Command {
 	var event, runner, project string
@@ -442,12 +386,8 @@ func installableEvents() string {
 	return strings.Join(names, ", ")
 }
 
-// pingHooksChanged nudges a running board to re-read settings.json.
-//
-// Every failure is ignored and nothing is printed. No daemon running is the
-// normal case for somebody setting this up before starting atrium, and it is
-// not a problem: the file is already written, and a board that starts later
-// reads it at that point.
+// pingHooksChanged nudges a running board to re-read settings.json. Failures are ignored: no daemon running is normal
+// here.
 func pingHooksChanged() {
 	addr, src := hubAddressFrom("")
 	if src == hubSourceDefault {
@@ -515,27 +455,14 @@ func newHookStatus() *cobra.Command {
 	}
 }
 
-// interactive reports whether a human typed this at a prompt, rather than
-// Claude Code running it with a payload on a pipe.
-//
-// A character device is a terminal. Claude Code always pipes, so this is false
-// in every hook context.
+// interactive reports whether a human typed this at a prompt. Claude Code always runs it on a pipe.
 func interactive() bool {
 	st, err := os.Stdin.Stat()
 	return err != nil || st.Mode()&os.ModeCharDevice != 0
 }
 
-// readPayload reads Claude Code's hook payload from stdin, and gives up rather
-// than waiting.
-//
-// Two ways this blocks forever. Run by hand, stdin is the terminal, so a read
-// waits for someone to type EOF. Run with a pipe nobody writes to, the read
-// waits on the writer. Either one would hang a
-// tool call, which is the one thing a hook must never do, so an interactive
-// stdin is not read at all and a pipe gets the same one second the post gets.
-//
-// A payload that never arrives is not a failure. The event still carries which
-// hook fired, and that is most of what the board shows.
+// readPayload reads Claude Code's hook payload from stdin, and gives up rather than wait: a hook must never hang a tool
+// call. An interactive stdin is not read at all.
 func readPayload() hookInput {
 	var in hookInput
 	if raw := readStdin(); len(raw) > 0 {
@@ -560,10 +487,7 @@ func readStdin() []byte {
 	return raw
 }
 
-// readStdinNow reads a hook payload, or gives up. Empty on anything unusual.
-//
-// Bounded in size as well as in time: a tool result can be large and none of
-// it is wanted by any caller here.
+// readStdinNow reads a hook payload, bounded in size and time. Empty on anything unusual.
 func readStdinNow() []byte {
 	if interactive() {
 		return nil
@@ -641,9 +565,7 @@ func reportActivity(hubURL, event, name string) string {
 		// daemon reads these only for subagent-start and subagent-end.
 		"agent_id":   in.AgentID,
 		"agent_type": in.AgentType,
-		// Which kind of notification this was. Empty on every other event.
-		// The daemon needs it to tell a dialog it raised from one the runner
-		// put up on its own. See wantsAHuman.
+		// Empty on every other event. The daemon uses it to tell its own dialog from the runner's. See wantsAHuman.
 		"notification": notificationKind(in),
 		"missing_tool": missingTool(in),
 		"skill":        skillName(arg, in),

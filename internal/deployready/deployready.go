@@ -1,19 +1,14 @@
 // Package deployready answers one question for the hub: is the tip of the integration branch safe to deploy, and if
-// not, which commits are in the way. See @review's five
-// required changes in docs/backlog/rnd/rd-new-review-ed68cd81.md, which this follows point by point.
+// not, which commits are in the way. It reads git, writes nothing and never deploys.
 //
-// It reads git and writes nothing. It never deploys, and nothing here is on a timer that does.
-//
-// A VERDICT IS A TRAILER ON A REVIEW COMMIT:
+// A verdict is a trailer on a review commit:
 //
 //	Atrium-Verdict: hub-ok  <base>..<tip>
 //	Atrium-Verdict: room-ok <base>..<tip>
 //	Atrium-Verdict: hold    <sha>
 //
-// and what it covers is decided by PATCH, not by SHA. Landings rebase, and the same change reaches the branch under
-// a new SHA, so a verdict is matched to a landed commit by `git patch-id --stable`. A change that was altered on the
-// way gets another patch-id and so has no verdict, which is the safe answer: the code that was read is not the code
-// that landed.
+// A verdict is matched to a landed commit by `git patch-id --stable` and not by SHA, because landings rebase. A change
+// altered on the way gets another patch-id and has no verdict.
 package deployready
 
 import (
@@ -27,6 +22,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // Git is what a check needs of git. *gitsync.Runner has both methods.
@@ -270,10 +266,10 @@ func (c *Checker) Check(ctx context.Context, installed string) Report {
 		err = ctx.Err() // a merge read that was cut off is skipped quietly, and the pass must not go on without it
 	}
 	if errors.Is(err, errNotAncestor) {
-		return fail("the installed build %s is not an ancestor of %s", short(inst), c.Branch)
+		return fail("the installed build %s is not an ancestor of %s", text.Shorten(inst, 8), c.Branch)
 	}
 	if err != nil {
-		return fail("could not read the commits since %s: %v", short(inst), err)
+		return fail("could not read the commits since %s: %v", text.Shorten(inst, 8), err)
 	}
 	var need []candidate
 	for _, k := range cands {
@@ -287,7 +283,7 @@ func (c *Checker) Check(ctx context.Context, installed string) Report {
 	rep.Commits = len(need)
 	if len(need) == 0 {
 		rep.State = StateCurrent
-		rep.Line = fmt.Sprintf("nothing to deploy: no code has landed on %s since %s", c.Branch, short(inst))
+		rep.Line = fmt.Sprintf("nothing to deploy: no code has landed on %s since %s", c.Branch, text.Shorten(inst, 8))
 		return c.remember(rep, true)
 	}
 
@@ -313,7 +309,7 @@ func (c *Checker) Check(ctx context.Context, installed string) Report {
 			why, detail = WhyNoRoomVerdict, "room-side code with no room verdict"
 		}
 		if why != "" {
-			rep.Blocking = append(rep.Blocking, Blocker{SHA: k.sha, Short: short(k.sha), Subject: k.subject,
+			rep.Blocking = append(rep.Blocking, Blocker{SHA: k.sha, Short: text.Shorten(k.sha, 8), Subject: k.subject,
 				Why: why, Detail: detail})
 		}
 	}
@@ -323,7 +319,7 @@ func (c *Checker) Check(ctx context.Context, installed string) Report {
 		return c.remember(rep, pinned)
 	}
 	rep.State, rep.Ready = StateReady, true
-	rep.Line = fmt.Sprintf("deploy ready: %s, %d commit%s, all verdicts in", short(tip), rep.Commits, plural(rep.Commits))
+	rep.Line = fmt.Sprintf("deploy ready: %s, %d commit%s, all verdicts in", text.Shorten(tip, 8), rep.Commits, plural(rep.Commits))
 	return c.remember(rep, pinned)
 }
 
@@ -358,13 +354,6 @@ func anyRoomSide(paths []string) bool {
 		}
 	}
 	return false
-}
-
-func short(sha string) string {
-	if len(sha) > 8 {
-		return sha[:8]
-	}
-	return sha
 }
 
 func (c *Checker) rev(ctx context.Context, name string) (string, error) {
@@ -537,12 +526,10 @@ func (c *Checker) patchIDs(ctx context.Context, patchText string) (map[string]st
 }
 
 // fillMerges caches a merge by its remerge-diff, which is empty for a merge that resolved nothing. A git too old to
-// know --remerge-diff leaves the merge with no paths, so it counts as carrying no change of its own. That is the ONLY
-// failure read as "carries nothing". Any other, a cut-off included, fails the pass and caches nothing, because a
-// conflict resolution cached as empty would need no verdict for the life of the process.
+// know --remerge-diff leaves the merge with no paths, so it counts as carrying no change. Any other failure fails the
+// pass and caches nothing, because a conflict resolution cached as empty would never need a verdict.
 //
-// The merges of a range are read together, two git calls however many there are. One process per merge was most of
-// the time a cold pass took.
+// The merges of a range are read together, in two git calls, because one process per merge is slow.
 func (c *Checker) fillMerges(ctx context.Context, merges map[string]bool, spec string, firstParent bool, max int) error {
 	var todo []string
 	for sha := range merges {
@@ -627,10 +614,9 @@ type verdictCommit struct {
 
 // verdicts reads every verdict on the branch and returns, per patch-id, what the newest ones say.
 //
-// Newest wins, in the branch's own order, and a conditional OK is an OK. The condition stays in the review's prose,
-// and the reviewer holds the deploy if it is not met. A range covers `git rev-list --first-parent base..tip`, which
-// is how a review reads: one branch tip. Without --first-parent a verdict would cover every claude/main commit that
-// was merged into the reviewed branch, none of which the reviewer read.
+// Newest wins, in the branch's own order, and a conditional OK is an OK. A range covers `git rev-list --first-parent
+// base..tip`. Without --first-parent a verdict would cover every claude/main commit merged into the reviewed branch,
+// none of which the reviewer read.
 func (c *Checker) verdicts(ctx context.Context) (map[string]dims, []string, bool, error) {
 	return c.verdictsOn(ctx, "refs/heads/"+c.Branch)
 }
@@ -672,7 +658,7 @@ func (c *Checker) verdictsOn(ctx context.Context, refs ...string) (map[string]di
 		v := vcs[i]
 		if len(v.files) == 0 || !allReview(v.files) {
 			notes = append(notes, fmt.Sprintf("verdict on %s ignored: a verdict may only sit on a commit that touches "+
-				"review files and nothing else", short(v.sha)))
+				"review files and nothing else", text.Shorten(v.sha, 8)))
 			continue
 		}
 		for _, t := range v.trailers {
@@ -686,7 +672,7 @@ func (c *Checker) verdictsOn(ctx context.Context, refs ...string) (map[string]di
 					return nil, nil, false, ctx.Err()
 				}
 				if err != nil {
-					notes = append(notes, fmt.Sprintf("verdict %s %s on %s ignored: %v", t.kind, t.spec, short(v.sha), err))
+					notes = append(notes, fmt.Sprintf("verdict %s %s on %s ignored: %v", t.kind, t.spec, text.Shorten(v.sha, 8), err))
 					continue
 				}
 				if note != "" {
@@ -856,7 +842,7 @@ func (c *Checker) revs(ctx context.Context, installed string) (tip, inst string,
 		return "", "", fmt.Errorf("could not read %s in %s: %v", c.Branch, c.Dir, err)
 	}
 	if inst, err = c.rev(ctx, installed); err != nil {
-		return "", "", fmt.Errorf("the installed build %s is not in this checkout", short(installed))
+		return "", "", fmt.Errorf("the installed build %s is not in this checkout", text.Shorten(installed, 8))
 	}
 	return tip, inst, nil
 }

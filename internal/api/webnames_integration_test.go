@@ -25,10 +25,7 @@ func checkNamesUnique(t *testing.T, files []scriptFile) {
 	where := map[string]string{}
 	var clashes []string
 	for _, e := range files {
-		// Every name this file declares, deduplicated: a `let` reassigned in a
-		// branch below is one declaration as far as the namespace is concerned,
-		// and a file clashing with itself is the compiler's problem, not this
-		// test's.
+		// Deduplicated: a file clashing with itself is the compiler's problem.
 		mine := map[string]bool{}
 		for _, m := range declared.FindAllStringSubmatch(e.body, -1) {
 			mine[m[1]] = true

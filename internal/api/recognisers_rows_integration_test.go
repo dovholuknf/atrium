@@ -41,9 +41,7 @@ func loadShippedRows(t *testing.T, s *Server, file string) int {
 	return len(rows)
 }
 
-// recogniseOver asks POST /v1/recognise, with the store's own match and fill
-// standing in for the daemon, which would also run a fetch. A fetch needs `gh`
-// and a network, and none of what is checked here depends on it.
+// recogniseOver asks POST /v1/recognise with the store's match and fill in place of the daemon, which would also fetch.
 func recogniseOver(t *testing.T, s *Server, st *store.Store, url string) (int, rules.Resolved) {
 	t.Helper()
 	s.Recognise = func(u string) (*rules.Resolved, error) {
@@ -169,9 +167,6 @@ func TestTheShippedSupportRowsDefaultLikeGwt(t *testing.T) {
 	}
 }
 
-// Near misses. An issue is not a pull request, extra path IN FRONT of the
-// marker is a different thing, and letters glued to the number are not a number.
-// None may be answered by the pull request rows.
 func TestTheShippedRowsDoNotAnswerNearMisses(t *testing.T) {
 	t.Parallel()
 	s, st := recogniserServer(t)

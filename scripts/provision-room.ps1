@@ -1,160 +1,113 @@
-# Make a machine an atrium room of THIS hub, over ssh, with no admin or sudo.
+# Make a machine an atrium room of this hub, over ssh, with no admin or sudo.
 #
 #   pwsh -File scripts\provision-room.ps1 user@host
 #   pwsh -File scripts\provision-room.ps1 user@host -Name lab1 -Runners claude,codex
 #   pwsh -File scripts\provision-room.ps1 user@host -Install claude
 #   pwsh -File scripts\provision-room.ps1 user@host -Remove
 #
-# Run it on the machine that runs the hub. It finds the hub from the running
-# `atrium run` process, detects the remote OS and arch, puts a matching atrium in
-# the remote home folder, joins that machine's room to the hub over whatever the
-# hub links over (direct, ziti or zrok), starts the room, and checks the runners
-# asked for. Run it again and it changes only what is not already right.
-# `-Remove` undoes what it did.
+# Run it on the machine that runs the hub. It finds the hub from the running `atrium run` process, detects the remote OS
+# and arch, puts a matching atrium in the remote home folder, joins that machine's room to the hub over whatever the hub
+# links over (direct, ziti or zrok), starts the room, and checks the runners asked for. Run it again and it changes only
+# what is not already right. `-Remove` undoes what it did.
 #
-# ONE ROOM PER MACHINE. A machine that is already a room, of this hub or any
-# other, or that already runs an atrium this script did not put there, is
-# refused. `-Remove` first.
+# One room per machine. A machine that is already a room, or that runs an atrium this script did not put there, is
+# refused.
 #
-# WHERE THE BINARY COMES FROM. By default the release on GitHub
-# (dovholuknf/atrium) that matches the remote, checked against the release's
-# checksums.txt. When there is no release (today there is none), no -Version was
-# given and the script sits in a checkout, it prints a `fetch warn` line and
-# builds from the checkout instead, so the one command needs no flags.
+# The binary is the release on GitHub (dovholuknf/atrium) that matches the remote, checked against the release's
+# checksums.txt. With no release, no -Version and a checkout around the script, it prints `fetch warn` and builds from
+# the checkout.
 # `-FromCheckout` is the explicit form. A named -Version that is missing fails.
 #
-# -RESTART [-Yes] [-Force] stops the room and starts it again the way it was
-# started: `room --detach` for a detached room, the platform's own verb for a
-# logon task, systemd user unit or LaunchAgent. It prints the plan and changes
-# nothing unless -Yes. It refuses (exit 9) while a card is mid-turn or waiting on
-# a permission, and names it, unless -Force. Idle live cards are listed as parked
-# and resumed and do not block. It refuses (exit 10) when the supervisor has the
-# room switched off. The stop is `atrium stop` and a wait of up to 40s for the
-# room's ports (default 7781 and 7777, or `ports` in the manifest) to close, never
-# a kill, and a failed wait is a failure. The start is pinned to the state
-# directory the join used (`statedir` in the manifest, backfilled by looking for
-# room.json), so it comes back as the same room. Nothing is registered, enabled
-# or disabled. Step lines: restart-mode, restart-cards, stop, start, attach.
+# -Restart [-Yes] [-Force] stops the room and starts it again the way it was started: `room --detach`, or the platform's
+# own verb for a logon task, systemd user unit or LaunchAgent. It prints the plan and changes nothing unless -Yes. It
+# refuses (exit 9) while a card is mid-turn or waiting on a permission, unless -Force. Idle live cards are parked and
+# resumed. It refuses (exit 10) when the supervisor has the room switched off. The stop is `atrium stop` and a wait of
+# up to 40s for the room's ports (default 7781 and 7777, or `ports` in the manifest) to close, never a kill. The start
+# is pinned to the state directory the join used (`statedir` in the manifest), so it comes back as the same room. Step
+# lines: restart-mode, restart-cards, stop, start, attach.
 #
-# THE LAST TWO STEPS. `auth` runs `claude auth status` on the remote (through a
-# login shell on Unix) and reads its JSON `loggedIn`. Not signed in is a `warn`
-# carrying the command the operator runs once, `ssh -t <target> claude auth
-# login`, which prints a URL and so works over ssh. It never reads or carries a
-# credential, and it is not a failure. `smoke` then launches a small claude
-# worker on the room through the hub (`-SmokeCwd`, `-SmokeTo`, `-SmokeTimeout`
-# 180), waits for its report to hold a nonce, exits the card and confirms it
-# left. It is skipped when auth warned, or with `-NoSmoke`. `-SmokeOnly` runs
-# just these two against a room already provisioned, and changes nothing on it.
+# `auth` runs `claude auth status` on the remote. Not signed in is a `warn` carrying the command the operator runs once,
+# `ssh -t <target> claude auth login`. It never reads or carries a credential. `smoke` then launches a small claude
+# worker on the room through the hub (`-SmokeCwd`, `-SmokeTo`, `-SmokeTimeout` 180), waits for its report to hold a
+# nonce, exits the card and confirms it left. It is skipped when auth warned, or with `-NoSmoke`. `-SmokeOnly` runs just
+# these two against a room already provisioned, and changes nothing on it.
 #
-# AUTOSTART IS THE DEFAULT for a new provision: the logon task, systemd user unit
-# or LaunchAgent is installed, so the room comes back after a reboot. On Windows
-# the task's action is `room --detach` (after dot-sourcing
-# ~\.atrium\toolchain\room-env.ps1 when it exists), so a room started by hand, by
-# provision and by a logon is one path. `-NoAutostart` starts the room in the
-# background with `atrium room --detach` and registers nothing, and it then runs
-# until the machine restarts or the user logs out. `-Autostart` is accepted: a
-# no-op on a new provision, and on a rerun it registers autostart for a room
-# provisioned without. A RERUN KEEPS THE MODE THE MANIFEST RECORDS, so nothing on a
-# machine already provisioned changes. `-Linger` (Linux, with autostart) keeps the
-# room running after logout.
+# Autostart is the default for a new provision: the logon task, systemd user unit or LaunchAgent. On Windows the task's
+# action is `room --detach`, after ~\.atrium\toolchain\room-env.ps1 when it exists. `-NoAutostart` starts the room in
+# the background and registers nothing, so it runs until the machine restarts or the user logs out. A rerun keeps the
+# mode the manifest records, and `-Autostart` on a rerun registers it. `-Linger` (Linux, with autostart) keeps the room
+# running after logout.
 #
-# NOBODY LOGGED IN AT A WINDOWS MACHINE. The logon task is Interactive, so `schtasks /Run` does nothing until someone is at
-# the machine (last result 267011). Then the room is started with `room --detach`, which outlives the ssh session, and the
-# step is `start warn <reason>`: the task starts it at the next logon. The run goes on to the git step, auth and the smoke.
-# Only a failed `room --detach` too is `start fail` and exit 3. See scripts/room-start.ps1.
+# The Windows logon task is Interactive, so `schtasks /Run` does nothing until someone is logged in (last result
+# 267011). Then the room is started with `room --detach`, which outlives the ssh session, and the step is `start warn
+# <reason>`. Only a failed `room --detach` too is `start fail` and exit 3. See scripts/room-start.ps1.
 #
-# GIT ON A BARE WINDOWS BOX. The git step is room-git.ps1 init. A Windows remote with no git (no winget, no admin) gets
-# MinGit: the latest release or `-GitVersion 2.56.0`, SHA256 checked against what the release publishes, unpacked to
-# ~\.local\git with its cmd folder on the user Path. macOS and Linux print the install command instead. See
+# The git step is room-git.ps1 init. A Windows remote with no git gets MinGit: the latest release or `-GitVersion
+# 2.56.0`, SHA256 checked, unpacked to ~\.local\git with its cmd folder on the user Path. macOS and Linux print the
+# install command. See
 # scripts/room-git.ps1 and scripts/room-mingit.ps1.
 #
-# THE TOOLCHAIN. Before the join and the start (so the room's PATH has it, and the status line finds bash), `toolchain` runs room-toolchain.ps1 -Tools git,pwsh,go,node: go at the go.mod
-# version, Git for Windows (PortableGit, with bash; MinGit has none, so it counts as missing), pwsh and node, in the
-# remote user's home with no admin. The room reads PATH once at start, so a room already up needs `atrium stop` and a
-# start to see them. A failure is `toolchain warn` plus the rerun line. `-NoToolchain` skips it.
+# `toolchain` runs room-toolchain.ps1 -Tools git,pwsh,go,node before the join and the start, in the remote user's home
+# with no admin. The room reads PATH once at start, so a room already up needs `atrium stop` and a start to see them. A
+# failure is `toolchain warn` plus the rerun line. `-NoToolchain` skips it.
 #
-# A SMOKE THAT DOES NOT REPORT prints the card's own last screen lines under the fail line, and names the fix it knows. The
-# usual one on a machine whose provision stopped early is that claude has no atrium-control tools, because the `mcp` step
-# never ran: rerun without -SmokeOnly.
+# A smoke that does not report prints the card's last screen lines under the fail line, and names the fix it knows. A
+# claude with no atrium-control tools means the `mcp` step never ran: rerun without -SmokeOnly.
 #
-# THE ACCOUNT. `-User agents` says the account the room must run as. It is
-# checked over the ssh login and never created: making an account needs admin, and
-# provisioning runs without it. A missing account prints the one command an
-# administrator runs (`net user agents /add`, `sysadminctl -addUser agents` or
-# `sudo useradd -m agents`) and stops with exit 11. An account that exists but is
-# not the ssh login is exit 1: target `agents@host`.
+# `-User agents` says the account the room must run as. It is checked over the ssh login and never created, because that
+# needs admin. A missing account prints the one command an administrator runs and stops with exit 11. An account that
+# exists but is not the ssh login is exit 1: target `agents@host`.
 #
-# THE AGENTS ACCOUNT AND THE SHARED FOLDER (backlog 75), for a NEW machine, one with no manifest and no room.json.
-# With no -User, the account must be agents, checked exactly as -User is: missing prints the command and stops with
-# exit 11, and an ssh login that is not agents is exit 1. A machine that already is a room is left alone and the
-# `account` line says `skip ... already provisioned under <login>` (sg3 stays on claude). `-KeepAccount` is the explicit
-# opt-out for a new machine that runs under its own login. Then `shared-folder` makes C:\Users\Public\atrium,
-# /Users/Shared/atrium or /srv/atrium, or when the login may not (usually /srv) fails with exit 12 and the one command an
-# administrator runs, having changed nothing. Clones go under it (room-git.ps1 init -GitRoot). `-NoSharedFolder` keeps
-# them in ~/git. After the join, before any start, `atrium room set git_root` on the remote
-# points the room at it (`git-root`, a `warn` with the command when the room is already running).
-# `-Check` runs the steps up to here read only and ends, so it changes nothing and needs no admin. A rerun skips both.
+# On a new machine, one with no manifest and no room.json, the account must be agents even with no -User. A machine that
+# already is a room is left alone. `-KeepAccount` opts out. Then `shared-folder` makes C:\Users\Public\atrium,
+# /Users/Shared/atrium or /srv/atrium, or fails with exit 12 and the one command an administrator runs, having changed
+# nothing. Clones go under it (room-git.ps1 init -GitRoot). `-NoSharedFolder` keeps them in ~/git. After the join,
+# `atrium room set git_root` on the remote points the room at it (`git-root`, a `warn` with the command when the room is
+# already running). `-Check` runs the steps up to here read only and ends.
 #
-# THE WORK ROOT. `-WorkRoot V:\agents` keeps everything an agent writes on the work drive, nothing of it on the system
-# drive, and takes the place of the shared folder: <work>\git (git_root, scm_root and the clones with their -worktrees
-# folders), <work>\reviews (reviews_root), <work>\handoff (context_handoff_dir) and <work>\cache for npm, go (GOMODCACHE and
-# GOCACHE), pip and cargo, which are written as each tool's own user file (.npmrc, go env, pip.ini, CARGO_HOME), never a
-# link. ALL OF IT IS DONE BY THE ROOM'S OWN atrium: this script writes a room.yaml (scripts/room-spec.ps1) and runs
-# `atrium room setup --spec - --plan` on the remote before anything is changed (a machine that has an atrium) and `--apply`
-# after the join (internal/roomspec has the rules). Every parent of the root must be EXAMINABLE by the account, or Claude Code
-# raises a prompt nothing can answer. When one is not, or the root cannot be made or written, the step is `work-root fail`
-# with the lines an administrator runs (the drive gets attributes only, `icacls V:\ /grant <acct>:(RA,REA)`, no listing and
-# no creating) and the exit is 13. A rerun keeps the recorded root and says `ok`, and settings of a running room are read
-# from it. -Check reports the same read only, and on a Windows box with a second fixed drive and no -WorkRoot it advises one.
-# THIS machine's atrium refuses a bad root for the room's OS first (`room setup --validate`, no ssh), so that refusal changes
-# nothing. A machine with no atrium yet is checked by the first run. With no work root the room.yaml is the agent pack alone:
-# the old shared folder behaviour stays and the pack is installed. A failed pack is a warn and never an exit code.
+# `-WorkRoot V:\agents` keeps everything an agent writes on the work drive and takes the place of the shared folder:
+# <work>\git (git_root, scm_root and the clones with their -worktrees folders), <work>\reviews (reviews_root),
+# <work>\handoff (context_handoff_dir) and <work>\cache for npm, go (GOMODCACHE and GOCACHE), pip and cargo, written as
+# each tool's own user file. The room's own atrium does all of it: this script writes a room.yaml
+# (scripts/room-spec.ps1) and runs `atrium room setup --spec -
+# --plan` on the remote before anything is changed and `--apply` after the join (internal/roomspec has the rules). The
+# account must be able to examine every parent of the root, or Claude Code raises a prompt nothing can answer. When it
+# cannot, or the root cannot be made or written, the step is `work-root fail` with the lines an administrator runs and
+# the exit is 13. A rerun keeps the recorded root. -Check reports the same read only, and advises a work root on a
+# Windows box with a second fixed drive. This machine's atrium refuses a bad root for the room's OS first (`room setup
+# --validate`, no ssh). With no work root the room.yaml is the agent pack alone.
 #
-# THE AGENT PACK. Only when -AgentPackRepo names one (there is no default), its agents and skills (branch
-# -AgentPackBranch main), claude/agents/*.md and claude/skills/<name>/, are installed as real files in the account's
-# ~/.claude by `atrium room setup --apply`, and the commit is recorded in ~/.claude/atrium-agent-pack.json. They come from
-# the hub's own mirror of the repository, cloned WHOLE here and sent as a tarball (`--pack-dir`), because the room's
-# /git/hub forwarder is tokenized per card and no card exists at provision time. A rerun at the same commit changes
-# nothing. -Remove leaves the work root and the pack.
+# The agent pack is installed only when -AgentPackRepo names one: its agents and skills (branch -AgentPackBranch main),
+# claude/agents/*.md and claude/skills/<name>/, as real files in the account's ~/.claude, with the commit recorded in
+# ~/.claude/atrium-agent-pack.json. They come from the hub's own mirror, cloned whole here and sent as a tarball
+# (`--pack-dir`), because the room's /git/hub forwarder is tokenized per card and no card exists yet. A failed pack is a
+# warn and never an exit code.
+# -Remove leaves the work root and the pack.
 #
-# THE ACCOUNT'S RIGHTS. The ssh login IS the account the room runs as, since everything here runs as that login. Right
-# after the account check, `account-rights` (a provision run only, not -Remove, -Restart or -SmokeOnly) reads who that
-# login is, read only, and says so loudly when it is an administrator (Windows: an elevated token, Administrators,
-# Domain Admins. macOS and Linux: root, admin, sudo or wheel, or passwordless sudo) or the operator's own everyday
-# account (best effort, see scripts/room-account.ps1: -OperatorAccount, or the login that runs this script when the
-# target is this same machine). It is a `warn` naming the reason and docs/room-accounts.md, and the run goes on.
-# -IAcceptRunningAsMe makes it `ok accepted by the operator`, still naming the reason. -RequireDedicatedAccount makes it
-# a `fail` and exit 6, and so does a probe that cannot tell. This script never creates an account (see above), so it
-# never makes an administrator one: the account is whatever the operator made, and the page says how to make it a
-# standard one. The step is not called `account` because that is the -User check's.
+# `account-rights` (a provision run only) says so when the ssh login, which is the account the room runs as, is an
+# administrator or the operator's own everyday account (see scripts/room-account.ps1, -OperatorAccount). It is a `warn`
+# naming the reason and docs/room-accounts.md. -IAcceptRunningAsMe makes it `ok accepted by the operator`.
+# -RequireDedicatedAccount makes it a `fail` and exit 6, and so does a probe that cannot tell.
 #
-# DEFENDER. On a Windows room, scripts/room-defender.ps1 runs after the clone: it reads the Go caches, the clone's
-# build.claude, the worktree root, the room's state folder and its card root as the ssh login, sets GOTMPDIR inside the
-# Go cache, and excludes those paths
-# from real-time protection when the login is elevated. Provisioning runs without admin, so usually it prints the
-# one line an administrator pastes into an elevated shell, and writes nothing for them to run.
+# On a Windows room, scripts/room-defender.ps1 runs after the clone: it sets GOTMPDIR inside the Go cache and excludes
+# the build and room folders from real-time protection when the login is elevated, else it prints the one line an
+# administrator pastes.
 # `-NoDefender` skips it. -Remove does not undo it.
 #
-# ALLOWED FOLDERS. A room has a list of folders atrium may launch in (its `browse_roots` setting), and claude's folder
-# trust is written for each, so no launch sits at "do you trust this folder" with nobody to answer. The `folders` step
-# runs `atrium room folders allow <dir>...` on the remote (sh on macOS and Linux, PowerShell on Windows), after the
-# clone and before `auth`. A NEW provision allows the room's clone, its `<clone>-worktrees` folder and WORKTREE_ROOT
-# when the room has one. `-AllowedFolders /srv/work,C:/work` allows those instead, absolute paths only, `~/` accepted.
-# A RERUN CHANGES NOTHING unless -AllowedFolders is given (as for autostart), and then adds to the list. The list is
-# recorded as `allowed_folders` in the manifest. An atrium without the verb is a `warn` carrying the command to run
-# later, and a folder the room skips (home, a filesystem root, missing) is a `warn` naming it. -Remove leaves the
-# setting alone: it lives in the room's database and the trust in the account's ~/.claude.json, both of which the
-# operator may have added to, and `atrium room folders` has no verb to take a folder out. After the smoke card,
-# `smoke-outside` launches one outside the list and expects the room to refuse it, when `folders list --json` says the
-# list is enforced, and says `skip` when it is not or the verb is missing.
+# The `folders` step runs `atrium room folders allow <dir>...` on the remote, after the clone and before `auth`. The
+# room launches only in its allowed folders (`browse_roots`), and claude's folder trust is written for each, so no
+# launch sits at the trust dialog. A new provision allows the room's clone, its `<clone>-worktrees` folder and
+# WORKTREE_ROOT when the room has one. `-AllowedFolders /srv/work,C:/work` allows those instead, absolute paths only,
+# `~/` accepted. A rerun changes nothing unless -AllowedFolders is given, and then adds to the list, recorded as
+# `allowed_folders` in the manifest. An atrium without the verb, or a folder the room skips, is a `warn`. -Remove leaves
+# the setting alone. After the smoke card, `smoke-outside` launches one outside the list and expects the room to refuse
+# it, and says `skip` when the list is not enforced or the verb is missing.
 #
-# THE SMOKE FOLDER is the room's clone, else the path from this repository's git
-# remote for the room, else `~/.atrium/smoke`, made when missing. Never the home. When the room enforces a list and
-# that folder is outside it, the smoke runs in the first allowed folder and says so. A -SmokeCwd outside the list
-# is a `warn` and no smoke card, since the room would only refuse it.
+# The smoke folder is the room's clone, else the path from this repository's git remote for the room, else
+# `~/.atrium/smoke`. Never the home. When it is outside an enforced list, the smoke runs in the first allowed folder and
+# says so. A -SmokeCwd outside the list is a `warn` and no smoke card.
 #
-# ONE LINE PER STEP, for a person and for the board dialog that will call this
-# later (backlog-2 item 46, stage 2). Every step line is
+# One line per step:
 #
 #   provision <step> <status> <detail>
 #
@@ -187,8 +140,7 @@
 #  (-Restart also uses 3 for a stop or start that did not work, 4 for a room
 #  that did not come back attached, and 6 for a machine this did not provision)
 #
-# CREDENTIALS FOLLOW THE OVERLAYS RULE: atrium names the command that holds a
-# credential and never holds somebody else's.
+# Credentials: atrium names the command that holds a credential and never holds somebody else's.
 #   ssh    this names the ssh command and holds no key. ssh runs with BatchMode, so
 #          a target that wants a password fails at once rather than at a prompt.
 #   direct the room's single-use join string, minted for this run, good for an hour.
@@ -198,25 +150,23 @@
 #   zrok   the remote needs its own `zrok2 enable`, which takes the operator's
 #          account token. This never carries that token. It says what to run.
 #
-# WHAT GOES WHERE ON THE REMOTE
+# What goes where on the remote:
 #   Windows  ~\.atrium\bin\atrium.exe
 #   Linux    ~/.local/bin/atrium
 #   macOS    ~/.local/bin/atrium
 #   all      ~/.atrium/room (key, certificate or ziti identity, room.log),
 #            ~/.atrium/atrium.db, ~/.atrium/provision/manifest.json
-#   autostart (the default) adds a logon task `atrium` (RunLevel Limited), a systemd user unit
+#   autostart adds a logon task `atrium` (RunLevel Limited), a systemd user unit
 #            atrium.service, or a LaunchAgent io.github.dovholuknf.atrium, and
 #            their scripts under ~/.atrium/provision
-#   -Install  adds the runner where its own installer puts it, usually ~/.local.
-#            CODEX is installed whole, because it needs codex-code-mode-host and
-#            codex-resources beside it. With node and npm on the login PATH:
-#            `npm install -g --prefix ~/.local @openai/codex`. Without: the whole
-#            codex-package release in ~/.local/share/codex/<version>, with a
-#            `codex` wrapper (a .cmd on Windows) in ~/.local/bin. -Remove deletes
+#   -Install adds the runner where its own installer puts it, usually ~/.local.
+#            codex needs codex-code-mode-host and codex-resources beside it. With node and npm on the login PATH:
+#            `npm install -g --prefix ~/.local @openai/codex`. Without: the whole codex-package release in
+#            ~/.local/share/codex/<version>, with a `codex` wrapper (a .cmd on Windows) in ~/.local/bin. -Remove deletes
 #            only what the `installed=` lines named.
 #
-# A BARE -SmokeTo (no @) gets `@<this side's room>` from $env:ATRIUM_ROOM, since
-# the remote room cannot find a handle without one. A handle with @ is left alone.
+# A bare -SmokeTo (no @) gets `@<this side's room>` from $env:ATRIUM_ROOM, since the remote room cannot find a handle
+# without one.
 #
 # The manifest records what was already there before the first run, so -Remove
 # deletes only what this script created and leaves anything older alone.
@@ -267,8 +217,7 @@ param(
     [string] $Binary,
 
     # Autostart is on by default for a new provision. -NoAutostart starts the room in the background and registers
-    # nothing. -Autostart is accepted and is a no-op on a new provision, and on a rerun it registers autostart for a
-    # room that was provisioned without it.
+    # nothing. -Autostart on a rerun registers it for a room that was provisioned without.
     [switch] $Autostart,
     [switch] $NoAutostart,
     # Linux with autostart: turn on lingering so the room survives logout.
@@ -305,16 +254,13 @@ param(
     # its -worktrees folder and WORKTREE_ROOT. A rerun changes nothing unless this is given. See "allowed folders".
     [string[]] $AllowedFolders = @(),
 
-    # How long to wait for the room to show as attached on the hub, in seconds. 60 was too short on sg3 and sg4-wsl
-    # (2026-09-29), even apart from the attach race the hub now fixes.
+    # How long to wait for the room to show as attached on the hub, in seconds.
     [int] $AttachTimeout = 120,
 
-    # The smoke card, last: a small claude worker on the room that reports back.
-    # -SmokeTo is who it atrium_says "smoke ok <room> <nonce>" to, default the
-    # card running this script when there is one. -SmokeCwd is where on the
-    # remote it runs, default the clone room-git.ps1 made, else the remote home.
-    # -SmokeOnly runs only auth and smoke against a room already provisioned,
-    # and changes nothing on it, so it is safe against a room in use.
+    # The smoke card, last: a small claude worker on the room that reports back. -SmokeTo is who it atrium_says "smoke
+    # ok <room> <nonce>" to, default the card running this script. -SmokeCwd is where on the remote it runs, default the
+    # clone room-git.ps1 made. -SmokeOnly runs only auth and smoke against a room already provisioned, and changes
+    # nothing on it.
     [switch] $NoSmoke,
     [switch] $SmokeOnly,
     [string] $SmokeTo,
@@ -412,9 +358,8 @@ if (-not $Target) {
 
 $sshBase = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=25') + $SshOption
 
-# SCP FROM BESIDE SSH, when it was not named. On Windows the first scp on PATH
-# is often Git's, which runs its own /usr/bin/ssh rather than the ssh this
-# script was told to use, with a different config and agent.
+# scp from beside ssh, when it was not named. On Windows the first scp on PATH is often Git's, which runs its own ssh
+# with a different config and agent.
 if (-not $PSBoundParameters.ContainsKey('Scp')) {
     $sshPath = (Get-Command $Ssh -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1).Source
@@ -428,29 +373,24 @@ if (-not $PSBoundParameters.ContainsKey('Scp')) {
 # Remote results come back as key=value lines, so they are read the same way on every OS.
 . (Join-Path $PSScriptRoot 'room-common.ps1')
 
-# Invoke-Remote runs one script on the remote and returns its output and exit
-# code.
+# Invoke-Remote runs one script on the remote and returns its output and exit code.
 #
-# WINDOWS GETS -EncodedCommand, because the ssh server's default shell may be
-# cmd, Windows PowerShell or pwsh, and each quotes differently. A base64 command
-# is one token all three pass through untouched. Progress is silenced inside,
-# or Windows PowerShell writes CLIXML progress records to a redirected stderr.
+# Windows gets -EncodedCommand, because the ssh server's default shell may be cmd, Windows PowerShell or pwsh, and each
+# quotes differently. Progress is silenced inside, or Windows PowerShell writes CLIXML progress records to a redirected
+# stderr.
 #
-# UNIX GETS THE SCRIPT ON STDIN to `sh -s`, so nothing in it passes through the
-# login shell's quoting either, and nothing in it is on a command line.
+# Unix gets the script on stdin to `sh -s`, so nothing in it meets the login shell's quoting or a command line.
 #
-# WINDOWS SCRIPTS GET Sch AND Get-AT, because the ScheduledTask cmdlets go
-# through CIM and a session that arrived over ssh is denied it ("Cannot connect
-# to CIM server. Access denied", seen on sg3). schtasks.exe does not. Get-AT is
-# what the atrium logon task runs, or nothing.
+# Windows scripts get Sch and Get-AT, because the ScheduledTask cmdlets go through CIM, which a session over ssh is
+# denied. Get-AT is what the atrium logon task runs, or nothing.
 $winHelpers = @'
 function Sch { $ErrorActionPreference = 'Continue'; & schtasks.exe @args 2>&1 }
 function Get-AT { $x = Sch /Query /TN atrium /XML; if ($LASTEXITCODE -eq 0) { $e = ([xml](($x | ForEach-Object { "$_" }) -join "`n")).Task.Actions.Exec; "$($e.Command) $($e.Arguments)".Trim() } }
 '@
 #
-# $StopUrl IS THE ONE ANSWER TO "WHERE DOES atrium stop GO", in every script that stops the room. Get-StopUrl reads
-# it from the manifest's `ports` (the first is the room's own board), and falls back to the default 7781 when there
-# is no manifest or it records none. It is read afresh on every call, since the manifest is loaded after the first.
+# $StopUrl is where `atrium stop` goes, in every script that stops the room. Get-StopUrl reads it from the manifest's
+# `ports` (the first is the room's own board), else the default 7781. It is read on every call, since the manifest is
+# loaded after the first.
 function Get-StopUrl {
     $p = if ($script:manifest -and $script:manifest.ports) { @($script:manifest.ports)[0] } else { $null }
     if ("$p" -notmatch '^\d{1,5}$') { $p = 7781 }
@@ -483,9 +423,8 @@ function Copy-ToRemote {
 
 # ── the hub, which is this machine ──────────────────────────────────────────
 
-# Find-Hub reads the running hub's own command line, so the join string names the
-# address rooms really dial and the store the hub really uses. Any of it can be
-# overridden by a parameter.
+# Find-Hub reads the running hub's own command line, so the join string names the address rooms really dial and the
+# store the hub really uses. A parameter overrides any of it.
 function Find-Hub {
     $lines = @()
     if ($IsWindows -or $env:OS -eq 'Windows_NT') {
@@ -533,14 +472,14 @@ function Get-HubRoom {
     $r.Out | Where-Object { $_ -match "^$([regex]::Escape($room))\s" } | Select-Object -First 1
 }
 
-# Select-JoinTransport picks the one transport a room joins over. A hub may serve several (`--transport direct,ziti`),
-# and $served is that list as the hub's command line has it. In order:
+# Select-JoinTransport picks the one transport a room joins over. $served is the list on the hub's command line. In
+# order:
 #
 #   1. a hub that serves one transport: that one.
-#   2. what room.json says the remote joined over, when the hub serves it. A room that has joined keeps its transport on
-#      a rerun, -SmokeOnly and -Restart, so none of them needs -ZitiJwt again. Moving it takes -Remove first.
+#   2. what room.json says the remote joined over, when the hub serves it, so a rerun, -SmokeOnly and -Restart need no
+#      -ZitiJwt again. Moving it takes -Remove first.
 #   3. ziti, when the operator gave -ZitiJwt or -ZitiJwtCommand and the hub serves it. A room on another subnet cannot
-#      dial the hub's direct link, and the JWT is how the operator says so.
+#      dial the hub's direct link.
 #   4. what the manifest records, when the hub serves it: a run that wrote the manifest and failed before the join.
 #   5. direct when the hub serves it, else the first.
 #
@@ -568,8 +507,7 @@ function Select-JoinTransport {
 
 # Get-StaleHubTransport reads the hub's `rooms ls` line for a room. When the room never connected and the hub holds it
 # over another transport than $transport, it answers that other transport, else $null. `rooms token` mints over the
-# transport the hub holds, so such an entry, left by a run that failed at the join, has to be added again. A room that
-# has connected is never answered here: it belongs to some machine.
+# transport the hub holds, so such an entry has to be added again. A room that has connected is never answered here.
 function Get-StaleHubTransport {
     param([string] $line, [string] $transport)
     if (-not $line -or $line -notmatch 'never connected') { return $null }
@@ -589,9 +527,8 @@ function Get-HubLog {
 
 # ── 1. reach the target and learn what it is ────────────────────────────────
 
-# THE PROBE HAS TO WORK BEFORE WE KNOW THE SHELL. `uname` answers on Linux and
-# macOS, and on Windows only when Git for Windows put one on PATH, which says
-# MINGW or MSYS. Anything else is tried as Windows.
+# The probe has to work before the shell is known. `uname` answers on Linux and macOS, and on Windows only when Git for
+# Windows put one on PATH, which says MINGW or MSYS. Anything else is tried as Windows.
 $script:remoteOS = $null
 $probe = & $Ssh @sshBase $Target 'uname -sm' 2>&1
 $probeCode = $LASTEXITCODE
@@ -631,10 +568,9 @@ Step 'os' 'ok' "$os $goarch $remoteHost"
 
 # ── the account, when one was asked for ─────────────────────────────────────
 
-# NEVER CREATES AN ACCOUNT. Making one needs admin, which provisioning runs without on purpose. -User names the
-# account the room must run as. Asked over the login this run already has, and when the account is not there it
-# prints the one command the operator runs and stops with 11. Provisioning runs AS the ssh login, so an account that
-# exists but is not that login is a mistake in the target, not something this can fix.
+# Never creates an account, because that needs admin. -User names the account the room must run as. When it is not there
+# this prints the one command the operator runs and stops with 11. An account that exists but is not the ssh login is a
+# mistake in the target.
 function Get-CreateAccountCommand {
     param([string] $os, [string] $user)
     switch ($os) {
@@ -663,11 +599,9 @@ function Test-Account {
 }
 if ($User) { Test-Account $User $false }
 
-# THE AGENTS ACCOUNT, for a machine added from now on (backlog 75). Once the state is read, a NEW machine, one with no
-# manifest and no room.json, must be provisioned as agents: the same check as -User, so a missing account prints the
-# command and stops with 11. A machine that already is a room is left alone, whatever account it runs under (sg3 on
-# claude), and -KeepAccount is the explicit opt-out for a new machine that is meant to run under its own login.
-# Returns $true for a new machine that is to get the shared folder.
+# A new machine, one with no manifest and no room.json, must be provisioned as agents: the same check as -User. A
+# machine that already is a room is left alone, and -KeepAccount opts out. Returns $true for a new machine that is to
+# get the shared folder.
 function Invoke-LocalAiCheck {
     if ($User) { return -not ($manifest -or $state.joinedroom) }
     if ($KeepAccount) { Step 'account' 'skip' '-KeepAccount, so the room runs as the ssh login and agents is not checked'; return $false }
@@ -762,8 +696,7 @@ done
 $st = Invoke-Remote $stateScript
 if ($st.Code -ne 0) { Fail 'state' 3 'could not read what the remote has' $st.Out }
 $state = ConvertFrom-KeyValue $st.Out
-# THE PREAMBLE HAS TO HAVE RUN, or nothing below can be trusted. With a BOM in front of the piped sh script its first
-# line (`A=...`) failed, the manifest was never found, and a room this script made read as one it did not put there.
+# The preamble has to have run, or a room this script made reads as one it did not put there.
 if ($state.preamble -ne 'ok') {
     Fail 'state' 3 'the remote script lost its first lines, so what it read cannot be trusted. a BOM or a remote profile in the way? try pwsh -NoProfile' $st.Out
 }
@@ -778,8 +711,8 @@ if ($state.joinedroom) {
     $joinedId = switch ($jt) { 'direct' { "direct:$($state.joinedhub)" } 'ziti' { "ziti:$($state.joinedservice)" } default { $jt } }
 }
 
-# THE TRANSPORT THIS ROOM JOINS OVER, chosen here and not with the hub above, because a rerun takes it from what the
-# remote already is (room.json, then the manifest). See Select-JoinTransport.
+# Chosen here and not with the hub above, because a rerun takes it from room.json, then the manifest. See
+# Select-JoinTransport.
 $joinedTransport = if ($state.joinedroom) { $jt } else { $null }
 $pick = Select-JoinTransport $hub.Transport ([bool] ($ZitiJwt -or $ZitiJwtCommand)) $joinedTransport "$($manifest.transport)"
 $transport = $pick.Transport
@@ -800,8 +733,7 @@ switch ($transport) {
     default { Fail 'hub' 1 "the hub links over $transport, which this script does not know" }
 }
 if ($pick.Why) { $says += " ($($pick.Why))" }
-# zrok takes most of a minute to let a new access dial a share, measured
-# 2026-09-28, so its default wait is longer.
+# zrok takes most of a minute to let a new access dial a share, so its default wait is longer.
 if ($transport -eq 'zrok' -and -not $PSBoundParameters.ContainsKey('AttachTimeout')) { $AttachTimeout = 180 }
 try {
     $h = Invoke-RestMethod -Uri "http://$HubAddr/_hub/health" -TimeoutSec 5
@@ -824,12 +756,10 @@ function Save-Manifest {
     if ($r.Code -ne 0) { Fail 'state' 3 'could not write the manifest' $r.Out }
 }
 
-# WHERE THE ROOM KEEPS ITS STATE, which is where `room join` wrote room.json:
-# $WORKTREE_ROOT/hub when WORKTREE_ROOT is set, else ~/.atrium (StateDir in
-# internal/daemon/daemon.go). A start whose environment differs from the join's
-# finds no room.json and does not come back as that room, so a restart has to
-# say which one to use. Get-StateDirs asks the remote which candidates hold a
-# room.json, and what WORKTREE_ROOT a login shell there would give.
+# Where the room keeps its state, which is where `room join` wrote room.json: $WORKTREE_ROOT/hub when WORKTREE_ROOT is
+# set, else ~/.atrium (StateDir in internal/daemon/daemon.go). A start whose environment differs from the join's finds
+# no room.json, so a restart has to say which to use. Get-StateDirs asks the remote which candidates hold a room.json,
+# and what WORKTREE_ROOT a login shell there would give.
 function Get-StateDirs {
     $ps = if ($os -eq 'windows') {
 @'
@@ -861,9 +791,8 @@ if [ -n "$w" ]; then probe w "$w/hub"; fi
     ConvertFrom-KeyValue (Invoke-Remote $ps).Out
 }
 
-# Resolve-StateDir picks the one to pin. The manifest's own record wins when it
-# still holds room.json. Otherwise the one directory that does. Two, or none,
-# is not guessed at.
+# Resolve-StateDir picks the one to pin. The manifest's own record wins when it still holds room.json. Otherwise the one
+# directory that does. Two, or none, is not guessed at.
 function Resolve-StateDir {
     param($sd)
     $found = @('a', 'w' | Where-Object { $sd["has_$_"] -eq 'True' } | ForEach-Object { $sd["dir_$_"] })
@@ -885,10 +814,9 @@ function Set-ManifestStateDir {
     }
 }
 
-# THE SHARED FOLDER, for a new machine (backlog 75): a local path that holds the repository clones, readable by the
-# operator's account and by agents. C:\Users\Public\atrium, /Users/Shared/atrium, /srv/atrium. Made when the ssh login
-# may, and when it may not (usually /srv on Linux) the step fails with the one command an administrator runs, exit 12,
-# having changed nothing. -Check only reports. Returns the path, or $null when there is to be none.
+# The shared folder, for a new machine: a local path that holds the repository clones, readable by the operator's
+# account and by agents. When the ssh login may not make it the step fails with the one command an administrator runs,
+# exit 12, having changed nothing. -Check only reports. Returns the path, or $null when there is to be none.
 function Invoke-SharedFolder {
     param([bool] $newMachine, [string] $account)
     if (-not $newMachine -or $NoSharedFolder) {
@@ -940,10 +868,9 @@ if [ -d "$d" ]; then if [ -w "$d" ]; then echo writable=True; else echo writable
     $dir
 }
 
-# THE ROOM'S OWN SETUP (`atrium room setup`, internal/roomspec): the work root, the tool caches, the room's folder settings and
-# the agent pack are made and judged by the room's atrium from a room.yaml built here (scripts/room-spec.ps1). Get-SetupYaml is
-# that spec, Invoke-RoomSetup runs it on the remote with --plan (reads, cannot write) or --apply, and Show-SetupRows prints what
-# it said as step lines, `todo` as a warn and `human` as a fail, followed by the lines an administrator runs.
+# The room's own setup (`atrium room setup`, internal/roomspec). Get-SetupYaml is the room.yaml, Invoke-RoomSetup runs
+# it on the remote with --plan (reads, cannot write) or --apply, and Show-SetupRows prints what it said as step lines,
+# `todo` as a warn and `human` as a fail, followed by the lines an administrator runs.
 function Get-SetupYaml {
     $n = if ($Name) { $Name } elseif ($manifest) { "$($manifest.name)" } else { ($remoteHost.ToLower() -replace '[^a-z0-9._-]', '-') -replace '^[^a-z0-9]+', '' }
     if (-not $n) { $n = 'room' }
@@ -970,12 +897,11 @@ $sharedDir = $null
 if (-not ($Remove -or $Restart -or $SmokeOnly)) {
     $newMachine = Invoke-LocalAiCheck
     $acctName = if ($User) { $User } else { 'agents' }
-    # THE WORK ROOT, from -WorkRoot, else the one a first run recorded. With one, it takes the place of the shared folder: the
-    # clones, reviews, hand-offs and caches all go under it, so there is no shared folder to make.
+    # The work root, from -WorkRoot, else the one a first run recorded. It takes the place of the shared folder.
     $workRoot = if ($WorkRoot) { $WorkRoot } elseif ($manifest -and $manifest.workroot) { "$($manifest.workroot)" } else { $null }
     if ($workRoot) {
-        # THIS machine's atrium judges the root for the room's operating system first, with no ssh and no disk, so a root that
-        # is relative, a drive root, a network path, the wrong kind for the OS or another user's home is refused here, before
+        # This machine's atrium judges the root for the room's operating system first, with no ssh and no disk, so a bad
+        # one is refused before
         # anything on the room is changed. The room's own atrium judges what only its disk can tell (links, short names).
         $vAcct = if ($User) { $User } elseif ($Target -match '^([^@]+)@') { $Matches[1] } else { '' }
         # a Windows profile of a local account carries the machine's name (al.SG3), so the login is given with it
@@ -983,10 +909,9 @@ if (-not ($Remove -or $Restart -or $SmokeOnly)) {
         $why = Test-WorkRootLocal $HubExe $os $workRoot $vAcct
         if ($why) { Fail 'work-root' 1 "$workRoot is refused: $why" }
         Step 'shared-folder' 'skip' "the work root $workRoot holds the clones, so there is no shared folder"
-        # THE ROOM'S OWN atrium judges the work root, so a machine that has one is asked first, with --plan, which cannot write:
-        # a parent folder the account cannot examine, or a root it cannot make, ends the run here with the lines an
-        # administrator runs and exit 13, before anything is changed. A machine with no atrium yet (or an older one with no
-        # `room setup`) is checked by the first run, which installs it and then asks.
+        # The room's own atrium judges the work root with --plan, which cannot write, so an unusable root ends the run
+        # with exit 13 before anything is changed. A machine with no atrium yet, or one with no `room setup`, is checked
+        # after the install.
         $pl = if ($state.binsha) { Invoke-RoomSetup 'plan' } else { $null }
         if ($pl -and $pl.Kind -eq 'ok') {
             if ($Check -or $pl.Code -ne 0) { Show-SetupRows $pl }
@@ -1007,7 +932,7 @@ if (-not ($Remove -or $Restart -or $SmokeOnly)) {
             else { Step 'agent-pack' 'warn' "$remoteHost has no atrium that runs 'room setup' yet, so the agent pack is installed by the first run" }
         }
         $sharedDir = Invoke-SharedFolder $newMachine $acctName
-        # THE ROOM'S git_root SETTING is written after the join, by `room set git_root` on the remote, while no room runs.
+        # git_root is written after the join, by `room set git_root` on the remote, while no room runs.
         if ($sharedDir -and $Check) { Step 'git-root' 'ok' "a run without -Check sets the room's git_root to $sharedDir (atrium room set git_root)" }
         if ($os -eq 'windows') {
             $hd = Get-WorkHintDetail (Invoke-Remote (Get-WorkHintScript)).Out
@@ -1025,16 +950,14 @@ if ($Remove) {
         Finish 0
     }
     $room = if ($Name) { $Name } else { $manifest.name }
-    # THE HUB IT JOINED, NOT JUST THE FIRST ONE FOUND, checked before anything
-    # is removed. With two hubs running the wrong one could have a room of the
-    # same name, and the right one would keep a row nobody can clear.
+    # The hub it joined, not just the first one found, checked before anything is removed. With two hubs running, the
+    # wrong one could have a room of the same name.
     if ($manifest.hub -and $manifest.hub -ne $hubId) {
         Fail 'hub' 1 "$room is a room of $($manifest.hub), and the hub found is $hubId. rerun with -HubAddr for that hub"
     }
     Step 'state' 'ok' "provisioned as $room"
 
-    # WHAT WAS THERE BEFORE IS KEPT. A flag the manifest does not have, from an
-    # older run, reads as "was there", so the doubt falls on keeping.
+    # What was there before is kept. A flag the manifest does not have reads as "was there".
     $pre = $manifest.pre
     $was = @{}
     foreach ($k in $preKeys) { $was[$k] = if ($null -eq $pre.$k) { $true } else { [bool] $pre.$k } }
@@ -1110,9 +1033,8 @@ if [ "$pre_bin" = False ]; then rm -f "$Bin"; fi
 if [ "$pre_bindir" = False ]; then rmdir "$(dirname "$Bin")" 2>/dev/null || true; fi
 '@
     }
-    # THE CONTROL SERVER THIS SCRIPT REGISTERED, first, while claude and the
-    # binary are both still there. Its own call: the clean-up script is near
-    # the length a Windows command line can carry.
+    # The control server this script registered goes first, while claude and the binary are both still there. Its own
+    # call, because the clean-up script is near the length a Windows command line can carry.
     if ($manifest.mcpadded) {
         $mr = if ($os -eq 'windows') {
             "`$ErrorActionPreference = 'Continue'`nif (Get-Command claude -ErrorAction SilentlyContinue) { & claude mcp remove --scope user atrium-control 2>&1 | Out-Null; 'mcp=removed' }"
@@ -1124,15 +1046,14 @@ if [ "$pre_bindir" = False ]; then rmdir "$(dirname "$Bin")" 2>/dev/null || true
         if ($mk.mcp) { Step 'mcp' 'done' 'removed atrium-control from claude' }
         else { Step 'mcp' 'skip' 'claude is not there to remove it from' }
     }
-    # THE MCP CONFIG FILE this script wrote, when there was none before it.
+    # The MCP config file this script wrote, when there was none before it.
     if ($manifest.mcpfile) {
         $mf = if ($os -eq 'windows') { "Remove-Item -Force (Join-Path `$A 'mcp.json') -ErrorAction SilentlyContinue`n'mcp=removed'" }
               else { "rm -f `"`$A/mcp.json`"`necho mcp=removed" }
         $mk = ConvertFrom-KeyValue (Invoke-Remote $mf).Out
         if ($mk.mcp) { Step 'mcp' 'done' 'removed the mcp.json this script wrote' }
     }
-    # THE LOGON TASK, its own call, because the clean-up script below is near the
-    # length a Windows command line can carry.
+    # The logon task, its own call, because of the length a Windows command line can carry.
     $svcGone = $false
     if ($os -eq 'windows' -and $hadAutostart -and -not $was['service']) {
         $sr = Invoke-Remote "if (Get-AT) { `$null = Sch /End /TN atrium; `$null = Sch /Delete /TN atrium /F; 'service=removed' }"
@@ -1149,10 +1070,8 @@ if [ "$pre_bindir" = False ]; then rmdir "$(dirname "$Bin")" 2>/dev/null || true
     if ($gone) { Step 'runners' 'done' "removed $($gone -join ', ')" }
     if ($kv.path) { Step 'path' 'done' ($kv.path -replace '^removed', 'removed') }
     Step 'files' 'done' $kv.files
-    # THE FOLDER LIST IS NOT UNDONE. It is a setting in the room's database, which goes with the database when this script
-    # made it and is the operator's own when it did not, and the trust is claude's, in the account's ~/.claude.json.
-    # `atrium room folders` has no verb to take a folder out, and removing a folder's trust could hide a dialog the
-    # operator had answered themselves.
+    # The folder list is not undone: it goes with the database when this script made it, and is the operator's own when
+    # it did not. The trust is claude's, and removing it could hide a dialog the operator had answered.
     if (@($manifest.allowed_folders | Where-Object { $_ }).Count) {
         Step 'folders' 'skip' "left alone: $(@($manifest.allowed_folders) -join ', ') stay in the room's list if its database stays, and claude's trust for them stays in ~/.claude.json"
     }
@@ -1166,8 +1085,7 @@ if [ "$pre_bindir" = False ]; then rmdir "$(dirname "$Bin")" 2>/dev/null || true
     if ($manifest.workroot) { Step 'work-root' 'skip' "left alone: $($manifest.workroot) and the cache settings (.npmrc, go env, pip, CARGO_HOME) stay, they hold the account's work" }
     if ($manifest.agentpack) { Step 'agent-pack' 'skip' 'left alone: the agents and skills stay in each runner folder (~/.claude, ~/.codex, ~/.gemini), where the account may have added to them' }
 
-    # A ROOM HEARD FROM IN THE LAST TWENTY SECONDS IS NOT REMOVED, even forced,
-    # so wait for the hub to stop hearing from it.
+    # The hub does not remove a room heard from in the last twenty seconds, even forced, so wait for it to stop hearing.
     if (Get-HubRoom $room) {
         $deadline = (Get-Date).AddSeconds(45)
         do {
@@ -1180,7 +1098,7 @@ if [ "$pre_bindir" = False ]; then rmdir "$(dirname "$Bin")" 2>/dev/null || true
     } else {
         Step 'hub' 'skip' "the hub has no room called $room"
     }
-    # THE NETWORK'S HALF IS THE OPERATOR'S, the same way it was given.
+    # The network's half is the operator's, the same way it was given.
     if ($manifest.transport -eq 'ziti') {
         Step 'overlay' 'warn' "the ziti identity for $room is still on your network. delete it there, for example: ziti edge delete identity $room"
     }
@@ -1189,15 +1107,10 @@ if [ "$pre_bindir" = False ]; then rmdir "$(dirname "$Bin")" 2>/dev/null || true
 
 # ── 12 and 13, the last two steps ───────────────────────────────────────────
 
-# DEFINED HERE, AHEAD OF STEP 4, so -SmokeOnly can run them against a room that
-# is already provisioned without reaching the steps between, any of which can
-# restart it. They are called at the end of the file in a full run.
+# Defined ahead of step 4, so -SmokeOnly can run them against a room already provisioned without reaching the steps
+# between, any of which can restart it.
 
-# ALLOWED FOLDERS, the helpers. The step itself (Invoke-AllowedFolders) runs in a full run only, and the smoke below
-# reads the room's list too, so these are defined here for -SmokeOnly.
-#
-# Get-FolderScript (room-folders.ps1) builds the text and Invoke-Remote runs it, so the verb goes through the same path
-# as every other remote step, with sh on macOS and Linux.
+# The allowed-folders helpers. Get-FolderScript (room-folders.ps1) builds the text and Invoke-Remote runs it.
 function Invoke-RoomFolders {
     param([string[]] $verbArgs)
     Invoke-Remote (Get-FolderScript $os $verbArgs)
@@ -1238,15 +1151,13 @@ function Get-FolderRemoteHome {
 
 # 11c. folders: the folders atrium may launch in
 #
-# THE ROOM'S LIST AND CLAUDE'S TRUST FOR EACH, set by `atrium room folders allow`, so a launch never meets the "do you
-# trust this folder" dialog nobody answers. A card on sg3 sat at one. See docs/backlog/fabric/f-new-allowed-folders.md.
+# The room's list and claude's trust for each, set by `atrium room folders allow`, so a launch never meets the trust
+# dialog.
 #
-# NEVER A FAILURE. A room with no list works as it did, it just does not bound its launches, so every way this goes
-# wrong is a `warn` that carries the command to run by hand: an atrium without the verb, a folder the room skips (home,
-# a filesystem root, missing), a room that did not answer.
+# Never a failure: a room with no list works, it just does not bound its launches. So everything that goes wrong is a
+# `warn` that carries the command to run by hand.
 #
-# A RERUN CHANGES NOTHING unless -AllowedFolders is given, the way a rerun keeps the autostart mode. The default list is
-# for a new provision only, and an explicit one adds to what the manifest records.
+# A rerun changes nothing unless -AllowedFolders is given, and then it adds to what the manifest records.
 function Invoke-AllowedFolders {
     $explicit = $AllowedFolders.Count -gt 0
     if (-not $explicit -and -not $freshManifest) {
@@ -1264,8 +1175,7 @@ function Invoke-AllowedFolders {
         try { $wtr = (Get-StateDirs).wtr } catch { }
         if ($wtr -and $os -eq 'windows') { $wtr = $wtr -replace '\\', '/' }
         $dirs = @(Get-DefaultFolders $clonePath $wtr)
-        # THE WORKTREES FOLDER IS MADE HERE, since nothing has made a worktree yet and the room skips a folder that is
-        # not there.
+        # The worktrees folder is made here, because the room skips a folder that is not there.
         if ($clonePath) {
             $wt = (Get-DefaultFolders $clonePath $null)[1]
             $mk = if ($os -eq 'windows') { "New-Item -ItemType Directory -Force -Path $(Quote-Ps ($wt -replace '/', '\')) | Out-Null" } else { "mkdir -p $(Quote-Sh $wt)" }
@@ -1331,13 +1241,8 @@ function Invoke-AllowedFolders {
 
 # 12. is claude signed in
 #
-# `claude auth status` ANSWERS WITHOUT A PROMPT, in JSON, and says loggedIn. It
-# is run the way the room runs claude: through a login shell on Unix.
-#
-# NEVER A FAILURE. A room that is not signed in still works, it only needs a
-# person. So this says the exact command and goes on. It never carries, copies
-# or reads a credential: the answer is read from the CLI, and the sign-in is
-# done by the operator, at a terminal, with their own browser.
+# `claude auth status` answers without a prompt, in JSON. It is run the way the room runs claude: through a login shell
+# on Unix. Never a failure: this says the exact command and goes on. It never carries, copies or reads a credential.
 function Test-ClaudeAuth {
     $authState = 'na'
     if (@($Runners + $Install) -contains 'claude') {
@@ -1389,17 +1294,11 @@ echo "json=$(printf '%s' "$o" | base64 | tr -d '\n')"
 
 # 13. smoke: a claude worker on the room that talks back
 #
-# THE PROOF THE ROOM CAN DO ITS JOB. It starts a small, lean claude card on the
-# new room through the hub, gives it a nonce, and reads the card back from the
-# hub until its report holds that nonce. The script decides pass or fail from
-# what it reads itself, never from what anybody says. The card is then exited
-# and checked to have left.
+# It starts a small, lean claude card on the new room through the hub, gives it a nonce, and reads the card back from
+# the hub until its report holds that nonce. The card is then exited and checked to have left. The prompt asks for no
+# gated tool, because a permission prompt would stall the card.
 #
-# ATRIUM-CONTROL CALLS ONLY. A permission prompt on the smoke card would go to
-# the human board and stall it, so the prompt asks for no gated tool.
-#
-# Skipped when there is nothing it could prove: -NoSmoke, claude not a runner
-# here, or claude not signed in (which auth already said, with the command).
+# Skipped when there is nothing it could prove: -NoSmoke, claude not a runner here, or claude not signed in.
 function Invoke-Smoke {
     param([string] $authState)
     if ($NoSmoke) { Step 'smoke' 'skip' '-NoSmoke'; return }
@@ -1442,10 +1341,9 @@ function Invoke-SmokeCase {
     function Get-SmokeCwd {
         if ($SmokeCwd) { return $SmokeCwd }
         if ($script:clonePath) { return $script:clonePath }
-        # -SMOKEONLY MAKES NO CLONE, but room-git init left this repository a remote
-        # named for the room, and its url is the clone's path there. NEVER THE
-        # HOME: item 67 refuses to start a card in it, so the last resort is
-        # ~/.atrium/smoke, which is made on the remote when it is missing.
+        # -SmokeOnly makes no clone, but room-git init left this repository a remote named for the room, and its url is
+        # the clone's path there. The last resort is ~/.atrium/smoke, made when missing, because the room refuses to
+        # start a card in the home.
         $url = & git -C (Split-Path $PSScriptRoot) remote get-url $Name 2>$null
         if ($LASTEXITCODE -eq 0 -and $url) {
             $url = "$url".Trim()
@@ -1461,17 +1359,15 @@ function Invoke-SmokeCase {
     $nonce = -join ((1..8) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
     $me = $env:ATRIUM_AGENT_NAME; $myRoom = $env:ATRIUM_ROOM; $myCard = $env:ATRIUM_TASK_ID
     $to = $SmokeTo
-    # A BARE HANDLE IS NOT FOUND FROM THE OTHER ROOM: the smoke worker runs on the
-    # remote, and only `name@room` reaches back across the hub to this side.
+    # The smoke worker runs on the remote, and only `name@room` reaches back across the hub to this side.
     if ($to -and $to -notmatch '@' -and $myRoom) { $to = "$to@$myRoom" }
     if (-not $to -and $me -and $myRoom) { $to = "$me@$myRoom" }
     $cwd = Get-SmokeCwd
     if (-not $cwd) { Step $step 'fail' "could not resolve a folder on $Name to run in. pass -SmokeCwd"; return $false }
 
-    # INSIDE THE ROOM'S LIST, or the room refuses the card and the smoke fails for a reason that is not a fault. The
-    # default folder is the clone, which the list holds. A folder that is not (a room whose list was set by hand) moves
-    # to the first allowed folder, and a -SmokeCwd that is not is the operator's to fix: say so rather than hit a refusal.
-    # Only an enforced list counts, and the check is on the text of the paths, so a symlink can make it wrong.
+    # Inside the room's list, or the room refuses the card. The default folder moves to the first allowed one, and a
+    # -SmokeCwd outside the list is the operator's to fix. Only an enforced list counts, and the check is on the text of
+    # the paths, so a symlink can make it wrong.
     $fl = Get-RoomFolderList
     if ($fl.Ok -and $fl.Enforced -and $fl.Roots.Count -and -not (Test-UnderFolders $cwd $fl.Roots ($os -ne 'linux'))) {
         $roots = $fl.Roots -join ', '
@@ -1484,15 +1380,11 @@ function Invoke-SmokeCase {
     }
 
     $said = "smoke ok $Name $nonce"
-    # THE TITLE CARRIES THE NONCE: a card's wire name comes from its title, and a
-    # launch onto a name that already exists re-prompts THAT card. A fixed title
-    # met the previous run's card, whose recap held the previous nonce.
+    # The title carries the nonce, because a card's wire name comes from its title and a launch onto a name that exists
+    # re-prompts that card.
     if ($runner -eq 'codex') {
-        # THE ROUND TRIP CODEX CAN MAKE: it has no atrium-control tools, so it runs
-        # `atrium finish`, which lands the nonce in the card's recap. Not lean
-        # (lean is claude only). Model and effort are the row's own defaults, with
-        # effort low: the row takes both, and the cheapest that works is the
-        # smallest thinking, not a named model that an account may not have.
+        # codex has no atrium-control tools, so it runs `atrium finish`, which lands the nonce in the card's recap. Not
+        # lean (lean is claude only). Low effort and no named model, because an account may not have it.
         $prompt = "This is an automated smoke test of the room $Name. Run exactly this one shell command and then stop: atrium finish `"$nonce`""
         $body = [ordered]@{
             harness = 'codex'; cwd = $cwd; title = "smoke: $Name codex $nonce"; prompt = $prompt
@@ -1509,24 +1401,18 @@ function Invoke-SmokeCase {
     $body = [ordered]@{
         harness = 'claude'; cwd = $cwd; title = "smoke: $Name claude $nonce"; prompt = $prompt
         tags = @('atrium:smoke'); lean = $true
-        # SONNET, NOT HAIKU. Claude Code's auto mode does not run on Haiku, so a
-        # Haiku card falls back to asking, and nobody answers. Seen on sg3: a
-        # Sonnet worker went through while the Haiku smoke card stalled.
+        # Not Haiku: Claude Code's auto mode does not run on it, so the card would ask, and nobody answers.
         model = 'claude-sonnet-5-5'; effort = 'low'
-        # CLAUDE CODE ASKS BEFORE AN MCP TOOL'S FIRST CALL, at a prompt in the
-        # card's own terminal that nobody is watching. Seen on sg3: the card sat
-        # at "Do you want to proceed?" on atrium_say until it was exited. The two
-        # tools are allowed for this card only. The room's own settings are not
-        # touched, and a worker that is not a smoke card still asks.
+        # Claude Code asks before an MCP tool's first call, at a prompt nobody is watching, so the two tools are allowed
+        # for this card only.
         #
-        # ONE ARGUMENT, WITH =. --allowedTools takes any number of values, so as
-        # two arguments it also swallowed the prompt that follows it, and the
-        # card came up at an empty input line with nothing to do. Seen on sg3.
+        # One argument, with =, because --allowedTools takes any number of values and would swallow the prompt that
+        # follows it.
         args = @('--allowedTools=mcp__atrium-control__atrium_say,mcp__atrium-control__atrium_done')
     }
     }
-    # WHO LAUNCHED IT, so the report lands on the caller's card. A launcher on
-    # another room is `me@room`, and its card `room~id`.
+    # Who launched it, so the report lands on the caller's card. A launcher on another room is `me@room`, and its card
+    # `room~id`.
     if ($me -and $myRoom) { $body.spawned_by = "$me@$myRoom" }
     if ($myRoom -and $myCard) { $body.spawned_by_id = "$myRoom~$myCard" }
 
@@ -1537,9 +1423,7 @@ function Invoke-SmokeCase {
         $card = Invoke-RestMethod -Method Post -Uri "http://$HubAddr/v1/launch" -Headers $hdr `
             -ContentType 'application/json' -Body ($body | ConvertTo-Json -Depth 5) -TimeoutSec 60
     } catch {
-        # THE BODY SAYS WHY. The room answers every launch failure 400 with the
-        # reason in the body, and the exception message alone is only "400 (Bad
-        # Request)". Seen on m1mini straight after a restart, and not explainable.
+        # The room answers every launch failure 400 with the reason in the body.
         $why = "$($_.ErrorDetails.Message)".Trim()
         $smokeErr = "the hub would not launch it: $($_.Exception.Message)" + $(if ($why) { " $why" } else { '' })
     }
@@ -1557,9 +1441,7 @@ function Invoke-SmokeCase {
             } catch { }
         }
         $took = [int]((Get-Date) - $t0).TotalSeconds
-        # WHAT THE CARD SHOWS, read before it is exited, so a smoke that did not report says why instead of only that it
-        # did not. Seen on sgg: claude answered at once that it had no atrium_say or atrium_done, because the mcp step had
-        # not run on a provision that stopped early, and the card then sat done, reporting nothing.
+        # What the card shows, read before it is exited, so a smoke that did not report says why.
         $screen = @()
         if (-not $reported) {
             try {
@@ -1567,7 +1449,7 @@ function Invoke-SmokeCase {
                 $screen = @("$txt" -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 14)
             } catch { }
         }
-        # EXITED WHATEVER HAPPENED, so a smoke card never lingers on the room.
+        # Exited whatever happened, so a smoke card never lingers on the room.
         try { Invoke-RestMethod -Method Post -Uri "http://$HubAddr/v1/tasks/$id/exit" -Headers $hdr -TimeoutSec 15 | Out-Null } catch { }
         $left = $false
         $t1 = Get-Date
@@ -1604,13 +1486,12 @@ function Invoke-SmokeCase {
     $true
 }
 
-# The gate, from outside: a card whose cwd is OUTSIDE the room's list must be refused, with an error that names the
+# The gate, from outside: a card whose cwd is outside the room's list must be refused, with an error that names the
 # allowed folders. It runs once per run, after a smoke card has reported, and only when `folders list --json` says the
-# list is enforced, so a room without the verb or without a list prints `smoke-outside skip <reason>`.
+# list is enforced.
 #
-# THE OUTSIDE FOLDER is the remote home, else the filesystem root when the home is inside the list. A card that is
-# launched all the same is exited, whatever else happens, so this never leaves one running, and that is the one result
-# here that fails: the gate did not hold. Anything else unexpected is a `warn`.
+# The outside folder is the remote home, else the filesystem root when the home is inside the list. A card that is
+# launched all the same is exited and fails the step. Anything else unexpected is a `warn`.
 function Invoke-SmokeOutside {
     param([string] $runner, $body, $hdr, [string] $nonce)
     if ($script:smokeOutsideDone) { return $true }
@@ -1664,9 +1545,8 @@ function Invoke-SmokeOutside {
     $true
 }
 
-# Is codex signed in there. `codex login status` answers without a prompt. There
-# is no runner-setup adapter for codex, so the hub cannot say, and this is the
-# only check. Returns ok, no, missing or unknown. Unknown goes on to the smoke
+# Is codex signed in there. `codex login status` answers without a prompt. Returns ok, no, missing or unknown. Unknown
+# goes on to the smoke
 # card, whose own outcome is then the answer.
 function Test-CodexLogin {
     $cs = if ($os -eq 'windows') {
@@ -1713,9 +1593,7 @@ if (-not $manifest) {
     Fail 'state' 6 "one room per machine, and this one is already the room $was. -Remove it first to make it $Name of $hubId"
 }
 
-# -SMOKEONLY STOPS HERE, before anything is written. Everything above only
-# reads, and every step below could restart the room: a new binary, a join, an
-# autostart. So a room that is in use can be smoke tested and nothing else.
+# -SmokeOnly stops here, because every step below could restart the room.
 if ($SmokeOnly) {
     if (-not $manifest) { Fail 'state' 6 "-SmokeOnly is for a room this script provisioned, and $Target has no manifest" }
     Step 'state' 'ok' "provisioned before as $($manifest.name). -SmokeOnly, so nothing on it is changed"
@@ -1725,12 +1603,8 @@ if ($SmokeOnly) {
 
 # ── -Restart ────────────────────────────────────────────────────────────────
 #
-# STOP, THEN START, NEVER A KILL. `atrium stop` winds the room down (supervised
-# runners get ten seconds), and a bare kill would take every runner's pseudo
-# terminal with it. Nothing is stopped without -Yes: without it this prints what
-# it would do and exits 0 having changed nothing. It never registers, enables
-# or disables anything, so a supervised room is started by the verb its own
-# supervisor has, and a detached one the way provision starts one.
+# `atrium stop`, then start, never a kill, because a kill would take every runner's pseudo terminal with it. Without
+# -Yes this prints what it would do and exits 0. It never registers, enables or disables anything.
 #
 #   restart-mode   how the room was started, and the state directory it pins
 #   restart-cards  the live cards, and which of them block
@@ -1868,7 +1742,7 @@ echo closed=1
     if (-not $ok) { Fail 'stop' 3 "the room's ports $portsText did not all close in 40s. it was not killed: look at ~/.atrium/room/room.log, then stop it by hand" $r.Out }
     Step 'stop' 'done' "atrium stop, ports $portsText closed"
 
-    # A TASK STILL READING Running IGNORES /Run (IgnoreNew), so wait for it.
+    # A task still reading Running ignores /Run (IgnoreNew), so wait for it.
     if ($kind -eq 'task-logon') {
         $tw = @'
 $end = (Get-Date).AddSeconds(30)
@@ -1962,8 +1836,8 @@ if ($up) { 'start=done' } else { 'start=fail the task did not bring the room up 
         else { $rowsNote = "runner rows intact ($($rowsAfter -join ', '))" }
     }
     Step 'attach' 'ok' "$Name on the hub since $(([datetime] $seen.since).ToString('HH:mm:ss')), host $($seen.host), build $($seen.version). $rowsNote"
-    # THE ONE WRITE, and only after a restart that worked: the state directory
-    # this resolved, for a manifest that did not have it.
+    # The one write, and only after a restart that worked: the state directory this resolved, for a manifest that did
+    # not have it.
     if (-not $manifest.statedir) {
         $manifest | Add-Member -NotePropertyName statedir -NotePropertyValue $pin.Dir -Force
         Save-Manifest
@@ -1991,11 +1865,8 @@ if (-not $manifest) {
 }
 $manifest.hub = $hubId
 $manifest.transport = $transport
-# Autostart, once installed, stays until -Remove.
-#
-# THE DEFAULT APPLIES TO A NEW PROVISION ONLY. A machine with a manifest keeps the mode the manifest records, so a
-# rerun on a room that was provisioned without autostart does not start registering one. -Autostart on such a rerun
-# still means what it says.
+# Autostart, once installed, stays until -Remove. The default applies to a new provision only: a machine with a manifest
+# keeps the mode it records, unless -Autostart is given.
 $hadAutostartBefore = [bool] $manifest.autostart
 $useAutostart = $Autostart -or $hadAutostartBefore -or ($freshManifest -and -not $NoAutostart)
 $manifest.autostart = $useAutostart
@@ -2016,8 +1887,7 @@ function Get-Release {
     } catch {
         $code = $_.Exception.Response.StatusCode.value__
         if ($code -eq 404) {
-            # NO RELEASE, AND A CHECKOUT AROUND THE SCRIPT: build from it, so the
-            # one command needs no flags. A named -Version is never swapped for it.
+            # No release, and a checkout around the script: build from it. A named -Version is never swapped for it.
             if ($inCheckout -and -not $Version) {
                 Step 'fetch' 'warn' 'dovholuknf/atrium has no release on GitHub, so this builds atrium from the checkout the script is in'
                 return $null
@@ -2094,8 +1964,7 @@ if ($state.binsha -eq $sha) {
     $remoteNew = if ($os -eq 'windows') { '.atrium/bin/atrium.exe.new' } else { '.local/bin/atrium.new' }
     $c = Copy-ToRemote $Binary $remoteNew
     if ($c.Code -ne 0) { Fail 'binary' 3 'scp failed' $c.Out }
-    # A RUNNING ROOM IS WOUND DOWN FIRST, so the new build is what runs next.
-    # On Windows a running exe cannot be replaced at all. Step 7 starts it.
+    # A running room is wound down first, because a running exe on Windows cannot be replaced. Step 7 starts it.
     $swap = if ($os -eq 'windows') {
 @'
 if (Test-Path $Bin) {
@@ -2130,9 +1999,8 @@ chmod +x "$Bin.new" && mv -f "$Bin.new" "$Bin" && "$Bin" version
     Step 'binary' 'done' "$where, $((($r.Out | Select-Object -First 1) -replace '\s+', ' ').Trim())"
 }
 
-# THE TOOLCHAIN: go (the version in go.mod), Git for Windows with its bash, pwsh and node, into the remote user's home,
-# so a worker there can build atrium and run the tests. room-toolchain.ps1 treats MinGit (no bash) as missing. The room
-# reads PATH once at start, so it runs BEFORE the join and the start, and a room that was already up needs `atrium stop` and a start to see what this installed.
+# The toolchain: go (the version in go.mod), Git for Windows with its bash, pwsh and node, into the remote user's home.
+# The room reads PATH once at start, so it runs before the join and the start.
 if ($NoToolchain) {
     Step 'toolchain' 'skip' '-NoToolchain'
 } else {
@@ -2145,8 +2013,7 @@ if ($NoToolchain) {
 if ($state.joinedroom -eq $Name -and $joinedId -eq $hubId) {
     Step 'join' 'ok' "already joined as $Name over $transport"
 } else {
-    # THE OVERLAY'S CREDENTIAL FIRST, before anything is minted, because it is
-    # the one thing this script cannot make.
+    # The overlay's credential first, before anything is minted, because it is the one thing this script cannot make.
     $jwt = $null
     if ($transport -eq 'ziti') {
         if ($ZitiJwt) {
@@ -2176,9 +2043,8 @@ if ($state.joinedroom -eq $Name -and $joinedId -eq $hubId) {
         Step 'overlay' 'ok' "$Target has a zrok environment"
     }
 
-    # A NAME ALREADY IN USE ON THE HUB is reused only when nothing ever joined
-    # with it. One that has connected belongs to some machine, and a second
-    # machine under the same name would be two rooms the hub thinks are one.
+    # A name already in use on the hub is reused only when nothing ever joined with it. One that has connected belongs
+    # to some machine.
     $line = Get-HubRoom $Name
     if ($line -and $line -notmatch 'never connected') {
         Fail 'join' 4 "the hub already has a room called $Name that has connected before. pass -Name, or remove it: atrium rooms rm $Name --force" @($line)
@@ -2204,10 +2070,8 @@ if ($state.joinedroom -eq $Name -and $joinedId -eq $hubId) {
     $token = ($t.Out | Where-Object { $_.Trim() } | Select-Object -Last 1).Trim()
     if ($t.Code -ne 0 -or -not $token) { Fail 'join' 4 "the hub would not mint a join string for $Name" $t.Out }
 
-    # THE JWT TRAVELS AS A FILE, never as an argument. On Unix it goes on the
-    # script's stdin into a 0600 file; on Windows it is copied with scp. The
-    # join reads it, enrolls it with a key made on the remote, and it is
-    # deleted there whatever happened.
+    # The JWT travels as a file, never as an argument. On Unix it goes on the script's stdin into a 0600 file, and on
+    # Windows it is copied with scp. It is deleted there whatever happened.
     if ($os -eq 'windows') {
         $zflag = ''
         if ($jwt) {
@@ -2219,15 +2083,14 @@ if ($state.joinedroom -eq $Name -and $joinedId -eq $hubId) {
             if ($c.Code -ne 0) { Fail 'join' 4 'could not copy the JWT over' $c.Out }
             $zflag = " --openziti (Join-Path `$P 'enroll.jwt')"
         }
-        # CONTINUE, because Windows PowerShell with Stop turns the first line
-        # a native command writes to stderr, here the join's own log, into a
+        # Continue, because Windows PowerShell with Stop turns the first line a native command writes to stderr into a
         # terminating error.
         $js = "`$ErrorActionPreference = 'Continue'`n" +
               "`$rc = 1`n" +
               "try { & `$Bin room join $(Quote-Ps $token)$zflag --no-run 2>&1 | ForEach-Object { `"`$_`" }; `$rc = `$LASTEXITCODE } " +
               "finally { Remove-Item (Join-Path `$P 'enroll.jwt') -Force -ErrorAction SilentlyContinue }`n" +
-              # THE BINARY'S OWN EXIT CODE. Windows PowerShell would otherwise exit 1
-              # for any stderr line, which is where the join logs.
+              # The binary's own exit code. Windows PowerShell would otherwise exit 1 for any stderr line, which is
+              # where the join logs.
               "exit `$rc"
     } else {
         $js = ''
@@ -2248,19 +2111,17 @@ if ($state.joinedroom -eq $Name -and $joinedId -eq $hubId) {
     if ($replaced) { $detail += ". the hub's entry for it over $replaced, which never connected, was added again over $transport" }
     Step 'join' 'done' $detail
 }
-# WHERE THE JOIN WROTE room.json, kept for -Restart (see Get-StateDirs).
+# Where the join wrote room.json, kept for -Restart (see Get-StateDirs).
 Set-ManifestStateDir
 
-# THE ROOM'S git_root, so its clones are looked for under the shared folder. Before any start: `room set` refuses a database
-# a running room holds, and makes the database when the room has never run. A refusal is a warn with the command to run,
-# since the clones still work from the shared folder through room-git.ps1 -GitRoot.
-# A RUNNING ROOM CANNOT BE SET, so a rerun (the state read found the room up) READS the settings it serves instead and says
-# `ok` when they are what they should be. git_root is the one the room does not serve, so it is compared with what the
-# manifest recorded the first run set. A difference is a warn carrying the command to run once the room is stopped.
-# THE ROOM'S scm_root, so a pasted link has somewhere to clone to and the hub's placement never finds a room that
-# cannot. The shared folder or the work root's git folder when there is one, else ~/git. Set always: a room with none
-# answers no_scm_root and is passed over. The room also falls back to ~/git by itself when that folder exists, so this is
-# the record of the choice. A work root also sets reviews_root and context_handoff_dir, so nothing else lands on C:.
+# git_root, so the room's clones are looked for under the shared folder. Before any start, because `room set` refuses a
+# database a running room holds. A rerun that finds the room up reads the settings it serves instead, and git_root,
+# which the room does not serve, is compared with the manifest. A difference is a warn carrying the command to run once
+# the room is stopped.
+#
+# scm_root, so a pasted link has somewhere to clone to: a room with none answers no_scm_root and is passed over. The
+# shared folder or the work root's git folder when there is one, else ~/git. A work root also sets reviews_root and
+# context_handoff_dir.
 $scm = if ($sharedDir) { $sharedDir } else { '~/git' }
 $want = [ordered]@{}
 if ($sharedDir) { $want['git_root'] = $sharedDir }
@@ -2269,10 +2130,9 @@ if ($workRoot) { $want['reviews_root'] = (Format-WorkPath $workRoot) + '/reviews
 $served = @{ scm_root = 'git_scm_root'; reviews_root = 'reviews_root'; context_handoff_dir = 'context_handoff_dir' }
 $stepOf = @{ git_root = 'git-root'; scm_root = 'scm-root'; reviews_root = 'reviews-root'; context_handoff_dir = 'handoff-dir' }
 $have = $null; $setNow = @()
-# WITH A WORK ROOT the room's own `atrium room setup --apply` does the lot, here, after the join and before any start: it makes the
-# root and its folders, points the tool caches at it, sets the four settings above (a running room cannot be set, and that
-# is a warn row carrying the command), and installs the agent pack. The pack's source is THIS machine's clone of the hub's
-# mirror, sent as a tarball, because the room's /git/hub forwarder is tokenized per card and no card exists yet.
+# With a work root the room's own `atrium room setup --apply` does it all, after the join and before any start: the root
+# and its folders, the tool caches, the four settings above, and the agent pack. The pack's source is this machine's
+# clone of the hub's mirror, sent as a tarball, because the room's /git/hub forwarder is tokenized per card.
 $packSent = $false; $packCommit = $null; $script:packRunners = $null
 if ($workRoot -or -not $NoAgentPack) {
     if (-not $NoAgentPack) {
@@ -2369,10 +2229,8 @@ $triple = switch ("$os/$goarch") {
 }
 $sources = @{
     claude = if ($os -eq 'windows') { 'https://claude.ai/install.ps1' } else { 'https://claude.ai/install.sh' }
-    # THE PACKAGE, NOT THE BARE BINARY. codex-<triple> is the one executable, and
-    # codex needs codex-code-mode-host beside it, plus codex-resources and
-    # codex-path. codex-package-<triple>.tar.gz holds all of them in the layout
-    # codex looks for (bin/, codex-resources/, codex-path/).
+    # The package and not the bare binary, because codex needs codex-code-mode-host, codex-resources and codex-path
+    # beside it.
     codex  = "https://github.com/openai/codex/releases/latest/download/codex-package-$triple.tar.gz"
     opencode = 'https://registry.npmjs.org/opencode-ai'
     crush    = 'https://registry.npmjs.org/@charmland/crush'
@@ -2419,13 +2277,10 @@ if (-not (Test-Path `$b)) { `$o; exit 1 }
 if (-not `$preb) { "installed=`$b" }; if (-not `$pres -and (Test-Path `$s)) { "installed=`$s" }
 "path=`$b"
 "@ }
-            # CODEX NEEDS ITS HELPERS BESIDE IT (see $sources). With node and npm
-            # on the PATH, npm's own package puts them where they belong, in the
-            # user's own folder (the prefix is ~\.local\bin, so the shims land on
-            # the PATH this script already manages). Without, the whole package
-            # goes to ~\.local\share\codex\<version> and codex.cmd in ~\.local\bin
-            # calls into it. A .cmd and not a copy of codex.exe, because codex
-            # finds its resources relative to where its own exe really is.
+            # codex needs its helpers beside it (see $sources). With node and npm on the PATH, npm's own package puts
+            # them in the user's own folder (the prefix is ~\.local\bin). Without, the whole package goes to
+            # ~\.local\share\codex\<version> and codex.cmd in ~\.local\bin calls into it, because codex finds its
+            # resources relative to its own exe.
             'codex' { return ((@'
 $ErrorActionPreference = 'Continue'; $ProgressPreference = 'SilentlyContinue'
 $d = Join-Path $HOME '.local\bin'; New-Item -ItemType Directory -Force $d | Out-Null
@@ -2474,14 +2329,11 @@ if [ `$preb = 0 ]; then echo "installed=`$b"; fi
 if [ `$pres = 0 ] && [ -e "`$s" ]; then echo "installed=`$s"; fi
 echo "path=`$b"
 "@ }
-            # CODEX NEEDS ITS HELPERS BESIDE IT (see $sources). With node and npm
-            # on a login shell's PATH, npm installs @openai/codex into ~/.local,
-            # the user's own prefix, never sudo and never the system one. Without,
-            # the whole release package goes to ~/.local/share/codex/<version>
-            # and ~/.local/bin/codex is a two-line wrapper that execs into it: a
-            # wrapper and not a symlink, because codex finds its resources
-            # relative to where its own executable really is. HOME comes from the
-            # environment, so a test can point it at a throwaway folder.
+            # codex needs its helpers beside it (see $sources). With node and npm on a login shell's PATH, npm installs
+            # @openai/codex into ~/.local, never with sudo. Without, the whole release package goes to
+            # ~/.local/share/codex/<version> and ~/.local/bin/codex is a wrapper that execs into it, because codex finds
+            # its resources relative to its own executable. HOME comes from the environment, so a test can point it at a
+            # throwaway folder.
             'codex' { return (@'
 d="$HOME/.local/bin"; b="$d/codex"; mkdir -p "$d"
 if [ -e "$b" ] || [ -L "$b" ]; then preb=1; else preb=0; fi
@@ -2515,9 +2367,7 @@ echo "path=$b"; echo "via=package"
     $null
 }
 
-# Test-Runner finds a runner the way the room will: on Windows the user's PATH,
-# which a room started over ssh or by the logon task shares, and elsewhere a
-# login shell's PATH.
+# Test-Runner finds a runner the way the room will: on Windows the user's PATH, and elsewhere a login shell's PATH.
 function Test-Runner {
     param([string] $runner)
     $rs = if ($os -eq 'windows') {
@@ -2563,8 +2413,7 @@ foreach ($runner in $Install) {
     $have = Test-Runner $runner
     if ($have.runner -eq 'ok') { Step "install:$runner" 'ok' "already there at $($have.path)"; continue }
     if ($have.home) { Step "install:$runner" 'ok' "already there at $($have.home)"; $installedNow = $true; continue }
-    # THE TRUST WARNING, before anything is fetched. -Install is the consent,
-    # and this says what it was consent to.
+    # The trust warning, before anything is fetched. -Install is the consent, and this says what it was consent to.
     $via = if ($runner -eq 'codex') { "(or, when node and npm are there, npm's @openai/codex into ~/.local) " } else { '' }
     if ($npmPackage.ContainsKey($runner)) { $via = "with npm's $($npmPackage[$runner]) into ~/.local, running its install script " }
     Step "install:$runner" 'warn' ("trusting atrium to fetch $($sources[$runner]) $via" + "and run it on $Target. " +
@@ -2580,12 +2429,9 @@ foreach ($runner in $Install) {
     $installedNow = $true
 }
 
-# ~/.local/bin ON THE USER'S PATH, when -Install put something there and it is
-# not. Both installers land there, and a runner the room cannot find on PATH is
-# not a runner the room can start. Windows gets it in the user's own Path in
-# the registry, Unix gets one marked line in the login profile. No admin, and
-# -Remove takes either back out. A room already running is restarted, because
-# it read its PATH when it started.
+# ~/.local/bin on the user's PATH, when -Install put something there and it is not: the user's own Path in the registry
+# on Windows, one marked line in the login profile on Unix. -Remove takes either back out. A room already running is
+# restarted, because it read its PATH at start.
 $pathChanged = $false
 if ($installedNow -and -not $script:manifest.pathadded) {
     $ps = if ($os -eq 'windows') {
@@ -2625,8 +2471,8 @@ echo "pathadded=$f"
         Step 'path' 'ok' '~/.local/bin is already on PATH'
     }
 }
-# A ROOM STARTED WITH --detach IS STOPPED before autostart takes over, or the
-# service's room would find the ports taken and exit.
+# A room started with --detach is stopped before autostart takes over, or the service's room would find the ports taken
+# and exit.
 if (($pathChanged -or ($useAutostart -and -not $hadAutostartBefore)) -and -not $binChanged) {
     $stop = if ($os -eq 'windows') {
         "`$ErrorActionPreference = 'Continue'; if (Test-Path `$Bin) { & `$Bin stop --url `$StopUrl 2>&1 | Out-Null }; Start-Sleep -Seconds 3"
@@ -2641,12 +2487,9 @@ if (($pathChanged -or ($useAutostart -and -not $hadAutostartBefore)) -and -not $
 $startedAt = Get-Date
 $startedNow = $false
 if (-not $useAutostart) {
-    # THROUGH A LOGIN SHELL ON UNIX, so the room gets the PATH a person's
-    # terminal has rather than the bare one a non-interactive ssh command gets,
-    # and so finds the same runners the runner check finds. ON WINDOWS the
-    # toolchain's room-env.ps1 goes first when room-toolchain.ps1 wrote one,
-    # since the room and its runners inherit this PATH and the machine Path
-    # alone can put a Cygwin git ahead of Git for Windows.
+    # Through a login shell on Unix, so the room gets the PATH a person's terminal has. On Windows the toolchain's
+    # room-env.ps1 goes first when there is one, because the machine Path alone can put a Cygwin git ahead of Git for
+    # Windows.
     $ds = if ($os -eq 'windows') { "`$ErrorActionPreference = 'Continue'`n`$e = Join-Path `$HOME '.atrium\toolchain\room-env.ps1'; if (Test-Path `$e) { . `$e }`n& `$Bin room --detach 2>&1`nexit `$LASTEXITCODE" }
           else { "`"`${SHELL:-/bin/sh}`" -lc 'exec `"`$0`" room --detach' `"`$Bin`" 2>&1" }
     $r = Invoke-Remote $ds
@@ -2655,9 +2498,8 @@ if (-not $useAutostart) {
     if ($said -match 'already answers') { $startWord = 'ok'; Step 'start' 'ok' 'already running, no autostart' }
     else { $startWord = 'done'; Step 'start' 'done' 'in the background with room --detach, no autostart. it stops at restart or logout' }
 } else {
-    # THE SERVICE SCRIPTS GO OVER FIRST, with LF endings for Unix whatever this
-    # checkout has, because a shell script with a carriage return on every line
-    # does not run.
+    # The service scripts go over first, with LF endings for Unix, because a shell script with carriage returns does not
+    # run.
     $files = if ($os -eq 'windows') {
         @(@('scripts/atrium-service.ps1', 'scripts'), @('scripts/atrium-autostart.ps1', 'scripts'))
     } else {
@@ -2725,11 +2567,9 @@ fi
 
 # ── 9. attached to the hub ──────────────────────────────────────────────────
 
-# THE HUB'S OWN CONNECTION LIST, not `rooms ls`, which infers "attached" from
-# the last twenty seconds and would still say so about the room that was just
-# stopped for a new binary. A room started by this run has to show a
-# connection made after it started, and still be there a few seconds later,
-# which is what catches a room that died with the ssh session that started it.
+# The hub's own connection list and not `rooms ls`, which infers "attached" from the last twenty seconds. A room started
+# by this run has to show a connection made after it started, and still be there a few seconds later, which catches a
+# room that died with the ssh session.
 $needSince = if ($startWord -eq 'done' -or $startedNow) { $startedAt } else { [datetime]::MinValue }
 function Get-Live {
     try {
@@ -2776,22 +2616,15 @@ foreach ($runner in @($Runners + $Install | Select-Object -Unique)) {
 
 # ── 11. atrium-control for the room's claude sessions ──────────────────────
 
-# THE STDIO CONTROL SERVER, in an MCP config file the room's claude runner row
-# names, so a claude session on this room can call atrium_say, atrium_done and
-# atrium_peers, and answer a card on another room. The hub's own control MCP is
-# loopback only and cannot be reached from here. See
+# The stdio control server, in an MCP config file the room's claude runner row names, so a claude session on this room
+# can call atrium_say, atrium_done and atrium_peers. The hub's own control MCP is loopback only. See
 # docs/fabric/cross-room-say-design.md.
 #
-# A FILE THE RUNNER ROW NAMES, NOT `claude mcp add --scope user`. The claude row
-# passes --strict-mcp-config, so a launched session reads ONLY the servers an
-# --mcp-config file lists, and a user-scope server is never loaded. Strict stays:
-# the user scope holds servers that prompt for authentication, and a prompt
-# blocks a supervised launch. This mirrors the hub machine's own row and
-# ~/.atrium/mcp.json. A lean launch cuts the same file down, so it keeps
-# atrium-control too.
+# Not `claude mcp add --scope user`, because the claude row passes --strict-mcp-config, so a session reads only the
+# servers an --mcp-config file lists. Strict stays, because a user-scope server that prompts for authentication blocks a
+# supervised launch.
 #
-# One registered by somebody else is left alone. Never a failure: the room works
-# without it, its sessions just cannot answer.
+# One registered by somebody else is left alone. Never a failure: the room works without it.
 if (@($Runners + $Install) -contains 'claude') {
     $ms = if ($os -eq 'windows') {
 @'
@@ -2848,8 +2681,7 @@ echo "bin=$Bin"
         }
     }
 
-    # THE RUNNER ROW, through the hub, because the hub is this machine and a
-    # PowerShell here can edit JSON on any remote without jq or python there.
+    # The runner row, through the hub, because PowerShell here can edit JSON on any remote without jq or python there.
     $rowWord = 'skip'
     if ($fileWord -in @('ok', 'done')) {
         try {
@@ -2891,14 +2723,12 @@ echo "bin=$Bin"
 
 # ── 11b. the status line ────────────────────────────────────────────────────
 
-# THE STATUS LINE on every room, so every agent on it shows one. It is `atrium statusline`, drawn by the room's own atrium,
-# so nothing else is installed. ONLY the `statusLine` key of the account's settings.json is merged in: every other key
-# stays, a settings.json.statusline-<stamp>.bak is written first, and nothing is touched when the key already holds the
-# wanted value. The merge is done here, in PowerShell, because the remote may have no jq. Never a failure: the room works
-# without it, and room-check.ps1 flags the gap.
+# The status line on every room is `atrium statusline`. Only the `statusLine` key of the account's settings.json is
+# merged in, a settings.json.statusline-<stamp>.bak is written first, and nothing is touched when the key already holds
+# the wanted value. Never a failure: the room works without it, and room-check.ps1 flags the gap.
 #
-# settings.json is round-tripped through ConvertFrom-Json and ConvertTo-Json, so the whole file may be reformatted
-# (indent, spacing) and an ISO date string may change form. The backup holds the original.
+# settings.json is round-tripped through ConvertFrom-Json and ConvertTo-Json, so the whole file may be reformatted and
+# an ISO date string may change form.
 if (@($Runners + $Install) -contains 'claude') {
     $slProbe = if ($os -eq 'windows') {
 @'
@@ -2975,9 +2805,7 @@ if ($Repo -ne 'none') { & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'room-g
 # atrium-perm-hook.ps1 entry and file out. It copies nothing to the room.
 & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'room-gate.ps1') $Name -Target $Target -Ssh $Ssh -Scp $Scp @(if ($SshOption) { '-SshOption'; $SshOption -join ',' }) *>&1 | ForEach-Object { Write-Host $_ }; if ($LASTEXITCODE -ne 0) { Step 'gate' 'warn' "room-gate exited $LASTEXITCODE. rerun: room-gate.ps1 $Name -Target $Target" }
 
-# DEFENDER, on a Windows room, after the clone so its build folder and worktrees are known. room-defender.ps1 reads the
-# paths as the ssh login, which is the account the room runs as, sets GOTMPDIR, and excludes them when that login is
-# elevated. Otherwise it prints the line for an administrator in a warn line.
+# Defender, on a Windows room, after the clone so its build folder and worktrees are known. See room-defender.ps1.
 if ($os -eq 'windows') {
     if ($NoDefender) {
         Step 'defender' 'skip' '-NoDefender'
@@ -2987,7 +2815,7 @@ if ($os -eq 'windows') {
     }
 }
 
-# THE FOLDERS THE ROOM MAY LAUNCH IN, once the room is up and the clone is there, and before the smoke launches a card.
+# The folders the room may launch in, once the room is up and the clone is there, and before the smoke launches a card.
 Invoke-AllowedFolders
 
 $authState = Test-ClaudeAuth
@@ -2996,9 +2824,8 @@ if ($bad -gt 0) { Finish 5 }
 
 Invoke-Smoke $authState
 
-# THE PROJECT'S REQUIREMENTS, LAST, so a bare machine ends at "meets atrium's requirements", not just "a room".
-# Read only: never -Fix, since a fix here would be this script deciding for a human. -NoSmoke, because the smoke has
-# just run. What it finds is a warn: the room is up, and each unmet line names its fix and who runs it.
+# The project's requirements, last and read only. -NoSmoke, because the smoke has just run. What it finds is a warn, and
+# each unmet line names its fix and who runs it.
 $req = Join-Path $checkout 'atrium.requirements.yaml'
 if ($Repo -eq 'none') {
     Step 'requirements' 'skip' '-Repo none'

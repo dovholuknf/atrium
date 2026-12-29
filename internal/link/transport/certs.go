@@ -52,9 +52,6 @@ const (
 	// caLife is long because rotating a private CA that nothing else trusts is
 	// a chore with no benefit. The join secret is the short-lived thing.
 	caLife = 10 * 365 * 24 * time.Hour
-	// tokenLife bounds a pasted string. Long enough to walk to another machine,
-	// short enough that one left in a chat log is not a key.
-	tokenLife = time.Hour
 	// tokenPrefix makes the string recognisable in a terminal and gives a
 	// future format somewhere to go.
 	tokenPrefix = "atr1_"

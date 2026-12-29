@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -66,13 +65,4 @@ func cwds() map[int]string {
 		}
 	}
 	return out
-}
-
-// StopInDir ends every process InDir finds, SIGKILL, and returns them for WaitGone.
-func StopInDir(dir string) map[int]string {
-	found := InDir(dir)
-	for pid := range found {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-	}
-	return found
 }

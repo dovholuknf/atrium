@@ -72,5 +72,14 @@ try {
   ctx.window.mUsageLine();
   if (line.textContent !== "wk 97%" || line.hidden) fail("the fresh reading did not show: " + JSON.stringify(line.textContent));
   Date.now = realNow;
+  ctx.Date = Date;
+  // An account at its limit says the agents are paused, and stops saying it once the window has reset.
+  const held = at => [Object.assign(row(97), { usage_hold: { runner: "claude", text: "t", resets_at: new Date(at).toISOString() } })];
+  for (const [at, want] of [[Date.now() + 7200000, true], [Date.now() - 60000, false]]) {
+    server = held(at);
+    ctx.window.mNet.refresh(); fns(); await settle();
+    ctx.window.mUsageLine();
+    if (/agents paused to /.test(line.textContent) !== want) fail("a reset at " + new Date(at).toISOString() + " drew " + JSON.stringify(line.textContent));
+  }
 })().then(() => { if (!bad) console.log("test-usage-line-fresh ok"); process.exit(bad ? 1 : 0); },
   e => { console.error("FAIL: " + (e && e.stack || e)); process.exit(1); });

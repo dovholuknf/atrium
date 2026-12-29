@@ -75,7 +75,9 @@ func TestAnUnreachableHubMakesAPendingRowAndTheReturnReconciles(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("pending = %+v", rows)
 	}
-	st.SetPRState(rows[0].ID, store.PRQueued, "", "")
+	if _, err := st.SetPRState(rows[0].ID, store.PRQueued, "", ""); err != nil {
+		t.Fatal(err)
+	}
 	hub, owner = nil, "beta"
 	s.ReconcilePRClaims()
 	p, _ := st.PRByID(rows[0].ID)

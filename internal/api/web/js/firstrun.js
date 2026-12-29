@@ -31,11 +31,41 @@
   async function loadFolders() {
     const out = [], seen = new Set();
     const add = (p, git) => { p = slash(p); if (p && !seen.has(p)) { seen.add(p); out.push({ path: p, git }); } };
-    try { ((await api("/v1/checkouts")).checkouts || []).forEach(c => add(c.root || c.path, true)); } catch (e) {}
+    // Not a card's own checkout: copying that is never what is wanted, and it is not where the user's projects are. The
+    // room's real card root, at a folder boundary, and ignoring case on a Windows path. The old names stand in when the
+    // settings cannot be read. Only the chips are cut: `found` stays whole, for adopt.
+    let root = "";
+    try { root = slash((await api("/v1/settings")).card_root_now || ""); } catch (e) {}
+    const cardOwn = p => {
+      p = slash(p);
+      const win = /^[a-z]:/i.test(p) || /^[a-z]:/i.test(root);
+      const a = win ? p.toLowerCase() : p, r = win ? root.toLowerCase() : root;
+      return (!!r && (a === r || a.startsWith(r + "/"))) || /\/(atrium-cards|cards\/[^/]+\/work)(\/|$)/.test(a);
+    };
+    try { ((await api("/v1/checkouts")).checkouts || []).filter(c => !cardOwn(c.root || c.path)).forEach(c => add(c.root || c.path, true)); } catch (e) {}
     try { found = (await api("/v1/sessions/found")).sessions || []; } catch (e) { found = []; }
-    found.forEach(s => add(s.cwd, null));
+    found.filter(s => !cardOwn(s.cwd)).forEach(s => add(s.cwd, null));
     folders = out;
     return out;
+  }
+  // The tooltip and the toasts live inside the top dialog while one is open (raiseToasts). A dialog repainted with
+  // innerHTML would take them with it, and every ? on the board would go quiet until a reload. So they step out first.
+  function keepHosts(d) {
+    const desc = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+    Object.defineProperty(d, "innerHTML", { get() { return desc.get.call(this); }, set(v) {
+      ["toasts", "tip"].map($).filter(h => h && this.contains(h)).forEach(h => document.body.appendChild(h));
+      desc.set.call(this, v);
+      if (this.open) raiseToasts();
+    } });
+    return d;
+  }
+  const onWindows = () => String((rooms()[0] || {}).os || "").toLowerCase() === "windows";
+  // The board's own directory picker lists the room's disk, not the browser's. It sets the field, then says so.
+  function pickFolder(id) {
+    const into = $(id), dlg = $("browse");
+    if (!into || !dlg) return;
+    dlg.addEventListener("close", () => into.dispatchEvent(new Event("input", { bubbles: true })), { once: true });
+    browseInto(id);
   }
   const home = p => String(p || "").replace(/^[A-Za-z]:\/Users\/[^/]+|^\/Users\/[^/]+|^\/home\/[^/]+/, "~");
 
@@ -66,14 +96,15 @@
       { id: "ctx", title: "atrium clears an agent's context at " + ctxK() + "k", sub: "a long context makes agents worse and costs more tokens", done: d.ctx, act: "change", key: "ctx", optional: true,
         tip: TIP_CTX },
       { id: "launch", title: "start your first agent in your own folder", sub: "", done: d.launch, act: "start an agent", key: "launch",
-        tip: "It starts in the folder as it is and edits your files directly: no copy and no branch. Pick in a copy in the dialog if you would rather keep your tree clean." },
-      { id: "adopt", title: "bring in a session you already have", sub: d.adopt ? "adopted" : "", done: d.adopt, act: "adopt a session", key: "adopt",
+        tip: "It starts in a copy of the folder on its own branch, so your tree stays clean. Pick in place in the dialog if you would rather it edit your files directly." },
+      { id: "adopt", title: "bring in a session you already have", sub: d.adopt ? "adopted" : "", done: d.adopt, act: "adopt a session", key: "adopt", optional: true,
         tip: "Claude sessions already on this machine can be taken over: atrium ends them where they run now and resumes them in a terminal it holds." },
       { id: "harden", title: "harden this setup", sub: d.harden ? "applied" : "", done: d.harden, act: "harden", key: "harden", optional: true,
         tip: "Optional. Permissions, which folders agents may send files to, the guard hook and who can open this board." },
     ];
   }
   const count = () => { const s = steps(); return [s.filter(x => x.done).length, s.length]; };
+  const required = () => steps().every(x => x.done || x.optional);
 
   // ── the panes ──────────────────────────────────────────────────────────────
   const pane = document.createElement("div");
@@ -95,7 +126,7 @@
       </div>`).join("");
     return `<div class="fr-card">
       <div class="fr-head">
-        <div><div class="fr-eyebrow">getting started</div><h2>${esc(human())}, your board is empty</h2></div>
+        <div><div class="fr-eyebrow">getting started</div><h2>${esc(human())}, ${(cards() || []).length ? "set up atrium" : "your board is empty"}</h2></div>
         <span class="fr-count">${n} of ${t}</span>
       </div>
       <div class="fr-bar"><i style="width:${Math.round(100 * n / t)}%"></i></div>
@@ -192,7 +223,7 @@
     const pill = $("fr-pill");
     if (pill) {
       const [n, t] = count();
-      pill.hidden = !(board() && get(K.seen) === "1" && !st && rooms().length > 0 && n < t);
+      pill.hidden = !(board() && get(K.seen) === "1" && !st && rooms().length > 0 && get(K.hidden) !== "1" && !required());
       pill.querySelector(".n").textContent = n + "/" + t;
     }
     const list = $("fr-list");
@@ -281,6 +312,16 @@
     if (!b || !(b.closest("#fr-pane") || b.closest("#fr-list"))) return;
     act(b.dataset.act, b);
   });
+  // A step's dialog opened from the list gives the list back when it closes, unless it started or adopted a card.
+  let backTo = null, madeCard = false;
+  window.frNoBack = () => { backTo = null; };
+  function fromList(dlg) {
+    const was = $("fr-list").open;
+    closeList();
+    backTo = was ? dlg : null; madeCard = false;
+  }
+  const origCardLaunched = window.cardLaunched;
+  window.cardLaunched = function (row) { madeCard = true; return origCardLaunched.apply(this, arguments); };
   function act(a, b) {
     if (a === "join") join(b);
     else if (a === "other") other(b);
@@ -288,26 +329,28 @@
       try { navigator.clipboard.writeText($("fr-cmdtext").value).catch(() => {}); } catch (e) {}
       b.textContent = "copied"; setTimeout(() => { b.textContent = "copy"; }, 1200);
     } else if (a === "continue") { put(K.joined, null); painted = ""; paint().catch(() => {}); }
-    else if (a === "launch") { closeList(); openNewAgent(false); }
-    else if (a === "adopt") { closeList(); openAdopt(); }
-    else if (a === "harden") { closeList(); openHarden(); }
-    else if (a === "folder") { closeList(); openFolderAsk(); }
-    else if (a === "ctx") { closeList(); openCtxAsk(); }
+    else if (a === "launch") { fromList($("na")); openNewAgent(false); }
+    else if (a === "adopt") { fromList(adopt); openAdopt(); }
+    else if (a === "harden") { fromList(hd); openHarden(); }
+    else if (a === "folder") { fromList(fd); openFolderAsk(); }
+    else if (a === "ctx") { fromList(cd); openCtxAsk(); }
     else if (a === "hide" || a === "skip-all") {
       put(K.hidden, "1"); closeList(); painted = ""; paint().catch(() => {});
-      if (a === "hide") say("list hidden", "reopen it from getting started in the header");
+      if (a === "hide") say("list hidden");
     }
   }
 
   // ── the nudge after the first card goes idle ───────────────────────────────
+  window.frNudgeCheck = nudgeCheck;
   function nudgeCheck(c) {
     if (get(K.nudged) === "1" || get(K.hardened) === "1" || get(K.seen) !== "1" || $("fr-nudge")) return;
-    const t = c.find(x => x.status === "needs-input" || x.status === "idle");
+    const t = c.find(x => x.status === "needs-input" && x.waiting_reason !== "started" && x.waiting_reason !== "asked" &&
+      x.supervised && !x.offline && !x.archived_at);
     if (!t) return;
     put(K.nudged, "1");
     const n = document.createElement("div");
     n.className = "fr-nudge"; n.id = "fr-nudge";
-    n.innerHTML = `<div><b>${esc(t.display_title || "your agent")} is idle</b><span>its first turn is done</span></div>
+    n.innerHTML = `<div><b>${esc(t.display_title || "your agent")} is waiting for you</b><span>its first turn is done</span></div>
       <button type="button" class="go" data-nudge="harden">harden this setup</button>
       <button type="button" data-nudge="later">not now</button>`;
     document.body.appendChild(n);
@@ -319,14 +362,16 @@
   }
 
   // ── launch in place: the real new-agent dialog, changed where first run needs it ──
-  let runIn = "place";
+  let runIn = "copy";
   const origOpen = window.openNewAgent;
   window.openNewAgent = async function (tw, prefill, clone) {
     await origOpen(tw, prefill, clone);
     if (tw || clone || !naS) return;
     decorateNewAgent();
     const first = !cards() || cards().length === 0;
-    if (first && !prefill && !naS.ref) { naS.kind = "folder"; runIn = "place"; fillFolder(); }
+    // The choice made in the projects dialog, on every way in. A room that never saved one gets a copy.
+    runIn = naS.launchMode === "place" ? "place" : "copy";
+    if (first && !prefill && !naS.ref) { naS.kind = "folder"; fillFolder(); }
     naRender();
     (naS.kind === "folder" ? naEl("na-cwd") : naEl("na-repo")).focus();
     // Not awaited: whoever opened the dialog sets its groups the moment this returns.
@@ -340,7 +385,12 @@
     naEl("na-cwd").dispatchEvent(new Event("input", { bubbles: true }));
   }
   const origRender = window.naRender;
-  window.naRender = function () { origRender(); if ($("fr-run")) paintRun(); };
+  window.naRender = function () {
+    if (!naS || naS.frozen) return;
+    naS.copy = naS.kind === "folder" && runIn === "copy";
+    origRender();
+    if ($("fr-run")) paintRun();
+  };
   const origLaunch = window.naLaunch;
   window.naLaunch = async function (tw) {
     if (tw || !naS || naS.kind !== "folder" || runIn !== "copy") return origLaunch(tw);
@@ -351,10 +401,19 @@
       naSay("in a copy needs a git repository, and " + leaf(slash(path)) + " is not one. pick in place", true);
       return;
     }
-    Object.assign(naS, { kind: "repo", title, titleTouched: true });
+    // The launch of a copy is a repo launch of that folder. The dialog is held as it is for the length of it, so it does
+    // not flip to repo mode while it starts, and is put back as folder mode after.
+    const mine = naS;
+    Object.assign(mine, { kind: "repo", title, titleTouched: true, frozen: true });
     naSetRepo(path, null);
     try { return await origLaunch(tw); }
-    finally { if (naS && naEl("na").open) { naS.kind = "folder"; naRender(); } }
+    finally {
+      // The dialog may have been closed and opened again meanwhile, and naS is then a new object: restore only this
+      // launch's own, and touch the page only while it is still the current one.
+      mine.frozen = false;
+      mine.kind = "folder"; mine.ref = ""; mine.link = null; mine.check = null;
+      if (naS === mine && naEl("na").open) { naEl("na-repo").value = ""; naRender(); }
+    }
   };
   function decorateNewAgent() {
     if ($("fr-run")) return;
@@ -374,10 +433,11 @@
     const foot = document.querySelector("#na .dlg-foot");
     const adopt = document.createElement("button");
     adopt.type = "button"; adopt.className = "linkbtn"; adopt.id = "fr-na-adopt"; adopt.textContent = "adopt a session instead";
-    adopt.onclick = () => { $("na").close(); openAdopt(); };
+    adopt.onclick = () => { backTo = null; $("na").close(); openAdopt(); };
     foot.insertBefore(adopt, foot.firstChild);
   }
   function paintRun() {
+    if (!naS || naS.frozen) return;
     const fold = naS && naS.kind === "folder";
     const row = $("fr-run-row"); if (!row) return;
     row.hidden = !fold; $("fr-folders").hidden = !fold || !folders.length;
@@ -394,7 +454,8 @@
       b.disabled = b.dataset.v === "copy" && nogit;
     });
     $("fr-folders").innerHTML = folders.map(x => `<button type="button" class="fr-fchip${x.path === cwd ? " on" : ""}" data-path="${esc(x.path)}">${esc(home(x.path))}${x.git === false ? `<span class="chip">no git</span>` : ""}</button>`).join("");
-    if (fold) $("na-go").firstElementChild.textContent = "launch in " + (cwd ? leaf(cwd) : "folder");
+    // The folder's parent and name, since a leaf alone (`atrium`) reads as the product.
+    if (fold) naGoLabel("launch in " + (cwd ? cwd.replace(/\/+$/, "").split("/").slice(-2).join("/") : "folder"));
   }
   document.addEventListener("input", e => { if (e.target.id === "na-cwd") setTimeout(paintRun, 0); });
   // A typed folder is not in the chips, so the room says whether it holds a .git. null is a folder it cannot see.
@@ -412,8 +473,8 @@
   // ── adopt an existing session ──────────────────────────────────────────────
   const adopt = document.createElement("dialog");
   adopt.id = "fr-adopt";
-  document.body.appendChild(adopt);
-  let pick = "", sessions = [], adoptMsg = "";
+  document.body.appendChild(keepHosts(adopt));
+  let pick = "", sessions = [], adoptMsg = "", scanVal = "";
   const taken = () => new Set((cards() || []).map(t => t.resume_id).filter(Boolean));
   const ago = at => {
     const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
@@ -421,6 +482,7 @@
   };
   function adoptHTML() {
     const list = sessions.filter(s => !taken().has(s.id));
+    const held = sessions.filter(s => taken().has(s.id)).map(s => (cards() || []).find(t => t.resume_id === s.id)).filter(Boolean);
     const where = (rooms()[0] || {}).name || "this machine";
     return `<div class="dlg-head"><div class="grow"><div class="dlg-eyebrow">sessions on ${esc(where)}</div><h2>adopt a session${help("Adopting ends the session where it runs now and resumes it in a terminal atrium holds, in the same folder, with its history.")}</h2></div>
       <button type="button" class="x" data-ad="close" aria-label="close">&times;</button></div>
@@ -431,16 +493,17 @@
             <span class="fr-sl"><b>${esc(s.title || leaf(s.cwd))}</b><code>${esc(home(s.cwd))}</code></span>
             <span class="fr-sm">${esc(ago(s.at))}</span>
           </button>`).join("")}</div>`
-        : `<div class="empty">no sessions found on this machine. claude keeps them under ~/.claude/projects. scan a folder below if yours lives elsewhere</div>`}
+        : `<div class="empty">${held.length ? "every session found is already on a card" : "no sessions found on this machine. claude keeps them under " + (onWindows() ? "%USERPROFILE%\\.claude\\projects" : "~/.claude/projects") + ". to make one, run claude in a project folder and send it a message, then scan again. scan a folder below if yours lives elsewhere"}</div>`}
+        ${held.length ? `<div class="fr-note">already on a card, so not listed here: ${held.map(t => `<button type="button" class="linkbtn" data-ad="card" data-card="${esc(t.id)}">${esc(t.display_title || t.title || t.id)}</button>`).join(", ")}</div>` : ""}
         <div class="field fr-scan"><label class="eyebrow" for="fr-scan-in">also look in${help("A folder atrium has not searched. It reads the agent's own session files there and changes nothing.")}</label>
-          <div class="copyrow"><input type="text" id="fr-scan-in" spellcheck="false" placeholder="~/src/another-project"><button type="button" data-ad="scan">scan</button></div></div>
+          <div class="copyrow"><input type="text" id="fr-scan-in" spellcheck="false" placeholder="${onWindows() ? "C:\\src\\another-project" : "~/src/another-project"}" value="${esc(scanVal)}"><button type="button" data-ad="browse">browse</button><button type="button" data-ad="scan">scan</button></div></div>
         ${adoptMsg ? `<div class="fr-note warn">${esc(adoptMsg)}</div>` : ""}
       </div>
-      <div class="dlg-foot"><span class="grow"></span><button type="button" data-ad="close">cancel</button>
+      <div class="dlg-foot"><span class="grow"></span><button type="button" data-ad="close">close</button>
         <button type="button" class="go big" data-ad="go"${pick ? "" : " disabled"}>adopt</button></div>`;
   }
   window.openAdopt = async function () {
-    pick = ""; adoptMsg = ""; sessions = [];
+    pick = ""; adoptMsg = ""; sessions = []; scanVal = "";
     try { sessions = (await api("/v1/sessions/found")).sessions || []; } catch (e) { adoptMsg = "could not read the sessions on this machine: " + e.message; }
     adopt.innerHTML = adoptHTML();
     if (!adopt.open) adopt.showModal();
@@ -450,8 +513,15 @@
     if (s) { pick = s.dataset.id; adopt.innerHTML = adoptHTML(); return; }
     const b = e.target.closest("[data-ad]"); if (!b) return;
     if (b.dataset.ad === "close") adopt.close();
-    else if (b.dataset.ad === "scan") {
+    else if (b.dataset.ad === "browse") pickFolder("fr-scan-in");
+    else if (b.dataset.ad === "card") {
+      const t = (cards() || []).find(x => x.id === b.dataset.card);
+      backTo = null;
+      adopt.close();
+      if (t) { try { switchView("terms"); openTerm(t); } catch (err) {} }
+    } else if (b.dataset.ad === "scan") {
       const v = $("fr-scan-in").value.trim();
+      scanVal = v;
       if (!v) { $("fr-scan-in").focus(); return; }
       try {
         const more = (await api("/v1/sessions/found?dir=" + encodeURIComponent(v))).sessions || [];
@@ -463,6 +533,7 @@
       adopt.innerHTML = adoptHTML();
     } else if (b.dataset.ad === "go") doAdopt(b);
   });
+  adopt.addEventListener("input", e => { if (e.target.id === "fr-scan-in") scanVal = e.target.value; });
   async function doAdopt(b) {
     const s = sessions.find(x => x.id === pick); if (!s) return;
     b.disabled = true; b.textContent = "adopting...";
@@ -471,7 +542,7 @@
       task = await api("/v1/launch", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ cwd: s.cwd, resume: s.id, title: s.title || leaf(s.cwd) }) });
     } catch (err) {
-      adoptMsg = "could not adopt it: " + err.message + ". make sure the folder still exists, then try again";
+      adoptMsg = err.message;
       adopt.innerHTML = adoptHTML();
       return;
     }
@@ -486,11 +557,11 @@
   // ── where projects live: the room's launch_folder and launch_mode ────────────
   const fd = document.createElement("dialog");
   fd.id = "fr-folder";
-  document.body.appendChild(fd);
-  let FM = "place";
+  document.body.appendChild(keepHosts(fd));
+  let FM = "copy";
   const MODES = [
+    { v: "copy", t: "in a copy", rec: true, tip: "The agent gets its own copy of the repo on its own branch, kept apart from yours. It cannot commit to your branch or push as you, and its work reaches you only when you merge it. Pick this to keep the agent isolated, the atrium way." },
     { v: "place", t: "in place", tip: "The agent works in the same folder as your git, with your git setup. It can act on your behalf: commit, push, open a pull request, with no permission problems. Pick this when you want it to do what you would do." },
-    { v: "copy", t: "in a copy", tip: "The agent gets its own copy of the repo on its own branch, kept apart from yours. It cannot commit to your branch or push as you, and its work reaches you only when you merge it. Pick this to keep the agent isolated, the atrium way." },
   ];
   function fdrender(folder) {
     fd.innerHTML = `<div class="dlg-head"><div class="grow"><div class="dlg-eyebrow">getting started</div><h2>where do your projects live?</h2></div>
@@ -499,10 +570,11 @@
         <div class="fr-note">Pick the folder that holds your repos. New agents start there, and you can still pick any other folder when you start one.</div>
         <div class="fr-note">Why set it: everything your agents read and write stays in one place you already know, not spread over folders atrium made. The new agent dialog opens on that folder and completes the folders under it as you type.</div>
         <div class="field"><label class="eyebrow" for="fr-lf">projects folder</label>
-          <input type="text" id="fr-lf" spellcheck="false" autocomplete="off" placeholder="empty keeps today's behavior: no default folder" value="${esc(folder || "")}"></div>
+          <div class="copyrow"><input type="text" id="fr-lf" spellcheck="false" autocomplete="off" placeholder="empty keeps today's behavior: no default folder" value="${esc(folder || "")}"><button type="button" data-f="browse">browse</button></div></div>
         <div class="field"><label class="eyebrow">how should a new agent work on a repo?</label>
-          <div class="fr-opts" role="radiogroup">${MODES.map(o => `<button type="button" class="fr-opt${FM === o.v ? " on" : ""}" role="radio" aria-checked="${FM === o.v}" data-fm="${o.v}"><span class="fr-radio"></span><span class="fr-ot">${o.t}</span>${help(o.tip)}</button>`).join("")}</div>
+          <div class="fr-opts" role="radiogroup">${MODES.map(o => `<button type="button" class="fr-opt${FM === o.v ? " on" : ""}" role="radio" aria-checked="${FM === o.v}" data-fm="${o.v}"><span class="fr-radio"></span><span class="fr-ot">${o.t}${o.rec ? " (atrium recommended)" : ""}</span>${help(o.tip)}</button>`).join("")}</div>
           <div class="fr-note">${esc(MODES.find(o => o.v === FM).tip)}</div></div>
+        <div class="fr-note">You can change this later in settings, under new agents.</div>
       </div>
       <div class="dlg-foot"><button type="button" class="linkbtn" data-f="close">skip for now</button><span class="grow"></span>
         <button type="button" class="go big" data-f="save">save</button></div>`;
@@ -511,7 +583,7 @@
   window.openFolderAsk = async function () {
     let s = {};
     try { s = await api("/v1/settings"); } catch (e) {}
-    FM = s.launch_mode === "copy" ? "copy" : "place";
+    FM = s.launch_mode === "place" ? "place" : "copy";
     fdrender(s.launch_folder ? s.launch_folder + "/" : "");
     if (!fd.open) fd.showModal();
   };
@@ -520,6 +592,7 @@
     if (o && !e.target.closest(".help")) { const f = $("fr-lf").value; FM = o.dataset.fm; fdrender(f); return; }
     const b = e.target.closest("[data-f]"); if (!b) return;
     if (b.dataset.f === "close") { fd.close(); return; }
+    if (b.dataset.f === "browse") { pickFolder("fr-lf"); return; }
     b.disabled = true;
     try {
       await post("/v1/settings", { launch_folder: $("fr-lf").value.trim(), launch_mode: FM });
@@ -543,7 +616,7 @@
   };
   const cd = document.createElement("dialog");
   cd.id = "fr-ctx";
-  document.body.appendChild(cd);
+  document.body.appendChild(keepHosts(cd));
   let C = { val: "", cold: true, err: "" };
   const ctxMin = () => (ctxS && ctxS.context_limit_k_min) || 50, ctxMax = () => (ctxS && ctxS.context_limit_k_max) || 2000;
   function ctxCheck(v) {
@@ -555,12 +628,13 @@
   }
   function cdrender() {
     const def = ((ctxS && ctxS.context_limits_default) || {}).claude || 200;
-    cd.innerHTML = `<div class="dlg-head"><div class="grow"><div class="dlg-eyebrow">a long context makes agents worse and costs more tokens</div><h2>when should atrium clear an agent's context?</h2></div>
+    cd.innerHTML = `<div class="dlg-head"><div class="grow"><div class="dlg-eyebrow">getting started</div><h2>when should atrium clear an agent's context?</h2></div>
         <button type="button" class="x" data-c="close" aria-label="close">&times;</button></div>
       <div class="dlg-body">
+        <div class="fr-note">A long context makes agents worse and costs more tokens.</div>
         <div class="field"><label class="eyebrow" for="fr-ctx-n">the trigger${help(TIP_CTX)}</label>
           <div class="fr-num">when an agent's context reaches <input type="text" id="fr-ctx-n" inputmode="numeric" spellcheck="false" value="${esc(C.val)}"${C.err ? ' aria-invalid="true"' : ""}> thousand tokens, atrium has it write a handoff, then clears its context</div>
-          <div class="fr-presets">${[def, 500, 1000].map(n => `<button type="button" class="fr-dot${String(n) === C.val ? " on" : ""}" data-pick="${n}">${n}k${n === def ? " <span>default</span>" : ""}</button>`).join("")}</div>
+          <div class="fr-presets">${[100, 150, 200, 250, 300, 400].map(n => `<button type="button" class="fr-dot${String(n) === C.val ? " on" : ""}" data-pick="${n}">${n}k${n === def ? " <span>default</span>" : ""}</button>`).join("")}</div>
           <div class="fr-note warn"${C.err ? "" : " hidden"}>${esc(C.err)}</div></div>
         <div class="field"><label class="eyebrow">the minimum${help(TIP_MIN)}</label>
           <div class="fr-num fr-min"><b>${ctxMin()}k</b> is the lowest trigger allowed. below it a clear saves too little to be worth the handoff</div></div>
@@ -609,57 +683,71 @@
   // ── the harden wizard: every step writes something the daemon really keeps ───
   const hd = document.createElement("dialog");
   hd.id = "fr-harden";
-  document.body.appendChild(hd);
-  const STEPS = ["permissions", "folders", "guard", "reach", "review"];
-  const TITLES = ["permissions", "open folders", "the guard", "who can reach the board", "review"];
+  document.body.appendChild(keepHosts(hd));
+  const STEPS = ["permissions", "folders", "review"];
+  const TITLES = ["permissions", "open folders", "review"];
+  const GUARD_STOPS = "git push, pull and fetch to a forge, changes to branches that are not claude/*, and writing .env files";
+  const TIP_GUARD = "The guard is a hook that runs before every tool call and refuses " + GUARD_STOPS + ". It does nothing until ATRIUM_GUARD=on is set in the environment atrium runs in, and it fails closed: a broken guard denies the call.";
   let H;
   const PERMS = [
     { v: "ask", t: "ask me every time", tip: "Every tool call waits for you. Nothing runs until you approve it, which is the safest and the slowest." },
     { v: "risky", t: "ask for risky calls only", tip: "Reads and searches in your project folders go through. Anything that writes, deletes, runs a shell or reaches the network waits for you. This is what most people want." },
-    { v: "auto", t: "allow everything", tip: "Nothing waits. A session can run any command as you. Only for a throwaway machine." },
+    { v: "auto", t: "allow everything", tip: "Nothing waits. A session can run any command as the account the room runs under. Fine on an account kept only for agents, where the account is the boundary. Not for your own account." },
   ];
-  const REACH = [
-    { v: "local", t: "this machine only", tip: "The board listens on 127.0.0.1. Nothing off this machine can open it." },
-    { v: "net", t: "my overlay network", tip: "Opens the access screen, where a zrok or OpenZiti share is added so a phone or a second laptop can open the board." },
-  ];
+  // Drive letters upper case and a bare drive kept as its root: "d:" alone means the current folder on D, not D.
+  const normFolder = v => {
+    let p = String(v || "").trim().replace(/\\/g, "/");
+    if (/^[a-z]:\/*$/i.test(p)) return p[0].toUpperCase() + ":/";
+    return slash(p).replace(/^([a-z]):/, (m, c) => c.toUpperCase() + ":");
+  };
+  const covers = (a, b) => {
+    const ci = /^[a-z]:/i.test(a), x = ci ? a.toLowerCase() : a, y = ci ? b.toLowerCase() : b;
+    return x !== y && y.startsWith(x.endsWith("/") ? x : x + "/");
+  };
   async function hInit() {
-    H = { step: 0, applying: false, applied: false, err: "", perm: "risky", folders: {}, extraFolders: [], hook: true, reach: "local",
-      was: { auto: false, open: "", hook: false } };
+    H = { step: 0, applying: false, applied: false, err: "", perm: "risky", folders: {}, extraFolders: [], hook: true, sep: false,
+      was: { auto: false, open: "", hook: false, sep: false, guard: false } };
     try {
       const s = await api("/v1/settings");
       H.was.auto = !!s.global_auto;
       H.was.open = String(s.open_paths || "");
+      H.was.sep = H.sep = s.agent_account === "1";
     } catch (e) { H.err = "could not read the current settings: " + e.message; }
-    try { const rep = await api("/v1/hooks"); H.was.hook = rep.missing === 0; H.hook = rep.missing !== 0; } catch (e) {}
+    try { const rep = await api("/v1/hooks"); H.was.hook = rep.missing === 0; H.hook = rep.missing !== 0; H.was.guard = !!rep.guard_on; } catch (e) {}
     const open = H.was.open.split("\n").map(x => x.trim()).filter(Boolean);
-    open.forEach(p => { H.folders[p] = true; });
+    open.forEach(p => { H.folders[normFolder(p)] = true; });
     await loadFolders();
-    folders.forEach(f => { if (!(f.path in H.folders)) H.folders[f.path] = false; });
+    folders.forEach(f => { const p = normFolder(f.path); if (!(p in H.folders)) H.folders[p] = false; });
     H.perm = H.was.auto ? "auto" : "risky";
   }
   const permName = v => PERMS.find(x => x.v === v).t;
   function stepBody() {
     const s = STEPS[H.step];
-    if (s === "permissions") return `<div class="field"><label class="eyebrow">when an agent asks to run something${help("This is the permission gate. atrium holds a tool call until you answer, and this sets the default for every card. Standing rules under perms still win.")}</label>
-      <div class="fr-opts" role="radiogroup">${PERMS.map(o => `<button type="button" class="fr-opt${H.perm === o.v ? " on" : ""}" role="radio" aria-checked="${H.perm === o.v}" data-perm="${o.v}"><span class="fr-radio"></span><span class="fr-ot">${o.t}</span>${help(o.tip)}${o.v === "risky" ? `<span class="chip ok">suggested</span>` : ""}${o.v === "auto" ? `<span class="chip warn">not advised</span>` : ""}</button>`).join("")}</div></div>`;
-    if (s === "folders") return `<div class="field"><label class="eyebrow">folders agents may send files to${help("Files leave a card only to the card itself or a folder on this list. Anything else is refused, whatever the agent was asked.")}</label>
-      <div class="fr-opts">${Object.keys(H.folders).length ? Object.keys(H.folders).map(f => `<button type="button" class="fr-opt${H.folders[f] ? " on" : ""}" role="checkbox" aria-checked="${H.folders[f]}" data-folder="${esc(f)}"><span class="fr-box"></span><code class="fr-ot">${esc(home(f))}</code></button>`).join("") : `<div class="empty">no folders to offer yet. add one below, or leave it empty to keep files in the card only</div>`}</div>
-      <div class="copyrow fr-addf"><input type="text" id="fr-addf" spellcheck="false" placeholder="~/another/folder"><button type="button" data-h="addf">add</button></div></div>`;
-    if (s === "guard") return `<div class="field"><label class="eyebrow">what the guard stops${help("The guard is a hook in the agent's settings. It runs before every tool call. A hook never fails a session: if atrium is down the call goes through to the permission gate.")}</label>
-      <div class="fr-opts"><button type="button" class="fr-opt${H.hook ? " on" : ""}" role="checkbox" aria-checked="${H.hook}" data-gd="hook"${H.was.hook ? " disabled" : ""}><span class="fr-box"></span><span class="fr-ot">${H.was.hook ? "the guard hook is already installed for claude" : "install the guard hook for claude"}</span>${help("Adds atrium's hook entries to ~/.claude/settings.json and keeps a backup. Your own hooks are left alone.")}</button></div>
-      <div class="fr-note">the git and secrets guard is switched on with ATRIUM_GUARD in the environment atrium runs in. It is not a setting here.</div></div>`;
-    if (s === "reach") return `<div class="field"><label class="eyebrow">who can open this board${help("Anyone who can open the board can approve a tool call, so reach and sign-in go together.")}</label>
-      <div class="fr-opts" role="radiogroup">${REACH.map(o => `<button type="button" class="fr-opt${H.reach === o.v ? " on" : ""}" role="radio" aria-checked="${H.reach === o.v}" data-reach="${o.v}"><span class="fr-radio"></span><span class="fr-ot">${o.t}</span>${help(o.tip)}</button>`).join("")}</div></div>`;
-    return `<div class="fr-review">${review().map(r => `<div class="fr-rrow"><span class="fr-k">${r[0]}</span><span class="fr-was">${esc(r[1])}</span><span class="fr-arrow">&rarr;</span><b>${esc(r[2])}</b></div>`).join("")}</div>${H.err ? `<div class="fr-note warn">${esc(H.err)}</div>` : ""}`;
+    if (s === "permissions") return `<div class="field"><label class="eyebrow">this room runs as${help("The room acts as this account, and so does every agent it starts. If the account is kept only for agents, the account is the boundary and the agent cannot reach your own files.")}</label>
+      <div class="fr-opts"><button type="button" class="fr-opt${H.sep ? " on" : ""}" role="checkbox" aria-checked="${H.sep}" data-sep="1"><span class="fr-box"></span><span class="fr-ot"><code>${esc(human())}</code> is a separate account only for agents</span></button></div></div>
+      <div class="field"><label class="eyebrow">when an agent asks to run something${help("This is the permission gate. atrium holds a tool call until you answer, and this sets the default for every card. Standing rules under perms still win.")}</label>
+      <div class="fr-opts" role="radiogroup">${PERMS.map(o => `<button type="button" class="fr-opt${H.perm === o.v ? " on" : ""}" role="radio" aria-checked="${H.perm === o.v}" data-perm="${o.v}"><span class="fr-radio"></span><span class="fr-ot">${o.t}</span>${help(o.tip)}${o.v === (H.sep ? "auto" : "risky") ? `<span class="chip ok">suggested</span>` : ""}${o.v === "auto" && !H.sep ? `<span class="chip warn">not advised</span>` : ""}</button>`).join("")}</div></div>`;
+    if (s === "folders") {
+      const on = Object.keys(H.folders).filter(f => H.folders[f]);
+      const cover = f => on.find(o => covers(o, f));
+      return `<div class="field"><label class="eyebrow">folders agents may send files to${help("Files leave a card only to the card itself or a folder on this list. Anything else is refused, whatever the agent was asked.")}</label>
+      <div class="fr-opts">${Object.keys(H.folders).length ? Object.keys(H.folders).map(f => `<button type="button" class="fr-opt${H.folders[f] ? " on" : ""}${H.folders[f] && cover(f) ? " covered" : ""}" role="checkbox" aria-checked="${H.folders[f]}" data-folder="${esc(f)}"><span class="fr-box"></span><code class="fr-ot">${esc(home(f))}</code>${H.folders[f] && cover(f) ? `<span class="chip">covered by ${esc(home(cover(f)))}</span>` : ""}</button>`).join("") : `<div class="empty">no folders to offer yet. add one below, or leave it empty to keep files in the card only</div>`}</div>
+      <div class="copyrow fr-addf"><input type="text" id="fr-addf" spellcheck="false" placeholder="${onWindows() ? "D:\\projects" : "~/another/folder"}"><button type="button" data-h="browsef">browse</button><button type="button" data-h="addf">add</button></div></div>`;
+    }
+    return `<div class="fr-review">${review().map(r => r[1] === r[2]
+      ? `<div class="fr-rrow"><span class="fr-k">${r[0]}${r[3] ? help(r[3]) : ""}</span><b>${esc(r[2])}</b><span class="chip">no change</span></div>`
+      : `<div class="fr-rrow"><span class="fr-k">${r[0]}${r[3] ? help(r[3]) : ""}</span><span class="fr-was">${esc(r[1])}</span><span class="fr-arrow">&rarr;</span><b>${esc(r[2])}</b></div>`).join("")}</div>${H.err ? `<div class="fr-note warn">${esc(H.err)}</div>` : ""}`;
   }
-  const chosen = () => Object.keys(H.folders).filter(f => H.folders[f]);
+  const chosen = () => Object.keys(H.folders).filter(f => H.folders[f]).filter((f, _, all) => !all.some(o => covers(o, f)));
   function review() {
-    const was = H.was.open.split("\n").map(x => x.trim()).filter(Boolean);
+    const was = H.was.open.split("\n").map(x => x.trim()).filter(Boolean).map(normFolder);
+    const guardNow = H.was.guard ? "on: stops " + GUARD_STOPS : "off. set ATRIUM_GUARD=on in the environment atrium runs in to switch it on";
+    const sep = b => b ? "a separate account for agents" : "my own account";
     return [
+      ["this room runs as " + human(), sep(H.was.sep), sep(H.sep)],
       ["permissions", H.was.auto ? permName("auto") : permName("ask"), permName(H.perm)],
       ["open folders", was.length ? was.map(home).join(", ") : "the card only", chosen().length ? chosen().map(home).join(", ") : "the card only"],
-      ["guard hook", H.was.hook ? "installed" : "not installed", H.hook || H.was.hook ? "installed for claude" : "not installed"],
-      ["board reach", "this machine only", REACH.find(x => x.v === H.reach).t],
+      ["the guard", guardNow, guardNow, TIP_GUARD],
     ];
   }
   function hdrender() {
@@ -689,8 +777,10 @@
   };
   const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   async function applyAll() {
-    const undo = { auto: H.was.auto, open: H.was.open, hook: H.was.hook, rules: [] };
+    const undo = { auto: H.was.auto, open: H.was.open, hook: H.was.hook, sep: H.was.sep, rules: [] };
     const tick = i => { const row = $("fr-ap" + i); if (row) row.querySelector(".fr-tick").innerHTML = "&#10003;"; };
+    await post("/v1/settings", { agent_account: H.sep ? "1" : "" });
+    tick(0);
     await post("/v1/settings", { global_auto: H.perm === "auto", global_auto_minutes: 0 });
     if (H.perm === "risky") {
       for (const f of folders.map(x => x.path)) {
@@ -699,11 +789,10 @@
         }
       }
     }
-    tick(0);
-    await post("/v1/settings", { open_paths: chosen().join("\n") });
     tick(1);
-    if (H.hook && !H.was.hook) await post("/v1/hooks/install", {});
+    await post("/v1/settings", { open_paths: chosen().join("\n") });
     tick(2);
+    if (H.hook && !H.was.hook) await post("/v1/hooks/install", {});
     tick(3);
     put(K.undo, JSON.stringify(undo));
   }
@@ -711,17 +800,21 @@
     let u = {};
     try { u = JSON.parse(get(K.undo) || "{}"); } catch (e) {}
     await post("/v1/settings", { global_auto: !!u.auto, global_auto_minutes: 0 });
-    await post("/v1/settings", { open_paths: u.open || "" });
+    await post("/v1/settings", { open_paths: u.open || "", agent_account: u.sep ? "1" : "" });
     for (const id of u.rules || []) { try { await api("/v1/rules/" + encodeURIComponent(id), { method: "DELETE" }); } catch (e) {} }
   }
+  [$("na"), adopt, fd, cd, hd].forEach(d => d.addEventListener("close", () => {
+    if (backTo !== d) return;
+    backTo = null;
+    if (!madeCard) openList();
+  }));
   hd.addEventListener("click", async e => {
     const t = e.target;
-    const o = t.closest("[data-perm],[data-folder],[data-gd],[data-reach]");
+    const o = t.closest("[data-perm],[data-folder],[data-sep]");
     if (o && !o.disabled && !t.closest(".help")) {
       if (o.dataset.perm) H.perm = o.dataset.perm;
       else if (o.dataset.folder) H.folders[o.dataset.folder] = !H.folders[o.dataset.folder];
-      else if (o.dataset.gd) H.hook = !H.hook;
-      else if (o.dataset.reach) H.reach = o.dataset.reach;
+      else if (o.dataset.sep) H.sep = !H.sep;
       hdrender(); return;
     }
     const b = t.closest("[data-h]"); if (!b || b.disabled) return;
@@ -732,7 +825,8 @@
     else if (k === "goto") { H.step = +b.dataset.i; hdrender(); }
     else if (k === "addf") {
       const v = $("fr-addf").value.trim(); if (!v) { $("fr-addf").focus(); return; }
-      H.folders[slash(v)] = true; hdrender();
+      H.folders[normFolder(v)] = true; hdrender();
+    } else if (k === "browsef") { pickFolder("fr-addf");
     } else if (k === "apply") {
       H.applying = true; H.err = ""; hdrender();
       try { await applyAll(); } catch (err) {
@@ -742,10 +836,6 @@
       }
       H.applying = false; H.applied = true; put(K.hardened, "1");
       hdrender(); painted = ""; paint().catch(() => {});
-      if (H.reach === "net") {
-        hd.close();
-        try { $("gear").click(); showSettingsPane("atrium connections"); } catch (err) {}
-      }
     } else if (k === "undo") {
       try { await undoAll(); } catch (err) { say("could not undo it", err.message + ". set the values under settings"); return; }
       put(K.hardened, null); put(K.undo, null);

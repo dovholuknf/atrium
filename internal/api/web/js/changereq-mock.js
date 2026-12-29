@@ -1,9 +1,5 @@
-// A stand-in for @fabric's stage 5 change-request routes, for building the board before the hub has them. ONE FILE, SWAPPABLE:
-// delete it, and the `crMock` lines in changereq-core.js, once the hub answers. It is used only when the URL asks (`?crmock=1`;
-// a fixed banner says so), for that load alone, never silently, so a real board never shows these rows as if they were real.
-//
-// It follows the draft and adds nothing to it: the object shape, the 201/400/404/409 on create, `merged` for the operator
-// with a 409 when the sha is not reachable from the target, and `pushed` on a single request. State lives in this page only.
+// A stand-in for the hub's change-request routes. Used only when the URL asks (`?crmock=1`), for that load alone, with
+// a fixed banner, so a real board never shows these rows as real.
 (function () {
   "use strict";
 

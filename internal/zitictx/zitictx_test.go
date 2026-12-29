@@ -142,7 +142,9 @@ func TestNewRefusesASecondContextForOneKey(t *testing.T) {
 
 func TestCloseAllClosesAndFreesTheKey(t *testing.T) {
 	built := fakeSDK(t)
-	SharedFile("test", "a.json")
+	if _, err := SharedFile("test", "a.json"); err != nil {
+		t.Fatal(err)
+	}
 	CloseAll()
 	if Live() != 0 || (*built)[0].closed.Load() != 1 {
 		t.Fatalf("live %d closed %d", Live(), (*built)[0].closed.Load())

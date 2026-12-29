@@ -3,11 +3,13 @@
 package api
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -74,7 +76,6 @@ func liveKinds(t *testing.T, oh *openHarness, card string) map[string]int {
 	return out
 }
 
-// CLOSING THE CARD STOPS ITS OVERLAY, then deletes the folder, PKI and identities with it.
 func TestCloseStopsAndDeletesTheCardsOverlay(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	withCardsDir(t, oh.srv)
@@ -93,7 +94,6 @@ func TestCloseStopsAndDeletesTheCardsOverlay(t *testing.T) {
 	}
 }
 
-// A DOWN STOPS ONE OVERLAY and leaves the card's others running.
 func TestOverlayDownStopsOnlyThatOne(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	withCardsDir(t, oh.srv)
@@ -125,7 +125,62 @@ func TestOverlayDownStopsOnlyThatOne(t *testing.T) {
 	}
 }
 
-// A TUNNELER IN TUN MODE IS REFUSED with the command to ask the operator to run elevated. atrium never elevates.
+// The leader of an overlay's process is killed and reaped, and its child ignores SIGTERM.
+func TestOverlayDownStopsAChildOfALeaderThatDied(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows has no process group for a dead leader to leave behind")
+	}
+	oh := newOpenHarness(t, &fakeForge{})
+	withCardsDir(t, oh.srv)
+	card := cardIn(t, oh.srv.st, t.TempDir())
+	home, _ := fakeOverlay(t, oh, card.ID, "o1")
+
+	leader := exec.Command("sh", "-c", `sh -c 'trap "" TERM; echo $$; exec sleep 60' & wait`)
+	cardproc.OwnGroup(leader)
+	out, err := leader.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := leader.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := leader.Process.Pid
+	t.Cleanup(func() { _ = cardproc.StopTree(pid) })
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := cardproc.StartTime(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := oh.srv.st.AddResource(card.ID, store.ResProc, strconv.Itoa(pid), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := addOverlayRows(home, row.Seq); err != nil {
+		t.Fatal(err)
+	}
+	if err := leader.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = leader.Wait()
+	if _, err := cardproc.StartTime(child); err != nil {
+		t.Fatalf("the child went with its leader: %v", err)
+	}
+
+	if rec := post(t, oh.h, "/v1/tasks/"+card.ID+"/overlay", map[string]any{"action": "down"}); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if !gone(child) {
+		t.Error("the dead leader's child is still running")
+	}
+}
+
 func TestATunModeTunnelerIsRefusedWithTheCommand(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	withCardsDir(t, oh.srv)

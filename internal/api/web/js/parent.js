@@ -1,9 +1,9 @@
-// ── a card's parent: the card that launched it, and drives it ──
-//
-// Launching from one card nests the new one under it, and that is not always who drives it. The room does the change
-// (`POST /v1/tasks/{id}/parent`), so every launcher-reading path agrees. See `ChangeParent` in internal/store/a2a.go.
+// A card's parent: the card that launched it, which is not always the one that drives it. The room makes the change
+// (`POST /v1/tasks/{id}/parent`). See `ChangeParent` in internal/store/a2a.go.
 
-// The other cards a card could nest under: a handle to be known by, and not itself. One on another room is name@room.
+// Sets the skin's variables on the card itself, so its chips, star, timer and edge all take the terminal's colours with
+// no rule of their own. Every text colour is held to 4.5:1 (WCAG AA) against its surface, by moving it toward white or
+// black.
 function parentChoices(t) {
   return (typeof lastTasks === "undefined" ? [] : lastTasks)
     .filter(c => !sameCard(c.id, t.id) && c.wire_name)

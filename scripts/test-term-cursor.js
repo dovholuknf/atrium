@@ -1,18 +1,15 @@
-// The cursor for a runner whose profile holds it: never painted at a cell the
-// runner was only drawing, and back at the prompt once output settles.
+// The cursor for a runner whose profile holds it: never painted at a cell the runner was only drawing, and back at the
+// prompt once output settles.
 //
-// Runs the real js/termcursor.js against a fake terminal that paints after
-// every chunk, which is the worst case the board can hit: the browser paints
-// between two websocket messages. The chunks are the shape measured on a live
-// codex card through ConPTY, two writes per frame:
+// Runs the real js/termcursor.js against a fake terminal that paints after every chunk, because the browser can paint
+// between two websocket messages. A codex frame through ConPTY is two writes:
 //
 //   1. ?2026h ?25l <dots drawn across rows 27-29> ?25h ?2026l
-//      the cursor is SHOWN where the last dot was drawn
+//      the cursor is shown where the last dot was drawn
 //   2. ?25l <more dots> CUP 28;3 ?25h
 //      a couple of milliseconds later, back at the prompt
 //
-// Claude's frames end `CUP <prompt> ?25h`, and a runner with no settle must be
-// written through unchanged.
+// Claude's frames end `CUP <prompt> ?25h`, and a runner with no settle must be written through unchanged.
 const fs = require("fs");
 const path = require("path");
 
@@ -41,9 +38,8 @@ function advance(ms) {
   }
 }
 
-// A terminal that knows where its cursor is and whether it shows, which is all
-// the cursor needs. Every write is parsed in order; `paint` is what the eye
-// sees at that instant.
+// A terminal that knows where its cursor is and whether it shows. Every write is parsed in order. `paint` is what the
+// eye sees at that instant.
 function fakeTerm() {
   const st = { row: 1, col: 1, shown: true, writes: 0 };
   const re = /\x1b\[(\??[0-9;]*)([ A-Za-z@`]+?)|\x1b.|[\x00-\x1f]|[\s\S]/g;

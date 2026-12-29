@@ -5,7 +5,7 @@
 // units (`units`) and node scripts (`tests`, run by the planner, and `checks`, listed only). Go buckets name a package
 // and the files it owns.
 //
-// MATCHING. A pattern is a name or a glob where `*` stands for any run of characters (not `/` in a path, so
+// A pattern is a name or a glob where `*` stands for any run of characters (not `/` in a path, so
 // `js/*.js` is one folder deep, and `**` crosses folders). A name written out in full beats a glob, so `termsDrawerPush`
 // can live in `cards` while `term*` is `terminals`. Among globs for one name there must be exactly one.
 
@@ -47,10 +47,10 @@ function ownersOfFile(b, rel) {
   return owners(b, "sources", rel);
 }
 
-// GO TESTS. Go runs packages and -run patterns, never a file, so a Go bucket is its package plus the names of the tests
-// in its files. `tests` are globs of test files. A test file no bucket of its package owns is in that package's `rest`
-// bucket (`"rest": true`), which has a `ceiling`: scripts/check-test-buckets.js fails when `rest` grows past it, so a new
-// file is put in a bucket and does not pile up there. scripts/ci-report.go reads the same file to name a bucket in a report.
+// Go runs packages and -run patterns, never a file, so a Go bucket is its package plus the names of the tests in its
+// files. `tests` are globs of test files. A test file no bucket of its package owns is in that package's `rest` bucket
+// (`"rest": true`), whose `ceiling` scripts/check-test-buckets.js enforces, so a new file is put in a bucket.
+// scripts/ci-report.go reads the same file.
 function goOnly(b) { return { buckets: b.buckets.filter(x => x.kind === "go"), shared: {} }; }
 
 function goTestFiles(dir, root) {

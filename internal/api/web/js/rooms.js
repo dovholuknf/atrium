@@ -1,55 +1,11 @@
-// Which room you are looking at.
-//
-// ── what this file is for ────────────────────────────────────────────────────
-//
-// A hub serves this board and holds nothing. The agents, the terminals and the
-// database live in ROOMS, which are atriums on other machines dialling in. One
-// room or twenty, the board is the same board.
-//
-// So the header grows one control: a counter that is also a selector. Leave it
-// alone and you are looking at every room at once, which is the hub's whole
-// point. Pick one and the entire board becomes that room's atrium, with no room
-// column, no room field and nothing asking again.
-//
-// ── how the scoping actually happens ─────────────────────────────────────────
-//
-// ONE HEADER, ADDED IN ONE PLACE. `X-Atrium-Room` on every request this page
-// makes. The hub reads it and stops merging: it becomes a byte pipe to that one
-// room and the answers arrive exactly as that room wrote them.
-//
-// Added by wrapping `fetch` rather than by editing every call site, because
-// there are over a hundred of those and the board was written before rooms
-// existed. A wrapper is also the only way to catch the ones that do not go
-// through `api()`: the uploads, the downloads and the icon posts.
-//
-// A websocket cannot carry a header, so the terminal attach gets the same
-// answer as a query parameter, added by wrapping `WebSocket` for the same
-// reason.
-//
-// ── and when there is no hub ─────────────────────────────────────────────────
-//
-// This file does nothing at all. `/_hub/health` is the only endpoint a hub has
-// and a plain daemon answers it with a 404, so the probe below is the whole of
-// the feature detection: no chip, no header, no wrapper doing anything. The
-// same board serves both and cannot be built twice.
+// Which room you are looking at. A hub serves this board and holds no cards: every card, terminal and setting is a
+// room's, so a request says which room it is for, or asks for all of them merged.
 
-// ROOM_KEY is where the choice lives. Per browser rather than per machine: two
-// people looking at one hub are usually looking at different rooms, and a
-// choice stored on the hub would have them fighting over it.
+// ROOM_KEY is where the choice lives. Per browser, because two people on one hub look at different rooms.
 const ROOM_KEY = "atrium.room";
 
-// THE ROOMS DASHBOARD PREVIEW, `?demo=rooms` and nothing else. The query flag
-// is read once, here, so every branch below agrees on it from the first request
-// this page makes. It makes a plain daemon pretend to be a hub with four made-up
-// rooms and feeds the dropdown fixture `room-stats` snapshots. See
-// js/rooms-dash.js.
-//
-// NO TRACE WITHOUT IT. The demo's chosen room lives in sessionStorage under its
-// own key, never in ROOM_KEY, and no request carries a room while it is on, so
-// dropping the query string puts the board back exactly as it was.
-//
-// `roomsDemoLive` is set only once the page is known to be a board, never on a
-// guest page or a popped-out terminal. See `startRooms`.
+// The rooms dashboard preview, on `?demo=rooms` only. Read once, here. It makes a plain daemon look like a hub with
+// four made-up rooms.
 const ROOMS_DEMO = /(?:^|&)demo=rooms(?:&|$)/.test(location.search.slice(1));
 const ROOMS_DEMO_KEY = "atrium.demo.room";
 let roomsDemoLive = false;
@@ -62,10 +18,8 @@ let hubProbed = false;
 let hubProbedDone;
 const hubProbedP = new Promise(r => { hubProbedDone = r; });
 
-// The attached room set as last seen, joined into one string to compare by. Null
-// until the first read, so the first poll seeds it without counting as a change.
-// A change here churns every card's id (see `bareId` in notify.js), so it is
-// what tells the alerter to re-seed rather than announce the whole board.
+// The attached room set as last seen, as one string. Null until the first read, which only seeds it. A change flips
+// card ids (`bareId` in notify.js), so the alerter re-seeds.
 let attachedRoomKey = null;
 
 // roomNow is the chosen room, or empty for all of them.
@@ -82,20 +36,12 @@ function roomUnnamed() {
   return hubIsHub && hubRooms.length > 1 && !roomNow();
 }
 
-// pickRoom changes what the whole board is looking at.
-//
-// A RELOAD, AND THAT IS THE DESIGN RATHER THAN A SHORTCUT. Scoping changes the
-// answer to every request this page has already made: the cards, the queue, the
-// settings, the terminals, the rules. Repainting all of it in place would mean
-// a re-fetch and a redraw of every pane, including the ones that are not open,
-// and any pane that missed the memo would be showing another room's data next
-// to this one's. A reload is one line and cannot be half done.
+// pickRoom changes what the whole board is looking at. A reload on purpose, because the scope changes the answer to
+// every request this page has made.
 function pickRoom(name) {
   try {
-    // WHAT THE NEXT PAGE PUTS OVER ITSELF WHILE IT COMES UP. Read by an inline
-    // script in the head, before the first paint, because the reload shows the
-    // stack and then jumps to the view you were on and the frame in between is
-    // somebody else's screen. See the head of index.html.
+    // What the next page puts over itself while it comes up, read by an inline script in the head of index.html before
+    // the first paint.
     sessionStorage.setItem("atrium.switching", name || "all rooms");
   } catch (e) {}
   // The demo's rooms are made up, so choosing one is remembered for this tab
@@ -111,14 +57,7 @@ function pickRoom(name) {
   try {
     if (name) localStorage.setItem(ROOM_KEY, name);
     else localStorage.removeItem(ROOM_KEY);
-    // AND THE TERMINAL YOU WERE READING IS FORGOTTEN, because it was on the
-    // machine you just stopped looking at.
-    //
-    // The board remembers one card so a restart puts you back on it. That slot
-    // has no idea which room it belongs to, so switching rooms left it holding
-    // another machine's card: the terminals list came up empty, correctly,
-    // while the board announced it was waiting for a session to come back that
-    // is not on this machine and was never coming.
+    // And the terminal you were reading is forgotten, because it was on the machine you just stopped looking at.
     localStorage.removeItem("atrium.term");
   } catch (e) {}
   location.reload();
@@ -131,13 +70,7 @@ const roomExpected = r => flagOn("roomoff") && !!r.expected_offline;
 // roomAway is by name, for the lists that hold attached rooms.
 const roomAway = name => hubInventory.some(r => r.name === name && roomExpected(r));
 
-// paintRooms draws the counter, which is the one thing on this board that says
-// what you are looking at.
-//
-// `2/2 rooms` when looking at everything, the room's own name when scoped. The
-// operator asked for this because the only sign a room was attached used to be
-// the absence of the reconnecting dialog, which reads as broken rather than as
-// working.
+// paintRooms draws the counter: `2/2 rooms` when looking at everything, and the room's own name when scoped.
 function paintRooms() {
   const el = document.getElementById("rooms");
   const conn = document.getElementById("conn");
@@ -153,30 +86,15 @@ function paintRooms() {
   }
   el.hidden = false;
 
-  // TWO CONCERNS, TWO INDICATORS. The room chip counts rooms. Whether THIS board
-  // still has its stream to the hub is a different fact, and folding it into the
-  // count was misleading: a chip reading `reconnecting` said the rooms were in
-  // trouble when the rooms were fine and it was the browser's own link that had
-  // dropped. So the count always counts, and `#conn` says `reconnecting` on its
-  // own, shown only while the stream is down and hidden while it is up.
+  // The room chip counts rooms. Whether this board still has its stream to the hub is a different fact, and `#conn`
+  // says it.
   const streamUp = !conn || conn.classList.contains("live");
   if (conn) conn.hidden = streamUp;
 
   const room = roomNow();
   const live = hubRooms.length;
-  // THE DENOMINATOR IS WHAT IS MISSING, and this is the one place whose job is
-  // to say so. Every count on this board is live only, on purpose: a badge
-  // saying three agents want permission on a laptop that is shut is a number
-  // you cannot act on and will look at anyway. `1/2 rooms` is where the other
-  // half is reported, and nowhere else.
-  //
-  // A room that has NEVER connected is not counted either. It cannot have
-  // cards, so nothing is missing because of it: it is inventory, and the rooms
-  // tab is where inventory lives.
-  //
-  // NEITHER IS THE HUB'S OWN MACHINE. Off is a switch somebody threw, not a
-  // room that went missing, so it must not sit in the denominator making the
-  // counter read as though something needs looking at.
+  // The denominator is what is missing. Every other count on this board is live only, so this is where an absent room
+  // shows.
   const unexpected = hubInventory.filter(r => r.transport !== "local" && (r.first_seen || r.attached) && !r.attached &&
     !roomExpected(r) && !hubRooms.some(h => h.name === r.name));
   const here = room ? (hubRooms.some(r => r.name === room) ? 1 : 0) : hubRooms.filter(r => !roomAway(r.name)).length;
@@ -195,17 +113,13 @@ function paintRooms() {
     hint = "";
   }
   el.classList.toggle("partial", flagOn("roomoff") && !room && unexpected.length > 0);
-  // `down` belonged to the folded-in stream state and coloured the whole chip as
-  // though a room were in trouble. The stream now speaks through `#conn`, so the
-  // room chip is never `down`: it reports rooms and nothing else.
+  // The room chip is never `down`, because the stream has its own indicator.
   el.classList.remove("down");
   el.classList.toggle("cold", here === 0);
   el.classList.toggle("scoped", !!room);
 
-  // ROOMS SET UP DIFFERENTLY, said here because this chip is the one thing on the board that is always in view.
-  // Missing hooks leave activity and the message channel inert on that machine with no sign anywhere, and it
-  // went unseen for hours. Every attached room counts, scoped or not: the problem is on a machine you may not
-  // be looking at. One line each, in the tooltip.
+  // Rooms set up differently, said here because this chip is always in view. Missing hooks leave activity and messages
+  // inert with no other sign. Every attached room counts, scoped or not.
   const drift = roomsWithSetupIssues();
   const differing = relDiffering(drift, relGone()).size;
   let up = document.getElementById("rooms-u");
@@ -219,9 +133,8 @@ function paintRooms() {
   paintSetupPop(drift, hint);
 }
 
-// The checklist is a popover on hover of the pill, laid out the same in every state: rooms alphabetized, each with its
-// problems grouped by kind and alphabetized inside the group, or on one line with a tick when it has none. A click in
-// it pins it open so its text can be selected, and a click outside or Esc closes it.
+// The checklist is a popover on hover of the pill: rooms in name order, each with its problems grouped by kind, or a
+// tick. A click pins it open so its text can be selected.
 function setupWhyNot(r, i) {
   if (i.kind === "hooks") return "settings.json unreadable";
   if (i.id === "git") return "install git there";
@@ -272,7 +185,7 @@ const relTotal = () => Math.max(hubRooms.filter(r => !roomAway(r.name)).length, 
   r.transport !== "local" && (r.attached || r.first_seen) && !roomExpected(r)).length);
 // relWarns is an issue that turns the pill: another build, or a red one. Behind the release, hooks to fix and not
 // attached are said on their rows in plain color and never warn.
-const relWarns = i => i.kind === "build" || relRedKinds.has(i.kind);
+const relWarns = i => i.kind === "build" || i.id === "claudesettings" || relRedKinds.has(i.kind);
 // relDiffering is the names that differ, the count the pill shows. The menu does not repeat it.
 function relDiffering(drift, gone) {
   return new Set(drift.filter(d => d.issues.some(relWarns)).map(d => d.name));
@@ -389,7 +302,7 @@ function paintSetupPop(drift, hint) {
   // Left alone when unchanged, so a repaint does not drop a selection.
   pop.dataset.hint = hint || "";
   const html = setupChecklistHtml(drift, hint);
-  if (pop.innerHTML !== html) pop.innerHTML = html;
+  if (pop._html !== html) { pop._html = html; pop.innerHTML = html; }
 }
 
 // fixRoomSetup is a checklist item's fix: `POST /v1/setup-check/fix` on that room, and the hub reads the room again.
@@ -514,26 +427,17 @@ function hooksWhyHtml(rep) {
     `<h4>what this build wants</h4>` + table(rep.wants, r => r.new ? "+ fix writes" : "");
 }
 
-// roomPickerRows builds the menu's rows from what is attached and known now.
-//
-// Factored out of `openRooms` so the same markup serves the open action and the
-// live re-render (see `refreshRoomsMenu`): the menu that is already open must
-// paint the exact rows it would paint if reopened, or a room that just attached
-// would read one way open and another way reopened.
+// roomPickerRows builds the menu's rows from what is attached and known now, for `openRooms` and `refreshRoomsMenu`
+// both.
 function roomPickerRows() {
   const room = roomNow();
-  // THE TILES COME FROM rooms-dash.js, which knows nothing about this menu, so
-  // the same tile can sit on a rooms page later. The all-rooms tile goes first
-  // because it is the board-wide total and the way back from a scope.
+  // The tiles come from rooms-dash.js. The all-rooms tile goes first, because it is the way back from a scope.
   const view = typeof rvView === "function" ? rvView() : "today";
   const rows = view === "today" ? [allRoomsTileHTML(hubRooms, room === "")] : [rvViewHTML(view)];
   if (view === "today") for (const r of hubRooms) rows.push(roomTileHTML(r, roomStats[r.name], room === r.name));
   if (typeof rvSwitchHTML === "function") rows.unshift(rvSwitchHTML(view));
-  // Rooms that dialled in before and are not attached now. Listed after the live
-  // ones and dimmed, because the board handles an offline room by showing what it
-  // last said, so switching to one is a real thing to do. A room that has never
-  // connected stays out: it has nothing to show and belongs on the rooms tab.
-  // The currently scoped room is drawn by the block below, so it is skipped here.
+  // Rooms that dialled in before and are not attached now, dimmed. The board can show what an offline room last said. A
+  // room that has never connected stays out.
   const off = [];
   for (const r of hubInventory) {
     if (r.attached || !r.first_seen || r.transport === "local") continue;
@@ -541,11 +445,8 @@ function roomPickerRows() {
     if (hubRooms.some(h => h.name === r.name)) continue;
     const name = esc(r.name);
     const q = name.replace(/'/g, "&#39;");
-    // A REJECT AFFORDANCE, ON A NOT-ATTACHED ROW ONLY. A stale or duplicate
-    // record sits here with nothing to remove it, so this culls it from the
-    // hub. It is a plain element rather than a nested button, because a button
-    // inside a button is not markup a browser will honour, and it stops the
-    // click so choosing to forget a room is never also choosing to look at it.
+    // Forget a stale or duplicate record, on a not-attached row only. A plain element, because a button cannot hold a
+    // button.
     off.push(`<button class="cold rtile-off" data-room="${name}"
       onclick="pickRoom('${q}')">
         <span class="dot"></span>
@@ -580,49 +481,23 @@ function openRooms() {
   menu.innerHTML = roomPickerRows();
   menu.hidden = false;
   if (typeof rvFit === "function") rvFit(menu);
-  // Placed from the chip rather than anchored to it, because the menu lives at
-  // the end of the body and not inside the header. Clamped to the left so a
-  // long room name cannot push it off the edge of a narrow window.
-  // The tiles can be taller than a phone, so the panel scrolls inside itself.
+  // Placed from the chip, because the menu lives at the end of the body. Clamped to the left, and scrolled inside
+  // itself when it is taller than the screen.
   popFit(menu, document.getElementById("rooms"), { gap: 8, align: "end", shrink: true });
 }
 
-// refreshRoomsMenu repaints the OPEN picker when the attached-room set changes.
-//
-// The chip's counter is reactive on the `rooms` event, but the dropdown painted
-// once on open and then held a snapshot: a room brought online while the menu
-// was open still read as "disconnected" until the user closed and reopened it.
-// Called from `loadHubRooms`, so it rides the existing `rooms` event and the
-// backstop poll rather than a timer of its own.
-//
-// Only the rows are rewritten. The menu stays open and keeps its placement: the
-// top and left set on open are left untouched so it does not jump or reposition
-// under the user while they are reading it.
+// refreshRoomsMenu repaints the open picker when the attached-room set changes.
 function refreshRoomsMenu() {
   const menu = document.getElementById("rooms-menu");
   if (!menu || menu.hidden) return;
   menu.innerHTML = roomPickerRows();
 }
 
-// roomChip is a card's room, in the aggregate view.
-//
-// Drawn as a tag because that is what the operator asked for: it sits with the
-// tags and it can be filtered on later. Clicking it does the more useful thing
-// than filtering, which is to focus the whole board on that room.
-//
-// USED BY EVERY LIST THAT MERGES ROOMS, which is the board, the stack and the
-// history. The history called a name that had never existed, so its rows threw
-// on every render and the tab drew nothing at all on a hub: a missing function
-// is a silent, total failure of one view.
-//
-// Never drawn when scoped, because then every card is from the same room and a
-// chip saying so on all of them is noise.
+// roomChip is a card's room, in the aggregate view, drawn with the tags. Clicking it focuses the whole board on that
+// room.
 function roomChip(t) {
   if (!hubIsHub || roomNow() || !t || !t.room) return "";
-  // NOT ON A CARD IN THE OFFLINE GROUP. That group says which rooms it holds,
-  // once, in its heading, so a chip on every card repeats it. And this chip's
-  // job is to focus the board on that room, which for a machine that is not
-  // answering is an invitation to a board that can show nothing.
+  // Not on a card in the offline group, whose heading already names the room.
   if (t.offline) return "";
   const name = esc(t.room);
   return `<span class="chip room" style="--rhue:${roomHue(t.room)}"
@@ -634,21 +509,12 @@ function roomChip(t) {
 // ── the rooms pane ──────────────────────────────────────────────────────────
 
 
-// hubAttachedRows is the attached rooms, as rows for the rooms pane.
-//
-// Drawn beside the machines that check in rather than in a pane of their own.
-// They are two ways of being the same thing, and splitting them is what made a
-// hub with two rooms show an empty room list. See `renderRooms` in runners.js.
+// hubAttachedRows is the attached rooms, as rows for the rooms pane, beside the machines that check in. See
+// `renderRooms` in runners.js.
 async function hubAttachedRows() {
   await loadHubRooms();
-  // A PLAIN DAEMON IS A ROOM TOO, and drawing it as one is not decoration.
-  //
-  // A room's settings live behind the cog on its row. On a board with no hub
-  // there are no rows, so without this the editor command, the picker roots,
-  // the shell and the rest would have nowhere to be opened from: they would be
-  // in the page and unreachable. The daemon IS the hub with its own room, which
-  // is decision 3, and this is what that looks like on a machine running one
-  // atrium by itself.
+  // A plain daemon is a room too. Its settings live behind the cog on its row, so without this row there is nowhere to
+  // open them from.
   if (!hubIsHub) return thisMachineRow(await loadHubLink());
   const rest = hubInventory;
 
@@ -665,9 +531,7 @@ async function hubAttachedRows() {
   const off = rest.filter(r => !r.attached && r.first_seen);
   const never = rest.filter(r => !r.attached && !r.first_seen);
 
-  // HEADERS ONLY WHEN THERE IS MORE THAN ONE KIND. When every room is just
-  // connected, "connected rooms" over the top of them is a label for the
-  // obvious. It earns its place only when it is telling live apart from the rest.
+  // Headers only when there is more than one kind.
   const kinds = [live, off, never].filter(g => g.length).length;
   const group = (title, list) => !list.length ? "" :
     (kinds > 1
@@ -679,12 +543,8 @@ async function hubAttachedRows() {
     group("added but never connected", never);
 }
 
-// thisMachineRow is the one row a board with no hub draws.
-//
-// No name, because there is nothing to tell it apart from: one atrium, one
-// machine, and a name would be a label for a set of one. No transport badge and
-// no state chip either, for the same reason. What it carries is the cog, which
-// is the whole point of drawing it.
+// thisMachineRow is the one row a board with no hub draws. No name, transport badge or state chip, because there is
+// nothing to tell it apart from. It carries the cog.
 function thisMachineRow(link) {
   return `<div class="panel roomlist"><div class="roomrow has-hint">
     <div class="roomrow-top">
@@ -709,11 +569,8 @@ async function loadHubLink() {
   }
 }
 
-// hubLinkLine says a room is NOT attached to its hub and why, with the address it tried.
-//
-// The hub cannot say this, because a room that never dials is a row it has no news of. Only the room knows its dial
-// timed out, so its own board is where it shows. Nothing at all while attached: a line that says all is well under every
-// row is the noise `roomLine` leaves out.
+// hubLinkLine says a room is not attached to its hub, and why. Only the room knows its dial failed, so it shows on the
+// room's own board. Nothing while attached.
 function hubLinkLine(link) {
   if (!link || link.up) return "";
   if (link.unreachable && link.unreachable.length) {
@@ -728,12 +585,7 @@ function hubLinkLine(link) {
     If the hub moved, <code>atrium room hub &lt;host:port&gt;</code> points this room at its new address.</div>`;
 }
 
-// roomRow is one room, however it is doing.
-//
-// NO BUTTON TO FOCUS A ROOM. The counter in the header is the selector, and a
-// second control doing the same thing in a different place is a second thing to
-// find, to keep in step and to be surprised by. This list says what is there.
-// The header says which one you are in.
+// roomRow is one room, however it is doing. No button to focus it, because the counter in the header is the selector.
 function roomRow(r) {
   const here = roomNow() === r.name;
   const line = roomLine(r);
@@ -747,6 +599,8 @@ function roomRow(r) {
       ${roomState(r)}
       ${r.marked || r.state === "marked-for-deletion"
         ? `<span class="chip no">marked for deletion</span>` : ""}
+      ${r.draining
+        ? `<span class="chip warn" data-tip="takes no new cards without approval. what is on it runs out">draining, ${r.cards_left || 0} left</span>` : ""}
       ${here ? `<span class="chip">showing this one</span>` : ""}
       ${r.attached && roomSetup(r.name) && !roomSetup(r.name).answering
         ? `<span class="chip no" data-tip="the hub asked this room about its setup and got no answer">not answering</span>` : ""}
@@ -759,18 +613,8 @@ function roomRow(r) {
   </div>`;
 }
 
-// transportBadge is how a room reaches this hub.
-//
-// A BADGE AND NOTHING MORE. Worth seeing at a glance, never worth a column:
-// transport is ancillary noise and must not become a concept in the UI.
-//
-// A FALLBACK IS WORTH A COLOUR. A room on a later transport in its order is
-// attached and working, and also one repair away from its first choice, which
-// is something to notice without being an alarm.
-// zitiLogo is the OpenZiti logo mark, vendored inline so the board needs no fetch and works offline or over an
-// overlay. Source: github.com/openziti/branding, images/logos/Ziti.svg (MIT licence, the repo's LICENSE), the
-// gradient disc with the white bolt, paths unchanged. The gradient id is unique per badge: a shared id breaks
-// the moment the first copy is hidden or removed.
+// transportBadge is how a room reaches this hub. A room on a later transport in its order gets a colour, because its
+// first choice failed.
 let zitiLogoSeq = 0;
 function zitiLogo() {
   const id = "zlg" + (++zitiLogoSeq);
@@ -823,10 +667,9 @@ function transportBadge(t, fallback) {
 }
 
 
-// pathBadges: one small badge per transport KIND, in a fixed order, from the room's own view of each way to the hub
-// (`paths` on the room record, see internal/link/pathstate.go). on is solid, up outlined, down wears the warning colour
-// with the error in the tip, none and unlistened are greyed with a reason. A kind with two rungs shows its best one.
-// Empty for a room that does not report paths, which is an older build and says nothing rather than something false.
+// pathBadges: one small badge per transport kind, in a fixed order, from `paths` on the room record
+// (internal/link/pathstate.go). on is solid, up outlined, down a warning with the error in the tip, none and unlistened
+// greyed.
 function pathBadges(paths, room) {
   if (!Array.isArray(paths) || !paths.length) return "";
   const rank = { off: 6, on: 5, up: 4, down: 3, unlistened: 2, none: 1 };
@@ -874,10 +717,8 @@ function sshList(a) {
   return f.slice(0, -1).join(", ") + " and " + f[f.length - 1];
 }
 
-// sshBadge is on when the room says it carries an ssh stream to its own sshd, and draws nothing otherwise.
-//
-// OBSERVED, NEVER A SWITCH. The room says it, and only a person at that machine can change it, so there is no
-// control here. The count is how many streams are open right now.
+// sshBadge is on when the room says it carries an ssh stream to its own sshd. No control, because only a person at that
+// machine can change it. The count is the streams open now.
 function sshBadge(r) {
   const a = r && r.attached && r.remote_access;
   if (!a || !a.on) return "";
@@ -885,12 +726,8 @@ function sshBadge(r) {
     >ssh${a.open ? " " + esc(a.open) : ""}</span>`;
 }
 
-// loginBadge is a red chip on a room whose claude login is revoked, and nothing otherwise.
-//
-// OBSERVED. The room read the line off a card's screen and said so on its beat, and it refuses new claude launches
-// until the screens stop showing it. The chip is also the one control: after a `/login` on that machine, pressing it
-// lifts the refusal at once rather than waiting for the room to see a clean screen. See
-// internal/daemon/loginneeded.go.
+// loginBadge is a red chip on a room whose claude login is revoked. The room reads that off a card's screen and refuses
+// new claude launches until it clears. Pressing the chip after a `/login` clears it.
 function loginBadge(r) {
   if (!r || !r.attached || !r.login_needed) return "";
   return `<button type="button" class="chip no loginlift" data-room="${esc(r.name)}"
@@ -952,9 +789,8 @@ function sshFact(r) {
   return esc(`on, port ${a.port || 22}, from ${sshList(a)}. ${n} stream${n === 1 ? "" : "s"} open`);
 }
 
-// sshConfigBlock is the Host block that reaches a room from the machine VIEWING the board, which is the machine that
-// will paste it. Windows OpenSSH runs ProxyCommand without a shell, so the command is quoted there. It assumes atrium
-// is on that machine's PATH, and `atrium ssh-proxy --print-config <room>` prints the absolute-path form when it is not.
+// sshConfigBlock is the Host block that reaches a room from the machine viewing the board. Windows OpenSSH runs
+// ProxyCommand without a shell, so the command is quoted there. It assumes atrium is on that machine's PATH.
 function sshConfigBlock(room, platform) {
   const win = /^win/i.test(platform || "");
   return `Host ${room}\n  ProxyCommand ${win ? '"atrium.exe"' : "atrium"} ssh-proxy %n\n` +
@@ -969,15 +805,13 @@ function copySshConfig(btn) {
 
 // roomState is the one chip that says how the room is doing.
 function roomState(r) {
-  // ATTACHED IN NAME ONLY. The control connection beats while no data connection
-  // arrives, so nothing on this board can reach the room. Not "attached".
+  // Attached in name only: the control connection beats and no data connection arrives, so nothing here can reach the
+  // room.
   if (r.attached && r.starved) {
     return `<span class="chip warn" data-tip="its control connection is up but no data connection is reaching the hub, so the board cannot reach it. see the room's log">attached, unreachable</span>`;
   }
   if (r.attached) return `<span class="chip live idle">attached ${esc(shortTime(r.since))}</span>`;
-  // THE HUB'S OWN ROOM IS OFF, NOT MISSING. Nothing has failed to connect: this
-  // is the machine the board is served from, and running agents on it is a
-  // switch somebody has not thrown.
+  // The hub's own room is off, not missing.
   if (r.transport === "local") return `<span class="chip">not running agents</span>`;
   if (!r.first_seen) {
     return r.waiting ? `<span class="chip">waiting to join</span>`
@@ -989,9 +823,7 @@ function roomState(r) {
 // roomLine is the sentence under a room, and it is different for each state
 // because the useful thing to say about each one is different.
 function roomLine(r) {
-  // A LIVE ROOM NEEDS NO LINE. It is attached, it works, and repeating that
-  // under every row was the noise. Only say something when there is something
-  // to do about it.
+  // A live room needs no line.
   if (r.attached) return "";
   if (!r.first_seen) {
     return r.waiting
@@ -1002,16 +834,7 @@ function roomLine(r) {
   return cards + `Offline until it's back.`;
 }
 
-// loadInventory asks what rooms EXIST, which is a different question from what
-// is attached and has its own endpoint for exactly that reason.
-//
-// `/_hub/rooms` is the live list, and the picker, the grouping, the counters
-// and the question about where a write lands all mean that one. A laptop
-// somebody shut last week belongs on this tab and nowhere else.
-//
-// A hub with no record of its rooms answers `durable: false` and hands back
-// what is attached. Drawn the same way, because a hub that can only see what is
-// connected is telling the truth about what it knows.
+// loadInventory asks what rooms exist, where `/_hub/rooms` is only the ones attached now.
 let hubInventory = [];
 async function loadInventory() {
   try {
@@ -1027,19 +850,8 @@ async function loadInventory() {
   return hubInventory;
 }
 
-// The cog is wired by DELEGATION, not by an inline handler, and that is a rule
-// rather than a preference.
-//
-// A room name is durable data somebody typed, and building `onclick="openRoomCog(
-// '...')"` out of it means hand-escaping a string for two nested contexts at
-// once: an HTML attribute and the JavaScript inside it. Entity escaping does not
-// do that job, because character references are decoded BEFORE the handler is
-// compiled, so a name carrying a quote either breaks the button or runs as code.
-// The board may be served over an overlay, which makes that worth ruling out by
-// construction instead of by trusting the name check on the way in.
-//
-// The name rides in a `data-` attribute, where it is only ever text, and the
-// listener reads it back as a string. There is no second context to escape for.
+// The cog is wired by delegation and the name rides in a `data-` attribute. A room name is free text, and in an inline
+// handler a quote in it would run as code.
 document.addEventListener("click", e => {
   const cog = e.target.closest && e.target.closest(".roomcog");
   if (!cog) return;
@@ -1047,26 +859,8 @@ document.addEventListener("click", e => {
   openRoomCog(cog.getAttribute("data-room") || "");
 });
 
-// openRoomCog is the settings for one room.
-//
-// THE COG IS PER ROOM BECAUSE THE SETTINGS ARE. A room is the unit, not a
-// machine: one machine can hold more than one room, and a hub can be a room
-// itself. Everything that is a fact about one room belongs behind here.
-//
-// What it holds today is what the hub knows. The editor command, where pasted
-// files land, the picker roots, the worktree command, the shell and the
-// scrollback are still in `settings -> this machine`, and moving them here is
-// the next piece of work.
-// roomCfgFor is the room whose settings are open, empty for none.
-//
-// IT IS ALSO HOW THE FIELDS KNOW WHERE TO WRITE. The savers were written
-// against one machine and call `/v1/settings` with no idea a hub exists. They
-// land in the right place because this sets `writeRoom`, which the fetch
-// wrapper puts on every write. Clearing it on close is not tidiness: a stale
-// one would send the next save somewhere nobody was looking.
-//
-// The empty string is a real value here and means "no hub", where every request
-// already goes to the only atrium there is.
+// openRoomCog is the settings for one room. It sets `writeRoom`, which the fetch wrapper puts on every write, so it has
+// to be cleared on close. The empty string means no hub.
 let roomCfgFor = "";
 let roomCfgOpen = false;
 
@@ -1083,18 +877,13 @@ async function openRoomCog(name) {
   document.getElementById("rc-heading").textContent = name ? "room " + name : "this machine";
   paintRoomFacts(r);
 
-  // AN OFFLINE ROOM ANSWERS NOTHING. The only authoritative answer about a room
-  // comes from that room, so there is no version of this pane that reads from
-  // the cache: the cache holds what the board drew, not what a machine is set
-  // up to do. The fields are hidden rather than shown empty, because an empty
-  // box that saves nowhere is worse than no box.
+  // An offline room answers nothing, so its fields are hidden and not shown empty.
   const live = !name || (r && r.attached);
   showRoomFields(live, r && r.transport === "local" ? "own" : "offline");
   if (live) await loadRoomCfg();
 
-  // The fields in here save themselves on change, and the wiring is done once
-  // per element. Called here rather than at startup because this dialog can be
-  // opened before the settings one ever is.
+  // The fields in here save themselves on change. Wired here, once per element, because this dialog can open before the
+  // settings one.
   if (typeof wireSelfSaving === "function") wireSelfSaving();
   if (!dlg.open) dlg.showModal();
 }
@@ -1143,14 +932,17 @@ function paintRoomFacts(r) {
 
   const mark = document.getElementById("rc-mark");
   if (mark) {
-    // NOT FOR THE HUB'S OWN ROOM. Marking is "start no new cards here, I am
-    // going to remove this", and removing the machine the board is served from
-    // is not a thing this button could do. The switch above is what turns that
-    // room off, and it is the honest control for it.
+    // Not for the hub's own room, which this button could not remove. The switch above turns it off.
     mark.hidden = r.transport === "local";
     document.getElementById("rc-mark-help").hidden = mark.hidden;
     mark.textContent = marked ? "take the mark off" : "mark for deletion";
     mark.className = marked ? "go" : "no";
+  }
+  const drain = document.getElementById("rc-drain");
+  if (drain) {
+    drain.hidden = r.transport === "local";
+    drain.textContent = r.draining ? "end the drain" : "drain this room";
+    drain.className = r.draining ? "go" : "no";
   }
   const eo = document.getElementById("rc-eo");
   if (eo) {
@@ -1171,13 +963,8 @@ function paintRoomFacts(r) {
   }
 }
 
-// showRoomFields hides the settings themselves for a room that cannot answer.
-//
-// `why` is which kind of not-answering this is, because the two read completely
-// differently to whoever opened the pane. A room that is offline is a machine
-// somebody has to go and look at. The hub's own room being off is a switch two
-// inches above, and calling that "not answering" would be alarming about a
-// thing the reader just chose.
+// showRoomFields hides the settings for a room that cannot answer. `why` is which kind: offline, or the hub's own room
+// turned off.
 function showRoomFields(on, why) {
   const body = document.querySelector("#roomcfg .dlg-body");
   if (!body) return;
@@ -1197,11 +984,8 @@ function showRoomFields(on, why) {
        nothing to change from here until it's back. Above is what it last told us.</span>`;
 }
 
-// loadRoomCfg fills the fields from the room they belong to.
-//
-// An explicit header rather than the wrapper's, because the wrapper only scopes
-// READS when the whole board is scoped. This pane is the case where one room is
-// being asked about while the board is looking at all of them.
+// loadRoomCfg fills the fields from the room they belong to. An explicit header, because the wrapper only scopes reads
+// when the whole board is scoped.
 async function loadRoomCfg() {
   let s;
   try {
@@ -1223,30 +1007,19 @@ function closeRoomCfg() {
   else forgetRoomCfg();
 }
 
-// forgetRoomCfg is the part that must happen however this dialog went away.
-//
-// ESCAPE CLOSES A MODAL DIALOG AND CALLS NOTHING. Hanging the scope reset off
-// the close button alone meant one press of escape left `writeRoom` pointing at
-// the room whose pane had been open, and the next setting saved from anywhere
-// on the board would go there instead. Silent, and only visible later as one
-// machine having the other's editor command. Found by review.
+// forgetRoomCfg must run however this dialog went away, or `writeRoom` keeps pointing at that room and the next setting
+// is saved there.
 function forgetRoomCfg() {
   roomCfgOpen = false;
   roomCfgFor = "";
   writeRoom = "";
-  // And the settings dialog's own remembered answer, which was a choice made
-  // when per-machine settings lived there. Leaving it set would have the same
-  // effect one dialog over.
+  // And the settings dialog's own remembered answer, for the same reason.
   if (typeof settingsRoom !== "undefined") settingsRoom = "";
   renderRooms();
 }
 
-// Every way out of the dialog, including the ones nothing on this page calls:
-// escape, the backdrop, and a form inside it.
-//
-// Wired now when the markup is already here, and on load when it is not, since
-// which of those is true depends on where in the page this script is included
-// and that is not a thing this file should have an opinion about.
+// Every way out of the dialog, including escape and the backdrop. Wired now when the markup is here, and on load when
+// it is not.
 (function wireRoomCfgClose() {
   const dlg = document.getElementById("roomcfg");
   if (dlg) { dlg.addEventListener("close", forgetRoomCfg); return; }
@@ -1261,6 +1034,21 @@ async function markFromCog() {
   const r = hubInventory.find(x => String(x.name) === String(roomCfgFor));
   if (!r) return;
   await markRoom(r.name, r.state !== "marked-for-deletion");
+  await openRoomCog(roomCfgFor);
+}
+
+// drainFromCog is the drain button inside the room's own pane.
+async function drainFromCog() {
+  const r = hubInventory.find(x => String(x.name) === String(roomCfgFor));
+  if (!r) return;
+  try {
+    const got = await plainFetch("/_hub/inventory/drain", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: r.name, on: !r.draining })
+    });
+    if (!got.ok) throw new Error(((await got.json().catch(() => ({}))).error) || "the hub refused that");
+  } catch (e) { tellText("rooms", e.message); return; }
+  hubRead = 0;
+  await loadHubRooms();
   await openRoomCog(roomCfgFor);
 }
 
@@ -1314,17 +1102,8 @@ async function markRoom(name, marked) {
   renderRooms();
 }
 
-// rejectRoom culls a stale or duplicate room record from the hub's picker.
-//
-// FORGET, NOT BAN, and the confirm says so: the record goes, the machine is
-// untouched, and a room still running `atrium2 join` writes itself back down
-// and reappears. The hub refuses an attached room by name, so this is offered
-// only on a not-attached row, and any refusal it does answer with is shown as
-// the sentence the hub sent rather than a generic apology.
-//
-// Named apart from runners.js `forgetRoom`, which drops a legacy `/v1/rooms`
-// federation record on the room daemon. This is the hub's own known-set, at
-// `/_hub/inventory/forget`, and the two must not be confused.
+// rejectRoom drops a stale or duplicate room record from the hub's picker. Forget, not ban: a room still running
+// `atrium2 join` reappears. The hub refuses an attached room by name.
 async function rejectRoom(name) {
   if (!await confirmUser("forget " + name + "?",
     "Removes it from this hub's room list. Nothing on that machine changes. If it is still " +
@@ -1347,40 +1126,18 @@ async function rejectRoom(name) {
   renderRooms();
 }
 
-// ── which room a change lands in ────────────────────────────────────────────
-//
-// Reading is merged: the hub asks every room for its runners, its fixtures,
-// its sources, its recognisers and its actions, and hands back one list with
-// the room on each row. Writing cannot be. "Add this runner" across four
-// machines is a question, not a guess, and the hub refuses it outright.
-//
-// So a change carries the room it is for. Editing an existing row uses that
-// row's room, which is never ambiguous. Adding something new, with more than
-// one room and none chosen, asks once.
+// Which room a change lands in. Reading is merged across every room, but a write has to name one.
 
 // writeRoom is the room the open editor is for, empty for none.
 let writeRoom = "";
 
-// roomGroups draws a list of configuration rows, grouped by the machine they
-// are on.
-//
-// A HEADING AND A PANEL PER ROOM, not a pill on every row. Twelve runners from
-// three machines in one box is a list you have to read sideways to use: the
-// thing that tells you which machine you are looking at is a small chip near
-// the right edge, repeated twelve times, and the boundary between one machine
-// and the next is not drawn at all. Grouped, the boundary IS the drawing, the
-// name is said once, and the rows go back to being about the runner.
-//
-// One plain panel when there is nothing to group by: no hub, or a board scoped
-// to one room, or rows that carry no room at all.
+// roomGroups draws a list of configuration rows, with a heading and a panel per machine.
 function roomGroups(rows, row) {
   rows = rows || [];
   const panel = list => `<div class="panel">` + list.map(row).join("") + `</div>`;
   if (!hubIsHub || roomNow() || !rows.some(r => r && r.room)) return panel(rows);
 
-  // The header's order, so every pane on the page lists machines the same way
-  // round. Anything from a room that has since detached goes last rather than
-  // disappearing: it is still on that machine.
+  // The header's order, so every pane lists machines the same way. A room that has since detached goes last.
   const known = hubRooms.map(r => r.name);
   const extra = rows.map(r => (r && r.room) || "")
     .filter(n => n && known.indexOf(n) < 0);
@@ -1389,9 +1146,7 @@ function roomGroups(rows, row) {
   return names.map(name => {
     const mine = rows.filter(r => r && (r.room || "") === name);
     if (!mine.length) return "";
-    // The room's name heads its group, and its cog opens that room's settings,
-    // the same one the rooms tab opens. It is that machine's set-up, reached
-    // from the list of what runs on it.
+    // The room's name heads its group, and its cog opens that room's settings.
     return `<div class="col-head roomgroup"><span>${esc(name)}</span>
       <span class="grow"></span>
       <button class="ghost roomcog" data-room="${esc(name)}"
@@ -1399,22 +1154,13 @@ function roomGroups(rows, row) {
   }).join("");
 }
 
-// rowOf finds a configuration row by id AND room.
-//
-// THE ROOM IS PART OF THE KEY once lists are merged. Two machines can both
-// have a runner called `claude`, an action called `review` or a fixture called
-// `notes`, and looking one up by id alone returns whichever room answered
-// first. Editing sparta's runner and saving it to athens is the kind of wrong
-// nobody notices until the wrong machine starts behaving oddly.
+// rowOf finds a configuration row by id and room, because two machines can both have a runner called `claude`.
 function rowOf(list, id, room) {
   return (list || []).find(x => x.id === id && (!room || (x.room || "") === room));
 }
 
-// chooseWriteRoom settles which room an editor is about to change.
-//
-// Answers false when the question was asked and dismissed, which the caller
-// treats as "do not open the dialog": an editor with no room to save into
-// would fail on the save, after the typing.
+// chooseWriteRoom settles which room an editor is about to change. False when the question was dismissed, and the
+// caller then does not open the dialog.
 async function chooseWriteRoom(row, what) {
   writeRoom = "";
   // Not a hub, or already scoped to one room: the request goes where every
@@ -1464,23 +1210,9 @@ const plainFetch = async (input, init) => {
   return wireFetch(input, init);
 };
 window.fetch = function (input, init) {
-  // The room being looked at, or, for a CHANGE made while looking at all of
-  // them, the room the open editor is for. See `chooseWriteRoom`.
-  //
-  // Writes only, and even then not every write. `writeRoom` outlives the
-  // editor that set it (nothing clears it on every exit, see forgetRoomCfg for
-  // the one path that does), so it is a board-global that a LATER write picks
-  // up by accident. A card action carries its own card in the path and must
-  // route by that, never by whatever editor was last open: otherwise a paste
-  // or a terminate on a local card inherits an offline room and the hub refuses
-  // it. So `writeRoom` reaches only the writes with no card of their own to
-  // route by (a launch, a per-machine editor save). A card-scoped write uses
-  // the explicit board scope or nothing, and the hub reads the card id.
-  //
-  // A WRITE NAMES A CARD if its url is `/v1/tasks/<id>` or deeper, or it is a
-  // launch onto a card. `PATCH /v1/tasks/<id>` counts: a drag into a group
-  // carried `writeRoom` to the wrong room and came back "no rows" (backlog-2
-  // item 63). See docs/fabric/card-room-routing.md.
+  // The room being looked at, or, for a write made while looking at all of them, the room the open editor is for. A
+  // write that names a card routes by that card and never by `writeRoom`, which can outlive its editor. See
+  // docs/fabric/card-room-routing.md.
   const how = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
   const url = (input && input.url) ? input.url : String(input);
   const cardScoped = namesACard(url, init);
@@ -1491,8 +1223,7 @@ window.fetch = function (input, init) {
   // A Request object carries its own headers, so it is rebuilt rather than
   // having an init merged onto it, which fetch ignores for most fields.
   if (typeof Request !== "undefined" && input instanceof Request) {
-    // AN EXPLICIT ROOM WINS. The launch dialog names the room a card is to
-    // start in, which may not be the one being looked at.
+    // An explicit room wins, as the launch dialog names one.
     if (input.headers.get("X-Atrium-Room")) return plainFetch(input, init);
     const next = new Request(input, init);
     next.headers.set("X-Atrium-Room", room);
@@ -1519,10 +1250,7 @@ window.WebSocket.prototype = PlainSocket.prototype;
   window.WebSocket[k] = i;
 });
 
-// eventsURL is which stream this board wants.
-//
-// A PATH RATHER THAN THE HEADER ABOVE, because `EventSource` sets no headers.
-// That is the whole reason the hub has three spellings of this endpoint.
+// eventsURL is which stream this board wants. In the path, because `EventSource` sets no headers.
 function eventsURL() {
   // `?tab=` names this page to the hub, which counts a tab visible while its stream is open. See js/hubnotify.js.
   const tab = "?tab=" + encodeURIComponent(hubTabId);
@@ -1533,31 +1261,20 @@ function eventsURL() {
 
 // ── the cover, while a room is being changed ────────────────────────────────
 
-// nameTheSwitch fills in which room is being moved to.
-//
-// The cover is already up by the time this runs: the head script put it there
-// before the first paint, and this only writes the name into it. Naming it
-// from here rather than from the head keeps the part that has to happen before
-// anything is drawn down to one line.
+// nameTheSwitch writes the room's name into the cover the head script put up before the first paint.
 function nameTheSwitch() {
   let to = "";
   try { to = sessionStorage.getItem("atrium.switching") || ""; } catch (e) {}
   if (!to) return;
   const what = document.querySelector("#switching .s-what");
   if (what) what.innerHTML = `opening <b>${esc(to)}</b>`;
-  // A COVER THAT NEVER LIFTS IS WORSE THAN THE FLASH IT HID. Boot has paths
-  // that never reach the line which takes it away: a guest page, a terminal
-  // only window, anything that throws on the way. Eight seconds is far longer
-  // than a board takes to come up and far shorter than somebody will sit
-  // looking at a spinner before reaching for F5.
+  // Some boot paths never lift the cover (a guest page, a terminal-only window, an error), so it goes by itself after
+  // eight seconds.
   setTimeout(doneSwitching, 8000);
 }
 
-// doneSwitching takes the cover away, once the board is on the right view.
-//
-// The flag is cleared FIRST. A reload during the switch would otherwise come
-// up covered again, and a cover with nothing behind it to wait for is a board
-// that looks hung.
+// doneSwitching takes the cover away, once the board is on the right view. The flag is cleared first, or a reload would
+// come up covered again.
 function doneSwitching() {
   let was = "";
   try {
@@ -1568,22 +1285,8 @@ function doneSwitching() {
   if (was) landOnATerminal();
 }
 
-// landOnATerminal picks up this room's session, after a switch.
-//
-// THE REMEMBERED CARD WAS ON THE MACHINE YOU JUST LEFT, so `pickRoom` forgets
-// it: waiting for a session that is not here was the bug before this. But
-// forgetting it alone means arriving at the terminals view with a list of one
-// and an empty pane beside it, which is the board making you click the only
-// thing there.
-//
-// So the equivalent card on THIS machine is opened instead. Most recently
-// active, because that is the one "where was I" means on a machine you have
-// not been looking at.
-//
-// Only when there is nothing else going on: still on the terminals view, still
-// nothing attached, and something to attach to. Any of those failing means
-// somebody has already decided, and a board that overrides that is a board
-// arguing with you.
+// landOnATerminal picks up a session in this room after a switch, because `pickRoom` forgot the remembered one. Only on
+// the terminals view.
 async function landOnATerminal() {
   if (typeof isViewing === "function" && !isViewing("terms")) return;
   if (typeof termTask !== "undefined" && termTask) return;
@@ -1599,10 +1302,8 @@ async function landOnATerminal() {
 
 // ── finding out whether this is a hub at all ────────────────────────────────
 
-// roomSetDelta is the rooms that came or went between two attached-set keys, as
-// a Set of names. Both keys are the newline-joined name lists loadHubRooms
-// compares by; the older one is null on the first read, treated as empty. Used
-// to tell whether the SELECTED room is the one whose attachment just changed.
+// roomSetDelta is the rooms that came or went between two attached-set keys, as a Set of names. A null key, from before
+// the first read, is empty.
 function roomSetDelta(prevKey, nextKey) {
   const prev = prevKey ? prevKey.split("\n") : [];
   const next = nextKey ? nextKey.split("\n") : [];
@@ -1618,9 +1319,7 @@ function roomSetDelta(prevKey, nextKey) {
 // which is how everything above turns itself off.
 let hubRead = 0;
 async function loadHubRooms() {
-  // Throttled, because the rooms pane, the header chip and the poll all ask
-  // within the same frame after a refresh and would otherwise put three
-  // identical requests on the wire and disagree about the answer.
+  // Throttled, because the rooms pane, the header chip and the poll all ask within the same frame.
   if (Date.now() - hubRead < 2000) return hubIsHub;
   hubRead = Date.now();
   // The preview's pretend hub answers from memory and asks nothing.
@@ -1651,31 +1350,16 @@ async function applyHubRooms(rooms, inv) {
   hubIsHub = true;
   hubRooms = rooms.slice().sort((a, b) =>
     String(a.name).localeCompare(String(b.name)));
-  // A room attaching or detaching flips every card's id between `room~id` and
-  // bare when the count crosses 1<->2, which the alerter would otherwise read as
-  // the whole board arriving at once. Re-seed its baseline on that tick so it
-  // announces nothing. Done here, the moment the set is read, rather than after
-  // `loadInventory`, so the reseed lands before the refresh that follows.
+  // A room attaching or detaching can flip every card's id between `room~id` and bare. Re-seed the alerter the moment
+  // the set is read, before it sees them.
   const roomKey = hubRooms.map(r => r.name).join("\n");
   if (attachedRoomKey !== null && roomKey !== attachedRoomKey &&
       typeof alerting !== "undefined" && alerting.reseed) {
     alerting.reseed();
   }
-  // A ROOM ATTACHING RE-RESOLVES THE SKIN ONLY TO HEAL A LOAD THAT COULD NOT
-  // READ SETTINGS YET, or when the room that changed IS the scope the operator
-  // is looking at. A hub still bringing its rooms up answers `/v1/settings` with
-  // a 409, so the load-time read (see bootSkin) fails and the board sits on the
-  // default; the first room to attach makes the read succeed and the skin heals
-  // here, since the stream was already open and the reconnect path did not fire.
-  //
-  // ONCE THE SKIN HAS SETTLED, a room merely attaching or leaving must NOT
-  // re-resolve it. The applied skin belongs to the operator's SELECTED scope
-  // (ALL wears the hub's, each room its own), so a room the operator is not
-  // looking at coming or going must leave the theme alone. Re-resolving on every
-  // flip is the bug this fixes: a room connecting swapped the theme to its own
-  // skin and its leaving reverted it, under an operator who never changed scope.
-  // The one exception is a change to the SELECTED room itself, which the picker's
-  // scope pins and which should re-read that room's own skin. See applyResolvedSkin.
+  // A room attaching re-resolves the skin only when the load-time read failed (a hub bringing its rooms up answers
+  // `/v1/settings` with a 409), or when that room is the scope being looked at. Otherwise the skin would flicker for
+  // nothing.
   if (roomKey !== attachedRoomKey && typeof bootSkin === "function") {
     const settled = typeof skinHasSettled === "function" && skinHasSettled();
     const sel = typeof roomNow === "function" ? roomNow() : "";
@@ -1689,11 +1373,7 @@ async function applyHubRooms(rooms, inv) {
     loadGlobalAuto();
   }
   attachedRoomKey = roomKey;
-  // THE DURABLE LIST COMES WITH IT, because the header's counter needs both
-  // halves: how many rooms are answering, and how many exist to answer. Asked
-  // here rather than only when the rooms tab is open, or the counter would
-  // report nothing missing until somebody went looking for it, which is the
-  // opposite of what a counter is for.
+  // The durable list comes with it, because the header's counter needs both how many answer and how many exist.
   if (inv) hubInventory = inv.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   else await loadInventory();
   paintRooms();
@@ -1711,9 +1391,8 @@ async function applyHubRooms(rooms, inv) {
   return true;
 }
 
-// The `rooms` event (f-008) carries `attached`, `inventory` and `durable`, built by the same functions as the two
-// endpoints. Paints from it with no request. Without `attached` (an older hub) or without `inventory` (a store that
-// could not be read) it fetches as it always did.
+// The `rooms` event carries `attached`, `inventory` and `durable`, so paint from it with no request. Without `attached`
+// or `inventory` it fetches.
 function paintHubRoomsEvent(d) {
   if (!d || !Array.isArray(d.attached)) return loadHubRooms();
   return applyHubRooms(d.attached, Array.isArray(d.inventory) ? d.inventory : null);
@@ -1723,10 +1402,7 @@ function paintHubRoomsEvent(d) {
 // because `eventsURL` cannot answer until the probe has.
 async function startRooms() {
   nameTheSwitch();
-  // THE PREVIEW RUNS ON A BOARD ONLY. A lent session's guest page and a
-  // popped-out terminal never get `room-stats`, so they never get the fixture
-  // that stands in for it either. Asked here because boot has already started
-  // the guest question by the time this runs.
+  // The preview runs on a board only. Asked here because boot has already started the guest question.
   if (ROOMS_DEMO && !(typeof termOnly === "function" && termOnly()) && !(await guestKnown)) {
     roomsDemoLive = true;
     roomsDemoStart();
@@ -1735,9 +1411,8 @@ async function startRooms() {
   loadRelease();
   // Every minute and not every half hour: the answer carries the hub's own build, which changes when the hub restarts.
   setInterval(loadRelease, 60000);
-  // NO POLL OF ITS OWN. The merged stream says `rooms` the moment membership
-  // changes. A board scoped to one room is not on that stream, so its counter is
-  // read again by the safety resync (see `startResync`), once a minute.
+  // No poll of its own, because the merged stream says `rooms`. A board scoped to one room is not on that stream and
+  // relies on the resync (`startResync`).
   document.addEventListener("click", e => {
     const menu = document.getElementById("rooms-menu");
     if (!menu || menu.hidden) return;

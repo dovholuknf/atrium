@@ -61,7 +61,7 @@ func sendFrames(t *testing.T, d *Daemon, path string, frames ...string) {
 	if err != nil {
 		t.Fatalf("could not attach: %v", err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(64 << 20)
 	go func() {
 		for {
@@ -409,7 +409,7 @@ func TestReaperAndReopenSkipParked(t *testing.T) {
 	if w := d.reopenWanted(); len(w) != 0 {
 		t.Fatalf("reopen wants %d parked cards", len(w))
 	}
-	d.reapOnce()
+	_ = d.reapOnce()
 	after, _ := d.st.Get(card.ID)
 	if after.Status != store.StatusRunning || !small.IsParked(after) {
 		t.Fatalf("the reaper touched a parked card: %s parked=%v", after.Status, small.IsParked(after))
@@ -477,7 +477,7 @@ func TestAttachAloneDoesNotUnparkButAKeyDoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	raw, _ := json.Marshal(attachIn{T: "in", D: "x"})
 	if err := c.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatal(err)

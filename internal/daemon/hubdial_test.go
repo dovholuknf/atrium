@@ -31,8 +31,8 @@ func hubDialReq(t *testing.T, srv *httptest.Server, token string) (net.Conn, *ht
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Close() })
-	io.WriteString(c, "POST /hubdial HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: atrium-hubdial\r\nX-Atrium-Token: "+token+"\r\n\r\n")
+	t.Cleanup(func() { _ = c.Close() })
+	_, _ = io.WriteString(c, "POST /hubdial HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: atrium-hubdial\r\nX-Atrium-Token: "+token+"\r\n\r\n")
 	br := bufio.NewReader(c)
 	resp, err := http.ReadResponse(br, &http.Request{Method: "POST"})
 	if err != nil {
@@ -44,9 +44,9 @@ func hubDialReq(t *testing.T, srv *httptest.Server, token string) (net.Conn, *ht
 func TestHubDialRelaysTheRoomsConnection(t *testing.T) {
 	tcpA, tcpB := tcpPairT(t)
 	go func() {
-		defer tcpB.Close()
+		defer func() { _ = tcpB.Close() }()
 		b, _ := io.ReadAll(tcpB)
-		tcpB.Write(append([]byte("echo:"), b...))
+		_, _ = tcpB.Write(append([]byte("echo:"), b...))
 	}()
 	f := &fakeHubDialer{up: tcpA}
 	d := &Daemon{}
@@ -59,8 +59,8 @@ func TestHubDialRelaysTheRoomsConnection(t *testing.T) {
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	io.WriteString(c, "hi")
-	c.(*hublink.ReaderConn).Conn.(*net.TCPConn).CloseWrite()
+	_, _ = io.WriteString(c, "hi")
+	_ = c.(*hublink.ReaderConn).Conn.(*net.TCPConn).CloseWrite()
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	got, err := io.ReadAll(c)
 	if err != nil || string(got) != "echo:hi" {

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestStopInDirEndsAProcessThatLeftItsParentInsideTheDir(t *testing.T) {
+func TestInDirFindsAProcessThatLeftItsParentInsideTheDir(t *testing.T) {
 	dir := t.TempDir()
 	cmd := exec.Command("sleep", "300")
 	cmd.Dir = dir
@@ -21,16 +21,18 @@ func TestStopInDirEndsAProcessThatLeftItsParentInsideTheDir(t *testing.T) {
 	go func() { _ = cmd.Wait(); close(done) }()
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 
-	if _, ok := InDir(dir)[cmd.Process.Pid]; !ok {
+	found := InDir(dir)
+	if _, ok := found[cmd.Process.Pid]; !ok {
 		t.Fatalf("InDir missed %d", cmd.Process.Pid)
 	}
-	if left := WaitGone(StopInDir(dir), 5*time.Second); len(left) > 0 {
+	_ = cmd.Process.Kill()
+	if left := WaitGone(found, 5*time.Second); len(left) > 0 {
 		t.Fatalf("still running: %v", left)
 	}
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("sleep outlived StopInDir")
+		t.Fatal("sleep outlived the kill")
 	}
 	if len(InDir(dir)) != 0 {
 		t.Errorf("still found: %v", InDir(dir))

@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // A BRANCH PASS OUTLIVES A RESTART. What a pass learned of main and of each branch commit is kept in
@@ -130,7 +132,7 @@ func (s *Store) saveBranchState(name string, st *branchState) {
 		err = writeHeld(path, b)
 	}
 	if err != nil {
-		log.Printf("[hub] could not keep the branch pass of %s: %v", logLine(name), err)
+		log.Printf("[hub] could not keep the branch pass of %s: %v", text.LogLine(name), err)
 		return
 	}
 	st.dirty = false

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // A forge's branch in the hub's store, fetched when a card asks for it. See docs/fabric/hub-forge-design.md 3.5.
@@ -245,7 +246,7 @@ func (s *Store) fetchForge(ctx context.Context, ref Ref, dir, branch string) (st
 	sha, ok := got[branch]
 	if !ok {
 		if _, had := held[dst]; had {
-			s.forgeUpdate(ctx, ref, dir, helper, nil, []string{branch})
+			_ = s.forgeUpdate(ctx, ref, dir, helper, nil, []string{branch})
 		}
 		return "", ErrNoForgeBranch
 	}
@@ -444,7 +445,7 @@ func (s *Store) followMain(ctx context.Context, ref Ref, dir, def string) {
 	how := "fast-forward"
 	if _, err := s.git(ctx, dir, gitexec.IsAncestor{Commit: cur, Of: next}); err != nil {
 		if !s.mainIsSeed(ctx, ref, dir) {
-			s.h.audit("", "git-store-forge-main-kept", fmt.Sprintf("%s main %s, forge %s", ref.Name(), short(cur), short(next)))
+			s.h.audit("", "git-store-forge-main-kept", fmt.Sprintf("%s main %s, forge %s", ref.Name(), text.Shorten(cur, 12), text.Shorten(next, 12)))
 			return
 		}
 		how = "the forge rewrote it, and nobody pushed main"
@@ -456,7 +457,7 @@ func (s *Store) followMain(ctx context.Context, ref Ref, dir, def string) {
 		Old: cur}); err != nil {
 		return
 	}
-	s.h.audit("", "git-store-forge-main", fmt.Sprintf("%s main %s..%s (%s)", ref.Name(), short(cur), short(next), how))
+	s.h.audit("", "git-store-forge-main", fmt.Sprintf("%s main %s..%s (%s)", ref.Name(), text.Shorten(cur, 12), text.Shorten(next, 12), how))
 }
 
 // mainIsSeed says whether main has only ever been the forge's: no land wrote it and the push log has no operator push

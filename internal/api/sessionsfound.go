@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/dovholuknf/atrium/internal/base/claudeconf"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 	"net/http"
 	"os"
@@ -12,9 +13,8 @@ import (
 	"time"
 )
 
-// The Claude sessions this machine already has, for the board's "adopt a session". `GET /v1/sessions/found` reads the
-// newest transcript of every project folder under `~/.claude/projects` and changes nothing. `?dir=` looks in one
-// folder instead, which is how a folder the first look missed is added.
+// `GET /v1/sessions/found` lists the Claude sessions this machine has, for "adopt a session": the newest transcript of
+// every project folder, or of the one in `?dir=`.
 
 // foundProjectCap and foundSessionCap bound the walk, since a machine that has used claude for a year has hundreds.
 const (
@@ -36,7 +36,12 @@ func (s *Server) sessionsFound(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"sessions": []foundSession{}})
 		return
 	}
-	root := filepath.Join(home, ".claude", "projects")
+	conf, err := claudeconf.ConfigDir()
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"sessions": []foundSession{}})
+		return
+	}
+	root := filepath.Join(conf, "projects")
 	var dirs []string
 	scan := ""
 	if want := strings.TrimSpace(r.URL.Query().Get("dir")); want != "" {
@@ -147,7 +152,7 @@ func cwdOf(path string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for i := 0; i < titleScanLines && sc.Scan(); i++ {

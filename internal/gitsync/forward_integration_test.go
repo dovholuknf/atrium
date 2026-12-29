@@ -71,7 +71,7 @@ func TestTheForwarderClosesWhenTheCommandExits(t *testing.T) {
 		if err != nil {
 			return true
 		}
-		c.Close()
+		_ = c.Close()
 		return false
 	})
 }

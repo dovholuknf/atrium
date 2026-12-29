@@ -28,9 +28,6 @@ func putRecogniser(t *testing.T, s *Server, id, body string) *httptest.ResponseR
 	return w
 }
 
-// A pattern that does not compile is the CALLER's mistake and the message names
-// the position in the expression. Reported as a 500 it would read as "atrium is
-// broken" and the position would be buried.
 func TestSavingABadPatternIsA400ThatSaysWhy(t *testing.T) {
 	t.Parallel()
 	s, _ := recogniserServer(t)
@@ -47,9 +44,6 @@ func TestSavingABadPatternIsA400ThatSaysWhy(t *testing.T) {
 	}
 }
 
-// A url no row wants is an ANSWER, not a failure. The board says "nothing here
-// knows what that is yet" and points at where rows are written, which it can
-// only do if it can tell this apart from a broken request.
 func TestAnUnrecognisedURLIsA404(t *testing.T) {
 	t.Parallel()
 	s, _ := recogniserServer(t)
@@ -63,9 +57,6 @@ func TestAnUnrecognisedURLIsA404(t *testing.T) {
 	}
 }
 
-// RECOGNISING STARTS NOTHING. This is the separation the whole design rests on,
-// and it is the reason a browser can be pointed at this endpoint: the worst a
-// url can do here is fill some text boxes in.
 func TestRecognisingNeverLaunches(t *testing.T) {
 	t.Parallel()
 	s, st := recogniserServer(t)

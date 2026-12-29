@@ -167,13 +167,8 @@ func TestPathRuleCoversFileTools(t *testing.T) {
 	}
 }
 
-// The case that decides whether folder rules are useful at all.
-//
-// Commands are written relative to where the session is: `rm ./tmp/x.db`,
-// `go test ./...`, `cat notes.txt`. None of those contain a path a rule could
-// match on its own, so without resolving against the session's working
-// directory a folder rule would keep prompting in exactly the workflow it
-// exists to simplify.
+// Commands such as `rm ./tmp/x.db` or `go test ./...` name no path a rule could match, so a folder rule resolves them
+// against the session's working directory.
 func TestPathRuleCoversRelativeCommandsFromInside(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -391,5 +386,21 @@ func TestPathRuleFoldsCaseOnlyWhereTheMachineDoes(t *testing.T) {
 	}
 	if under("C:/a", "C:/a/../b") {
 		t.Error("a path that climbs out of the folder was under it")
+	}
+}
+
+func TestReproFolderRuleOutside(t *testing.T) {
+	t.Parallel()
+	s := openTestStore(t)
+	if _, err := s.AddPathRule("Bash", "/w/repo", "approve", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.MatchRule("Bash", "rm /etc/y", "/w/repo"); err != nil || r != nil {
+		t.Fatalf("control: a plain outside path is approved: %v %v", r, err)
+	}
+	for _, cmd := range []string{`rm -rf ~/x`, `echo x >/etc/y`} {
+		if r, err := s.MatchRule("Bash", cmd, "/w/repo"); err != nil || r != nil {
+			t.Errorf("%q: the folder rule for /w/repo answers %v, want no match", cmd, r.Decision)
+		}
 	}
 }

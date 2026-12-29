@@ -90,33 +90,6 @@ var EscalationBackoff = []time.Duration{
 // DirectorTag marks a resident session that launches workers and waits on them.
 const DirectorTag = "atrium:director"
 
-// hasOutstandingWorker reports whether any card launched by this one is still
-// around: a live runner in any status, `done` at its prompt included. A culled
-// or dead worker is not outstanding.
-func (d *Daemon) hasOutstandingWorker(launcherID string) bool {
-	ids, err := d.st.WorkerIDs(launcherID)
-	if err != nil {
-		return false
-	}
-	for _, id := range ids {
-		if d.workerOutstanding(id) {
-			return true
-		}
-	}
-	return false
-}
-
-// workerOutstanding is the one place that says what still counts as a worker
-// being around. A parked worker counts: it is idle, not finished, and its
-// launcher is still waiting on it.
-func (d *Daemon) workerOutstanding(id string) bool {
-	if d.sup.Get(id) != nil {
-		return true
-	}
-	t, err := d.st.Get(id)
-	return err == nil && small.IsParked(t)
-}
-
 // agentLaunched reports whether a card was started by `atrium_launch`.
 func agentLaunched(t *store.Task) bool { return t != nil && small.HasTag(t.Tags, OriginAgentTag) }
 
@@ -304,6 +277,9 @@ func (d *Daemon) notifyLauncher(worker *store.Task, source, key, body string) bo
 	typed, err := d.deliverPeerAs(store.DeliveryReport, launcher, worker.WireName, text)
 	if err != nil {
 		log.Printf("[atrium] could not tell %s about %s: %v", launcher.DisplayTitle(), worker.DisplayTitle(), err)
+		if err := d.st.ForgetNotice(worker.ID, source, key); err != nil {
+			log.Printf("[atrium] could not take back a %s notice for %s: %v", source, worker.DisplayTitle(), err)
+		}
 		return false
 	}
 	log.Printf("[atrium] told %s that %s: %s (typed %v)", launcher.DisplayTitle(), worker.DisplayTitle(), source, typed)
@@ -325,13 +301,6 @@ const HoldNoticesTag = "atrium:hold-notices"
 // bell, and `atrium task --notices` reads them back in one call.
 func holdsNotices(launcher *store.Task) bool {
 	return launcher != nil && (small.HasTag(launcher.Tags, OrchestratorTag) || small.HasTag(launcher.Tags, HoldNoticesTag))
-}
-
-// holdsReports reports whether a launcher's workers' reports are held the same
-// way. Only HoldNoticesTag does it: a card that asked for its terminal to be left
-// alone meant reports too, but OrchestratorTag alone keeps today's delivery.
-func holdsReports(launcher *store.Task) bool {
-	return launcher != nil && small.HasTag(launcher.Tags, HoldNoticesTag)
 }
 
 // holdNotice records one automatic notice where a launcher that holds them reads

@@ -15,7 +15,7 @@ func tcpPair(t *testing.T) (a, b net.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	got := make(chan net.Conn, 1)
 	go func() {
 		c, _ := ln.Accept()
@@ -26,7 +26,7 @@ func tcpPair(t *testing.T) (a, b net.Conn) {
 		t.Fatal(err)
 	}
 	b = <-got
-	t.Cleanup(func() { a.Close(); b.Close() })
+	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
 	return a, b
 }
 
@@ -41,7 +41,7 @@ func TestSpliceHalfCloseKeepsTheOtherDirectionOpen(t *testing.T) {
 	if _, err := callerEnd.Write([]byte("request")); err != nil {
 		t.Fatal(err)
 	}
-	callerEnd.(*net.TCPConn).CloseWrite()
+	_ = callerEnd.(*net.TCPConn).CloseWrite()
 
 	// The target reads the request and then sees the caller's EOF, and only then answers.
 	got, err := io.ReadAll(targetEnd)
@@ -51,7 +51,7 @@ func TestSpliceHalfCloseKeepsTheOtherDirectionOpen(t *testing.T) {
 	if _, err := targetEnd.Write([]byte("reply")); err != nil {
 		t.Fatalf("the target could not answer after the caller's half close: %v", err)
 	}
-	targetEnd.Close()
+	_ = targetEnd.Close()
 
 	back, err := io.ReadAll(callerEnd)
 	if err != nil || string(back) != "reply" {

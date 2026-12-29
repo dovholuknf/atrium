@@ -16,9 +16,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium room move`: a stopped room's key folder and database, with everything kept beside the database, copied into
-// <root>/<room>/config. The old folders are left for the operator to delete. Card homes are not copied: each card row
-// holds its home's absolute path.
+// `atrium room move` copies a stopped room's key folder and database into <root>/<room>/config. The old folders are
+// left. Card homes are not copied: each card row holds an absolute path.
 
 func roomMoveCmd() *cobra.Command {
 	var dir, db, root, name string
@@ -62,7 +61,7 @@ func moveRoom(w io.Writer, keys transport.Keys, db string, lay roomLayout) error
 	if err != nil {
 		return fmt.Errorf("stop the room first: %w", err)
 	}
-	defer hold.Release()
+	defer func() { _ = hold.Release() }()
 	before := daemon.CountCards(db)
 	if before < 0 {
 		return fmt.Errorf("could not read the cards in %s", db)
@@ -171,13 +170,13 @@ func copyNew(from, to string) error {
 	if err != nil {
 		return err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	dst, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
+		_ = dst.Close()
 		return err
 	}
 	return dst.Close()

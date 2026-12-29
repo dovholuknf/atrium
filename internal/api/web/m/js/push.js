@@ -1,20 +1,6 @@
-// The phone page's "phone alerts" switch: web push, so a locked phone hears that a card needs it.
-//
-// It lives in the notifications sheet, under the bell. What it does, in order, on a tap:
-//   1. asks for notification permission, which no browser lets a page do on its own, so it is the tap that asks
-//   2. reads the hub's public key (`GET /_hub/push/key`, 404 while the operator has push off)
-//   3. registers the service worker and subscribes the browser to its push service with that key
-//   4. hands the hub the subscription (`POST /_hub/push/subscriptions`), whose answer may be a refusal in words
-// A second tap undoes it: `DELETE /_hub/push/subscriptions` with the endpoint in the body, which is the proof this
-// browser owns it, and then the browser's own unsubscribe.
-//
-// FIVE THINGS THE ROW CAN SAY, and the reason is always on the row, never a silent switch that does nothing:
-//   off          nothing is subscribed. The switch is there.
-//   on           this browser is subscribed and the hub knows.
-//   refused      permission was denied, the browser refused to subscribe, or the hub said no. The sentence says which.
-//   unavailable  this page cannot do push at all: not a secure context, no PushManager, an iPhone tab that is not on
-//                the home screen, or the hub has push off.
-//   working      between the tap and the answer.
+// The phone page's "phone alerts" switch, in the notifications sheet: web push, so a locked phone hears that a card
+// needs it. A tap asks for permission, reads the hub's public key (`GET /_hub/push/key`, 404 while push is off),
+// registers the service worker, subscribes with that key and hands the subscription to the hub.
 (function () {
   "use strict";
 
@@ -138,9 +124,8 @@
     return reg && reg.pushManager ? reg.pushManager.getSubscription() : null;
   }
 
-  // What is true right now, asked when the sheet opens. A subscription the browser holds and the hub has pushed out
-  // is not told apart here: the hub removes a dead one when the push service says it is gone, and a page that finds
-  // none subscribed simply offers the switch again.
+  // What is true right now, asked when the sheet opens. The hub removes a dead subscription when the push service says
+  // it is gone.
   async function refresh() {
     if (!els) return;
     const why = cannot();
@@ -235,8 +220,8 @@
       try {
         await window.mNet.api(SUBS_URL, { method: "DELETE", body: JSON.stringify({ endpoint: sub.endpoint }) });
       } catch (e) {
-        // A row the hub no longer has is as good as removed. Anything else is said, and the browser's half still goes,
-        // so this phone stops listening whatever the hub does.
+        // A row the hub no longer has is as good as removed. On any other failure the browser's half still goes, so
+        // this phone stops listening.
         if (!e || e.status !== 404) note = "this phone is off, but the hub did not confirm: " + ((e && e.message) || e);
       }
       try { await sub.unsubscribe(); } catch (e) {}

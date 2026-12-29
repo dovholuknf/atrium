@@ -1,11 +1,6 @@
-// Package runnersetup finds and fixes what stops a runner working in the
-// directories atrium launches it in: a folder it does not trust, a sign-in that
-// was never done, hooks that were never wired.
-//
-// One adapter per runner, in one package, for the reason `claudeconf/target.go`
-// gives for hook targets: everything below "which file, which checks" is shared,
-// and two packages would be two places for the backup and parse rules to drift.
-// See docs/runtime/runner-setup-design.md, which also has the checklist for adding one.
+// Package runnersetup finds and fixes what stops a runner working in the directories atrium launches it in: a folder it
+// does not trust, a sign-in that was never done, hooks that were never wired. One adapter per runner. See
+// docs/runtime/runner-setup-design.md, which also has the checklist for adding one.
 package runnersetup
 
 import (
@@ -241,12 +236,9 @@ func containsPath(list []string, p string) bool {
 	return false
 }
 
-// WorkspaceRoots are the directories the operator has said their work lives
-// in: every enabled provider's root, and its worktree root when worktrees are
-// on.
-//
-// Not the directory picker's roots. Those default to the home directory, and
-// trusting home would trust everything the operator owns.
+// WorkspaceRoots are the directories the operator has said their work lives in: every enabled provider's root, and its
+// worktree root when worktrees are on. Not the directory picker's roots: those default to home, and trusting home would
+// trust everything.
 func WorkspaceRoots(ps []*store.Provider) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -270,25 +262,16 @@ func WorkspaceRoots(ps []*store.Provider) []string {
 	return out
 }
 
-// InstalledVersion reads the version of an installed npm package WITHOUT
-// RUNNING IT.
-//
-// npm puts a launcher on PATH and the package beside it, in one of two shapes
-// depending on the platform:
+// InstalledVersion reads the version of an installed npm package without running it. npm puts a launcher on PATH and
+// the package beside it:
 //
 //	<prefix>/claude.cmd          <prefix>/node_modules/<pkg>/package.json
 //	<prefix>/bin/claude          <prefix>/lib/node_modules/<pkg>/package.json
 //
-// Windows uses the first, unix prefixes and every node version manager use the
-// second. Both are tried from the resolved launcher rather than by asking npm
-// where its root is, because `npm root -g` is another process and the thing
-// this function exists to avoid is starting processes.
+// Windows uses the first, unix prefixes and node version managers the second. A launcher that is a symlink into another
+// prefix is searched upward from its target too.
 //
-// A launcher that is a symlink into another prefix, like `~/.local/bin/codex`
-// pointing into a node version manager's tree, is searched upward from its target too.
-//
-// Empty when it cannot be worked out, which is a normal answer: a runner
-// installed some other way has a version atrium has no business guessing at.
+// Empty when it cannot be worked out, which is normal for a runner installed some other way.
 func InstalledVersion(exePath, pkg string) string {
 	if exePath == "" || pkg == "" {
 		return ""
@@ -332,15 +315,11 @@ func exists(p string) bool {
 	return err == nil
 }
 
-// InheritedTaint names environment variables that must not reach a launched
-// runner. The daemon strips them at launch and the setup checks read the same
-// list, so a check never counts a variable no launched runner will see.
+// InheritedTaint names environment variables that must not reach a launched runner. The daemon strips them at launch
+// and the setup checks read the same list.
 //
-// The daemon is often started from inside a claude session, so its environment
-// carries that session's markers. Passing them on makes the new session think
-// it is a child of the old one, which among other things silently turns off
-// transcript saving. A launched runner is a top level session and has to start
-// with a clean slate.
+// A daemon started from inside a claude session carries that session's markers. They would make a new session act as
+// its child, which turns off transcript saving.
 func InheritedTaint(key string) bool {
 	upper := strings.ToUpper(key)
 	switch {
@@ -362,12 +341,8 @@ func InheritedTaint(key string) bool {
 		// names them in its harness env, which is applied after this filter.
 		return true
 	case strings.HasPrefix(upper, "ATRIUM_DEBUG_"):
-		// Diagnostics for THIS process. The live scripts turn on
-		// ATRIUM_DEBUG_INPUTLAG for the room, and a runner that inherited it
-		// logged lag from every atrium binary it ran and failed `go test` in
-		// internal/link. The whole prefix, because every switch under it is a
-		// debug readout for the process it was set on. A runner that wants one
-		// names it in its harness env, which is applied after this filter.
+		// Diagnostics for this process. A runner that inherits one logs from every atrium binary it runs. A runner
+		// that wants one names it in its harness env, which is applied after this filter.
 		return true
 	}
 	return false

@@ -1,12 +1,5 @@
-// ── a card's alias: the name you mention it by ──────────
-//
-// Handles are made up by the board, `dotfiles-41800`, and nobody types those.
-// An alias is what somebody would type: `@dotfiles`, `@sa89`. `atrium_say`,
-// `atrium_peers` and `atrium tell` take it wherever they take a handle. A
-// launched worker starts with its title's prefix, and anything else has none
-// until one is set here. Unique among live cards: taking one in use is refused
-// by the room, and the refusal names the card holding it. See
-// internal/store/alias.go.
+// A card's alias: the name to mention it by, taken wherever a handle is. A launched worker starts with its title's
+// prefix. Unique among live cards, and the room refuses one in use. See internal/store/alias.go.
 
 // Aliases and titles are unique per room only. On a hub board a name worn by cards on two or more rooms is
 // shown as `name@room`, and a unique one stays bare. A room's own board has one room, so nothing is shared.
@@ -39,9 +32,8 @@ function fullHandle(t) {
   return t.room ? t.alias + "@" + t.room : "@" + t.alias;
 }
 
-// The chip on the card. Nothing for a card with no alias, so the board looks
-// as it did until somebody sets one, unless its default was held by another
-// card: then a `no alias` chip says who has it (`alias_note`, from the room).
+// The chip on the card. Nothing for a card with no alias, unless its default was held by another card: then a `no
+// alias` chip says who has it (`alias_note`).
 function aliasChip(t) {
   if (t && !t.alias && t.alias_note) {
     return `<span class="chip warn"
@@ -99,23 +91,15 @@ async function setTaskAlias(id, current) {
   if (raw === null) return;
   await patchTask(id, { alias: raw.trim() });
   refresh();
-  // The terminal bar follows at once rather than at the next poll, and in a
-  // popped-out window, whose poll is the card alone. What the room kept is
-  // read back, so a refused one leaves the bar as it was.
+  // The terminal bar follows at once, in a popped-out window too. What the room kept is read back, so a refused alias
+  // leaves the bar as it was.
   if (typeof termTask !== "undefined" && termTask && sameCard(termTask.id, id)) {
     try { followTermAlias([await api("/v1/tasks/" + encodeURIComponent(id))]); } catch (e) {}
   }
 }
 
-// ── the terminal bar ──
-//
-// The operator: "it needs to show up on the terminal title bar in place of the
-// current `github/dovholuknf/atrium:claude/main` stuff (far left) and it needs
-// to be clear that it's an alias / handle". So a card with an alias wears
-// `@saorch` in the name's slot, drawn as a handle (see `.as-alias` in
-// css/terminal.css), and the address it replaced moves to the tooltip. A card
-// with none keeps the label `paintTermTitle` drew. Either way a click on the
-// label reads and sets the alias.
+// The terminal bar. A card with an alias wears it in the name's slot (see `.as-alias` in css/terminal.css), and the
+// address moves to the tooltip. A click on the label reads and sets the alias.
 function paintTermAlias(task, el, label) {
   if (!task || !el) return;
   el.classList.toggle("as-alias", !!task.alias);
@@ -132,9 +116,7 @@ function paintTermAlias(task, el, label) {
   delete el.dataset.tip;
 }
 
-// Repaints the bar when the attached card's alias changed under it: set from
-// the card menu, or by an agent with `atrium alias`. Handed whatever list a
-// poll just read. Not on an exited pane, whose label says so instead.
+// Repaints the bar when the attached card's alias changed under it. Not on an exited pane, whose label says so.
 function followTermAlias(list) {
   if (typeof termTask === "undefined" || !termTask || !Array.isArray(list)) return;
   const t = list.find(x => x && sameCard(x.id, termTask.id));

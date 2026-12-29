@@ -1,30 +1,28 @@
-# The allowed-folders helpers that provision-room.ps1 and room-check.ps1 share. DOT-SOURCED, runs nothing by itself:
+# The allowed-folders helpers that provision-room.ps1 and room-check.ps1 share. Dot-sourced, runs nothing by itself:
 #
 #   . (Join-Path $PSScriptRoot 'room-folders.ps1')
 #
-# A room has a list of folders atrium may launch in (the `browse_roots` setting), and claude's folder trust is written
-# for each, so no launch meets the "do you trust this folder" dialog. Both are done on the room by one verb, which these
-# scripts call over ssh and never reimplement:
+# A room launches only in its allowed folders (the `browse_roots` setting), and claude's folder trust is written for
+# each. One verb on the room does both:
 #
 #   atrium room folders allow <dir>...   appends each dir to the list, writes claude's trust for it, refuses home and a
 #                                        filesystem root. One line per dir: `allowed <dir>`, `trusted <dir>` or
 #                                        `skipped <dir>: <reason>`. Exit 0 when every dir ended allowed, 1 otherwise.
 #   atrium room folders list --json      {"roots":[...],"enforced":true|false}
 #
-# Everything here is pure text in and text out, so scripts/test-room-folders.ps1 can run it without ssh. The one thing
-# that touches the remote is the script Get-FolderScript BUILDS, and the caller runs it with its own Invoke-Remote.
+# Everything here is text in and text out. The caller runs the script Get-FolderScript builds with its own
+# Invoke-Remote.
 
 # ConvertTo-PsLiteral and ConvertTo-ShLiteral put a value inside a remote script as a literal, the way Quote-Ps and
 # Quote-Sh do in the scripts that dot-source this.
 function ConvertTo-PsLiteral { param([string] $s) "'" + ($s -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'" }
 function ConvertTo-ShLiteral { param([string] $s) "'" + ($s -replace "'", "'\''") + "'" }
 
-# Test-FolderArg is why a folder argument cannot be used, or $null when it can. It looks at the text alone: whether
-# the folder exists, and whether it is home, are the verb's to say on the room.
+# Test-FolderArg is why a folder argument cannot be used, or $null when it can. It looks at the text alone: whether the
+# folder exists, and whether it is home, are the verb's to say on the room.
 #
-# ABSOLUTE ONLY, because the remote's working directory is whatever ssh gave it. A leading ~ is accepted and is
-# expanded by Expand-FolderArg. A semicolon and a newline are how the setting separates its entries, so a folder holding one
-# would become two.
+# Absolute only, because the remote's working directory is whatever ssh gave it. Expand-FolderArg expands a leading ~. A
+# semicolon and a newline separate the setting's entries, so a folder holding one would become two.
 function Test-FolderArg {
     param([string] $dir)
     if (-not $dir) { return 'is empty' }
@@ -42,9 +40,9 @@ function Expand-FolderArg {
     $dir
 }
 
-# Get-DefaultFolders is the list a NEW provision allows: the room's clone, the folder its worktrees go under
-# (room-git.ps1 makes them at <clone>-worktrees), and WORKTREE_ROOT when the room has one. Not the folder above the
-# clone: that is the owner's folder and would allow every other repository in it.
+# Get-DefaultFolders is the list a new provision allows: the room's clone, the folder its worktrees go under
+# (<clone>-worktrees), and WORKTREE_ROOT when the room has one. Not the folder above the clone, which would allow every
+# other repository in it.
 function Get-DefaultFolders {
     param([string] $clone, [string] $worktreeRoot)
     $out = @()
@@ -53,14 +51,13 @@ function Get-DefaultFolders {
     @($out | Select-Object -Unique)
 }
 
-# Get-FolderScript is the script that runs the verb on the remote, for Invoke-Remote. Windows gets PowerShell, Unix
-# gets sh, so the remote needs no pwsh. Each argument is quoted as a literal. $Bin is set here, to the place provision
-# puts the binary, unless -Bin names another, so room-check (which has no preamble) can use it too. It prints what the
-# verb prints and exits with the verb's code, or with 127 and a line saying atrium is not there.
+# Get-FolderScript is the script that runs the verb on the remote, for Invoke-Remote. Windows gets PowerShell, Unix gets
+# sh. Each argument is quoted as a literal. $Bin is the place provision puts the binary, unless -Bin names another. It
+# prints what the verb prints and exits with the verb's code, or with 127 and a line saying atrium is not there.
 function Get-FolderScript {
     param([ValidateSet('windows', 'linux', 'darwin', 'unix')] [string] $os, [string[]] $verbArgs, [string] $bin)
-    # A TRAILING SLASH IS TRIMMED, because Windows PowerShell 5.1 passes a native argument that ends in a backslash
-    # and holds a space (`C:\a b\`) with the quote eaten. A drive root keeps its slash, and those are refused anyway.
+    # A trailing slash is trimmed, because Windows PowerShell 5.1 passes a native argument that ends in a backslash and
+    # holds a space (`C:\a b\`) with the quote eaten. A drive root keeps its slash, and those are refused anyway.
     $verbArgs = @($verbArgs | ForEach-Object {
         if ("$_" -match '^(/|[A-Za-z]:[\\/]|~)') { $t = "$_".TrimEnd('/', '\'); if ($t -and $t -notmatch '^[A-Za-z]:$') { $t } else { "$_" } } else { "$_" }
     })
@@ -77,9 +74,8 @@ function Get-FolderScript {
         "`"`$Bin`" room folders $q 2>&1`nexit `$?"
 }
 
-# Test-FolderVerbMissing says whether a failed run means THIS ATRIUM HAS NO `room folders` VERB: an older binary says
-# unknown command, or unknown flag for `list --json`, and no binary at all is 127. It is not a failure of the room,
-# it is an atrium too old to take a folder list. Anything else that failed (the room not answering) is not "missing".
+# Test-FolderVerbMissing says whether a failed run means this atrium has no `room folders` verb: an older binary says
+# unknown command, or unknown flag for `list --json`, and no binary at all is 127. Any other failure is not "missing".
 function Test-FolderVerbMissing {
     param([int] $code, $lines)
     if ($code -eq 0) { return $false }

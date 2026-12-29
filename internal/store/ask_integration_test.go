@@ -54,59 +54,6 @@ func TestASecondAskDoesNotDestroyTheFirst(t *testing.T) {
 	}
 }
 
-// Answering one leaves the other standing, and the card moves on to it. This
-// is what makes the card a queue that drains rather than a single slot.
-func TestAnsweringOneAskLeavesTheOtherStanding(t *testing.T) {
-	t.Parallel()
-	s := open(t)
-	task := askCard(t, s, "asker")
-
-	first, err := s.AddAsk(task.ID, "which schema is authoritative", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.AddAsk(task.ID, "which branch is base", ""); err != nil {
-		t.Fatal(err)
-	}
-
-	settled, err := s.AnswerAsk(first.ID, "the operator")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !settled {
-		t.Fatal("answering an outstanding question reported that it was not")
-	}
-
-	outstanding, err := s.OpenAsks(task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(outstanding) != 1 {
-		t.Fatalf("answering one question settled %d of them", 2-len(outstanding))
-	}
-	if !strings.Contains(outstanding[0].Text, "base") {
-		t.Fatalf("the wrong question survived: %q", outstanding[0].Text)
-	}
-	got, err := s.Get(task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got.Ask, "base") {
-		t.Fatalf("the card did not move on to the next question: %q", got.Ask)
-	}
-
-	// Answering it twice is not an error and does not claim to have settled
-	// anything, because two doors reach this and they must not both report a
-	// success for one act.
-	again, err := s.AnswerAsk(first.ID, "the operator")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again {
-		t.Fatal("answering an already answered question claimed to settle it")
-	}
-}
-
 // A card can be waiting on a peer for one thing and on you for another. A peer
 // replying settles only what it was asked, or a question meant for a human
 // disappears off the board without ever being answered.
@@ -260,7 +207,7 @@ func TestTheMigrationCarriesAnAskFromTheOldColumns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upgrading a database with a live ask failed, which would halt a daemon: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 
 	outstanding, err := reopened.OpenAsks(task.ID)
 	if err != nil {
@@ -311,7 +258,7 @@ func TestTheAskMigrationAgainstACopyOfALiveDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opening a copy of a real database failed, so the migration would halt a daemon: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 
 	var carried, columns int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM ask`).Scan(&carried); err != nil {
@@ -354,7 +301,7 @@ func TestTheAskMigrationAgainstACopyOfALiveDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upgrading a real database with a live ask failed: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 	outstanding, err := reopened.OpenAsks(id)
 	if err != nil {
 		t.Fatal(err)

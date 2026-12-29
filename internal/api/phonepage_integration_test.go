@@ -47,7 +47,7 @@ func TestPhonePageLoadsEveryFile(t *testing.T) {
 			t.Errorf("%s answered %d", p, rec.Code)
 		}
 	}
-	filepath.WalkDir(filepath.Join("web", "m"), func(p string, d os.DirEntry, err error) error {
+	if err := filepath.WalkDir(filepath.Join("web", "m"), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
@@ -57,7 +57,9 @@ func TestPhonePageLoadsEveryFile(t *testing.T) {
 			t.Errorf("web/m/%s is not loaded by web/m/index.html", rel)
 		}
 		return nil
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"js/util.js", "js/md.js", "js/store.js", "js/home.js", "js/card.js", "m.css"} {
 		if !named[want] {
 			t.Errorf("the phone page does not load %s", want)
@@ -98,12 +100,20 @@ func TestPhonePageRouteAndManifest(t *testing.T) {
 func TestBuildIDCoversThePhonePage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "m"), 0o755)
-	os.WriteFile(filepath.Join(dir, "index.html"), []byte("x"), 0o644)
+	if err := os.MkdirAll(filepath.Join(dir, "m"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	f := filepath.Join(dir, "m", "index.html")
-	os.WriteFile(f, []byte("one"), 0o644)
+	if err := os.WriteFile(f, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	a := buildID(board(dir))
-	os.WriteFile(f, []byte("two"), 0o644)
+	if err := os.WriteFile(f, []byte("two"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if b := buildID(board(dir)); a == b {
 		t.Fatal("the build id did not change when web/m changed")
 	}

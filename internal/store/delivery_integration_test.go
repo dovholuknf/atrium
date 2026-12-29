@@ -37,7 +37,9 @@ func TestDeliveryCostedAtStop(t *testing.T) {
 	if err := s.MarkDelivered(task.ID, "terminal", []string{op.ID}); err != nil {
 		t.Fatal(err)
 	}
-	s.RecordDelivery(&Delivery{TaskID: task.ID, Kind: DeliveryOperator})
+	if err := s.RecordDelivery(&Delivery{TaskID: task.ID, Kind: DeliveryOperator}); err != nil {
+		t.Fatal(err)
+	}
 
 	n, err := s.CostDeliveries(task.ID, time.Now().Add(time.Minute), TurnCost{
 		Model: "claude-sonnet-5-5", Replies: 2, Input: 10, Output: 5, CacheWrite5m: 100, CacheRead: 1000, Cost: 0.5, Reply: ReplyAck})

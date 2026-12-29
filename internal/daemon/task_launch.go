@@ -83,6 +83,9 @@ func (d *Daemon) taskLaunchFromJSON(body []byte) (*store.Task, error) {
 	if err := d.LaunchHeld(req); err != nil {
 		return nil, err
 	}
+	if err := d.usageLaunchHeld(req); err != nil {
+		return nil, err
+	}
 	if err := d.launchNeedsLogin(req); err != nil {
 		return nil, err
 	}

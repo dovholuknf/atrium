@@ -24,14 +24,14 @@ func (g growlStore) roomID(room string) (string, error) {
 
 func toHubGrowl(r link.GrowlRow) hubstore.Growl {
 	return hubstore.Growl{ID: r.ID, CardID: r.CardID, Reason: r.Reason, Title: r.Title, Body: r.Body,
-		Subject: r.Subject}
+		Subject: r.Subject, MustAck: r.MustAck}
 }
 
 func fromHubGrowl(g hubstore.Growl) link.GrowlRow {
 	r := link.GrowlRow{
 		ID: g.ID, Room: g.RoomName, CardID: g.CardID, Reason: g.Reason, Title: g.Title, Body: g.Body,
 		Subject: g.Subject, RaisedAt: g.RaisedAt, State: g.State, Reminders: g.Reminders,
-		ChangedAt: g.ChangedAt, ChangedVia: g.ChangedVia, ChangedTab: g.ChangedTab,
+		ChangedAt: g.ChangedAt, ChangedVia: g.ChangedVia, ChangedTab: g.ChangedTab, MustAck: g.MustAck,
 	}
 	if g.Until != nil {
 		r.Until = g.Until.UTC().Format(time.RFC3339Nano)

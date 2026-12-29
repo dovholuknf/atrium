@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// AN ASKED EXIT IS A COLUMN, so no event setting can lose it: routing `notified`
-// to the cold sink or compacting it away leaves the card down (r-new-review-ff747683).
+// An asked exit is a column, so routing `notified` to the cold sink or compacting it away does not lose it.
 func TestAnAskedExitSurvivesItsEventsGoing(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -35,8 +34,7 @@ func TestAnAskedExitSurvivesItsEventsGoing(t *testing.T) {
 	}
 }
 
-// THE MIGRATION CARRIES OVER what ff747683 wrote as events: the newest of an
-// exit-asked and a launch decides.
+// The migration carries over older events: the newest of an exit-asked and a launch decides.
 func TestTheExitAskedBackfill(t *testing.T) {
 	t.Parallel()
 	s := open(t)

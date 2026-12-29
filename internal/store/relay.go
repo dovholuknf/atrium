@@ -3,14 +3,13 @@ package store
 import (
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
-// The relay outbox: what this room owes a card on another room. See
+// The relay outbox: what this room owes a card on another room, because the hub or that room was not answering. It is
+// on the sender's room, because the hub holds nothing. A row is deleted when it is sent. See
 // docs/fabric/cross-room-say-design.md.
-//
-// ON THE SENDER'S ROOM, because the hub holds nothing. A row is a message or a
-// launcher notice that could not be carried when it was sent, because the hub
-// or the target room was not answering, and it is deleted the moment it goes.
 
 // Relay sources. A say is a session's own words. A notice is atrium telling a
 // launcher about its worker. They are dropped differently on an unconfirmed
@@ -125,7 +124,7 @@ func (s *Store) RelaySent(id string) error {
 func (s *Store) RelayFailed(id, why string) error {
 	why = strings.TrimSpace(why)
 	if len(why) > 500 {
-		why = cutRunes(why, 500)
+		why = text.CutBytes(why, 500)
 	}
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE relay_outbox SET attempts = attempts + 1, last_error = ? WHERE id = ?`, why, id)

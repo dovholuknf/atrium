@@ -1,11 +1,4 @@
-// ── keeping a popup on screen ───────────────────────────────────────────
-// ONE place that answers "where does this go so it is all visible". Every menu, flyout, hover popup and tooltip on
-// the board asks here rather than doing its own arithmetic, because each of the private versions got one edge
-// wrong: the card menu's flyout ran off the bottom of a short window for as long as it only knew about the right.
-//
-// The rule: inside the viewport on all four edges. It flips to the other side of its anchor (left, or up) when the
-// preferred side has no room, and when it is taller than the window it is capped and scrolls inside itself.
-// Plain functions on the global scope like the rest of the board, so the headless test can call them directly.
+// Keeps a popup on screen. Every menu, flyout, hover popup and tooltip asks here where to go.
 
 const POP_PAD = 8;
 
@@ -31,8 +24,8 @@ function popCap(el, room) {
   el.style.maxHeight = "";
   const own = parseFloat(getComputedStyle(el).maxHeight);
   if (!(own <= room)) el.style.maxHeight = Math.max(40, Math.floor(room)) + "px";
-  // ONLY WHEN IT IS NEEDED. `overflow` other than visible clips an absolute child, and the card menu draws its
-  // flyouts inside itself, so a menu that fits must not be made to scroll.
+  // Only when it is needed, because `overflow` clips an absolute child and the card menu draws its flyouts inside
+  // itself.
   el.style.overflowY = "";
   if (getComputedStyle(el).overflowY === "visible" && el.scrollHeight > el.clientHeight + 1) el.style.overflowY = "auto";
 }
@@ -76,10 +69,9 @@ function popFit(el, anchor, o) {
   return { left, top, right: left + w, bottom: top + h };
 }
 
-// Bring a popup that is drawn INSIDE its owner (absolute, so it moves with the owner: a flyout under a menu row, a
-// hover menu under a line) back inside the viewport. It is shown already, at its natural place. It goes to the
-// other side first when `flip` names a class that does that, then is capped, then is slid the last few pixels.
-// Run again on every open, so a window that changed size since is read afresh.
+// Brings a popup drawn inside its owner back inside the viewport. It is shown already. It goes to the other side first
+// when `flip` names a class for that, then is capped, then is slid. Run on every open, because the window may have
+// changed size.
 function popFly(el, o) {
   o = o || {};
   const pad = o.pad === undefined ? POP_PAD : o.pad, v = popView();

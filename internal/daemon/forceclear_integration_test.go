@@ -20,7 +20,7 @@ func forceClearCard(t *testing.T, frame string) (*Daemon, *store.Task, *runner, 
 		t.Fatal(err)
 	}
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{taskID: task.ID, pty: f, started: time.Now(), buf: newRingSized(1<<16, 80, 24),
 		watchers: map[chan []byte]struct{}{}, done: make(chan struct{})}
 	_, _ = r.buf.Write([]byte(frame))

@@ -10,7 +10,7 @@ import (
 
 func TestAForeignSessionsPromptDoesNotMarkTheCardRunning(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 	parent := nestedParent(t, d)
 
 	if got := d.onActivity(ActivityEvent{Agent: "parent", TaskID: parent.ID, PID: 200, Event: "prompt"}); got != "" {

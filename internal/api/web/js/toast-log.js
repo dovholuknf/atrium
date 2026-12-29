@@ -1,30 +1,12 @@
-// ── what the board has told you, kept ───────────────────────────────────────
-//
-// A toast is gone in a few seconds, which is right for a toast and wrong as
-// the only copy. Everything worth interrupting you for is also worth finding
-// afterwards: a share address, a path that failed to save, which card just
-// asked for something. Missing one meant it never happened.
-//
-// A WRAPPER RATHER THAN AN EDIT TO `toasts.js`. That file carries two stray
-// NUL bytes, which is why git diffs it as binary and why a patch cut without
-// `--text` silently drops it (B2-51). Wrapping the function from here keeps
-// this change out of a file that is awkward to review, and the seam is one
-// line rather than a change scattered through the toast's own logic.
-//
-// LOAD ORDER MATTERS AND IS THE ONE FRAGILE PART. `toasts.js` defines `toast`
-// as a function declaration, which is hoisted, so this file has to be loaded
-// AFTER it to wrap the real one rather than a hoisted stub.
+// What the board has told you, kept, because a toast is gone in a few seconds. This wraps `toast`, so it has to be
+// loaded after `toasts.js`.
 
 // How many to keep. Enough to cover a session's worth of missed alerts and
 // small enough that the list is readable and localStorage stays trivial.
 const TOASTLOG_MAX = 200;
 const TOASTLOG_KEY = "atrium.toastlog";
 
-// IN THIS BROWSER, not on the daemon. What you were told is a fact about this
-// screen: two people on one board saw different things, and a card's own event
-// log already carries anything that happened to the WORK. Putting this on the
-// daemon would be inventing a second, worse event log that records who was
-// looking.
+// In this browser and not on the daemon, because what you were told is a fact about this screen.
 function toastLog() {
   try { return JSON.parse(localStorage.getItem(TOASTLOG_KEY) || "[]"); }
   catch (e) { return []; }
@@ -35,18 +17,9 @@ function saveToastLog(list) {
   catch (e) {}
 }
 
-// Records ONE line into the durable log, bumping a repeat rather than adding a
-// row, then repaints the badge. This is the whole history-append, kept apart
-// from showing anything so EVERY path can reach it: a toast records through the
-// wrapper below, and a desktop notification, which the operating system draws
-// and which is never a toast, records through `logNotification`.
-//
-// A REPEAT BUMPS THE LAST ENTRY rather than adding one, matching what the toast
-// itself does: four identical messages are one thing that happened four times,
-// and a list that says it four times is a list nobody scrolls.
-// The kind of alert being raised, set by `notify` for the length of its call so
-// every path that records (a toast, the OS notification, a sibling window)
-// stamps the entry with it. Never read from the title, which an agent can set.
+// Records one line into the durable log and repaints the badge. A repeat bumps the last entry. Apart from showing
+// anything, so a desktop notification can record through `logNotification`. The kind of alert is set by `notify` for
+// the length of its call, and never read from the title, which an agent can set.
 let logKind = "";
 function recordToLog(title, body, goTo, key, taskFor, growl) {
   const list = toastLog();
@@ -67,9 +40,7 @@ function recordToLog(title, body, goTo, key, taskFor, growl) {
     same.n = (same.n || 1) + 1;
     same.at = Date.now();
   } else {
-    // `key` rides along with the rest. It is the pending item a permission
-    // toast points at, and without it a permission opened from here lands on
-    // the right tab and leaves you to find the request.
+    // `key` is the pending request a permission toast points at.
     list.push({ sig, title, body: body || "", goTo: goTo || "", taskFor: taskFor || "",
       key: key || "", growl: growl || "", kind, at: Date.now(), n: 1 });
   }
@@ -77,33 +48,9 @@ function recordToLog(title, body, goTo, key, taskFor, growl) {
   paintToastLogBadge();
 }
 
-// A DESKTOP notification lands in the log the same as a toast would have. It is
-// shown by the operating system rather than as a toast, so the wrapper below
-// never sees it, and before this the OS alert left no trace: the chime and the
-// popup fired while the board was unfocused and nothing could be found
-// afterward. `notify` calls this on that one path. The other paths all reach a
-// toast, here or in a sibling window on the same origin sharing this
-// localStorage, and are recorded by the wrapper.
+// A desktop notification goes into the log too. The operating system draws it, so the wrapper below never sees it.
 function logNotification(title, body, goTo, key, taskFor) {
   recordToLog(title, body, goTo, key, taskFor);
-}
-
-const TRAY_MINE_KEY = "atrium.tray.mine";
-function trayMineOnly() { return localStorage.getItem(TRAY_MINE_KEY) === "1"; }
-
-// A row about a card another session launched is its launcher's, unless it asks the human something.
-function trayAgentRow(t) {
-  if (!t.taskFor || typeof lastTasks === "undefined") return false;
-  const c = lastTasks.find(x => sameCard(x.id, t.taskFor));
-  if (!c || !(c.spawned_by || c.spawned_by_id)) return false;
-  if (t.key || / asked (a question|\d+ questions)$/.test(t.title)) return false;
-  const g = typeof growlSet === "undefined" ? null : growlSet.find(x => x.id === t.growl);
-  return !(g && (g.reason === "permission" || g.reason === "question"));
-}
-
-function trayMineToggle() {
-  try { localStorage.setItem(TRAY_MINE_KEY, trayMineOnly() ? "0" : "1"); } catch (e) {}
-  openToastLog();
 }
 
 function trayIsOpen() {
@@ -122,9 +69,7 @@ const rawToast = toast;
 
 // eslint-disable-next-line no-func-assign
 toast = function (title, body, goTo, key, taskFor) {
-  // Recorded BEFORE it is shown, so a toast that throws on its way to the
-  // screen is still in the list. The list is the durable half and the toast is
-  // the interruption.
+  // Recorded before it is shown, so a toast that throws is still in the list.
   recordToLog(title, body, goTo, key, taskFor);
   if (trayIsOpen()) { openToastLog(); return phoneToastStub; }
   // A phone nudges the bell instead of drawing a box over the terminal. See js/phone-bell.js.
@@ -139,10 +84,7 @@ function toastUnlogged(title, body) {
   return rawToast(title, body);
 }
 
-// HOW MANY HAVE ARRIVED SINCE YOU LAST LOOKED, which is the number that says
-// whether opening this is worth it. Stored rather than counted from the list,
-// because the list is trimmed and a count that shrinks when old entries fall
-// off would be a lie about what you missed.
+// How many have arrived since you last looked. Stored and not counted, because the list is trimmed.
 function toastLogSeen() {
   return Number(localStorage.getItem(TOASTLOG_KEY + ".seen") || 0);
 }
@@ -165,10 +107,8 @@ function paintToastLogBadge() {
   if (typeof phoneBellPaint === "function") phoneBellPaint();
 }
 
-// The row's copy icon says it worked by changing colour, not by toasting. A
-// toast lands in this same log, so every copy would add a row to the list you
-// are copying out of. And not through `copyText`, which writes a word over the
-// button and would replace the icon with it.
+// The copy icon says it worked by changing colour, because a toast would add a row to this log. Not through `copyText`,
+// which writes a word over the button.
 async function copyLogRow(btn, text) {
   let ok = true;
   try {
@@ -194,9 +134,6 @@ function openToastLog() {
   const host = document.getElementById("toastlog-list");
   if (!host) return;
   const seen = toastLogSeen();
-  const mine = trayMineOnly();
-  const tog = document.getElementById("toastlog-mine");
-  if (tog) { tog.textContent = mine ? "mine only" : "all"; tog.setAttribute("aria-pressed", String(mine)); }
   // A growler that is still open or reminded gets its control on its newest row only; an ended one gets none.
   const lined = new Set();
   const remind = t => {
@@ -206,12 +143,13 @@ function openToastLog() {
     lined.add(t.growl);
     if (g.state === "snoozed") return `<span class="tlremind">${esc(growlRemindIn(g))}</span>`;
     if (g.state !== "open") return "";
+    if (g.must_ack) return `<button class="tlremind" data-remind="ack">acknowledge</button>`;
     return tlRemindOpen === g.id
       ? GROWL_SNOOZES.map(s => `<button class="tlremind" data-remind="${s[1]}">${s[0]}</button>`).join("")
       : `<button class="tlremind" data-remind="menu">remind me</button>`;
   };
-  // A QUESTION ROW CARRIES THE PEEK'S NEEDS YOU CONTROL (`peekQuestionsHtml`, js/peek-answers.js), on a card's newest
-  // question row only. Drawn from the live card, so a question answered elsewhere reads as answered here.
+  // A card's newest question row carries the peek's needs-you control (`peekQuestionsHtml`, js/peek-answers.js), drawn
+  // from the live card.
   const asked = new Set();
   const questions = t => {
     if (!t.taskFor || !/ asked (a question|\d+ questions)$/.test(t.title) || asked.has(t.taskFor)) return "";
@@ -221,9 +159,8 @@ function openToastLog() {
     const open = card.seen && card.seen.answered === false && (card.seen.open_questions || []).length;
     return open ? `<div class="tlq">${peekQuestionsHtml(card)}</div>` : `<span class="tlans">answered</span>`;
   };
-  // BLOCKERS ARE PINNED ABOVE THE LOG, red, one row per card still blocked, and
-  // gone when the room clears it. Built from the live cards rather than the log,
-  // so a handled blocker leaves nothing pinned. The log keeps its own lines.
+  // Blockers are pinned above the log, one row per card still blocked. Built from the live cards, so a handled one
+  // leaves nothing pinned.
   const pinned = (typeof lastTasks === "undefined" ? [] : lastTasks).filter(isBlocker).map(t =>
     `<div class="tlrow blocker pinned clickable" data-task="${esc(t.id)}">
       <div class="tlwhen">BLOCKED</div>
@@ -234,16 +171,13 @@ function openToastLog() {
       </div>
     </div>`).join("");
   setHTML(host, pinned + (list.length
-    ? list.filter(t => !(mine && trayAgentRow(t))).map(t => {
-        // What the copy button hands to the clipboard: the title, then the body
-        // on a second line when there is one. The same shape that arrived as a
-        // toast, so pasting into a bug report or a chat message reads as the
-        // alert did rather than as two disconnected strings.
+    ? list.map(t => {
+        // What the copy button hands to the clipboard: the title, then the body on a second line.
         const clip = t.title + (t.body ? "\n" + t.body : "");
         const qs = questions(t);
         const arg = JSON.stringify(clip).replace(/'/g, "&#39;");
         const gone = t.kind === "blocker" && t.taskFor ? blockerGone(t.taskFor, t.body) : "";
-        return `<div class="tlrow${t.at > seen ? " fresh" : ""}${t.kind === "blocker" ? " blocker" : ""}${gone ? " resolved" : ""}${trayAgentRow(t) ? " agent" : ""}"${
+        return `<div class="tlrow${t.at > seen ? " fresh" : ""}${t.kind === "blocker" ? " blocker" : ""}${gone ? " resolved" : ""}"${
           gone ? ` data-gone="${esc(gone)}"` : ""}${
           t.taskFor ? ` data-task="${esc(t.taskFor)}"` : ""}${
           t.goTo ? ` data-goto="${esc(t.goTo)}"` : ""}${
@@ -262,15 +196,8 @@ function openToastLog() {
       }).join("")
     : ""));
 
-  // A ROW GOES WHERE THE TOAST WOULD HAVE GONE, and that is the whole
-  // requirement: this list exists because a toast went past before it could be
-  // clicked, so a row has to do what clicking it would have done.
-  //
-  // Through the same `landOnAlert` the toast calls, so the two cannot drift.
-  //
-  // Through `data-` attributes rather than inline handlers. A card id is safe
-  // and a permission key is not necessarily, and HTML escaping is not
-  // JavaScript escaping.
+  // A row goes where its toast would have gone, through the same `landOnAlert`. Through `data-` attributes and not
+  // inline handlers, because a permission key is not safe in a JavaScript string.
   host.querySelectorAll(".tlremind[data-remind]").forEach(b => {
     b.onclick = async e => {
       e.stopPropagation();
@@ -278,7 +205,8 @@ function openToastLog() {
       if (b.dataset.remind === "menu") { tlRemindOpen = tlRemindOpen === id ? "" : id; openToastLog(); return; }
       const g = growlSet.find(x => x.id === id);
       tlRemindOpen = "";
-      if (g) await growlRemind(g, Number(b.dataset.remind));
+      if (g && b.dataset.remind === "ack") await growlPost(g, { do: "ack" }, false);
+      else if (g) await growlRemind(g, Number(b.dataset.remind));
       openToastLog();
     };
   });
@@ -302,9 +230,7 @@ function openToastLog() {
         if (note) note.textContent = "this card has exited, there is nothing to open";
         return;
       }
-      // Closes the tray along with anything else open, and refuses when a form
-      // has unsaved edits. Refused means the row stays clickable rather than
-      // the tray shutting on work somebody is in the middle of.
+      // Closes the tray and anything else open, and refuses when a form has unsaved edits, so the row stays clickable.
       if (!await closeOpenDialogs()) return;
       landOnAlert(task || "", go || "", key || "");
     };

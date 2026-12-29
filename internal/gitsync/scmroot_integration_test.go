@@ -48,3 +48,19 @@ func TestSCMClonePathUsesTheDefaultRoot(t *testing.T) {
 		t.Fatalf("with ~/git = %q %q %v", root, dest, err)
 	}
 }
+
+// THE SCM ROOT WINS, THEN THE PROJECTS FOLDER, THEN THE DEFAULT.
+func TestCloneRootOfFallsBackToTheProjectsFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if got := CloneRootOf("", " D:/projects "); got != "D:/projects" {
+		t.Fatalf("projects folder only = %q", got)
+	}
+	if got := CloneRootOf("D:/scm", "D:/projects"); got != "D:/scm" {
+		t.Fatalf("scm root set = %q", got)
+	}
+	if got := CloneRootOf(" ", ""); got != "" {
+		t.Fatalf("neither, no ~/git = %q, want none", got)
+	}
+}

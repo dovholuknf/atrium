@@ -535,7 +535,7 @@ func TestOneFetchPerBranchAtATime(t *testing.T) {
 	// A caller that gives up does not wait for the run.
 	block := make(chan struct{})
 	defer close(block)
-	go fs.once(bg, "slow", func() (string, error) { <-block; return "", nil })
+	go func() { _, _ = fs.once(bg, "slow", func() (string, error) { <-block; return "", nil }) }()
 	testwait.Eventually(t, 5*time.Second, "the slow flight to start", func() bool {
 		fs.mu.Lock()
 		defer fs.mu.Unlock()

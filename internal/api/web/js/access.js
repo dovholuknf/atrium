@@ -1,6 +1,5 @@
 // Atrium connections: the one settings screen for every way in. It draws into #access from an `accessApi` object, so
-// the board binds it to the hub and a mock can bind it to nothing. Four headings (rooms, webhook, board, public), each
-// with its own add and its rows, and the rooms waiting for approval under the rooms.
+// the board binds it to the hub and a mock can bind it to nothing.
 
 const ACCESS_KINDS = {
   ziti: { mark: "ziti", label: "OpenZiti" },

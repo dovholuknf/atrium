@@ -1,7 +1,6 @@
 #!/usr/bin/env pwsh
-# Collect the inputs build.ps1 reads: each online room's usage rows and card list, through the hub.
-# These are the same two room endpoints `atrium drop export` asks (internal/link/docs/files_mcp.go, ExportHandler),
-# reached through the hub proxy with X-Atrium-Room. Nothing is put in the hub's file drop.
+# Collect the inputs build.ps1 reads: each online room's usage rows and card list, through the hub proxy with
+# X-Atrium-Room. Nothing is put in the hub's file drop.
 param(
     [Parameter(Mandatory)][string]$Start,
     [Parameter(Mandatory)][string]$OutDir,

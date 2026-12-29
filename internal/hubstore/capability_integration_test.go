@@ -36,3 +36,27 @@ func TestCapabilityResultIsPassFailOrUnknown(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestRemovingARoomDeletesItsCapabilityResults(t *testing.T) {
+	s := open(t)
+	s.clock = func() time.Time { return time.Date(2026, 11, 16, 13, 0, 0, 0, time.UTC) }
+	gone, err := s.Add("Room-Gone", TransportDirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add("room-kept", TransportDirect); err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []string{"room-gone", "room-kept"} {
+		if err := s.CapabilityPut([]CapabilityRow{{Room: room, Cap: "go", At: "2026-11-16T10:00:00Z", State: "pass"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Force(gone.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.CapabilityLatest()
+	if err != nil || len(got) != 1 || got[0].Room != "room-kept" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

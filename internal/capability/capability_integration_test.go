@@ -13,10 +13,10 @@ import (
 func TestMain(m *testing.M) {
 	switch os.Getenv("CAP_HELPER") {
 	case "ok":
-		os.Stdout.WriteString("tool 1.2.3 ghp_abcdefghijklmnop1234\n")
+		_, _ = os.Stdout.WriteString("tool 1.2.3 ghp_abcdefghijklmnop1234\n")
 		os.Exit(0)
 	case "fail":
-		os.Stderr.WriteString("nope\n")
+		_, _ = os.Stderr.WriteString("nope\n")
 		os.Exit(3)
 	case "hang":
 		time.Sleep(time.Minute) // wait: the hung hook the test kills
@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 }
 
 func helper(mode string) []string {
-	os.Setenv("CAP_HELPER", mode)
+	_ = os.Setenv("CAP_HELPER", mode)
 	return []string{os.Args[0]}
 }
 

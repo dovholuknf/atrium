@@ -1,9 +1,7 @@
 // ── runners ─────────────────────────────────────────────
 let allHarnesses = [];
-// Model names this board has been asked for before, newest first. A HISTORY,
-// NOT A CATALOG: nothing here decides which models exist, and the box accepts
-// anything typed into it. Arrives alongside the runners, since the launch
-// dialog reads both at once.
+// Model names this board has been asked for before, newest first. A history and not a catalog: the box accepts
+// anything.
 let modelsSeen = [];
 // The operator's own model picker, read from Claude Code's settings by the
 // daemon. Empty on a machine that has not configured one, which is most.
@@ -14,29 +12,9 @@ let launchTarget = null;
 // settings dialog remembers its own. Per browser: it is about this screen.
 const RUNNERS_PANE = "atrium.runnersPane";
 
-// Cut into panes ONCE, on the first render, and never again.
-//
-// `splitIntoPanes` moves elements into new parents, so calling it twice would
-// re-parent the panes into a pane. It guards on `dataset.split` for that, and
-// this is the call site that would otherwise test the guard on every refresh.
-//
-// It runs here rather than at boot because `#runners` starts hidden, and the
-// nav is measured against a sticky position that a hidden element has no
-// answer for.
-// Going to the runners page AND landing on the right pane.
-//
-// Both callers arrive with a reason: one pressed `configure` in the launch
-// dialog, the other was told nothing is switched on. Dropping either on
-// whichever pane was open last means arriving somewhere that does not answer
-// the sentence that sent you.
-//
-// The split happens in `renderRunners`, which `switchView` calls, so the pane
-// is asked for after that rather than before: there are no panes to show yet
-// on the first visit.
-// A link that takes you where the fix is, from inside a dialog.
-//
-// The dialog is closed first. A modal over the page it just sent you to is a
-// page you cannot touch, and the only sign of what happened is an ok button.
+// Goes to the runners page and to the pane the caller asked for. The dialog is closed first, because a modal over the
+// page cannot be worked around. The pane is asked for after `renderRunners`, because there are no panes before the
+// first visit.
 function paneLink(pane, label) {
   return `<a href="#" onclick="document.getElementById('ask').close();` +
     `goRunners('${pane}');return false">${label}</a>`;
@@ -51,30 +29,12 @@ function goRunners(pane) {
 }
 
 function splitRunners() {
-  // No `scroller`: the page scrolls in `#runners` itself (chrome.css), which is
-  // what `showPane` resets by default. It used to name `main`, from when main
-  // scrolled. Main clips now and has no scrollTop to reset, so changing pane on
-  // a long list left you halfway down a short one.
+  // No `scroller`: the page scrolls in `#runners` itself (chrome.css), which is what `showPane` resets by default.
   splitIntoPanes(document.getElementById("runners"), "r-section", RUNNERS_PANE);
 }
 
-// Other machines reporting into this one.
-//
-// Read rather than remembered, and drawn as a summary rather than as cards. A
-// remote card is not something this board can act on: its terminal is on that
-// machine and cannot leave it, so the useful thing per row is a link to that
-// room's own board rather than a menu of things that would fail.
-// The room list, read once per tick rather than once per reader.
-//
-// Three things want it now: this pane, the permission queue, and the alert loop
-// that runs whichever view is open. All three fire on the same five second
-// refresh, so without this they ask the daemon the same question three times
-// and can disagree about the answer within one frame.
-//
-// A failure is remembered as an empty list, not left as the last good one. An
-// older daemon has no rooms endpoint, and a room that has gone should stop
-// being drawn rather than staying on the board because the fetch that would
-// have removed it failed.
+// The room list, read once per tick, because this pane, the permission queue and the alert loop all want it. A failure
+// is an empty list and not the last good one, so a room that has gone stops being drawn.
 let roomsRead = { at: 0, rooms: [], answered: false };
 async function loadRooms() {
   if (Date.now() - roomsRead.at < 2000) return roomsRead.rooms;
@@ -98,18 +58,9 @@ async function remoteRequests() {
   return out;
 }
 
-// One remote request, made to look local.
-//
-// THE ID IS NAMESPACED BY THE ROOM, and that is not decoration. Every alert,
-// every toast, every nag slot and every node in the perms panel is keyed by the
-// request id, and each machine numbers its own requests, so an unqualified id
-// is a key two rooms could both claim. The unqualified one travels alongside,
-// because the decision has to be addressed to that room in its own terms.
-//
-// The task id is namespaced for a stronger reason: it is what decides whether a
-// card has a window of its own open, and a card on another machine never does.
-// Left bare, it could match a local card and hand the alert to the wrong
-// window.
+// One remote request, made to look local. The id is namespaced by the room, because each machine numbers its own
+// requests. The bare id travels alongside, because the decision is addressed to that room. The task id is namespaced so
+// it cannot match a local card.
 function remoteView(room, q) {
   return Object.assign({}, q, {
     id: room.name + "/" + q.id,
@@ -121,23 +72,8 @@ function remoteView(room, q) {
   });
 }
 
-// A remote card's terminal, as a link to the board that owns it.
-//
-// THIS IS WHAT ATTACH ACROSS MACHINES IS. A pseudo terminal cannot leave the
-// machine that made it, and the second federation design records that this is
-// a fact about ConPTY rather than a policy, so the closest thing available is
-// sending you to that machine's own board with the right terminal already open.
-// The room already reports where its board is, so what was missing was only the
-// fragment.
-//
-// The fragment REPLACES anything already on the address rather than being added
-// to it. A URL has one fragment, and appending a second produces one that says
-// the wrong thing.
-//
-// Offered only for the three states where somebody would want to type. A card
-// that is finished, dead or offered has nothing behind it to attach to, and a
-// link that opens an empty terminal pane reads as a broken link rather than as
-// a card with no session.
+// A remote card's terminal, as a link to the board that owns it. The fragment replaces any already on the address,
+// because a URL has one. Not offered for a card with nothing behind it to attach to.
 const TERM_LINK_STATES = ["needs-input", "needs-permission", "running"];
 function termLinkTo(board, card) {
   if (!board || !card || !card.id || !card.runner) return "";
@@ -145,19 +81,8 @@ function termLinkTo(board, card) {
   return String(board).split("#")[0] + "#term=" + encodeURIComponent(card.id);
 }
 
-// ONE LIST, TWO WAYS OF BEING A ROOM.
-//
-// A room is a machine running agents, and there are two ways one reaches this
-// board. It can ATTACH: dial the hub and stay connected, so its board, its
-// terminals and its database are all reachable through here and the hub can be
-// restarted without touching it. Or it can CHECK IN: POST a summary of itself
-// on a timer, which is the older way and the only one available to a machine
-// that is not talking to a hub.
-//
-// They were two panes with the same name, which is how somebody looking at
-// `2/2 rooms` in the header found an empty list under `rooms` and concluded the
-// feature did not work. They are one list now, because to the person reading it
-// they are one question: what machines are there.
+// One list for both ways of being a room: attached, which dials the hub and stays connected, and checking in, which
+// POSTs a summary on a timer.
 let renderRoomsSeq = 0;
 async function renderRooms() {
   const el = document.getElementById("room-list");
@@ -180,16 +105,12 @@ async function renderRooms() {
     return;
   }
   setHTML(el, attached + rooms.map(r => {
-    // STALE IS SAID, not hidden. A room that has stopped checking in is the
-    // thing worth noticing, and dropping it from the list would make a machine
-    // that died look like one that was never there.
+    // A stale room is shown and not hidden, or a machine that died looks like one that was never there.
     const when = r.stale
       ? `<span class="chip warn">not heard from for ${esc(shortTime(r.last_seen))}</span>`
       : `<span class="chip live idle">checked in ${esc(shortTime(r.last_seen))}</span>`;
-    // A DEADLINE, not just a state. "Stale" on its own tells you something is
-    // wrong; stale with the time it drops off tells you whether to wait or go
-    // and look at that machine. The seconds come from the daemon so the page
-    // is not carrying a second copy of the constant.
+    // When a stale room drops off the list. The seconds come from the daemon, so the page holds no copy of the
+    // constant.
     const gone = r.stale
       ? `<div class="hintline">Either that machine stopped or it cannot reach this one. What is
            listed below is what it last said. It drops off this list in
@@ -198,14 +119,8 @@ async function renderRooms() {
       : "";
     const cards = (r.cards || []).length
       ? `<div class="roomcards">` + r.cards.map(c => {
-          // ATTACH BY REDIRECT. A pty cannot leave the machine that made it, so
-          // the card's title is a link to that machine's own board with this
-          // terminal already open, which is the nearest thing to attaching that
-          // exists and is one click rather than a board, a tab and a search.
-          //
-          // Offered only for a card with a runner on it. `#term=` opens the
-          // terminal pane, and a card with no session behind it would open an
-          // empty one, which reads as the link being broken.
+          // A pty cannot leave the machine that made it, so the card's title links to that machine's own board with
+          // this terminal open. Only for a card with a runner on it.
           const to = termLinkTo(r.board, c);
           const name = esc(c.title || c.id);
           return `<div class="roomcard">
@@ -219,10 +134,7 @@ async function renderRooms() {
            </div>`;
         }).join("") + `</div>`
       : `<div class="empty">nothing running there right now</div>`;
-    // Requests are DRAWN HERE AS A COUNT AND ANSWERED IN THE PERMS TAB. Two
-    // places to press approve would be two places to keep right, and the perms
-    // tab is where the scope buttons, the command box and the history already
-    // are. What this row owes you is knowing they exist.
+    // Requests are only counted here. They are answered in the perms tab.
     const asking = (r.requests || []).length;
     return `<div class="panel roomrow">
       <div class="col-head" style="margin:0 0 8px">
@@ -258,13 +170,7 @@ async function renderRooms() {
   }).join(""));
 }
 
-// Whether this room will take work, and what a directory would be checked
-// against if it does.
-//
-// SAID ON THE ROW rather than found out from a refusal. Queueing for a machine
-// that has decided not to run anything is the mistake this line exists to stop,
-// and the workspace is the other half of it: an item that names a directory is
-// only honoured by a room that has one.
+// Whether this room will take work, and the workspace a directory would be checked against.
 function roomWork(r) {
   if (!r.launches) {
     return `<div class="hintline">This room reports its cards and does not take work.
@@ -283,12 +189,7 @@ function roomWork(r) {
     ${esc(r.name)}</a></div>`;
 }
 
-// Work this machine has handed to another one.
-//
-// Durable, unlike the room list above it, and the difference is whose fact it
-// is: a room's cards belong to that room, and this is what this hub asked for.
-// So a failed item stays drawn until it is swept, because the reason a launch
-// did not happen on a machine nobody is watching is the whole value here.
+// Work this machine has handed to another one. A failed item stays drawn with its reason until it is swept.
 async function renderDispatch() {
   const el = document.getElementById("dispatch-list");
   if (!el) return;
@@ -383,13 +284,8 @@ async function cancelDispatchNow(id) {
   renderDispatch();
 }
 
-// Drops a room from the list now rather than waiting for it to age out.
-//
-// IT IS NOT A BLOCK LIST and the dialog says so. The hub holds what it has been
-// told and nothing else, so a machine that is still running `atrium room` comes
-// straight back, and a durable record of a refusal would be exactly the second
-// source of truth rooms exist to not have. What this is for is the machine that
-// has gone: reimaged, renamed, or a test that left a name behind.
+// Drops a room from the list now. Not a block list: a machine still running `atrium room` comes straight back, and the
+// dialog says so.
 async function forgetRoom(name) {
   if (!await confirmUser("forget " + name + "?",
     "It comes off this board now instead of aging out. Nothing on that machine changes and " +
@@ -402,21 +298,12 @@ async function forgetRoom(name) {
   renderRooms();
 }
 
-// What to run on the other machine, with the parts this hub knows filled in.
-//
-// Opening this creates NOTHING. There is no pending room and there cannot be:
-// the hub holds no durable record of a room, so a half-added one would be a
-// record of an intention, which is the thing this design does not keep. The
-// dialog reads what this machine can say about how to be reached and writes a
-// command line out of it.
+// What to run on the other machine, with the parts this hub knows filled in. Opening this creates nothing.
 let roomJoinInfo = null;
 
 async function openRoomJoin() {
-  // A HUB ENROLS ROOMS WITH A TOKEN, and the token is minted on the hub's own
-  // machine rather than from this page. Anybody who can open the board could
-  // otherwise enrol a machine that runs agents, and a board reachable over an
-  // overlay is exactly the case that matters. So this says what to run and
-  // where, and mints nothing.
+  // The token is minted on the hub's own machine and never from this page, or anybody who can open the board could
+  // enrol a machine that runs agents.
   if (typeof hubIsHub !== "undefined" && hubIsHub) {
     tellUser("add a room",
       "<p>The hub names its rooms, so adding one is where the name is chosen. " +
@@ -437,9 +324,8 @@ async function openRoomJoin() {
     roomJoinInfo = await api("/v1/rooms/join");
   } catch (e) { tellText("could not work out the command", e.message); return; }
 
-  // The ways in, best first. Ziti leads when it is configured because it is
-  // the only one where neither machine has to be reachable from the other,
-  // which is the case this federation was designed around.
+  // The ways in, best first. Ziti leads when it is configured, because neither machine has to be reachable from the
+  // other.
   const ways = [];
   if (roomJoinInfo.service) {
     ways.push({ v: "ziti", label: "over the ziti service " + roomJoinInfo.service });
@@ -515,9 +401,7 @@ function roomCommand() {
   document.getElementById("rj-cmd").value = parts.join(" ");
 }
 
-// Quotes a value only when it needs it, because a command full of quotes reads
-// as a template rather than as something to run. Double quotes work in both a
-// POSIX shell and PowerShell, which is what the two ends of this can be.
+// Quotes a value only when it needs it. Double quotes work in both a POSIX shell and PowerShell.
 function quoteArg(v) {
   return /[\s"']/.test(v) ? '"' + v.split('"').join('\\"') + '"' : v;
 }
@@ -540,10 +424,7 @@ async function renderRunners() {
   // Before the list is drawn: the claude row carries the count.
   await loadHooks();
 
-  // Whether the command exists is the difference between a runner that works
-  // and one that fails on first use looking like atrium is broken. The daemon
-  // resolves it the same way launching does, so what this shows is what will
-  // actually run.
+  // Whether the command exists. The daemon resolves it the same way launching does.
   document.getElementById("harness-list").innerHTML = roomGroups(allHarnesses, h => `
     <div class="row line">
       ${switchChip("runner", h.id, h.room, h.enabled,
@@ -577,26 +458,14 @@ async function renderRunners() {
   if (document.getElementById("runner-setup").open) renderRunnerSetup();
 }
 
-// ── everything that has ever run here ───────────────────
-//
-// Paged from the start rather than after the first machine that has been
-// running for a year finds out the hard way. Nothing prunes this unless
-// somebody turns pruning on, so it grows forever by design.
+// Everything that has ever run here. Paged, because nothing prunes it unless pruning is on.
 
 let historyShown = 0;
 const HISTORY_PAGE = 100;
 
-// `more` appends the next page. `live` is the repaint a board event asks for: it
-// re-reads every page already shown, in the same pages "show more" asked for,
-// and holds the reader's row. It used to redraw page one, so an event arriving
-// while somebody was a few pages down cut the list back to a hundred rows and
-// dropped them at the end of it. Anything else is a new list and starts at the
-// top.
-// THE NEWEST RENDER WINS. A board event repaints the open view while a search,
-// a page or another repaint is still fetching, and whichever answer landed last
-// was drawn: an older one cut the list back or threw the reader to the top.
-// How many rows were asked for, so a repaint that supersedes "show more" still
-// draws the page that was asked for.
+// `more` appends the next page. `live` is a board event's repaint: it reads again every page already shown and holds
+// the reader's row. Anything else is a new list from the top. The newest render wins, and the row count is kept so a
+// repaint that supersedes "show more" still draws that page.
 let historySeq = 0, historyWant = 0;
 
 // A live repaint while a fresh load is in flight is skipped: it would outrank the fresh load (the newer `seq` wins)
@@ -648,9 +517,7 @@ async function renderHistory(more, live) {
 }
 
 function historyRow(t) {
-  // Archived is a fact about the card, not a judgement, so it is a quiet mark
-  // rather than a status. A card can be archived and done, or archived and
-  // dead, and the status column already says which.
+  // A quiet mark and not a status, because a card can be archived and done, or archived and dead.
   const gone = t.archived_at
     ? `<span class="by" data-tip="off the board since ${esc(t.archived_at)}">archived</span>` : "";
   return `<div class="row line" data-id="${esc(t.id)}" onclick="openTask('${t.id}')" style="cursor:pointer">
@@ -776,15 +643,8 @@ async function deleteAction() {
   renderActions();
 }
 
-// ── sources ─────────────────────────────────────────────
-//
-// Commands atrium runs on a timer, whose stdout becomes cards in the inbox.
-// Rows in a table, like runners and fixtures, because that is what they are.
-//
-// The row is the whole reporting surface: when it last ran, what it found, and
-// what it said when it broke. A source that has failed three times running is
-// switched off with the reason still attached, and the row says so rather than
-// looking like one that was never turned on.
+// Sources: commands atrium runs on a timer, whose stdout becomes cards in the inbox. One that has failed three times
+// running is switched off, and the row keeps the reason.
 
 let allSources = [];
 
@@ -813,11 +673,8 @@ async function renderSources() {
     </div>`));
 }
 
-// How a source is doing, as one chip.
-//
-// A failing source and a source nobody turned on are both "off", and they are
-// not the same thing at all. The reason is what tells them apart, so it is on
-// the chip rather than behind the edit dialog.
+// How a source is doing, as one chip. The chip carries the reason, because a failing source and one nobody turned on
+// are both "off".
 function sourceStateChip(s) {
   if (s.last_error) {
     const off = !s.enabled
@@ -909,11 +766,7 @@ async function saveSource() {
   renderSources();
 }
 
-// Run it now, without waiting for the interval.
-//
-// The reason this exists: a source is a script somebody just wrote, and the
-// question they have is whether it works. Waiting fifteen minutes to find out
-// that a path was wrong is how a feature goes unused.
+// Runs it now, without waiting for the interval, to test a new script.
 async function runSourceNow() {
   const id = document.getElementById("source").dataset.editing;
   if (!id) return;
@@ -952,15 +805,8 @@ async function deleteSource() {
   renderSources();
 }
 
-// ── recognisers ─────────────────────────────────────────
-//
-// Rows that say what a url means. Rows in a table, like runners, sources and
-// fixtures, because that is what they are.
-//
-// The rule the whole feature rests on: ATRIUM LEARNS NOTHING ABOUT ANY SOURCE
-// SYSTEM. A recogniser is a pattern and a set of templates, and whoever wrote
-// the row did the understanding. Nothing here special-cases GitHub, and the
-// table ships empty.
+// Recognisers: rows that say what a url means. Atrium knows nothing about any source system. A row is a pattern and a
+// set of templates, and the table ships empty.
 
 let allRecognisers = [];
 
@@ -992,10 +838,8 @@ async function renderRecognisers() {
       <button class="editrec" data-id="${esc(r.id)}" data-room="${esc(r.room || "")}">edit</button>
     </div>`));
 
-  // THE ID COMES BACK THROUGH THE DOM, not through an inline handler. An id is
-  // operator-typed free text, and HTML escaping does nothing about an
-  // apostrophe inside a JavaScript string literal: a row called `it's mine`
-  // would close the argument and the button would throw instead of opening.
+  // The id comes back through the DOM and not an inline handler. It is free text, and HTML escaping does nothing about
+  // an apostrophe in a JavaScript string.
   host.querySelectorAll(".editrec").forEach(b =>
     b.onclick = () => editRecogniser(b.dataset.id, b.dataset.room));
 }
@@ -1086,9 +930,7 @@ async function saveRecogniser() {
       body: JSON.stringify(body)
     });
   } catch (e) {
-    // A pattern that does not compile comes back here, naming the position in
-    // the expression. That is the whole reason it is checked on save rather
-    // than at the moment somebody pastes a url.
+    // A pattern that does not compile comes back here, naming the position in the expression.
     tellText("could not save it", e.message);
     return;
   }
@@ -1110,13 +952,7 @@ async function deleteRecogniser() {
   renderRecognisers();
 }
 
-// Paste, look, adjust a template, paste again. That is the loop this feature is
-// used in, and a table with no way to try one is a table nobody finishes
-// writing.
-//
-// It asks the WHOLE table as saved, not the row on screen, and names the row
-// that answered. "The generic row above swallowed my url" is the mistake this
-// makes visible.
+// Tries a url against the whole table as saved, and names the row that answered.
 async function tryRecogniser() {
   const url = document.getElementById("r-try").value.trim();
   const out = document.getElementById("r-try-out");

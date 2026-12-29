@@ -7,10 +7,7 @@ import (
 	"testing"
 )
 
-// The provider tables have to appear on a database that already exists, which
-// is every database on every machine that has ever run atrium. CLAUDE.md says
-// this was learned the hard way when `perm_rule` was added to `0001` and every
-// existing database skipped it.
+// The provider tables have to appear on a database that already exists.
 func TestProviderMigrationRunsOnAnExistingDatabase(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "existing.db")
@@ -19,9 +16,7 @@ func TestProviderMigrationRunsOnAnExistingDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Put the database back the way it looked before this feature: the tables
-	// gone, and every migration but this one still recorded, which is exactly
-	// the state a naive runner would call current.
+	// The state before this feature: the tables gone, and every migration but this one recorded.
 	for _, stmt := range []string{
 		`DROP TABLE provider_repo`,
 		`DROP TABLE provider`,
@@ -39,7 +34,7 @@ func TestProviderMigrationRunsOnAnExistingDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopening a pre-provider database failed: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 
 	if _, err := reopened.SaveProvider(Provider{
 		Name: "github", Root: "d:/git/github", Enabled: true,

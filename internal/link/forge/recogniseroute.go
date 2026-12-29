@@ -41,7 +41,7 @@ import (
 // hubFetches are the fetches the hub runs itself. Anything else is a command, which a room runs.
 var hubFetches = map[string]bool{"": true, forge.FactsFetch: true, linkfetch.Redirect: true}
 
-// hubRecognise answers `POST /v1/recognise` with no room named from the hub's table. False leaves the request to the
+// HubRecognise answers `POST /v1/recognise` with no room named from the hub's table. False leaves the request to the
 // rest of the proxy: a named room, a hub with no forge wired, or a row whose fetch is a command.
 func (p *Service) HubRecognise(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodPost || r.URL.Path != "/v1/recognise" {
@@ -126,7 +126,7 @@ func peekBody(r *http.Request, max int64) []byte {
 
 // ── a room that cannot read the hub's rows ─────────────
 
-// placedKey carries a paste the hub placed on the least busy room, for a retry on another. See retryDeaf.
+// PlacedKey carries a paste the hub placed on the least busy room, for a retry on another. See retryDeaf.
 type PlacedKey struct{}
 
 type PlacedPaste struct {
@@ -136,7 +136,7 @@ type PlacedPaste struct {
 	passed map[string]string
 }
 
-// placePaste sends r to room as a placed paste. The placed room header is set on the answer, by rewrite, so a retry
+// PlacePaste sends r to room as a placed paste. The placed room header is set on the answer, by rewrite, so a retry
 // can change it.
 func (p *Service) PlacePaste(r *http.Request, room string) *http.Request {
 	pp := &PlacedPaste{room: room, body: peekBody(r, 1<<16)}
@@ -209,7 +209,7 @@ func noSCMAnswer(status int, body []byte) (string, bool) {
 	return strings.TrimSpace(ans.Error), true
 }
 
-// retryDeaf takes a placed paste a room could not take to the next least busy room, until one takes it or none is
+// RetryDeaf takes a placed paste a room could not take to the next least busy room, until one takes it or none is
 // left. A room could not take it when it cannot read the hub's rows (no_recogniser) or has no scm folder to clone to
 // (no_scm_root), and either way nothing was made on it. It answers the room that has the answer now, "" for a request
 // the hub did not place.

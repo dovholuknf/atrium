@@ -28,10 +28,10 @@ func TestReplayKeepsOutputDrawnAtAnEarlierHeight(t *testing.T) {
 	// A repaint from the top of the 24 row screen. On a real terminal the
 	// banner and the first lines are history by now and this cannot touch them.
 	b.WriteString("\x1b[H\x1b[J> the repainted frame\r\n")
-	r.Write([]byte(b.String()))
+	_, _ = r.Write([]byte(b.String()))
 
 	r.SetSize(80, 62)
-	r.Write([]byte("\x1b[55;1H> typed at the new height"))
+	_, _ = r.Write([]byte("\x1b[55;1H> typed at the new height"))
 
 	out, cuts, rows, _ := r.ReplayCuts()
 	got := plain(string(screen.ReplayCut(out, "screen", cuts, rows)))
@@ -48,7 +48,7 @@ func TestReplayKeepsOutputDrawnAtAnEarlierHeight(t *testing.T) {
 func TestAHeightNothingWasWrittenAtIsNotAMark(t *testing.T) {
 	t.Parallel()
 	r := newRingSized(1024, 80, 30)
-	r.Write([]byte("output\r\n"))
+	_, _ = r.Write([]byte("output\r\n"))
 	r.SetSize(80, 10)
 	r.SetSize(80, 30)
 	r.mu.Lock()

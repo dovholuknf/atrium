@@ -83,7 +83,7 @@ func (c *gateClock) advance(d time.Duration) {
 func (c *gateClock) start() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.offset = c.at.Sub(time.Now())
+	c.offset = time.Until(c.at)
 	c.stopped = false
 }
 

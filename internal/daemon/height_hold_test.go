@@ -12,7 +12,7 @@ import (
 func heldRunner(t *testing.T) (*runner, *fakePTY) {
 	t.Helper()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "hold",
 		pty:      f,

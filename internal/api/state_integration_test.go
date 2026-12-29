@@ -38,11 +38,7 @@ func stateCards(t *testing.T, srv *Server) map[string]json.RawMessage {
 	return out
 }
 
-// THE HUB'S NOTIFIER READS WHAT THIS ROOM SENDS (f-023). A real card with a
-// real seen row goes through the real /v1/state and into link.NotifyIdentity,
-// so the two halves cannot disagree about the shape again. Before the fix the
-// payload carried no seen view at all, and a card with open questions came out
-// as whatever its status said, never as a question.
+// The real handler feeds link.NotifyIdentity, so the two halves cannot disagree about the shape.
 func TestStateCarriesWhatTheNotifierReads(t *testing.T) {
 	t.Parallel()
 	srv, st, dir := fileServer(t)
@@ -69,10 +65,7 @@ func TestStateCarriesWhatTheNotifierReads(t *testing.T) {
 	}
 }
 
-// A CARD THAT HAS NEVER FINISHED A TURN DOES NOT NOTIFY INPUT, through the real
-// handler. It has no seen row until its first turn ends, so /v1/state has to
-// send an empty seen object for it, or the hub reads it as an older room and
-// notifies as before. After a turn ends, waiting for input notifies.
+// A card has no seen row until its first turn ends, and the hub reads a missing one as an older room.
 func TestAFreshCardWaitingForInputDoesNotNotify(t *testing.T) {
 	t.Parallel()
 	srv, st, dir := fileServer(t)

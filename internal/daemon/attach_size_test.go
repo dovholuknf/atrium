@@ -21,6 +21,6 @@ type heldAttach struct {
 }
 
 func (h *heldAttach) close() {
-	h.c.CloseNow()
+	_ = h.c.CloseNow()
 	h.cancel()
 }

@@ -125,7 +125,7 @@ async function openLoginShells() {
   if (!runner) { go.disabled = false; return; }
   await Promise.all(picked.map(async p => {
     try {
-      const t = await api("/v1/launch", {
+      const t = await launchConfirmed("/v1/launch", {
         method: "POST",
         headers: Object.assign({ "Content-Type": "application/json" }, loginRoomHdr(host)),
         body: JSON.stringify({ harness: runner, throwaway: true, title: "log in " + p.room })

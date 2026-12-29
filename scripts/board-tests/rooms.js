@@ -1,6 +1,6 @@
 // rooms: rooms, the hub gate, the restart menu, transports, the down page.
 //
-// Units: reconnectPill, restartGate, restartStays, atriumDown, roomsDash, transportChips, pathBadges, transportToggle, hubTransports, zitiLogo, zrokLogo, pollsGone, findingsProbe, roomsMachine, roomsLogin, loginNeeded, restartMenu, roomsSetup, roomsRelease, hubGate, apiSlots, apiSlotsReads, apiSlotsOrder, walkOfferBurst, apiSlotsPaste, walkYield, recogniserRepo, roomsMenuScroll, roomsThemes.
+// Units: reconnectPill, restartGate, restartStays, atriumDown, roomsDash, transportChips, pathBadges, transportToggle, hubTransports, zitiLogo, zrokLogo, pollsGone, findingsProbe, roomsMachine, roomsLogin, loginNeeded, restartMenu, roomsSetup, roomsRelease, hubGate, apiSlots, apiSlotsReads, apiSlotsOrder, walkOfferBurst, apiSlotsPaste, walkYield, recogniserRepo, roomsMenuScroll, roomsThemes, roomsBoardRepro.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/rooms.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -11,9 +11,8 @@ const { mock, openStreams, landCard, mockSay, hubStreams, T1, hungResponses } = 
 const { fail } = require("../lib/results.js");
 const { attachRetry, countRequests, landContext, topCounts } = require("../lib/helpers.js");
 
-// The hub restart gate, the board's half. The hub's events are written onto the
-// open streams the way the hub writes them, and the board's three calls are
-// counted by the mock. See docs/fabric/hub-restart-gate.md.
+// The hub restart gate, the board's half. The hub's events are written onto the open streams, and the mock counts the
+// board's three calls. See docs/fabric/hub-restart-gate.md.
 async function restartGateSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const gp = await ctx.newPage();
@@ -62,8 +61,8 @@ async function restartGateSection(browser, base) {
     const later = await countdownText();
     if (!/in [34]s/.test(later)) fail("the countdown did not count down: " + first + " then " + later);
 
-    // ONLY THE PAUSE BUTTON STOPS IT. Typing, clicking elsewhere, the banner's own
-    // text and scrolling leave it running, and none is reported as input.
+    // Only the pause button stops it. Typing, clicking elsewhere, the banner's own text and scrolling leave it running,
+    // and none is reported as input.
     await run(3100);
     const inputBefore = mock.gateCalls.input;
     await gp.mouse.click(700, 450);
@@ -108,7 +107,7 @@ async function restartGateSection(browser, base) {
     await late.close();
     mock.gatePaused = false;
 
-    // THE HEADS-UP SITS BELOW THE "BOARD UPDATED" NOTICE, both whole, neither over the other.
+    // The heads-up sits below the "board updated" notice, both whole, neither over the other.
     await gp.setViewportSize({ width: 1700, height: 900 });
     await gp.evaluate(() => hubBoardUpdated());
     say({ state: "countdown", seconds: 30 });
@@ -128,8 +127,8 @@ async function restartGateSection(browser, base) {
     await gp.evaluate(() => document.querySelector(".toast.fresh").remove());
     await gp.setViewportSize({ width: 1400, height: 900 });
 
-    // THE COUNTDOWN STAYS until the hub says what comes next: not the toast cap,
-    // not a removal, not its own clock running out, not a stream reopen.
+    // The countdown stays until the hub says what comes next, whatever the toast cap, its own clock or a stream reopen
+    // does.
     const hasCountdown = () => gp.evaluate(() =>
       [...document.querySelectorAll(".toast.hubgate")].some(el => /atrium restarts in/.test(el.textContent)));
     say({ state: "countdown", seconds: 3 });
@@ -145,9 +144,8 @@ async function restartGateSection(browser, base) {
     if (!(await hasCountdown())) fail("the countdown toast stayed gone after something removed it.");
     await run(9500);
     if (!(await hasCountdown())) fail("the countdown toast went away on a timer.");
-    // Every stream back, not only the one `#conn` watches. The hub's own stream
-    // reopens on its own clock, and an event said before it is back is said to
-    // nobody: the "cancelled countdown stayed on screen" flake.
+    // Wait for every stream and not only the one `#conn` watches. The hub's own stream reopens on its own clock, and an
+    // event said before that reaches nobody.
     const streamsWere = openStreams.filter(r => !r.destroyed).length;
     openStreams.forEach(r => { try { r.destroy(); } catch (e) {} });
     await fakeWait(gp, () => document.getElementById("conn").classList.contains("live"), null, 15000).catch(() => fail("the stream did not come back."));
@@ -245,11 +243,8 @@ async function restartGateSection(browser, base) {
   }
 }
 
-// THE RESTART NOTICE STAYS UNTIL THE NEW HUB IS UP AND THE BOARD HAS SETTLED.
-// From the countdown to the cover to the new hub answering, something from the
-// gate is on screen every frame. The cover came down on the first stream reopen,
-// which could be the old hub's stream coming back from a blip, and a new build's
-// reload took it down for good: the page came back bare while it settled.
+// The restart notice stays until the new hub is up and the board has settled: from the countdown to the cover to the
+// new hub answering, something from the gate is on screen every frame.
 async function restartStaysSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const gp = await ctx.newPage();
@@ -347,9 +342,8 @@ async function restartStaysSection(browser, base) {
       ", not countdown, cover, clear.");
     await gp.evaluate(() => cancelAnimationFrame(window.__watch));
 
-    // THE RELOAD PATH. The hub restarts onto a new board build, so the board
-    // reloads. The cover is up when the reloaded page first paints and comes
-    // down once that page has the new hub.
+    // The reload path. The hub restarts onto a new board build, so the board reloads. The cover is up when the reloaded
+    // page first paints and comes down once that page has the new hub.
     say({ state: "countdown", seconds: 1 });
     await fakeTick(gp, 1300);
     say({ state: "restarting" });
@@ -404,11 +398,9 @@ async function restartStaysSection(browser, base) {
   }
 }
 
-// ATRIUM IS DOWN, AND NOBODY SAID IT WOULD BE. An open board that loses atrium
-// with no restart announced covers itself after five seconds and comes back by
-// itself. A planned restart never shows it, and neither does a blip. A reload
-// while atrium is down gets the service worker's `down.html` rather than the
-// browser's error page, and that page reloads onto the board once atrium is back.
+// Atrium is down with no restart announced. An open board covers itself after five seconds and comes back by itself. A
+// planned restart and a blip never show it. A reload while atrium is down gets the service worker's `down.html`, which
+// reloads onto the board once atrium is back.
 async function atriumDownSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const dp = await ctx.newPage();
@@ -507,8 +499,7 @@ async function atriumDownSection(browser, base) {
     await ctx.close();
   }
 
-  // THE RELOAD. A worker has to be installed and holding the offline page first,
-  // which only a page with atrium up can do.
+  // The reload. A worker has to be installed and holding the offline page first, which needs a page with atrium up.
   mock.serveSW = true;
   const sctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const sp = await sctx.newPage();
@@ -615,10 +606,10 @@ async function atriumDownSection(browser, base) {
   }
 }
 
-// A ROOM WHOSE CLAUDE LOGIN IS REVOKED SAYS SO. A red `login needed` chip on its row in the rooms list and on its tile
-// in the rooms dashboard, none on a room that is fine, and pressing it asks first and then sends the room's own DELETE
-// /v1/login-needed naming the room, which is how the refusal is lifted after a /login. Set LOGIN_SHOTS to a directory
-// for a picture, named by LOGIN_NAME (default login-needed-after). See js/rooms.js and internal/daemon/loginneeded.go.
+// A room whose claude login is revoked: a red `login needed` chip on its row in the rooms list and on its tile in the
+// rooms dashboard, none on a room that is fine. Pressing it asks first and then sends DELETE /v1/login-needed naming
+// the room. LOGIN_SHOTS is a directory for a picture, named by LOGIN_NAME. See js/rooms.js and
+// internal/daemon/loginneeded.go.
 async function loginNeededSection(browser, base) {
   const wasHub = mock.hubMode, was = mock.ALPHA.login_needed;
   mock.hubMode = true;
@@ -665,10 +656,10 @@ async function loginNeededSection(browser, base) {
   }
 }
 
-// ── the last polls are gone (u-009b) ─────────────────────────────────────────
+// ── nothing here polls ───────────────────────────────────────────────────────
 //
-// The walk drawer's 3s read of the findings folder, the `rooms` event's follow-up fetch, and the settling
-// re-check of /v1/health. Each is now told by an event, and this proves none of them asks on a clock.
+// The walk drawer's findings, the `rooms` event's follow-up and the settling re-check of /v1/health are told by an
+// event, and none asks on a clock.
 async function pollsGoneSection(browser, base) {
   const was = mock.tasksMode, wasB = mock.mockBroadcast, wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
   const id = "land-pgone";
@@ -804,8 +795,8 @@ async function pollsGoneSection(browser, base) {
 }
 
 // findingsProbe: a card holding no findings folder is asked once per session, not on every attach. A card with one is
-// still probed and still gets its walk button. The card record carries no marker for a bare review folder, so the
-// miss is cached by card id (u-findings-probe-404).
+// still probed and still gets its walk button. The card record carries no marker for a bare review folder, so the miss
+// is cached by card id.
 async function findingsProbeSection(browser, base) {
   const was = mock.tasksMode, wasB = mock.mockBroadcast;
   const plain = "land-fp-plain", review = "land-fp-review";
@@ -861,17 +852,8 @@ async function findingsProbeSection(browser, base) {
   console.log("findingsProbe: ok");
 }
 
-// The rooms dashboard: the room menu's tiles, fed `room-stats` snapshots.
-//
-// Drives `onRoomStats` directly with fixture snapshots, the same function the
-// stream's listener calls, and checks what the tiles say: a band with no data
-// is a dash, the all-rooms tile is the sum of the rooms, the limit bars say
-// `highest seen` and are the highest and never a sum, and the open menu asks
-// for nothing while it repaints. Then that `?demo=rooms` is the only way in:
-// a plain board and a guest page run none of it. ROOMS_DASH_SHOTS=<dir> saves
-// the open menu at desktop and phone width, in the default skin and paper.
-// transportChips: the Rooms tab's transport chip wears a colour and an icon per transport, and the warning colour
-// with the word "fallback" when the room is on a later rung. TRANSPORT_SHOTS=dir writes the light and dark PNGs.
+// transportChips: the Rooms tab's transport chip wears a colour and an icon per transport, and the warning colour with
+// the word "fallback" when the room is on a later rung. TRANSPORT_SHOTS=dir writes the light and dark PNGs.
 async function transportChipsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage();
@@ -1541,11 +1523,8 @@ async function roomsDashSection(browser, base) {
     });
     if (fade.was !== "41k" || !fade.fading || fade.still) fail("the changed rate did not fade from its old value alone: " + JSON.stringify(fade));
 
-    // The open menu asks for nothing while it repaints. The preview's ticking
-    // comes back on for two ticks and nothing leaves the page for the rooms.
-    // The board's own refresh keeps polling beside it, so a fetch is laid at the
-    // dashboard's door only when the dashboard is on its stack, and anything to
-    // the hub's endpoints counts whoever asked.
+    // The open menu asks for nothing while it repaints. The board's own refresh keeps polling beside it, so a fetch
+    // counts only when the dashboard is on its stack, and anything to the hub's endpoints counts whoever asked.
     const reqsBefore = reqs.length;
     await p.evaluate(() => {
       window.__rdFetches = [];
@@ -1615,9 +1594,9 @@ async function roomsDashSection(browser, base) {
   }
 }
 
-// THE CARD MENU'S RESTART. Offered on a supervised card and on a parked card with a resume id, left out of one
-// atrium cannot restart. An idle card posts to /v1/tasks/<id>/restart at once, a working one asks first, and a
-// refusal is a toast. `RESTART_SHOT=/path.png` also saves a picture of the menu.
+// The card menu's restart. Offered on a supervised card and on a parked card with a resume id, left out of one atrium
+// cannot restart. An idle card posts to /v1/tasks/<id>/restart at once, a working one asks first, and a refusal is a
+// toast. `RESTART_SHOT=/path.png` also saves a picture of the menu.
 async function restartMenuSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -1739,9 +1718,9 @@ async function restartMenuSection(browser, base) {
   if (errors.length) fail("the restart menu page threw: " + errors.join(" | "));
 }
 
-// u-rooms-pill-setup-drift: the rooms pill warns when an attached room is set up wrongly, its tooltip names each room
-// in one line, the rooms row says the same with a fix button for hooks and none for a build, and a room that did not
-// answer is "not answering" and no warning. ROOMS_SETUP_SHOTS=<dir> saves the pill and the row.
+// The rooms pill warns when an attached room is set up wrongly, its tooltip names each room in one line, the rooms row
+// says the same with a fix button for hooks and none for a build, and a room that did not answer is "not answering" and
+// no warning. ROOMS_SETUP_SHOTS=<dir> saves the pill and the row.
 async function roomsSetupSection(browser, base) {
   const shots = process.env.ROOMS_SETUP_SHOTS || "";
   const wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
@@ -1892,10 +1871,9 @@ async function roomsSetupSection(browser, base) {
   if (errors.length) fail("roomsSetup: the page threw: " + errors.join(" | "));
 }
 
-// u-034: the rooms dashboard's machine band and the all-rooms tile. Snapshots go through
-// onRoomStats in the wire shape. Checks the two sparklines and the figures, a gap for a null
-// sample, words and never a dash for a room with no machine or an empty one, cpu unavailable
-// against not yet sampled, stale_since, the all-rooms rows, and no overflow at 390x844.
+// The rooms dashboard's machine band and the all-rooms tile. Snapshots go through onRoomStats in the wire shape. Checks
+// the two sparklines and the figures, a gap for a null sample, words and never a dash for a room with no machine or an
+// empty one, cpu unavailable against not yet sampled, stale_since, the all-rooms rows, and no overflow at 390x844.
 // ROOMS_MACHINE_SHOTS=<dir> saves the open menu at 1400x900.
 async function roomsMachineSection(browser, base) {
   const skip = () => localStorage.setItem("atrium.skipconfirm", JSON.stringify({ "width-floor": true }));
@@ -2687,8 +2665,8 @@ async function roomsThemesSection(browser, base) {
   }
 }
 
-// THE RECONNECTING PILL CLEARS. A stream the hub refuses with a 4xx is closed for good by the browser, so the board has to
-// open it again itself, and the pill must be hidden once the stream is back.
+// The reconnecting pill clears. The browser closes a stream the hub refuses with a 4xx for good, so the board has to
+// open it again itself.
 async function reconnectPillSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const pp = await ctx.newPage();
@@ -2729,6 +2707,82 @@ async function reconnectPillSection(browser, base) {
   }
 }
 
+// roomsBoardRepro: five small board bugs, each with the smallest page that shows it.
+async function roomsBoardReproSection(browser, base) {
+  const tag = "roomsBoardRepro: ";
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.route(/\/v1\/shares$/, r => r.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ shares: [{ task_id: "c1", address: "https://share.example/it's", mode: "public", token: "abc" }] }) }));
+    await p.goto(base, { waitUntil: "load" });
+    await p.waitForFunction(() => typeof paintShareList === "function" && typeof openTerm === "function");
+    const bad = await p.evaluate(async () => {
+      const out = [];
+      roomCfgFor = "sparta";
+      pastePrefs = { terminal_min_cols_now: 80, shell_command_ok: true };
+      fillMachineFields({ terminal_min_cols_now: 200, shell_command_ok: false });
+      if (pastePrefs.terminal_min_cols_now !== 80) out.push("another room's settings replaced pastePrefs");
+
+      paintShareList();
+      await new Promise(r => { const t = setInterval(() => { if (document.querySelector(".sharerow .copyrow button")) { clearInterval(t); r(); } }, 20); });
+      const btn = document.querySelector(".sharerow .copyrow button");
+      if (!btn) out.push("the share list drew no copy button");
+      else if (btn.onclick === null) out.push("the share copy button's onclick does not parse");
+
+      const screen = document.getElementById("t-screen");
+      let live = 0;
+      const add = screen.addEventListener;
+      screen.addEventListener = function (type, f, o) { if (type === "pointerup" && o === true) live++; return add.call(this, type, f, o); };
+      const card = id => ({ id, title: id, status: "running", wire_name: id, supervised: true });
+      for (const id of ["a1", "a2", "a3"]) { try { openTerm(card(id)); } catch (e) {} }
+      screen.addEventListener = add;
+      if (live > 1) out.push(`three opens left ${live} pointerup listeners on #t-screen`);
+
+      hubRooms = [{ name: "r1", setup: { answering: true } }];
+      paintSetupPop([], "");
+      const pop = document.getElementById("setuppop");
+      const first = pop.firstElementChild;
+      paintSetupPop([], "");
+      if (pop.firstElementChild !== first) out.push("the same content rebuilt the rooms popup");
+      return out;
+    });
+    for (const m of bad) fail(tag + m);
+
+    await p.evaluate(() => {
+      window.__socks = [];
+      window.WebSocket = class {
+        constructor(url) { this.url = url; this.readyState = 0; window.__socks.push(this); }
+        send() {}
+        close() { this.readyState = 3; }
+      };
+      window.WebSocket.OPEN = 1; window.WebSocket.CONNECTING = 0; window.WebSocket.CLOSED = 3;
+      openTerm({ id: "a1", title: "a1", status: "running", wire_name: "a1", supervised: true });
+    });
+    await p.waitForFunction(() => window.__socks.length > 0 && window.__socks[window.__socks.length - 1].onopen);
+    await p.evaluate(async () => {
+      // Says when a1's delayed closeTerm (900 ms) has run.
+      const real = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => real(ms === 900 ? () => { fn(); window.__lateClose = true; } : fn, ms, ...rest);
+      const a = window.__socks[window.__socks.length - 1];
+      a.readyState = 1;
+      a.onopen && a.onopen({});
+      a.readyState = 3;
+      await a.onclose({ code: 1000, reason: "runner exited" });
+      window.setTimeout = real;
+      openTerm({ id: "b2", title: "b2", status: "running", wire_name: "b2", supervised: true });
+      const b = window.__socks[window.__socks.length - 1];
+      b.readyState = 1;
+      b.onopen && b.onopen({});
+    });
+    await p.waitForFunction(() => window.__lateClose, null, { timeout: slow(5000) })
+      .catch(() => fail(tag + "a1's late closeTerm timer never ran, so nothing is tested"));
+    if (!await p.evaluate(() => !!termTask && termTask.id === "b2")) fail(tag + "a1's late closeTerm tore down b2");
+  } finally {
+    await ctx.close();
+  }
+}
+
 const units = [
   { name: "reconnectPill", run: ({ browser, base }) => reconnectPillSection(browser, base) },
   { name: "restartGate", run: ({ browser, base }) => restartGateSection(browser, base) },
@@ -2759,8 +2813,9 @@ const units = [
   { name: "recogniserRepo", run: ({ browser, base }) => recogniserRepoSection(browser, base) },
   { name: "roomsMenuScroll", run: ({ browser, base }) => roomsMenuScrollSection(browser, base) },
   { name: "roomsThemes", run: ({ browser, base }) => roomsThemesSection(browser, base) },
+  { name: "roomsBoardRepro", run: ({ browser, base }) => roomsBoardReproSection(browser, base) },
 ];
-const sections = { reconnectPill: reconnectPillSection, restartGate: restartGateSection, restartStays: restartStaysSection, atriumDown: atriumDownSection, roomsDash: roomsDashSection, transportChips: transportChipsSection, pathBadges: pathBadgesSection, transportToggle: transportToggleSection, hubTransports: hubTransportsSection, zitiLogo: zitiLogoSection, zrokLogo: zrokLogoSection, pollsGone: pollsGoneSection, findingsProbe: findingsProbeSection, roomsMachine: roomsMachineSection, roomsLogin: roomsLoginSection, loginNeeded: loginNeededSection, restartMenu: restartMenuSection, roomsSetup: roomsSetupSection, roomsRelease: roomsReleaseSection, hubGate: hubGateSection, apiSlots: apiSlotsSection, apiSlotsReads: apiSlotsReadsSection, apiSlotsOrder: apiSlotsOrderSection, walkOfferBurst: walkOfferBurstSection, apiSlotsPaste: apiSlotsPasteSection, walkYield: walkYieldSection, recogniserRepo: recogniserRepoSection, roomsMenuScroll: roomsMenuScrollSection, roomsThemes: roomsThemesSection };
+const sections = { reconnectPill: reconnectPillSection, restartGate: restartGateSection, restartStays: restartStaysSection, atriumDown: atriumDownSection, roomsDash: roomsDashSection, transportChips: transportChipsSection, pathBadges: pathBadgesSection, transportToggle: transportToggleSection, hubTransports: hubTransportsSection, zitiLogo: zitiLogoSection, zrokLogo: zrokLogoSection, pollsGone: pollsGoneSection, findingsProbe: findingsProbeSection, roomsMachine: roomsMachineSection, roomsLogin: roomsLoginSection, loginNeeded: loginNeededSection, restartMenu: restartMenuSection, roomsSetup: roomsSetupSection, roomsRelease: roomsReleaseSection, hubGate: hubGateSection, apiSlots: apiSlotsSection, apiSlotsReads: apiSlotsReadsSection, apiSlotsOrder: apiSlotsOrderSection, walkOfferBurst: walkOfferBurstSection, apiSlotsPaste: apiSlotsPasteSection, walkYield: walkYieldSection, recogniserRepo: recogniserRepoSection, roomsMenuScroll: roomsMenuScrollSection, roomsThemes: roomsThemesSection, roomsBoardRepro: roomsBoardReproSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

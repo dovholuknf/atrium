@@ -13,10 +13,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// atrium_git_url on the stdio server, for a card on a room whose sessions run `atrium control`
-// rather than the hub's HTTP one. THE TOOL IS THE HUB'S (link.GitDoor): this file only says how this server
-// reaches the room, which is this machine's daemon, and the hub's lookup, which the room asks over its link
-// (GET /v1/hub/git/url, internal/daemon/hubremote.go).
+// atrium_git_url on the stdio server, which is link.GitDoor. This only reaches the hub's lookup through this room's
+// daemon (internal/daemon/hubremote.go).
 
 // gitURLWait bounds a lookup: the room asks the hub, and the hub asks every room that may have the branch.
 const gitURLWait = gitsync.LookupRoomWait + 20*time.Second

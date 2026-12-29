@@ -81,6 +81,7 @@ func (d *Service) LoadHolds() {
 	holds, err := d.St.RoomHolds()
 	if err != nil {
 		log.Printf("[atrium] could not read the room hold, treating it as none: %v", err)
+		d.Holds.Set(nil)
 		return
 	}
 	d.Holds.Set(holds)
@@ -175,7 +176,7 @@ func HashExecutable() string {
 	if err != nil {
 		return "unknown"
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "unknown"

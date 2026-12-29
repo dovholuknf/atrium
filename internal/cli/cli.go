@@ -20,35 +20,17 @@ import (
 	"github.com/dovholuknf/atrium/internal/daemon"
 )
 
-// errAlreadySaid marks a failure the command has already explained, in its own
-// words, on its own output.
-//
-// The failure it prevents: `atrium ask --peer nobody-here "x"` printed a
-// refusal that named every handle that WOULD have worked, and then cobra
-// printed `Error: ...`, twelve lines of flag usage, and the same sentence
-// again. The one paragraph somebody wrote scrolled off the top, replaced by
-// flag descriptions for a command that was typed correctly except for one
-// argument. So a path that has spoken wraps this, and both cobra and Execute
-// stay quiet.
-//
-// NOT a blanket silence. Only the paths that print a human sentence carry it,
-// because a command that fails without saying anything must still be reported
-// or a real failure becomes an exit code and nothing else.
+// errAlreadySaid marks a failure the command has already explained, so cobra does not print it again under twenty lines
+// of usage.
 var errAlreadySaid = errors.New("already reported")
 
-// alreadySaid tags an error as one whose message was already printed. The text
-// is kept for tests and for anything that inspects the error, never for the
-// terminal.
+// alreadySaid tags an error as already printed. Its text is for tests and callers, not the terminal.
 func alreadySaid(format string, a ...any) error {
 	return fmt.Errorf("%s: %w", fmt.Sprintf(format, a...), errAlreadySaid)
 }
 
-// speaksForItself wraps a RunE that MIGHT return an already-reported error.
-//
-// Cobra reads SilenceUsage and SilenceErrors AFTER RunE returns, so setting
-// them here scopes the silence to the one call that earned it. Setting them on
-// the command up front would also swallow the usage and the message for every
-// other way that command can fail.
+// speaksForItself wraps a RunE that may return an already-reported error. Cobra reads the Silence fields after RunE
+// returns, so this silences only that failure.
 func speaksForItself(run func(*cobra.Command, []string) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		err := run(cmd, args)
@@ -81,9 +63,7 @@ func runRoot(root *cobra.Command, args []string) int {
 	if err == nil {
 		return 0
 	}
-	// A runner shows a non-zero hook as `Hook failed` after every command, or
-	// blocks the call. Whatever went wrong parsing a hook line, the session
-	// goes on.
+	// A runner shows a non-zero hook as failed, or blocks the call, so the session goes on whatever was wrong.
 	if isRunnerHook(cmd) {
 		return 0
 	}
@@ -102,9 +82,8 @@ func runRoot(root *cobra.Command, args []string) int {
 // runnerHook marks a subcommand a runner's hooks file runs. See isRunnerHook.
 const runnerHook = "atrium/runner-hook"
 
-// isRunnerHook reports whether cmd is one a runner runs as a hook. Its
-// children, `hook install`, `hook uninstall` and `hook status`, are typed by people and keep
-// their failures.
+// isRunnerHook reports whether cmd is one a runner runs as a hook. Its children are typed by people and keep their
+// failures.
 func isRunnerHook(cmd *cobra.Command) bool {
 	return cmd != nil && cmd.Annotations[runnerHook] == "true"
 }
@@ -120,7 +99,7 @@ func newRoot() *cobra.Command {
 	}
 	root.AddCommand(newDaemon(), newZrokCmd(),
 		newRestartCmd(), newDeployCmd(), dropCmd(), newRecordCmd(), newPromptCmd(), newProcCmd(), newPortCmd(), newOwnCmd(),
-		newOverlayCmd(), newAliasCmd(), newModelCmd(), newPRSyncCmd(), flowCmd(),
+		newOverlayCmd(), newAliasCmd(), newModelCmd(), newPRSyncCmd(), flowCmd(), journalCmd(),
 		newJoin(), newLeave(), newStop(), newRestartPtyHost(), newLaunch(), newTaskCmd(), newCdCmd(), newExitCmd(), newParkCmd(), newPauseCmd(), newNewContextCmd(), newPreview(), newHook(), newSession(), newTurn(),
 		newName(), newFinish(), newReady(), newWait(), newPeers(), newTell(), newControl(), newMCPRelay(), newVersion(), newAsk(),
 		newAnswer(), newOpen(), newTangent(), newNew(), newMove(), newTwig(), newClose(), newDispatch(), newReplayCmd(), newRequirements(), newMerged(), newLandCheck(), newArchiveWorkers(),
@@ -165,7 +144,7 @@ func helpGroup(name string) string {
 	case "worktree", "update", "merge", "land-check", "ci", "ci-hook", "flow", "record":
 		return "git"
 	case "room", "rooms", "service", "logs", "name", "wait", "status", "resources", "ssh", "restart-pty-host", "restart", "deploy", "drop", "prompt", "capabilities",
-		"backups", "db", "ledger", "usage", "backlog", "reports", "metrics", "zrok", "daemon":
+		"backups", "db", "ledger", "usage", "backlog", "reports", "metrics", "zrok", "daemon", "journal":
 		return "rooms"
 	case "hook", "adapter", "requirements", "replay":
 		return "runners"
@@ -175,10 +154,8 @@ func helpGroup(name string) string {
 	return "more"
 }
 
-// quietUsage keeps a long-running command's failure to the one line that says
-// why. `atrium room` failing to bind a port is not a flag mistake, and twenty
-// lines of usage after it push the reason off the screen. A flag that does not
-// parse still prints the usage, because cobra reports that before RunE runs.
+// quietUsage keeps a long-running command's failure to the one line that says why. A flag that does not parse still
+// prints the usage.
 func quietUsage(c *cobra.Command) {
 	for _, sub := range append([]*cobra.Command{c}, c.Commands()...) {
 		if sub.RunE == nil {
@@ -228,29 +205,20 @@ func newDaemon() *cobra.Command {
 	c.Flags().IntVar(&timeoutSec, "long-poll", 60, "longest shutdown waits on parked agent requests, in seconds (capped at 5)")
 	c.Flags().StringVar(&shutdownToken, "shutdown-token", "",
 		"require this token on POST /v1/shutdown (default: loopback only, no token accepted)")
-	// Every daemon writes where it is listening, and hooks read that file to
-	// find one. So a second daemon started to try something out TAKES the
-	// address from the one you actually use, and every hook in every live
-	// session starts arriving at the wrong place. Naming another file is how
-	// to run one without doing that.
+	// Hooks read the location file to find the daemon, so a second daemon must name another file or it takes the hooks
+	// of the first.
 	c.Flags().StringVar(&locationFile, "location-file", "",
 		"where to record this daemon's address (default: the machine's one place for it). "+
 			"name another to run a second daemon without stealing the first one's hooks")
-	// The board is compiled in, so a one-line change to a stylesheet costs a
-	// rebuild, an install, and a restart that takes down every supervised
-	// terminal on the machine. Pointing this at `internal/api/web` makes it a
-	// browser refresh instead.
+	// Serving the board from disk makes a stylesheet change a refresh, not a rebuild and a restart of every terminal.
 	c.Flags().StringVar(&boardDir, "board-dir", "",
 		"serve the board from this directory instead of the copy built into the binary, "+
 			"so a change to the page needs a refresh rather than a restart")
 	return c
 }
 
-// warnWideBoard says so when the board is bound beyond loopback. The board has
-// no login, so that bind gives anyone who can reach it the whole API. It is a
-// warning and not a refusal because a restart keeps a bind the operator chose,
-// and refusing there would leave no daemon at all. An empty host binds every
-// interface and counts as wide.
+// warnWideBoard says so when the board is bound beyond loopback, since it has no login. Not a refusal: a restart keeps
+// the bind the operator chose, and refusing would leave no daemon.
 func warnWideBoard(addr string) {
 	addr = strings.TrimSpace(addr)
 	if addr == "" || addr == "-" {
@@ -272,9 +240,7 @@ func runDaemon(ctx context.Context, opts daemon.Options) error {
 	ctx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	// Checked here rather than at first request, because the symptom of a
-	// wrong directory is a board that answers 404 for every file, which reads
-	// as a broken daemon rather than as a typo.
+	// Checked here, because a wrong directory would only show as a 404 for every file.
 	if dir := strings.TrimSpace(opts.BoardDir); dir != "" {
 		abs, err := filepath.Abs(dir)
 		if err != nil {
@@ -299,6 +265,10 @@ func runDaemon(ctx context.Context, opts daemon.Options) error {
 		// Tier one: a store that will not open is not something to run without.
 		return fmt.Errorf("refusing to start: %w", err)
 	}
-	defer d.Close()
+	defer func() {
+		if err := d.Close(); err != nil {
+			log.Printf("[atrium] closing the room: %v", err)
+		}
+	}()
 	return d.Run(ctx)
 }

@@ -7,17 +7,15 @@ import (
 	"strings"
 )
 
-// THE ROOM'S MIRROR OF ITS ITEMS, AND THE OUTBOX THAT CARRIES THEM TO THE HUB. The hub owns items (internal/hubstore,
-// item.go) and this is the room's copy: what it needs to type an unblock and to see a turn start, and what it owes the
-// hub while the hub is not answering. See docs/changes/items-stage2a.md.
+// The room's mirror of its items, and the outbox that carries them to the hub, which owns them (internal/hubstore,
+// item.go). See docs/changes/items-stage2a.md.
 //
-//   - EVERY CHANGE IS A REVISION and a revision is an outbox row keyed (item_id, revision, state). The row is written in
-//     the SAME transaction as the mirror, so a crash cannot change an item and forget to say so.
-//   - A ROW LEAVES ONLY WHEN THE HUB TOOK IT. A push that fails stays, with its attempts and the reason, and the hub
-//     treats a replay of the same key as a no-op, so sending twice is always safe.
-//   - THE STATE IS NOT WHAT A RUNNER IS DOING. running, blocked and finished are facts about the work, and they change
-//     when atrium sees them change: a finish records blocked or finished, and only a turn that starts from an unblock
-//     (or from the human typing) records running again.
+//   - Every change is a revision, and a revision is an outbox row keyed (item_id, revision, state). The row is written
+//     in the same transaction as the mirror.
+//   - A row leaves only when the hub took it. The hub treats a replay of the same key as a no-op, so sending twice is
+//     safe.
+//   - The state is about the work and not the runner. A finish records blocked or finished, and only a turn that starts
+//     from an unblock, or from the human typing, records running again.
 
 // Item states, as the hub's.
 const (
@@ -381,6 +379,14 @@ func (s *Store) ItemRetyped(id string, revision int, at string) (bool, error) {
 		AND retyped_at = ''`, at, id, revision)
 }
 
+// ItemUnretyped takes back ItemRetyped for an answer that was never queued, so a later tick types it again.
+func (s *Store) ItemUnretyped(id string, revision int) error {
+	return s.guard(func() error {
+		_, err := s.db.Exec(`UPDATE item_mirror SET retyped_at = '' WHERE item_id = ? AND revision = ?`, id, revision)
+		return err
+	})
+}
+
 // ItemMissed records that the notice (owner) or the answer (worker) was handed back after a context clear, and says
 // whether this call was the first. Once per revision and side.
 func (s *Store) ItemMissed(id string, revision int, worker bool) (bool, error) {
@@ -463,8 +469,37 @@ func (s *Store) ItemCardBusy(taskID string) (bool, error) {
 	return n > 0, err
 }
 
+// ItemUnassign undoes an ItemAssign whose send failed: the item is queued again with no card, and the assignment push
+// it owed is dropped unsent. The revision keeps climbing. False when the item was not running on that card.
+func (s *Store) ItemUnassign(id, taskID string) (bool, error) {
+	changed := false
+	err := s.inTx(func(tx *Tx) error {
+		changed = false
+		cur, err := scanItemRow(tx.QueryRow(`SELECT `+itemRowCols+` FROM item_mirror WHERE item_id = ?`, id))
+		if err != nil {
+			return err
+		}
+		if cur.State != ItemRunning || cur.TaskID != taskID {
+			return nil
+		}
+		if _, err := tx.Exec(`DELETE FROM item_outbox WHERE item_id = ? AND revision = ?`, id, cur.Revision); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE item_mirror SET task_id = '', generation = 0, state = ?, revision = ?, updated_at = ?
+			WHERE item_id = ?`, ItemQueued, cur.Revision+1, ts(s.now()), id); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNoItem
+	}
+	return changed, err
+}
+
 // ItemAssign gives a queued item to the card that was typed its brief, as running at the next revision, with the push
-// that is owed. False when the item was no longer queued, so a second feed of one item is a no-op.
+// that is owed. False when the item was no longer queued.
 func (s *Store) ItemAssign(id, taskID string, generation int) (*ItemRow, bool, error) {
 	if generation < 1 {
 		generation = 1

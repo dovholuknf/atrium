@@ -16,10 +16,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/daemon"
 )
 
-// The way a command on this machine reaches the hub: through the room that is running here.
-//
-// A command that built its own ladder would load the ziti identity and start a context per run, and each context keeps
-// its refresh loop until the process exits. The room holds the one context, so the command asks the room to dial.
+// A command reaches the hub through the room running here. The room holds the one ziti context, whose refresh loop
+// would otherwise start on every run.
 
 const hubDialUpgrade = "atrium-hubdial"
 
@@ -54,20 +52,20 @@ func (l *localRoomDialer) Dial(ctx context.Context) (net.Conn, error) {
 	_ = conn.SetDeadline(deadline)
 	req := "POST /hubdial HTTP/1.1\r\nHost: " + u.Host + "\r\nConnection: Upgrade\r\nUpgrade: " + hubDialUpgrade + "\r\nX-Atrium-Token: " + l.token + "\r\n\r\n"
 	if _, err := io.WriteString(conn, req); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, errNoLocalRoom
 	}
 	br := bufio.NewReader(conn)
 	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodPost})
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, fmt.Errorf("the room did not answer the hub dial: %w", err)
 	}
 	if resp.StatusCode == http.StatusSwitchingProtocols {
 		_ = conn.SetDeadline(time.Time{})
 		return &bufferedConn{Conn: conn, br: br}, nil
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	var body struct {
 		Error string `json:"error"`
 	}

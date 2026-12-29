@@ -87,6 +87,7 @@ try {
   Check 'else it is the atrium dir logs folder' ((Get-AtriumLogsDir) -eq 'C:\Users\claude\.atrium\logs')
   $env:WORKTREE_ROOT = $wtRoot
 
+  $HubVerdict = @{}
   $AtriumLogs = Join-Path $tmp 'logs'
   $RoomLogs = Join-Path $tmp 'roomlogs'
   New-Item -ItemType Directory $AtriumLogs, $RoomLogs | Out-Null
@@ -109,11 +110,9 @@ try {
   Set-Content (Join-Path $AtriumLogs "room-claude-sg4-two-$(Get-Date -Format yyyy-MM-dd).log") 't INFO [link] hub h: refused'
   Check 'a fresh room start finds its attach line in its own day file' ((Get-RoomLink) -eq 'up')
 
-  $localRoomLink = ${function:Get-RoomLink}; $remote = @{}; $script:swapStart = (Get-Date).AddMinutes(-1)
-  $localCommit = '1111111aaaaaaa'; $commit = '2222222bbbbbbb'; $HubRooms = 'http://hub/rooms'
+  $script:swapStart = (Get-Date).AddMinutes(-1)
+  $HubVerdict = @{ 'sg4-control' = '1111111aaaaaaa' }; $HubRooms = 'http://hub/rooms'
   function Invoke-RestMethod { [pscustomobject]@{ rooms = @([pscustomobject]@{ name = 'sg4-control'; since = Get-Date; commit = '1111111aaaaaaa' }) } }
-  $deployAst.FindAll({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-RoomLink' }, $true) |
-    ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
   $RoomName = 'sg4-control'
   Check 'a local room built before HEAD is back when it runs the binary commit, not HEAD' ((Get-RoomLink) -eq 'up')
   $bin1 = Join-Path $tmp 'v.cmd'; Set-Content $bin1 "@echo off`r`necho commit   3333333ccccccc (modified)"

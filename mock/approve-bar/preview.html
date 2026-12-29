@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" data-skin="linen" class="kind-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tray-header.html</title>
+<link rel="stylesheet" href="../../internal/api/web/css/tokens.css">
+<link rel="stylesheet" href="../../internal/api/web/css/themes.css">
+<link rel="stylesheet" href="../../internal/api/web/read.css">
+<link rel="stylesheet" href="../../internal/api/web/css/yourqueue.css">
+<style>
+/* As shipped: pageMarkdownStyle and pagePreviewStyle, internal/api/pagemd.go and pagepreview.go. */
+html, body { height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; margin: 0; background: var(--bg-1); color: var(--body); font: var(--read-fs)/1.5 var(--sans); }
+header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 18px; border-bottom: 1px solid var(--stroke-dim);
+  background: var(--shell-0); position: sticky; top: 0; z-index: 1; flex: none; }
+header code { font: var(--fs-sm)/1.4 var(--mono); color: var(--head); }
+header .raw { color: var(--label); font-size: var(--fs-sm); margin-left: auto; }
+.sharebtn { height: 24px; padding: 0 10px; border: 1px solid var(--stroke-dim); background: var(--chip); color: var(--label);
+  border-radius: var(--r-sm); font: var(--fs-base) var(--sans); cursor: pointer; }
+.sharebtn:hover { background: var(--lift); color: var(--head); }
+.sharegrp { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; }
+.sharegrp .go { background: var(--chip-accent); border-color: var(--chip-accent-stroke); color: var(--chip-accent-text); }
+.pageframe { flex: 1 1 auto; width: 100%; border: 0; display: block; background: #fff; }
+.yqm-wrap { flex: 1 1 auto; }
+
+/* NEW: the verdict bar, a row of its own under the header. */
+.vbar { position: relative; z-index: 1; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 18px;
+  background: var(--shell-0); border-bottom: 1px solid var(--stroke-dim); font-size: var(--fs-base); }
+.vbar.asked { box-shadow: inset 3px 0 0 var(--vc); }
+.vbar .vtext { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; color: var(--body); }
+.vbar .vtext b { color: var(--head); }
+.vbar .vtext .bad { color: var(--danger-text); font-weight: 600; }
+.vbar .vacts { display: inline-flex; gap: 8px; flex: none; }
+.vbar .yq-btn { font: var(--fs-base)/1.3 var(--sans); }
+.vbar .yq-btn.primary { font-weight: 600; }
+.vbar .yq-btn:disabled { opacity: .55; cursor: default; }
+.vbar .vnote { flex: 1 0 100%; display: flex; gap: 8px; align-items: flex-end; }
+.vbar .vnote textarea { flex: 1 1 auto; min-width: 0; min-height: 62px; }
+@media (max-width: 700px) {
+  .vbar { padding: 8px 12px; }
+  .vbar .vtext, .vbar .vacts { flex: 1 0 100%; }
+  .vbar .vacts .yq-btn { flex: 1 1 0; min-height: 40px; }
+  .vbar .vnote { flex-direction: column; align-items: stretch; }
+  .vbar .vnote .vacts { flex: none; }
+  .vbar textarea { font-size: 16px; }
+}
+</style>
+</head>
+<body>
+<header><code>tray-header.html</code><span class="sharegrp"><button class="sharebtn go" type="button">Share publicly</button></span><span
+  class="markgrp"><button class="sharebtn" type="button">Mark up the page</button></span><a class="raw" href="#">Raw</a></header>
+<div class="vbar v-approve" id="vbar"></div>
+<div class="yqm-wrap"><iframe class="pageframe" src="../share-bar/demo-page.html" title="tray-header.html"></iframe><svg class="yqm-ov" id="ov"></svg></div>
+<script>
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.skin = q.get("skin") || "linen";
+const bar = document.getElementById("vbar");
+let note = "Move the count to the left of the title. The gap under the header is too tall.";
+let marks = false;
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const B = (to, label, cls, off) => `<button type="button" class="yq-btn ${cls || ""}" data-to="${to}"${off ? " disabled" : ""}>${label}</button>`;
+const approve = off => B("approved", "Approve", "primary", off);
+const both = off => `<span class="vacts">${approve(off)}${B("note", "Request changes", "", off)}</span>`;
+const line = (text, acts) => `<span class="vtext" role="status">${text}</span>${acts || ""}`;
+const box = why => (why ? line(why) : "") +
+  `<div class="vnote"><textarea class="yq-reply" id="note" aria-label="what to change" placeholder="What should change?">${esc(note)}</textarea>` +
+  `<span class="vacts">${B("changes", marks ? "Send with 2 marks" : "Send changes", "send")}${B("asked", "Cancel")}</span></div>`;
+const quoted = () => note.trim() ? ` "${esc(note.trim())}"` : "";
+const draws = {
+  asked: () => line(`<b>tray-header</b> asks: approve the tray header mock. <span class="yq-dim">g-212, 12 min ago</span>`, both()),
+  open: () => line(`Made by <b>tray-header</b> <span class="yq-dim">g-212</span>`, both()),
+  note: () => box(`Request changes from <b>tray-header</b>`),
+  marks: () => box(`Request changes from <b>tray-header</b>`),
+  sending: () => line(`Sending to <b>tray-header</b>`, both(true)),
+  approved: () => line(`<b>Approved</b> at 12:41. tray-header has it. <span class="yq-dim">Recorded on g-212</span>`, `<span class="vacts">${B("note", "Request changes instead")}</span>`),
+  held: () => line(`<b>Approved</b> at 12:41. tray-header has it. <span class="yq-dim">g-212 stays at mocked until its AI mock review is in</span>`, `<span class="vacts">${B("note", "Request changes instead")}</span>`),
+  changes: () => line(`<b>Changes requested</b> at 12:41. tray-header reads it at its next step.<br><span class="yq-dim">${quoted()}</span>`, `<span class="vacts">${B("note", "Add to it")}</span>`),
+  woke: () => line(`<b>Changes requested</b> at 12:41. tray-header was parked and is starting again.<br><span class="yq-dim">${quoted()}</span>`, `<span class="vacts">${B("note", "Add to it")}</span>`),
+  rebuilt: () => line(`<b>New version</b>, 3 min ago. You asked at 12:41:<br><span class="yq-dim">${quoted()}</span>`, both()),
+  failed: () => line(`<span class="bad">Not sent: room m1mini is not attached to this hub.</span> Your note is kept.`) +
+    box(""),
+  closed: () => line(`<b>tray-header</b> is closed, so nothing reads an answer here.`, `<span class="vacts">${B("asked", "Reopen the card")}</span>`)
+};
+function draw(state) {
+  if (state === "marks") marks = true;
+  if (state === "open" || state === "asked" || state === "approved") marks = false;
+  bar.innerHTML = (Object.entries(draws).find(([k]) => k === state) || [0, () => ""])[1]();
+  bar.classList.toggle("asked", state === "asked" || state === "rebuilt");
+  const drawn = marks && (state === "marks" || state === "note");
+  document.getElementById("ov").innerHTML = drawn ? `<g class="yqm-s"><ellipse cx="190" cy="118" rx="150" ry="30"/></g><g class="yqm-b"><circle cx="40" cy="96" r="10"/><text x="40" y="100" text-anchor="middle">1</text></g>` +
+    `<g class="yqm-s"><rect x="20" y="172" width="304" height="114" rx="2"/></g><g class="yqm-b"><circle cx="20" cy="172" r="10"/><text x="20" y="176" text-anchor="middle">2</text></g>` : "";
+  parent.postMessage({ mockState: state }, "*");
+}
+bar.addEventListener("click", e => {
+  const b = e.target.closest("[data-to]");
+  if (!b) return;
+  const to = b.dataset.to, t = document.getElementById("note");
+  if (t) note = t.value;
+  if (to === "changes" && !note.trim() && !marks) { t.placeholder = "Say what should change first"; t.focus(); return; }
+  if (to === "approved" || to === "changes") { draw("sending"); setTimeout(() => draw(to), 600); return; }
+  if (to === "note") { note = ""; }
+  draw(to);
+  const n = document.getElementById("note");
+  if (n) n.focus();
+});
+draw(draws[q.get("state")] ? q.get("state") : "asked");
+</script>
+</body>
+</html>

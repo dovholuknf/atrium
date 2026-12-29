@@ -1,10 +1,9 @@
-# What provision-room.ps1 runs ON A WINDOWS REMOTE to install the logon task and bring the room up, dot-sourced by it and
+# What provision-room.ps1 runs on a Windows remote to install the logon task and bring the room up, dot-sourced by it and
 # by scripts/test-room-start.ps1. It holds functions and runs nothing when it is dot-sourced.
 #
-# THE LOGON TASK IS INTERACTIVE, so `schtasks /Run` does nothing while nobody is logged in at the machine (last result
-# 267011, 0x41303, "has not yet run"), and a machine reached only over ssh is exactly that. Then the room is started with
-# `room --detach`, which survives the ssh session, and the line is `start=warn <why>`: the task starts the room at the next
-# logon. The run goes on to the git step, auth and the smoke. Only when `room --detach` fails too is it `start=fail`.
+# The logon task is Interactive, so `schtasks /Run` does nothing while nobody is logged in at the machine (last result
+# 267011, 0x41303). Then the room is started with `room --detach`, which survives the ssh session, and the line is
+# `start=warn <why>`. Only when that fails too is it `start=fail`.
 
 # Get-WindowsAutostartScript is the remote script: install the task when it is not there, and start the room when it is
 # not answering. Its keys: autostart=ok|done, start=ok|done|warn|fail <detail>, and started=1 when this run started the room

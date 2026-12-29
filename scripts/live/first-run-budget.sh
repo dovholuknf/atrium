@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # First-run budget: from an empty home, `atrium run` comes up and a first card shows on the board within BUDGET_S
 # seconds. The card comes from the SessionStart hook `atrium run` wired into the empty home's claude settings, fired
-# the way claude fires it, so no model or login is needed. Every run prints its time, under budget or not.
+# the way claude fires it, so no model or login is needed. Every run prints its time.
 #
 #   bash scripts/live/first-run-budget.sh [--runs N] [--budget S] [--port P]
 #
-# The budget is about twice the median measured on sgg (880ms over 7 runs, 2026-11-19). ATRIUM_BIN skips the build.
-# Ports P-1..P+3 must be free. Everything lives under build.claude/first-run-budget.
+# The budget is about twice the measured median. ATRIUM_BIN skips the build. Ports P-1..P+3 must be free. Everything
+# lives under build.claude/first-run-budget.
 set -euo pipefail
 
 budget=${BUDGET_S:-2}

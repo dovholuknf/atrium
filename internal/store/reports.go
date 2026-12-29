@@ -5,39 +5,13 @@ import (
 	"time"
 )
 
-// What a session last said about itself, read back off the timeline.
-//
-// `atrium finish` and `atrium ask` both already write an event: `finish.go`
-// records `{"by":"agent","kind":"finished"}` and `help.go` records
-// `{"by":"agent","kind":"asked","blocked":true|false}`. Nothing ever read them
-// back, which is why sixteen agents could run for hours and the only way to
-// learn which ones had finished was to ask them.
-//
-// A READ OF THE EVENT LOG, deliberately, and the opposite call from migration
-// `0032_task_waiting_reason`. That one argued for a column because the waiting
-// list is polled every five seconds and a per-card query per poll is a query
-// per card per poll. This is not that: it is one query for the whole board,
-// run when a person types a command, and it answers a question the columns
-// cannot answer at all. A session that asks a question WHILE STILL WORKING
-// does not move its card on purpose, so no column changes and there is nothing
-// for a column to have recorded.
-//
-// The other reason not to add a column: `blocked` and `still working` are two
-// facts about one moment, and the moment is already written down. A column
-// would be a second copy of it that has to be kept in step.
+// What a session last said about itself, read back off the event log. It is one query for the whole board, run when a
+// person types a command.
 
-// reportWindow is how far back a report is read.
-//
-// A session that said something a week ago is not part of what is running now,
-// and a dispatcher asking "which of these want me" is asking about today. The
-// bound also keeps the scan off the whole history of the machine.
+// reportWindow is how far back a report is read. It also keeps the scan off the whole history.
 const reportWindow = 7 * 24 * time.Hour
 
-// reportScan bounds the rows read, whatever the window holds.
-//
-// Belt and braces with reportWindow: a board that submitted a hundred thousand
-// events in a week should still answer this command. Newest first, so what is
-// dropped is the oldest, which is what a report is least likely to be.
+// reportScan bounds the rows read, whatever the window holds. Newest first, so the oldest are dropped.
 const reportScan = 5000
 
 // Report kinds. These are the `kind` written into the event payload.
@@ -75,17 +49,8 @@ type eventPayload struct {
 	Blocked bool   `json:"blocked"`
 }
 
-// LatestAgentReports returns the newest report per card, for cards that made
-// one.
-//
-// One query for the whole board rather than one per card. Rows come back
-// newest first, so the first report seen for a card is its latest and every
-// older one is skipped.
-//
-// Events that are not an agent reporting are ignored rather than refused. The
-// `submitted` kind carries more than these two things, and a payload shape
-// that does not parse is an event this does not know about, which is not an
-// error.
+// LatestAgentReports returns the newest report per card, for cards that made one. Events that are not an agent
+// reporting, or whose payload does not parse, are skipped.
 func (s *Store) LatestAgentReports() (map[string]AgentReport, error) {
 	out := map[string]AgentReport{}
 	err := s.guard(func() error {

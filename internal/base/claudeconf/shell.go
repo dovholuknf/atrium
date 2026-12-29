@@ -10,21 +10,14 @@ import (
 
 // Which shell Claude Code runs a hook command in.
 //
-// On Windows Claude Code hands a hook command to Git Bash. Without one it
-// blocks every tool call, and the way out is `"shell": "powershell"` on the
-// hook entry. So the installer has to know whether Git Bash is there, and look
-// where Claude Code looks, in this order:
+// On Windows that is Git Bash. Without it every tool call is blocked unless the hook entry says `"shell":
+// "powershell"`. So the installer looks for Git Bash where Claude Code does, in this order:
 //
 //  1. CLAUDE_CODE_GIT_BASH_PATH, when it names a file.
 //  2. git.exe on PATH: its folder's sibling, ..\bin\bash.exe.
 //  3. C:\Program Files\Git\bin\bash.exe.
 //
-// A bash.exe that merely sits on PATH does not count. C:\Windows\System32 has
-// WSL's launcher, which is not what Claude Code uses, and a PATH hit would
-// have the installer leave the shell key off on a machine that needs it.
-//
-// Where bash is found the entries are written as they always were, so a room
-// that works today is not touched.
+// A bash.exe on PATH does not count: the one in C:\Windows\System32 is WSL's launcher.
 
 // gitBashEnv is the override Claude Code reads for the bash.exe it should use.
 const gitBashEnv = "CLAUDE_CODE_GIT_BASH_PATH"

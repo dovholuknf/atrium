@@ -392,7 +392,7 @@ func (p *Service) docsRaw(w http.ResponseWriter, r *http.Request, st *hubstore.S
 		docFail(w, err)
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	title := slug
 	if d, err := st.DocGet(slug); err == nil {
 		title = d.Title

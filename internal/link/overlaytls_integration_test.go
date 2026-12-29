@@ -144,7 +144,7 @@ func (r *rig) rawHello(overTLS bool, kind, name string) (welcome, error) {
 	if err != nil {
 		return w, err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	var conn net.Conn = c
 	if overTLS {
 		conn, err = handshakeClient(context.Background(), c, &tls.Config{
@@ -310,7 +310,7 @@ func TestThePeekDoesNotEatTheFirstByte(t *testing.T) {
 		t.Fatal(err)
 	}
 	ln := MixedListener(inner, cfg, "ziti")
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	release := make(chan struct{})
 	defer close(release)
@@ -319,7 +319,7 @@ func TestThePeekDoesNotEatTheFirstByte(t *testing.T) {
 		c, err := net.Dial("tcp", inner.Addr().String())
 		if err == nil {
 			_, _ = c.Write([]byte("{\"v\":1}\n"))
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			<-release
 		}
 	}()
@@ -327,7 +327,7 @@ func TestThePeekDoesNotEatTheFirstByte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if over, ok := legacyTransport(conn); !ok || over != "ziti" {
 		t.Fatalf("a connection with no TLS was %T", conn)
 	}
@@ -357,7 +357,7 @@ func TestThePeekDoesNotEatTheFirstByte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn2.Close()
+	defer func() { _ = conn2.Close() }()
 	if _, ok := conn2.(*tls.Conn); !ok {
 		t.Fatalf("a ClientHello was %T", conn2)
 	}
@@ -375,7 +375,7 @@ func TestASilentCallerDoesNotBlockTheOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer silent.Close()
+	defer func() { _ = silent.Close() }()
 	r.attach("old", plain{addr: r.addr})
 	waitFor(t, 5*time.Second, func() bool { return r.hub.Has("old") })
 }

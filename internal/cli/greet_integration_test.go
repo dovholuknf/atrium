@@ -18,13 +18,13 @@ func TestGreetPrintsTheBoardAsLoopbackIP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	r, w, _ := os.Pipe()
 	old := os.Stdout
 	os.Stdout = w
 	greet(store, &hubSide{says: "x"}, ":7778", "id", false)
 	os.Stdout = old
-	w.Close()
+	_ = w.Close()
 	out, _ := io.ReadAll(r)
 	if !strings.Contains(string(out), "http://127.0.0.1:7778") || strings.Contains(string(out), "localhost") {
 		t.Fatalf("out = %q", out)

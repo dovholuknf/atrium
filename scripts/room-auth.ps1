@@ -1,7 +1,8 @@
-# One claude token per room. For each room in room-auth-rooms.json: print its name, run `claude setup-token` (you sign in in the
-# browser), take the token from its output (or a paste if it printed none), and it is written to ~/.atrium/room-auth/env on that room (the room reads that file at every
-# runner launch). The token goes over ssh stdin, never a command line. A room ssh cannot reach is skipped. Restart a room
-# after, for it to read the file.   pwsh -File scripts/room-auth.ps1
+# One claude token per room. For each room in room-auth-rooms.json: print its name, run `claude setup-token` (you sign
+# in in the browser), take the token from its output (or a paste if it printed none), and write it to
+# ~/.atrium/room-auth/env on that room, which the room reads at every runner launch. The token goes over ssh stdin,
+# never a command line. A room ssh cannot reach is skipped.
+#   pwsh -File scripts/room-auth.ps1
 # Rooms: name, and ssh (a Host alias) or local: true.
 param([string] $RoomsFile = (Join-Path $PSScriptRoot 'room-auth-rooms.json'), [string] $Ssh = 'ssh')
 $ErrorActionPreference = 'Stop'

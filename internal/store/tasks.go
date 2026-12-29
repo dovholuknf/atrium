@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const taskColumns = `id, title, why, repo, worktree, runner, hostname, pid, status,
@@ -20,7 +21,7 @@ const taskColumns = `id, title, why, repo, worktree, runner, hostname, pid, stat
 	report_unverified, tool_hook_seen_at, stop_hook_seen_at, prompted_at, alias,
 	effort, launch_args, launch_env, alias_note, owed_at,
 	human_at, human_via, parked_at, moved_to, moved_from, launch_cmd, answer_drafts, lifetime, spawned_by_dir, launch_branch, report_dirty,
-	done_skipped, done_unverified, skipped_filed, origin, ask_verb, ask_stage`
+	done_skipped, done_unverified, skipped_filed, origin, ask_verb, ask_stage, parked_idle`
 
 func scanTask(sc interface{ Scan(...any) error }) (*Task, error) {
 	var (
@@ -62,7 +63,7 @@ func scanTask(sc interface{ Scan(...any) error }) (*Task, error) {
 		&reportedAt, &t.ReportSHA, &unverified, &toolSeen, &stopSeen, &promptedAt, &t.Alias,
 		&t.Effort, &launchArgs, &launchEnv, &t.AliasNote, &owedAt,
 		&humanAt, &t.HumanVia, &parkedAt, &t.MovedTo, &t.MovedFrom, &launchCmd, &t.AnswerDrafts, &t.Lifetime, &t.SpawnedByDir, &t.LaunchBranch, &t.ReportDirty,
-		&t.DoneSkipped, &t.DoneUnverified, &t.SkippedFiled, &t.Origin, &t.AskVerb, &t.AskStage); err != nil {
+		&t.DoneSkipped, &t.DoneUnverified, &t.SkippedFiled, &t.Origin, &t.AskVerb, &t.AskStage, &t.ParkedIdle); err != nil {
 		return nil, err
 	}
 	if launchCmd != "" {
@@ -170,20 +171,16 @@ func scanTask(sc interface{ Scan(...any) error }) (*Task, error) {
 	return &t, nil
 }
 
-// Register resolves a runner's observed identity to a task, creating one if
-// nothing matches. This is the self-started path: the runner knows only what
-// its own process can see, and gets back a stable id to use from then on.
+// Register resolves a runner's observed identity to a task, creating one if nothing matches. It returns the stable id
+// the runner uses from then on.
 //
-// Matching order is wire name first, then the pid-plus-worktree hint. A pid is
-// never an identity, because processes restart and the operating system
-// recycles pids. It is only ever a hint that this is the same live process.
+// It matches the wire name first, then the pid-plus-worktree hint. A pid is never an identity, because it is recycled.
 func (s *Store) Register(obs Observed) (*Task, bool, error) {
-	// Qualified here rather than at the eight call sites, because this is the
-	// one boundary where a name off the wire becomes a name in the database.
-	// A session that says it is called `atrium` on a machine called `sg4` is
-	// stored as `sg4/atrium`, and cannot claim another machine's card.
-	// THE RESERVED HANDLE is atrium's own voice. A name told by a session is refused; one a hook
-	// guessed from a folder called `atrium` is renamed, since the folder is not the session's choice.
+	// Qualified here, the one place a name off the wire becomes a name in the database, so a session cannot claim
+	// another machine's card.
+	//
+	// The reserved handle is atrium's own. A name told by a session is refused, and one a hook guessed from a folder
+	// called `atrium` is renamed.
 	if isReserved(obs.WireName) {
 		if obs.NameSource != NameFromDir {
 			return nil, false, ErrReservedName
@@ -193,12 +190,13 @@ func (s *Store) Register(obs Observed) (*Task, bool, error) {
 	obs.WireName = s.Qualify(obs.WireName)
 
 	var (
-		task    *Task
-		created bool
-		stale   bool
+		task     *Task
+		created  bool
+		stale    bool
+		noCreate bool
 	)
 	err := s.guard(func() error {
-		task, created, stale = nil, false, false
+		task, created, stale, noCreate = nil, false, false, false
 		derived := obs.NameSource == NameFromDir
 		if obs.WireName != "" {
 			where := `wire_name = ?`
@@ -241,14 +239,16 @@ func (s *Store) Register(obs Observed) (*Task, bool, error) {
 			}
 		}
 		if task != nil {
-			// FOUND BY PID, NOT BY NAME, AND THE NAME IS A GUESS (r-040). The
-			// guess may be the name of a finished card, which the lookup above
-			// skipped on purpose. Writing it onto this live card would collide
-			// with that card, so a guessed name never renames a card.
+			// Found by pid, and the name is a guess. It may be the name of a finished card, which the lookup above
+			// skipped, and writing it here would collide with that card. So a guessed name never renames a card.
 			if derived && task.WireName != obs.WireName {
 				obs.WireName = task.WireName
 			}
 			return s.refreshObserved(task, obs)
+		}
+		if obs.NoCreate {
+			noCreate = true
+			return nil
 		}
 		t, err := s.create(obs)
 		if err != nil {
@@ -260,11 +260,17 @@ func (s *Store) Register(obs Observed) (*Task, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	if noCreate {
+		return nil, false, ErrNoCreate
+	}
 	if stale {
 		return nil, false, ErrStaleName
 	}
 	return task, created, nil
 }
+
+// ErrNoCreate is Register declining to make a card because the caller said not to.
+var ErrNoCreate = errors.New("no card was made")
 
 // ErrStaleName is Register declining a directory-derived name that only a
 // finished or archived card holds. A hook treats it like any other refusal.
@@ -288,17 +294,11 @@ func getByOn(q querier, where string, args ...any) (*Task, error) {
 	return scanTask(row)
 }
 
-// refreshObserved updates only the observed bucket. It never touches
-// overrides, which is what lets a hand-picked title survive a reconnect.
+// refreshObserved updates only the observed bucket. It never touches overrides, so a hand-picked title survives a
+// reconnect.
 //
-// A CARD NEVER CHANGES DIRECTORY. `Worktree` is the launch directory and does
-// not follow the session's `cd`: a hook reports the session's live cwd on every
-// tool call, and taking it would make a card wander into whichever subdirectory
-// the session last stood in. The one exception is a card with NO worktree, which
-// takes the first one reported, once. That covers a session atrium did not
-// launch, joined by `atrium join` or found by a hook, which has no launch
-// directory of its own to keep. After that it never moves, except through
-// `SetWorktree` or a claim, which are atrium or a human choosing.
+// A card never changes directory. `Worktree` is the launch directory, and a hook reports the session's live cwd. Only a
+// card with no worktree takes the first one reported, once. After that it moves only through `SetWorktree` or a claim.
 func (s *Store) refreshObserved(t *Task, obs Observed) error {
 	return s.refreshObservedAt(t, obs, false)
 }
@@ -313,28 +313,19 @@ func (s *Store) refreshObservedAt(t *Task, obs Observed, move bool) error {
 	if obs.Repo == "" {
 		obs.Repo = t.Repo
 	}
-	// A REPORT WITH NO PID KEEPS THE PID ON FILE, FROM THE SAME SESSION (r-011).
-	// Several hooks build an observation with no pid at all (the message and Stop
-	// path, a permission hook that sent none), and writing their 0 erased the pid
-	// the session hook had recorded, which left the reaper nothing to check but
-	// silence. A new, nonzero pid still replaces it, since a restarted session is a
-	// new process.
+	// A report with no pid keeps the pid on file, because several hooks send none and the reaper needs it. A nonzero
+	// pid replaces it.
 	//
-	// BUT NOT ACROSS SESSIONS. A report naming a DIFFERENT conversation than the
-	// card's comes from a new process whose pid is not known yet, so the old pid
-	// is dropped (0, and silence applies) rather than kept. Kept, an unsupervised
-	// card would have the reaper ask about the old, dead process and file a live
-	// session dead. A report that names no conversation is taken as the same one.
+	// A report naming a different conversation is from a new process whose pid is not known yet, so the old pid is
+	// dropped. Kept, it would have the reaper check the old process and file a live session dead.
 	if obs.PID == 0 {
 		sameSession := obs.Resume == "" || t.ResumeID == "" || obs.Resume == t.ResumeID
 		if sameSession {
 			obs.PID = t.PID
 		}
 	}
-	// A NAME ANOTHER ROW HOLDS IS NEVER WRITTEN (r-040). wire_name is unique, and
-	// the constraint failing is not transient, so it would halt the store. Keep the
-	// card's current name here, where it is checked in the same guarded op, so no
-	// caller can reach the constraint.
+	// A name another row holds is never written. wire_name is unique, and the constraint failing would halt the store.
+	// It is checked here, in the same guarded op, so no caller can reach the constraint.
 	if obs.WireName != "" && obs.WireName != t.WireName {
 		var one int
 		err := s.db.QueryRow(`SELECT 1 FROM task WHERE wire_name = ? AND id != ? LIMIT 1`,
@@ -372,20 +363,10 @@ func (s *Store) refreshObservedAt(t *Task, obs Observed, move bool) error {
 	return nil
 }
 
-// Observe records an observation against a card that is already known,
-// without matching and without ever creating one.
+// Observe records an observation against a card that is already known. Unlike `Register`, it never matches and never
+// creates a card, so a launched session whose reported name drifts does not get a second card.
 //
-// THE DIFFERENCE FROM `Register` IS WHO DECIDES WHICH CARD. Register is for a
-// session that identified itself and has to be found: it matches on the wire
-// name, falls back to the pid, and CREATES a card when neither matches. That
-// last step is right for a session atrium has never heard of and wrong for one
-// atrium launched, which already carries the card id in its environment. A
-// session whose reported name drifts by one character would get a second card
-// beside the one it was started on, and the board would show the same terminal
-// twice under two names.
-//
-// A card that has since been deleted is not an error. The caller is a hook,
-// and a hook must never fail a session.
+// A card that has since been deleted is not an error, because the caller is a hook and must never fail a session.
 func (s *Store) Observe(taskID string, obs Observed) (*Task, error) {
 	obs.WireName = s.Qualify(obs.WireName)
 	var out *Task
@@ -453,15 +434,7 @@ func (s *Store) create(obs Observed) (*Task, error) {
 	return t, nil
 }
 
-// topRank returns a rank that sorts above everything currently in a column.
-// New cards land at the top. Midpoint insertion handles everything after that,
-// so reordering never renumbers a column.
-// insertTask writes one new row. Shared by the two ways a card comes into
-// existence: a runner registering itself, and an item offered by a source.
-//
-// One place, because the column list and its placeholders have to agree and
-// counting question marks twice is how a migration goes in and one of the two
-// insert sites silently keeps writing the old shape.
+// insertTask writes one new row, for a runner registering itself and for an item offered by a source.
 func (s *Store) insertTask(t *Task) error {
 	overrides := "{}"
 	if len(t.Overrides) > 0 {
@@ -479,22 +452,10 @@ func (s *Store) insertTask(t *Task) error {
 		}
 		tags = string(raw)
 	}
-	// The placeholder count has to match `taskColumns`, which is why both live
-	// in this one function. Counting question marks twice is how a migration
-	// lands and one of the two insert sites keeps writing the old shape.
-	//
-	// A card is created with NO priority. Empty is normal, and a source
-	// suggesting one does not get to skip a human agreeing with it.
-	// THE THEME IS WRITTEN HERE NOW. It was a hardcoded empty string, so a
-	// caller that knew which palette this session should wear had to create
-	// the card and then call `SetTheme`, and everything that forgot the second
-	// call produced a card that came up in the default and stayed there.
-	//
-	// A new card has no ask and no recap. Both are things a session says once
-	// it has run, and neither has an opinion at the moment one is created.
+	// The placeholder count has to match `taskColumns`. A new card has no priority, ask or recap.
 	_, err := s.db.Exec(`INSERT INTO task (`+taskColumns+`)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
-			?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.ID, t.Title, t.Why, t.Repo, t.Worktree, t.Runner, t.Hostname, t.PID, t.Status,
 		ts(t.CreatedAt), ts(t.LastActivityAt), nil, nullable(t.WireName), overrides, t.Rank,
 		t.ExternalID, t.ResumeID, t.Branch, t.WindowName, 0, 0, tags, 0, t.Theme, "", "",
@@ -548,7 +509,8 @@ func (s *Store) insertTask(t *Task) error {
 		0,
 		// And nothing skipped, unverified or filed until a done says so.
 		"", "", "",
-		t.Origin, "", "")
+		// And no gate waiting, and the idle clock never parked it.
+		t.Origin, "", "", 0)
 	return err
 }
 
@@ -584,12 +546,8 @@ func (s *Store) Get(id string) (*Task, error) {
 	return t, err
 }
 
-// GetByWireName returns the task a session calling itself name belongs to.
-// Hooks know their session's name, not its card id.
-//
-// Qualified on the way in, matching Register, so a hook that says `atrium`
-// finds the card stored as `sg4/atrium`. A caller that already has the
-// qualified name is unaffected, since Qualify is idempotent.
+// GetByWireName returns the task a session calling itself name belongs to. The name is qualified on the way in, as
+// Register does it. Qualify is idempotent.
 func (s *Store) GetByWireName(name string) (*Task, error) {
 	name = s.Qualify(name)
 	var t *Task
@@ -604,17 +562,28 @@ func (s *Store) GetByWireName(name string) (*Task, error) {
 	return t, err
 }
 
-// GetByResumeID returns the task whose conversation the harness calls
-// resumeID, which for Claude Code is its session id.
+// GetLiveByPID returns the card with a live session whose runner is this process. A pid is reused, so a finished card's
+// is not matched. Zero matches nothing.
+func (s *Store) GetLiveByPID(pid int) (*Task, error) {
+	if pid <= 0 {
+		return nil, sql.ErrNoRows
+	}
+	var t *Task
+	err := s.guard(func() error {
+		got, err := s.getBy(`pid = ? AND status NOT IN ('done','paused','dead') AND archived_at = '' AND moved_to = ''`, pid)
+		if err != nil {
+			return err
+		}
+		t = got
+		return nil
+	})
+	return t, err
+}
+
+// GetByResumeID returns the task whose conversation the harness calls resumeID, which for Claude Code is its session
+// id. A statusline is handed that and nothing else. See `docs/runtime/statusline-telemetry.md`.
 //
-// The join a statusline needs. A statusline is handed the session id and
-// nothing else: no wire name, no card id, no way to be told one. See
-// `docs/runtime/statusline-telemetry.md`.
-//
-// An empty id matches NOTHING rather than the first card with a blank
-// resume_id. Most cards have one, since not every runner reports an id, so a
-// caller that forgot the field would otherwise be told it belongs to whichever
-// unrelated card the query happened to return.
+// An empty id matches nothing, because many cards have a blank resume_id.
 func (s *Store) GetByResumeID(resumeID string) (*Task, error) {
 	resumeID = strings.TrimSpace(resumeID)
 	if resumeID == "" {
@@ -720,19 +689,10 @@ func (s *Store) SetStatus(id, status string) error {
 	return s.SetStatusBecause(id, status, "")
 }
 
-// SetStatusBecause is SetStatus with a note on WHY, for the one case where
-// the destination column does not say it.
-//
-// Only entry into a waiting column carries a reason, and only one caller has
-// one to give: the session hook, which knows the difference between a session
-// that has just come up and one that has handed a turn back. Everything else
-// goes through SetStatus and reads as the default, a turn that ended.
-//
-// The reason is cleared on the way out rather than left behind, because a card
-// that has gone back to running is not waiting for anything and a stale reason
-// would be waiting to be believed the next time it stopped.
+// SetStatusBecause is SetStatus with a note on why. Only entry into a waiting column carries a reason, and it is
+// cleared on the way out.
 func (s *Store) SetStatusBecause(id, status, reason string) error {
-	return s.guard(func() error { return s.setStatusOn(s.db, id, status, reason) })
+	return s.inTx(func(tx *Tx) error { return s.setStatusOn(tx, id, status, reason) })
 }
 
 // RaiseAttention marks a card that stopped waiting on something atrium owed it as asking, so it does not read as idle.
@@ -777,32 +737,13 @@ func (s *Store) setStatusOn(q querier, id, status, reason string) error {
 			waiting = ts(n)
 		}
 		why = reason
-		// A question already asked survives the turn ending.
-		//
-		// The two facts arrive in the wrong order: the model calls the
-		// asking tool WHILE it is still running, and the Stop hook lands
-		// afterwards with nothing to say about it. That hook goes through
-		// SetStatus, so its reason is empty, and writing it would erase
-		// the more specific thing already recorded a moment earlier.
-		//
-		// Only an empty reason defers. A caller with something to say says
-		// it: a session starting is `started` and means it, even if the
-		// card was mid-question when the runner was replaced.
+		// A question already asked survives the turn ending. The Stop hook lands after the asking tool and has no
+		// reason to give, so an empty reason does not erase it. A caller with a reason does.
 		if why == "" && prev.WaitingReason == WaitingAsked {
 			why = WaitingAsked
 		}
 	}
-	// A card that is alive again comes back onto the board.
-	//
-	// Archiving is for work that is over, and the sweep applies it to dead
-	// cards on a timer. A dead card revives all the time: the session says
-	// something, or a fixture starts it again. Leaving the stamp on made
-	// the card invisible to every board query while it was plainly running,
-	// which showed up as a terminal that had started and was nowhere.
-	//
-	// Cleared here rather than at each caller because this is the one place
-	// a status changes, and the rule is about the status: anything that is
-	// not over is not archived.
+	// A card that is alive again comes back onto the board. Cleared here, the one place a status changes.
 	archived := ""
 	if status == StatusDone || status == StatusDead {
 		archived = tsOrEmpty(prev.ArchivedAt)
@@ -831,13 +772,11 @@ func (s *Store) setStatusOn(q querier, id, status, reason string) error {
 			return err
 		}
 	}
-	// A turn ends when a working card starts waiting on its prompt. A resume
-	// comes up from done or dead and a slash command changes nothing, so
-	// neither lands here. See 0062_turn_end.
+	// A turn ends when a working card starts waiting on its prompt. A resume comes up from done or dead, and a slash
+	// command changes nothing, so neither lands here. See 0062_turn_end.
 	//
-	// Nor does a session starting. A launched card is created running and its
-	// session comes up waiting before it has read its opening prompt, which
-	// read as a turn ended after that prompt: a silent stop before any work.
+	// Nor does a session starting: it comes up waiting before it has read its opening prompt, which would read as a
+	// silent stop.
 	if status == StatusNeedsInput && reason != WaitingStarted &&
 		(prev.Status == StatusRunning || prev.Status == StatusNeedsPermission) {
 		if _, err := q.Exec(`INSERT INTO turn_end (task_id, ended_at) VALUES (?, ?)
@@ -854,8 +793,8 @@ func (s *Store) setStatusOn(q querier, id, status, reason string) error {
 // SetOverrides merges operator-set values. An empty value removes an override,
 // which falls the field back to whatever the runner observes.
 func (s *Store) SetOverrides(id string, patch map[string]string) error {
-	return s.guard(func() error {
-		t, err := s.getBy(`id = ?`, id)
+	return s.inTx(func(tx *Tx) error {
+		t, err := getByOn(tx, `id = ?`, id)
 		if err != nil {
 			return err
 		}
@@ -870,7 +809,7 @@ func (s *Store) SetOverrides(id string, patch map[string]string) error {
 		if err != nil {
 			return err
 		}
-		_, err = s.db.Exec(`UPDATE task SET overrides = ?, last_activity_at = ? WHERE id = ?`,
+		_, err = tx.Exec(`UPDATE task SET overrides = ?, last_activity_at = ? WHERE id = ?`,
 			string(blob), ts(s.now()), id)
 		return err
 	})
@@ -895,16 +834,8 @@ func (s *Store) BackdateActivity(id string, by time.Duration) error {
 	})
 }
 
-// SetResumeID records the runner's own id for the conversation, so the card can
-// start it again later.
-//
-// A supervised runner dies with the daemon: the daemon owns its pseudo
-// terminal, and closing one takes the attached process with it. An id to resume
-// from turns that from losing the conversation into restarting it, and does the
-// same for shelving and terminating.
-//
-// An empty id is ignored. Not every harness reports one, and overwriting a good
-// id with a blank breaks the resume button silently.
+// SetResumeID records the runner's own id for the conversation, so the card can start it again later. An empty id is
+// ignored, because not every harness reports one and a blank would lose a good id.
 func (s *Store) SetResumeID(id, resumeID string) error {
 	if strings.TrimSpace(resumeID) == "" {
 		return nil
@@ -928,15 +859,9 @@ func (s *Store) ClearResumeID(id string) error {
 // runner to exit: a human on the board, a launcher's atrium_exit, a cull.
 const ExitAskedBy = "exit-asked"
 
-// ExitAsked reports whether somebody asked a card's runner to exit and nothing
-// has launched it since.
-//
-// NOT THE STATUS. A daemon winding down ends every session, each SessionEnd hook
-// moves its card to `done`, and a restart that read `done` as "somebody ended
-// this" brought nothing back (2026-09-30, 12:58). Only an asked exit is a
-// decision, so only an asked exit is recorded, and a launch clears it.
-//
-// A COLUMN, which no event setting can route away or compact (migration 0076).
+// ExitAsked reports whether somebody asked a card's runner to exit and nothing has launched it since. The status cannot
+// say this, because a daemon winding down moves every card to `done`. A column, which no event setting can route away
+// or compact.
 func (s *Store) ExitAsked(taskID string) (bool, error) {
 	var at string
 	err := s.guard(func() error {
@@ -1059,17 +984,13 @@ type ResumeClaim struct {
 	Refused *Task
 }
 
-// ClaimResumeID stores a conversation id on a card, ranking who is asking.
+// ClaimResumeID stores a conversation id on a card. One conversation belongs to one card.
 //
-// One conversation belongs to one card. `byID` says the claim came bound to the
-// card by its task id or by the supervised runner's pid, which outranks one
-// resolved by a name: two cards in one checkout can share a name, and a hook
-// that guessed it must not take another card's conversation.
+// `byID` says the claim came bound to the card by its task id or by the supervised runner's pid. A claim resolved by a
+// name is weaker, because two cards in one checkout can share a name.
 //
 //   - No other card holds the id: stored.
-//   - A bound claim and the other holder is not live (`live` says so): the id
-//     MOVES. It is cleared on the old card and stored on this one, which is what
-//     resuming onto a new card, resuming and adopting a fixture all are.
+//   - A bound claim and the other holder is not live (`live` says so): the id moves to this card.
 //   - Anything else: refused, and nothing changes. Refused is the live holder.
 //
 // A nil `live` counts every holder as live, which is the safe answer.
@@ -1143,17 +1064,8 @@ func (s *Store) ClaimResumeID(id, resumeID string, byID bool, live func(*Task) b
 	return out, err
 }
 
-// SetModel records which model this card was launched on.
-//
-// Written by the launch path, on the card rather than on the harness, because
-// the choice is one time with respect to the runner and sticky with respect to
-// the card. `reopenSaved` reads it back after a restart, which is the only
-// reason it is durable at all.
-//
-// UNLIKE `SetResumeID`, AN EMPTY VALUE CLEARS IT. Relaunching the same card
-// without naming a model means running on the default, and a card that kept the
-// old name would put a session on a model nobody asked for and then replay that
-// on every restart.
+// SetModel records which model this card was launched on, for `reopenSaved` to read back after a restart. Unlike
+// `SetResumeID`, an empty value clears it: relaunching without a model means the default.
 func (s *Store) SetModel(id, model string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE task SET model = ? WHERE id = ?`,
@@ -1232,18 +1144,8 @@ func (t *Task) setLaunchExtras(args, env string) error {
 	return nil
 }
 
-// ModelsUsed is every model name this board has been asked for, most recently
-// used first.
-//
-// A HISTORY, NOT A CATALOG. Atrium does not know which models exist and must
-// never hold a list of them: they change every few months and one written into
-// the code ships wrong. This is what somebody has already typed, offered so the
-// second launch on a model is not a second act of typing, and it never
-// constrains what can be typed next.
-//
-// Archived cards count. A model used on work that is finished is exactly the
-// one somebody reaches for again, and dropping it would mean the list empties
-// itself every time the sweep runs.
+// ModelsUsed is every model name this board has been asked for, most recently used first. Atrium holds no list of
+// models: this is what somebody typed, offered again. Archived cards count.
 func (s *Store) ModelsUsed() ([]string, error) {
 	out := []string{}
 	err := s.guard(func() error {
@@ -1269,14 +1171,8 @@ func (s *Store) ModelsUsed() ([]string, error) {
 	return out, nil
 }
 
-// SetPeerTyping decides whether another session may type into this card's
-// terminal, rather than only queue for it.
-//
-// On by default. The operator's position is that the pty is shared between
-// himself and the agents, so a switch that has to be turned on before two
-// agents can talk is a switch nobody turns on. This is for the exclusions, and
-// they are per card rather than global: a card lent over a share is one, since
-// the guest holds that terminal and was handed exactly one session.
+// SetPeerTyping decides whether another session may type into this card's terminal, and not only queue for it. On by
+// default.
 func (s *Store) SetPeerTyping(id string, on bool) error {
 	return s.guard(func() error {
 		v := 0
@@ -1300,12 +1196,8 @@ func (s *Store) SetLastSize(id string, cols, rows int) error {
 	})
 }
 
-// SetLastCols records how wide this card's terminal was, so the next one can
-// open at the same size.
-//
-// A width of zero or less is ignored rather than written. It means nobody ever
-// said how big the terminal was, and storing that would replace a real answer
-// with the absence of one on the next stop.
+// SetLastCols records how wide this card's terminal was, so the next one can open at the same size. Zero or less means
+// the size was never known, and is ignored.
 func (s *Store) SetLastCols(id string, cols int) error {
 	if cols <= 0 {
 		return nil
@@ -1316,15 +1208,8 @@ func (s *Store) SetLastCols(id string, cols int) error {
 	})
 }
 
-// SetOrigin records where a card's work came from: which system, that system's
-// own identifier, and the way back to it.
-//
-// All three or none. A url with no source is a link with nothing to say what
-// it points at, and an identifier with no source cannot be deduplicated
-// against, since the same issue number means different work in two trackers.
-//
-// Empty strings are ignored rather than written, so a caller that knows only
-// the url does not blank out an identifier something else supplied.
+// SetOrigin records where a card's work came from: which system, that system's own identifier, and the way back to it.
+// Empty strings are ignored, so a caller that knows only the url does not blank out an identifier.
 func (s *Store) SetOrigin(id, source, externalID, url string) error {
 	source = strings.TrimSpace(source)
 	externalID = strings.TrimSpace(externalID)
@@ -1344,26 +1229,12 @@ func (s *Store) SetOrigin(id, source, externalID, url string) error {
 }
 
 // Place is where a card's work sits, as a launcher already knows it.
-//
-// One struct rather than six arguments, because the call site fills in only
-// some of them and a positional list of six strings is where the org and the
-// host get swapped.
 type Place struct {
 	Repo, Org, Host, Branch, Window, Theme string
 }
 
-// SetPlace records what a launcher knew and the directory could not say.
-//
-// EMPTY NEVER OVERWRITES, which is the same rule `SetOrigin` beside it follows
-// and the reason both are written as a CASE per column. A caller that knows
-// the repo and not the branch must not blank the branch a session reported for
-// itself, and a launcher that omits a field is saying nothing about it rather
-// than saying it is empty.
-//
-// NOT DERIVED HERE. Atrium does not open the directory to check whether the
-// repo it was handed is the repo that is there. Whoever made the worktree
-// knows, and a second implementation here is only a second answer to
-// disagree with.
+// SetPlace records what a launcher knew. An empty field never overwrites, so a launcher that omits the branch does not
+// blank the one a session reported. Atrium does not check it against the directory.
 func (s *Store) SetPlace(id string, p Place) error {
 	p.Repo = strings.TrimSpace(p.Repo)
 	p.Org = strings.TrimSpace(p.Org)
@@ -1389,14 +1260,8 @@ func (s *Store) SetPlace(id string, p Place) error {
 	})
 }
 
-// BySourceExternal finds the card already raised for an external item, or
-// sql.ErrNoRows.
-//
-// The pair is the key rather than the identifier alone, because `4211` is a
-// GitHub issue and a Zendesk ticket and they are not the same work.
-//
-// Archived cards count. An item raised, worked and swept should not come back
-// the next time a source runs, which is the whole failure mode a poller has.
+// BySourceExternal finds the card already raised for an external item, or sql.ErrNoRows. Archived cards count, so an
+// item worked and swept does not come back.
 func (s *Store) BySourceExternal(source, externalID string) (*Task, error) {
 	if strings.TrimSpace(source) == "" || strings.TrimSpace(externalID) == "" {
 		return nil, sql.ErrNoRows
@@ -1444,13 +1309,10 @@ func (s *Store) Prune(olderThan time.Duration, statuses ...string) (int, error) 
 		args := append([]any{}, keep...)
 		args = append(args, ts(s.now().Add(-olderThan)))
 		res, err := s.db.Exec(
-			// Inclusive, because timestamps are stored to the second. With a
-			// zero age the cutoff is now, and a card that finished this second
-			// would otherwise survive a sweep meant to take everything.
+			// Inclusive, because timestamps are stored to the second, and a zero age has to take a card that finished
+			// this second.
 			//
-			// A card whose work item is still open is kept: it holds the
-			// worktree and the resume id somebody may need to rule on it. The
-			// item itself outlives the card either way. See ledger.go.
+			// A card whose work item is still open is kept: it holds the worktree and the resume id. See ledger.go.
 			`DELETE FROM task WHERE status IN (`+placeholders(len(keep))+`)
 			 AND last_activity_at <= ?
 			 AND id NOT IN (SELECT task_id FROM work_item WHERE state IN `+openStatesSQL+`)`, args...)
@@ -1478,12 +1340,8 @@ func (s *Store) SetRank(id string, rank float64) error {
 	})
 }
 
-// SetGated records whether a session has joined atrium.
-//
-// Joining is what turns permission gating on for a session that was not
-// started with it. The hook asks the daemon rather than reading its own
-// environment, so this takes effect on the very next tool call without the
-// session being restarted.
+// SetGated records whether a session has joined atrium, which turns permission gating on. The hook asks the daemon, so
+// it takes effect on the next tool call.
 func (s *Store) SetGated(id string, on bool) error {
 	return s.guard(func() error {
 		v := 0
@@ -1497,20 +1355,12 @@ func (s *Store) SetGated(id string, on bool) error {
 }
 
 // SetAutoApprove turns auto mode on or off for one session.
-//
-// Per task, so one session can be trusted for a stretch while the others keep
-// asking. Stored rather than held in memory: losing it on a restart would start
-// interrupting again with no sign of why.
 func (s *Store) SetAutoApprove(id string, on bool) error {
 	return s.SetAutoApproveUntil(id, on, nil)
 }
 
-// SetAutoApproveUntil turns auto mode on for a while, or on with no deadline
-// when until is nil.
-//
-// Turning it OFF always clears the deadline. "Off until Tuesday" is not a
-// thing anybody means, and a deadline left behind by an off switch would turn
-// itself back on the next time somebody flipped it.
+// SetAutoApproveUntil turns auto mode on for a while, or on with no deadline when until is nil. Turning it off clears
+// the deadline.
 func (s *Store) SetAutoApproveUntil(id string, on bool, until *time.Time) error {
 	return s.guard(func() error {
 		v := 0
@@ -1528,14 +1378,7 @@ func (s *Store) SetAutoApproveUntil(id string, on bool, until *time.Time) error 
 	})
 }
 
-// SetTags replaces a card's tags.
-//
-// Replaced rather than merged, because the board sends the whole set and a
-// merge would make removing one impossible.
-//
-// last_activity_at is deliberately NOT touched. Tagging is the operator
-// filing a card, not the session doing anything, and bumping it would move a
-// silent card to the top of an activity-sorted list.
+// SetTags replaces a card's tags. last_activity_at is not touched, because tagging is not the session doing anything.
 func (s *Store) SetTags(id string, tags []string) error {
 	clean := NormalizeTags(tags)
 	body, err := json.Marshal(clean)
@@ -1548,11 +1391,9 @@ func (s *Store) SetTags(id string, tags []string) error {
 	})
 }
 
-// SwapTag claims a tag: it replaces `from` with `to` on a card and says whether it did. False when the card does not
-// carry `from`, which is how two callers racing for it are told apart: exactly one gets true.
-//
-// The write is a compare-and-set on the stored tags (`WHERE tags = <what was read>`), so it is one atomic statement
-// and a tag set another writer changed in between is read again rather than overwritten.
+// SwapTag replaces the tag `from` with `to` on a card and says whether it did. When two callers race for it, exactly
+// one gets true: the write is a compare-and-set on the stored tags. A tag set another writer changed in between is read
+// again.
 func (s *Store) SwapTag(id, from, to string) (bool, error) {
 	swapped := false
 	err := s.guard(func() error {
@@ -1598,17 +1439,8 @@ func (s *Store) SwapTag(id, from, to string) (bool, error) {
 	return swapped, err
 }
 
-// PRIORITY WAS REMOVED, and the columns stayed.
-//
-// It was three levels, a chip, a filter and a fade. What it was not was a fact:
-// every other field on a card is observed, and this one was an opinion that
-// went stale faster than the fade could hide it. Tags already group the work
-// you care about and the columns already say what is blocked.
-//
-// `priority` and `priority_at` are still on `task`. Dropping a column in SQLite
-// means rebuilding the largest table in the database, a migration already
-// recorded cannot be un-run, and nothing reads or writes these. They cost two
-// empty strings per row. See migration `0036_task_priority`.
+// Nothing sets a priority any more. The columns `priority` and `priority_at` stay on `task`, and scanTask still reads
+// both.
 
 // SetPinned marks a card as a fixture, or stops.
 func (s *Store) SetPinned(id string, on bool) error {
@@ -1622,23 +1454,11 @@ func (s *Store) SetPinned(id string, on bool) error {
 	})
 }
 
-// SetPinOrder writes the pinned bucket's order, given the ids in the order
-// they should appear.
+// SetPinOrder writes the pinned bucket's order, given the ids in the order they should appear. The whole list is one
+// transaction, because a drag changes the position of every card it passed.
 //
-// THE WHOLE LIST, IN ONE TRANSACTION. A drag moves one card and changes the
-// position of every card it passed, so the honest unit of work is the order
-// itself rather than one card's place in it. Sending a position per card would
-// be a request per row, each able to fail on its own, and a half-applied
-// reorder leaves the bucket in an arrangement nobody chose and nobody can
-// recognise as wrong.
-//
-// PINNED ROWS ONLY. An id that is not pinned, or not there at all, is skipped
-// rather than refused: refusing the whole reorder because one card was unpinned
-// in another tab a moment ago would be the board arguing with itself. Skipped
-// rather than written, because this also writes `rank`, which every view sorts
-// by. A card unpinned between the drag and the drop would otherwise have its
-// ordinary rank overwritten and move in its group. The board pins the dragged
-// card before it posts the order, so the card being dragged is never dropped.
+// An id that is not pinned, or not there, is skipped. It must not be written, because this also writes `rank`, which
+// every view sorts by. The board pins the dragged card before it posts the order.
 func (s *Store) SetPinOrder(ids []string) error {
 	return s.guard(func() error {
 		tx, err := s.db.Begin()
@@ -1646,14 +1466,7 @@ func (s *Store) SetPinOrder(ids []string) error {
 			return err
 		}
 		defer tx.Rollback()
-		// Writes RANK as well as pin_order, because rank is now the field every
-		// view sorts the pinned bucket by. The board's pinned bucket reads rank
-		// directly (see the pinned-order-fix, commit b7b6a8b), the strip used
-		// to read pin_order, and both used to fight: a drag in one view wrote
-		// one field and the other view sorted by the other. Writing both here
-		// makes this endpoint the single point where the pinned order changes,
-		// whichever view the drag started in. `pin_order` stays for the
-		// migration window; nothing reads it any more.
+		// `rank` is what every view sorts the pinned bucket by. `pin_order` is still written and nothing reads it.
 		for i, id := range ids {
 			if _, err := tx.Exec(
 				`UPDATE task SET pin_order = ?, rank = ? WHERE id = ? AND pinned = 1`,
@@ -1665,12 +1478,7 @@ func (s *Store) SetPinOrder(ids []string) error {
 	})
 }
 
-// NormalizeTags puts a set of tags into the one form everything else can rely
-// on: lower case, trimmed, no blanks, no duplicates, in order.
-//
-// Case folding matters more than it looks. "Lab" and "lab" as two groups is
-// the failure this feature would be judged on, and free text means both will
-// be typed.
+// NormalizeTags puts a set of tags into one form: lower case, trimmed, no blanks, no duplicates, in order.
 func NormalizeTags(in []string) []string {
 	seen := map[string]bool{}
 	out := []string{}
@@ -1685,7 +1493,11 @@ func NormalizeTags(in []string) []string {
 		}
 		// A link: or pr: tag is how a pasted link finds its card again, so it is never cut.
 		if len(t) > 40 && !strings.HasPrefix(t, "link:") && !strings.HasPrefix(t, "pr:") {
-			t = t[:40]
+			n := 40
+			for !utf8.RuneStart(t[n]) {
+				n--
+			}
+			t = t[:n]
 		}
 		seen[t] = true
 		out = append(out, t)
@@ -1733,12 +1545,8 @@ func (s *Store) Forget(id string) error {
 	})
 }
 
-// AppendEvent records one entry in a task's history.
-//
-// A session starting or ending also moves its work item, in the SAME
-// transaction as the event. Every exit path in the daemon writes its `exited`
-// event through here, so no exit path can forget the ledger, and a store that
-// cannot move the item cannot record the exit either. See ledger.go.
+// AppendEvent records one entry in a task's history. A session starting or ending also moves its work item, in the same
+// transaction, so no exit path can forget the ledger. See ledger.go.
 func (s *Store) AppendEvent(taskID, kind string, payload any) error {
 	if kind == EventExited || kind == EventLaunched {
 		return s.inTx(func(tx *Tx) error {
@@ -1752,13 +1560,9 @@ func (s *Store) AppendEvent(taskID, kind string, payload any) error {
 	return s.guard(func() error { return s.appendEvent(taskID, kind, payload) })
 }
 
-// appendEvent is the unguarded form, for use inside an existing guard.
-//
-// The event's id, timestamp and payload are resolved once here so every sink
-// records the same row. The hot sink is written synchronously and its error is
-// returned, which is what keeps the db path on the guard's retry-and-halt
-// posture. Cold sinks are then fed the same event best-effort: their Append
-// never fails a caller, so a slow or broken cold trail cannot fail a hook.
+// appendEvent is the unguarded form, for use inside an existing guard. The id, timestamp and payload are resolved once,
+// so every sink records the same row. The hot sink's error is returned. The cold sinks are best-effort and never fail a
+// caller.
 func (s *Store) appendEvent(taskID, kind string, payload any) error {
 	_, err := s.appendEventOn(s.db, taskID, kind, payload)
 	return err
@@ -1790,11 +1594,8 @@ func (s *Store) appendEventOn(q querier, taskID, kind string, payload any) (*Eve
 			err = s.hot.Append(taskID, e)
 		}
 		if err != nil {
-			// A CARD THAT IS NOT THERE IS AN ANSWER, NOT A BROKEN DISK. The event's
-			// foreign key refuses it, and `guard` halts the store on anything it
-			// does not know, so a timeline note naming a card that was never made
-			// or was removed halted the room (r-new-review-c184ae8c). Returned as
-			// no rows, which `guard` hands back and never halts on.
+			// The foreign key refuses an event on a card that is not there. Returned as no rows, because `guard` halts
+			// the store on an error it does not know.
 			if constraint(err) {
 				return nil, fmt.Errorf("no card %q to record %s on: %w", taskID, kind, sql.ErrNoRows)
 			}
@@ -1854,15 +1655,8 @@ func (s *Store) Events(taskID string, limit int) ([]*Event, error) {
 	return out, err
 }
 
-// HistoryRolledOff reports whether older events for a card have rolled off the
-// db hot window, so the board can say "history rolled off" rather than pretend
-// the retained window is the whole story.
-//
-// The signal is exact and needs no extra bookkeeping: every card is born with a
-// `created` event, which is its oldest, so the roll-off deletes it first. A card
-// that has events but no `created` event has therefore lost older history to the
-// window. The bound only applies when an operator sets it, so under the default
-// this is always false.
+// HistoryRolledOff reports whether older events for a card have rolled off the db hot window. A card's `created` event
+// is its oldest, so a card with events and no `created` has lost history.
 func (s *Store) HistoryRolledOff(taskID string) (bool, error) {
 	var rolled bool
 	err := s.guard(func() error {
@@ -1893,18 +1687,10 @@ func (s *Store) ColdOnlyKinds() []string {
 
 var _ = time.Time{}
 
-// Archive takes cards off the board without forgetting them.
+// Archive takes cards off the board without forgetting them. Prune deletes.
 //
-// The counterpart to Prune. Prune deletes, which is right when a human presses
-// `clear` and says so, and wrong as something that happens on a timer: a card
-// and its audit log are the only account of what a session ran and what it was
-// allowed to do, and a board that discards that a minute after a session ends
-// cannot answer what has been running this week.
-//
-// Same rules as Prune about what may be taken, for the same reason: shelving
-// says the work is coming back. A card a failure killed is coming back too, so a
-// live card nobody closed stays (see LiveCards), and so does a pinned card, one with a queued restart wake and one with
-// a resume id.
+// It skips a live card nobody closed (see LiveCards), a pinned card, one with a queued restart wake and one with a
+// resume id.
 func (s *Store) Archive(olderThan time.Duration, statuses ...string) (int, error) {
 	want := statuses
 	if len(want) == 0 {
@@ -1948,10 +1734,6 @@ func (s *Store) Archive(olderThan time.Duration, statuses ...string) (int, error
 }
 
 // ListArchived is every card that has left the board, newest first.
-//
-// The whole history of what has ever run here, which is a different question
-// from what the board answers and deserves its own way in rather than a filter
-// on the board's.
 func (s *Store) ListArchived(limit int) ([]*Task, error) {
 	if limit <= 0 {
 		limit = 500
@@ -1977,11 +1759,9 @@ func (s *Store) ListArchived(limit int) ([]*Task, error) {
 	return out, err
 }
 
-// WireNameHeld reports whether any card, archived or done included, already has
-// this wire name. Register matches on it at every status, so a launch that hands
-// out a held name gets that card back. The name is qualified as Register does.
-// A storage failure is returned, not answered: the guard has already halted the
-// daemon, and a caller that read it as "held" would keep asking forever.
+// WireNameHeld reports whether any card, archived or done included, already has this wire name. Register matches on it
+// at every status, so a launch that hands out a held name gets that card back. A storage failure is returned, because a
+// caller that read it as "held" would keep asking forever.
 func (s *Store) WireNameHeld(name string) (bool, error) {
 	name = s.Qualify(name)
 	err := s.guard(func() error {

@@ -5,15 +5,10 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// auditLog is the operational audit log the hub serves, over the hub's own
-// store. It is what keeps `internal/link` from ever learning the hub has a
-// database: the proxy holds the interface, this holds the SQLite.
+// auditLog is the operational audit log the hub serves, over the hub's store, so `internal/link` needs no database.
 type auditLog struct{ store *hubstore.Store }
 
-// Record writes one operational line. A room name is resolved to the hub's
-// record so the row carries its id, and a name that no longer resolves still
-// gets a named line rather than being dropped, which is the detach-for-a-room-
-// forced-out case this log exists for.
+// Record writes one operational line. A room name that no longer resolves still gets a line.
 func (a auditLog) Record(room, kind, detail string) {
 	var r *hubstore.Room
 	if room != "" {

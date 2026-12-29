@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/hubstore"
+	"github.com/dovholuknf/atrium/internal/store"
 )
 
 type remindRig struct {
@@ -60,7 +62,7 @@ func (x *remindRig) open() {
 		x.t.Fatal(err)
 	}
 	st.SetClock(func() time.Time { return x.now })
-	x.t.Cleanup(func() { st.Close() })
+	x.t.Cleanup(func() { _ = st.Close() })
 	x.st = st
 	g := NewGrowler(testGrowlStore{st})
 	x.h = &Reminders{Store: st, Growler: func() *Growler { return g }, Deliver: remindDeliverer{x}, Now: func() time.Time { return x.now }}
@@ -125,7 +127,7 @@ func TestAReminderSurvivesAHubRestart(t *testing.T) {
 	if code, out := x.post(map[string]any{"action": "set", "room": "alpha", "card": "c1", "in": "4h", "text": "check the deploy"}); code != 200 {
 		t.Fatalf("set: %d %v", code, out)
 	}
-	x.st.Close()
+	_ = x.st.Close()
 	x.now = x.now.Add(5 * time.Hour)
 	x.open()
 	x.h.Pass(context.Background())
@@ -222,5 +224,166 @@ func TestALongReminderFiresWholeAndAnOversizeOneIsRefused(t *testing.T) {
 	code, out := x.post(map[string]any{"action": "set", "room": "alpha", "card": "c1", "in": "1d", "text": strings.Repeat("x", remindTextMax+1)})
 	if code != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(out), "8000") {
 		t.Fatalf("oversize: %d %v", code, out)
+	}
+}
+
+func TestAnIntervalReminderFiresEachTimeAndListsItsNextTime(t *testing.T) {
+	x := newRemindRig(t)
+	code, out := x.post(map[string]any{"action": "set", "room": "alpha", "card": "c1", "every": "30m", "text": "watch it"})
+	if code != http.StatusOK {
+		t.Fatalf("set: %d %v", code, out)
+	}
+	for i := 1; i <= 3; i++ {
+		x.now = x.now.Add(31 * time.Minute)
+		x.h.Pass(context.Background())
+		if rows := x.live(); len(rows) != i {
+			t.Fatalf("run %d: live %d, want %d", i, len(rows), i)
+		}
+	}
+	_, list := x.post(map[string]any{"action": "list", "room": "alpha", "card": "c1"})
+	rs, _ := list["reminders"].([]any)
+	if len(rs) != 1 || rs[0].(map[string]any)["every_seconds"] != float64(1800) {
+		t.Fatalf("list %v", list)
+	}
+	due, _ := time.Parse(time.RFC3339, rs[0].(map[string]any)["due_at"].(string))
+	if !due.After(x.now) || due.Sub(x.now) > 30*time.Minute {
+		t.Fatalf("next %v, now %v", due, x.now)
+	}
+	id := rs[0].(map[string]any)["id"].(string)
+	if _, out := x.post(map[string]any{"action": "cancel", "room": "alpha", "card": "c1", "id": id}); out["removed"] != float64(1) {
+		t.Fatalf("cancel: %v", out)
+	}
+	x.now = x.now.Add(2 * time.Hour)
+	x.h.Pass(context.Background())
+	if rows := x.live(); len(rows) != 3 {
+		t.Fatalf("a cancelled repeat rang: %d", len(rows))
+	}
+}
+
+func TestACronReminderFiresDailyInTheZoneAndOnceAfterAMissedStretch(t *testing.T) {
+	x := newRemindRig(t)
+	zone := time.FixedZone("est", -5*3600)
+	x.h.Zone = zone
+	x.now = time.Date(2026, 12, 25, 12, 0, 0, 0, zone).UTC()
+	if code, out := x.post(map[string]any{"action": "set", "room": "alpha", "card": "c1", "cron": "30 7 * * *", "text": "count"}); code != 200 {
+		t.Fatalf("set: %d %v", code, out)
+	}
+	rs, _ := x.st.ReminderPendingOf("alpha~c1")
+	if want := time.Date(2026, 12, 26, 7, 30, 0, 0, zone); len(rs) != 1 || !rs[0].DueAt.Equal(want) {
+		t.Fatalf("first due %+v, want %v", rs, want)
+	}
+	x.now = time.Date(2026, 12, 26, 7, 31, 0, 0, zone).UTC()
+	x.h.Pass(context.Background())
+	if len(x.live()) != 1 {
+		t.Fatalf("live %d", len(x.live()))
+	}
+	// the hub is down for three days: one run on return, then the next day's slot
+	_ = x.st.Close()
+	x.now = time.Date(2026, 12, 29, 9, 0, 0, 0, zone).UTC()
+	x.open()
+	x.h.Zone = zone
+	x.h.Pass(context.Background())
+	x.h.Pass(context.Background())
+	if len(x.live()) != 2 {
+		t.Fatalf("a missed stretch fired %d times", len(x.live())-1)
+	}
+	rs, _ = x.st.ReminderPendingOf("alpha~c1")
+	if want := time.Date(2026, 12, 30, 7, 30, 0, 0, zone); len(rs) != 1 || !rs[0].DueAt.Equal(want) {
+		t.Fatalf("next due %+v, want %v", rs, want)
+	}
+}
+
+func TestARepeatIsRefusedWhenMalformedOrMixed(t *testing.T) {
+	x := newRemindRig(t)
+	for name, body := range map[string]map[string]any{
+		"every too short": {"every": "30s"},
+		"every nonsense":  {"every": "often"},
+		"cron 4 fields":   {"cron": "30 7 * *"},
+		"cron range":      {"cron": "61 7 * * *"},
+		"every and in":    {"every": "1h", "in": "1h"},
+		"cron and every":  {"every": "1h", "cron": "* * * * *"},
+	} {
+		body["action"], body["room"], body["card"], body["text"] = "set", "alpha", "c1", "x"
+		if code, out := x.post(body); code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: %d %v", name, code, out)
+		}
+	}
+}
+
+func TestCronNextReadsStepsRangesListsAndEitherDayField(t *testing.T) {
+	utc := time.UTC
+	at := func(s string) time.Time { v, _ := time.Parse("2006-01-02 15:04", s); return v }
+	for _, tc := range []struct{ expr, from, want string }{
+		{"*/15 * * * *", "2026-12-25 07:14", "2026-12-25 07:15"},
+		{"0 9-17/4 * * 1-5", "2026-12-25 10:00", "2026-12-25 13:00"},
+		{"0 0 1,15 * *", "2026-12-25 00:00", "2027-01-01 00:00"},
+		{"0 12 13 * 5", "2026-12-25 12:00", "2027-01-01 12:00"},
+		{"30 7 * * 7", "2026-12-25 08:00", "2026-12-27 07:30"},
+	} {
+		c, err := parseRemindCron(tc.expr)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.expr, err)
+		}
+		if got := c.next(at(tc.from), utc); !got.Equal(at(tc.want)) {
+			t.Fatalf("%s from %s: %v, want %s", tc.expr, tc.from, got, tc.want)
+		}
+	}
+}
+
+func TestARepeatSetThroughTheRoomAPIComesBackInListWithItsScheduleAndNextTime(t *testing.T) {
+	x := newRemindRig(t)
+	st, err := store.Open(filepath.Join(t.TempDir(), "atrium.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	task, _, err := st.Register(store.Observed{WireName: "alpha", Worktree: filepath.ToSlash(t.TempDir()), Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := api.New(st)
+	srv.HubCall = func(_ context.Context, _, _, _ string, body json.RawMessage) (int, json.RawMessage, string) {
+		in := map[string]any{}
+		_ = json.Unmarshal(body, &in)
+		in["room"] = "alpha"
+		code, out := x.post(in)
+		raw, _ := json.Marshal(out)
+		return code, raw, ""
+	}
+	h := srv.Handler()
+	ask := func(body map[string]any) map[string]any {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/tasks/"+task.ID+"/remind", bytes.NewReader(raw)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%v: %d %s", body, rec.Code, rec.Body.String())
+		}
+		out := map[string]any{}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out
+	}
+	ask(map[string]any{"action": "set", "every": "30m", "text": "watch"})
+	ask(map[string]any{"action": "set", "cron": "30 7 * * *", "text": "count"})
+	rs, _ := ask(map[string]any{"action": "list"})["reminders"].([]any)
+	if len(rs) != 2 {
+		t.Fatalf("list %v", rs)
+	}
+	seen := map[string]bool{}
+	for _, r := range rs {
+		m := r.(map[string]any)
+		due, _ := time.Parse(time.RFC3339, fmt.Sprint(m["due_at"]))
+		if !due.After(x.now) {
+			t.Fatalf("no next time: %v", m)
+		}
+		switch {
+		case m["every_seconds"] == float64(1800):
+			seen["every"] = due.Equal(x.now.Add(30 * time.Minute))
+		case m["cron"] == "30 7 * * *":
+			seen["cron"] = true
+		}
+	}
+	if !seen["every"] || !seen["cron"] {
+		t.Fatalf("schedules lost on the way: %v", rs)
 	}
 }

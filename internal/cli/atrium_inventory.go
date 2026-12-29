@@ -10,31 +10,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// Every room this hub knows about, whether or not it is answering.
-//
-// ── the one place the two halves meet ───────────────────
-//
-// The record is durable and is the hub's own truth: which rooms exist, what
-// they are called, how they connect, which are on their way out. The connection
-// list is a set of sockets in this process and is true only right now.
-//
-// They are joined HERE and nowhere else, so nothing downstream has to remember
-// which half it is looking at. `internal/link` holds the sockets and knows
-// nothing about a database. `internal/hubstore` holds the record and knows
-// nothing about a socket. This file is the seam, and it is the whole reason
-// both of those stayed ignorant of each other.
-//
-// ── and the direction of the join ───────────────────────
-//
-// THE RECORD IS THE LIST. Every room that exists appears, in name order, and a
-// room's liveness is a field on it. Not the other way round: starting from what
-// is attached and looking up records would silently drop a room nobody has
-// dialled in yet, which is the one the durable list exists for.
-//
-// A room that is attached with no record cannot happen, because the hub refuses
-// it at attach and lets it go on the next beat if its record goes. If it did
-// happen it would be a bug worth seeing rather than a row to draw, so nothing
-// here invents one.
+// Every room this hub knows about, whether or not it is answering: the durable record joined to the live connections.
 type inventory struct {
 	store *hubstore.Store
 	hub   *conn.Hub
@@ -60,22 +36,24 @@ func (i inventory) Known() ([]link.Known, error) {
 			Version: r.Version, ClearedAt: r.ClearedAt,
 			ExpectedOffline: r.ExpectedOfflineAt != nil, ExpectedOfflineNote: r.ExpectedOfflineNote,
 			ExpectedOfflineBy: r.ExpectedOfflineBy, ExpectedOfflineAt: r.ExpectedOfflineAt,
+			Draining: r.DrainingAt != nil, DrainingBy: r.DrainingBy, DrainingAt: r.DrainingAt,
+		}
+		if r.DrainingAt != nil {
+			if n, err := i.store.CardCountLeft(r.ID); err == nil {
+				k.CardsLeft = n
+			}
 		}
 		if a, ok := live[fold(r.Name)]; ok {
 			k.Attached = true
 			since := a.Since
 			k.Since = &since
-			// HOW IT IS ATTACHED RIGHT NOW, beside how it was added.
 			k.Via, k.Fallback, k.Starved = a.Via, a.Fallback, a.Starved
 			k.RemoteAccess = a.RemoteAccess
 			k.LoginNeeded = a.LoginNeeded
 			k.DiskLow = a.DiskLow
 			k.HostRunaway = a.HostRunaway
 			k.Paths = conn.MergePaths(a.Paths, i.hub.Listeners())
-			// PREFERRED OVER WHAT IS WRITTEN DOWN, because a live connection is
-			// telling us right now and the record is what it said last time.
-			// This is the only direction that rule runs in: the observed fields
-			// take the fresher answer, and the hub's own name never does.
+			// A live connection is fresher than the record. The hub's own name for the room never changes this way.
 			if a.Host != "" {
 				k.SelfName, k.Host = a.Host, a.Host
 			}
@@ -83,10 +61,7 @@ func (i inventory) Known() ([]link.Known, error) {
 				k.Version = a.Version
 			}
 		}
-		// A CACHED COUNT IS ONLY WORTH SHOWING FOR A ROOM THAT IS NOT HERE.
-		// An attached room answers for itself, every time, and a remembered
-		// number beside a live one is the third state decision 15 exists to
-		// rule out.
+		// A remembered count is only for a room that is not attached.
 		if !k.Attached {
 			if t, ok := i.hub.RestartingSince(r.Name); ok {
 				k.RestartingAt = &t
@@ -103,14 +78,7 @@ func (i inventory) Known() ([]link.Known, error) {
 	return out, nil
 }
 
-// MarkRoom puts a room on its way out, or takes the mark back off.
-//
-// THE ONLY CHANGE THE BOARD CAN MAKE TO A ROOM, and that is deliberate.
-// Marking destroys nothing, starts no new cards, leaves everything running
-// alone, and is one click to undo. Adding a room, replacing its join string and
-// forgetting one are all things somebody does at a terminal on the hub, because
-// atrium has no login and a board reachable over an overlay must not be a way
-// to enrol a machine that runs agents. See `Inventory` in internal/link.
+// MarkRoom puts a room on its way out, or takes the mark off. Nothing running stops.
 func (i inventory) MarkRoom(name string, marked bool) error {
 	r, err := i.store.ByName(name)
 	if err != nil {
@@ -129,16 +97,17 @@ func (i inventory) ExpectOffline(name string, on bool, note string) error {
 	return i.store.SetExpectedOfflineBy(r.ID, on, note, "the board")
 }
 
-// ForgetRoom drops a room's durable record.
-//
-// FORGET, NOT BAN, and the store's Force is the honest name for it: the record
-// and its cached cards and its secret go, the machine is left holding whatever
-// it had, and a room that dials in again is written down fresh. `Force` rather
-// than `Remove` because Remove insists on the mark-clear-confirm ceremony a
-// terminal operator goes through, and forgetting a stale or duplicate row from
-// the picker is exactly the case where none of that has happened and there is
-// nothing to wait for. The caller in internal/link has already refused an
-// attached room, which is the one guard that matters here. See `Inventory`.
+// DrainRoom puts a room into drain, or takes it out. Nothing on it stops.
+func (i inventory) DrainRoom(name string, on bool) error {
+	r, err := i.store.ByName(name)
+	if err != nil {
+		return knownRooms(i.store, name, err)
+	}
+	return i.store.SetDraining(r.ID, on, "the board")
+}
+
+// ForgetRoom drops a room's durable record, cached cards and secret. Not a ban. Force, because Remove insists on the
+// mark and confirm steps.
 func (i inventory) ForgetRoom(name string) error {
 	r, err := i.store.ByName(name)
 	if err != nil {
@@ -148,12 +117,7 @@ func (i inventory) ForgetRoom(name string) error {
 	return i.store.Force(r.ID, "forgotten from the board")
 }
 
-// Remembered is what a room last said it was holding.
-//
-// THE ONLY PLACE THE CACHE IS READ, and the caller is responsible for only
-// asking about a room that is not answering. That rule cannot be enforced here:
-// this package cannot see a socket either, and the check that matters is made
-// where the live list is, which is where the question is asked.
+// Remembered is what a room last said it was holding. Only ask about a room that is not answering.
 func (i inventory) Remembered(name string) ([]conn.CardState, error) {
 	r, err := i.store.ByName(name)
 	if err != nil {
@@ -182,9 +146,8 @@ func (i inventory) SetHubSkin(name string) error { return i.store.SetHubSkin(nam
 func (i inventory) HubCardColors() (cardcolors.Colors, error)  { return i.store.HubCardColors() }
 func (i inventory) SetHubCardColors(c cardcolors.Colors) error { return i.store.SetHubCardColors(c) }
 
-// BoardAuto and SetBoardAuto are the board-wide auto-approve flag, held by the
-// hub and enforced hub-side on the permission relay. Board policy, so the hub's
-// to hold, the same as the skin. See `internal/link/autoapprove.go`.
+// BoardAuto and SetBoardAuto are the board-wide auto-approve flag, enforced on the permission relay. See
+// internal/link/autoapprove.go.
 func (i inventory) BoardAuto() (bool, *time.Time, error) { return i.store.BoardAuto() }
 func (i inventory) SetBoardAuto(on bool, until *time.Time) error {
 	return i.store.SetBoardAuto(on, until)

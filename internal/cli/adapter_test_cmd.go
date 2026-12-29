@@ -20,10 +20,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The conformance kit for runner contract v1, `docs/runtime/runner-contract.md`.
-//
-// A fake room answers on a loopback port and ATRIUM_LOCATION points at it. The adapter is run once per scenario and
-// has to leave the session alive and the exit code 0 whatever the room does: answer, refuse, hang or talk garbage.
+// The conformance kit for docs/runtime/runner-contract.md. The adapter runs once per scenario against a fake room, and
+// must exit 0 whether the room answers, refuses, hangs or talks garbage.
 
 const (
 	scenarioOK      = "ok"
@@ -188,7 +186,7 @@ func (k adapterKit) runScenario(sc string) scenarioResult {
 		res.faults = append(res.faults, err.Error())
 		return res
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	loc := filepath.Join(dir, "location.json")
 	b, _ := json.Marshal(map[string]string{"agent": room.srv.URL, "board": room.srv.URL})
 	if err := os.WriteFile(loc, b, 0o600); err != nil {

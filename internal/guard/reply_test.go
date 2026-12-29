@@ -112,3 +112,69 @@ func TestReplyCheckThatPanicsFailsOpen(t *testing.T) {
 		t.Errorf("a tool call must still fail closed: %+v", d)
 	}
 }
+
+func TestBuiltinReplyEndingOnAPromiseIsBlocked(t *testing.T) {
+	rs, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{
+		"Item 4 done.\n\nNext is item 5: the enrollment path. I'm reading that enrollment path now.",
+		"Gap 2 is fixed.\n\nNext I fix gap 1, then refresh the scenario preview for all paths.",
+		"Picking the docs back up now, which is what you actually want shipped.",
+		"Which port? I took 80.\n\nThe open questions are settled.\r\n\r\n**Next, I** fix gap 1.\r\n",
+	} {
+		if d := rs.Evaluate(replyIn(text), env0); d.Action != "deny" || d.Rule != "reply-ends-on-promise" {
+			t.Errorf("%q: got %+v", text, d)
+		}
+	}
+}
+
+func TestBuiltinReplyThatWaitsOrAsksIsLeftAlone(t *testing.T) {
+	rs, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{
+		"Done.\n\n## Open Questions\n\n- Which port?",
+		"The worker is running. I'm waiting for the worker now.",
+		"Next is the board. Press Join and say what you see.",
+		"All landed.",
+	} {
+		if d := rs.Evaluate(replyIn(text), env0); d.Action != "" {
+			t.Errorf("%q: got %+v", text, d)
+		}
+	}
+}
+
+// A promise earlier in a reply that ends on a question or on something else is not the end of the turn.
+func TestBuiltinPromiseBeforeTheEndIsLeftAlone(t *testing.T) {
+	rs, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const promise = "Next, I remove Python from the image.\n\n"
+	for _, text := range []string{
+		promise + "Open Questions:\n\n---\n\n1. Remove Python and pip in this change (recommended)?\n2. Bump the tag?",
+		promise + "## Open Questions\n\n1. (a) squash (recommended) or (b) rebase? Both work.",
+		"**Open Questions:**\r\n\r\n1. Squash?\r\n\r\nNext, I land it.",
+		promise + "Shall I go on?",
+		"Next, I remove Python. **Shall I?**",
+		promise + "The image builds and its tests pass.",
+	} {
+		if d := rs.Evaluate(replyIn(text), env0); d.Action != "" {
+			t.Errorf("%q: got %+v", text, d)
+		}
+	}
+}
+
+func TestBuiltinPromiseReasonDoesNotPushPastAQuestion(t *testing.T) {
+	rs, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := rs.Evaluate(replyIn("Done.\n\nNext, I fix gap 1."), env0)
+	if !strings.Contains(d.Reason, "'Next, I'") || !strings.Contains(d.Reason, "If nothing waits on the human's answer") {
+		t.Errorf("reason: %q", d.Reason)
+	}
+}

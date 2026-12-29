@@ -36,7 +36,7 @@ func TestKeyscanReadsTheBannerAndTheHostKeyAndNeverAuthenticates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -44,7 +44,7 @@ func TestKeyscanReadsTheBannerAndTheHostKeyAndNeverAuthenticates(t *testing.T) {
 				return
 			}
 			go func() {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _, _, _ = ssh.NewServerConn(c, cfg)
 			}()
 		}
@@ -69,7 +69,9 @@ func TestKeyscanOfAClosedPortSaysWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
 	sc, err := OSEnv{}.Keyscan(context.Background(), "127.0.0.1", port)
 	if err == nil || len(sc.Keys) != 0 || sc.Banner != "" {
 		t.Fatalf("%+v %v", sc, err)

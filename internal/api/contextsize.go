@@ -29,7 +29,7 @@ const (
 	LimitFromCard    = "card"
 	LimitFromHub     = "hub"
 	LimitFromDefault = "default"
-	// LimitFromRunner is a limit the runner's own compaction point cut down. See RunnerCeilingK.
+	// LimitFromRunner is a limit the runner's own compaction point cut down. See runnerCeilingK.
 	LimitFromRunner = "runner"
 )
 
@@ -37,12 +37,8 @@ const (
 // does not or atrium cannot tell. Supplied by the daemon, which can read the machine's Claude Code settings.
 var RunnerCompactAtK func(t *store.Task) int
 
-// RunnerCeilingK is the most a card's limit may be, in thousands of tokens, or 0 for no ceiling. Atrium wants
-// the runner's compaction to land 10 percent AFTER its own cycle point (autocompactK in the daemon), so the
-// ceiling is the runner's compaction point less that 10 percent. A runner that compacts at 220k gives 200k.
-func RunnerCeilingK(t *store.Task) int { return runnerCeilingK(RunnerCompactAtK, t) }
-
-// runnerCeilingK is RunnerCeilingK for the compaction point `compactAtK` reads.
+// runnerCeilingK is the most a card's limit may be, in thousands of tokens, or 0 for none: the runner's compaction
+// point (`compactAtK`) less 10 percent, so atrium cycles first.
 func runnerCeilingK(compactAtK func(*store.Task) int, t *store.Task) int {
 	if compactAtK == nil || t == nil {
 		return 0
@@ -114,10 +110,8 @@ func contextLimitWith(st *store.Store, t *store.Task, compactAtK func(*store.Tas
 	return out
 }
 
-// ContextLimitFor is the context limit in force for a card, in thousands of tokens, and which layer it came
-// from: the card's own, else the hub's limit for its harness, else the built-in one, and never above the
-// runner's ceiling (then the layer is "runner"). A harness with no entry whose command is claude takes the
-// `claude` entry. Zero means the card has no limit and never cycles.
+// ContextLimitFor is a card's context limit in thousands of tokens and the layer it came from: the card, the hub,
+// built-in, or the runner's ceiling. Zero means it never cycles.
 func ContextLimitFor(st *store.Store, t *store.Task) (int, string) {
 	l := ContextLimitOf(st, t)
 	return l.K, l.From
@@ -154,8 +148,6 @@ func contextCycleView(st *store.Store, out map[string]any) {
 }
 
 // ContextSizeOf returns a card's context size as the board draws it, or nil.
-// Supplied by the daemon, which reads it from the card's transcript and holds
-// it in memory. Never stored. See docs/runtime/activity-design.md.
 var ContextSizeOf func(taskID string) any
 
 // AutocompactOf returns a card's context limit and runner compaction window, or nil.

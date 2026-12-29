@@ -1,15 +1,12 @@
-// u-001 phase 1: drive every screen of the board and of /m at two phone sizes, by touch, and write down what does
-// not fit. Screenshots go to build.claude/u001-shots/ (JPEG, out of the repo) and the measurements to a JSON
-// report. The few shots the audit cites are copied into docs/backlog/ui/img/u-001/ by hand. Nothing here changes
-// the board: it is the evidence behind docs/backlog/ui/u-001-audit.md.
+// Drive every screen of the board and of /m at two phone sizes, by touch, and write down what does not fit. Screenshots
+// go to build.claude/u001-shots/ and the measurements to a JSON report. See docs/backlog/ui/u-001-audit.md.
 //
 //   NODE_PATH=<dir with playwright> node scripts/audit-phone-u001.js [report.json]
 //
-// U001_SHOTS moves the shots. U001_ONLY=card-menu,questions runs only the named steps (the page still loads),
-// and U001_WIDTH=390 only that width, which is how one gap is re-driven without the whole four minutes.
+// U001_SHOTS moves the shots. U001_ONLY=card-menu,questions runs only the named steps, and U001_WIDTH=390 only that
+// width.
 //
-// It serves the concatenated board from board-source.js and the /m page off disk, with every endpoint mocked, the
-// same way scripts/test-board-headless.js does. No atrium process is involved.
+// It serves the concatenated board from board-source.js and the /m page off disk, with every endpoint mocked.
 
 const http = require("http");
 const fs = require("fs");
@@ -205,10 +202,9 @@ function fakeSock() {
   Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
 }
 
-// ── the measurements, run in the page ─────────────────────────────────────────────────────────────────────────
-// Everything visible and interactive inside `scope` (or the page). A target is small under 44px on either side.
-// Inline links inside running text are exempt, as WCAG 2.5.8 exempts them. Occluded controls (under a dialog or
-// a sheet) are skipped by asking elementFromPoint who is on top at the centre.
+// Measures everything visible and interactive inside `scope` (or the page). A target is small under 44px on either
+// side. Inline links inside running text are exempt, as WCAG 2.5.8 exempts them. A control under a dialog or a sheet is
+// skipped, by asking elementFromPoint who is on top at the centre.
 function scan(scope) {
   const W = innerWidth, H = innerHeight;
   const root = scope ? document.querySelector(scope) : document.body;
@@ -296,9 +292,8 @@ function scan(scope) {
   };
 }
 
-// Controls that appear only on hover. Every :hover rule that raises opacity, visibility or display, turned back into
-// its resting selector and asked of the page: an element that exists, has a box, and is invisible at rest on a
-// phone is an affordance a thumb never finds.
+// Controls that appear only on hover, which a thumb never finds. Every :hover rule that raises opacity, visibility or
+// display is turned back into its resting selector and asked of the page.
 function hoverOnly() {
   const out = [];
   const walk = rules => {
@@ -637,7 +632,7 @@ async function board(browser, vp) {
     await shoot(p, "launch-scrolled");
     await p.evaluate(() => { const b = document.querySelector("#launch .dlg-body"); if (b) b.scrollTop = 0; });
     await keyboard(p, "launch-cwd", "#l-cwd", "#l-go");
-    // The first instruction is always shown (u-005).
+    // The first instruction is always shown.
     await settle(p);
     const pr = await p.$("#l-prompt");
     if (pr && await pr.isVisible()) await keyboard(p, "launch-prompt", "#l-prompt", "#l-go");

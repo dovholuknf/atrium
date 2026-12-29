@@ -24,7 +24,7 @@ func aThrowaway(t *testing.T, d *Daemon) *store.Task {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(filepath.FromSlash(dir)) })
+	t.Cleanup(func() { _ = os.RemoveAll(filepath.FromSlash(dir)) })
 	if err := os.WriteFile(filepath.Join(filepath.FromSlash(dir), "notes.md"),
 		[]byte("an hour of work\n"), 0o600); err != nil {
 		t.Fatal(err)

@@ -72,7 +72,7 @@ func TestAnEmptyRunnerResolvesOnTheRoomToTheOnlyOneOnPath(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	throwawayPath(t, "codex")
 	d.hk.runnerFound = processPathRunner
@@ -110,7 +110,7 @@ func TestAnEmptyRunnerWithNoRunnerOnPathIsRefusedByTheRoom(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	throwawayPath(t)
 	d.hk.runnerFound = processPathRunner

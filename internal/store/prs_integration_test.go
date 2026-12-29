@@ -52,13 +52,15 @@ func TestTheDefaultRecipeIsSeededOnceAndStaysDeleted(t *testing.T) {
 	if err := first.DeletePRRecipe("default"); err != nil {
 		t.Fatal(err)
 	}
-	first.Close()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	second, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Close()
+	defer func() { _ = second.Close() }()
 	if _, err := second.PRRecipeByName("default"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("the deleted default came back: %v", err)
 	}
@@ -171,7 +173,9 @@ func TestPRCountsHasEveryKey(t *testing.T) {
 		t.Fatalf("%v %v", err, counts)
 	}
 	p := newTestPR(t, st, "")
-	st.SetPRState(p.ID, PRReady, "", "")
+	if _, err := st.SetPRState(p.ID, PRReady, "", ""); err != nil {
+		t.Fatal(err)
+	}
 	counts, _ = st.PRCounts()
 	if counts[PRReady] != 1 || counts[PRQueued] != 0 || len(counts) != 6 {
 		t.Fatalf("%v", counts)
@@ -366,7 +370,9 @@ func TestMovePRRefusesAWrongStateWithoutHaltingTheStore(t *testing.T) {
 	if got, _ := st.PRByID(p.ID); got.State != PRRunning {
 		t.Fatalf("a refused reset changed the row: %+v", got)
 	}
-	st.SetPRState(p.ID, PRFailed, "", "boom")
+	if _, err := st.SetPRState(p.ID, PRFailed, "", "boom"); err != nil {
+		t.Fatal(err)
+	}
 	if got, err := st.ResetPR(p.ID, "", PRFailed, PRAborted); err != nil || got.State != PRQueued {
 		t.Fatalf("%v %+v", err, got)
 	}
@@ -381,12 +387,16 @@ func TestLivePRFindsTheRunningReviewOfAPullRequest(t *testing.T) {
 	p := newTestPR(t, st, "")
 	// The fetch step moves the run off its pending folder.
 	dir, _ := st.RunFolder("openziti", "tlsuv", 378, "ad5ddf4")
-	st.SetPRFetched(p.ID, "ad5ddf4", "t", "a", dir)
+	if _, err := st.SetPRFetched(p.ID, "ad5ddf4", "t", "a", dir); err != nil {
+		t.Fatal(err)
+	}
 	got, err := st.LivePR("github.com", "openziti", "tlsuv", 378)
 	if err != nil || got == nil || got.ID != p.ID {
 		t.Fatalf("%v %v", err, got)
 	}
-	st.SetPRState(p.ID, PRReady, "", "")
+	if _, err := st.SetPRState(p.ID, PRReady, "", ""); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ := st.LivePR("github.com", "openziti", "tlsuv", 378); got != nil {
 		t.Fatal("a ready review is not live")
 	}

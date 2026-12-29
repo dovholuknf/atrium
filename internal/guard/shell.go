@@ -8,11 +8,8 @@ import (
 	"unicode/utf16"
 )
 
-// The shell model every rule reads. Bash and PowerShell are parsed into the
-// same thing, so a rule is written once and sees what the shell would run
-// rather than the text that was typed: a word inside quotes is an argument,
-// `2>&1` is a redirection and never a branch name, and `;` inside a sed
-// expression is part of an argument.
+// The shell model every rule reads. Bash and PowerShell are parsed into the same thing, so a rule is written once and
+// sees what the shell would run: a word inside quotes is an argument, and `2>&1` is a redirection.
 
 // Word is one argument as the shell would pass it. Dyn means part of it is only
 // known when the shell runs (a variable, a substitution), so Lit is a guess.
@@ -184,6 +181,12 @@ var plainWrappers = map[string]bool{
 	"command": true, "exec": true, "nohup": true, "builtin": true, "sudo": true, "time": true,
 }
 
+var wrapperValueOpts = map[string]map[string]bool{
+	"sudo": {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true},
+	"env":  {"-u": true, "-C": true, "-S": true},
+	"exec": {"-a": true},
+}
+
 var shellNames = map[string]string{
 	"bash": "bash", "sh": "bash", "zsh": "bash", "dash": "bash", "ksh": "bash",
 	"pwsh": "pwsh", "powershell": "pwsh",
@@ -199,11 +202,17 @@ func unwrap(c *Cmd) (inner *Cmd, ok bool) {
 	case plainWrappers[name]:
 		skip = 0
 		for skip < len(args) && strings.HasPrefix(args[skip].Lit, "-") {
+			if wrapperValueOpts[name][args[skip].Lit] {
+				skip++
+			}
 			skip++
 		}
 	case name == "env":
 		skip = 0
 		for skip < len(args) && (strings.HasPrefix(args[skip].Lit, "-") || strings.Contains(args[skip].Lit, "=")) {
+			if wrapperValueOpts[name][args[skip].Lit] {
+				skip++
+			}
 			skip++
 		}
 	case name == "nice":
@@ -267,7 +276,7 @@ func innerScript(c *Cmd) (src, shell string, ok bool) {
 		return join(args), "pwsh", len(args) > 0
 	case "cmd":
 		for i, w := range args {
-			if l := strings.ToLower(w.Lit); l == "/c" || l == "/k" {
+			if l := strings.ToLower(w.Lit); l == "/c" || l == "//c" || l == "/k" || l == "//k" {
 				return join(args[i+1:]), "pwsh", true
 			}
 		}

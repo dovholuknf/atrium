@@ -1,16 +1,15 @@
-# The permission gate for a room, run from THIS side over ssh: ONE gate, atrium's own.
+# The permission gate for a room, run from this side over ssh.
 #
 #   pwsh -File scripts\room-gate.ps1 m1mini -Check
 #   pwsh -File scripts\room-gate.ps1 m1mini
 #   pwsh -File scripts\room-gate.ps1 sg3 -Target user@host
 #   pwsh -File scripts\room-gate.ps1 x -Local <a .claude folder>      # this machine, no ssh. The tests use it
 #
-# THE GATE IS `atrium hook --event permission`, registered in ~/.claude/settings.json by atrium's own hooks install. The
-# dotfiles script ~/.claude/hooks/atrium-perm-hook.ps1 is the gate it replaced, and atrium's hooks are the superset. With
-# both registered every tool call asks the human twice (TwoGates), so this script never installs the script. It takes it
-# out.
+# The gate is `atrium hook --event permission`, registered in ~/.claude/settings.json by atrium's own hooks install. An
+# older dotfiles script, ~/.claude/hooks/atrium-perm-hook.ps1, is taken out, because with both registered every tool
+# call asks the human twice.
 #
-# THE STEPS, in order:
+# The steps, in order:
 #   ssh       reach the room and read its home
 #   legacy    a PreToolUse entry naming atrium-perm-hook.ps1 is removed from settings.json. Nothing else in the file
 #             changes. Both gates registered is said as `two permission gates`
@@ -22,16 +21,15 @@
 #             there. It asks GET /gate?agent=probe first, and so does this. It also reads the room's runner row
 #             here and warns when that row switches the gate off
 #
-# settings.json is written ONCE, after a timestamped backup beside it, settings.json.bak-<yyyymmddHHmmss>. -Check
+# settings.json is written once, after a timestamped backup beside it, settings.json.bak-<yyyymmddHHmmss>. -Check
 # reports every step and writes nothing. A room needs no restart: claude reads settings.json per session.
 #
-# THE SETTINGS EDIT happens HERE, in pwsh 7: the file is read down, edited with its key order kept (ConvertTo-Json
-# -Depth 20), and put back with scp. The remote never needs jq, python or a PowerShell that can edit JSON. Formatting
-# changes to two-space indent. Nothing else does.
+# The settings edit happens here, in pwsh 7: the file is read down, edited with its key order kept (ConvertTo-Json
+# -Depth 20), and put back with scp, so the remote needs no jq or python. Formatting changes to two-space indent.
 #
-# THE REMOTE runs plain `sh -s` on Unix and Windows PowerShell 5.1 (-EncodedCommand) on Windows, the way room-git.ps1 does.
+# The remote runs plain `sh -s` on Unix and Windows PowerShell 5.1 (-EncodedCommand) on Windows.
 #
-# ONE LINE PER STEP, prefixed room-gate:
+# One line per step, prefixed room-gate:
 #
 #   room-gate <step> <status> <detail>
 #

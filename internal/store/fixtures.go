@@ -7,16 +7,8 @@ import (
 	"strings"
 )
 
-// Terminals that come up with the daemon.
-//
-// The habit this replaces: open a terminal, cd somewhere, resume the same
-// claude, every single morning. Some sessions are permanent, and starting them
-// by hand is a ritual rather than a decision.
-//
-// A fixture describes what to start, not a running thing. The card it started
-// last time is remembered so the same conversation is resumed rather than a
-// new one begun beside it, but that link is soft: the card can be swept and
-// the fixture survives.
+// Terminals that come up with the daemon. A fixture describes what to start. It remembers the card it started last, to
+// resume that conversation, and survives when the card is swept.
 
 // Fixture is one terminal that starts with the daemon.
 type Fixture struct {
@@ -32,15 +24,10 @@ type Fixture struct {
 	// Resume picks the conversation back up where a resume id is known. Off
 	// means start fresh every time, which is what a plain shell wants.
 	Resume bool `json:"resume"`
-	// ResumeMode is WHICH conversation, which is a different question and the
-	// one that was getting the wrong answer.
+	// ResumeMode is which conversation to resume:
 	//
 	//   ""/"latest"  the newest conversation in that directory
 	//   "card"       the id recorded on the card this fixture started last
-	//
-	// `latest` is the default because it is what a fixture means: give me back
-	// the terminal I had. `card` pins it to one conversation, which is right
-	// only when that card is the only thing ever run in the directory.
 	ResumeMode string `json:"resume_mode,omitempty"`
 	// Enabled is whether this one starts. Off keeps the definition without
 	// the behavior, so a fixture can be parked without being retyped.
@@ -54,12 +41,8 @@ type Fixture struct {
 	// lands on the same one rather than making another.
 	TaskID    string `json:"task_id"`
 	CreatedAt string `json:"created_at"`
-	// LastError is why the last start failed, or empty when it worked.
-	//
-	// Fixtures start in the background, so before this a failure had nowhere
-	// to go but the daemon's log and the only symptom was a terminal that was
-	// not there. The row that failed carries its own reason, which is what
-	// makes the page listing them the page that answers why one is missing.
+	// LastError is why the last start failed, or empty when it worked. Fixtures start in the background, so the row
+	// carries the reason.
 	LastError string `json:"last_error,omitempty"`
 	// LastRunAt is when it was last asked to start, whether or not that
 	// worked. Without it an empty LastError cannot be told apart from a
@@ -145,12 +128,8 @@ func (s *Store) SaveFixture(f *Fixture) (*Fixture, error) {
 	return f, nil
 }
 
-// NoteFixtureRun records how the last start went. Empty reason means it
-// worked, which is what clears a failure that has since been fixed.
-//
-// Deliberately NOT part of SaveFixture. Same split as NoteFixtureTask: this is
-// the daemon reporting what happened, and an edit made in the board while a
-// fixture was starting must not overwrite it with a stale copy of the row.
+// NoteFixtureRun records how the last start went. An empty reason means it worked. It is not part of SaveFixture, so an
+// edit made while a fixture was starting does not overwrite it.
 func (s *Store) NoteFixtureRun(id, reason string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE fixture SET last_error = ?, last_run_at = ? WHERE id = ?`,
@@ -159,16 +138,9 @@ func (s *Store) NoteFixtureRun(id, reason string) error {
 	})
 }
 
-// NoteAsked records that this session has put a question to the operator.
-//
-// Written straight to the column rather than through SetStatus, because the
-// card is still RUNNING when this happens: the model calls the asking tool
-// mid-turn, and the wait it causes arrives afterwards from a different hook
-// that knows nothing about it. SetStatus carries the mark forward from here.
-//
-// Cleared by the same rule everything else in that column follows: leaving a
-// waiting state empties it, so a question that has been answered stops being
-// reported the moment the session gets back to work.
+// NoteAsked records that this session has put a question to the operator. It writes the column and not SetStatus,
+// because the card is still running when the model calls the asking tool. SetStatus carries the mark forward, and
+// clears it when the card leaves a waiting state.
 func (s *Store) NoteAsked(id string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE task SET waiting_reason = ? WHERE id = ?`, WaitingAsked, id)
@@ -185,12 +157,8 @@ func (s *Store) DeleteFixture(id string) error {
 	})
 }
 
-// NoteFixtureTask records which card a fixture started, so the next start
-// resumes that conversation instead of opening another beside it.
-//
-// Written separately from SaveFixture because it is the daemon reporting what
-// happened rather than the operator changing what should happen, and an edit
-// in the board must not clear it.
+// NoteFixtureTask records which card a fixture started, so the next start resumes that conversation. It is not part of
+// SaveFixture, so an edit in the board does not clear it.
 func (s *Store) NoteFixtureTask(id, taskID string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE fixture SET task_id = ? WHERE id = ?`, taskID, id)
@@ -198,15 +166,8 @@ func (s *Store) NoteFixtureTask(id, taskID string) error {
 	})
 }
 
-// AdoptableTask finds a live card already sitting in a directory, so a fixture
-// created for somewhere that already has one takes it over instead of opening
-// a second card with the same name beside it.
-//
-// Only a card that is still alive. A finished or dead one is history, and
-// resuming onto it would rewrite what happened.
-//
-// Empty id and no error when there is nothing to adopt, which is the ordinary
-// case and not a failure.
+// AdoptableTask finds a live card already sitting in a directory, so a new fixture takes it over and does not open a
+// second one. Empty id and no error when there is none.
 func (s *Store) AdoptableTask(worktree string) (string, error) {
 	worktree = strings.TrimSpace(worktree)
 	if worktree == "" {
@@ -256,13 +217,8 @@ func (s *Store) SetTheme(id, theme string) error {
 	})
 }
 
-// SetSound records which tone a card rings with, on the card for the same
-// reason its theme is there: knowing a session by its sound only works if the
-// answer is the same tomorrow and in another browser.
-//
-// The name is not checked against a list. The board owns the set of tones and
-// gains new ones without a migration, and a name the board no longer knows
-// falls back to the default rather than failing.
+// SetSound records which tone a card rings with. The name is not checked, because the board owns the set of tones and
+// falls back to the default for one it does not know.
 func (s *Store) SetSound(id, sound string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE task SET sound = ? WHERE id = ?`, strings.TrimSpace(sound), id)
@@ -270,20 +226,12 @@ func (s *Store) SetSound(id, sound string) error {
 	})
 }
 
-// IconMax is how much of an icon is kept.
-//
-// One glyph is the point, but a glyph is not one rune: a flag is two, and an
-// emoji with a skin tone or a zero width joiner sequence is several. Counted in
-// runes rather than bytes so the limit means the same thing whatever alphabet
-// it is written in, and generous enough that no ordinary emoji is cut in half,
-// which would leave a replacement box on every notification that card sent.
+// IconMax is how much of an icon is kept, in runes. One emoji can be several runes, and cutting one in half shows a
+// replacement box.
 const IconMax = 16
 
-// SetIcon records the mark a card wears on a desktop notification.
-//
-// Not checked against a list, for the same reason the tone is not: the board
-// owns what it can draw, and a fixed set here would be the database deciding
-// what a project may look like.
+// SetIcon records the mark a card wears on a desktop notification. It is not checked, because the board owns what it
+// can draw.
 func (s *Store) SetIcon(id, icon string) error {
 	return s.guard(func() error {
 		icon = strings.TrimSpace(icon)

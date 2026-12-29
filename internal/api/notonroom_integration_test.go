@@ -9,9 +9,6 @@ import (
 	"testing"
 )
 
-// A PATCH of a card this room does not hold names the card and the room, not
-// the store's "sql: no rows". A drag into a group that reached the wrong room
-// said only that. See backlog-2 item 63.
 func TestAPatchOfACardThisRoomDoesNotHoldNamesIt(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")

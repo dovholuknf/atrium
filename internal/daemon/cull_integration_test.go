@@ -407,7 +407,7 @@ func TestCullExitsASupervisedWorkerFirst(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	r := newCullRepo(t, true)
 	task, err := d.Launch(shared.LaunchRequest{

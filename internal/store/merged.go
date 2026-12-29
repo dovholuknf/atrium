@@ -5,20 +5,14 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
-// The merged-cull mark: a worker whose branch a merge covered is culled after a
-// grace period unless somebody keeps it.
+// The merged-cull mark: a worker whose branch a merge covered is culled after a grace period unless somebody keeps it.
+// It lives on the work item, which only a card another session launched has.
 //
-// The mark lives on the work item, not the card, because only a card another
-// session launched has one, and that is exactly the set this applies to.
-//
-// THE MARK IS CLEARED BY A NEW TURN, in setStatusOn, and not here. A card going
-// back to running is the launcher sending it back to fix something, and the
-// only place that sees every such change is the one place a status is written.
-//
-// A HOLD IS NOT A MARK. It survives everything but an explicit atrium_close merged=true:
-// a later merge never marks a held card again.
+// A new turn clears the mark, in setStatusOn. A hold survives everything but an explicit atrium_close merged=true.
 
 // MarkMerged marks a worker's item as merged into `into` at `sha`, to be culled
 // at `cullAt`. It reports whether it marked. It does not when the item is held,
@@ -42,7 +36,7 @@ func (s *Store) MarkMerged(taskID, into, sha, branch string, cullAt time.Time) (
 		}
 		marked = true
 		if _, err := s.insertLog(tx, taskID, logRow{kind: LogAtrium, by: ByAtrium,
-			text: "branch " + branch + " merged into " + into + " at " + shortSHA(sha) +
+			text: "branch " + branch + " merged into " + into + " at " + text.ShortSHA(sha) +
 				", to be culled at " + cullAt.Local().Format("15:04")}); err != nil {
 			return err
 		}
@@ -50,13 +44,6 @@ func (s *Store) MarkMerged(taskID, into, sha, branch string, cullAt time.Time) (
 		return nil
 	})
 	return marked, err
-}
-
-func shortSHA(s string) string {
-	if len(s) > 7 {
-		return s[:7]
-	}
-	return s
 }
 
 // clearMarkOn drops the mark, on whatever connection the caller holds.
@@ -181,8 +168,8 @@ func (s *Store) MergedViews() (map[string]*MergedView, error) {
 // log. The status is left alone: recording a culled worker as dead would put a
 // death in the ledger for work that was accepted. The card and its history stay.
 func (s *Store) ArchiveCulled(taskID, why string) error {
-	return s.guard(func() error {
-		res, err := s.db.Exec(`UPDATE task SET archived_at = ? WHERE id = ? AND archived_at = ''`,
+	return s.inTx(func(tx *Tx) error {
+		res, err := tx.Exec(`UPDATE task SET archived_at = ? WHERE id = ? AND archived_at = ''`,
 			ts(s.now()), taskID)
 		if err != nil {
 			return err
@@ -190,9 +177,10 @@ func (s *Store) ArchiveCulled(taskID, why string) error {
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		return s.appendEvent(taskID, EventNotified, map[string]any{
+		_, err = s.appendEventOn(tx, taskID, EventNotified, map[string]any{
 			"by": "atrium", "detected": why, "archived": true,
 		})
+		return err
 	})
 }
 

@@ -92,7 +92,7 @@ type Welcome struct {
 	Paths []Path `json:"paths,omitempty"`
 }
 
-// note is a line on the control connection, after the handshake. One struct
+// Note is a line on the control connection, after the handshake. One struct
 // rather than a type tag per message, because there are two kinds of thing to
 // say and a tagged union of two is ceremony.
 type Note struct {

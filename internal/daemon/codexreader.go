@@ -125,7 +125,7 @@ func codexRead(path string) ([]Reply, []Prompt, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	rs, ps, err := parseCodexRollout(f)
 	if err != nil {
 		return nil, nil, err

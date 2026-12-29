@@ -31,7 +31,7 @@ func narrowSession(t *testing.T, d *Daemon, taskID string, output string) *fakeP
 		t.Fatal(err)
 	}
 	d.sup.add(r)
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	return f
 }
 
@@ -62,7 +62,7 @@ func attachVia(t *testing.T, h http.Handler, path string, cols, rows int) string
 	if err != nil {
 		t.Fatalf("could not attach: %v", err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	// A replay can be megabytes in one frame, far past the 32KB default.
 	c.SetReadLimit(64 << 20)
 
@@ -221,7 +221,7 @@ func TestTheReplayCannotEraseItself(t *testing.T) {
 func TestANarrowerViewerNeverResizesThePTY(t *testing.T) {
 	t.Parallel()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "decouple",
 		pty:      f,
@@ -258,7 +258,7 @@ func TestANarrowerViewerNeverResizesThePTY(t *testing.T) {
 func TestAWiderViewerMovesThePTYAndReleasesIt(t *testing.T) {
 	t.Parallel()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "wider",
 		pty:      f,
@@ -282,7 +282,7 @@ func TestAWiderViewerMovesThePTYAndReleasesIt(t *testing.T) {
 func TestAResizeWakesSizeWatchers(t *testing.T) {
 	t.Parallel()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "wake",
 		pty:      f,
@@ -325,7 +325,7 @@ func TestAResizedSessionReplaysEverythingOverTheSocket(t *testing.T) {
 	// The drag, and something drawn after it.
 	run := d.sup.get("resized")
 	run.buf.SetWidth(120)
-	run.buf.Write([]byte("drawn after the drag\n"))
+	_, _ = run.buf.Write([]byte("drawn after the drag\n"))
 
 	got := attachAs(t, d, "resized", 200, 50)
 

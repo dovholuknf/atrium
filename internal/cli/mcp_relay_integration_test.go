@@ -26,7 +26,7 @@ func TestMCPRelayRidesOutAHubRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
-	ln.Close() // the hub is down
+	_ = ln.Close() // the hub is down
 
 	var out bytes.Buffer
 	r := &mcpRelay{
@@ -83,7 +83,7 @@ func TestMCPRelayDoesNotResendAReadRequest(t *testing.T) {
 		_, _ = io.ReadAll(q.Body)
 		posts.Add(1)
 		c, _, _ := w.(http.Hijacker).Hijack()
-		c.Close()
+		_ = c.Close()
 	}))
 	defer srv.Close()
 	var out bytes.Buffer

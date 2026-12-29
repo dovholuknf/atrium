@@ -172,11 +172,9 @@ async function dialogTitlePhoneSection(browser, base) {
   console.log("dialogTitlePhone ok");
 }
 
-// ── terminate leaves the column at once (u-056) ──────────────────────────
-// The kill is held open by the route, so a card that leaves the working column while it is still held left without
-// the round trip. A refused kill puts the card back and toasts the reason. The dialog is plain, its answer is the
-// danger button with nothing moving on hover, and the detail sits behind a (?). SHOTS_DIR keeps the dialog in linen
-// and harbour.
+// ── terminate leaves the column at once ──────────────────────────────────
+// The route holds the kill open, so a card that leaves the working column meanwhile left without the round trip. A
+// refused kill puts the card back and toasts the reason. SHOTS_DIR keeps the dialog in linen and harbour.
 async function killOptimisticSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";

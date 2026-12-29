@@ -1,16 +1,6 @@
-// A card's details, small. Its name and status, what needs you, the last recap, context now against the gear's
-// threshold, and four actions, in one compact view reached three ways:
-//
-//   - holding the pointer for a second on a card, on the board, the stack or
-//     the terminals list. It opens under the pointer, not beside the card
-//   - "details" on the card's menu
-//   - the expando on the terminal's shortcut strip, which slides it up as a
-//     drawer for the attached card
-//
-// One body for all three (`peekBody`), so they cannot drift. It reads
-// GET /v1/tasks/{id}/usage when it opens and never otherwise: nothing polls,
-// and the board's list carries only the warn flag. The token totals, the launch command and the rest of the card are
-// in the details dialog, see js/usage.js and internal/daemon/usage.go.
+// A card's details, small: name, status, what needs you, the last recap, context against the gear's threshold, and four
+// actions. One body (`peekBody`) for a second's hover on a card, "details" on its menu, and the drawer on the
+// terminal's shortcut strip. Reads GET /v1/tasks/{id}/usage when it opens and never polls.
 
 const PEEK_HOVER_MS = 1000;
 // A pointer farther than this from where the hover timer began has not come to rest (hand jitter is less).
@@ -34,8 +24,8 @@ function peekCard(id) {
 }
 
 
-// WHICH LAYER THE CONTEXT LIMIT CAME FROM, as the daemon resolved it onto the row: the card's own setting, the
-// hub's limit for its harness, or the built-in default. Empty for a row from a daemon that does not say.
+// Which layer the context limit came from: the card's own setting, the hub's limit for its harness, or the built-in
+// default. Empty from a daemon that does not say.
 function limitSource(t) {
   const s = t && t.context_size && t.context_size.source;
   return s === "card" || s === "hub" || s === "default" || s === "runner" ? s : "";
@@ -68,12 +58,9 @@ function peekThresholdK(t) {
   return 200;
 }
 
-// THE LAND-THE-PLANE LINE, a per-browser preference like the growler switch (js/growl.js): `atrium.landThePlaneK`, in
-// thousands of tokens, every read and write inside try/catch, and a `storage` listener so another window follows.
-// It matches the status line's LAND THE PLANE zone (150k sweet, 150-200k getting full, past 200k land the plane),
-// which the board cannot read from a shell script, so it is typed once in the gear. Default 200, kept here and
-// nowhere else. Junk reads as the default; the line is never below the warn line (threshold_k), since land is the
-// second line and warn the first. Moving it into the daemon store beside `warn` is a possible later runtime step.
+// The land-the-plane line, per browser: `atrium.landThePlaneK`, in thousands of tokens, default 200. It matches the
+// status line's LAND THE PLANE zone, which the board cannot read from a shell script. Junk reads as the default, and
+// the line is never below the warn line (threshold_k).
 const LAND_K_KEY = "atrium.landThePlaneK";
 const LAND_K_DEFAULT = 200;
 const LAND_K_MIN = 10;
@@ -107,10 +94,9 @@ function landTip(t) {
   return `${usageTokens(c.tokens)} of ${usageTokens(landThePlaneK(t) * 1000)}${over ? " (land the plane)" : ""}${limitSource(t) ? `, limit ${limitFrom(t)}` : ""}${win}`;
 }
 
-// THE ONE DRAWING OF THE CONTEXT METER, for the details popover and for the flood on a row, so the two cannot
-// drift. `limit` is the land-the-plane line. The bar runs to the line plus ten percent, which is the runner's
-// compaction window, so a card at the line looks nearly full, and the tick sits at the line. `cls` and `tip` are
-// the row's; the popover passes neither.
+// The one drawing of the context meter, for the details popover and the flood on a row. `limit` is the land-the-plane
+// line, where the tick sits. The bar runs ten percent past it, to the runner's compaction window. `cls` and `tip` are
+// the row's.
 const METER_SPAN = 1.1;
 function ctxMeter(tokens, limit, cls, tip) {
   const fill = Math.min(100, (Number(tokens) / (limit * METER_SPAN)) * 100) || 0;
@@ -125,11 +111,8 @@ function peekReadable(t) {
 }
 
 
-// WHAT THE CARD ASKS OF YOU, in one line the peek opens with. Status is a column and activity is a badge
-// (docs/runtime/activity-design.md), so a turn that is running says what it is doing over whatever the stored column
-// still reads. A turn that ended with questions "needs you". A turn that ended with none is "your move", which asks
-// nothing: it is not needs-you however the column spells it. `seen.open_questions` is what tells them apart.
-// `cls` is the style, ps-ask (warn), ps-turn (teal), ps-work (live), ps-plain (dim). Prefixed, as a bare `ask` is a global.
+// What the card asks of you, in one line. A running turn says what it is doing, whatever the stored column reads. A
+// turn that ended with questions "needs you", and one that ended with none is "your move".
 function peekHasQuestions(t) {
   return !!t && (!!t.ask || (typeof cardHasOpenQuestion === "function" && cardHasOpenQuestion(t)));
 }
@@ -169,20 +152,16 @@ function peekStatus(t) {
   return label ? { cls: "ps-plain", word: label, why: "" } : null;
 }
 
-// A recap older than the session's latest prompt is not what the card is doing now. It is LABELLED, not hidden: it
-// is still the last thing the card said about itself, and a card prompted since is usually on the same work, so
-// dropping it would leave the peek with nothing. The label says how old, so it is never read as current. Empty when
-// it is current, or when either stamp is missing.
+// A recap older than the session's latest prompt is labelled with its age and not hidden, because it is still the last
+// thing the card said about itself. Empty when it is current.
 function peekRecapAge(t) {
   const r = Date.parse(t && t.recap_at), p = Date.parse(t && t.prompted_at);
   if (isNaN(r) || isNaN(p) || r >= p || typeof ago !== "function") return "";
   return "said " + ago((Date.now() - r) / 1000) + " ago, before its latest prompt";
 }
 
-// WHAT THE CARD WANTS FROM YOU, and its last recap: the rest of a card's state is on its row and in its details dialog.
-// The peek is a glance, so it says the urgent things and nothing about how the card was launched, what it costs or
-// whether its cache is warm. Read from the card as the board last drew it, so it needs no request and cannot differ
-// between the board, the stack and the terminals list.
+// What the card wants from you, and its last recap. Read from the card as the board last drew it, so it needs no
+// request.
 function peekRows(t) {
   const row = (k, v) => v ? `<div class="peek-row">${k ? `<b>${esc(k)}</b>` : ""}<span>${esc(v)}</span></div>` : "";
   const fn = (name, ...a) => typeof window[name] === "function" ? window[name](...a) : undefined;
@@ -239,7 +218,7 @@ function peekRows(t) {
     peekMemHtml(t);
 }
 
-// WHAT A DONE LEFT OUT AND DID NOT EXERCISE, under the recap. A skipped note can be filed to the backlog in one click.
+// What a done left out and did not exercise, under the recap. A skipped note can be filed to the backlog in one click.
 function peekLeftoverHtml(t) {
   if (!t || (!t.done_skipped && !t.done_unverified)) return "";
   const item = (t.tags || []).some(x => String(x).startsWith("atrium:item:"));
@@ -297,9 +276,8 @@ document.addEventListener("click", async ev => {
   try { await navigator.clipboard.writeText(b.dataset.id); b.textContent = "copied"; } catch (e) { b.textContent = "copy failed"; }
 });
 
-// THE CARD'S SCRATCH FOLDER: where the room told it to put throwaway files, set by the room's scratch_root. Absent when the
-// room has none. "files" lists the folder and each file is a link to download it, both read with `?root=scratch`, which
-// the daemon resolves to the one folder it made for this card.
+// The card's scratch folder, set by the room's scratch_root and absent when the room has none. Read with
+// `?root=scratch`, which the daemon resolves to the one folder it made for this card.
 function peekScratchHtml(t) {
   if (!t || !t.scratch) return "";
   return `<div class="peek-sec scratch"><div class="peek-row"><b>scratch</b><span>${esc(t.scratch)}</span></div>` +
@@ -329,11 +307,9 @@ document.addEventListener("click", ev => {
   if (b) peekScratchList(b, "");
 });
 
-// THE CHILDREN SECTION: who is working, who is waiting on you, who finished. It is SHUT by default and its heading is the
-// summary, `children  42 · 2 waiting · 1 working · 6 idle · 1 paused · 32 terminated`, every part a count of the same cards the
-// total counts at any depth, a part left out when it is zero. Open, a bar shows the split at a glance, then the groups
-// waiting, working and idle, each child a link that opens its card, then the last three terminated. The paused and the
-// older terminated are one muted line of counts. A card with no children has no section. `info` is `termChildInfo`.
+// The children section, shut by default, with a heading that counts the children by state at any depth. Open, it lists
+// the waiting, working and idle ones as links, then the last three terminated, with the rest as counts. `info` is
+// `termChildInfo`.
 const PEEK_KID_GROUPS = [["need", "waiting"], ["working", "working"], ["move", "idle"], ["ended", "terminated"]];
 function peekKidsSummary(info) {
   const n = k => (info.by[k] || []).length;
@@ -450,10 +426,8 @@ function peekDocs(box, id) {
   window.mDocs.paintCard(b, id);
 }
 
-// CHATTER: what this card said to other sessions and what they said to it, newest first, twenty to a page. One read of
-// GET /v1/tasks/{id}/says when the details open, so nothing polls. A card with no says draws no section at all.
-// The other party links to its card when the board knows it. A row opens to the full text, which the daemon keeps
-// up to its own bound (store.SayTextLen) and a say from before it was kept shows its preview.
+// What this card said to other sessions and what they said to it, newest first, twenty to a page. Read once, when the
+// details open. A row opens to the full text.
 function peekChatterLoad(id, before) {
   return api(`/v1/tasks/${encodeURIComponent(id)}/says` + (before ? `?before=${encodeURIComponent(before)}` : ""))
     .catch(() => null);
@@ -563,11 +537,9 @@ function peekChatter(box, id, first) {
   first.then(page => { if (sec.isConnected) paint(page, true); });
 }
 
-// DRAWERS. Every section under the header is a drawer with a one-line summary in its header: NEEDS YOU open, the rest
-// shut. The open or shut state is kept per SECTION (not per card) in `atrium.peekDrawers`, a JSON object of
-// key -> boolean, every read and write inside try/catch. A section marks itself with data-drawer="key", data-label and
-// data-sum, and `peekDrawers` wraps it after the body is drawn, so the body's markup stays what it was. The header
-// and the actions row are not drawers. Closed bodies are `hidden`, not removed, so their text is still in the box.
+// Every section under the header is a drawer with a one-line summary: needs-you open, the rest shut, kept per section
+// in `atrium.peekDrawers`. A section marks itself with data-drawer="key", data-label and data-sum, and `peekDrawers`
+// wraps it after the body is drawn. Closed bodies are `hidden` and not removed.
 const PEEK_DRAWER_KEY = "atrium.peekDrawers";
 const PEEK_DRAWERS_OPEN = { need: true };
 // recap and context are always open (no toggle); chatter starts folded every time and is never kept.
@@ -674,10 +646,8 @@ function peekRecap(box) {
   };
 }
 
-// The actions, in one row under the details: open, say, exit and restart. Exit and restart need a terminal atrium owns
-// (they type the runner's own exit keys), so they are only on a supervised card that has not finished. See
-// exitTermNow and restartCard in js/terminal-debug.js. Open attaches where it can and opens the card's settings
-// where it cannot.
+// Open, say, exit and restart. Exit and restart type the runner's own exit keys, so they need a supervised card that
+// has not finished. Open goes to the card's settings where it cannot attach.
 function peekResume(t) {
   return cannotResume(t) ? toast("cannot resume", cannotResume(t)) : t.status === "paused" ? resumePausedCard(t.id) : resumeParked(t.id);
 }
@@ -701,9 +671,8 @@ function peekActions(box, id) {
     row.appendChild(b);
   };
   add("open", t.supervised ? "attach its terminal" : "open the card", () => t.supervised ? attachTask(id) : openTask(id));
-  // PAUSED CAN BE RESUMED, DEAD CANNOT. A paused card has one row to resume it and no "new agent here", since its own
-  // conversation is the thing to pick up. A dead card whose folder is still there has "new agent here" and no resume,
-  // since there is no conversation to go back to. `cardPaused`, js/cardrules.js.
+  // A paused card can be resumed and has no "new agent here". A dead card whose folder is still there has the opposite.
+  // `cardPaused`, js/cardrules.js.
   if (cardPaused(t)) {
     add("resume", "start its agent again on the conversation it had", () => peekResume(t));
   } else if (cardState(t) === "off" && !t.supervised && t.worktree && !termClosedGone(t)) {
@@ -804,10 +773,8 @@ document.addEventListener("pointermove", e => {
   if (peekHoverFrom && peekHoverId && Math.hypot(e.clientX - peekHoverFrom.x, e.clientY - peekHoverFrom.y) > PEEK_HOVER_JITTER_PX) peekArmHover(peekHoverId);
 }, { passive: true, capture: true });
 
-// Under the pointer `at`: its top left corner just below and right of it,
-// pushed in from any edge it would cross, and above the pointer when there is
-// no room below. With no pointer known (a menu opened from the keyboard) it
-// goes under the anchor, the card's element or a point.
+// Just below and right of the pointer `at`, pushed in from any edge, and above it when there is no room below. With no
+// pointer it goes under the anchor.
 let peekLast = null;
 function peekPlace(anchor, at) {
   const el = peekPop();
@@ -871,13 +838,8 @@ function peekCloseSoon() {
   peekCloseTimer = setTimeout(closePeek, PEEK_GRACE_MS);
 }
 
-// ── a second on a card ──────────────────────────────────────────────────────
-//
-// One listener for every tab: a board card, a stack row and a row on the
-// terminals list all carry `data-id`. Keyed on the card id, not the element:
-// the board redraws its cards on every event, and a busy agent redraws its own
-// several times a second, so the element under a still pointer is replaced
-// long before the second is up.
+// A second on a card. One listener for every tab, keyed on the card id and not the element, because the board replaces
+// the element under a still pointer on every event.
 
 let peekHoverId = null, peekHoverEl = null, peekHoverTimer = null, peekHoverFrom = null;
 
@@ -892,13 +854,9 @@ function peekHoverCard(target) {
   return target && target.closest ? target.closest(".card[data-id], .stackrow[data-id]") : null;
 }
 
-// ONE HOVER PER CARD. Under a mouse pointer nothing on a card shows its own
-// tooltip: the popover is the card's one hover, and it says ALL of the card's
-// state (`peekRows`), the same whichever badge the pointer is on. A chip's
-// tooltip text is not shown anywhere else on the card, so nothing competes with
-// the popover and nothing differs by badge. Before the second nothing shows.
-// Asked by the tooltip's pointerover in js/tooltips.js. Keyboard focus and a
-// long press are not asked, and show the tooltip as ever.
+// Under a mouse pointer nothing on a card shows its own tooltip, because the popover says all of the card's state
+// (`peekRows`). Asked by the tooltip's pointerover in js/tooltips.js. Keyboard focus and a long press still show the
+// tooltip.
 function peekOwnsTip(a, e) {
   if (e && e.pointerType && e.pointerType !== "mouse") return false;
   return !!peekHoverCard(a);
@@ -974,9 +932,8 @@ function toggleTermDrawer(force) {
   peekFill(document.getElementById("t-drawer-body"), id, () => seq === termDrawerSeq && termDrawerOpen).then(termDrawerFit);
 }
 
-// Stacked when the two panels fit above the strip, else side by side. The one measurement: the stacked height against
-// the room between the top of the viewport and the strip. The room is also each panel's own height cap, so a panel
-// still too tall scrolls inside itself. The layout itself is CSS, flipped by the `wide` class.
+// Stacked when the two panels fit above the strip, else side by side (the `wide` class). The room is also each panel's
+// height cap.
 function termDrawerFit() {
   const drawer = document.getElementById("t-drawer");
   const foot = drawer && drawer.parentElement;

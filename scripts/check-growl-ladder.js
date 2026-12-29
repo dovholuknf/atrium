@@ -2,11 +2,10 @@
 //
 //   NODE_PATH=<dir with playwright> node scripts/check-growl-ladder.js [shots-dir] [before]
 //
-// It serves the concatenated board from board-source.js, the way scripts/check-pr-paste.js does. It checks that the
-// row shows what the hub answers (permission on, question off), that ticking question PUTs both reasons to
-// /_hub/growl-ladder and the row repaints from the answer, and that a board with no hub draws no row. With a shots
-// dir it writes the settings row as a PNG, named before.png or after.png (the word "before" as the second argument
-// is for a tree that does not have the row yet, and skips the checks).
+// It checks that the row shows what the hub answers (permission on, question off), that ticking question PUTs both
+// reasons to /_hub/growl-ladder and the row repaints from the answer, and that a board with no hub draws no row. With a
+// shots dir it writes the settings row as a PNG, named before.png or after.png. The word "before" as the second
+// argument skips the checks.
 
 const http = require("http");
 const fs = require("fs");

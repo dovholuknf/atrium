@@ -14,9 +14,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// launchLocalWait bounds the post to /v1/launch. A room answers it after trusting the worktree and starting
-// the runner, which is routinely past the 8 s every other call here gets. Under launchAcrossWait, so the
-// hub's own sentence still reaches a caller that went through it. ATRIUM_LAUNCH_WAIT is a Go duration, for a test.
+// launchLocalWait bounds the post to /v1/launch, which often takes longer than the 8 s other calls get. Under
+// launchAcrossWait, so the hub's own sentence reaches the caller. ATRIUM_LAUNCH_WAIT overrides it for a test.
 func launchLocalWait() time.Duration {
 	if d, err := time.ParseDuration(os.Getenv("ATRIUM_LAUNCH_WAIT")); err == nil && d > 0 {
 		return d
@@ -24,14 +23,8 @@ func launchLocalWait() time.Duration {
 	return 45 * time.Second
 }
 
-// launchAttempts is, per directory, the card ids that were on the room before a launch whose answer was lost
-// and whose card had not shown yet. The next launch for that directory looks outside them BEFORE it posts, so
-// a card that turned up late is returned and not started a second time. Kept for the life of this process
-// only: it is the retrying session's own memory, and nothing about it is worth a disk.
-//
-// keys is the launch key of that attempt. The first attempt makes one and the retry for the same directory sends it
-// again, so a room that has the card already filed under it returns that card and starts nothing, which closes the
-// window the snapshot cannot. A room older than the key ignores it, and the snapshot is what is left.
+// launchAttempts is, per directory, the card ids on the room before a launch whose answer was lost. The next launch
+// there looks for a newer card first, so it is not started twice.
 var launchAttempts = struct {
 	sync.Mutex
 	known map[string]map[string]bool
@@ -79,17 +72,13 @@ func pickLaunched(known map[string]bool, cwd string, cards []card) *card {
 	return nil
 }
 
-// postLaunch posts /v1/launch and fills t. recovered is true when t is a card found by looking, because the
-// answer was lost.
-//
-// THE ANSWER MAY BE LOST WHILE THE CARD EXISTS: the room keeps starting after the caller gives up, so a
-// timeout is not a launch that did not happen. Cards are listed just before the post, and a card that was not
-// there and sits in `cwd` is the launch's. No clock is compared, because the room's is not this one's.
+// postLaunch posts /v1/launch and fills t. A lost answer is not a failed launch, so a new card in `cwd` that was not
+// listed before the post is taken as its own, and recovered is true.
 func postLaunch(ctx context.Context, cwd string, req map[string]any, t *card) (recovered bool, err error) {
 	key := launchAttemptKey(cwd)
 	before, canTell := listLaunchRows(ctx)
 
-	// A PREVIOUS ATTEMPT THAT LOST ITS ANSWER: the card may have turned up since.
+	// The card of a lost answer may have turned up since.
 	launchAttempts.Lock()
 	prior := launchAttempts.known[key]
 	launchKey := launchAttempts.keys[key]
@@ -115,7 +104,7 @@ func postLaunch(ctx context.Context, cwd string, req map[string]any, t *card) (r
 	}
 	var refused *peerToolErr
 	if errors.As(err, &refused) && refused.code != http.StatusBadGateway {
-		// The room answered no. Nothing was started, and an old attempt is no longer worth remembering.
+		// The room answered no, so nothing was started.
 		clearLaunchAttempt(key)
 		return false, err
 	}
@@ -123,10 +112,8 @@ func postLaunch(ctx context.Context, cwd string, req map[string]any, t *card) (r
 		return false, err
 	}
 	// Ids from the older attempt stay in the snapshot, so its card is still not taken for this one's.
-	if prior != nil {
-		for id := range prior {
-			known[id] = true
-		}
+	for id := range prior {
+		known[id] = true
 	}
 	if cards, ok := listLaunchRows(ctx); ok {
 		if found := pickLaunched(known, cwd, cards); found != nil {
