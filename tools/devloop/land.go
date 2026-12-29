@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // git is what land needs from git, so the plan can be tested without a repository.
@@ -102,14 +103,14 @@ func cmdLand(args []string, out io.Writer, g git) error {
 			for _, r := range landRollback(old, ff) {
 				_, _ = g.run(*repo, r)
 			}
-			return fmt.Errorf("%w (claude/main left at %s)", err, short(old))
+			return fmt.Errorf("%w (claude/main left at %s)", err, text.Shorten(old, 8))
 		}
 	}
 	sha, err := g.run(*repo, gitexec.RevParse{Rev: "HEAD"})
 	if err != nil {
 		return err
 	}
-	step(out, "claude/main is now %s", short(sha))
+	step(out, "claude/main is now %s", text.Shorten(sha, 8))
 	if !*noDeploy {
 		c := exec.Command(deployShell, "-NoProfile", "-File", *deploy, "-Rooms", "hub")
 		c.Stdout, c.Stderr = os.Stderr, os.Stderr
@@ -125,11 +126,4 @@ func cmdLand(args []string, out io.Writer, g git) error {
 		step(out, "%s marked done", *item)
 	}
 	return nil
-}
-
-func short(sha string) string {
-	if len(sha) > 8 {
-		return sha[:8]
-	}
-	return sha
 }

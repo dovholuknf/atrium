@@ -204,12 +204,6 @@ func finish(f EffFigure, reported int, den int) EffFigure {
 	return f
 }
 
-// wrongTile is what went wrong after landing in a window, counted by the day it happened.
-type wrongTile struct {
-	Red, Bugs, Reverts int
-	Reported           int
-}
-
 // Figures computes every roll-up for the items that landed in [a, b), and the waste of those given up on in it.
 func Figures(items []*effView, a, b time.Time) (landed int, figs map[string]EffFigure) {
 	figs = map[string]EffFigure{}

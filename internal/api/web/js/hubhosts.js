@@ -1,12 +1,6 @@
-// ── the hub's host names, a row in the gear ──────────────────────────────────
-//
-// The names the hub answers besides its own, so a board shared over zrok works without setting $ATRIUM_HOSTS and
-// restarting the hub by hand. `GET /_hub/hosts` answers {hosts, ignored: [{name, why}], env}. `PUT` takes
-// {hosts} and answers 403 from any machine but the hub's own, and then the row is read-only and says where to
-// set it, the way the notify row does (js/hubnotify.js).
-//
-// Only on a hub. Any answer but ok hides the row. Read when the gear opens, after a PUT and on a stream reopen.
-// There is no timer.
+// The hub's host names, a row in the gear: the names the hub answers besides its own, so a shared board works without
+// $ATRIUM_HOSTS. `GET /_hub/hosts` answers {hosts, ignored: [{name, why}], env}. `PUT` answers 403 from any machine but
+// the hub's own.
 
 let hhReadOnly = false;
 let hhHosts = [];

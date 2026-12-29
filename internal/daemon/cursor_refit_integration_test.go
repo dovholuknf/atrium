@@ -35,7 +35,7 @@ func attachKeptOpen(t *testing.T, wsURL string, cols, rows int) *keptOpenViewer 
 		}
 	}()
 	v.resize(t, cols, rows)
-	t.Cleanup(func() { cancel(); c.CloseNow() })
+	t.Cleanup(func() { cancel(); _ = c.CloseNow() })
 	return v
 }
 

@@ -1,12 +1,6 @@
-// "Messages waiting, clear the line": a small notice in the attached terminal pane while peer messages are queued
-// BECAUSE the operator's own typed line is holding them (the injector only types into an empty, quiet line).
-//
-// The signal is the card's live activity, already on the list the terminals view reads: `held_peer` with
-// `held_for` "line". A turn or dialog hold is the card chip's business and shows nothing here. No timer and no
-// request: it is repainted whenever the list is, and goes when the next list no longer holds anything.
-//
-// It is an absolute overlay in `.term-body`, so it never resizes the grid or refits and takes no focus. Hovering it
-// opens a menu with "Let it through", below. Guests and unsupervised cards get nothing.
+// "Messages waiting, clear the line": a notice in the attached terminal pane while the operator's own typed line holds
+// queued peer messages. Read from the card's live activity: `held_peer` with `held_for` "line". Repainted whenever the
+// list is.
 function heldLineText(count) {
   const n = Math.max(1, Number(count) || 1);
   return "&#9993;&#xFE0E; " + n + (n === 1 ? " message" : " messages") + " waiting, clear the line to deliver";
@@ -40,15 +34,9 @@ function followHeldLine(list) {
   el.hidden = false;
 }
 
-// "Let it through": the operator's line is holding messages and they want them now. The menu opens on hover, so the
-// chip stays out of the way until it is aimed at. The terminal has focus and the chip never takes it: the button
-// keeps the mousedown from moving it.
-//
-// 1. The line atrium thinks is typed is copied to the clipboard here, in the click, because only a click may write it.
-// 2. If atrium cannot read the line exactly, that is all that happens, and a toast says so. A retype of a guess
-//    would put the wrong words in front of the operator.
-// 3. Otherwise the room clears the line, delivers every waiting message and types the line back without Enter, one
-//    step under the input lock so a key pressed meanwhile is held until it is done. See internal/daemon/letthrough.go.
+// "Let it through": clears the operator's line so the held messages go in. The line is copied to the clipboard first,
+// in the click, because only a click may write it. If atrium cannot read the line exactly it stops there and a toast
+// says so. The button keeps the mousedown from moving the terminal's focus.
 let letThroughBusy = false;
 async function letItThrough() {
   const t = typeof termTask !== "undefined" ? termTask : null;
@@ -78,9 +66,8 @@ async function letItThrough() {
   }
 }
 
-// "Type anyway": the line cannot be read (a room restart loses it), so Let it through refuses and the messages sit
-// held. This types them now, past the gate, and leaves the line alone. A dialog or a new-context cycle refuses it, and
-// the toast carries the room's reason. See internal/daemon/forcesay.go.
+// "Type anyway": types the held messages past the gate, for a line that cannot be read, and leaves the line alone. A
+// dialog or a new-context cycle refuses it, and the toast carries the reason. See internal/daemon/forcesay.go.
 async function typeAnyway() {
   const t = typeof termTask !== "undefined" ? termTask : null;
   if (!t || letThroughBusy) return;

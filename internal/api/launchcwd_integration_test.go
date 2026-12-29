@@ -71,9 +71,7 @@ func TestLaunchCwdIgnoresARelativePath(t *testing.T) {
 	}
 }
 
-// A NETWORK PATH IS REFUSED BEFORE ANY STAT: on a Windows room that would open SMB
-// to the named host with the room user's credentials. Every spelling a direct call
-// could use answers 400, and says neither yes nor no about the host.
+// On Windows a stat would open SMB to the named host with the room user's credentials.
 func TestLaunchCwdRefusesANetworkPath(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := fileServer(t)

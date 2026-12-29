@@ -89,7 +89,7 @@ func TestALoopIsRefusedAndNamed(t *testing.T) {
 	}
 	// A met edge is not part of any loop.
 	gs, _ := s.Gates(depRepo, "r-040", true)
-	s.GateMet(gs[0].ID, itemgate.MetByHuman, "x")
+	_, _ = s.GateMet(gs[0].ID, itemgate.MetByHuman, "x")
 	addGate(t, s, "r-042", item("r-040"))
 }
 
@@ -146,7 +146,7 @@ func TestARenameMovesOpenGatesOnly(t *testing.T) {
 	waiter := addGate(t, s, "r-new-a", item("r-037"))[0]
 	target := addGate(t, s, "r-038", item("r-new-a"))[0]
 	met := addGate(t, s, "r-039", item("r-new-a"))[0]
-	s.GateMet(met.ID, itemgate.MetByAtrium, "landed")
+	_, _ = s.GateMet(met.ID, itemgate.MetByAtrium, "landed")
 
 	n, err := s.RenameItem(depRepo, "r-new-a", "r-061", "merge")
 	if err != nil || n != 2 {
@@ -207,8 +207,8 @@ func TestPendingTellsAndTold(t *testing.T) {
 	if p, _ := s.PendingTells(); len(p) != 0 {
 		t.Fatalf("nothing is met yet: %+v", p)
 	}
-	s.GateMet(agent.ID, itemgate.MetByAtrium, "landed")
-	s.GateMet(human[0].ID, itemgate.MetByAtrium, "landed")
+	_, _ = s.GateMet(agent.ID, itemgate.MetByAtrium, "landed")
+	_, _ = s.GateMet(human[0].ID, itemgate.MetByAtrium, "landed")
 	p, _ := s.PendingTells()
 	if len(p) != 1 || p[0].ID != agent.ID {
 		t.Fatalf("pending = %+v, want the agent's only", p)

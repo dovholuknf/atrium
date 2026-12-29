@@ -10,6 +10,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/forge"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
@@ -29,9 +30,8 @@ func (s *Server) prSync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// syncPRCard fetches the card's pull request head and moves the card's branch to it: a fast-forward, or a reset when
-// the pull request was force-pushed. It refuses a worktree with changes, and a branch with commits the last fetched
-// head does not have, so nothing of the card's own is moved off its branch.
+// syncPRCard moves the card's branch to its pull request's head, by fast-forward or reset. Refused with changes in the
+// worktree or commits the last fetched head does not have.
 func (s *Server) syncPRCard(ctx context.Context, id string) (gitsync.PRSyncResult, error) {
 	res := gitsync.PRSyncResult{Card: id}
 	t, err := s.st.Get(id)
@@ -98,7 +98,7 @@ func (s *Server) syncPRCard(ctx context.Context, id string) (gitsync.PRSyncResul
 	}
 	if res.Old == res.New {
 		res.State = "current"
-		res.Text = fmt.Sprintf("%s is already at the head of pull request %d (%s). nothing new", res.Branch, k.num, short7(res.New))
+		res.Text = fmt.Sprintf("%s is already at the head of pull request %d (%s). nothing new", res.Branch, k.num, text.ShortSHA(res.New))
 		return res, nil
 	}
 	res.State = "fast-forward"
@@ -132,10 +132,10 @@ func (s *Server) syncPRCard(ctx context.Context, id string) (gitsync.PRSyncResul
 	}
 	if res.State == "reset" {
 		res.Text = fmt.Sprintf("pull request %d was force-pushed. %s is reset from %s to %s, and %d commit(s) it had are "+
-			"not in the new head (git reflog still has them). %s", k.num, res.Branch, short7(res.Old), short7(res.New), res.Dropped, news)
+			"not in the new head (git reflog still has them). %s", k.num, res.Branch, text.ShortSHA(res.Old), text.ShortSHA(res.New), res.Dropped, news)
 		return res, nil
 	}
-	res.Text = fmt.Sprintf("%s fast-forwarded from %s to %s. %s", res.Branch, short7(res.Old), short7(res.New), news)
+	res.Text = fmt.Sprintf("%s fast-forwarded from %s to %s. %s", res.Branch, text.ShortSHA(res.Old), text.ShortSHA(res.New), news)
 	return res, nil
 }
 
@@ -151,11 +151,4 @@ func revOf(ctx context.Context, dir, rev string) string {
 func ancestor(ctx context.Context, dir, commit, of string) bool {
 	_, err := gitIn(ctx, dir, gitexec.IsAncestor{Commit: commit, Of: of})
 	return err == nil
-}
-
-func short7(sha string) string {
-	if len(sha) > 7 {
-		return sha[:7]
-	}
-	return sha
 }

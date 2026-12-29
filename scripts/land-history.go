@@ -6,10 +6,8 @@
 //
 //	go run scripts/land-history.go -base origin/main -branch claude/main [-no-sign]
 //
-// It does what `git filter-branch` with an env filter and msg filter did, in one pass: one rev-list reads the range,
-// the new commit objects are written as loose files from Go, and one signing process runs per commit. It needs no
-// work tree. It checks its own result and puts the branch back if the check fails. It prints the push command and
-// never pushes or fetches.
+// It needs no work tree. It checks its own result and puts the branch back if the check fails. It prints the push
+// command and never pushes or fetches.
 package main
 
 import (

@@ -1,11 +1,5 @@
-// AN UPLOAD NEVER WAITS BEHIND A READ, IN ANY WINDOW.
-//
-// The browser's six sockets per host are shared by every board and walk window on it, and each spends one on its
-// event stream, so the cap in core.js cannot see the reads the other windows hold. A pasted image sat behind them
-// until one answered, up to the 15s read timeout. Every fetch on the page passes here, bare or through `api`: an
-// upload tells every window, its own included, to abort the reads still waiting for an answer and hold new ones
-// until it settles. A read so aborted is asked again, so its caller never sees it. Loaded before core.js and
-// rooms.js, which wrap `window.fetch` again on top of this.
+// An upload never waits behind a read, in any window. The browser's six sockets per host are shared by every window,
+// and the cap in core.js cannot see the other windows' reads, so an upload tells every window to give up its reads.
 const API_YIELD_MAX_MS = 5000;
 const apiReadsOut = new Set();
 let apiYieldP = null, apiYieldOpen = null, apiYields = 0, apiYieldTimer = 0;

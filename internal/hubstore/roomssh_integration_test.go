@@ -40,8 +40,8 @@ func TestRoomSSHOnlyForKnownRoomsAndGoesWithTheRoom(t *testing.T) {
 	}
 	r := added(t, s, "room-d")
 	added(t, s, "room-e")
-	s.PutRoomSSH("room-d", "claude", keyA, 22, true)
-	s.PutRoomSSH("room-e", "claude", keyB, 22, true)
+	_ = s.PutRoomSSH("room-d", "claude", keyA, 22, true)
+	_ = s.PutRoomSSH("room-e", "claude", keyB, 22, true)
 	if err := s.Remove(r.ID, "gone"); err != nil {
 		t.Fatal(err)
 	}

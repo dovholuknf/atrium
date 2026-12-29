@@ -51,7 +51,7 @@ func TestAQuietEventStreamIsNotCut(t *testing.T) {
 		// Nothing at all, headers included, until something happens.
 		<-release
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, "event: task\ndata: late\n\n")
+		_, _ = io.WriteString(w, "event: task\ndata: late\n\n")
 	}), shortWait)
 	defer done()
 
@@ -91,10 +91,10 @@ func TestAQuietEventStreamIsNotCut(t *testing.T) {
 func TestASlowBodyAfterPromptHeadersIsNotCut(t *testing.T) {
 	front, _, done := pairWith(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fl := w.(http.Flusher)
-		io.WriteString(w, "start ")
+		_, _ = io.WriteString(w, "start ")
 		fl.Flush()
 		time.Sleep(3 * testReadWait) // wait: a body slower than the read wait is what is under test
-		io.WriteString(w, "end")
+		_, _ = io.WriteString(w, "end")
 	}), shortWait)
 	defer done()
 
@@ -113,7 +113,7 @@ func TestATaggedCardReadWhoseBodyStallsIsAnswered(t *testing.T) {
 	release := make(chan struct{})
 	front, _, done := pairWith(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"id":"01a1a297`)
+		_, _ = io.WriteString(w, `{"id":"01a1a297`)
 		w.(http.Flusher).Flush()
 		<-release
 	}), shortWait)

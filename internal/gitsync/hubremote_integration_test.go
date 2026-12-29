@@ -344,7 +344,7 @@ func TestAFetchFromAnotherServerInACardEnvReceivesNoAtriumHeader(t *testing.T) {
 	defer other.Close()
 	// The dangerous neighbour: the same host, another port, a path under /git/ too.
 	for _, u := range []string{other.URL + "/o/r.git", other.URL + "/git/hub/github/o/r.git"} {
-		f.git(f.cardEnv("C1"), f.work, "fetch", u)
+		_, _ = f.git(f.cardEnv("C1"), f.work, "fetch", u)
 	}
 	mu.Lock()
 	defer mu.Unlock()

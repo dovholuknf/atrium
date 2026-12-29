@@ -71,10 +71,17 @@ func pickSpread(rooms []spreadRoom) (room, why string) {
 	return w.Name, why
 }
 
+// localRepoPath reports a repo that is a directory on one machine, not a host/owner/repo.
+func localRepoPath(repo string) bool {
+	r := strings.TrimSpace(repo)
+	return strings.HasPrefix(r, "/") || strings.HasPrefix(r, `\`) || (len(r) >= 3 && r[1] == ':' && (r[2] == '/' || r[2] == '\\'))
+}
+
 // spreadRoomFor places an unnamed launch. It returns "" to leave the launch where it was: the
 // launch names a directory on one machine, or the rooms could not be read.
 func (c *controlMCP) spreadRoomFor(ctx context.Context, in launchInput, callerRoom string) (room, why string) {
-	if c.hub == nil || strings.TrimSpace(in.Room) != "" || strings.TrimSpace(in.Cwd) != "" {
+	if c.hub == nil || strings.TrimSpace(in.Room) != "" || strings.TrimSpace(in.Cwd) != "" ||
+		localRepoPath(in.Repo) {
 		return "", ""
 	}
 	var light []string

@@ -10,17 +10,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The Open Questions a turn ended on, read by the Stop hook and sent as a list.
-//
-// ATRIUM STILL DOES NOT RECORD WHAT A SESSION SAID. The hook reads the turn's
-// last message, keeps only the numbered lines of its last `Open Questions:`
-// block, and sends those. The message and the transcript never leave this
-// process. See docs/runtime/seen-design.md.
-//
-// THE HOOK POSTURE HOLDS. Every failure here is "the text is not known", which
-// leaves the card's questions as they were. Nothing here can fail a turn: the
-// read is bounded in size, and a transcript that is missing, huge, or not JSON
-// is the same answer as no transcript at all.
+// The open questions a turn ended on: only the numbered lines of its last `Open Questions:` block leave this process,
+// never the message. Every failure sends none. See docs/runtime/seen-design.md.
 
 // transcriptTail is how much of the transcript is read, from the end. The last
 // assistant message is at the end, and a transcript can be tens of megabytes.
@@ -64,7 +55,7 @@ func transcriptTailBytes(path string) []byte {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	st, err := f.Stat()
 	if err != nil {
 		return nil
@@ -90,10 +81,8 @@ func transcriptTailBytes(path string) []byte {
 	return raw
 }
 
-// ownTurn reports whether the turn that just ended was started by Claude Code and not by anyone: the last real
-// prompt in the transcript is a `<task-notification>` or another tag Claude Code writes, the same line
-// internal/daemon/replies.go draws. A slash command, a peer's say and a human's text are not it. Anything
-// unreadable is false, which is the old behaviour: a ready notice.
+// ownTurn reports whether Claude Code itself started the turn that just ended, by a `<task-notification>` or another
+// tag it writes. The same line as internal/daemon/replies.go. Anything unreadable is false.
 func ownTurn(path string) bool {
 	raw := transcriptTailBytes(path)
 	if raw == nil {
@@ -207,8 +196,3 @@ func assistantText(line []byte) string {
 
 // openQuestions is store.OpenQuestions: the daemon reads a say's questions the same way.
 func openQuestions(text string) ([]string, bool) { return store.OpenQuestions(text) }
-
-const (
-	turnQuestionMax = 10
-	turnQuestionLen = 500
-)

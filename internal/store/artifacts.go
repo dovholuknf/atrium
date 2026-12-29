@@ -47,6 +47,7 @@ func (s *Store) RecordArtifact(a Artifact) error {
 func (s *Store) Artifacts(taskID string) ([]Artifact, error) {
 	out := []Artifact{}
 	err := s.guard(func() error {
+		out = []Artifact{}
 		rows, err := s.db.Query(`SELECT task_id, kind, ref, label, source, bytes, first_at, last_at, extra
 			FROM artifact WHERE task_id = ? ORDER BY last_at DESC, ref`, taskID)
 		if err != nil {

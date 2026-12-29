@@ -7,16 +7,7 @@ import "testing"
 func TestOnlyNotificationsThatWantAHumanAreReported(t *testing.T) {
 	for _, kind := range []string{
 		"idle_prompt", "agent_needs_input", "elicitation_dialog",
-		// REPORTED, AND IT USED TO BE FILTERED. The reason for filtering was
-		// that atrium's own gate put the prompt on screen, so reporting it
-		// back told the card something it knew. True of a prompt atrium
-		// raised, false of every other one, and the daemon is the only thing
-		// that can tell them apart because only it knows whether a request of
-		// its own is pending.
-		//
-		// It matters because a dialog atrium did not raise is a dialog atrium
-		// will type into: `runner.Say` ends with an Enter and an Enter answers
-		// a prompt. See `dialogRaised` in the daemon.
+		// Only the daemon can tell a prompt it raised from the runner's own, so this is reported and not filtered.
 		"permission_prompt",
 	} {
 		if !wantsAHuman(hookInput{NotificationType: kind}) {
@@ -58,10 +49,7 @@ func TestNotificationTypeIsReadLoosely(t *testing.T) {
 	}
 }
 
-// A failed tool and a finished tool mean the same thing to a badge that only
-// says what is running now, so they map onto one activity event. They keep
-// separate arguments, because a registered command is matched back to the hook
-// that wrote it by that word.
+// Separate arguments, because a registered command is matched back to its hook by that word.
 func TestAFailedToolReportsTheSameThingAsAFinishedOne(t *testing.T) {
 	if hookEvents["tool-failed"] != hookEvents["tool-end"] {
 		t.Fatalf("tool-failed reports %q and tool-end reports %q",
@@ -72,9 +60,7 @@ func TestAFailedToolReportsTheSameThingAsAFinishedOne(t *testing.T) {
 	}
 }
 
-// Every argument the hook subcommand accepts has to be a word no other
-// argument contains, because that is how a command already in settings.json is
-// matched back to the hook it belongs to.
+// A command in settings.json is matched back to its hook by this word.
 func TestHookArgumentsAreDistinctWords(t *testing.T) {
 	for a := range hookEvents {
 		for b := range hookEvents {

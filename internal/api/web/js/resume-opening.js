@@ -1,15 +1,5 @@
-// ── resuming says it is opening ─────────────────────────────────────────
-// Shared by the board (js/card-menu.js) and the phone page (m/js/home.js), so the state, the wording, the bound and
-// the launch body are one copy. Holds no DOM: a change is announced on `window` as `resume-opening`, and each page
-// paints it its own way.
-//
-// A resume is `opening` from the click until the terminal's first output, not until `/v1/launch` answers. Before this
-// there was nothing in between, which read as a click that did nothing, and the answer to that is a second click.
-//
-// Keyed by bare id, because a room flip respells the id and it is the same card.
-//   opening   launching or waiting for output. A second resume only points here.
-//   slow      nothing after RESUME_BOUND_MS, or the launch failed. Says why, and a resume is allowed again, since the
-//             first one may be dead.
+// Resuming says it is opening. Shared by the board (js/card-menu.js) and the phone page. Holds no DOM: a change is
+// announced on `window` as `resume-opening`, and each page paints it.
 let RESUME_BOUND_MS = 30000;   // a `let` so the headless tests can shorten it
 const resumeOpening = new Map();
 

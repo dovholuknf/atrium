@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
@@ -392,7 +393,7 @@ func (p *Proxy) workAction(w http.ResponseWriter, r *http.Request, st *hubstore.
 		// THE APPROVAL NAMES THE COMMIT IT WAS SHOWN. A design that moved since is a 409, so what is approved is what was read.
 		want := cmp.Or(cur.Doc.Latest, design.AtSHA)
 		if sha := strings.ToLower(strings.TrimSpace(in.SHA)); sha != "" && sha != want {
-			crFail(w, http.StatusConflict, "the design is now at "+short(want)+", not "+short(sha)+". read it again")
+			crFail(w, http.StatusConflict, "the design is now at "+text.ShortSHA(want)+", not "+text.ShortSHA(sha)+". read it again")
 			return
 		}
 		if fi, err := st.FlowGet(id); err == nil && fi.UI {

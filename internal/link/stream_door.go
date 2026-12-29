@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 )
 
 // THE HUB MACHINE'S OPERATOR is the one door for the caller `hub`: POST /_hub/ssh/<room> with `Connection: Upgrade` and
@@ -26,9 +27,7 @@ func (p *Proxy) serveSSH(w http.ResponseWriter, r *http.Request, room string) {
 		return
 	}
 	refuse := func(status int, msg string) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		jsonio.Fail(w, status, msg)
 	}
 	if r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
 		refuse(http.StatusForbidden, "a page cannot open an ssh stream")
@@ -66,7 +65,7 @@ func (p *Proxy) serveSSH(w http.ResponseWriter, r *http.Request, room string) {
 	}
 	_ = c.SetDeadline(time.Time{})
 	if _, err := fmt.Fprint(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: "+StreamUpgrade+"\r\n\r\n"); err != nil {
-		c.Close()
+		_ = c.Close()
 		st.Abort()
 		return
 	}

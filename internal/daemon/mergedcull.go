@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -47,12 +48,16 @@ func (d *Daemon) mergedGrace() (time.Duration, bool) {
 	if err != nil {
 		return 0, false
 	}
-	v = strings.TrimSpace(v)
+	return secondsSetting(strings.TrimSpace(v), store.DefaultMergedCullGrace)
+}
+
+// secondsSetting reads seconds, `off` or unset (def). A unit letter rides on the seconds, so "5m" is 5ms, not off:
+// text.ParseSeconds reads that as off, and these settings kept the old reading.
+func secondsSetting(v, def string) (time.Duration, bool) {
 	if v == "" {
-		// A day unless set, and `off` is how a room opts out.
-		v = store.DefaultMergedCullGrace
+		v = def
 	}
-	if v == "off" {
+	if v == "" || v == "off" {
 		return 0, false
 	}
 	secs, err := time.ParseDuration(v + "s")
@@ -285,7 +290,7 @@ func (d *Daemon) tellLauncherMerged(t *store.Task, w *store.WorkItem, into, sha 
 	who := orDefault(t.WireName, t.ID)
 	text := fmt.Sprintf("%s's branch merged into %s at %s. It will be culled at %s. "+
 		"To keep it, atrium_close card=%s hold=true.",
-		who, into, shortRef(sha), at.Local().Format("15:04"), t.ID)
+		who, into, text.Shorten(sha, 10), at.Local().Format("15:04"), t.ID)
 	if _, _, err := d.deliverPeerWhenID(l, "atrium", text, "", true); err != nil {
 		log.Printf("[atrium] could not tell %s that %s merged: %v", l.DisplayTitle(), who, err)
 	}

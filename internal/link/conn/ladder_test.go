@@ -158,14 +158,14 @@ func TestSetKeepsTheRungTheControlConnectionReached(t *testing.T) {
 	if c, err := l.Climb(context.Background(), time.Second); err != nil {
 		t.Fatal(err)
 	} else {
-		c.Close()
+		_ = c.Close()
 	}
 	l.Set([]Rung{{Path: Path{Transport: "direct", Addr: "192.168.1.68:7779"}, Dial: gone}})
 	c, err := l.Dial(context.Background())
 	if err != nil {
 		t.Fatalf("a data dial after Set went to the dropped address: %v", err)
 	}
-	c.Close()
+	_ = c.Close()
 	if gone.n.Load() != 0 {
 		t.Fatal("a data dial went to an address the control connection never reached")
 	}
@@ -180,7 +180,7 @@ func TestSetKeepsTheRungTheControlConnectionReached(t *testing.T) {
 	if c, err := l.Climb(context.Background(), time.Second); err != nil {
 		t.Fatal(err)
 	} else {
-		c.Close()
+		_ = c.Close()
 	}
 	l.Set(l.Rungs())
 	if l.Describe() != "127.0.0.1:7779" {
@@ -230,7 +230,7 @@ func TestClimbTakesTheFirstRungThatAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Close()
+	_ = c.Close()
 	if l.Transport() != "ziti" || !l.Fallback() {
 		t.Fatalf("on %q fallback=%v, want ziti and a fallback", l.Transport(), l.Fallback())
 	}
@@ -240,7 +240,7 @@ func TestClimbTakesTheFirstRungThatAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Close()
+	_ = c.Close()
 	if direct.n.Load() != before {
 		t.Fatal("a dial after the climb tried direct again")
 	}
@@ -250,7 +250,7 @@ func TestClimbTakesTheFirstRungThatAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Close()
+	_ = c.Close()
 	if l.Transport() != "direct" || l.Fallback() {
 		t.Fatalf("a fresh climb should take direct back, on %q", l.Transport())
 	}
@@ -261,7 +261,7 @@ func TestProbeAsksOnlyTheRungsAboveTheCurrentOne(t *testing.T) {
 	direct.fail.Store(true)
 	l := NewLadder([]Rung{{Path: Path{Transport: "direct"}, Dial: direct}, {Path: Path{Transport: "ziti"}, Dial: ziti}})
 	if c, err := l.Climb(context.Background(), time.Second); err == nil {
-		c.Close()
+		_ = c.Close()
 	}
 	if l.Probe(context.Background(), time.Second) {
 		t.Fatal("direct is still down and the probe said better")
@@ -282,7 +282,7 @@ func TestSetKeepsTheCurrentTransport(t *testing.T) {
 	direct.fail.Store(true)
 	l := NewLadder([]Rung{{Path: Path{Transport: "direct"}, Dial: direct}, {Path: Path{Transport: "ziti"}, Dial: ziti}})
 	if c, err := l.Climb(context.Background(), time.Second); err == nil {
-		c.Close()
+		_ = c.Close()
 	}
 	ziti2 := &fakeDial{name: "ziti2"}
 	l.Set([]Rung{{Path: Path{Transport: "ziti"}, Dial: ziti2}, {Path: Path{Transport: "direct"}, Dial: direct}})
@@ -290,7 +290,7 @@ func TestSetKeepsTheCurrentTransport(t *testing.T) {
 		t.Fatalf("on %q fallback=%v after Set, want ziti and now first", l.Transport(), l.Fallback())
 	}
 	if c, err := l.Dial(context.Background()); err == nil {
-		c.Close()
+		_ = c.Close()
 	}
 	if ziti2.n.Load() != 1 {
 		t.Fatal("a dial after Set did not use the new ziti rung")
@@ -345,7 +345,9 @@ func TestARoomThatReachesNoRungSaysEveryAddressAndRereadsThem(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("a room that reached no rung never asked for its addresses again")
 	}
-	<-done
+	if err := <-done; err != nil {
+		t.Logf("the run ended with %v", err)
+	}
 	want := []string{"direct 192.168.1.68:7779", "ziti atrium-hub"}
 	if s.Room != "room-g" || s.Up || strings.Join(s.Unreachable, "|") != strings.Join(want, "|") {
 		t.Fatalf("state %+v, want room room-g down having tried %v", s, want)

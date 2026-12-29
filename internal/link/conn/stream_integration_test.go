@@ -18,7 +18,7 @@ func TestSpliceClosesBothAfterTheLinger(t *testing.T) {
 	_, b := tcpPair(t)
 	res := make(chan spliceResult, 1)
 	go func() { res <- splice(a, b, 100*time.Millisecond, nil) }()
-	callerEnd.(*net.TCPConn).CloseWrite()
+	_ = callerEnd.(*net.TCPConn).CloseWrite()
 	select {
 	case r := <-res:
 		if !strings.Contains(r.EndedBy, endLinger) {

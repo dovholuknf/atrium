@@ -104,7 +104,7 @@ func scanTurnsFrom(path string, base *turnIndex, offset int64) (*turnIndex, int6
 	if err != nil {
 		return nil, 0, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return nil, 0, err
 	}
@@ -124,11 +124,6 @@ func scanTurnsFrom(path string, base *turnIndex, offset int64) (*turnIndex, int6
 		turnScanned.Add(int64(len(line)))
 		x.feed(line)
 	}
-}
-
-func scanTurns(path string) (*turnIndex, error) {
-	x, _, err := scanTurnsFrom(path, nil, 0)
-	return x, err
 }
 
 // feed takes one transcript line.
@@ -235,7 +230,7 @@ func fingerprint(path string, offset int64) []byte {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	n := int64(fingerprintLen)
 	if offset < n {
 		n = offset

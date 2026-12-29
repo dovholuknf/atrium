@@ -634,6 +634,12 @@ func ontoRefusal(t *store.Task, live bool) error {
 	return nil
 }
 
+// quitThereFirst refuses to run a conversation here while a terminal atrium does not hold still has it.
+func quitThereFirst(t *store.Task) error {
+	return fmt.Errorf("%s still runs in a terminal outside atrium. quit it there first, then resume it here",
+		t.DisplayTitle())
+}
+
 // runnerIsLive answers whether there is a process behind this card right now.
 //
 // The supervisor first, because it is not a guess: it holds an entry only
@@ -696,6 +702,15 @@ func (d *Daemon) Launch(req shared.LaunchRequest) (*store.Task, error) {
 	// the tag join. This is a safety net under the board's own untagging.
 	if i := strings.IndexByte(req.TaskID, '~'); i > 0 {
 		req.TaskID = req.TaskID[i+1:]
+	}
+	if req.TaskID == "" && req.IfRunning == "" && req.MovedFrom == "" && req.Resume != "" {
+		// Adopting a session its own hooks already filed starts onto that card.
+		if t := d.conversationCard(req.Resume); t != nil && t.LaunchCmd == nil && !small.IsParked(t) {
+			if d.runnerIsLive(t) {
+				return nil, quitThereFirst(t)
+			}
+			req.TaskID = t.ID
+		}
 	}
 	if err := d.launchDiskFull(req); err != nil {
 		return nil, err
@@ -919,6 +934,11 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 			homeDir = d.RowDirs(row)
 			cardHome = &row
 		}
+	} else if req.MovedFrom != "" && cwd != "" {
+		// The home moveWorktree made for this card. It is not `made`: a failed launch leaves it to the move's undo.
+		if row, ok, _ := d.st.CardHomeByPath(filepath.ToSlash(cwd)); ok && row.Card == "" && row.State == store.CardHomeLive {
+			cardHome, homeDir = &row, d.RowDirs(row)
+		}
 	}
 	// Create a temporary directory only for a throwaway without a supplied
 	// directory or existing card, and with no cardHome to hold it.
@@ -1001,14 +1021,27 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 	// ONE CARD PER DIRECTORY. A second card in a directory a live or parked card holds would take its hooks, so a
 	// launch that did not ask to skip or adopt is refused, naming that card.
 	if req.TaskID == "" && req.IfRunning == "" && cardHome == nil && !throwaway {
-		if here, err := d.st.AdoptableTask(filepath.ToSlash(cwd)); err != nil {
-			return nil, err
-		} else if here != "" {
+		for {
+			here, err := d.st.AdoptableTask(filepath.ToSlash(cwd))
+			if err != nil {
+				return nil, err
+			}
+			if here == "" {
+				break
+			}
 			t, err := d.st.Get(here)
 			if err != nil {
 				return nil, err
 			}
-			return nil, fmt.Errorf("%s already holds the card %s (%s). launch onto it, or pick another directory",
+			// An outside session that is gone holds nothing. The reaper has not come round to it yet.
+			if t.LaunchCmd == nil && t.PID > 0 && t.Status != store.StatusPaused && t.Status != store.StatusBacklog &&
+				!small.IsParked(t) && !d.runnerIsLive(t) {
+				if err := d.fileProcessGone(t); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			return nil, fmt.Errorf("%s already has a card, %s (%s). open that card, or pick another folder",
 				filepath.ToSlash(cwd), t.DisplayTitle(), t.ID)
 		}
 	}
@@ -1256,10 +1289,14 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 		if agent {
 			stop = d.hk.stopHookCommand()
 		}
-		if !lean {
-			return withLaunchHooks(h, a, stop, d.hk.subagentsHookCommand(d.hk.readUserSettings())), nil
+		user, err := d.hk.readUserSettings()
+		if lean && err != nil {
+			return nil, err
 		}
-		return leanArgs(a, d.hk.readUserSettings(), stop, leanMCP, kit, gateway, os.ReadFile, &d.hk)
+		if !lean {
+			return withLaunchHooks(h, a, stop, d.hk.subagentsHookCommand(user)), nil
+		}
+		return leanArgs(a, user, stop, leanMCP, kit, gateway, os.ReadFile, &d.hk)
 	}
 	mcpHTTP := d.mcpHTTPFor(h, home.IsOutsideCode(req, task))
 	finishArgs := func(a []string) ([]string, error) {
@@ -1363,7 +1400,7 @@ func (d *Daemon) launchCore(req shared.LaunchRequest, made *store.CardHome) (*st
 		task.Worktree = filepath.ToSlash(cwd)
 	}
 
-	if cardHome != nil && made.Path != "" {
+	if cardHome != nil && cardHome.Card == "" {
 		if err := d.st.CardHomeCard(cardHome.Path, task.ID); err != nil {
 			return nil, err
 		}

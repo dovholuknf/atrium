@@ -14,6 +14,7 @@ const (
 	hubContextLimits = settings.HubContextLimits
 	hubWorkerPolicy  = settings.HubWorkerPolicy
 	workerPolicyOff  = settings.WorkerPolicyOff
+	hubListView      = settings.HubListView
 )
 
 type settingsHolder struct {
@@ -49,6 +50,10 @@ func (p *Proxy) PushInputLag(room string) { p.settingsService().PushInputLag(roo
 func (p *Proxy) PushContextLimits(room string) { p.settingsService().PushContextLimits(room) }
 
 func (p *Proxy) PushWorkerPolicy(room string) { p.settingsService().PushWorkerPolicy(room) }
+
+func (p *Proxy) PushUsagePause(room string) { p.settingsService().PushUsagePause(room) }
+
+func (p *Proxy) PushListView(room string) { p.settingsService().PushListView(room) }
 
 func (p *Proxy) fanContextLimits(ctx context.Context, stored, skip string) {
 	p.settingsService().FanContextLimits(ctx, stored, skip)

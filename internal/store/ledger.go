@@ -11,23 +11,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
-// The work ledger: who was handed what, where it is, and who said it was done.
-// See docs/runtime/work-ledger-design.md for the whole argument.
+// The work ledger: who was handed what, where it is, and who said it was done. See docs/runtime/work-ledger-design.md.
 //
-// A card another session launched gets a WORK ITEM. Its state is a second axis
-// beside the card's column. The column says what the session is doing, the
-// work state says where the work is, and the two are not the same claim: a
-// card reaches `done` when a worker reports, when its session ends, and when a
-// human drags it, and none of those says the work is finished.
+// A card another session launched gets a work item. The card's column says what the session is doing, and the work
+// state says where the work is. A card in `done` does not mean the work is finished.
 //
-// This file is stage 1: the ledger RECORDS. Items are created at launch,
-// reports and messages are logged, a `done` report moves work to `reported`,
-// and a session that ends before one moves it to `ended-without-report` in the
-// same transaction as the exit. Nothing here closes work. The verdicts that do
-// (accept, reject, abandon, reopen) are stage 2, and the states they reach are
-// in the schema already so that stage adds verbs, not a migration.
+// The ledger only records. A `done` report moves work to `reported`, and a session that ends before one moves it to
+// `ended-without-report`, in the same transaction as the exit.
 
 // Work states.
 const (
@@ -171,7 +165,7 @@ func (o WorkOutputs) Summary() string {
 
 // bounded cuts every string to its limit and the whole to MaxWorkOutputs.
 func (o WorkOutputs) bounded() WorkOutputs {
-	cut := func(s string) string { return cutRunes(strings.TrimSpace(s), MaxWorkOutput) }
+	cut := func(s string) string { return text.CutBytes(strings.TrimSpace(s), MaxWorkOutput) }
 	out := WorkOutputs{Repo: cut(o.Repo), Branch: cut(o.Branch), NoCommit: cut(o.NoCommit)}
 	for i, c := range o.Commits {
 		if i == 20 {
@@ -256,18 +250,6 @@ func HeldNoticePayload(source, about, aboutID, text string) map[string]any {
 	}
 }
 
-// cutRunes bounds a string to n bytes on a rune boundary.
-func cutRunes(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	cut := n
-	for cut > 0 && !utf8Start(s[cut]) {
-		cut--
-	}
-	return s[:cut]
-}
-
 // ledgerChanged tells the daemon, after the commit, that an item moved.
 func (s *Store) ledgerChanged(tx *Tx, taskID string) {
 	tx.afterCommit(func() {
@@ -304,7 +286,7 @@ func (s *Store) CreateWorkItem(t *Task, in NewWorkItem) (bool, error) {
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT (task_id) DO NOTHING`,
 			t.ID, t.WireName, t.DisplayTitle(), t.Worktree, t.SpawnedByID, launcherHandle,
-			t.SpawnedByID, launcherHandle, cutRunes(strings.TrimSpace(in.Brief), MaxWorkBrief),
+			t.SpawnedByID, launcherHandle, text.CutBytes(strings.TrimSpace(in.Brief), MaxWorkBrief),
 			strings.TrimSpace(in.BriefPath), WorkOpen, n, launcherHandle, ts(t.CreatedAt))
 		if err != nil {
 			return err
@@ -536,6 +518,7 @@ func (s *Store) OpenWorkItems() ([]*WorkItem, error) {
 func (s *Store) WorkerIDs(launcherID string) ([]string, error) {
 	var out []string
 	err := s.guard(func() error {
+		out = nil
 		rows, err := s.db.Query(`SELECT task_id FROM work_item WHERE launcher_id = ? ORDER BY task_id`,
 			launcherID)
 		if err != nil {
@@ -587,7 +570,7 @@ func (s *Store) insertLog(tx *Tx, taskID string, r logRow) (string, error) {
 		VALUES (?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT (task_id, client_id) DO NOTHING`,
 		id, taskID, ts(at), r.kind, r.by, r.status,
-		cutRunes(strings.TrimSpace(r.text), MaxWorkText), outputs, r.reportID, r.note, client)
+		text.CutBytes(strings.TrimSpace(r.text), MaxWorkText), outputs, r.reportID, r.note, client)
 	if err != nil {
 		return "", err
 	}
@@ -608,13 +591,8 @@ const trimClass = `CASE
 	WHEN kind = 'atrium' THEN 2
 	ELSE 3 END`
 
-// trimLog holds an item to MaxWorkLogRows rows and MaxWorkLogBytes bytes,
-// oldest first within each class, never taking the latest or the accepted
-// report.
-//
-// A verdict that outlives the report it ruled on keeps a copy of it in its own
-// row. Stage 2 writes verdicts and that copy, and this is where it will read
-// from.
+// trimLog holds an item to MaxWorkLogRows rows and MaxWorkLogBytes bytes, oldest first within each class, never taking
+// the latest or the accepted report.
 func (s *Store) trimLog(tx *Tx, taskID string) error {
 	var rows, bytes int
 	if err := tx.QueryRow(`SELECT COUNT(*),
@@ -665,13 +643,11 @@ func (s *Store) trimLog(tx *Tx, taskID string) error {
 
 // ── the session starting and ending ─────────────────────────────────────────────
 
-// ledgerOnSession moves a card's item for a `launched` or `exited` event, in
-// the transaction that wrote the event. See AppendEvent.
+// ledgerOnSession moves a card's item for a `launched` or `exited` event, in the transaction that wrote the event. See
+// AppendEvent.
 //
-// Keyed on generations, not on events, because several parts of atrium notice
-// one death: the reaper, the session hook, the supervisor, the orphan reaper.
-// The first to record it ends the generation. The rest find it already ended
-// and do nothing, so one death is one log row and one notice.
+// Keyed on generations and not on events, because the reaper, the session hook and the supervisor can all notice one
+// death. The first to record it ends the generation, and the rest do nothing.
 func (s *Store) ledgerOnSession(tx *Tx, taskID string, e *Event) error {
 	w, err := workItemOn(tx, taskID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -717,8 +693,8 @@ func (s *Store) ledgerRunning(tx *Tx, w *WorkItem, payload map[string]any) error
 	}
 	gen := w.Generation + 1
 	by := payloadWord(payload, "by", "a launch")
-	// A RESTART OR A RESUME IS NOT NEW WORK. Only a launch that carried a prompt reopens an item that ended
-	// without a report; the room reopening a card after a deploy, or an idle card waking, leaves it as it was.
+	// A restart or a resume is not new work. Only a launch that carried a prompt reopens an item that ended without a
+	// report.
 	if prompted, _ := payload["prompted"].(bool); w.State == WorkEnded && prompted {
 		if _, err := tx.Exec(`UPDATE work_item SET generation = ?, state = ?, state_at = ?, state_by = ?,
 				revision = revision + 1 WHERE task_id = ?`,
@@ -762,9 +738,8 @@ func (s *Store) ledgerEnded(tx *Tx, w *WorkItem, payload map[string]any, at time
 		return nil // this death is already recorded
 	}
 	how := exitHow(payload)
-	// AN END ATRIUM CAUSED IS NOT A SURPRISE. An exit the launcher or operator asked for, a room shutdown and an
-	// idle park are logged and move nothing: the work is exactly as unreported as it was, and it stays open so
-	// a later death of the resumed session is still noticed.
+	// An end atrium caused is not a surprise. An asked exit, a room shutdown and an idle park are logged and move
+	// nothing, so a later death of the resumed session is still noticed.
 	_, expected := expectedEnd(payload)
 	moved := (w.State == WorkOpen || w.State == WorkReopened) && !expected
 	if moved {
@@ -810,6 +785,7 @@ const (
 	CauseShutdown = "shutdown"
 	CauseIdlePark = "idle-park"
 	CauseParked   = "parked"
+	CauseUsage    = "usage-park"
 	CauseShelved  = "shelved"
 	CauseKilled   = "terminated"
 )
@@ -826,6 +802,8 @@ func expectedEnd(payload map[string]any) (string, bool) {
 		return "parked after sitting idle", true
 	case CauseParked:
 		return "parked by " + orKeep(by, "the operator"), true
+	case CauseUsage:
+		return "parked at a usage limit", true
 	case CauseShelved:
 		return "paused by " + orKeep(by, "the operator"), true
 	case CauseKilled:
@@ -874,20 +852,14 @@ func firstLine(s string) string {
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
 		s = s[:i]
 	}
-	return cutRunes(s, 200)
+	return text.CutBytes(s, 200)
 }
 
-// queueNotice puts a notice on the arbiter's message queue inside the
-// transaction that caused it, once per (item, source, key). Both commit or
-// neither does, so a crash can lose neither half. Delivery is the queue's own
-// job, after the commit. An arbiter whose card is gone gets nothing, and the
-// item stays where the board shows it.
+// queueNotice puts a notice on the arbiter's message queue inside the transaction that caused it, once per (item,
+// source, key). An arbiter whose card is gone gets nothing.
 //
-// AN ARBITER ON ANOTHER ROOM is not a card here: the lineage records it as
-// `room~id`. Its notice is held in the relay outbox in the same transaction,
-// the way a report's is, and sent from there (item 62). Before, it was logged
-// as having nowhere to go, and a worker whose launcher was on another room
-// ended with nothing reaching the launcher.
+// An arbiter on another room is recorded as `room~id`, and its notice is held in the relay outbox in the same
+// transaction.
 func (s *Store) queueNotice(tx *Tx, w *WorkItem, source, key, body string) (*LedgerNotice, error) {
 	if w.ArbiterID == "" {
 		return nil, nil
@@ -919,8 +891,8 @@ func (s *Store) queueNotice(tx *Tx, w *WorkItem, source, key, body string) (*Led
 		})
 		return n, nil
 	}
-	// A REPORT WAITS FOR THE END OF THE ARBITER'S TURN, as a say with when done does, so it is typed whole and
-	// never merged into a turn that will not read it.
+	// A report waits for the end of the arbiter's turn, so it is typed whole and never merged into a turn that will not
+	// read it.
 	waitTurn := source == "report" || source == NoticeItem
 	m := &Message{ID: newID(), TaskID: w.ArbiterID, Text: body, CreatedAt: s.now(), FromPeer: from, WaitTurn: waitTurn}
 	// A frozen arbiter keeps the notice in its freeze queue. See enqueueFrozenOn.
@@ -1008,9 +980,7 @@ func (s *Store) failpoint(step string) error {
 
 // ── reports ─────────────────────────────────────────────────────────────────────
 
-// ReportWrite is everything one worker report records, written in one
-// transaction. It is `finish`'s writes, which used to be five separate
-// statements, and the ledger's.
+// ReportWrite is everything one worker report records, written in one transaction: `finish`'s writes and the ledger's.
 type ReportWrite struct {
 	TaskID string
 	// UnheardIsUnsent is set for an agent-launched worker: its report, if nobody is queued to hear
@@ -1109,9 +1079,7 @@ func (s *Store) RecordReport(r ReportWrite) (*ReportResult, error) {
 		if err := s.failpoint("status"); err != nil {
 			return err
 		}
-		// STAMPED ONLY WHEN SOMEBODY IS TOLD. A report nobody was queued to hear is not a report
-		// the board may call sent: "report waiting" with a launcher that heard nothing was the
-		// r-scm-clone failure. See docs/backlog/runtime/r-new-report-no-launcher.md.
+		// Stamped only when somebody is told, so the board never calls a report sent that nobody was queued to hear.
 		if r.Notice != nil || r.Relay != nil || !r.UnheardIsUnsent {
 			if _, err := tx.Exec(`UPDATE task SET reported_at = ? WHERE id = ?`, ts(s.now()), r.TaskID); err != nil {
 				return err
@@ -1243,7 +1211,7 @@ func (s *Store) queueReportNotice(tx *Tx, taskID string, n NoticeSpec) (*LedgerN
 func (s *Store) boundRecap(recap string) (string, string) {
 	recap = strings.TrimSpace(recap)
 	if len(recap) > MaxRecap {
-		recap = strings.TrimSpace(cutRunes(recap, MaxRecap)) + "..."
+		recap = strings.TrimSpace(text.CutBytes(recap, MaxRecap)) + "..."
 	}
 	at := ""
 	if recap != "" {
@@ -1254,11 +1222,9 @@ func (s *Store) boundRecap(recap string) (string, string) {
 
 // ── messages between a worker and its launcher ──────────────────────────────────
 
-// LogWorkMessage records a peer message on the work it is about: a worker
-// saying something to its arbiter or launcher is a `say` on its own item, and
-// the arbiter or launcher saying something to a worker is an `instruction` on
-// the worker's. Anything else is not about delegated work and is not logged.
-// Verbatim, so a changed brief is on record. Returns whether it logged.
+// LogWorkMessage records a peer message on the work it is about, verbatim. A worker saying something to its arbiter or
+// launcher is a `say` on its own item, and the reverse is an `instruction` on the worker's. Anything else is not
+// logged. Returns whether it logged.
 func (s *Store) LogWorkMessage(fromID, toID, byHandle, text string) (bool, error) {
 	if fromID == "" || toID == "" || fromID == toID || strings.TrimSpace(text) == "" {
 		return false, nil

@@ -13,13 +13,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
-// The ledger as a file anybody can read with the daemon down.
-//
-// `work-ledger.md` beside the room's database is rewritten after every change
-// to the ledger. It is a PROJECTION: nothing ever reads it back, and a write
-// that fails is logged by the caller and ignored, the posture of a cold event
-// sink. When the daemon died between a change and the rename, `atrium ledger`
-// prints the same list from the database itself.
+// The ledger as a file anybody can read with the daemon down. `work-ledger.md` beside the room's database is rewritten
+// after every change to the ledger. Nothing reads it back, and a write that fails is logged by the caller and ignored.
 
 // LedgerFileName is the snapshot's name, beside the database.
 const LedgerFileName = "work-ledger.md"
@@ -152,7 +147,7 @@ func ReadLedger(dbPath string) (*LedgerView, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
 		return nil, err
 	}

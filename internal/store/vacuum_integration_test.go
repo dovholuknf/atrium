@@ -59,7 +59,7 @@ func TestExistingLegacyDatabaseIsLeftAlone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opening an existing legacy database failed: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 
 	if s.Fresh() {
 		t.Fatal("an existing file was reported as fresh")
@@ -126,7 +126,7 @@ func TestIncrementalVacuumNoopOnLegacy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if err := s.IncrementalVacuum(); err != nil {
 		t.Fatalf("incremental vacuum on a legacy database should be a no-op, got: %v", err)
 	}

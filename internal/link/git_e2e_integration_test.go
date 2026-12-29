@@ -54,7 +54,7 @@ func TestGitSyncAndCollectEndToEndOverTheLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() { cancel(); hubLn.Close() })
+	t.Cleanup(func() { cancel(); _ = hubLn.Close() })
 	go func() { _ = hub.Serve(ctx, hubLn) }()
 
 	room := &Room{Name: "ROOM-D", Dial: plain{addr: hubLn.Addr().String()}, Git: true,

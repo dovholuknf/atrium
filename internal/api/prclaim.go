@@ -77,10 +77,8 @@ func (s *Server) claimPR(w http.ResponseWriter, r *http.Request, ask PRClaimAsk)
 	return "", true
 }
 
-// ReconcilePRClaims asks the hub about every row made while it could not be reached. It runs when the room attaches
-// again, and nothing else calls it: no timer. A key another room claimed first folds this row into that room's: a
-// row that has not started is aborted, and one that has is left to finish and labelled, because deleting a finished
-// review is worse than showing two.
+// ReconcilePRClaims asks the hub about every row made while it could not be reached, when the room attaches again. A
+// key another room claimed first aborts an unstarted row here and labels a started one.
 func (s *Server) ReconcilePRClaims() {
 	if s.ClaimPR == nil {
 		return

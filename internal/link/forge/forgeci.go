@@ -62,7 +62,7 @@ func ciValid(a forge.HubCIAsk) string {
 	return ""
 }
 
-// forgeCI runs one CI question.
+// ForgeCI runs one CI question.
 func (p *Service) ForgeCI(ctx context.Context, f *HubForge, ask forge.HubCIAsk) (forge.HubCI, error) {
 	var ans forge.HubCI
 	fg, err := f.forgeFor(strings.ToLower(ask.Host))

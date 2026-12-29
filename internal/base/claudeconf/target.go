@@ -6,26 +6,11 @@ import (
 	"slices"
 )
 
-// Which runner's hook configuration is being read or written.
+// Target is the runner whose hook configuration is being read or written.
 //
-// Claude Code and Codex use the SAME file format: a `hooks` object keyed by
-// event name, each holding matcher entries, each holding a list of
-// `{type, command}`. The output fields a hook may print are the same too. What
-// differs is the file it lives in, the set of events, and one extra step for
-// Codex.
-//
-// So this is a target rather than a second package. Everything below the file
-// shape is identical, and two copies of it would be two places for the
-// "preserve what the operator put here" rules to drift apart.
-//
-// Verified rather than assumed, against codex-cli 0.153.2 with a probe hook in
-// a scratch CODEX_HOME. Codex read the file, matched the events, and its
-// payloads carry the same field names claude's do: `session_id`, `cwd`,
-// `transcript_path`, `source`, `reason`, `tool_name`, `tool_input`,
-// `tool_use_id`, `stop_hook_active`, `agent_id`, `agent_type`. Two differ and
-// neither is read by atrium: the prompt arrives as `prompt` rather than
-// `user_input`, and a tool result as `tool_response` rather than
-// `tool_result`. `docs/runtime/other-runners.md` has the payloads.
+// Claude Code and Codex use the same file format: a `hooks` object keyed by event name, each holding matcher entries,
+// each holding a list of `{type, command}`. The file, the set of events and the trust step differ.
+// docs/runtime/other-runners.md has the payloads.
 type Target struct {
 	// ID is what atrium calls this runner, matching the harness id.
 	ID string `json:"id"`
@@ -35,34 +20,14 @@ type Target struct {
 	Path func() (string, error) `json:"-"`
 	// Wanted is the set of hooks atrium can register for this runner.
 	Wanted []HookEvent `json:"-"`
-	// Trust is what has to happen after the file is written, when the runner
-	// requires more than the file existing. Empty when writing is enough.
-	//
-	// Codex refuses to run a hook it has not been shown, which is what
-	// `--dangerously-bypass-hook-trust` overrides. Atrium writes the file and
-	// says this; it does not reach into the trust store, because that is the
-	// one step whose whole purpose is that a human took it.
+	// Trust is what a person must do after the file is written. Empty when writing is enough. Codex refuses a hook it
+	// has not been shown, and atrium does not touch its trust store.
 	Trust string `json:"trust,omitempty"`
-	// ProgramUnquoted says this runner reads the FIRST word of a command as
-	// the program and does no quote handling on it.
-	//
-	// Codex does exactly that. `"C:/tools/atrium.exe" hook --event tool-start`
-	// fails and `C:/tools/atrium.exe hook --event tool-start` runs, with the
-	// only difference being the two quotes, and the failure is a line saying
-	// `hook: SessionStart Failed` in a runner nobody is watching. Quotes on
-	// the ARGUMENTS are honored, which is why this is about the program alone.
-	//
-	// Claude Code hands the whole string to a shell, so it needs the quotes
-	// and gets them. There is no spelling that suits both, which is why this
-	// is a fact about the runner rather than a rule in the writer.
+	// ProgramUnquoted says this runner reads the first word of a command as the program and does no quote handling on
+	// it. Codex fails on a quoted program but honors quotes on the arguments. Claude Code uses a shell, so it needs the
+	// quotes.
 	ProgramUnquoted bool `json:"-"`
-	// Named says the hook command should say which runner is reporting.
-	//
-	// Every hook subcommand assumes claude when nothing says otherwise, which
-	// is what every caller meant before there was a second runner. A codex
-	// session that did not say so would put a card on the board wearing the
-	// wrong colour and offering `claude --resume` for an id claude has never
-	// heard of.
+	// Named says the hook command must say which runner is reporting. Every hook subcommand assumes claude otherwise.
 	Named bool `json:"-"`
 	// NeedsPowerShell stands in for the Git Bash probe, so a test can fake
 	// either answer. Nil means ask the machine. See shell.go.
@@ -109,12 +74,7 @@ var Codex = Target{
 			Why: "the subagent count going up"},
 		{Hook: "SubagentStop", Event: "subagent-end", Sub: "hook", Arg: "subagent-end",
 			Why: "and coming back down"},
-		// Codex fires this one and no probe here has made it fire, because
-		// filling a context to make it happen costs more than the fact is
-		// worth. The subcommand behind it reads `trigger` and records the
-		// moment either way: a compaction with no trigger word is still a
-		// compaction, and every atrium hook already treats a field it did not
-		// get as a thing nobody claimed.
+		// Not seen to fire in a probe. A compaction with no `trigger` word is still recorded.
 		{Hook: "PreCompact", Event: "compacting", Sub: "session", Arg: "compact",
 			Why: "the card records the moment this session forgot something"},
 		{Hook: "Stop", Event: "turn-end", Sub: "turn", Arg: "end",
@@ -187,7 +147,7 @@ func CodexAt(codexHome string) Target {
 	return t
 }
 
-// Copilot, GitHub's copilot CLI, in an atrium-owned file in $COPILOT_HOME/hooks, where every *.json is read.
+// Copilot is GitHub's copilot CLI, in an atrium-owned file in $COPILOT_HOME/hooks, where every *.json is read.
 //
 // Measured on copilot 1.0.115: under claude's event names it sends claude's payload fields, honours claude's
 // PreToolUse and Stop answers, and reads `timeout`. A PreToolUse hook that times out lets the tool run, so the gate
@@ -243,11 +203,7 @@ func TargetFor(id string) Target {
 	return Claude
 }
 
-// CodexHooksPath is where Codex keeps its hooks.
-//
-// $CODEX_HOME when it is set, which is how a second Codex install is kept
-// apart, and ~/.codex otherwise. Codex resolves it the same way and prints the
-// answer in `codex doctor`.
+// CodexHooksPath is where Codex keeps its hooks: $CODEX_HOME when set, else ~/.codex, as Codex resolves it.
 func CodexHooksPath() (string, error) {
 	if home := os.Getenv("CODEX_HOME"); home != "" {
 		return filepath.Join(home, "hooks.json"), nil

@@ -34,7 +34,7 @@ func TestFilesMigrationToleratesBeingThere(t *testing.T) {
 		if m.name != "0017_hub_files" {
 			continue
 		}
-		if i < len(migrations)-29 {
+		if i < len(migrations)-33 {
 			t.Fatalf("0017_hub_files is at %d of %d, a migration goes at the end", i, len(migrations))
 		}
 		for _, st := range m.stmts {
@@ -62,7 +62,7 @@ func TestFilesAddListOpenDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := io.ReadAll(f)
-	f.Close()
+	_ = f.Close()
 	if string(b) != "one\ntwo\n" || row.Downloads != 1 {
 		t.Fatalf("bytes %q, downloads %d", b, row.Downloads)
 	}
@@ -81,8 +81,8 @@ func TestFilesAddListOpenDelete(t *testing.T) {
 		t.Fatalf("the blob is still there: %v", err)
 	}
 	_, _, err = s.FileOpen("out.jsonl")
-	wantKind(t, err, DocNone)
-	wantKind(t, s.FileDelete("out.jsonl"), DocNone)
+	_ = wantKind(t, err, DocNone)
+	_ = wantKind(t, s.FileDelete("out.jsonl"), DocNone)
 }
 
 func TestFilesNameClashGetsASuffix(t *testing.T) {
@@ -98,7 +98,7 @@ func TestFilesNameClashGetsASuffix(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := io.ReadAll(f)
-	f.Close()
+	_ = f.Close()
 	if string(got) != "a" {
 		t.Fatalf("the first file was replaced: %q", got)
 	}
@@ -118,7 +118,7 @@ func TestFilesSharedBlobSurvivesOneDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+	_ = f.Close()
 	if n, _ := s.FileUsage(); n != int64(len("same bytes")) {
 		t.Fatalf("usage counts a blob once, got %d", n)
 	}
@@ -133,11 +133,11 @@ func TestFilesCapsAndRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := s.FileAdd(fileIn("big.bin", "0123456789A"))
-	wantKind(t, err, DocTooBig)
+	_ = wantKind(t, err, DocTooBig)
 	mustFile(t, s, fileIn("a", "0123456789"))
 	mustFile(t, s, fileIn("b", "abcdefghij"))
 	_, err = s.FileAdd(fileIn("c", "ABCDEFGHIJ"))
-	wantKind(t, err, DocFull)
+	_ = wantKind(t, err, DocFull)
 	// Bytes already held cost nothing.
 	mustFile(t, s, fileIn("a-again", "0123456789"))
 
@@ -154,7 +154,7 @@ func TestFilesCapsAndRate(t *testing.T) {
 			t.Fatalf("put %d: %v", i, err)
 		}
 	}
-	wantKind(t, put("room-e~a", "the 31st"), DocRate)
+	_ = wantKind(t, put("room-e~a", "the 31st"), DocRate)
 	if err := put("room-e~b", "other card"); err != nil {
 		t.Fatalf("another card is limited too: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestFilesCapsAndRate(t *testing.T) {
 		t.Fatalf("junk read as %+v", set.Caps)
 	}
 	_, err = s.SetFileSettings(FileCaps{File: -1})
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 }
 
 func TestFilesSecretChecks(t *testing.T) {
@@ -195,11 +195,11 @@ func TestFilesSecretChecks(t *testing.T) {
 		t.Fatalf("rule %q", de.Rule)
 	}
 	_, err = s.FileAdd(fileIn("empty.txt", ""))
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 	_, err = s.FileAdd(FileInput{Name: "x", Data: []byte("x"), Origin: "bogus"})
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 	_, err = s.FileAdd(fileIn("///", "x"))
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 }
 
 func TestFilesExpireAndSweep(t *testing.T) {
@@ -228,7 +228,7 @@ func TestFilesExpireAndSweep(t *testing.T) {
 
 	clock = clock.Add(8 * 24 * time.Hour)
 	_, _, err := s.FileOpen("old.txt")
-	wantKind(t, err, DocGone)
+	_ = wantKind(t, err, DocGone)
 	if list, _ := s.FileList(""); len(list) != 0 {
 		t.Fatalf("an expired file is listed: %+v", list)
 	}
@@ -282,10 +282,10 @@ func TestFilesTTLBounds(t *testing.T) {
 	in = fileIn("c", "c")
 	in.TTLDays = 31
 	_, err := s.FileAdd(in)
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 	in.TTLDays = -1
 	_, err = s.FileAdd(in)
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 }
 
 func TestFilesListByCardAndNoteCut(t *testing.T) {

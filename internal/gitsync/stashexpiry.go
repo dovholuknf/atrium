@@ -121,7 +121,7 @@ func (h *Hub) expireStashesIn(ctx context.Context, e Entry, cut time.Time) ([]Ex
 	for i, o := range old {
 		tips[i] = o[1]
 	}
-	h.Store().heldAsk(ctx, e.Dir, tips)
+	h.Store().heldAsk(ctx, e.Dir, tips, ClaudeMainRef)
 	for _, o := range old {
 		ref, sha := o[0], o[1]
 		if !h.Store().holdsAll(ctx, e.Dir, sha, ClaudeMainRef) {
@@ -145,7 +145,7 @@ func (h *Hub) expireOne(ctx context.Context, dir, name, ref, sha string) error {
 	l := h.lock("store:" + strings.ToLower(name))
 	l.Lock()
 	defer h.holding(l, "stash expiry")()
-	if err := h.Store().dropRef(ctx, dir, name, ref, sha); err != nil {
+	if err := h.Store().dropRef(ctx, dir, name, ref, sha, ClaudeMainRef); err != nil {
 		return err
 	}
 	if h.PushLog != nil {

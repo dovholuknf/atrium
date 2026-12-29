@@ -331,13 +331,13 @@ func TestAReleaseAfterARestartWithTheClockBehindStillReleases(t *testing.T) {
 	if err := s.Append(ctx, push("refs/heads/x", "room-e", "C1", 40)); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 
 	s, err = Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	s.gitPushClock = func() time.Time { return t0.Add(-time.Hour) }
 	if err := s.Release(ctx, pushRepo, "refs/heads/x", "operator"); err != nil {
 		t.Fatal(err)
@@ -425,12 +425,12 @@ func TestPushLogSurvivesAReopenInOrder(t *testing.T) {
 	if err := s.Append(ctx, b); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	s, err = Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if room, card, ok, _ := s.Owner(ctx, pushRepo, "refs/heads/x"); !ok || room != "room-e" || card != "C1" {
 		t.Fatalf("owner = %q %q %v", room, card, ok)
 	}
@@ -482,13 +482,13 @@ func TestGitPushMigrationAppliesToAnExistingDatabase(t *testing.T) {
 	if _, err := s.db.Exec(`DELETE FROM schema_migration WHERE name = '0008_git_push'`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 
 	s, err = Open(path)
 	if err != nil {
 		t.Fatalf("reopening a database from before 0008: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if err := s.Append(context.Background(), push("refs/heads/x", "room-e", "C1", 1)); err != nil {
 		t.Fatalf("the table is not there: %v", err)
 	}

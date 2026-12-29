@@ -29,13 +29,15 @@ func TestHumanTouchSurvivesRestart(t *testing.T) {
 	if err := first.TouchHuman(task.ID, "typed", at); err != nil {
 		t.Fatal(err)
 	}
-	first.Close()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	second, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Close()
+	defer func() { _ = second.Close() }()
 	got, err := second.Get(task.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -59,12 +61,16 @@ func TestMigrationHumanAtParkedAtIsTolerant(t *testing.T) {
 	if _, err := s.db.Exec(`DELETE FROM schema_migration WHERE name = '0071_human_at_parked_at'`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	again, err := Open(path)
 	if err != nil {
 		t.Fatalf("the migration is not tolerant of already being there: %v", err)
 	}
-	again.Close()
+	if err := again.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestParkKeepsStatusAndWritesOneEvent(t *testing.T) {
@@ -73,7 +79,7 @@ func TestParkKeepsStatusAndWritesOneEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	task := parkCardFor(t, s)
 	if err := s.SetStatus(task.ID, StatusNeedsInput); err != nil {
 		t.Fatal(err)
@@ -125,7 +131,7 @@ func TestParkMarkAndHeldExitKeepLastActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	task := parkCardFor(t, s)
 	if err := s.BackdateActivity(task.ID, 48*time.Hour); err != nil {
 		t.Fatal(err)

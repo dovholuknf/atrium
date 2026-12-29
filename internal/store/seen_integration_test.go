@@ -3,6 +3,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -171,6 +172,24 @@ func TestAHeadingWithNoReadableItemsIsStillAsked(t *testing.T) {
 	v := seenOf(t, s, task.ID).View()
 	if v.OpenCount() != -1 || !v.QuestionsUnparsed {
 		t.Fatalf("a heading with no items is not recorded as asked: %+v", v)
+	}
+}
+
+// Eighteen questions are stored as eighteen: the card counts what is stored.
+func TestEighteenQuestionsAreAllStored(t *testing.T) {
+	s := open(t)
+	task := askCard(t, s, "orchestrator")
+	stepClock(t, s)
+	var list []string
+	for i := 1; i <= 18; i++ {
+		list = append(list, fmt.Sprintf("question %d?", i))
+	}
+	if err := s.NoteTurnEnded(task.ID, TurnQuestions{Known: true, Block: true, List: list}); err != nil {
+		t.Fatal(err)
+	}
+	got := seenOf(t, s, task.ID)
+	if len(got.Questions) != 18 || got.Questions[17] != "question 18?" {
+		t.Fatalf("kept %d questions: %q", len(got.Questions), got.Questions)
 	}
 }
 

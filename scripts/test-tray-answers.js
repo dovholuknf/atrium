@@ -76,7 +76,10 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + server.address().port + "/";
-  const browser = await chromium.launch({ executablePath: exe });
+  // Chromium puts Unix sockets under TMPDIR; a long TMPDIR overflows the ~104-byte socket path cap.
+  const shortTmp = fs.mkdtempSync(path.join(fs.existsSync("/tmp") ? "/tmp" : require("os").tmpdir(), "tray-"));
+  process.on("exit", () => { try { fs.rmSync(shortTmp, { recursive: true, force: true }); } catch (e) {} });
+  const browser = await chromium.launch({ executablePath: exe, env: { ...process.env, TMPDIR: shortTmp } });
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 800 } });
   const p = await ctx.newPage();
   p.on("pageerror", e => fail("page error: " + e));
@@ -128,7 +131,7 @@ const server = http.createServer((req, res) => {
     await p.click(".qa-fly .qa-b.send");
     await p.waitForTimeout(600);
     if (messages.length !== 1 || messages[0].id !== "t~two") fail("one message to t~two should have gone: " + JSON.stringify(messages));
-    else if (messages[0].text !== "Q1 (Install jq with winget): yes\nQ2 (Tear down the d4784): no, keep it") fail("the message was " + JSON.stringify(messages[0].text));
+    else if (messages[0].text !== "Q1 (Install jq with winget now): yes\nQ2 (Tear down the d4784 lab on cdaws): no, keep it") fail("the message was " + JSON.stringify(messages[0].text));
     await refresh();
     if (!/answered/.test(await p.innerText(row("t~two")))) fail("a sent row should read answered");
     if (await p.locator(row("t~two") + " .qa-q").count()) fail("an answered row stops asking");

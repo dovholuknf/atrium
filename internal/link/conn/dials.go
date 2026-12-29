@@ -101,12 +101,12 @@ func (r *Room) dataDial(ctx context.Context, session string, s *dialSlot) {
 	r.dataWorked()
 	// A dial that returned after its attachment ended carries a stale session. Close it.
 	if ctx.Err() != nil || r.currentSession() != session {
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 	br := bufio.NewReader(conn)
 	if _, err := sayHello(conn, br, hello{Kind: "data", Room: r.Name, Session: session}); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return
 	}
 	// THE BUFFERED READER GOES WITH IT. `sayHello` may have pulled the first bytes of the hub's HTTP request into the
@@ -114,7 +114,7 @@ func (r *Room) dataDial(ctx context.Context, session string, s *dialSlot) {
 	select {
 	case r.conns <- &buffered{Conn: conn, br: br}:
 	case <-ctx.Done():
-		conn.Close()
+		_ = conn.Close()
 	}
 }
 

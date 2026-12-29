@@ -21,7 +21,7 @@ func TestKeepaliveForkCarriesALeanCardsPromptToolsAndMCP(t *testing.T) {
 		"--tools", "Bash,Read"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	f.hk.readUserSettings = func() []byte { return []byte(`{"permissions":{"allow":["Bash"]}}`) }
+	f.hk.readUserSettings = func() ([]byte, error) { return []byte(`{"permissions":{"allow":["Bash"]}}`), nil }
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
 	if f.forks() != 1 {

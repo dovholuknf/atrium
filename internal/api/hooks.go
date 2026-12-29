@@ -3,15 +3,14 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
 	"github.com/dovholuknf/atrium/internal/base/rolebin"
 )
 
-// The hook wiring, as something the board can see and fix. Activity, subagent
-// counts and the message channel stay inert until five lines land in
-// settings.json.
+// The hook wiring, as something the board can see and fix.
 
 // Hook commands and the board must use the same room's binary to avoid reporting false drift, and a second room on
 // the machine answers with the machine room's binary because it shares settings.json.
@@ -23,12 +22,7 @@ func atriumExe() (string, error) {
 	return claudeconf.MachineExe(filepath.ToSlash(self)), err
 }
 
-// hookStatus reports which hooks are registered. Read only: it never touches
-// the file.
-// hookStatus answers for one runner, defaulting to Claude Code.
-//
-// `?runner=codex` asks about that one instead. The default keeps every caller
-// that predates a second runner working, and the board asks by name.
+// hookStatus reports which hooks are registered for `?runner=`, by default Claude Code. Read only.
 func (s *Server) hookStatus(w http.ResponseWriter, r *http.Request) {
 	exe, err := atriumExe()
 	if err != nil {
@@ -45,17 +39,18 @@ func (s *Server) hookStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		*claudeconf.HookReport
 		CardGuard bool `json:"card_guard"`
-	}{rep, claudeconf.HookExe("") != ""})
+		GuardOn   bool `json:"guard_on"`
+	}{rep, claudeconf.HookExe("") != "", guardOn(rep.Path)})
 }
 
-// installHooks writes hooks and reports where the old file went.
-//
-// A body naming events writes only those; an empty body writes all of them.
-// Which to report on is the operator's call: wanting the tool events without
-// the subagent count is reasonable.
-//
-// The board confirms first and shows what it would write, so this is the
-// second half of a decision already made.
+// guardOn says whether the settings file at path runs atrium's guard with ATRIUM_GUARD on.
+func guardOn(path string) bool {
+	b, err := os.ReadFile(path)
+	return err == nil && claudeconf.UserRunsGuard(b, os.Getenv("ATRIUM_GUARD"))
+}
+
+// installHooks writes hooks and reports where the old file went. A body naming events writes only those, an empty one
+// writes all.
 func (s *Server) installHooks(w http.ResponseWriter, r *http.Request) {
 	exe, err := atriumExe()
 	if err != nil {

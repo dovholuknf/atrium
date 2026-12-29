@@ -23,7 +23,7 @@ func accessOver(t *testing.T) (*hubAccess, *hubstore.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() { _ = store.Close() })
 	return newHubAccess(store, publish.NewGuard(store, func() bool { return false }), dir), store
 }
 

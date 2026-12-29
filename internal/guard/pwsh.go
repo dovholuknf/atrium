@@ -5,12 +5,9 @@ import (
 	"unicode"
 )
 
-// A tokenizer for the PowerShell tool's commands. Not a PowerShell parser: it
-// knows quoting ('...', "...", here-strings, the backtick), the statement
-// operators (newline ; && || | and a trailing &), redirections, comments, and
-// the three ways a command nests inside another ((...), $(...), @(...) and
-// {...}). That is enough to say which words are commands and which are
-// arguments, which is all a rule asks.
+// A tokenizer for the PowerShell tool's commands, not a parser: it knows quoting ('...', "...", here-strings, the
+// backtick), the statement operators (newline ; && || | and a trailing &), redirections, comments, and nested commands
+// ((...), $(...), @(...) and {...}). That is enough to tell commands from arguments.
 
 type pwTok struct {
 	src []rune
@@ -307,6 +304,10 @@ func (p *pwTok) hereString(b *strings.Builder, dir string) bool {
 	}
 	p.i++
 	var body strings.Builder
+	if p.peek(0) == q && p.peek(1) == '@' {
+		p.i += 2
+		return false
+	}
 	for !p.eof() {
 		if p.peek(0) == '\n' && p.peek(1) == q && p.peek(2) == '@' {
 			p.i += 3

@@ -7,22 +7,12 @@ import (
 	"time"
 )
 
-// The after-restart wake: "when you come back, say this". See
-// docs/runtime/restart-wake.md.
+// The after-restart wake: one prompt, queued before a restart and typed into the card's terminal once when its runner
+// is back. The daemon decides when. This file keeps the row, and records each change on the card in the same
+// transaction.
 //
-// A restart ends every terminal the room owns, and a resumed session comes back
-// idle. A wake is one prompt, queued before the restart by the session itself or
-// by a script a human runs, and typed into the card's terminal once when the
-// runner is back. The daemon decides when that is. This file only keeps the row,
-// and records each change to it on the card in the same transaction.
-//
-// ONE PER CARD. A newer wake replaces an older one, because the newer one is
-// what the caller means now.
-//
-// NO EXPIRY. A wake waits for its card's runner however long that takes. It goes
-// when it is typed, cleared or replaced, or with its card (the cascade on task).
-// The table's `expires_at` and `expired_at` columns are left from a first cut
-// that expired wakes. They are written with harmless values and never read.
+// One per card: a newer wake replaces an older one. A wake never expires. The table's `expires_at` and `expired_at`
+// columns are written with harmless values and never read. See docs/runtime/restart-wake.md.
 
 // MaxRestartWake bounds a wake's text. It is a prompt to pick work back up, not a
 // briefing: a longer one belongs in a file the prompt names.

@@ -9,25 +9,11 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Which repository a directory belongs to, and which branch is checked out.
+// Which repository a directory belongs to, and which branch is checked out, so a card can be named after them and not
+// after its directory.
 //
-// Atrium named a card after the last segment of its working directory, which
-// is right often enough to look correct and wrong in the two cases that matter
-// most. A session started inside a subdirectory took the subdirectory's name:
-// running claude in `dotfiles/powershell` produced a card called `powershell`,
-// which is not a project anybody has. And a worktree is named for its branch,
-// so two worktrees of the same repository became `2026-08-21` and
-// `aug-21-2026` with nothing on either saying they were both `ziti-tv`.
-//
-// The gwt session ledger has always called these `main:atrium` and
-// `tangent:help-prune-worktrees`, so the board and the ledger disagreed about
-// the name of the same session.
-//
-// Read rather than executed. `git rev-parse` would answer this and would mean
-// a subprocess on a path that registration sits on, and registration is called
-// by every hook of every session. The two files involved are small, the
-// formats are stable, and a failure to parse them costs a fallback to the
-// directory name, which is where this started.
+// Read from the files and not from `git rev-parse`, because every hook of every session registers and a subprocess
+// there is too slow. A parse failure falls back to the directory name.
 
 // GitInfo is what a directory says about itself.
 type GitInfo struct {
@@ -37,32 +23,17 @@ type GitInfo struct {
 	// Branch is the checked-out branch. Empty on a detached head, which is a
 	// real state and not an error: the card falls back to naming the repo.
 	Branch string
-	// Sub is where inside the repository the session is working, relative to
-	// the repository root, with forward slashes. Empty at the root.
-	//
-	// It is part of the name because two sessions in one repository are two
-	// pieces of work. Naming both after the repository made them identical on
-	// the board, so the only way to tell which one you had been talking to was
-	// to open each and read its path.
+	// Sub is where inside the repository the session is working, relative to the repository root, with forward slashes.
+	// Empty at the root. It is part of the name, so two sessions in one repository look different.
 	Sub string
-	// Linked marks a worktree rather than the repository's own checkout.
-	//
-	// It changes the name. A linked worktree is created for one branch and its
-	// directory is named after it, so the branch alone already identifies the
-	// work: `tunneled-acme`. The repository's own checkout has no such name
-	// and needs both: `main:atrium`. That is the rule the gwt ledger has used
-	// all along, and matching it is the whole point of reading any of this.
+	// Linked marks a worktree and not the repository's own checkout. It changes the name. See TitleFor.
 	Linked bool
 	// Origin is the URL of the remote the checkout came from: `origin`, else `hub` (a card home cloned from the
 	// hub has only that), else the first remote. Empty with no remote.
 	Origin string
 }
 
-// gitWalkLimit bounds how far up the tree to look for a repository.
-//
-// A directory that is not in one otherwise walks to the filesystem root on
-// every registration. Deep enough for any real checkout and short enough that
-// the answer costs nothing when it is no.
+// gitWalkLimit bounds how far up the tree to look for a repository, for a directory that is in none.
 const gitWalkLimit = 24
 
 // ReadGitInfo answers what repository and branch a directory belongs to.
@@ -114,13 +85,9 @@ func relativeTo(root, start string) string {
 	return filepath.ToSlash(rel)
 }
 
-// worktreeInfo reads a `.git` FILE, which is how a linked worktree points at
-// its real git directory: `gitdir: /path/to/repo/.git/worktrees/<name>`.
-//
-// The repository's name is the directory holding that `.git`, which is why the
-// path is walked back up rather than the name being taken from the worktree
-// directory. The worktree directory is named for the branch, and using it is
-// the bug this exists to fix.
+// worktreeInfo reads a `.git` file, which is how a linked worktree points at its real git directory:
+// `gitdir: /path/to/repo/.git/worktrees/<name>`. The repository's name is the directory holding that `.git`, because
+// the worktree directory is named for the branch.
 func worktreeInfo(dotgitFile string) GitInfo {
 	gitdir, linked := gitdisk.GitDir(filepath.Dir(dotgitFile))
 	if !linked || gitdir == "" {
@@ -190,21 +157,12 @@ func remoteURL(gitdir string) string {
 	return ""
 }
 
-// TitleFor names a card so it says which project and which piece of work.
+// TitleFor names a card so it says which project and which piece of work:
 //
-// Two shapes, because a worktree and a checkout are named differently:
+//   - A linked worktree is `ziti-sdk-csharp/bump-vcpkg-dep`.
+//   - A repository's own checkout is `main:atrium`.
 //
-//   - A linked worktree is `ziti-sdk-csharp/bump-vcpkg-dep`. The branch alone
-//     was tried and is not enough: `bump-vcpkg-dep`, `idp-auth` and
-//     `nightly-failures` say nothing about which repository they are in, and a
-//     board with worktrees from six projects is a list of branch names with no
-//     way to tell whose they are.
-//   - A repository's own checkout is `main:atrium`. It is not named for what
-//     is being done in it, so the branch is the part that says.
-//
-// Falls back through what is actually known. A directory outside any
-// repository has only its own name, which is where atrium started and is still
-// the right answer when there is nothing better.
+// A directory outside any repository has only its own name.
 func TitleFor(g GitInfo, worktree, fallback string) string {
 	// Where in the repository, when it is not the root. Two sessions in one
 	// repository are two pieces of work, and naming both after the repository

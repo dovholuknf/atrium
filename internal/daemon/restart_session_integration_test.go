@@ -61,7 +61,7 @@ func TestRestartRunnerLeavesAStubbornRunnerUp(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	taskID := launchSlow(t, d)
@@ -107,7 +107,7 @@ func TestARestartTypesTwoControlDsAndNeverClear(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{taskID: task.ID, pty: f, started: time.Now(), buf: newRing(1<<16, 80),
 		watchers: map[chan []byte]struct{}{}, done: make(chan struct{})}
 	d.sup.add(r)
@@ -144,7 +144,7 @@ func TestAskExitClearsTheInputLineBeforeTheExitKeys(t *testing.T) {
 	d.hk.windDownKeyGap = time.Millisecond
 
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   task.ID,
 		pty:      f,

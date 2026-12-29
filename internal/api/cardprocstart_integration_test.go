@@ -35,7 +35,6 @@ func sleeper() []string {
 	return []string{"sleep", "60"}
 }
 
-// A PROCESS THE ROOM STARTS IS THE CARD'S: it is in the inventory at once, and closing the card stops it.
 func TestCloseStopsAProcessTheRoomStartedForTheCard(t *testing.T) {
 	oh := newOpenHarness(t, &fakeForge{})
 	card := cardIn(t, oh.srv.st, t.TempDir())

@@ -1,6 +1,6 @@
-// What this session made, as a slide-out beside the terminal: the files view's list, ticks, sort, keys and viewer, over the
-// card's artifact list (GET /v1/tasks/{id}/artifacts). Files open through the same read.html frame, the same editor and
-// the same download routes as the files drawer in js/notes-files.js, so containment stays that view's own.
+// What this session made, beside the terminal: the card's artifact list (GET /v1/tasks/{id}/artifacts) in the files
+// view. Files open through the same read.html frame and routes as the files drawer in js/notes-files.js, so containment
+// stays that view's own.
 
 const ART_KINDS = [
   { k: "file", label: "files" }, { k: "report", label: "reports" }, { k: "pub", label: "published" },

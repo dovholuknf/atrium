@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
@@ -42,7 +43,7 @@ const (
 	eventAuditGone   = "event-sub-gone"
 )
 
-// hubSubsPath is the one events path a room may ask. A room never posts an event. hubAsk stamps `room` and `by` from the
+// HubSubsPath is the one events path a room may ask. A room never posts an event. hubAsk stamps `room` and `by` from the
 // link, so a room can only write subscriptions of its own cards.
 const HubSubsPath = "/_hub/events/subs"
 
@@ -138,7 +139,18 @@ func (h *EventHook) Receive(w http.ResponseWriter, r *http.Request) {
 		ciReply(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return
 	}
-	ev, dup, err := h.Store.EventAdd(ev)
+	subs, err := h.Store.EventSubsMatching(ev.Kind, ev.Repo, ev.Branch)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	ev, dup, err := h.Store.EventAddWith(ev, func(hubstore.HubEvent) []hubstore.EventDelivery {
+		ds := make([]hubstore.EventDelivery, 0, len(subs))
+		for _, s := range subs {
+			ds = append(ds, hubstore.EventDelivery{Target: s.Card, Kind: "fyi", Wake: s.Wake, Text: line})
+		}
+		return ds
+	})
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -147,18 +159,8 @@ func (h *EventHook) Receive(w http.ResponseWriter, r *http.Request) {
 		ciReply(w, http.StatusOK, map[string]bool{"duplicate": true})
 		return
 	}
-	subs, err := h.Store.EventSubsMatching(ev.Kind, ev.Repo, ev.Branch)
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
 	told := make([]string, 0, len(subs))
 	for _, s := range subs {
-		if _, err := h.Store.EventDeliveryAdd(hubstore.EventDelivery{
-			EventRef: ev.ID, Target: s.Card, Kind: "fyi", Wake: s.Wake, Text: line}); err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
 		told = append(told, s.Card)
 	}
 	h.audit(eventAuditEvent, fmt.Sprintf("%s %s %s on %s. told: %s", ev.Kind, ev.Outcome, ev.Repo+" "+ev.Branch, ev.Source,
@@ -245,13 +247,6 @@ func parseLand(raw []byte) (hubstore.HubEvent, string, error) {
 	return ev, landLine(ev), nil
 }
 
-func short7(sha string) string {
-	if len(sha) > 7 {
-		return sha[:7]
-	}
-	return sha
-}
-
 func commitsOf(n int) string {
 	if n == 1 {
 		return "1 commit"
@@ -264,15 +259,15 @@ func landLine(e hubstore.HubEvent) string {
 	var line string
 	switch e.Outcome {
 	case "pushed":
-		span := short7(e.To)
+		span := text.ShortSHA(e.To)
 		if e.From != "" {
-			span = short7(e.From) + ".." + short7(e.To)
+			span = text.ShortSHA(e.From) + ".." + text.ShortSHA(e.To)
 		}
 		line = fmt.Sprintf("Landed: %s %s %s, %s.", e.Repo, e.Branch, span, commitsOf(e.Commits))
 	case "not-pushed":
 		line = fmt.Sprintf("Land not pushed: %s %s, %s ready", e.Repo, e.Branch, commitsOf(e.Commits))
 		if e.To != "" {
-			line += " at " + short7(e.To)
+			line += " at " + text.ShortSHA(e.To)
 		}
 		line += "."
 	default:
@@ -651,7 +646,7 @@ func (p *Service) NewEventHook(st *hubstore.Store, from string, audit func(kind,
 	return h
 }
 
-// serveHubEvents answers POST /_hub/events and GET or POST /_hub/events/subs. Loopback only: a share or an overlay request is
+// ServeHubEvents answers POST /_hub/events and GET or POST /_hub/events/subs. Loopback only: a share or an overlay request is
 // a 403.
 func (p *Service) ServeHubEvents(w http.ResponseWriter, r *http.Request, sub string) {
 	h := p.EventHookOf()

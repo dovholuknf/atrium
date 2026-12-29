@@ -90,8 +90,6 @@ func (nh *newWorkHarness) newWork(t *testing.T, body map[string]any) (int, map[s
 	return rec.Code, out
 }
 
-// THE BASE IS THE REMOTE'S DEFAULT BRANCH AS IT IS NOW, not the clone's stale one, and the operator's clone is not
-// touched: its main stays where it was.
 func TestNewWorkForksFromOriginsDefaultAfterFetchingAndLeavesTheCloneAlone(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	before := git(t, nh.checkout, "rev-parse", "main")
@@ -129,7 +127,6 @@ func TestNewWorkForksFromOriginsDefaultAfterFetchingAndLeavesTheCloneAlone(t *te
 	}
 }
 
-// A NAME THE REMOTE ALREADY HAS IS TRACKED: the branch starts at origin/<name> and follows it.
 func TestNewWorkTracksABranchTheRemoteHas(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	tip := nh.pushBranch(t, "work-b")
@@ -172,7 +169,6 @@ func TestNewWorkFromForksFromTheRefAskedAndRefusesOneThatIsNowhere(t *testing.T)
 	}
 }
 
-// A NAME THAT ALREADY HAS A WORKTREE answers that worktree and its live card. Nothing starts twice.
 func TestNewWorkWithAnExistingNameAnswersTheWorktreeAndItsLiveCard(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	code, first := nh.newWork(t, map[string]any{"name": "again"})
@@ -264,8 +260,6 @@ func TestNewWorkRefusesWhatIsNotARepoOrHasNoName(t *testing.T) {
 	}
 }
 
-// PREPARE FINDS THE CLONE AND MAKES NOTHING ELSE: no worktree, no card, no hook. A pasted repo nobody here has seen stops
-// after it for a confirm, and only the second call, with a name, starts anything.
 func TestNewWorkPrepareMakesNoWorktreeAndNoCard(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	before := len(nh.launched)
@@ -286,8 +280,6 @@ func TestNewWorkPrepareMakesNoWorktreeAndNoCard(t *testing.T) {
 	}
 }
 
-// A WORKTREE MADE BY OPEN, A PULL REQUEST OR THE DIALOG runs the same setup hook, and says a missing folder, a run and
-// a failure on its progress without failing.
 func TestSetupWorktreeRunsTheHookAndSaysWhatHappened(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	var said []string
@@ -349,7 +341,6 @@ func TestSetupWorktreeRunsNoHookForAnOrgThatClimbs(t *testing.T) {
 	}
 }
 
-// A BOARD THAT LOST ITS RUNNER LIST sends no harness: the card starts on the repo's recipe, else claude, never on "".
 func TestNewWorkWithNoRunnerStartsTheRecipesOrClaude(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	ran := func(name string) string {
@@ -377,8 +368,6 @@ func TestNewWorkWithNoRunnerStartsTheRecipesOrClaude(t *testing.T) {
 	}
 }
 
-// NO RUNNER THIS ROOM CAN START: the recipe's and claude are off, so another that can start takes it, and with none
-// the open names the room before any worktree is made, never unknown harness "".
 func TestNewWorkWithNoStartableRunnerNamesTheRoom(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	nh.srv.Room = "room-a"
@@ -426,8 +415,7 @@ func TestNewWorkWithNoStartableRunnerNamesTheRoom(t *testing.T) {
 	}
 }
 
-// A PROVIDER FOLDER FROM ANOTHER MACHINE (a D:/ root on a mac room) is not a folder here: the work goes in the room's
-// own clone and worktrees, never under that path.
+// A D:/ root on a mac room is not a folder here.
 func TestNewWorkIgnoresAProviderFolderFromAnotherMachine(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	tmp := filepath.ToSlash(t.TempDir())
@@ -452,7 +440,6 @@ func TestNewWorkIgnoresAProviderFolderFromAnotherMachine(t *testing.T) {
 	}
 }
 
-// THE SETUP THE OPEN DIALOG PICKED reaches the launch, and a full setup sends neither.
 func TestNewWorkPassesTheSetupToTheLaunch(t *testing.T) {
 	nh := newNewWorkHarness(t)
 	for _, c := range []struct {

@@ -9,16 +9,8 @@ import (
 	"strings"
 )
 
-// The inbox: work that is real and has no session yet.
-//
-// Atrium owns this and does not fill it. Whoever posts an item did the reading,
-// and atrium never learns what a `source` means: `github`, `zendesk` and `ci`
-// are strings that become a badge. That is the whole reason intake can serve a
-// system nobody has thought of yet. See docs/runtime/intake-design.md.
-//
-// An offered card sits in `backlog`, which has existed since the first
-// migration and which nothing has ever created a card in. It is not a new
-// status and does not want to be: see the note on migration 0025.
+// The inbox: work that has no session yet, as a card in `backlog`. Whoever posts an item did the reading, and atrium
+// never interprets a `source`. See docs/runtime/intake-design.md.
 
 // IntakeItem is one piece of work somebody found, normalized.
 //
@@ -33,12 +25,8 @@ type IntakeItem struct {
 	URL string `json:"url"`
 	// Title is what to call the card. Falls back to source and identifier.
 	Title string `json:"title"`
-	// Why is the one line a human reads later.
-	//
-	// For a support case this should be short and say nothing a customer said.
-	// docs/runtime/intake-design.md has the rule and the reason: this lands in a
-	// database with no encryption, behind a board with no login, reachable
-	// from elsewhere the moment a share is up.
+	// Why is the one line a human reads later. For a support case it must say nothing a customer said, because the
+	// database is not encrypted. See docs/runtime/intake-design.md.
 	Why string `json:"why"`
 	// Tags are what to call this work. The link between a support case and the
 	// engineering cards it spawns is a shared tag and nothing else.
@@ -51,39 +39,10 @@ type IntakeItem struct {
 	Prompt string `json:"prompt"`
 	// Runner names the harness to start, if the source has an opinion.
 	Runner string `json:"runner"`
-
-	// THERE IS NO `SuggestedPriority`, and that is a decision rather than an
-	// omission.
-	//
-	// Priority is the operator's judgement about their own attention, which is
-	// the same argument that keeps the status column human. A machine that can
-	// set it will raise everything it produces, and a field a source can write
-	// `high` into says nothing within a week.
-	//
-	// A field here would have nowhere to live either. An offered item IS a task
-	// in `backlog` rather than a row in an inbox table, so the only place to
-	// put a suggestion is the card, which is exactly what it must not touch.
-	//
-	// A source that wants to say something is urgent already can: `Tags`. A tag
-	// is visible in the inbox, filters like everything else, and turns into a
-	// priority only when a person reads it and decides. Suggesting and setting
-	// stay different acts, which is the whole rule.
 }
 
-// SafeURL keeps a link that a browser can be given, and drops one it cannot.
-//
-// Only `http` and `https`. Anything else comes back empty, and the card shows
-// the identifier as text instead.
-//
-// This is here rather than only in the board because of where the data comes
-// from. A source is a script reading GitHub or Zendesk, and whatever it prints
-// becomes a link on a card. HTML escaping protects the ATTRIBUTE and does
-// nothing about the SCHEME: `javascript:alert(1)` survives escaping intact and
-// runs in the board's own context, where the settings, the grouping expression
-// and every card live. The board checks too, and both checks are cheap.
-//
-// An allow list rather than a deny list, because the set of schemes a browser
-// will act on is not a set this code gets to enumerate.
+// SafeURL keeps an `http` or `https` link and answers empty for anything else, and the card then shows the identifier
+// as text. The url comes from a source's script, and HTML escaping does not stop a `javascript:` one.
 func SafeURL(raw string) string {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -100,17 +59,10 @@ func SafeURL(raw string) string {
 	return ""
 }
 
-// IntakeKey is the canonical deduplication key for an item.
+// IntakeKey is the canonical deduplication key for an item. The source folds case. The identifier does not, because in
+// some trackers `AbC` and `abc` are different tickets.
 //
-// Canonicalized here and nowhere else, so that two scripts spelling it
-// `github` and `GitHub` raise one card rather than two. The source folds case
-// because a system name is a name; the identifier does not, because
-// `openziti/ziti#4211` and `OpenZiti/Ziti#4211` are the same repository but
-// `AbC` and `abc` are not the same Zendesk ticket in every tracker there has
-// ever been, and quietly merging two items is worse than showing two.
-//
-// The unit separator joins them because it cannot occur in either half, so
-// `a` + `b:c` and `a:b` + `c` cannot collide.
+// The unit separator cannot occur in either half, so `a` + `b:c` and `a:b` + `c` cannot collide.
 func IntakeKey(source, externalID string) string {
 	source = strings.ToLower(strings.TrimSpace(source))
 	externalID = strings.TrimSpace(externalID)
@@ -120,12 +72,8 @@ func IntakeKey(source, externalID string) string {
 	return source + "\x1f" + externalID
 }
 
-// Normalize trims an item and reports whether it can be keyed.
-//
-// Both halves of the key are required. An item with no source cannot be
-// deduplicated against and an item with no identifier cannot be deduplicated
-// at all, and a source that produces either would fill the board with the same
-// work on every tick, which is the one failure mode a poller has.
+// Normalize trims an item and reports whether it can be keyed. Both halves of the key are required, or a source would
+// raise the same work on every tick.
 func (it *IntakeItem) Normalize() error {
 	it.Source = strings.ToLower(strings.TrimSpace(it.Source))
 	it.ExternalID = strings.TrimSpace(it.ExternalID)
@@ -150,18 +98,10 @@ func (it *IntakeItem) Normalize() error {
 	return nil
 }
 
-// Offer records an item as a card with no runner, or returns the card that
-// already carries it.
+// Offer records an item as a card with no runner, or returns the card that already carries it. The second return value
+// is whether this call created it, so a source can post everything it sees on every tick.
 //
-// The second return value is whether this call created it. A source is
-// expected to post everything it can see on every tick and let atrium work out
-// what is new, because the alternative is every source keeping its own memory
-// of what it has already reported.
-//
-// An item already offered, already started, already finished or already swept
-// all answer the same way: this is known, here is the card. Especially the
-// swept one. A card raised, worked and archived must not come back the next
-// time the source that raised it runs.
+// A card already started, finished or archived also answers as known, so swept work does not come back.
 func (s *Store) Offer(item IntakeItem) (*Task, bool, error) {
 	if err := item.Normalize(); err != nil {
 		return nil, false, err
@@ -184,22 +124,8 @@ func (s *Store) Offer(item IntakeItem) (*Task, bool, error) {
 		}
 		if existing != nil {
 			task = existing
-			// AN ITEM THAT HAS MOVED ON REWRITES THE CARD IT ALREADY HAS.
-			//
-			// The key is what makes two offers the same work, and the rest of
-			// the item is what that work currently is. A source whose key is
-			// stable and whose title is not is the common case rather than an
-			// odd one: a runner update card says which version is available,
-			// and a second release before anybody actioned the first used to
-			// arrive as a SECOND CARD saying the same sentence, because the
-			// version was in the key. Putting it in the body instead only
-			// works if the body can change.
-			//
-			// ONLY WHILE IT IS STILL IN THE INBOX. Once a card has been
-			// started it has a session, a worktree and possibly a history, and
-			// a poller overwriting its title an hour later would be rewriting
-			// something the operator is working in. Everything past backlog is
-			// left exactly alone.
+			// An item that has changed rewrites the card it already has, and only while that card is in the inbox. A
+			// started card is one the operator is working in.
 			if existing.Status == StatusBacklog {
 				if err := s.refreshOffered(existing, item); err != nil {
 					return err
@@ -240,18 +166,10 @@ func (s *Store) Offer(item IntakeItem) (*Task, bool, error) {
 	return task, created, nil
 }
 
-// refreshOffered brings a card in the inbox up to date with the item that
-// raised it.
+// refreshOffered brings a card in the inbox up to date with the item that raised it. It runs inside `Offer`'s guarded
+// block, so it uses the connection directly.
 //
-// Called from inside `Offer`'s guarded block, so it uses the connection
-// directly. Wrapping it in another `guard` would be a second lock on a store
-// that holds one.
-//
-// WHAT IT WILL NOT DO IS WIDEN. Every field here is one a source wrote in the
-// first place, and a source that stops sending one leaves what was there
-// rather than blanking it. The operator editing a prompt before pressing start
-// is a documented use of the inbox (`SetPrompt`), so an empty incoming prompt
-// must never wipe it.
+// An empty incoming field leaves what was there, because the operator may have edited the prompt (`SetPrompt`).
 func (s *Store) refreshOffered(t *Task, item IntakeItem) error {
 	title := orKeep(item.Title, t.Title)
 	why := orKeep(item.Why, t.Why)
@@ -304,13 +222,8 @@ func (s *Store) ByIntakeKey(key string) (*Task, error) {
 	return t, err
 }
 
-// ReleaseIntakeKey stops one card holding its deduplication key, so the next
-// `Offer` of the same item inserts a fresh card.
-//
-// `Offer` deliberately never re-offers work that has moved on, and a runner
-// update is the case where the work is new every release. This is the one way
-// to say so, and it touches exactly one card: the title, history and source stay
-// where they were, and an empty key is already "not keyed".
+// ReleaseIntakeKey stops one card holding its deduplication key, so the next `Offer` of the same item inserts a fresh
+// card. A runner update needs this, because the work is new every release.
 func (s *Store) ReleaseIntakeKey(taskID string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE task SET intake_key = '' WHERE id = ?`, taskID)
@@ -318,13 +231,11 @@ func (s *Store) ReleaseIntakeKey(taskID string) error {
 	})
 }
 
-// WithdrawOffered archives a card that is still in the inbox because what it
-// offered has been overtaken, records why, and releases its key.
+// WithdrawOffered archives a card that is still in the inbox because what it offered has been overtaken, records why,
+// and releases its key. Returns whether it acted.
 //
-// Only a `backlog` card that is not already archived: a card somebody started is
-// theirs. The key is released in the same write, because a withdrawn card still
-// holding it would be found by the next `Offer`, refreshed while archived, and
-// the next release would never reach the inbox. Returns whether it acted.
+// Only a `backlog` card that is not archived. The key is released in the same write, or the next `Offer` would refresh
+// the archived card and the next release would never reach the inbox.
 func (s *Store) WithdrawOffered(taskID, reason string) (bool, error) {
 	var done bool
 	err := s.guard(func() error {
@@ -403,17 +314,10 @@ func (s *Store) Offered() ([]*Task, error) {
 	return out, err
 }
 
-// Claim gives an existing card a wire name and the rest of what a runner
-// reports about itself.
+// Claim gives an existing card a wire name and the rest of what a runner reports about itself, which is how an offered
+// card becomes a started one. Register would find nothing to match and create a second card.
 //
-// This is how an offered card becomes a started one. Register cannot do it:
-// the card has no wire name to match on and no pid for the fallback, so
-// Register would find nothing and create a second card, leaving the item in
-// the inbox and its session on a card with no link back to what it was for.
-//
-// Refused when the card already has a wire name. That would be renaming a live
-// session, and every card the agent endpoints resolve is resolved by that
-// name.
+// Refused when the card already has a wire name, because that would rename a live session.
 func (s *Store) Claim(taskID string, obs Observed) (*Task, error) {
 	obs.WireName = s.Qualify(obs.WireName)
 	if strings.TrimSpace(obs.WireName) == "" {
@@ -449,11 +353,7 @@ func (s *Store) Claim(taskID string, obs Observed) (*Task, error) {
 	return out, err
 }
 
-// SetPrompt replaces the instruction a card carries.
-//
-// Editing what an offered item says to do before starting it is the whole
-// point of showing it rather than starting it, and a source's default wording
-// is a guess by something that has never read the ticket.
+// SetPrompt replaces the instruction a card carries, so an offered item can be edited before it is started.
 func (s *Store) SetPrompt(id, prompt string) error {
 	return s.guard(func() error {
 		res, err := s.db.Exec(`UPDATE task SET prompt = ? WHERE id = ?`,

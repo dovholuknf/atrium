@@ -501,6 +501,8 @@ func (p *Proxy) taskLaunchDone(st *hubstore.Store, t hubstore.Task, room string,
 	switch {
 	case errors.As(err, &ref):
 		_ = st.TaskWait(t.BacklogID, t.TaskID, ref.Msg)
+	case errors.As(err, &be) && be.Code == http.StatusLocked:
+		_ = st.TaskWait(t.BacklogID, t.TaskID, be.Msg)
 	case errors.As(err, &be) && be.Code == http.StatusNotFound && be.Bare():
 		_ = st.TaskLaunchFailed(t.BacklogID, t.TaskID, "the room "+room+" is too old to run tasks: update it")
 	case errors.As(err, &be) && be.Code != http.StatusBadGateway && be.Code != http.StatusServiceUnavailable &&

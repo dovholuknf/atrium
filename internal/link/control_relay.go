@@ -22,7 +22,7 @@ import (
 // room resolves the name and delivers the message the way it delivers any peer
 // message, and this file learns nothing about how.
 
-// relay answers one relay request from the room `from`.
+// Relay answers one relay request from the room `from`.
 func (c *controlMCP) Relay(ctx context.Context, from string, req wire.RelayRequest) RelayAnswer {
 	switch req.Op {
 	case RelaySay:
@@ -133,7 +133,7 @@ func (c *controlMCP) reachable(ctx context.Context, room string) (RelayAnswer, b
 	return RelayAnswer{Code: http.StatusNotFound, Error: msg}, false
 }
 
-// deliverAs resolves `to` on `room` and posts the message there, from
+// DeliverAs resolves `to` on `room` and posts the message there, from
 // `fromWire`, which is always `handle@room`.
 //
 // KIND is `fyi` for news the receiver need not act on, or empty for the ordinary say. A
@@ -198,7 +198,7 @@ func (c *controlMCP) cardAcross(ctx context.Context, room, to string, withEvents
 		return refusal(err)
 	}
 	card, handle := namedFrom("", room, t.ID, t.Wire)
-	task := &RelayTask{Card: card, Handle: handle, Title: t.Title, Status: t.Status, Doing: t.Activity.What,
+	task := &RelayTask{Card: card, Handle: handle, Title: t.Title, Status: t.Status, Tags: t.Tags, Doing: t.Activity.What,
 		Where: t.Worktree, Why: t.Why, Idle: t.Idle, Waiting: t.Wait, Owned: t.Superv}
 	if t.Seen != nil {
 		task.Seen, _ = json.Marshal(t.Seen)

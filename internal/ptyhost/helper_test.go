@@ -16,10 +16,10 @@ func TestMain(m *testing.M) {
 	dir := testguard.Scrub()
 	missing := os.TempDir() + string(os.PathSeparator) + "atrium-ptyhost-test-no-such-location"
 	for _, k := range []string{"ATRIUM_LOCATION", "ATRIUM_SHARED_LOCATION"} {
-		os.Setenv(k, missing)
+		_ = os.Setenv(k, missing)
 	}
-	os.Unsetenv("ATRIUM_DEBUG_INPUTLAG")
-	os.Unsetenv("ATRIUM_REAL_SCROLLBACK")
+	_ = os.Unsetenv("ATRIUM_DEBUG_INPUTLAG")
+	_ = os.Unsetenv("ATRIUM_REAL_SCROLLBACK")
 	code := testguard.Result(dir, m.Run())
 	if dir != "" {
 		_ = os.RemoveAll(dir)

@@ -35,7 +35,7 @@ func newDocsHub(t *testing.T) *docsHub {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	p := NewProxy(NewHub(Timings{}), nil, "", nil)
 	p.SetDocs(st)
 	return &docsHub{t: t, st: st, p: p, edged: edge.Named(p)}
@@ -83,16 +83,16 @@ func form(fields map[string]string, file, name string) (io.Reader, string) {
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
 	for k, v := range fields {
-		mw.WriteField(k, v)
+		_ = mw.WriteField(k, v)
 	}
 	if file != "" || name != "" {
 		hd := textproto.MIMEHeader{}
 		hd.Set("Content-Disposition", `form-data; name="file"; filename="`+name+`"`)
 		hd.Set("Content-Type", "application/octet-stream")
 		pw, _ := mw.CreatePart(hd)
-		pw.Write([]byte(file))
+		_, _ = pw.Write([]byte(file))
 	}
-	mw.Close()
+	_ = mw.Close()
 	return &b, mw.FormDataContentType()
 }
 
@@ -632,7 +632,7 @@ func TestMissingBlobOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+	_ = f.Close()
 	if err := os.Remove(filepath.Join(h.st.DocsDir(), v.SHA)); err != nil {
 		t.Fatal(err)
 	}

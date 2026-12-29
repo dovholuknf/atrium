@@ -63,7 +63,7 @@ func TestImportBroadMCPDenyNeedsInclude(t *testing.T) {
 	entries := `[{"tool":"mcp__*","pattern":"*","decision":"block","source":"test","broad":true},` +
 		`{"tool":"mcp__mercurius__*","pattern":"*","decision":"approve","source":"test"}]`
 
-	srv, st, _ := fileServer(t)
+	srv, _, _ := fileServer(t)
 	rec := postJSON(t, srv, "/v1/rules/import", `{"rules":`+entries+`}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("import answered %d %s", rec.Code, rec.Body.String())
@@ -79,7 +79,7 @@ func TestImportBroadMCPDenyNeedsInclude(t *testing.T) {
 		t.Fatalf("without include_broad: added %d skipped %+v", out.Added, out.Skipped)
 	}
 
-	srv, st, _ = fileServer(t)
+	srv, st, _ := fileServer(t)
 	rec = postJSON(t, srv, "/v1/rules/import", `{"include_broad":true,"rules":`+entries+`}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("import answered %d %s", rec.Code, rec.Body.String())

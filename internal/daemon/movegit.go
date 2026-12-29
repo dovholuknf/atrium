@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/daemon/home"
 	"github.com/dovholuknf/atrium/internal/daemon/hublink"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
@@ -28,13 +29,12 @@ func (d *Daemon) moveGitPack(w http.ResponseWriter, _ *http.Request, in *moveAsk
 		return
 	}
 	if _, err := os.Stat(filepath.Join(t.Worktree, ".git")); err != nil {
-		hublink.WriteJSONCode(w, http.StatusOK, map[string]any{"ok": true, "skipped": "not a git worktree"})
+		hublink.WriteJSONCode(w, http.StatusOK, map[string]any{"ok": true, "skipped": moveNoWorktree})
 		return
 	}
-	branch, err := moveGit(t.Worktree, gitexec.RevParseAbbrevRef{Rev: "HEAD"})
-	branch = strings.TrimSpace(branch)
-	if err != nil || branch == "" || branch == "HEAD" {
-		small.WriteJSONErr(w, http.StatusConflict, errors.New("the card is not on a branch"))
+	branch, err := moveBranch(t.Worktree)
+	if err != nil {
+		small.WriteJSONErr(w, http.StatusConflict, err)
 		return
 	}
 	tip, err := moveGit(t.Worktree, gitexec.RevParse{Rev: "HEAD"})
@@ -63,7 +63,7 @@ func (d *Daemon) moveGitPack(w http.ResponseWriter, _ *http.Request, in *moveAsk
 		small.WriteJSONErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	file := filepath.ToSlash(filepath.Join(dir, "card.bundle"))
 	revs := []string{branch}
 	if base != "" {
@@ -85,6 +85,17 @@ func (d *Daemon) moveGitPack(w http.ResponseWriter, _ *http.Request, in *moveAsk
 	}
 	ans["git"] = data
 	hublink.WriteJSONCode(w, http.StatusOK, ans)
+}
+
+const moveNoWorktree = "not a git worktree"
+
+func moveBranch(dir string) (string, error) {
+	branch, err := moveGit(dir, gitexec.RevParseAbbrevRef{Rev: "HEAD"})
+	branch = strings.TrimSpace(branch)
+	if err != nil || branch == "" || branch == "HEAD" {
+		return "", errors.New("the card is not on a branch")
+	}
+	return branch, nil
 }
 
 // moveBase is the newest merge base of HEAD with the integration branch, read from every remote the worktree has, so a
@@ -119,13 +130,31 @@ func moveRemoteHas(dir, branch, tip string) bool {
 	return false
 }
 
-// moveWorktree is B's half: the branch lands in this room's clone of the repo and gets a worktree at this room's
-// layout. The answer is the successor's cwd.
+// moveWorktree is B's half: the branch lands in this room's clone of the repo and gets a worktree in a card home under
+// the card root, as a launch with repo and branch does, so the launch that follows is not refused for its folder. A room
+// with no usable card root keeps its worktree layout. The answer is the successor's cwd.
 func (d *Daemon) moveWorktree(w http.ResponseWriter, r *http.Request, in *moveAsk) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	path, created, branchCreated, status, err := d.ap.MoveWorktree(ctx, in.Repo, strings.TrimSpace(in.Branch), strings.TrimSpace(in.Base), in.Git, strings.TrimSpace(in.Tip), in.Hub)
+	branch, base := strings.TrimSpace(in.Branch), strings.TrimSpace(in.Base)
+	var made store.CardHome
+	place := func(clone string) (string, error) {
+		if _, err := d.CardRoot(); err != nil {
+			return "", nil
+		}
+		clone = filepath.FromSlash(clone)
+		row, _, err := d.MakeFlatHome(store.CardHomeWorktree, strings.TrimPrefix(branch, "claude/"), filepath.Base(clone), home.ClonePlace(clone)...)
+		if err != nil {
+			return "", err
+		}
+		made = row
+		return row.Path, d.st.CardHomeWorktree(row.Path, filepath.ToSlash(clone), branch, base)
+	}
+	path, created, branchCreated, status, err := d.ap.MoveWorktree(ctx, in.Repo, branch, base, in.Git, strings.TrimSpace(in.Tip), in.Hub, place)
 	if err != nil {
+		if made.Path != "" {
+			d.ReclaimHome(nil, made, true)
+		}
 		small.WriteJSONErr(w, status, err)
 		return
 	}
@@ -156,6 +185,9 @@ func (d *Daemon) moveUnworktree(w http.ResponseWriter, r *http.Request, in *move
 	if err := d.ap.RemoveMoveWorktree(ctx, cwd, strings.TrimSpace(in.Branch)); err != nil {
 		small.WriteJSONErr(w, http.StatusInternalServerError, err)
 		return
+	}
+	if row, ok, _ := d.st.CardHomeByPath(filepath.ToSlash(cwd)); ok {
+		d.ReclaimHome(nil, row, true)
 	}
 	hublink.WriteJSONCode(w, http.StatusOK, map[string]any{"ok": true})
 }

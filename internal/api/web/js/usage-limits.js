@@ -1,12 +1,6 @@
-// The usage tab's limits: the 5h and weekly readings, when each resets, and when each would run out.
-//
-// The percentages are the ones cards' statuslines report (telemetry.five_hour and .weekly). The room keeps
-// them (GET /v1/usage/limits?since=, internal/api/limits.go) so a reload draws the same picture; after that
-// they arrive on the card updates the board already gets. NOTHING here polls, and nothing here notifies: the
-// flameout shows on the tab and nowhere else.
-//
-// Atrium does not know which account a card runs under. A row is "highest seen in the last hour", never a
-// sum, and two distinct reset times are two accounts and so two rows.
+// The usage tab's limits: the 5h and weekly readings, when each resets, and when each would run out. The percentages
+// are what cards' statuslines report, kept by the room (GET /v1/usage/limits?since=) and then carried on card updates.
+// Atrium does not know which account a room runs under.
 
 const UL_HOUR = 3600000;
 const UL_WINDOW = { five_hour: 5 * UL_HOUR, weekly: 7 * 24 * UL_HOUR };
@@ -256,6 +250,18 @@ function ulDash(kind) {
     `<div class="ucsplit ulbar"></div><b class="ulpct" data-tip="no card reported ${UL_LABEL[kind]} limit in the last hour">–</b></div>`;
 }
 
+// One line per account whose agents atrium paused at its limit, off the cards that carry it.
+function ulPaused(now) {
+  const said = new Map();
+  for (const t of (typeof lastTasks !== "undefined" ? lastTasks : [])) {
+    const h = t.usage_hold, reset = h && Date.parse(h.resets_at || "");
+    if (!h || reset < now) continue;
+    said.set((t.room || roomOf(t.id) || "") + "|" + h.runner, h.text);
+  }
+  return [...said].map(([k, text]) => `<div class="ulproj ulwarn ulpaused">agents paused${k[0] === "|" ? "" : " on " + esc(k.split("|")[0])}: ` +
+    `${esc(text)}</div>`).join("");
+}
+
 function ulSection(now) {
   now = now || Date.now();
   let rows = "";
@@ -263,6 +269,7 @@ function ulSection(now) {
     const gs = ulGroups(kind, now);
     rows += gs.length ? gs.map(g => ulRow(g, now)).join("") : ulDash(kind);
   }
+  rows += ulPaused(now);
   return (UL.html = `<h4 class="uch">limits <span class="ucnote">highest seen, last hour</span></h4>` +
     `<div class="ullimits" id="ul-limits">${rows}</div>`);
 }

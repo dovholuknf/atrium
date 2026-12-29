@@ -24,7 +24,7 @@ func stdoutOf(t *testing.T, f func() error) (string, error) {
 	done := make(chan string)
 	go func() { b, _ := io.ReadAll(r); done <- string(b) }()
 	ferr := f()
-	w.Close()
+	_ = w.Close()
 	os.Stdout = was
 	return <-done, ferr
 }

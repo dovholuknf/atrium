@@ -162,7 +162,7 @@ func (p *Service) filesRaw(w http.ResponseWriter, r *http.Request, st *hubstore.
 		docFail(w, err)
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := w.Header()
 	h.Set("Content-Type", "application/octet-stream")
 	h.Set("X-Content-Type-Options", "nosniff")

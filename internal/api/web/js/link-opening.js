@@ -1,16 +1,5 @@
-// ── a link being opened, drawn as the card it is becoming ───────────────────
-//
-// A PASTED LINK IS A CARD FROM THE MOMENT IT IS PASTED. Opening one takes as long as a forge read, maybe a clone, a
-// fetch and a worktree, and the card itself is only made at the end of that on the room (internal/api/open.go). Until
-// then this draws it: a card floating in the lower left over whatever view is up, carrying the link's name and the step
-// the room says it is on (`open-progress`, see internal/api/openprogress.go). It used to sit at the top of the card
-// list, which pushed every card down while the open ran and back up when it ended.
-//
-// A FAILED OPEN STAYS AS THE CARD, with the reason on it, instead of throwing the launch dialog up. `edit` opens the
-// dialog filled in (the shift-enter path), `again` repeats the open, `dismiss` drops it. Nothing here is stored: it is
-// the page's own request in flight, and a reload has no request to draw.
-//
-// Keyed by the progress id the open sends, so a room's step lands on the card it is about.
+// A link being opened, drawn as the card it is becoming. The room makes the card only after a forge read and maybe a
+// clone and a worktree (internal/api/open.go), so until then this draws it.
 const linkOpenings = new Map();
 
 function linkOpeningId() {

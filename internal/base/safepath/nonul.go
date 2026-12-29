@@ -9,12 +9,3 @@ func NoNUL(p string) string {
 	}
 	return p
 }
-
-// NoNULs is NoNUL for each of args.
-func NoNULs(args []string) []string {
-	out := make([]string, 0, len(args))
-	for _, a := range args {
-		out = append(out, NoNUL(a))
-	}
-	return out
-}

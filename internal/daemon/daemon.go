@@ -317,6 +317,8 @@ type Daemon struct {
 
 	// usage records every Claude card's token use, a row per turn. See usage.go.
 	usage *usageTracker
+	// pause is the accounts at a usage limit and the cards waiting for the reset. See usagepause.go.
+	pause *usagePause
 	// opencode reads opencode cards' sessions, made on first use. See opencodereader.go.
 	opencode     *opencodeReader
 	opencodeOnce sync.Once
@@ -325,6 +327,8 @@ type Daemon struct {
 	// statusline post writes nothing. See keepLimitReadings.
 	limitMu   sync.Mutex
 	limitLast map[string]string
+	// limitHigh is the highest percent seen per limit kind and reset minute.
+	limitHigh map[string]int
 
 	// ledgerDirty asks the snapshot writer to rewrite work-ledger.md. One slot,
 	// so any number of changes while a write is under way are one more write.
@@ -529,6 +533,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	d.ap.Room = opts.Room
 	d.ap.Launch = d.launchFromJSON
 	d.ap.TaskLaunch = d.taskLaunchFromJSON
+	d.ap.NewCardGate = d.drainGate
 	d.ap.Kill = d.Kill
 	d.ap.EndThrowaway = d.endThrowaway
 	d.ap.Closed = d.releaseSentBy
@@ -561,6 +566,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	d.ap.DiskFree = d.DiskFree
 	d.ap.HostWatch = d.HostState
 	d.ap.ToolchainMissing = d.toolchainHealth
+	d.ap.ClaudeSettingsIssues = d.claudeSettingsIssues
 	d.dict.Conf = d.dictateConf
 	d.ap.Dictate = d.dictateText
 	d.ap.DictateOff = d.dictateOff
@@ -568,6 +574,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	d.ap.DictateFirst = d.dict.FirstClip
 	d.ap.LoginHandler = d.handleLoginNeeded
 	d.ap.LoginStatus = d.handleLoginStatus
+	d.ap.RoomAuth = d.handleRoomAuth
 	d.ap.DrainAuto = d.drainForAuto
 	d.ap.Attach = d.handleAttach
 	d.ap.OpenShell = d.handleShellOpen
@@ -579,6 +586,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	d.ap.LetThrough = d.handleLetThrough
 	d.ap.TypeAnyway = d.handleTypeAnyway
 	d.ap.ForceClear = d.handleForceClear
+	d.ap.Interrupt = d.handleInterrupt
 	d.ap.DismissAsks = d.handleDismissAsks
 	d.ap.Message = d.handleMessage
 	d.ap.Say = d.HandleSay
@@ -708,6 +716,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	// The deploy hold, and which cards it holds. See roomhold.go.
 	d.LoadHolds()
 	api.HeldOf = d.HeldFor
+	api.UsageHoldOf = d.usageHoldFor
 	api.LandedKeptOf = d.landedKeptFor
 	api.NewContextOf = d.NewContextFor
 	// The cache keep-alive: each card's switch and its current idle stretch,
@@ -746,7 +755,7 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 		return 0, time.Time{}
 	}
 	d.Ka.Holding = d.Nctx.Holding
-	d.Ka.DeployHeld = d.DeployHeld
+	d.Ka.DeployHeld = func(id string) bool { return d.DeployHeld(id) || d.usageHeldID(id) }
 	d.Ka.Cold = d.ColdHandoff
 	d.Ka.Session = d.ctx.sessionOf
 	d.acProbe = newAutocompactProbe(func(exe string) (string, error) { return d.hk.helpRunner(exe) })
@@ -756,6 +765,8 @@ func newWith(opts Options, tune func(*hooks)) (*Daemon, error) {
 	api.OutputAtOf = d.outputAtFor
 	// Token use on record, read only by a card's details. See usage.go.
 	d.usage = newUsageTracker(st)
+	d.pause = newUsagePause()
+	d.loadUsage()
 	d.usage.broadcast = d.ap.Broadcast
 	// The worker budget is checked as each row lands. See workerpolicy.go.
 	d.usage.afterRow = d.checkBudget
@@ -801,6 +812,11 @@ func (d *Daemon) launchFromJSON(body []byte) (*store.Task, error) {
 	}
 	if err := d.LaunchHeld(req); err != nil {
 		return nil, err
+	}
+	if req.SpawnedBy != store.HumanLauncher {
+		if err := d.usageLaunchHeld(req); err != nil {
+			return nil, err
+		}
 	}
 	if err := d.launchNeedsLogin(req); err != nil {
 		return nil, err
@@ -988,6 +1004,7 @@ func (d *Daemon) onPermRequest(req PermissionRequest) (string, *AutoDecision, er
 	if t := d.ownCard(req.TaskID); t != nil {
 		req.Agent, req.NameSource = t.WireName, ""
 	}
+	req.Agent, req.NameSource = d.outsideName(req.Agent, req.NameSource, req.TaskID, "", req.PID)
 	obs := observedFor(req.Agent)
 	if req.Runner != "" {
 		obs.Runner = req.Runner
@@ -1199,9 +1216,6 @@ func (d *Daemon) publishCard(id string) {
 	d.ap.PublishTask(t)
 }
 
-// PublishTaskFunc is Publish as the value a feature package takes in place of the Daemon.
-func (d *Daemon) PublishTaskFunc() shared.PublishTask { return d.Publish }
-
 // Run serves both listeners until ctx is canceled or a listener fails.
 // BoardHandler is the human-facing surface: the JSON API, the event stream, the
 // terminal websocket and the board's own files.
@@ -1285,7 +1299,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if strings.TrimSpace(d.opts.HumanAddr) != "-" {
 		humanLn, err = net.Listen("tcp", d.opts.HumanAddr)
 		if err != nil {
-			agentLn.Close()
+			_ = agentLn.Close()
 			return fmt.Errorf("human listener: %w", err)
 		}
 		// The profiler, on this listener only and only when it is loopback.

@@ -217,3 +217,37 @@ func TestMoveStreamsAConversationInChunksAndRefusesOneOverTheCeiling(t *testing.
 		t.Fatalf("a conversation over the ceiling answered %d %+v", code, out)
 	}
 }
+
+func TestMovePrecheckNamesTheRefusalsAndChangesNothing(t *testing.T) {
+	wt, _ := movePackClone(t)
+	if err := os.WriteFile(filepath.Join(wt, "dirty.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	head := gitOK(t, wt, "rev-parse", "HEAD")
+	d, _ := roomDaemon(t)
+	card, _, err := d.st.Register(store.Observed{WireName: "c", Worktree: wt, Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := mvOK(t, d, "precheck", map[string]any{"id": card.ID})
+	fails, _ := out["failures"].([]any)
+	if len(fails) != 1 || fails[0] != "dirty: 1 files. pass --wip to commit them" || out["origin"] != "" {
+		t.Fatalf("precheck %+v", out)
+	}
+	if out = mvOK(t, d, "precheck", map[string]any{"id": card.ID, "wip": true}); out["ok"] != true {
+		t.Fatalf("precheck with wip %+v", out)
+	}
+	if got := gitOK(t, wt, "rev-parse", "HEAD"); got != head || gitOK(t, wt, "status", "--porcelain") == "" {
+		t.Fatalf("the precheck committed: head %s, was %s", got, head)
+	}
+	if f, err := d.st.Frozen(card.ID); f != nil || err != nil {
+		t.Fatalf("the precheck froze the card: %+v %v", f, err)
+	}
+	scratch, _, err := d.st.Register(store.Observed{WireName: "s", Worktree: t.TempDir(), Runner: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out = mvOK(t, d, "precheck", map[string]any{"id": scratch.ID}); out["skipped"] != moveNoWorktree {
+		t.Fatalf("precheck of a scratch card %+v", out)
+	}
+}

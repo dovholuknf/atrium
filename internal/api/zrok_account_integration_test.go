@@ -36,10 +36,7 @@ func TestTheAccountEndpointCarriesItsFailureRatherThanReturningOne(t *testing.T)
 	}
 }
 
-// The counts have to reach the board under the names it reads. This is the
-// whole contract between the daemon and the panel, and nothing else checks it:
-// a renamed field paints zeroes, which looks like an account with nothing on
-// it rather than like a bug.
+// A renamed field would paint zeroes, which looks like an empty account.
 func TestTheAccountEndpointReportsTheCountsTheBoardReads(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -63,9 +60,6 @@ func TestTheAccountEndpointReportsTheCountsTheBoardReads(t *testing.T) {
 	}
 }
 
-// A daemon that supplies no account reader must not register the route at all,
-// rather than register one that panics on a nil call. Same shape as every
-// other optional field on `Server`.
 func TestTheAccountEndpointIsAbsentWithoutADaemon(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := fileServer(t)

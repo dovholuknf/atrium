@@ -23,7 +23,7 @@ func packBench(t *testing.T) (*bench, *hubstore.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	b.proxy.SetRoomSpecs(st)
 	return b, st
 }

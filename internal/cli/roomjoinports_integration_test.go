@@ -16,7 +16,7 @@ func TestRoomJoinRefusesATakenPortBeforeWritingAndNamesTheRerun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Close()
+	defer func() { _ = held.Close() }()
 	free, release, err := freePort(0)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestRoomJoinRefusesATakenPortBeforeWritingAndNamesTheRerun(t *testing.T) {
 	if ln, err := net.Listen("tcp", m[1]); err != nil {
 		t.Fatalf("suggested --http %s is not free: %v", m[1], err)
 	} else {
-		ln.Close()
+		_ = ln.Close()
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
 		t.Fatalf("join wrote %d files before refusing", len(ents))

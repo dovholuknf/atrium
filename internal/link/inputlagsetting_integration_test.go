@@ -28,7 +28,7 @@ func (l *lagRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		l.mu.Unlock()
 	}
 	w.Header().Set("Content-Type", "application/json")
-	io.WriteString(w, `{}`)
+	_, _ = io.WriteString(w, `{}`)
 }
 
 func (l *lagRoom) writes() []string {

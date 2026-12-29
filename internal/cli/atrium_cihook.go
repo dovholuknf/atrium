@@ -56,7 +56,7 @@ func ciHookSecretCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			secret, err := store.MintCIHookSecret(rotate)
 			if err != nil {
 				return err

@@ -28,9 +28,9 @@ func TestReplayOfMoreThanAPageKeepsEveryLineOnceInOrder(t *testing.T) {
 					n++
 					fmt.Fprintf(&b, "page line %d %s\r\n", n, strings.Repeat("x", 30+n%40))
 				}
-				r.Write([]byte(b.String()))
+				_, _ = r.Write([]byte(b.String()))
 				if clear && round%4 == 3 {
-					r.Write([]byte("\x1b[2J\x1b[3J\x1b[H"))
+					_, _ = r.Write([]byte("\x1b[2J\x1b[3J\x1b[H"))
 				}
 				sz := sizes[round%len(sizes)]
 				r.SetSize(sz[0], sz[1])

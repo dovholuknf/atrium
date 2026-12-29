@@ -70,12 +70,34 @@ header.shared .sharegrp { flex: 1 1 auto; min-width: 0; }
 .yqm-pop textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 4px 8px; border-radius: var(--r-sm);
   border: 1px solid var(--stroke); background: var(--card-0); color: var(--head); font: var(--fs-base)/1.4 var(--sans); }
 @media (max-width: 700px) { .markgrp { order: 10; flex: 1 0 100%; } }
+/* The verdict bar, a row of its own under the header of a card's html page. See js/verdict.js. */
+.vbar { position: relative; z-index: 1; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 18px;
+  background: var(--shell-0); border-bottom: 1px solid var(--stroke-dim); font-size: var(--fs-base); }
+.vbar.asked { box-shadow: inset 3px 0 0 var(--vc); }
+.vbar .vtext { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; color: var(--body); }
+.vbar .vtext b { color: var(--head); }
+.vbar .vtext .bad { color: var(--danger-text); font-weight: 600; }
+.vbar .vacts { display: inline-flex; gap: 8px; flex: none; }
+.vbar .yq-btn { font: var(--fs-base)/1.3 var(--sans); }
+.vbar .yq-btn.primary { font-weight: 600; }
+.vbar .yq-btn:disabled { opacity: .55; cursor: default; }
+.vbar .vnote { flex: 1 0 100%; display: flex; gap: 8px; align-items: flex-end; }
+.vbar .vnote textarea { flex: 1 1 auto; min-width: 0; min-height: 62px; }
+@media (max-width: 700px) {
+  .vbar { padding: 8px 12px; }
+  .vbar .vtext, .vbar .vacts { flex: 1 0 100%; }
+  .vbar .vacts .yq-btn { flex: 1 1 0; min-height: 40px; }
+  .vbar .vnote { flex-direction: column; align-items: stretch; }
+  .vbar .vnote .vacts { flex: none; }
+  .vbar textarea { font-size: 16px; }
+}
+body.has-vbar #yqm-send { display: none; }
 /* Print: black on white, no chrome, and a table that fits the page. The screen skin's colours never reach paper. */
 @media print {
   :root, :root[data-width] { --read-w: 100%; }
   html, body, :root.plain body { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
   body { font-size: 11pt; }
-  body::before, header, .sharebox, .cut, .zoom, #skin, .yqm-ov, .yqm-pop, .mock, [class*="mock-bar"] { display: none !important; }
+  body::before, header, .vbar, .sharebox, .cut, .zoom, #skin, .yqm-ov, .yqm-pop, .mock, [class*="mock-bar"] { display: none !important; }
   .md { padding: 0; color: #000; }
   .md > * { max-width: 100%; }
   .md, .md * { color: #000 !important; background: none !important; }

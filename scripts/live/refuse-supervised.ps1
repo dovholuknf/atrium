@@ -3,17 +3,13 @@
 #   . "$PSScriptRoot\refuse-supervised.ps1"
 #   Assert-NotSupervised
 #
-# WHY. A room owns its terminals, so stopping a room ends every shell under it, and a deploy running in one of those
-# shells ends with it, halfway through. On 2026-10-14 a deploy run from sg4-control restarted the hub and claude-sg4,
-# then force-stopped sg4-control, which killed the shell and the deploy. The scripts now refuse to start there.
+# Stopping a room ends every shell under it, and a deploy running in one of those shells ends with it, halfway through.
 #
-# HOW. Walk this process's ancestors and look at each one's COMMAND LINE for the `room` (or `daemon`) subcommand of an
-# atrium binary. Never the image name: agents run under many exes, and atrium.exe is also every hook.
+# It walks this process's ancestors and looks at each command line for the `room` (or `daemon`) subcommand of an atrium
+# binary. Never the image name, because atrium.exe is also every hook. -WhatIf does not excuse it.
 #
-# -WhatIf does not excuse it. A dry run from inside a room is exactly how the real one gets pasted there later.
-#
-# FOR TESTS: ATRIUM_LIVE_FAKE_ANCESTORS is a JSON array of command lines standing in for the real ancestors, and `[]`
-# means none. Nothing in production sets it.
+# For tests: ATRIUM_LIVE_FAKE_ANCESTORS is a JSON array of command lines standing in for the real ancestors, and `[]`
+# means none.
 
 # A command line that is an atrium room: an atrium executable, then the subcommand. `hook`, `session` and the rest
 # are the same binary and are not rooms.
@@ -40,13 +36,11 @@ function Find-SupervisingRoom([int]$StartPid = $PID, $Processes) {
   }
 }
 
-# Find-RoomJob answers whether the job this process is in is a ROOM'S: the job holds a room process and no desktop (no
-# terminal, no shell). A parent that has exited breaks the ancestor walk, but not this: on 2026-10-14 a hub whose
-# parent was gone died with its room. -JobPids is the pids in the job, read from the machine when not given. Returns
-# the room, or nothing.
+# Find-RoomJob answers whether the job this process is in is a room's: the job holds a room process and no desktop (no
+# terminal, no shell). This still works when a parent that has exited breaks the ancestor walk. -JobPids is the pids in
+# the job, read from the machine when not given. Returns the room, or nothing.
 #
-# NOT "any job". On this machine the whole interactive session is one job (hub, both rooms, Windows Terminal, hundreds
-# of processes), so membership alone would refuse everything, a fresh window included.
+# Not "any job", because a whole interactive session can be one job.
 # ATRIUM_LIVE_FAKE_JOB=1 or 0 stands in for the answer, for tests.
 function Find-RoomJob([int[]]$JobPids, $Processes) {
   if ($env:ATRIUM_LIVE_FAKE_JOB) {
@@ -61,8 +55,8 @@ function Find-RoomJob([int[]]$JobPids, $Processes) {
   foreach ($id in $JobPids) {
     $r = $byId[[int]$id]
     if (-not $r -or -not $r.CommandLine -or $r.CommandLine -notmatch $script:SupervisorPattern) { continue }
-    # The session's job holds the terminal and the shell, a room's does not. Descent is no test: the hub of 2026-10-14
-    # had a parent that had exited, and every process tree ends at an exited parent.
+    # The session's job holds the terminal and the shell, a room's does not. Descent is no test, because every process
+    # tree ends at an exited parent.
     $whole = $true
     foreach ($m in $JobPids) {
       $mp = $byId[[int]$m]

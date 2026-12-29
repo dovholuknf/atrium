@@ -10,9 +10,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Hearing a hub event, for the calling session's own card. The commands share one call, which goes to this
-// room, which asks the hub over its link. Nothing here names a card but the caller's own: ATRIUM_TASK_ID. See
-// docs/fabric/land-webhook-design.md, 3.
+// `atrium subscribe` and `atrium unsubscribe`, for the calling session's own card only. This room asks the hub over its
+// link. See docs/fabric/land-webhook-design.md.
 
 const subscribeWait = 60 * time.Second
 

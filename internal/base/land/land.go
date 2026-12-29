@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // Commit is one commit as `git rev-list --header` prints it.
@@ -163,7 +165,7 @@ func LooseWriter(objectsDir string) func(sha string, body []byte) error {
 		var z bytes.Buffer
 		w := zlib.NewWriter(&z)
 		fmt.Fprintf(w, "commit %d\x00", len(body))
-		w.Write(body)
+		_, _ = w.Write(body) // Close reports a write error
 		if err := w.Close(); err != nil {
 			return err
 		}
@@ -172,17 +174,17 @@ func LooseWriter(objectsDir string) func(sha string, body []byte) error {
 			return err
 		}
 		if _, err := tmp.Write(z.Bytes()); err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
 			return err
 		}
 		if err := tmp.Close(); err != nil {
-			os.Remove(tmp.Name())
+			_ = os.Remove(tmp.Name())
 			return err
 		}
-		os.Chmod(tmp.Name(), 0o444)
+		_ = os.Chmod(tmp.Name(), 0o444) // git marks objects read-only, but reads them either way
 		if err := os.Rename(tmp.Name(), path); err != nil {
-			os.Remove(tmp.Name())
+			_ = os.Remove(tmp.Name())
 			if _, serr := os.Stat(path); serr == nil {
 				return nil // another writer made the same object
 			}
@@ -198,10 +200,7 @@ func Verify(cs []Commit, id Identity, wantSigned bool) []string {
 	var bad []string
 	who := id.Name + " <" + id.Email + ">"
 	for _, c := range cs {
-		short := c.SHA
-		if len(short) > 10 {
-			short = short[:10]
-		}
+		short := text.Shorten(c.SHA, 10)
 		msg := strings.TrimRight(c.Msg, "\n \t")
 		switch {
 		case msg == "":

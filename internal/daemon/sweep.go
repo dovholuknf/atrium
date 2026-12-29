@@ -132,11 +132,11 @@ func (d *Daemon) pruneOld() error {
 // undone.
 func (d *Daemon) pruneAfter() (time.Duration, bool) {
 	v, err := d.st.Setting(SettingPruneAfter)
-	if err != nil || v == "" || v == "off" {
+	if err != nil {
 		return 0, false
 	}
-	secs, err := time.ParseDuration(v + "s")
-	if err != nil || secs <= 0 {
+	secs, on := secondsSetting(v, "")
+	if !on {
 		return 0, false
 	}
 	// A floor, so a mistyped setting cannot turn this into "delete everything
@@ -166,11 +166,7 @@ func (d *Daemon) sweepAfter() (time.Duration, bool) {
 	case "off":
 		return 0, false
 	}
-	secs, err := time.ParseDuration(v + "s")
-	if err != nil || secs <= 0 {
-		return 0, false
-	}
-	return secs, true
+	return secondsSetting(v, "")
 }
 
 // pruneLimitReadings deletes limit readings past their keep: 8 hours for the

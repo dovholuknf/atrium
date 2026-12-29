@@ -17,9 +17,7 @@ func write(t *testing.T, body string) string {
 	return path
 }
 
-// THE LIST IS THE OPERATOR'S, WHICH IS THE WHOLE POINT. Atrium holds no model
-// names and must not: they change every few months and one written into this
-// repository ships wrong. It reads theirs.
+// The list is read from the operator's settings.
 func TestTheOperatorsOwnPickerIsRead(t *testing.T) {
 	got := modelsIn(write(t, `{
       "modelPicker": { "options": [
@@ -33,8 +31,7 @@ func TestTheOperatorsOwnPickerIsRead(t *testing.T) {
 	if got[0].ID != "claude-opus-5" || got[0].Label != "Opus 5" {
 		t.Errorf("the first entry came back as %+v", got[0])
 	}
-	// ORDER IS THEIRS TOO. They wrote the list in the order they want to see
-	// it, and sorting it would be atrium having an opinion about models.
+	// The operator's order is kept.
 	if got[1].ID != "claude-opus-4-8" {
 		t.Errorf("the order changed: %+v", got)
 	}
@@ -48,8 +45,7 @@ func TestAModelWithNoLabelKeepsItsID(t *testing.T) {
 	}
 }
 
-// MOST MACHINES HAVE NO PICKER, and that is the normal case rather than a
-// fault to report on the board.
+// No picker is the normal case, not a fault.
 func TestNoPickerIsNotAnError(t *testing.T) {
 	for _, body := range []string{
 		`{}`,

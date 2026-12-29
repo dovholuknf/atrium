@@ -38,12 +38,16 @@ func TestReviewWalkDiffStaysInTheCardsFolderInsideABiggerRepo(t *testing.T) {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		os.WriteFile(filepath.Join(d, "f.txt"), []byte("base\n"), 0o644)
+		if err := os.WriteFile(filepath.Join(d, "f.txt"), []byte("base\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	reviewGit(t, repo, "init", "-q")
 	reviewGit(t, repo, "add", "-A")
 	reviewGit(t, repo, "commit", "-qm", "base")
-	os.WriteFile(filepath.Join(other, "f.txt"), []byte("NOT-FOR-THIS-CARD\n"), 0o644)
+	if err := os.WriteFile(filepath.Join(other, "f.txt"), []byte("NOT-FOR-THIS-CARD\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	task := cardIn(t, st, mine)
 	code, _, body := walkDiffGet(t, s, task.ID)
 	if code == http.StatusOK && strings.Contains(body, "NOT-FOR-THIS-CARD") {
@@ -60,15 +64,23 @@ func TestReviewWalkDiffDoesNotFollowAGitFileOutOfTheCard(t *testing.T) {
 	s, st, work := fileServer(t)
 	victim := filepath.Join(work, "victim")
 	mine := filepath.Join(work, "mine")
-	os.MkdirAll(victim, 0o755)
-	os.MkdirAll(filepath.Join(mine, "inner"), 0o755)
+	if err := os.MkdirAll(victim, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(mine, "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	reviewGit(t, victim, "init", "-q")
 	reviewGit(t, victim, "commit", "-qm", "empty root", "--allow-empty")
-	os.WriteFile(filepath.Join(victim, "secret.txt"), []byte("NOT-FOR-THIS-CARD\n"), 0o644)
+	if err := os.WriteFile(filepath.Join(victim, "secret.txt"), []byte("NOT-FOR-THIS-CARD\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	reviewGit(t, victim, "add", "-A")
 	reviewGit(t, victim, "commit", "-qm", "victim secret")
 	sha := reviewGit(t, victim, "rev-parse", "HEAD")
-	os.WriteFile(filepath.Join(mine, "inner", ".git"), []byte("gitdir: "+filepath.ToSlash(filepath.Join(victim, ".git"))+"\n"), 0o644)
+	if err := os.WriteFile(filepath.Join(mine, "inner", ".git"), []byte("gitdir: "+filepath.ToSlash(filepath.Join(victim, ".git"))+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	task := cardIn(t, st, mine)
 	code, _, body := walkDiffQuery(t, s, task.ID, "?commit="+sha)
 	if code == http.StatusOK && strings.Contains(body, "NOT-FOR-THIS-CARD") {

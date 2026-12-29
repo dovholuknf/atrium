@@ -106,7 +106,7 @@ func TestLatestPublishedEscapesAScopedName(t *testing.T) {
 	var asked string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = r.URL.EscapedPath()
-		json.NewEncoder(w).Encode(map[string]string{"version": "0.155.0"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": "0.155.0"})
 	}))
 	defer srv.Close()
 

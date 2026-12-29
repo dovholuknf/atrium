@@ -14,9 +14,8 @@ import (
 	"strings"
 )
 
-// Promote a throwaway by moving its directory to a permanent path.
-// Wait for a running session to exit because Windows cannot rename its working
-// directory while it is in use. Otherwise, move it immediately.
+// Promote a throwaway by moving its directory to a permanent path. A running session is waited for, because Windows
+// cannot rename a directory in use.
 
 // promoteRequest is where the operator wants the directory to end up.
 type promoteRequest struct {
@@ -127,7 +126,7 @@ func promoteTarget(raw string) (string, error) {
 		return "", errors.New("give the whole path, starting from the drive or the root")
 	}
 	if strings.Contains(to, "..") {
-		return "", errors.New("give the path without ..")
+		return "", errors.New("give the path with no .. in it")
 	}
 	to = filepath.Clean(to)
 	if _, err := os.Stat(safepath.NoNUL(to)); err == nil {
@@ -140,9 +139,8 @@ func promoteTarget(raw string) (string, error) {
 	return to, nil
 }
 
-// MoveWorktree moves a directory and its Claude Code transcripts.
-// The daemon also calls this after a running session exits. Try renaming first,
-// then fall back to copying for moves across volumes.
+// MoveWorktree moves a directory and its Claude Code transcripts, by rename, else by copy across volumes. The daemon
+// also calls this after a running session exits.
 func MoveWorktree(from, to string) error {
 	from = filepath.FromSlash(strings.TrimSpace(from))
 	if from == "" {
@@ -155,9 +153,7 @@ func MoveWorktree(from, to string) error {
 		if err := copyTree(from, to); err != nil {
 			return err
 		}
-		// Best effort. The copy is what mattered and a temporary directory
-		// left behind is tidied by the operating system, so failing the
-		// promote over it would throw away the work to report the litter.
+		// Best effort: the copy landed, and the system tidies a temporary directory.
 		_ = os.RemoveAll(from)
 	}
 	// Best effort for the same reason: the work has moved, and transcripts
@@ -166,9 +162,8 @@ func MoveWorktree(from, to string) error {
 	return nil
 }
 
-// ForgetTranscripts deletes the Claude Code project directory for this path.
-// Deleting only the working directory would leave transcripts behind, since
-// Claude Code stores them separately under an encoded path.
+// ForgetTranscripts deletes the Claude Code project directory for this path, which is stored apart from the working
+// directory.
 func ForgetTranscripts(cwd string) error {
 	dir, err := projectDirFor(cwd)
 	if err != nil {
@@ -222,7 +217,7 @@ func copyTree(from, to string) error {
 		if err != nil {
 			return err
 		}
-		defer in.Close()
+		defer func() { _ = in.Close() }()
 		info, err := e.Info()
 		if err != nil {
 			return err
@@ -232,7 +227,7 @@ func copyTree(from, to string) error {
 			return err
 		}
 		if _, err := io.Copy(out, in); err != nil {
-			out.Close()
+			_ = out.Close()
 			return err
 		}
 		return out.Close()

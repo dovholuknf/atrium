@@ -22,7 +22,7 @@ func TestRoomsTokenOverZrokReadsTheRunningHubsShare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	r, err := store.Add("vm1", hubstore.TransportZrok)
 	if err != nil {
 		t.Fatal(err)
@@ -57,9 +57,7 @@ func TestRoomsTokenOverZrokReadsTheRunningHubsShare(t *testing.T) {
 	}
 }
 
-// `room join --openziti <file.jwt>` reads the token from the file rather than
-// treating the path as the token. The enrolment itself needs a controller, so
-// what is checked is that the error is about the token's contents.
+// Enrolment needs a controller, so what is checked is that the error is about the token's contents.
 func TestRoomJoinReadsAJwtFromAFile(t *testing.T) {
 	dir := t.TempDir()
 	tok, err := transport.MintOverlayToken("ziti", "vm1", "atrium-hub", "")
@@ -106,8 +104,8 @@ func TestRoomDetachRefusesUnjoinedAndLeavesARunningRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {})}
-	go srv.Serve(ln)
-	defer srv.Close()
+	go func() { _ = srv.Serve(ln) }()
+	defer func() { _ = srv.Close() }()
 
 	if err := detachRoom(roomLaunch{dir: dir, human: ln.Addr().String()}); err != nil {
 		t.Fatalf("a room already answering: %v", err)

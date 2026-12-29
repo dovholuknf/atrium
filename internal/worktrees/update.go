@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
@@ -95,6 +96,6 @@ func updateOne(ctx context.Context, run *gitsync.Runner, l Line) Update {
 		u.Done = "already up to date with " + name
 		return u
 	}
-	u.Done = "fast-forwarded to " + name + " (" + short(strings.TrimSpace(before), 7) + ".." + short(strings.TrimSpace(after), 7) + ")"
+	u.Done = "fast-forwarded to " + name + " (" + text.Shorten(strings.TrimSpace(before), 7) + ".." + text.Shorten(strings.TrimSpace(after), 7) + ")"
 	return u
 }

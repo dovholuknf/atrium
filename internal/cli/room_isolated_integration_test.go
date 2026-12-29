@@ -9,12 +9,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/daemon"
 )
 
-// --isolated keeps a throwaway room off the machine's shared pointer.
-//
-// The incident this guards against: a second room started with only port and dir
-// overrides still defaults its address to the FIXED shared path, overwrites it,
-// and from then on the first room's hooks arrive at the throwaway. The flag must
-// send the address to a private file beside --dir and never write the shared one.
+// A second room with only port and dir overrides would write the shared address file and take the first room's hooks.
 func TestIsolatedRoomWritesAPrivateAddressAndLeavesTheSharedOneAlone(t *testing.T) {
 	dir := t.TempDir()
 

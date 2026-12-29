@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // RoomInfo is an attached room, as the hub's git side needs to know it.
@@ -443,7 +444,7 @@ func (h *Hub) mirrorOne(ctx context.Context, r Repo) (mirrored, error) {
 	}
 	mark(want)
 	h.auditFailure("", "git-mirror-stuck", "mirror-stuck:"+r.Name, nil)
-	h.audit("", "git-mirrored", r.Name+" "+r.Branch+" is now "+short(want))
+	h.audit("", "git-mirrored", r.Name+" "+r.Branch+" is now "+text.Shorten(want, 12))
 	return mirrored{sha: want, moved: true}, nil
 }
 
@@ -466,7 +467,7 @@ type followStuck struct {
 
 func (e *followStuck) Error() string {
 	return fmt.Sprintf("the hub holds %s at %s, which the checkout %s has not followed, and %s. nothing is mirrored from it until it is in step",
-		e.r.Branch, short(e.have), e.r.Checkout, e.why)
+		e.r.Branch, text.Shorten(e.have, 12), e.r.Checkout, e.why)
 }
 
 // followCheckout brings the checkout's branch up to `have`, a tip the hub took by a push, and only by fast-forward. A
@@ -510,7 +511,7 @@ func (h *Hub) followCheckout(ctx context.Context, r Repo, bare, have, want strin
 		if _, err := git(ck, gitexec.UpdateRef{Message: "atrium: follow the hub", Ref: ref, New: have, Old: want}); err != nil {
 			return stuck("its branch could not be moved: " + err.Error())
 		}
-		h.audit("", "git-checkout-followed", r.Name+" "+r.Branch+" ref moved to "+short(have))
+		h.audit("", "git-checkout-followed", r.Name+" "+r.Branch+" ref moved to "+text.Shorten(have, 12))
 		return nil
 	}
 	if st, err := git(dir, gitexec.Status{Untracked: "no"}); err != nil || strings.TrimSpace(st) != "" {
@@ -519,19 +520,12 @@ func (h *Hub) followCheckout(ctx context.Context, r Repo, bare, have, want strin
 	if _, err := git(dir, gitexec.MergeFFOnly{Quiet: true, Commit: have}); err != nil {
 		return stuck("it could not be fast-forwarded: " + err.Error())
 	}
-	h.audit("", "git-checkout-followed", r.Name+" "+r.Branch+" fast-forwarded to "+short(have))
+	h.audit("", "git-checkout-followed", r.Name+" "+r.Branch+" fast-forwarded to "+text.Shorten(have, 12))
 	return nil
 }
 
 // mirroredRef holds the tip the mirror pass last set, in the bare repository. A hub tip that is not it came from a push.
 const mirroredRef = "refs/atrium/mirrored"
-
-func short(sha string) string {
-	if len(sha) > 12 {
-		return sha[:12]
-	}
-	return sha
-}
 
 // cleanLocks removes stale locks under the refs this side owns in gitDir, and says so. A
 // stale lock anywhere else is left, and git reports it in its own words when it trips on it.
@@ -634,7 +628,7 @@ func (h *Hub) askRoom(ctx context.Context, room, name string, init bool) SyncRes
 		return res
 	}
 	res.State, res.SHA, res.Detail = ans.State, ans.SHA, ans.Detail
-	h.audit(room, "git-sync", name+" "+res.State+" "+short(res.SHA))
+	h.audit(room, "git-sync", name+" "+res.State+" "+text.Shorten(res.SHA, 12))
 	return res
 }
 
@@ -644,33 +638,6 @@ func lineOf(s string) string {
 		s = s[:i]
 	}
 	return s
-}
-
-// whyRoomRefused is what the room itself says when a collect fetch failed on a 500, as ": <its sentence>". git shows
-// only `HTTP 500`, which hides a room whose git has no http-backend. It asks the same route once and reads the body.
-func whyRoomRefused(ctx context.Context, rt http.RoundTripper, room, repo string, ferr error) string {
-	if !strings.Contains(ferr.Error(), "500") {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+strings.ToLower(room)+".room.atrium.internal/v1/git/"+repo+".git/info/refs?service=git-upload-pack", nil)
-	if err != nil {
-		return ""
-	}
-	resp, err := (&http.Client{Transport: rt}).Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode != http.StatusInternalServerError {
-		return ""
-	}
-	if l := lineOf(string(raw)); l != "" {
-		return ": the room says: " + l
-	}
-	return ""
 }
 
 func closeIdle(rt http.RoundTripper) {
@@ -923,7 +890,6 @@ func (h *Hub) Start(ctx context.Context, wait time.Duration) {
 	go func() {
 		t := time.NewTicker(collectEvery)
 		defer t.Stop()
-		var swept time.Time
 		for {
 			select {
 			case <-ctx.Done():
@@ -942,6 +908,19 @@ func (h *Hub) Start(ctx context.Context, wait time.Duration) {
 			_, err := h.ExpireStashes(ctx)
 			if ctx.Err() == nil {
 				h.auditFailure("", "git-stash-expiry", "stash-expiry", err)
+			}
+		}
+	}()
+	// Apart from the collect timer: a sweep can take many minutes, and no room's work is collected while that waits.
+	go func() {
+		t := time.NewTicker(collectEvery)
+		defer t.Stop()
+		var swept time.Time
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
 			}
 			if time.Since(swept) >= SweepEvery {
 				swept = time.Now()

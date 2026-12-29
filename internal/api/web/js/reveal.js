@@ -1,18 +1,5 @@
-// ── going to a card opens what hides it ─────────────────────────────────────
-//
-// A card can sit inside several folds at once: its board column, the status group in that column, the project group
-// under it, the stack's group, the terminals list's headings down to its folder, the pinned bucket, and the row of the
-// card that launched it. A fold hides the row completely, so going to a card that is inside one landed on a list with
-// nothing selected in it and nowhere to look.
-//
-// `revealCard` opens EVERY fold the card is inside, nested ones included, and then scrolls it into view. It is called
-// where a card is selected or jumped to (`attachTask`, `openTask`), which the switcher, a notification or toast, a card
-// link and the peek all go through. It writes the same two stores a click on the fold writes (`atrium.folded` and
-// `atrium.termfolded`), so what it opened stays open after a reload and in the other windows.
-//
-// Those stores record what is NOT as it comes. A group that comes open has an entry when it is shut, so revealing it
-// removes the entry. The groups that come shut (the offline group, and `untagged` in custom mode) have an entry when
-// they are open, so revealing those ADDS one. See the toggle listener in js/board.js.
+// Going to a card opens what hides it: its board column, the groups in it, the stack's group, the terminals list's
+// headings, the pinned bucket, and its launcher's row.
 
 // The card and every card above it, by who launched whom, nearest first.
 function revealChain(t) {
@@ -74,10 +61,9 @@ function revealFolds(t) {
   return true;
 }
 
-// A chip can hide the card as well as a fold: the column chip of the view on screen, and the subagents chip that rolls
-// a child up into its parent. Going to the card turns on just the chip that hides it, in the view being looked at, and
-// leaves every other chip and the search alone. The terminals list is not touched (its headings carry a bridge).
-// Returns true when a chip was turned on.
+// A chip can hide the card too: the view's column chip, and the subagents chip. Turns on just the one that hides it, in
+// the view on screen. The terminals list is not touched, because its headings carry a bridge. Returns true when a chip
+// was turned on.
 function revealChips(t) {
   const tab = document.querySelector(".tab[data-view].on");
   const view = tab && tab.dataset.view;

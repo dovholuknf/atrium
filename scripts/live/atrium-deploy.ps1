@@ -6,50 +6,46 @@
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms all -WhatIf      # say every step, change nothing
 #
 # -Rooms takes any of hub, claude-sg4, sg3, m1mini, oldmini-vm, sg5vm, sgg, sgg-zrok, or `local` (hub, claude-sg4,
-# the default) or `all`. The order is fixed whatever order they are given in: remote rooms first, because they touch
-# no terminal here, then claude-sg4, then the hub (deploy-hub-only.ps1), then sg4-control.
+# the default) or `all`. The order is fixed: remote rooms first, because they touch no terminal here, then claude-sg4,
+# then the hub (deploy-hub-only.ps1), then sg4-control.
 #
 # sgg-zrok is a second, --isolated room on sgg, as localai, in ~/.atrium-zrok, on 7787 and 7791, linking over zrok. It
 # is reached over sgg's ssh route, never its own name.
 #
-# sg4-control is OPT-IN. It is in no default and not in `all`, and takes both -Control and -IKnowItKillsMyShell, because
-# the orchestrator works in it. Its claude.exe runs under the pty host (atrium-pty.exe), not the room, so a stop keeps
-# it (2026-10-26 22:44). One switch without the other is refused.
+# sg4-control is in no default and not in `all`, and takes both -Control and -IKnowItKillsMyShell, because the
+# orchestrator works in it. One switch without the other is refused.
 #
-# claude-sg4 and sg4-control restart into the new build as sgg and sg3 do (Request-LocalRestartInto): the build is copied
-# beside the room's binary as atrium.new.exe and the room is asked through the hub. The room starts its own successor and
-# its pty host keeps the runners, so no process is started from this shell. A service room cannot restart-into, so it is
-# stopped and started through the SCM as before. deploy-batch.ps1 is the manual stop-and-start, kept for -KillRunners.
+# claude-sg4 and sg4-control restart into the new build (Request-LocalRestartInto): the build is copied beside the
+# room's binary as atrium.new.exe and the room is asked through the hub. The room starts its own successor and its pty
+# host keeps the runners. A service room cannot restart-into, so it is stopped and started through the SCM.
+# deploy-batch.ps1 is the manual stop-and-start, for -KillRunners.
 #
-# THE RESULT is one line per room, printed last and logged:
+# The result is one line per room, printed last and logged:
 #
 #   hub: success
 #   sgg: failed - offline, ssh could not connect by any route
 #   sgg: failed - ssh refused as claude, the host answered and rejected the key
 #
-# Run from an atrium card, the same lines are said to that card when the deploy ends, so the card that asked for it
-# hears the result with nothing to read. -ReportTo <card>@<room> names another card.
+# Run from an atrium card, the same lines are said to that card when the deploy ends. -ReportTo <card>@<room> names
+# another card.
 #
-# IT REFUSES TO RUN UNDER AN ATRIUM ROOM (refuse-supervised.ps1): stopping the room ends the shell that runs it. Run it
-# from a terminal that is not under atrium, such as a fresh wt.exe window. A shell that carries ATRIUM_TASK_ID with no
-# room above it still detaches itself and returns at once. The steps are logged to
+# It refuses to run under an atrium room (refuse-supervised.ps1), because stopping the room ends the shell that runs it.
+# A shell that carries ATRIUM_TASK_ID with no room above it detaches itself and returns at once. The steps are logged to
 # C:\Users\claude\.atrium2\atrium-deploy.log.
 #
-# A room with pty_host on keeps its runners across the stop and the swap: `atrium stop` leaves what the pty host holds
-# running and the new room reattaches it. The result then reads `success (runners kept)`, and no deploy hold is set for
-# it (deploy-batch.ps1, Test-RunnersSurvive). Turning it on per room is docs/changes/blue-green-1-2.md. A room without
-# it ends the runners in its own process, and the result names their cards: `success (runners stopped: a, b)`.
+# A room with pty_host on keeps its runners across the stop and the swap. The result then reads `success (runners
+# kept)`, and no deploy hold is set for it (deploy-batch.ps1, Test-RunnersSurvive). A room without it ends the runners
+# in its own process, and the result names their cards: `success (runners stopped: a, b)`.
 #
 # Remote rooms are built for their platform with the same stamp, copied over with scp, stopped with `atrium stop`, and
 # swapped with the old binary kept as atrium.prev. m1mini runs through `zsh -lic`, or the room cannot find claude. A
 # Windows room is asked through the hub to restart into the copied build (POST /v1/restart-into) and swaps itself.
 #
-# THE SKEW CHECK ends every deploy: the hub is asked for every room it knows and the commit each runs, one line per room
+# The skew check ends every deploy: the hub is asked for every room it knows and the commit each runs, one line per room
 # (`<room>  <commit>  ok`, `<room>  <commit>  STALE (hub <commit>)`, `<room>  reattaching (last seen <n>s ago)`,
 # `<room>  offline`). Any stale, reattaching or offline room exits 1, and a stale or offline one gets the exact command to
-# deploy it, so a room the -Rooms list left out is reported, never skipped silently. A reattaching room is one the hub
-# heard within 5 minutes, such as a remote room on its way back after the hub restart, and gets 2 more minutes.
-# -CheckOnly runs just that check, from any shell, changing nothing.
+# deploy it. A reattaching room is one the hub heard within 5 minutes, and gets 2 more minutes. -CheckOnly runs just
+# that check, from any shell, changing nothing.
 param([string[]]$Rooms = @('local'), [switch]$NoBuild, [switch]$WhatIf, [switch]$Immediate, [switch]$KillRunners, [switch]$Detached,
   [string]$ReportTo, [switch]$Control, [switch]$IKnowItKillsMyShell, [switch]$CheckOnly)
 
@@ -113,9 +109,8 @@ $remoteNames = 'sg3', 'm1mini', 'oldmini-vm', 'sg5vm', 'sgg', 'sgg-zrok'
 try { $want = Resolve-DeployRooms -Rooms $Rooms -Control:$Control -IKnowItKillsMyShell:$IKnowItKillsMyShell }
 catch { Stop-Early "FATAL: $($_.Exception.Message)" }
 $local = @($want | Where-Object { $_ -in 'hub', 'claude-sg4', 'sg4-control' })
-# Only a deploy that stops something on this machine can end the shell it runs in. A deploy of only remote rooms
-# stops nothing here, so it runs from any shell, a room's included.
-# The hub holds no shell, so stopping it ends none: only the local ROOMS named here are checked against this shell's.
+# A deploy of only remote rooms stops nothing here, so it runs from any shell, a room's included. The hub holds no shell
+# either, so only the local rooms named here are checked against this shell's.
 $localRooms = @($local | Where-Object { $_ -ne 'hub' })
 if ($localRooms.Count) { Assert-NotSupervised -Targets $localRooms }
 
@@ -161,7 +156,7 @@ function Report {
 }
 
 # Test-Unheld answers whether a room that came back has lifted its deploy hold, within 30s. A room left held refuses
-# every launch and every agent's next call, so it is not a success however healthy it looks (2026-10-12: claude-sg4).
+# every launch and every agent's next call, so it is not a success.
 function Test-Unheld([string]$Url, [hashtable]$Headers = @{}) {
   if ($WhatIf) { return $true }
   for ($i = 0; $i -lt 6; $i++) {
@@ -215,7 +210,6 @@ function Invoke-SshOnce([string]$Label, [string[]]$SshArgs, [int]$Cap) {
 # A cold connect to sgg takes about 10s, so the connect allows 25s. The bare try is one connect, no retry.
 $bareOpts = @('-o', 'ConnectTimeout=25', '-o', 'BatchMode=yes')
 $bareCap = 35
-$readOpts = @('-o', 'ConnectTimeout=25', '-o', 'BatchMode=yes')
 # Over <room>.atrium the ssh session rides the room being stopped. On mac the swap runs detached (nohup) and writes to a
 # file, and the hub is waited on, reading the file whenever ssh answers. A Windows room swaps itself (Request-RestartInto).
 function Start-DetachedSwap([string]$Name, [string]$SshHost, [string]$Os, [string]$Script, [datetime]$Since, [int]$Budget) {
@@ -226,7 +220,7 @@ function Start-DetachedSwap([string]$Name, [string]$SshHost, [string]$Os, [strin
   }
   $readCmd = Read-DetachedCommand $Os
   $read = {
-    $x = Invoke-Capped $ssh ($readOpts + @($SshHost, $readCmd)) $diagCap
+    $x = Invoke-Capped $ssh ($bareOpts + @($SshHost, $readCmd)) $diagCap
     if ($x.TimedOut -or $x.Code -ne 0) { throw 'read failed' }
     $x.Out
   }
@@ -282,10 +276,9 @@ function Get-HungMsg([string]$Label, [int]$Cap) { "failed - $Label hung past ${C
 $built = @()
 
 # 2. Remote rooms. Each: reach it, cross-build, copy, stop, swap, start detached, check it is back on the hub.
-# `atrium stop` returns before the room lets go of its board port, and a start that finds the port answering
-# leaves it alone and exits. So each swap waits for 127.0.0.1:7781 to stop listening, as long as the room's wrap-up can
-# take (restart_wrap_wait_s, read from the room here, 300 by default) plus a margin. A port still held when that runs
-# out prints $portTimeout and exits before the swap, so the old room is neither swapped nor detached over.
+# `atrium stop` returns before the room lets go of its board port, and a start that finds the port answering exits. So
+# each swap waits for 127.0.0.1:7781 to stop listening, as long as the room's wrap-up can take (restart_wrap_wait_s,
+# read from the room here) plus a margin. A port still held then prints $portTimeout and exits before the swap.
 $portWait = (Get-WrapWait) + 60
 $portTimeout = 'PORT-WAIT-TIMEOUT'
 # The port going quiet is not the room letting go of its store: the old room can still hold atrium.db, and the new one
@@ -295,7 +288,7 @@ $macWait = 'for i in {1..' + $portWait + '}; do lsof -iTCP:7781 -sTCP:LISTEN >/d
   'if lsof -iTCP:7781 -sTCP:LISTEN >/dev/null ; then echo ' + $portTimeout + ' ; exit 3 ; fi ; '
 # Retry is run when the detach after the swap found the old room still answering. It waits for the port again, then detaches.
 # A Windows room names the copied build (Exe) and its restart token (Token) as expressions evaluated on the room.
-# Log is how to read the room's own log over ssh, for Get-RoomLink.
+# Log is how to read the room's own log over ssh, for Show-RoomLog.
 $remote = @{
   'sg3'    = @{ GOOS = 'windows'; GOARCH = 'amd64'; Dest = 'atrium.new.exe'
     Exe = '''C:/Users/claude/atrium.new.exe'''; Token = '''C:/Users/claude/.atrium/room/restart.token'''
@@ -315,31 +308,24 @@ $remote = @{
   # Linux, run by the systemd --user unit atrium.service, which waits for the old room to exit on stop. It runs the
   # same detached swap as mac (sh under nohup), so the ssh session may drop mid-swap.
   'oldmini-vm' = @{ GOOS = 'linux'; GOARCH = 'amd64'; Dest = '.local/bin/atrium.new'
-    Swap = 'systemctl --user stop atrium ; mv -f ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
-      'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium && systemctl --user restart atrium'
+    Swap = 'systemctl --user stop atrium ; cp -pf ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
+      'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium ; rc=$? ; ' +
+      'systemctl --user restart atrium ; exit $rc'
     Retry = 'systemctl --user restart atrium'
     Log = 'journalctl --user -u atrium -n 300 --no-pager' }
   'sg5vm' = @{ GOOS = 'linux'; GOARCH = 'amd64'; Dest = '.local/bin/atrium.new'
-    Swap = 'systemctl --user stop atrium ; mv -f ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
-      'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium && systemctl --user restart atrium'
+    Swap = 'systemctl --user stop atrium ; cp -pf ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
+      'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium ; rc=$? ; ' +
+      'systemctl --user restart atrium ; exit $rc'
     Retry = 'systemctl --user restart atrium'
     Log = 'journalctl --user -u atrium -n 300 --no-pager' }
 }
 
-# Get-RoomLink here shadows live-common's, which reads the local day file. For a remote room, $RoomName is that room's
-# name while Wait-RoomAttached runs, and the verdict is the hub's: attached on a connection made after the swap started,
-# on the commit just built. Never an ssh call, which can hang or fail while the room is fine (2026-10-14, m1mini). The
-# room's own log is read over ssh only to explain a failure, in Show-RoomLog.
-$localRoomLink = ${function:Get-RoomLink}
 $selfSwap = @{ 'claude-sg4' = @{ Bin = $AtriumBinDir; Serves = $RoomServes }; 'sg4-control' = @{ Bin = $CtlBinDir; Serves = $CtlServes } }
+$remote.Keys | ForEach-Object { $HubVerdict[$_] = $commit }
+$selfSwap.Keys | ForEach-Object { $HubVerdict[$_] = $localCommit }
 $script:swapStart = Get-Date
 $script:sshHosts = @{}
-function Get-RoomLink {
-  if (-not $remote.Contains($RoomName) -and -not $selfSwap.Contains($RoomName)) { return & $localRoomLink }
-  $wantCommit = if ($selfSwap.Contains($RoomName)) { $localCommit } else { $commit }
-  if (Test-RoomBackOnHub $RoomName $script:swapStart $wantCommit) { return 'up' }
-  return 'down'
-}
 function Show-RoomLog([string]$Name) {
   $r = Invoke-Ssh "log tail ${Name}" @($script:sshHosts[$Name], $remote[$Name].Log) $diagCap
   if ($r.TimedOut) { Say "${Name}: log tail hung, skipped. the verdict is the hub's, not the log's"; return }

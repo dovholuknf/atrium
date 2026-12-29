@@ -183,7 +183,7 @@ func TestCloneWithNoSCMRootRefusesAndSaysHow(t *testing.T) {
 	c, _ := newSCM(t)
 	c.Root = func() string { return "  " }
 	_, err := c.Clone(context.Background(), "https://github.com/acme/widget")
-	if !errors.Is(err, ErrNoSCMRoot) || !strings.Contains(err.Error(), "git.scm_root") {
+	if !errors.Is(err, ErrNoSCMRoot) || !strings.Contains(err.Error(), "atrium room set scm_root") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -372,7 +372,7 @@ func TestAHelperIsNeverCalledForAHostNotListed(t *testing.T) {
 		{"default list", "", false},
 		{"another list", "example.org", false},
 	} {
-		os.Remove(marker)
+		_ = os.Remove(marker)
 		c, _ := newSCM(t)
 		c.source = func(Ref) string { return srv.URL + "/a/b.git" }
 		c.extra = []string{"http.sslVerify=false"}

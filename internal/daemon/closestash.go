@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/daemon/home"
+	"log"
 	"path/filepath"
 	"strings"
 	"time"
@@ -66,7 +68,11 @@ func (d *Daemon) StashTo(ctx context.Context, card, dir, branch string) (string,
 	if _, err := g.Git(ctx, dir, gitexec.BranchForce{Branch: name, Start: "HEAD"}); err != nil {
 		return "", "", fmt.Errorf("the stash branch was not made: %w", err)
 	}
-	defer g.Git(context.Background(), dir, gitexec.BranchDelete{Branch: name})
+	defer func() {
+		if _, err := g.Git(context.Background(), dir, gitexec.BranchDelete{Branch: name}); err != nil {
+			log.Printf("atrium: could not delete the stash branch %s: %v", name, err)
+		}
+	}()
 
 	// The token is good only while the card is live, and a card being closed is let push this once.
 	d.HubGit.Stashing.Store(card, true)
@@ -92,8 +98,5 @@ func cardShortID(id string) string {
 	if i := strings.LastIndex(id, "~"); i >= 0 {
 		id = id[i+1:]
 	}
-	if len(id) > 8 {
-		id = id[:8]
-	}
-	return id
+	return text.Shorten(id, 8)
 }

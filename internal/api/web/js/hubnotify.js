@@ -1,10 +1,6 @@
-// ── the hub's notify command, and the board's presence (u-030) ───────────────
-//
-// Two halves of one feature. The hub can run a command when something wants a human (a phone push, say), and it
-// holds that back while a board tab is visible, so it has to be told which tabs are. See f-017.
-//
-// Only on a hub. A board served by a room with no hub gets 404 from every `/_hub/*` and then draws no row and sends
-// no more presence. Guests never reach `/_hub/*` at all.
+// The hub's notify command, and the board's presence. The hub can run a command when something wants a human, and holds
+// it back while a board tab is visible, so each board says whether it is. Only on a hub: a 404 draws no row and stops
+// the presence.
 
 // ── presence ────────────────────────────────────────────────────────────────
 
@@ -48,9 +44,7 @@ setTimeout(() => {
 
 // ── the gear row ────────────────────────────────────────────────────────────
 
-// Which spelling of the command the field takes: ONE ARGUMENT PER LINE. A single line split on spaces would make
-// a path with a space in it, which is the usual case on Windows, impossible to write, and a quoting syntax would
-// be a second thing to get wrong on a field that runs a program.
+// One argument per line, because splitting on spaces would make a path with a space impossible to write.
 function hnEl(id) { return document.getElementById(id); }
 
 function hnAgo(iso) {

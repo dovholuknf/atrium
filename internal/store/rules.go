@@ -12,19 +12,10 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Rule is a standing answer to a permission request. Deciding a request
-// "forever" writes one of these, and every later request that matches is
-// answered without asking again.
+// Rule is a standing answer to a permission request. Every later request that matches is answered without asking.
 //
-// A pattern is either a plain prefix or a glob. Plain text matches by prefix,
-// so `go build` covers every later `go build` without silently covering
-// `go install`. A pattern containing `*` or `?` is matched as a glob against
-// the whole command instead, the way Claude Code's own permission patterns
-// read: `go * -o build.claude/*`, `*/internal/*.go <- *`.
-//
-// Prefix stays the default because a rule is only ever created from a request
-// the operator actually saw, and turning that into a wildcard would
-// widen it beyond what they agreed to.
+// A pattern is a plain prefix or a glob. `go build` covers every later `go build` and not `go install`. A pattern with
+// `*` or `?` is matched as a glob against the whole command: `go * -o build.claude/*`, `*/internal/*.go <- *`.
 type Rule struct {
 	ID       string `json:"id"`
 	Tool     string `json:"tool"`
@@ -49,17 +40,10 @@ const NoteExactInput = "matches this exact input only"
 
 // Rule kinds.
 //
-// KindCommand reads Prefix as a command shape: a literal prefix, or a glob when
-// it contains a wildcard. This is what "always" writes, because a rule made
-// from a request the operator actually read should cover that shape of request
-// and nothing wider.
+// KindCommand reads Prefix as a command shape: a literal prefix, or a glob when it has a wildcard. "Always" writes
+// this.
 //
-// KindPath reads Prefix as a directory: "let it work in here". See matchPath
-// for what that covers, which is wider than "names a path inside it".
-//
-// As a command glob the same thing means hand-writing a pattern that accounts
-// for the quoting around the path. `rm -f "C:/x/*"` fails against
-// `rm -f "C:/x/y.db"` over the closing quote alone, and fails silently.
+// KindPath reads Prefix as a directory: "let it work in here". See matchPath for what that covers.
 const (
 	KindCommand = "command"
 	KindPath    = "path"
@@ -71,15 +55,9 @@ var fileTools = map[string]bool{
 	"Edit": true, "Write": true, "Read": true, "MultiEdit": true, "NotebookEdit": true,
 }
 
-// DefaultPrefix picks the part of a request a "forever" rule should cover.
-//
-// The right answer depends on the tool. A command like
-// `go build -o build.claude/ ./...` should become `go build`, which covers
-// every later build while leaving `go install` to ask on its own. A file edit
-// is not a command at all: its "command" is a path, so two leading words would
-// pin the rule to one file and it would ask again on the very next edit. File
-// tools get the containing directory instead: "stop asking about edits in this
-// repo".
+// DefaultPrefix picks the part of a request a "forever" rule should cover. A command gives its leading words, so
+// `go build -o build.claude/ ./...` becomes `go build`. A file tool gives the containing directory, because its
+// "command" is a path.
 func DefaultPrefix(tool, command string) string {
 	command = strings.TrimSpace(command)
 	if command == "" {
@@ -153,13 +131,8 @@ func under(dir, path string) bool {
 	return safepath.Within(d, p)
 }
 
-// tokenize splits a command into arguments, keeping a quoted run whole.
-//
-// Splitting on whitespace is not enough. `copy "C:/Program Files/x" .` becomes
-// `"C:/Program` and `Files/x"`, and neither is recognisable as an absolute
-// path, so a command reaching outside an allowed folder reads as if it names no
-// absolute path at all. Under the working-directory rule below, that approves
-// it.
+// tokenize splits a command into arguments, keeping a quoted run whole. Split on whitespace, `"C:/Program Files/x"`
+// would not read as an absolute path, and matchPath would approve a command that reaches outside the folder.
 func tokenize(command string) []string {
 	var out []string
 	var cur strings.Builder
@@ -190,12 +163,8 @@ func tokenize(command string) []string {
 	return out
 }
 
-// absolutePaths pulls the absolute path-looking tokens out of a command.
-//
-// Rough: a shell command is not parseable without a shell. It only has to
-// answer "does this reach somewhere the rule does not cover", where a false
-// positive costs a prompt and a false negative costs an unwanted approval, so
-// it errs toward finding more.
+// absolutePaths pulls the absolute path-looking tokens out of a command. It errs toward finding more: a false positive
+// costs a prompt, and a false negative costs an unwanted approval.
 func absolutePaths(command string) []string {
 	var out []string
 	for _, t := range tokenize(strings.ReplaceAll(command, `\`, "/")) {
@@ -215,17 +184,26 @@ func absolutePaths(command string) []string {
 		if strings.HasPrefix(t, "-") {
 			continue
 		}
-		if isAbsolutePath(t) {
+		if t = trimRedirect(t); isAbsolutePath(t) {
 			out = append(out, t)
 		}
 	}
 	return out
 }
 
-// isAbsolutePath reports whether a token names a path from a root: `/x` or
-// `C:/x`. Anything else is relative and belongs to the working directory.
+// trimRedirect drops a leading redirect operator (`>`, `>>`, `<`, `2>`, `&>`) so the path behind it is seen.
+func trimRedirect(t string) string {
+	u := strings.TrimLeft(t, "&0123456789")
+	if strings.HasPrefix(u, ">") || strings.HasPrefix(u, "<") {
+		return strings.TrimLeft(u, "<>")
+	}
+	return t
+}
+
+// isAbsolutePath reports whether a token names a path from a root: `/x`, `C:/x`
+// or `~/x`. Anything else is relative and belongs to the working directory.
 func isAbsolutePath(t string) bool {
-	if strings.HasPrefix(t, "/") {
+	if strings.HasPrefix(t, "/") || strings.HasPrefix(t, "~") {
 		return true
 	}
 	return len(t) > 2 && t[1] == ':' && t[2] == '/'
@@ -243,24 +221,16 @@ func escapesUpward(command string) bool {
 //
 // Three questions, in this order:
 //
-//  1. Does the command reach outside dir? Any absolute path it names that is
-//     not inside dir refuses the whole command. This has to come first: a
-//     command can name a path inside and a path outside at once, and
-//     `cp D:/repo/secrets C:/Windows/out` must not be approved because its
-//     source happens to be in an allowed folder.
+//  1. Does the command name an absolute path outside dir? Then it is refused. This is first, because
+//     `cp D:/repo/secrets C:/Windows/out` also names a path inside.
 //
-//  2. Does it name an absolute path inside dir? `rm -f "C:/tmp/x.db"` under a
-//     rule for `C:/tmp`.
+//  2. Does it name an absolute path inside dir?
 //
-//  3. Is the session working inside dir, without climbing out? Commands are
-//     written relative to where the session is, and `rm ./tmp/x.db`,
-//     `go test ./...` and `cat notes.txt` name no path a rule could match.
-//     Without this a folder rule keeps prompting in the workflow it exists to
-//     simplify. A command containing `..` is refused, since a relative path
-//     that walks upward is not inside anything.
+//  3. Is the session working inside dir? Then a command with only relative paths is covered. One containing `..` is
+//     refused.
 //
-// It reads the command text and does not expand it, so `$HOME/x` or a command
-// substitution reaching outside is not seen.
+// It reads the command text and does not expand it, so `$HOME/x` or a command substitution reaching outside is not
+// seen.
 func matchPath(dir, command, cwd string) bool {
 	if strings.TrimSpace(dir) == "" {
 		return false
@@ -316,17 +286,10 @@ func (r *Rule) matches(command, cwd string) bool {
 	return matchPattern(r.Prefix, cmd)
 }
 
-// specificity ranks matching rules so a narrow one beats a broad one. Literal
-// characters are what make a pattern narrow, so wildcards do not count toward
-// it, and a glob never outranks a longer literal prefix by padding itself with
-// stars.
+// specificity ranks matching rules so a narrow one beats a broad one. Only literal characters count, so a glob cannot
+// outrank a longer literal prefix by adding stars. A path rule is ranked by the length of its directory.
 //
-// A path rule is ranked by the length of its directory, so a rule for one
-// worktree beats a rule for the drive it lives on.
-//
-// The tool name counts as well. Every candidate for one request shares an exact
-// tool, so for ordinary rules that term is a constant and changes nothing. For
-// MCP rules it is what puts `mcp__s__t` above `mcp__s__get_*` above `mcp__s__*`.
+// The tool name counts too, which puts `mcp__s__t` above `mcp__s__get_*` above `mcp__s__*`.
 func (r *Rule) specificity() int {
 	return specificity(r.Tool) + specificity(r.Prefix)
 }

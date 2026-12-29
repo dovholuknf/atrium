@@ -86,6 +86,17 @@ type pendingMsg struct {
 	byRunner bool
 }
 
+// keep drops the entries whose message id keep refuses. The caller holds pi.mu.
+func (ht *heldTell) keep(keep func(msgID string) bool) {
+	kept := ht.entries[:0]
+	for _, e := range ht.entries {
+		if keep(e.msgID) {
+			kept = append(kept, e)
+		}
+	}
+	ht.entries = kept
+}
+
 // heldTell is everything waiting to be typed into one card's terminal, and
 // where it is in the backoff.
 type heldTell struct {
@@ -243,6 +254,8 @@ func (pi *pendingInjector) heldFor(taskID string, m pendingMsg) string {
 	switch {
 	case pi.d.HoldingMessages(taskID):
 		return HeldForNewContext
+	case m.from != "" && pi.d.usageHeldID(taskID):
+		return HeldForUsage
 	case pi.d.HoldingFrom(taskID, m.from):
 		return HeldForDeploy
 	case pi.d.act.dialogOpen(taskID):
@@ -314,15 +327,9 @@ func (pi *pendingInjector) reconcile(taskID string) {
 	ht := pi.by[taskID]
 	var oldest pendingMsg
 	if ht != nil {
-		kept := ht.entries[:0]
-		for _, e := range ht.entries {
-			if live[e.msgID] {
-				kept = append(kept, e)
-			}
-		}
-		ht.entries = kept
-		if len(kept) > 0 {
-			oldest = kept[0]
+		ht.keep(func(id string) bool { return live[id] })
+		if len(ht.entries) > 0 {
+			oldest = ht.entries[0]
 		}
 	}
 	empty := ht == nil || len(ht.entries) == 0
@@ -362,6 +369,16 @@ func (pi *pendingInjector) attempt(taskID string) {
 	pi.try(taskID)
 }
 
+// holdFor re-arms the retry timer at the backoff step and shows the card held for why.
+func (pi *pendingInjector) holdFor(taskID string, step int, why string) {
+	pi.mu.Lock()
+	if ht := pi.by[taskID]; ht != nil && ht.timer != nil {
+		ht.timer.Reset(pi.d.hk.backoffSteps[step])
+	}
+	pi.mu.Unlock()
+	pi.noteHeld(taskID, why)
+}
+
 // try is the body of an attempt.
 func (pi *pendingInjector) try(taskID string) {
 	run := pi.d.sup.Get(taskID)
@@ -381,13 +398,7 @@ func (pi *pendingInjector) try(taskID string) {
 		}
 		pi.mu.Lock()
 		if ht := pi.by[taskID]; ht != nil {
-			kept := ht.entries[:0]
-			for _, e := range ht.entries {
-				if live[e.msgID] {
-					kept = append(kept, e)
-				}
-			}
-			ht.entries = kept
+			ht.keep(func(id string) bool { return live[id] })
 		}
 		pi.mu.Unlock()
 	}
@@ -451,24 +462,18 @@ func (pi *pendingInjector) try(taskID string) {
 	}
 	// One read of the hold: a second that saw it lift would drain the emptied list and widen the backoff past the release.
 	if holding && len(entries) == 0 || pi.d.FrozenForMove(taskID) {
-		pi.mu.Lock()
-		if ht := pi.by[taskID]; ht != nil && ht.timer != nil {
-			ht.timer.Reset(pi.d.hk.backoffSteps[step])
-		}
-		pi.mu.Unlock()
-		pi.noteHeld(taskID, HeldForNewContext)
+		pi.holdFor(taskID, step, HeldForNewContext)
 		return
 	}
 	// A card held for a room deploy holds everything retried here the same way,
 	// the operator's own text included, which the hooks still carry. The
 	// retry is re-armed when the hold lifts.
 	if pi.d.DeployHeld(taskID) {
-		pi.mu.Lock()
-		if ht := pi.by[taskID]; ht != nil && ht.timer != nil {
-			ht.timer.Reset(pi.d.hk.backoffSteps[step])
-		}
-		pi.mu.Unlock()
-		pi.noteHeld(taskID, HeldForDeploy)
+		pi.holdFor(taskID, step, HeldForDeploy)
+		return
+	}
+	if pi.d.usageHeldID(taskID) {
+		pi.holdFor(taskID, step, HeldForUsage)
 		return
 	}
 	// A dialog the runner put up itself must not be answered by a peer message's
@@ -476,12 +481,7 @@ func (pi *pendingInjector) try(taskID string) {
 	// being dirty, so it is a silent wait: reschedule at the same interval and do
 	// not warn about a line the operator has not touched.
 	if pi.d.act.dialogOpen(taskID) {
-		pi.mu.Lock()
-		if ht := pi.by[taskID]; ht != nil && ht.timer != nil {
-			ht.timer.Reset(pi.d.hk.backoffSteps[step])
-		}
-		pi.mu.Unlock()
-		pi.noteHeld(taskID, HeldForDialog)
+		pi.holdFor(taskID, step, HeldForDialog)
 		return
 	}
 
@@ -704,13 +704,7 @@ func (pi *pendingInjector) deliveredElsewhere(taskID string, ids []string) {
 		pi.mu.Unlock()
 		return
 	}
-	kept := ht.entries[:0]
-	for _, e := range ht.entries {
-		if !gone[e.msgID] {
-			kept = append(kept, e)
-		}
-	}
-	ht.entries = kept
+	ht.keep(func(id string) bool { return !gone[id] })
 	empty := len(ht.entries) == 0
 	var oldest pendingMsg
 	if !empty {
@@ -831,6 +825,8 @@ func heldReason(why string) string {
 		return "a new-context cycle owns the terminal"
 	case HeldForDeploy:
 		return "a room deploy is holding it"
+	case HeldForUsage:
+		return "the account is at its usage limit"
 	}
 	return "the terminal is not taking it"
 }

@@ -28,12 +28,12 @@ func TestAPageThroughTheHubArrivesWholeWithItsLinksRewritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	work := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(work, "mock"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(work, "mock", "mock.html"),
+	_ = os.WriteFile(filepath.Join(work, "mock", "mock.html"),
 		[]byte(`<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/mock.css"><p>hello</p>`), 0o644)
 	task, _, err := st.Register(store.Observed{WireName: "pg", Worktree: filepath.ToSlash(work), Runner: "claude"})
 	if err != nil {
@@ -195,9 +195,9 @@ func TestAPageByNameThroughAHubWithTwoRoomsReachesTheRightCardOrRefuses(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { st.Close() })
+		t.Cleanup(func() { _ = st.Close() })
 		work := t.TempDir()
-		os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>from "+name+"</p>"), 0o644)
+		_ = os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>from "+name+"</p>"), 0o644)
 		task, _, err := st.Register(store.Observed{WireName: "card" + name, Worktree: filepath.ToSlash(work), Runner: "claude"})
 		if err != nil {
 			t.Fatal(err)
@@ -251,7 +251,7 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	work := t.TempDir()
 	file := filepath.Join(work, "report.html")
 	write := func(s string) {
@@ -260,7 +260,7 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 			t.Fatal(err)
 		}
 		later := time.Now().Add(time.Duration(len(s)+int(time.Now().UnixNano()%1000)) * time.Millisecond)
-		os.Chtimes(file, later, later)
+		_ = os.Chtimes(file, later, later)
 	}
 	write("<html><body><p>one</p></body></html>")
 	task, _, err := st.Register(store.Observed{WireName: "lv", Worktree: filepath.ToSlash(work), Runner: "claude"})
@@ -301,7 +301,7 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	if _, _, body := get("GET", pre+"report.html"); strings.Contains(body, "__watch") {
 		t.Fatalf("the switch is off and the page carries the watcher: %q", body)
 	}
-	hub.SetHubSetting(boardflags.Setting, `{"previewlive":true}`)
+	_ = hub.SetHubSetting(boardflags.Setting, `{"previewlive":true}`)
 	_, _, body := get("GET", pre+"report.html")
 	if !strings.Contains(body, `<script src="?__watch=js"></script></body>`) {
 		t.Fatalf("the page did not get the watcher: %q", body)
@@ -354,7 +354,7 @@ func TestALivePreviewWorksThroughTheHub(t *testing.T) {
 	if v := next(view); v == "gone" {
 		t.Fatalf("the view stream said gone for a rewrite")
 	}
-	os.Remove(file)
+	_ = os.Remove(file)
 	if v := next(page); v != "gone" {
 		t.Fatalf("a deleted file pushed %q", v)
 	}
@@ -367,10 +367,10 @@ func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	work := t.TempDir()
-	os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>hello</p>"), 0o644)
-	os.WriteFile(filepath.Join(work, "r.pdf"), []byte("%PDF-1.4"), 0o644)
+	_ = os.WriteFile(filepath.Join(work, "a.html"), []byte("<p>hello</p>"), 0o644)
+	_ = os.WriteFile(filepath.Join(work, "r.pdf"), []byte("%PDF-1.4"), 0o644)
 	task, _, err := st.Register(store.Observed{WireName: "sb", Worktree: filepath.ToSlash(work), Runner: "claude"})
 	if err != nil {
 		t.Fatal(err)
@@ -426,7 +426,7 @@ func TestTheHubCarriesThePreviewsFlagToTheRoomForTheShareBar(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return string(b)
 	}
-	if body := open("document", true); strings.Contains(body, "share-grp") || !strings.Contains(body, "<p>hello</p>") {
+	if body := open("document", true); strings.Contains(body, "share-grp") || !strings.Contains(body, "js/verdict.js") {
 		t.Fatalf("a browser's own header or cookie drew the bar: %q", body)
 	}
 	if body := open("iframe", true); strings.Contains(body, "pagemarkframe") {

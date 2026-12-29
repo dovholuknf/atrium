@@ -72,12 +72,13 @@ type CIHook struct {
 	// Events is the hub's event hook, whose deliveries this loop works on the same tick. Nil works none.
 	Events *EventHook
 
-	bucket ciBucket
-	qmu    sync.Mutex
-	quiet  map[string]time.Time
-	kick   chan struct{}
-	mu     sync.Mutex
-	swept  time.Time
+	bucket  ciBucket
+	refused ciBucket
+	qmu     sync.Mutex
+	quiet   map[string]time.Time
+	kick    chan struct{}
+	mu      sync.Mutex
+	swept   time.Time
 }
 
 // NewCIHook builds the receiver.
@@ -99,6 +100,9 @@ func (h *CIHook) now() time.Time {
 }
 
 func (h *CIHook) audit(kind, detail string) {
+	if kind == "ci-hook-refused" && !h.refused.allow(h.now()) {
+		return
+	}
 	if h.Audit != nil {
 		h.Audit(kind, detail)
 	}
@@ -252,7 +256,24 @@ func (h *CIHook) Receive(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	rec, dup, err := h.Store.CIRunAdd(rec)
+	var routes []CIRoute
+	if stored, err := h.Store.CIHookRoutes(); err == nil {
+		if routes, err = ParseCIRoutes(stored); err != nil {
+			h.audit("ci-hook-routes-bad", err.Error())
+			routes = nil
+		}
+	}
+	var targets []ciTarget
+	text := ""
+	rec, dup, err := h.Store.CIRunAddWith(rec, func(r hubstore.CIRun) []hubstore.CIDelivery {
+		targets = ciTargets(routes, r, ciClean(run.Path, 200), last, hadLast)
+		text = ciLine(r)
+		ds := make([]hubstore.CIDelivery, 0, len(targets))
+		for _, t := range targets {
+			ds = append(ds, hubstore.CIDelivery{Target: t.To, Kind: t.Kind, Wake: t.Wake, Text: text})
+		}
+		return ds
+	})
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -262,23 +283,9 @@ func (h *CIHook) Receive(w http.ResponseWriter, r *http.Request) {
 		ciReply(w, http.StatusOK, map[string]bool{"duplicate": true})
 		return
 	}
-	var routes []CIRoute
-	if stored, err := h.Store.CIHookRoutes(); err == nil {
-		if routes, err = ParseCIRoutes(stored); err != nil {
-			h.audit("ci-hook-routes-bad", err.Error())
-			routes = nil
-		}
-	}
-	targets := ciTargets(routes, rec, ciClean(run.Path, 200), last, hadLast)
-	text := ciLine(rec)
 	told := make([]string, 0, len(targets))
 	kinds := make([]string, 0, len(targets))
 	for _, t := range targets {
-		if _, err := h.Store.CIDeliveryAdd(hubstore.CIDelivery{
-			RunRef: rec.ID, Target: t.To, Kind: t.Kind, Wake: t.Wake, Text: text}); err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
 		told = append(told, t.To)
 		kinds = append(kinds, t.To+" ("+t.Kind+")")
 	}

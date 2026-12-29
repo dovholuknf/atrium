@@ -15,7 +15,7 @@ func openPushStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -80,7 +80,7 @@ func TestPushOutcomeSwitchesOffAtTheLimit(t *testing.T) {
 func TestPushRemove(t *testing.T) {
 	s := openPushStore(t)
 	a, _, _ := s.PushAdd(pushSubOf(1))
-	s.PushAdd(pushSubOf(2))
+	_, _, _ = s.PushAdd(pushSubOf(2))
 	if err := s.PushRemoveID(a); err != nil {
 		t.Fatal(err)
 	}

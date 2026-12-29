@@ -1,9 +1,9 @@
 // Package sshcfg writes the ssh config blocks that reach a room through the hub.
 //
-// IT IS THE ONE OPT-IN EXCEPTION to atrium never editing ~/.ssh/config, and it is narrow. It writes its OWN file,
-// ~/.ssh/atrium_config, and adds exactly one line, `Include atrium_config`, at the top of ~/.ssh/config when that line
-// is missing, after a timestamped backup. It never touches another line of that file, and removing blocks never removes
-// the Include. A person asks for it with `atrium ssh config add`. Nothing else here is ever run on its own.
+// It is the one opt-in exception to atrium never editing ~/.ssh/config. It writes its own file, ~/.ssh/atrium_config,
+// and adds one line, `Include atrium_config`, at the top of ~/.ssh/config when that line is missing, after a
+// timestamped backup. It touches no other line, and removing blocks never removes the Include. `atrium ssh config add`
+// runs it.
 package sshcfg
 
 import (
@@ -337,11 +337,9 @@ func hasInclude(b []byte) bool {
 	return false
 }
 
-// ensureInclude puts the one line at the TOP of ~/.ssh/config if it is missing, after a timestamped backup. A config
-// that already has it is not touched and not backed up. A missing config is created with just that line.
-//
-// THE TOP, because ssh reads an Include where it stands: before any Host or Match line it applies to every host, and
-// after one it would be inside that block.
+// ensureInclude puts the Include line at the top of ~/.ssh/config if it is missing, after a timestamped backup. A
+// missing config is created with just that line. The top, because after a Host or Match line it would be inside that
+// block.
 func ensureInclude(home string) (Result, error) {
 	var res Result
 	_, cfg, _ := Paths(home)

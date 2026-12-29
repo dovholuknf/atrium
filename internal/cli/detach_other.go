@@ -7,12 +7,7 @@ import (
 	"syscall"
 )
 
-// The POSIX half: a new session, so the child has no controlling terminal.
-//
-// Same requirement as the Windows side and the same reason. When the terminal
-// this process is attached to goes away, everything still in its session gets
-// SIGHUP, and the thing being started here is specifically meant to outlive
-// that.
+// A new session, so the child gets no SIGHUP when this process's terminal goes away.
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }

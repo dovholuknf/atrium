@@ -14,9 +14,7 @@ import (
 	"time"
 )
 
-// withStdin hands the command a hook payload the way Claude Code does, through
-// a pipe. A pipe rather than a file because `interactive()` decides whether
-// there is a payload to read at all by asking whether stdin is a terminal.
+// withStdin hands the command a hook payload through a pipe, because `interactive()` asks whether stdin is a terminal.
 func withStdin(t *testing.T, payload string) func() {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -25,13 +23,13 @@ func withStdin(t *testing.T, payload string) func() {
 	}
 	go func() {
 		_, _ = w.WriteString(payload)
-		w.Close()
+		_ = w.Close()
 	}()
 	was := os.Stdin
 	os.Stdin = r
 	return func() {
 		os.Stdin = was
-		r.Close()
+		_ = r.Close()
 	}
 }
 
@@ -74,9 +72,7 @@ func TestTurnAnswerOnlyPassesThroughARealBlock(t *testing.T) {
 	}
 }
 
-// stop_hook_active means this turn is only running because a Stop hook already
-// blocked it. Blocking again never terminates, so a block from the room is
-// thrown away. The Stop is still posted, flagged, because the turn did end.
+// Blocking again never terminates. The Stop is still posted, because the turn did end.
 func TestTurnRefusesToBlockInsideABlockedTurn(t *testing.T) {
 	var posted map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -179,7 +175,7 @@ func TestTurnRetriesARefusedStop(t *testing.T) {
 	if srv == nil {
 		t.Skip("the port was taken before the room came back")
 	}
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 	if got != keepGoing || stops.Load() != 1 {
 		t.Fatalf("got %q with %d turn ends posted, want one posted after the refusals and a plain continue", got, stops.Load())
 	}
@@ -188,9 +184,6 @@ func TestTurnRetriesARefusedStop(t *testing.T) {
 	}
 }
 
-// Unparseable stdin is fatal here where it is survivable elsewhere: without
-// the payload there is no way to know whether this pass is already inside a
-// blocked turn.
 func TestTurnKeepsGoingOnUnreadablePayload(t *testing.T) {
 	restore := withStdin(t, `{"cwd":`)
 	defer restore()

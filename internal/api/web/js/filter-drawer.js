@@ -1,24 +1,10 @@
-// THE FILTER DRAWER: one control on the stack, board and terminals tabs, three configurations (docs/backlog/ui/u-011-interview.md).
-//
-// A line under the title bar says what the tab is set to, holds the search box and carries a `filters` handle. A
-// click on the rest of the line rolls a drawer down over the content: SHOW chips, SORT BY, GROUP. It is an overlay, so
-// it never resizes the list or a terminal under it.
-//
-// THIS FILE OWNS THE SHAPE AND THE BEHAVIOUR, AND NOTHING ABOUT WHAT A TAB FILTERS. Each tab keeps painting its own
-// pills into the rows named in FD_TABS (stack.js, board.js, terminal-list.js) and tells the line what to say with
-// `fdStatus`. One component, so a rule changed here changes on all three.
-//
-// THE RULES, and why each is there:
-//   - It starts closed, on every load and every tab switch. Whether it was open is not remembered.
-//   - Only a click or a pull opens it. NO KEY DOES: a click that arrives with no pointer behind it (`detail` 0) is a key
-//     or a script and is ignored. The way to the search box from the keyboard is ctrl-/, which leaves the drawer shut.
-//   - A click inside it applies at once and leaves it open.
-//   - A click outside closes it and is SWALLOWED, so it does not also open the card it landed on.
-//   - Esc closes it and puts focus back where it was. In the search box Esc clears the text, then leaves the box.
-//   - ctrl-/ does nothing while a terminal has focus, so it never takes a key from xterm.
-//   - On a phone the drawer follows a finger dragged down from the line, and only from the line.
-//   - When the whole row of controls fits on the line beside the search box, the drawer is not there: the panel sits on the
-//     line in place of the summary, with no caret. It comes back when the row would wrap (`fdFitInline`).
+// The filter drawer: one control on the stack, board and terminals tabs. A line under the title bar holds the search
+// box and a `filters` handle, and a click on the rest of it rolls the drawer down. This file owns the shape and
+// behaviour. Each tab paints its own pills into the rows named in FD_TABS and sets the line's words with `fdStatus`. It
+// starts closed, and only a click or a pull opens it: a click with `detail` 0 is a key or a script and is ignored. A
+// click inside applies at once and leaves it open. A click outside closes it and is swallowed. Esc closes it and
+// returns the focus. ctrl-/ goes to the search box, except while a terminal has the focus. When the whole row fits on
+// the line there is no drawer (`fdFitInline`).
 const FD_TABS = {
   stack: {
     host: "fd-stack", q: "stack-q", match: "stack-match",
@@ -61,10 +47,8 @@ FD_TABS.ciloop = {
 const FD_NARROW = "(max-width: 520px)";
 // How far a drag has to carry the drawer, as a fraction of its height, for it to stay open when let go.
 const FD_SNAP = 1 / 3;
-// THE ONE SWITCH for the terminals tab. true: the drawer is an accordion like stack and board, pushing the terminal down,
-// with a real fit and a pty resize on open and on close. false: the drawer is an overlay over the terminal's top rows and
-// the terminal keeps its row count (no fit, no resize), the path docs/backlog/ui/filter-drawer-strip-notes.md describes.
-// A var so a test can flip it; nothing else reads it but `fdOverlay`.
+// The terminals tab's switch. true: the drawer pushes the terminal down, with a fit and a pty resize on open and close.
+// false: an overlay, and the terminal keeps its row count. A var so a test can flip it.
 var FD_TERMS_PUSH = true;
 function fdOverlay(tab) { return tab === "terms" && !FD_TERMS_PUSH; }
 
@@ -99,9 +83,8 @@ function fdMount(tab) {
   host.dataset.mounted = "1";
   host.classList.add("fdrawer");
   host.dataset.tab = tab;
-  // All three tabs are the strip (the header's colours, a chevron after the summary). Stack and board are an accordion
-  // that pushes the content down; the terminals tab is too unless FD_TERMS_PUSH is off, which makes its panel an overlay
-  // so the terminal keeps its row count while it is open.
+  // All three tabs are the strip. Stack and board are an accordion that pushes the content down, and the terminals tab
+  // is too unless FD_TERMS_PUSH is off, which makes its panel an overlay.
   host.classList.add("fstrip");
   host.classList.toggle("foverlay", fdOverlay(tab));
   const btn = `<button type="button" class="filtersbtn" tabindex="-1" aria-expanded="false" aria-controls="${cfg.host}-panel" aria-label="filters"
@@ -152,10 +135,9 @@ function fdMount(tab) {
   if (typeof ResizeObserver === "function") new ResizeObserver(() => fdFitInline(tab)).observe(host);
 }
 
-// THE ROW ON THE LINE, WHEN IT FITS. The panel is moved onto the line, in place of the summary, and measured with its rows
-// held to one line: if what it holds is no wider than the room it was given it stays there and the drawer is gone, and
-// if not it goes back under the line. The measure is skipped while nothing it depends on (the line's width, the pills'
-// words and counts) has changed, so a poll does not move the panel about. An open drawer is left alone until it is shut.
+// The row on the line, when it fits. The panel is moved onto the line and measured with its rows held to one line, and
+// goes back under it if it is too wide. Skipped while the line's width and the pills' words are unchanged. An open
+// drawer is left alone.
 function fdFitInline(tab, force) {
   const host = fdHost(tab);
   const st = fdState[tab];
@@ -255,11 +237,8 @@ function fdFitSummary(host) {
 }
 window.addEventListener("resize", () => Object.keys(FD_TABS).forEach(t => { const h = fdHost(t); if (h) fdFitSummary(h); }));
 
-// ── the drawer's own keyboard ───────────────────────────────────────────────
-//
-// One tab stop per row (the lit chip, or the first), arrows along it. The pills are rebuilt by their painters on every
-// click, so the stops are set again whenever a row's children change, and a pressed chip that was replaced under focus
-// gets it back.
+// The drawer's own keyboard: one tab stop per row, arrows along it. The pills are rebuilt on every click, so the stops
+// are set again when a row's children change, and a replaced chip gets its focus back.
 function fdWirePanel(tab, panel) {
   let lastFocus = null;
   const rove = () => {
@@ -295,14 +274,9 @@ function fdWirePanel(tab, panel) {
   });
 }
 
-// ── closing: outside click, Esc ─────────────────────────────────────────────
-//
-// The pointerdown closes it and arms the swallow; the click that follows is stopped before anything below sees it.
-// A dialog opened from the drawer (`+ new group`) is neither inside nor outside, so it is left alone.
-//
-// ONLY A PRIMARY PRESS THAT CAN STILL BECOME A CLICK ARMS IT. A right-click opens a menu and fires no click, a touch that
-// turns into a scroll is cancelled by the browser, and a press that is carried away (a card drag) comes up elsewhere: each
-// would leave the flag armed for the next real click, which is the first item of the menu or the second tap on a card.
+// Closing on an outside click. The pointerdown closes it, and the click that follows is stopped, so it does not open
+// what is under it. A dialog opened from the drawer is left alone. Only a primary press that can still become a click
+// arms this, or the flag would eat the next real one.
 let fdDown = null;   // where the swallowed press began
 document.addEventListener("pointerdown", e => {
   const tab = fdAnyOpen();
@@ -356,11 +330,9 @@ document.addEventListener("keydown", e => {
   }
 }, true);
 
-// ── the phone's pull ────────────────────────────────────────────────────────
-//
-// A drag that starts on the line, and only there, brings the drawer down under the finger. Let go past a third of its
-// height and it snaps open, short of that it snaps back. A swipe up on the open drawer closes it. The line has
-// `overscroll-behavior: none` and `touch-action: none`, so the page's pull to refresh stays out of it.
+// The phone's pull. A drag that starts on the line brings the drawer down under the finger, and opens it past a third
+// of its height. A swipe up closes it. The line has `overscroll-behavior: none` and `touch-action: none`, to keep the
+// page's pull to refresh out.
 function fdWireDrag(tab, host) {
   const line = host.querySelector(".fline");
   const panel = host.querySelector(".fpanel");
@@ -438,19 +410,15 @@ function cardMatchesText(t, q) {
     (t.tags || []).join(" ")).toLowerCase().includes(q);
 }
 
-// THE ATTACHED CARD IS NEVER FILTERED OUT. The card whose terminal is open stays on all three tabs whatever is typed in
-// the search box and whatever chip is off: the stack's and the board's show chips, a board column's chip, the subagents
-// rollup, and on the terminals tab the search, a folded parent and the kind chips. A filter that pulled it out would
-// take the pane's own row away from under the operator. Compared by bare id, since a room-set change retags every id.
+// The attached card is never filtered out, on any of the three tabs, or the pane would lose its own row. Compared by
+// bare id, because a room-set change retags every id.
 function fdAttached(t) {
   return typeof termTask !== "undefined" && !!termTask && !!t && bareId(t.id) === bareId(termTask.id);
 }
 
-// THE SUBAGENTS CHIP, off by default on all three tabs: a subagent is not a row (or a card) of its own, and its parent
-// shows a `3 subagents` badge instead. A subagent that needs you still shows, and one whose parent is not on the board
-// has nowhere to roll up to, so it stays a row. Returns `rolled`, the ids that are folded away, and `badge`, how many
-// each parent that stays on screen is carrying (a rolled subagent's own subagents count towards the nearest parent
-// that is still drawn). The attached card is never rolled (`fdAttached`). `rollable` is how many there are, which is the chip's count whether it is on or off.
+// The subagents chip, off by default: a subagent is folded into its parent's badge. One that needs you, is attached
+// (`fdAttached`), or has no parent on the board stays a row. Returns `rolled`, the ids folded away, `badge`, how many
+// each visible parent carries, and `rollable`, the chip's count.
 function subagentRollup(cards, on) {
   const byBare = new Map(cards.map(t => [bareId(t.id), t]));
   const parentOf = t => {

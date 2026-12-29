@@ -1,12 +1,4 @@
-// ── getting a file out of a card ────────────────────────
-//
-// The counterpart to paste and drop. Those put bytes in; this takes them back
-// out, which is the half that has no workaround at all once atrium is not on
-// the machine you are sitting at.
-//
-// Every path comes from the server, including where "up" goes. The board never
-// does path arithmetic, because that is where a traversal would come from if
-// one were going to.
+// Getting a file out of a card: the counterpart to paste and drop.
 
 let filesAt = null;
 let filesParent = "";
@@ -19,32 +11,12 @@ function toggleFiles() {
   if (open) loadFiles("");
 }
 
-// The attached session's directory, from the terminal bar.
-//
-// The card dialog with the file fold already open, rather than a second
-// browser built into the pane. There is one containment check behind this,
-// `internal/safepath`, and one listing endpoint, and a second front end onto
-// them is a second place for the rules about what may be reached to be
-// slightly different.
-//
-// It matters most in a popped-out window, and it works there for the same
-// reason the board does: this is the daemon's own HTTP, so whatever carries
-// the board over an overlay carries the file listing and the download with it.
-// The machine being remote changes nothing about the path this takes.
-// The attached session's directory, as a drawer in the pane.
-//
-// Opens over the terminal rather than beside it: the pane is already narrow in
-// a popped-out window, and a split that leaves both halves too small to use is
-// worse than one that swaps. The terminal keeps running underneath and its
-// scrollback is untouched, so closing the drawer puts you back where you were.
+// The attached session's directory, from the terminal bar. It uses the same listing endpoint and the same containment
+// check (`internal/safepath`) as the card dialog.
 function openTermFiles() {
   const box = document.getElementById("t-files-panel");
   if (!box) return;
-  // CLOSING never needs a card. It used to share the `!termTask` guard with
-  // opening, so a drawer left open while the terminal went away could not be
-  // shut: the close button called a function that returned before touching
-  // anything. Opening still needs one, since there is nothing to list without
-  // a card.
+  // Closing never needs a card, or a drawer left open while the terminal went away could not be shut.
   if (!box.hidden) { setTermFiles(false); return; }
   if (!termTask) return;
   setTermFiles(true);
@@ -56,9 +28,7 @@ function setTermFiles(open, quiet) {
   const box = document.getElementById("t-files-panel");
   if (!box) return;
   box.hidden = !open;
-  // Closed by any route means the next open starts its own history. Left set,
-  // a drawer opened from the button after a terminal click would close itself
-  // the first time an editor in it was shut.
+  // Closed by any route means the next open starts its own history.
   if (!open) {
     termFilesAuto = false;
     closeFileView(termFilesCtx(), true);
@@ -71,21 +41,7 @@ function setTermFiles(open, quiet) {
   onTermResize();
 }
 
-// ESCAPE CLOSES THE DRAWER, and the editor first when one is open.
-//
-// Neither is a `<dialog>`, so neither gets this for free: they are panels
-// inside the terminal pane, which is what lets the drawer replace the terminal
-// rather than float over it. Everything else on this board that opens over
-// something closes on escape, and these two were the exception nobody decided
-// on.
-//
-// ONE LAYER PER PRESS, because they nest: the editor is drawn inside the
-// drawer. Closing both on one press would be right for the case the editor
-// opened the drawer, and `closeEditor` handles exactly that case by itself.
-//
-// Not routed through xterm's key handler. The drawer sets `#t-screen` to
-// `display: none`, so while it is open there is no terminal on screen and no
-// question about whether the runner wanted this key.
+// Escape closes the drawer, and the editor first when one is open. Neither is a `<dialog>`, so it is wired here.
 function drawerKey(e) {
   const drawer = document.getElementById("t-files-panel");
   if (!drawer || drawer.hidden) return;
@@ -151,12 +107,7 @@ function drawerKey(e) {
 }
 document.addEventListener("keydown", drawerKey);
 
-// Which browser is being driven, so one implementation serves both.
-//
-// The alternative was a second copy of the listing, the walk and the download
-// link for the pane, which is exactly the drift the containment rules must not
-// have: two front ends onto one endpoint that disagree about what may be
-// reached is how a check gets fixed in one of them.
+// Which browser is being driven, so one implementation serves the dialog and the pane.
 function termFilesCtx() {
   return {
     id: termTask && termTask.id, at: "term",
@@ -173,9 +124,7 @@ function dialogFilesCtx() {
   };
 }
 
-// Where each browser is standing. Two of them, because the dialog and the pane
-// can be open on different directories and one shared variable made walking in
-// one of them move the other.
+// Where each browser is standing, because both can be open on different directories.
 function filesPlace() {
   return { at: "", parent: "", root: "", rows: [], shown: [], total: 0, truncated: false, big: false, q: "", cur: -1,
     viewing: "", err: null };
@@ -426,37 +375,13 @@ function openFileRow(ctx, i) {
   else openFileTabFor(ctx.id, e.path);
 }
 
-// Did this click just finish selecting text, rather than mean anything?
-//
-// Dragging across a filename to copy it ends in a `click` on whatever was under
-// the pointer when the button came up, and the file rows answer a click by
-// walking into a directory or opening an editor. So copying a path out of the
-// list opened the thing you were copying the name of.
-//
-// CHECKED AT CLICK TIME, WHICH IS THE ONLY MOMENT IT ANSWERS CORRECTLY. A plain
-// click collapses whatever was selected on mousedown, so by the time the click
-// arrives there is no selection and this is false. A drag keeps its selection
-// through mouseup, so the click that ends one sees it and this is true. That
-// means an unrelated selection elsewhere on the page does NOT block a click
-// here, which is the behaviour you want and is easy to get wrong by testing for
-// a selection earlier in the sequence.
-//
-// `isSelecting` is the board's existing answer to the same question, used to
-// hold repaints while somebody is mid-drag. Same test, so the two cannot drift.
+// Did this click just finish selecting text. Dragging across a filename ends in a `click` on the row, which would open
+// it.
 function droppedASelection() {
   return typeof isSelecting === "function" && isSelecting();
 }
 
 // The download button, painted from what is ticked.
-//
-// `get all` was the wrong shape and said so out loud. "Everything under here"
-// is a guess that is usually wrong by a build directory, and it made the case
-// anybody actually has, four files out of two hundred, unreachable. So the
-// button appears when something is picked, says how many, and is a plain link
-// so the browser streams it and a large selection never exists in the page.
-//
-// Nothing ticked means no button rather than a disabled one. There is no
-// sensible default download and offering one was the whole mistake.
 function paintPicked(ctx) {
   const host = document.getElementById(ctx.list);
   const zip = document.getElementById(ctx.zip);
@@ -478,11 +403,7 @@ function paintPicked(ctx) {
   }
   if (!picked.length) return;
 
-  // ONE file downloads as itself. Several become a zip.
-  //
-  // Not two buttons. A zip holding a single file is a chore to open for no
-  // reason, and offering both shapes every time turns every download into a
-  // decision that has an obvious right answer. The count already decides it.
+  // One file downloads as itself. Several become a zip.
   if (picked.length === 1) {
     zip.href = `/v1/tasks/${ctx.id}/files?path=${encodeURIComponent(picked[0])}`;
     zip.textContent = "download";
@@ -649,12 +570,7 @@ async function deletePicked(ctx, picked) {
   loadFiles(filesPos[ctx.at].at, ctx);
 }
 
-// Which files are worth opening in a text box.
-//
-// Extension only, and a short list. Guessing from content would mean reading
-// the file to decide whether to offer to read it, and being wrong means an
-// editor full of bytes that cannot survive a round trip: opening a PNG as text
-// and saving it destroys it silently.
+// Which files are worth opening in a text box. By extension, because an editor full of bytes cannot survive a save.
 const EDITABLE = [
   "md", "txt", "markdown", "rst", "adoc", "log",
   "json", "yaml", "yml", "toml", "ini", "conf", "env", "csv", "tsv",
@@ -672,15 +588,7 @@ function editable(name) {
 const EDIT_MAX_BYTES = 2 << 20;
 function editableHere(e) { return !e.dir && editable(e.name) && (Number(e.size) || 0) <= EDIT_MAX_BYTES; }
 
-// The path as steps you can press.
-//
-// An `up` button says nothing about where it goes, and getting back from three
-// deep was three presses of it. A breadcrumb is the same information already
-// on screen, made pressable.
-//
-// Trimmed to the card's own directory. Everything above the worktree is a path
-// this browser refuses to serve anyway, and drawing `C:` as a step you could
-// press would offer a walk that always ends in `403`.
+// The path as steps you can press. Trimmed to the card's own directory, because nothing above it can be opened.
 function paintCrumbs(ctx, res) {
   const host = document.getElementById(ctx.where);
   if (!host) return;
@@ -721,16 +629,7 @@ function paintPathPop(pop, root, at) {
   });
 }
 
-// What kind of thing a row is, as a mark.
-//
-// Drawn here rather than vendored. A file icon theme is several hundred SVGs
-// for a set of extensions this board will never see, and the board has to work
-// offline, which is the same reason xterm is vendored rather than fetched.
-//
-// Six shapes, not sixty. The question a glyph answers in a directory listing is
-// "which of these is the code and which is the readme", and the color carries
-// most of that: distinguishing `.ts` from `.tsx` at 11px is not something an
-// icon can do anyway.
+// What kind of thing a row is, as a mark. Drawn here, because the board has to work offline.
 const FILE_KINDS = [
   { kind: "go", ext: ["go", "mod", "sum", "rs", "c", "h", "cs", "java", "py", "rb", "sh", "ps1", "js", "ts"] },
   { kind: "web", ext: ["html", "htm", "css", "svg", "jsx", "tsx", "vue"] },
@@ -762,18 +661,8 @@ function fileIcon(e) {
   </svg>`;
 }
 
-// A file in a text box, and back to disk.
-//
-// Deliberately a textarea rather than an editor component. What this is for is
-// changing a line in a TODO or a config an agent got nearly right, and
-// CodeMirror is three hundred kilobytes to vendor for that. When syntax
-// highlighting and a gutter start being the thing that is missing, the backlog
-// entry says which one to reach for and why.
-//
-// The hash is the whole point. It comes back with the read, goes out with the
-// write, and the daemon refuses if the file moved on. Editing a file an agent
-// is also editing is otherwise last-write-wins at machine speed, and the loss
-// is silent.
+// A file in a text box, and back to disk. A textarea, because this is for changing a line and an editor component is
+// heavy to vendor.
 let editing = null;
 
 async function openEditor(taskID, path) {
@@ -801,12 +690,8 @@ async function openEditor(taskID, path) {
 
 // ── the same file, somewhere else ───────────────────────────────────────────
 
-// paintEditorElsewhere shows the button that opens the file in the operator's
-// own editor, and only where that window would open in front of them.
-//
-// `files/open` runs a command where the FILE is, which is where the agent is
-// and not necessarily where you are. A window opened on another machine is
-// one nobody sees, so on any other machine there is no button.
+// paintEditorElsewhere shows the button that opens the file in the operator's own editor, only when that window would
+// open in front of them. `files/open` runs where the file is.
 async function paintEditorElsewhere() {
   const b = document.getElementById("t-edit-there");
   if (!b) return;
@@ -820,11 +705,8 @@ async function paintEditorElsewhere() {
   b.dataset.tip = "runs " + cmd + " on this computer";
 }
 
-// Where a file is read in a tab.
-//
-// Every file goes to `read.html`, atrium's viewer, which shows it by its type from the bytes of the view route.
-// An HTML or SVG file an agent wrote must not run on this origin: see `fileview.go` and `read.js`.
-// `render` asks for an HTML file drawn in a sandboxed frame rather than shown as its source.
+// Where a file is read in a tab: `read.html`, atrium's viewer. An HTML or SVG file an agent wrote must not run on this
+// origin. See `fileview.go` and `read.js`.
 function fileTabURL(id, path, render) {
   return "/read.html" + (render ? "?render" : "") + "#" + encodeURIComponent(id) + "/" + encodeURIComponent(path);
 }
@@ -856,27 +738,12 @@ function editorState(s) {
   if (el) el.textContent = s;
 }
 
-// Whether the drawer was opened BY opening a file, rather than by the button.
-//
-// A click on a path in the terminal opens the drawer and then the editor on
-// top of it, so shutting the editor left the drawer standing over the terminal
-// and a second escape was needed to get back to where the click started. Two
-// keys to undo one click, and the second one is a surprise, because nobody
-// opened the drawer.
-//
-// Opened by the BUTTON it stays, which is the other half of the rule: that is
-// somebody asking for the file list, and the editor closing over it should
-// leave the list they asked for.
+// Whether the drawer was opened by opening a file, from a path in the terminal. Closing the editor then closes the
+// drawer too.
 let termFilesAuto = false;
 
-// A FILE BELONGS TO THE CARD IT WAS OPENED ON, AND SO DOES THE DRAWER.
-//
-// The editor is one set of elements in the pane, not one per card, so before this
-// it stayed on screen over whichever terminal was attached next, still saving to
-// the card it was read from. Leaving a card now puts its open drawer in this map,
-// with its folder and file and any open file's text, scroll and unsaved mark,
-// and arriving on one takes it back out. Keyed by bare id like the rest of the
-// list, and memory only: a reload has never kept an open file and this does not start.
+// A file belongs to the card it was opened on, and so does the drawer. The editor is one set of elements, so leaving a
+// card puts it away and coming back restores it.
 const fileViews = new Map();
 
 function fileViewLeave() {
@@ -965,9 +832,7 @@ async function saveEditor() {
       body: JSON.stringify({ text, hash: editing.hash, eol: editing.eol })
     });
   } catch (e) {
-    // A conflict is not a failure to report and forget. The file changed under
-    // you, and the useful thing is to say so and leave what you typed alone so
-    // it can be reconciled rather than lost.
+    // The file changed under you. Say so, and leave what you typed alone.
     editorState("not saved");
     toast("it changed while you were editing", e.message +
       " nothing was written. close and reopen to see what it says now.");
@@ -978,12 +843,7 @@ async function saveEditor() {
   toast("saved", editing.path.split(/[\\/]/).pop());
 }
 
-// Opens a file in the editor, ON THE MACHINE THE SESSION RUNS ON.
-//
-// Worth being exact about, because over an overlay the obvious reading is
-// wrong: this does not open anything on the machine holding the browser. The
-// daemon runs the command, so the window appears wherever the daemon is, which
-// is the same machine the agent is editing on and is the point.
+// Opens a file in the editor, on the machine the session runs on and not on the one holding the browser.
 async function openOnDaemon(id, path) {
   try {
     await api(`/v1/tasks/${id}/files/open`, {
@@ -1013,10 +873,8 @@ function bytes(n) {
   return (n / 1024 / 1024 / 1024).toFixed(1) + "G";
 }
 
-// Export a conversation: choose a session, then raw or reduced output.
-// Skip the session picker when there is only one conversation. Use a download
-// link so large transcripts stream without buffering in the page. The response
-// supplies the filename.
+// Export a conversation: choose a session, then raw or reduced output. The picker is skipped when there is only one. A
+// download link, so a large transcript streams.
 async function saveSession(id, t) {
   let list = [];
   try {
@@ -1066,11 +924,7 @@ async function saveSession(id, t) {
   a.remove();
 }
 
-// ── actions on a card ───────────────────────────────────
-//
-// The things you say to an agent often enough to have got tired of typing.
-// Stored by the daemon so they are the same on every board, which is right for
-// something about the work rather than about the screen.
+// Actions on a card: the things you say to an agent often. Stored by the daemon, so they are the same on every board.
 
 let allActions = [];
 
@@ -1079,9 +933,7 @@ async function loadActions() {
   return allActions;
 }
 
-// Which actions belong on one card. The same two conditions the daemon
-// applies, because the board offering one the daemon would refuse is worse
-// than offering none.
+// Which actions belong on one card. The same two conditions the daemon applies.
 function actionsFor(t) {
   if (!t) return [];
   const tags = (t.tags || []).map(x => String(x).toLowerCase());
@@ -1093,15 +945,7 @@ function actionsFor(t) {
   });
 }
 
-// Actions as menu entries, so they are reachable from a card or from the
-// terminal rather than only from inside the card dialog.
-//
-// The thing an action is for is saying something to a session you are looking
-// at. Having to open that session's dialog to reach one put a room between you
-// and the sentence.
-//
-// Loaded lazily and offered as a flyout, so the menu stays the same shape
-// whether you have written two of these or twenty.
+// Actions as menu entries, on a card and on the terminal.
 function actionItems(t) {
   const mine = actionsFor(t);
   if (!mine.length) return null;
@@ -1142,9 +986,8 @@ async function runCardActionNow(id, task) {
     });
   } catch (e) { tellText("that did not go", e.message); return; }
 
-  // Which of the two routes it took, said out loud, because they are different
-  // promises: typed means it has already landed, queued means it has not and
-  // will not until the session makes its next tool call or ends its turn.
+  // Which of the two routes it took: typed has already landed, and queued waits for the session's next tool call or
+  // turn end.
   const how = res.delivered === "terminal"
     ? "typed into its terminal."
     : "queued. it arrives on the session's next tool call or at the end of its turn.";
@@ -1152,26 +995,16 @@ async function runCardActionNow(id, task) {
   refresh();
 }
 
-// The two housekeeping timers.
-//
-// Daemon side, not browser side, because they are about what happens to the
-// machine's data rather than about how this screen looks. Every other setting
-// in this dialog is a preference and these two are not.
-//
-// A stored value the dropdown has no option for is added rather than silently
-// shown as something else. Somebody who set an unusual age by hand should see
-// the age they set, not the nearest one on a list.
+// The two housekeeping timers, held by the daemon. A stored value the dropdown has no option for gets one, so it is not
+// shown as something else.
 async function loadHousekeeping() {
   let s;
   try { s = await api("/v1/settings"); } catch (e) { return; }
   setTimerValue("s-sweep", s.sweep_dead_after, "60");
   setTimerValue("s-prune", s.prune_after, "off");
   setTimerValue("s-incoming", s.incoming_keep_days, "7");
-  // Everything per-room is filled by the room's own pane, from that room, and
-  // NOT from here. This endpoint answers for whichever room the board is
-  // scoped to, which on a hub looking at all of them is no particular one.
-  // Filling a shell command or a picker root from that would put one machine's
-  // answer in a box that saves to another.
+  // Everything per-room is filled by the room's own pane. On a hub looking at all rooms this endpoint answers for no
+  // particular one.
   pastePrefs = s;
   fillSkins(s);
   fillUserStyles(s);
@@ -1179,17 +1012,12 @@ async function loadHousekeeping() {
   fillMinCols(s);
   fillContextLimits(s);
   fillWorkerPolicy(s);
+  fillUsagePause(s);
   if (typeof fillLandK === "function") fillLandK();
   if (typeof paintKeepaliveSettings === "function") paintKeepaliveSettings(s);
 }
 
 // fillMachineFields writes one room's settings into the pane behind its cog.
-//
-// SEPARATE FROM THE BOARD'S OWN SETTINGS because the two are different kinds of
-// thing that happened to share a dialog. The skin, the notifications and the
-// housekeeping timers are one answer for one board. The editor command, the
-// picker roots, the worktree command and the shell are facts about a machine,
-// and a board serving four of them has four answers.
 function fillMachineFields(s) {
   if (!s) return;
   const ed = document.getElementById("s-editor");
@@ -1198,7 +1026,6 @@ function fillMachineFields(s) {
   if (lfo) { lfo.value = s.launch_folder || ""; attachFolderComplete(lfo); }
   const lmo = document.getElementById("s-launch-mode");
   if (lmo) lmo.value = s.launch_mode || "";
-  pastePrefs = s;
   const keep = document.getElementById("s-pastekeep");
   if (keep) keep.value = (s.paste_keep === "scrap") ? "scrap" : "keep";
   const pre = document.getElementById("s-pastepre");
@@ -1263,54 +1090,36 @@ function fillMachineFields(s) {
   fillIdlePark(s);
   // What an empty box comes out as. A search of the daemon's own PATH, so it
   // is not something the person reading the box could work out from here.
+  showClaudeToken();
   const shellNow = document.getElementById("s-shell-now");
   if (shellNow) shellNow.textContent = s.shell_command_now || "";
   const now = document.getElementById("s-browseroots-now");
   if (now) {
     const list = s.browse_roots_now || [];
-    // What it resolved to, always, not only when the box is empty. A
-    // configured root that does not exist is dropped, and the only way to
-    // notice is to be shown what survived.
+    // What it resolved to, always, because a configured root that does not exist is dropped.
     now.textContent = list.length
       ? "Right now: " + list.join(", ")
       : "Right now: nothing resolves, so the picker has nowhere to open.";
   }
-  // NOT CACHED AS THE BOARD'S ANSWER. `pastePrefs` is what a paste and a new
-  // terminal read without asking, and they are about the card in front of you,
-  // which is not necessarily on the room whose settings somebody just opened.
-  // Looking at sparta's shell command must not decide where athens' next
-  // screenshot lands. It is only taken when the board is scoped to that room,
-  // where the two are the same question.
+  // Not cached in `pastePrefs`, which is about the card in front of you and may be on another room.
   if (typeof roomNow === "function" && roomNow() &&
       (typeof roomCfgFor === "undefined" || roomNow() === roomCfgFor)) {
     pastePrefs = s;
   }
 }
 
-// afterMachineSave refreshes whichever pane the field that saved is in.
-//
-// The savers below were written when there was one machine and one dialog.
-// They now run from a room's own pane, and re-reading the hub's answer would
-// paint one machine's settings into boxes that just saved to another.
+// afterMachineSave refreshes whichever pane the field that saved is in, or one machine's settings are painted over
+// another's.
 function afterMachineSave() {
   if (typeof roomCfgOpen !== "undefined" && roomCfgOpen) return loadRoomCfg();
   return loadHousekeeping();
 }
 
-// The name of the skin that has no rule of its own, because it IS `:root`.
-// Learned from the daemon's list rather than written here, so there is still
-// only one place a skin is named. Seeded so a page that never reaches the
-// daemon does not treat the default as a skin and set an attribute for it.
+// The name of the skin that is `:root` and has no rule of its own. Learned from the daemon's list, and seeded for a
+// page that never reaches it.
 let defaultSkin = "harbour";
 
-// THE PICKER IS BUILT FROM THE DAEMON'S LIST, not from a list in this file.
-//
-// There are three places a skin could be named: the stylesheet, the daemon's
-// validator, and this picker. Two of them are already checked against each
-// other by `scripts/check-skins.sh`. A third list here would be the one that
-// silently drifts, because a picker offering a name the daemon refuses fails
-// at the moment somebody chooses it, which is a long way from where it was
-// typed.
+// The picker is built from the daemon's list. `scripts/check-skins.sh` checks that list against the stylesheet.
 function fillSkins(s) {
   const names = s.board_skins || [];
   if (names.length) defaultSkin = names[0];
@@ -1330,47 +1139,18 @@ function fillUserStyles(s) {
   f.hidden = !s.user_css;
 }
 
-// A SAVE IN FLIGHT OWNS THE SKIN. A settings read answered before the save
-// reached the daemon carries the old skin, and painting it put the old colours
-// back over the one just picked, for good. Set for the length of the write.
+// A save in flight owns the skin, because a settings read answered before it carries the old one.
 let skinSaving = "";
 
-// Wearing it. One attribute on `body`, which every skin rule keys off.
-//
-// The default is the palette in `:root` and has no rule of its own, so it is
-// spelled by REMOVING the attribute rather than by setting it to a name that
-// matches nothing. Those two look identical on screen and are not: an
-// attribute matching no rule is also what a typo does, and this way the state
-// on the element says which happened.
+// Wearing it: one attribute on `body`. The default is `:root`, so it is worn by removing the attribute.
 function applySkin(name) {
   if (!name || name === defaultSkin) document.documentElement.removeAttribute("data-skin");
   else document.documentElement.setAttribute("data-skin", name);
   if (typeof termTone === "function") termTone(document);
 }
 
-// THE LAB: one floating panel for trying a look against the real thing, with
-// whatever is on screen as the preview. The board's skin and a terminal's theme
-// both open it, so there is one title strip, one set of arrows, one set of keys
-// and one place that decides what escape means.
-//
-// It is told what it is trying (`openLab`) and knows nothing else: the caller
-// owns what a preview paints, what keeping saves and what cancelling puts back.
-// Nothing happens on blur. A look is judged by looking at the board or the
-// terminal, and looking means clicking it, so a panel that committed and closed
-// on blur would close itself the first time you tried to use it. It is answered
-// with `use it` or `cancel` and by nothing else.
-//
-// What it is given:
-//   id        who has it open, so the right owner can close it (`labIs`)
-//   title     the strip
-//   options   the <option> markup, already built, with `value` selected
-//   value     what was there, which `use it` compares against
-//   preview   (value) paint it, unsaved
-//   keep      (value) async, save it
-//   cancel    () put back what was there
-//   fallback  {label, tip, value}: the third answer, the one you take without
-//             wanting to browse
-//   extra     {label, tip, act(value)}: one more button, when there is one
+// The lab: one floating panel for trying a look against what is on screen. The board's skin and a terminal's theme both
+// open it. Escape and cancel put back what was there.
 let labNow = null;
 
 // Where the panel was left, so it comes back there. Per browser: it is about
@@ -1490,22 +1270,8 @@ function openSkinLab() {
   });
 }
 
-// Wherever it was left, clamped back into view.
-//
-// A remembered position outlives the window it was chosen in: a panel put in
-// the bottom right of a wide monitor is off screen entirely on a laptop, with
-// no way to reach it and nothing to say where it went.
-// ANCHORED TO THE NEAREST EDGE, NOT TO A COORDINATE.
-//
-// A panel positioned by `left` and `top` keeps those numbers when the window
-// gets smaller, so one parked in the top right slides off the right edge and
-// there is nothing left to grab. Storing which edges it was NEAR and how far
-// from them means the browser holds it there for free: `right: 24px` stays
-// 24px from the right whatever the window does.
-//
-// Which edge is decided by which half it sits in, per axis, on the drag that
-// put it there. That matches what somebody meant: a panel tucked top right is
-// a panel that belongs top right.
+// Wherever it was left, clamped back into view, because the window may be smaller now. Anchored to the nearest edges,
+// so it follows a resize.
 function labAt() {
   try {
     const at = JSON.parse(localStorage.getItem(SKINLAB_AT) || "null");
@@ -1568,9 +1334,7 @@ addEventListener("resize", () => {
   if (lab && !lab.hidden) placeSkinLab();
 });
 
-// Walk the list without opening the select. The whole point of the panel is
-// seeing each one against the real board, and that reads better as a step than
-// as a dropdown covering the thing you are looking at.
+// Walk the list without opening the select, which would cover the board.
 function stepLab(by) {
   const sel = document.getElementById("skinlab-pick");
   if (!sel || !sel.options.length) return;
@@ -1578,10 +1342,7 @@ function stepLab(by) {
   previewLab(sel.value);
 }
 
-// DRAGGING. The element is held in a local rather than read off the event,
-// because `currentTarget` is null by the time a later handler runs, and the
-// listeners then never come off and the panel follows the pointer with no
-// button held. That exact bug cost an evening on the terminal list's grip.
+// Dragging. The element is held in a local, because `currentTarget` is null by the time a later handler runs.
 let labFrom = null;
 function startLabDrag(e) {
   const lab = document.getElementById("skinlab");
@@ -1591,9 +1352,7 @@ function startLabDrag(e) {
   labFrom = { dx: e.clientX - box.left, dy: e.clientY - box.top, w: box.width, h: box.height };
   grip.setPointerCapture(e.pointerId);
 
-  // Dragged in `left` and `top`, because a pointer gives an absolute position
-  // and doing the edge arithmetic on every frame buys nothing. It is converted
-  // to an edge anchor once, on release.
+  // Dragged in `left` and `top`, and converted to an edge anchor once, on release.
   const move = ev => {
     if (!labFrom) return;
     const x = ev.clientX - labFrom.dx;
@@ -1621,9 +1380,7 @@ function startLabDrag(e) {
   e.preventDefault();
 }
 
-// The third answer, and the reason there are three rather than two. Getting
-// back to the one it shipped with means finding it in a list of twenty, and it
-// is the one choice somebody makes without wanting to browse.
+// The third answer: back to the one it shipped with.
 async function defaultLab() {
   if (!labNow) return;
   const sel = document.getElementById("skinlab-pick");
@@ -1639,9 +1396,8 @@ function extraLab() {
   if (labNow && labNow.extra) labNow.extra.act(sel.value);
 }
 
-// What is on screen right now, which is the attribute rather than the setting.
-// They differ exactly while a preview is up, and this is the value `cancel` has
-// to put back.
+// What is on screen right now, which is the attribute. It differs from the setting while a preview is up, and `cancel`
+// puts it back.
 function currentSkin() {
   return document.documentElement.getAttribute("data-skin") || defaultSkin;
 }
@@ -1682,16 +1438,10 @@ async function saveSkin(name) {
   const sel = document.getElementById("s-skin");
   const want = name || (sel && sel.value);
   if (!want) return;
-  // A SKIN FOLLOWS THE ROOM PICKER AND NOTHING ELSE. In the ALL view it is the
-  // hub's, so the write must carry no room and reach the hub. `writeRoom` is set
-  // by a machine-setting editor and never cleared, so a stale one would send the
-  // skin to that room instead. Clear it when looking at all rooms so the fetch
-  // wrapper adds no header. A room-scoped view routes by `roomNow` regardless.
+  // A skin follows the room picker and nothing else. `writeRoom` can be stale from a machine-setting editor, so clear
+  // it when no room is picked or the skin goes to that room.
   try { if (typeof roomNow === "function" && !roomNow()) writeRoom = ""; } catch (e) {}
-  // Painted before the round trip, because this is the one setting whose whole
-  // point is what it looks like. Waiting for the daemon to answer means half a
-  // second of the old colours while you are staring at the control you just
-  // moved.
+  // Painted before the round trip, so the change shows at once.
   applySkin(want);
   skinSaving = want;
   try {
@@ -1712,30 +1462,14 @@ async function saveSkin(name) {
   rememberSkin(want);
   // The daemon took it, so the skin is as settled as a read would leave it.
   skinSettled = true;
-  // Every popped-out terminal is a separate window with its own body, and a
-  // skin is board-wide by definition, so they repaint now rather than at their
-  // next reload.
+  // Popped-out terminals are separate windows, and a skin is board-wide, so they repaint now.
   try { soloBus && soloBus.postMessage({ type: "skin", name: want }); } catch (e) {}
 }
 
-// THE SKIN IS REMEMBERED IN THIS BROWSER AS WELL AS ON THE DAEMON, and the
-// local copy is not the source of truth. It exists to kill the flash.
-//
-// The daemon holds the setting, which is what makes it follow to a phone. But
-// reading it takes a round trip, and until it lands the page is painted in the
-// default palette, so every load of every window flickers navy for a moment
-// before going black. Applying the remembered one at parse time and then
-// reconciling means the flash only happens the first time a new browser sees
-// the board, which is the one time it is honest.
+// The skin is remembered in this browser too, only so a load does not flash the wrong one. The daemon's answer wins.
 const SKIN_KEY = "atrium.skin";
 
-// PER SCOPE, because the skin now follows the room picker: ALL wears the hub's,
-// each room wears its own. One key would mean the reload after a scope change
-// flashes the skin of the scope you just left before the daemon's answer lands.
-// Keying the remembered skin by scope makes the flash show the right one. It is
-// still not the source of truth: the daemon holds the setting, and this only
-// kills the flash. A plain daemon has no rooms, so `roomNow` is empty and this
-// is `atrium.skin`, exactly as it was.
+// Per scope, because the skin follows the room picker.
 function skinKey() {
   try {
     const room = typeof roomNow === "function" ? roomNow() : "";
@@ -1748,32 +1482,8 @@ function rememberSkin(name) {
   try { name ? localStorage.setItem(key, name) : localStorage.removeItem(key); } catch (e) {}
 }
 
-// Wear the skin a `/v1/settings` answer names for the current scope, and remember
-// it. Split out of `bootSkin` so the same resolution can run more than once.
-//
-// IT HAS TO RUN MORE THAN ONCE, and that is the bug this fixes. `bootSkin` reads
-// settings once at load, but a hub that is still bringing its rooms up answers
-// `/v1/settings` with a 409 (`needsARoom`) until it has a room to borrow from, so
-// the read at load can fail outright. A skin picked for a scope then never
-// painted: the board sat on the default until a full manual reload, which on a
-// deploy-restart is exactly when the operator reloads and sees the dark default.
-// So the reconnect path (see loadGlobalAuto) and a room attaching (see
-// loadHubRooms) re-run this from the settings they read, and the skin heals the
-// moment the daemon can answer rather than at the next reload.
-//
-// The daemon's answer wins, including when it says the default: a skin cleared
-// from another browser has to reach this one.
-//
-// Left alone while a preview is up: the skin lab paints an unsaved skin, and a
-// reconnect or a room attaching mid-preview must not yank it back to the saved
-// one under the operator's hand. See `previewSkin`.
-//
-// SETTLED ONCE A SETTINGS READ HAS ACTUALLY RESOLVED A SKIN. The heal exists for
-// the load that could not read settings yet (the 409 a hub still bringing its
-// rooms up gives), so the room-set-change path re-reads until it lands. But once
-// it HAS landed, a room merely attaching or leaving must not re-resolve the skin
-// under the operator: their applied skin is their SELECTED scope's, not whatever
-// the attached set now borrows. `loadHubRooms` reads this to gate its re-apply.
+// Wear the skin a `/v1/settings` answer names for the current scope, and remember it. Apart from `bootSkin`, because it
+// runs again: a hub bringing its rooms up cannot answer at load.
 let skinSettled = false;
 function skinHasSettled() { return skinSettled; }
 function applyResolvedSkin(s) {
@@ -1875,9 +1585,7 @@ async function saveSharedLocation() {
     return;
   }
   afterMachineSave();
-  // Says the part that is easy to miss. The file is written when the daemon
-  // starts, so saving this changes nothing until it does, and somebody who
-  // saves it and immediately looks for the file finds nothing there.
+  // The file is written when the daemon starts, so say that saving changes nothing until then.
   toast("saved", el.value.trim()
     ? "written at the next restart"
     : "the shared address file is off");
@@ -1902,6 +1610,43 @@ async function saveShellCommand() {
   toast("saved", el.value.trim()
     ? "the next shell you open runs " + el.value.trim()
     : "back to whatever this machine has: " + (pastePrefs.shell_command_now || ""));
+}
+
+// The room's Claude sign-in token. The room answers only whether one is set, never the value.
+async function showClaudeToken() {
+  const out = document.getElementById("s-claudetoken-state");
+  if (!out) return;
+  const field = out.closest(".field");
+  try {
+    out.textContent = (await api("/v1/room-auth", { headers: diskRoomHeaders() })).set ? "a token is set" : "no token is set";
+    field.style.display = "";
+  } catch (e) { field.style.display = "none"; }
+}
+
+async function saveClaudeToken() {
+  const el = document.getElementById("s-claudetoken");
+  const token = String(el.value || "").trim();
+  if (!token) return;
+  try {
+    await api("/v1/room-auth", { method: "PUT", body: JSON.stringify({ token }) });
+  } catch (e) {
+    toast("that did not save", e.message);
+    return;
+  }
+  el.value = "";
+  showClaudeToken();
+  toast("saved", "the next launch on this room signs in with it");
+}
+
+async function clearClaudeToken() {
+  try {
+    await api("/v1/room-auth", { method: "DELETE" });
+  } catch (e) {
+    toast("that did not clear", e.message);
+    return;
+  }
+  showClaudeToken();
+  toast("cleared", "this room has no sign-in token now");
 }
 
 // The unexpected-exit notice, on or off for this room.
@@ -2142,9 +1887,7 @@ async function saveScrollback() {
     toast("that did not save", e.message);
     return;
   }
-  // The browser's half is live. The daemon's is not, and saying so beats
-  // somebody scrolling up in a session started an hour ago and finding the
-  // old limit still in force.
+  // The browser's half is live and the daemon's is not, so say so.
   applyScrollback();
   afterMachineSave();
   toast("scrollback saved",
@@ -2206,7 +1949,7 @@ function fillContextLimits(s) {
   if (!box || !s) return;
   const def = contextLimitsText(s.context_limits_default || { claude: 200 });
   const now = contextLimitsText(s.context_limits || {});
-  box.value = now === def ? "" : now;
+  box.value = now;
   box.placeholder = def;
   if (reset) {
     reset.textContent = `reset to default (${def})`;
@@ -2281,7 +2024,7 @@ async function saveWorkerPolicy() {
   try {
     const r = await api("/v1/settings", {
       method: "POST",
-      body: JSON.stringify({ worker_policy: { model: model.value.trim(), budget_usd: usd } })
+      body: JSON.stringify({ worker_policy: Object.assign({}, (pastePrefs || {}).worker_policy, { model: model.value.trim(), budget_usd: usd }) })
     });
     if (r && r.worker_policy) pastePrefs = Object.assign({}, pastePrefs, { worker_policy: r.worker_policy });
   } catch (e) {
@@ -2295,6 +2038,39 @@ async function saveWorkerPolicy() {
   const p = (pastePrefs && pastePrefs.worker_policy) || {};
   toast("worker settings saved",
     `${p.model ? "workers default to " + p.model : "no default model"}, ${p.budget_usd > 0 ? "budget $" + p.budget_usd : "no budget"}`);
+}
+
+// The usage pause's switch and two percents, the hub's.
+function fillUsagePause(s) {
+  const on = document.getElementById("s-usagepause");
+  const weekly = document.getElementById("s-weeklylimit"), fiveHour = document.getElementById("s-fivehourlimit");
+  if (on) on.checked = !!s && s.usage_pause === true;
+  if (weekly) weekly.value = (s && s.usage_limit_weekly) || "";
+  if (fiveHour) fiveHour.value = (s && s.usage_limit_five_hour) || "";
+}
+
+async function saveUsagePause(el) {
+  const on = document.getElementById("s-usagepause");
+  const weekly = document.getElementById("s-weeklylimit"), fiveHour = document.getElementById("s-fivehourlimit");
+  if (!on || !weekly || !fiveHour) return;
+  // The hub's settings, as the worker policy is: the write carries no room.
+  try { if (typeof roomNow === "function" && !roomNow()) writeRoom = ""; } catch (e) {}
+  const want = { usage_pause: on.checked, usage_limit_weekly: weekly.value.trim(), usage_limit_five_hour: fiveHour.value.trim() };
+  try {
+    const r = await api("/v1/settings", { method: "POST", body: JSON.stringify(want) });
+    // The ALL view answers with these three alone, so they are merged and never replace the rest.
+    for (const k of Object.keys(want)) if (r && k in r) want[k] = r[k];
+    pastePrefs = Object.assign({}, pastePrefs, want);
+  } catch (e) {
+    toast("that did not save", e.message);
+    fillUsagePause(pastePrefs);
+    return;
+  }
+  fillUsagePause(pastePrefs);
+  if (el) flashSaved(el);
+  const at = [want.usage_limit_weekly && want.usage_limit_weekly + "% weekly",
+    want.usage_limit_five_hour && want.usage_limit_five_hour + "% 5-hour"].filter(Boolean).join(" or ");
+  toast("usage limits saved", !want.usage_pause ? "agents are not paused for usage" : "agents pause at " + (at || "no limit, none is set"));
 }
 
 async function saveHandoffDir() {
@@ -2355,26 +2131,18 @@ function landRedraw() {
 addEventListener("storage", e => { if (e.key === LAND_K_KEY || e.key === null) { fillLandK(); landRedraw(); } });
 addEventListener("DOMContentLoaded", fillLandK);
 
-// pastePrefs is the last answer from the daemon, kept so that a paste does not
-// have to ask first. Null until something has looked, which pasteSettings does
-// once per window.
+// pastePrefs is the last answer from the daemon, so a paste does not have to ask first. Null until pasteSettings has
+// looked.
 let pastePrefs = null;
 
-// How many lines a terminal keeps.
-//
-// Synchronous, because it is read while xterm is being constructed and there
-// is no awaiting that. Whatever the last GET said, and the daemon's own
-// default when nothing has been asked yet, so the two ends agree by default
-// rather than by coincidence.
+// How many lines a terminal keeps. Synchronous, because it is read while xterm is being constructed. The daemon's own
+// default until something has asked.
 function scrollbackLines() {
   const n = pastePrefs && Number(pastePrefs.scrollback_lines_now);
   return n > 0 ? n : 50000;
 }
 
-// A terminal that was built before the settings arrived. xterm takes a new
-// scrollback at any time and keeps what it already holds, so this costs
-// nothing and closes the window where a popped-out terminal opened on the
-// fallback and stayed there.
+// A terminal that was built before the settings arrived. xterm takes a new scrollback at any time.
 function applyScrollback() {
   if (term) term.options.scrollback = scrollbackLines();
 }
@@ -2404,9 +2172,7 @@ function scrollbackSize(mb) {
   return (Number.isInteger(gb) ? gb : gb.toFixed(1)) + " GB";
 }
 
-// The cost line under the scrollback field. Hidden when the daemon says
-// nothing, so an older daemon shows the field with no line rather than an
-// empty sentence.
+// The cost line under the scrollback field. Hidden when the daemon says nothing.
 function showScrollbackCost(s) {
   const el = document.getElementById("s-sbcost");
   if (!el) return;
@@ -2415,10 +2181,8 @@ function showScrollbackCost(s) {
   el.hidden = !line;
 }
 
-// preambleOf turns what is stored into what gets typed.
-//
-// Three cases and only three: unset means the daemon's default, the sentinel
-// means nothing at all, anything else is what somebody wrote.
+// preambleOf turns what is stored into what gets typed: unset is the daemon's default, the sentinel is nothing,
+// anything else is as written.
 function preambleOf(s) {
   const raw = s.paste_preamble;
   if (raw === undefined || raw === null || raw === "") {
@@ -2466,9 +2230,7 @@ function preambleForFiles(s, files) {
   return preambleOf(s);
 }
 
-// pasteSettings fetches once per window and caches. A popped-out terminal is
-// its own window and never opens the settings dialog, so it cannot rely on
-// loadHousekeeping having run.
+// pasteSettings fetches once per window and caches, because a popped-out terminal never opens the settings dialog.
 async function pasteSettings() {
   if (pastePrefs) return pastePrefs;
   try { pastePrefs = await api("/v1/settings"); } catch (e) { pastePrefs = {}; }
@@ -2504,9 +2266,7 @@ async function savePastePrefs() {
     : "pasted files stay in the card");
 }
 
-// Saved on a button rather than on every keystroke: a half-typed command is a
-// program name that does not exist, and the failure would arrive later, from
-// the open button, with no obvious connection to the typing.
+// Saved on a button, because a half-typed command is a program that does not exist.
 async function saveEditorCommand() {
   const ed = document.getElementById("s-editor");
   if (!ed) return;

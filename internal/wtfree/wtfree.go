@@ -19,9 +19,9 @@ import (
 // gitWait bounds the git command that lists worktrees.
 const gitWait = time.Minute
 
-// WHAT GIT LEAVES. `git worktree remove` drops the worktree from its list and deletes its tracked files, and on
-// Windows an ignored tree such as node_modules, with paths past 260 characters, can stay on disk. A worktree is not
-// freed until its path is gone, so the caller removes the rest itself and says what is left when it cannot.
+// `git worktree remove` drops the worktree from its list, but on Windows an ignored tree such as node_modules, with
+// paths past 260 characters, can stay on disk. So the caller removes the rest itself and says what is left when it
+// cannot.
 
 // DirSize is the bytes of every regular file under dir, 0 for a directory that is not there. Symlinks are not
 // followed, so a link out of the tree is not counted. Ignored files count.

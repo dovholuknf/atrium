@@ -57,7 +57,7 @@ func TestARoomsRelayedSubscribeIsStampedFromTheLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	x.proxy.SetEvents(forgepkg.NewEventHook(st, x.proxy.Deliverer(), nil))
 	ask := func(path, body string) RelayAnswer {
 		ans, err := x.miniR.Relay(relayCtx(t), wire.RelayRequest{Op: RelayHub, From: "sa1", Method: "POST", Path: path, Body: json.RawMessage(body)})
@@ -93,7 +93,7 @@ func TestTheProxyDeliversAnEventToACardOnARoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	hook := x.proxy.NewEventHook(st, "land@testhub", nil)
 	x.proxy.SetEvents(hook)
 	post := func(path, body string) *http.Response {

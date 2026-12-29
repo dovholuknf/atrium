@@ -11,7 +11,7 @@ import (
 
 // fakeDictateHub answers one clip the way serveDictate does, or refuses the hello with the given welcome.
 func fakeDictateHub(b net.Conn, refuse string, ans DictateAnswer, got chan<- []byte) {
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	br := bufio.NewReader(b)
 	var hi hello
 	_ = readJSON(br, &hi)
@@ -65,7 +65,7 @@ func TestRoomDictateSaysWhyNot(t *testing.T) {
 // A hub with no speech to text refuses the kind in its welcome, which the room reads as off.
 func TestHubWithoutDictateRefuses(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
+	defer func() { _ = a.Close() }()
 	go (&Hub{}).serveDictate(context.Background(), "room-c", b, bufio.NewReader(b))
 	var w welcome
 	_ = readJSON(bufio.NewReader(a), &w)
@@ -77,7 +77,7 @@ func TestHubWithoutDictateRefuses(t *testing.T) {
 // The hub's accept path hands a dictate hello to serveDictate, so a room is answered and never left to time out.
 func TestHubTakeAnswersADictateHello(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
+	defer func() { _ = a.Close() }()
 	go (&Hub{}).take(context.Background(), b, "test")
 	if err := writeJSON(a, hello{V: Version, Kind: dictateKind, Room: "room-c"}); err != nil {
 		t.Fatal(err)

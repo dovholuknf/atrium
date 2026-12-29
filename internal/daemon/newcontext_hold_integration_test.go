@@ -416,7 +416,7 @@ func TestSayDuringTheHandoffWriteDoesNotFailTheCall(t *testing.T) {
 	if !ok {
 		t.Fatal("claim refused")
 	}
-	d.Nctx.NotePrompt(id, gen, 1, time.Now())
+	d.Nctx.NotePrompt(id, gen, time.Now())
 	if _, err := d.st.QueueFromPeer(id, heldSay, "alice"); err != nil {
 		t.Fatal(err)
 	}

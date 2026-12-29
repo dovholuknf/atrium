@@ -20,6 +20,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/cardroot"
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/base/forge"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/daemon"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/link/conn"
@@ -31,16 +32,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The room: everything that owns something.
-//
-// A room is an ordinary atrium daemon. It has the store, the pseudo terminals
-// and the agents, and it serves its board on loopback exactly as it always did.
-// It runs the same binary the hooks run, so the address file it writes names a
-// binary that answers `atrium hook`, and the board's "install hooks" writes lines
-// that run. See internal/base/claudeconf/whichexe.go.
-// The only new thing is that it also dials a hub and serves that SAME handler
-// down the connection, so the board can be served from somewhere else by a
-// process that can be restarted freely.
+// The room: an ordinary atrium daemon, with the store, the terminals and the agents, plus a link to its hub.
 
 func joinCmd() *cobra.Command {
 	var (
@@ -97,9 +89,7 @@ func joinCmd() *cobra.Command {
 					return err
 				}
 			}
-			// THE FLAGS DECIDE THE TRANSPORT, layered on the token that names the
-			// room and pins the hub. With no flag the token decides, exactly as
-			// before. See joinflags.go and the design's "The room link".
+			// With no flag the token decides the transport. See roomjoinflags.go.
 			flags.identity = identity
 			j, ident, jwt, err := flags.resolve(j)
 			if err != nil {
@@ -108,23 +98,14 @@ func joinCmd() *cobra.Command {
 			identity = ident
 			keys := transport.Keys{Dir: orDefault(dir, roomDir())}
 
-			// A PATH TO A .jwt IS READ, so a provisioner can hand the token over
-			// as a file rather than as an argument anything on the machine can
-			// list. The flag's help always said a path was fine.
+			// A path to a .jwt is read, so a provisioner need not put the token on a command line anyone can list.
 			if jwt != "" {
 				if raw, err := os.ReadFile(jwt); err == nil {
 					jwt = strings.TrimSpace(string(raw))
 				}
 			}
 			if jwt != "" {
-				// ENROLLING A JWT IN PLACE, the design's room-link ziti path. The
-				// token is turned into an identity `.json` kept on THIS room's own
-				// disk, beside its certificate, and that file is what every later
-				// dial uses. This is the same shell-out the board-exposure path
-				// makes (internal/daemon.EnrollZiti); the identity name is the
-				// room's own so a machine with more than one is told them apart.
-				// See docs/fabric/ziti-zrok-flow-design.md, "atrium2 join enrolling a JWT
-				// in place".
+				// The token becomes an identity `.json` on this room's disk, and every later dial uses that file.
 				dir := filepath.Join(keys.Dir, "identities")
 				path, out, err := daemon.EnrollZitiInto(jwt, j.Name, dir)
 				if err != nil {
@@ -137,33 +118,24 @@ func joinCmd() *cobra.Command {
 				identity = path
 			}
 
-			// WHAT THIS MACHINE CALLS ITSELF, WHICH IS NOT WHAT IT IS CALLED.
-			// Sent so the hub can show the two side by side, and it decides
-			// nothing: this is the v2 architecture's observed-versus-
-			// overrides rule, where the hub's name is the override.
+			// What this machine calls itself. The hub shows it beside its own name for the room, which wins.
 			self := defaultRoomName()
 			name := j.Name
 
-			// DIRECT ENROLS OVER TCP, and a new-form ziti or zrok string enrols over
-			// its overlay. An old-form overlay string has nothing to enrol: joining
-			// is writing down where the hub is and starting.
+			// Direct enrols over TCP, and a new-form ziti or zrok string over its overlay. An old-form overlay string
+			// has nothing to enrol.
 			if j.Transport == "direct" {
 				d := transport.Direct{Addr: j.Addr, Keys: keys, Pin: j.Pin}
 				ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
-				// THE NAME COMES BACK OUT OF THE SIGNED CERTIFICATE rather than
-				// out of the string that was pasted. They are the same name
-				// unless somebody edited the string, and when they differ the
-				// hub's signature is the one that decides where requests go.
+				// The name comes from the signed certificate, not from the pasted string, which may have been edited.
 				name, err = d.Enrol(ctx, self, j.Secret)
 				cancel()
 				if err != nil {
 					return err
 				}
 			} else {
-				// A NEW-FORM STRING CARRIES A SECRET AND A PIN, and the room
-				// spends it OVER the overlay to get the hub's certificate, so
-				// every later connection proves its name. An old-form string has
-				// neither and does exactly what it always did.
+				// A new-form string's secret and pin are spent over the overlay for the hub's certificate, so every
+				// later connection proves its name.
 				if j.Proven() {
 					raw, err := rawRoomDialer(j, keys, identity)
 					if err != nil {
@@ -185,9 +157,7 @@ func joinCmd() *cobra.Command {
 			if !strings.EqualFold(name, self) {
 				fmt.Println("  this machine calls itself \"" + self + "\", which the hub shows beside it.")
 			}
-			// ENROL AND STOP, for a provisioner that runs the room from a service
-			// afterwards rather than from the shell that joined. Without it the
-			// join holds the ssh session open for as long as the room lives. See
+			// For a provisioner that runs the room from a service, or the join would hold its ssh session open. See
 			// scripts/provision-room.ps1.
 			if noRun {
 				fmt.Println("  saved. `" + atriumCmd("room") + "` runs it.")
@@ -204,9 +174,7 @@ func joinCmd() *cobra.Command {
 	c.Flags().StringVar(&agent, "agent", defaultRoomAgent(), "where this room's agents report, loopback only (a non-loopback address is refused)")
 	c.Flags().StringVar(&identity, "identity", "",
 		"a ziti identity file, when the join string is for a ziti service")
-	// The transport flags: how to reach the hub and what to prove the right with,
-	// on top of the token that names the room. Exactly one may be given; none
-	// falls back to the transport the token itself encodes. See joinflags.go.
+	// How to reach the hub. At most one, and with none the token decides. See roomjoinflags.go.
 	c.Flags().StringVar(&flags.mtls, "mtls", "",
 		"reach the hub by direct mutual TLS at this url or host:port (the LAN and no-overlay path)")
 	c.Flags().StringVar(&flags.zrokPrivate, "zrok-private", "",
@@ -222,25 +190,14 @@ func joinCmd() *cobra.Command {
 	return c
 }
 
-// acceptUpgradeFlag is the one decision that lets a hub's build reach a room.
-//
-// The wording is deliberate. It is not "auto update": the room fetches, hashes
-// and checks before anything is swapped, and a hub can never make it happen.
+// acceptUpgradeFlag lets a hub's build reach a room. Not an auto update: the room fetches and checks it, and the hub
+// cannot force it.
 func acceptUpgradeFlag(c *cobra.Command) {
 	c.Flags().BoolVar(&acceptUpgrades, "accept-upgrades", false,
 		"take a newer atrium from the hub when it has one, verify it, and restart")
 }
 
-// isolatedFlag is how a SECOND room on a machine keeps its hands off the first
-// one's hooks.
-//
-// The default is right for the normal case, which is one room per machine: it
-// publishes itself at the fixed shared path every hook, CLI call and control MCP
-// looks in without being told where the room's dir is. A second room started the
-// same way overwrites that pointer, and from then on the first room's hooks
-// arrive at the throwaway. `--isolated` says this is that second room: keep the
-// address in a private file beside `--dir` and never touch the shared one. See
-// `roomLocationEnv` and internal/daemon.LocationPath.
+// isolatedFlag keeps a second room on a machine off the shared address file, or it would take the first room's hooks.
 func isolatedFlag(c *cobra.Command, isolated *bool) {
 	c.Flags().BoolVar(isolated, "isolated", false,
 		"keep this room's address in a private file beside --dir, for a throwaway or "+
@@ -321,9 +278,7 @@ func roomCmd() *cobra.Command {
 	logLevelFlag(c, &logLevel)
 	c.Flags().BoolVar(&detach, "detach", false,
 		"start the room in the background, logging to room.log beside --dir, and return once it answers")
-	// Hidden: how a hub-triggered restart re-invokes this room detached. It waits
-	// for the old process to release its ports, then starts as usual. Running it
-	// by hand just adds a pointless pause. See restart.go.
+	// Hidden: how a hub-triggered restart starts this room again. See roomrestart.go.
 	c.Flags().DurationVar(&restartAfter, "restart-after", 0, "internal: wait this long for the old room to exit first")
 	_ = c.Flags().MarkHidden("restart-after")
 	c.Flags().StringVar(&swapIn, "swap-in", "", "internal: the new build a restart-into swaps in")
@@ -349,11 +304,8 @@ func roomCmd() *cobra.Command {
 // spawns, so a fresh room waits for the old one's ports to free before binding.
 var restartAfter time.Duration
 
-// askToStop winds this room down the way ctrl-c does.
-//
-// A package variable because the thing that needs it is the upgrade install,
-// which runs deep inside the link and has no business holding the room's
-// context. Nil before a room is running, which is when nothing can ask.
+// stopRoomNow winds this room down the way ctrl-c does, for the upgrade install deep inside the link. Nil before a room
+// is running.
 var stopRoomNow func()
 
 func askToStop() {
@@ -369,9 +321,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	if err != nil {
 		return err
 	}
-	// A HUB-TRIGGERED RESTART GOT HERE DETACHED, and the old room may still hold
-	// the ports. Wait for it to let go before anything tries to bind, or the new
-	// room fails to listen and exits, which looks like the restart doing nothing.
+	// The old room may still hold the ports, and starting now would fail to listen and exit.
 	if restartAfter > 0 {
 		restartLog(keys.Dir, "restarter up: waiting for the previous room to release %s", human)
 		if waitForRoomRestart(restartAfter, human) {
@@ -386,8 +336,8 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	if err != nil {
 		return err
 	}
-	// EVERY TRANSPORT THIS ROOM CAN REACH ITS HUB ON, best first. A file that
-	// cannot be read is said and left out: the join alone still makes a ladder.
+	// Every transport to the hub, best first. A file that cannot be read is left out: the join alone still makes a
+	// ladder.
 	tr, err := keys.Transports()
 	if err != nil {
 		log.Printf("[link] %v. using the join alone", err)
@@ -400,7 +350,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	if err != nil {
 		return err
 	}
-	// WHAT WAS TURNED OFF FROM THE HUB STAYS OFF across this start.
+	// What was turned off from the hub stays off across this start.
 	for _, k := range tr.Off {
 		dial.SetOff(k, true)
 	}
@@ -415,9 +365,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		cardroot.SetRoomDefault(lay.cards())
 	}
 
-	// BEFORE ANYTHING OPENS. These are the lines that stop a room hijacking the
-	// hooks of an atrium already running as the same user, which on this
-	// machine is the difference between a demo and a broken afternoon. See
+	// Before anything opens, so this room does not take the hooks of an atrium already running as this user. See
 	// `LocationPath` in internal/daemon and `roomLocationEnv` below.
 	if !isolated && os.Getenv("ATRIUM_LOCATION") == "" && liveRoomHoldsLocation(daemon.ReadLocation, pidAlive) {
 		log.Printf("[atrium] another atrium is already listening and every hook is aimed at it: running as " +
@@ -430,9 +378,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 			return err
 		}
 	}
-	// And the shared copy too, which is a second file written for callers
-	// running as another account. A room must not publish itself as the
-	// machine's atrium.
+	// A room must not publish itself as the machine's atrium.
 	if os.Getenv("ATRIUM_SHARED_LOCATION") == "" {
 		if err := os.Setenv("ATRIUM_SHARED_LOCATION", shared); err != nil {
 			return err
@@ -453,14 +399,10 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		DBPath:       db,
 		RoomDir:      keys.Dir,
 		Service:      serviceRestart != nil,
-		// THE HUB-DECIDED NAME, the same one the link attaches under below, so
-		// every session this room launches carries ATRIUM_ROOM and its HTTP
-		// control MCP registration can name this room to the hub.
+		// The hub-decided name, so every session this room launches carries ATRIUM_ROOM.
 		Room: saved.Room,
-		// In memory only. It is reported by /v1/preflight and by nothing else:
-		// not exported, and not carried into a restart or a detached start,
-		// because those are children of this process and must not claim to be
-		// the supervisor's.
+		// Reported by /v1/preflight only. Not passed to a restart, which is this process's child and not the
+		// supervisor's.
 		StartedBy: startedBy,
 		HostBuild: VersionLine(),
 		AtriumExe: exe,
@@ -479,14 +421,7 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	// rather than inventing a second way to stop. See `askToStop`.
 	stopRoomNow = stop
 
-	// THE LINK IS BEST EFFORT AND THE DAEMON IS NOT.
-	//
-	// A hub that is unreachable, misconfigured, or simply not started yet must
-	// never stop a room from running. That is the same posture every other
-	// outward-facing thing in atrium takes: a hook that cannot reach the daemon
-	// fails open, a source that fails is reported on its own row. A room whose
-	// hub is down is a room with nobody watching it, which is exactly what it
-	// was before anybody built a hub.
+	// The link is best effort: a hub that is down never stops a room.
 	room := &conn.Room{
 		Name: saved.Room,
 		Dial: dial,
@@ -526,30 +461,23 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 		Disk: d.DiskNotice,
 		// THE ROOM'S RUNAWAY PROCESSES, on the beat, beside the disk banner.
 		Runaway: d.HostNotice,
-		// WHETHER THIS ROOM WILL TAKE A BUILD ITS HUB IS RUNNING, which is the
-		// operator's decision and is off unless they made it. A hub can always
-		// SAY what it has; nothing happens here unless this is on. See
-		// `internal/link/upgrade.go`.
+		// Off unless the operator turned it on. See `internal/link/upgrade.go`.
 		Upgrades: &conn.Upgrades{
 			Accept:  acceptUpgrades,
 			Version: Version,
-			// WHAT THIS ROOM IS RUNNING, so it cannot be talked into
-			// installing itself. See `Upgrades.SHA256`.
+			// So it cannot be talked into installing itself.
 			SHA256:  selfSHA(Version),
 			Dir:     selfDir(),
 			Install: installUpgrade,
 		},
-		// WHAT THIS ROOM DOES WHEN ITS HUB ASKS IT TO RESTART. Park the other
-		// agents, spawn a detached restarter that outlives this process, and wind
-		// down. The hub only forwards the ask. See restart.go.
+		// The hub only forwards the ask. See roomrestart.go.
 		OnRestart: onHubRestart("http://"+human, roomLaunch{
 			dir: keys.Dir, db: db, human: human, agent: agent,
 			isolated: isolated, upgrades: acceptUpgrades, root: lay.root, name: lay.name,
 		}, stop),
 	}
-	// MESSAGES TO OTHER ROOMS go through this link, and what is owed goes the
-	// moment it reattaches. See internal/daemon/relay.go.
-	// MARKED AS THE LINK, so a terminal attach knows the hub's edge checked it. See internal/edge.
+	// Marked as the link, so a terminal attach knows the hub's edge checked it. See internal/edge and
+	// internal/daemon/relay.go.
 	room.Handler = edge.MarkLink(restartIntoRoute(roomHandler(d, room), "http://"+human, roomLaunch{
 		dir: keys.Dir, db: db, human: human, agent: agent,
 		isolated: isolated, upgrades: acceptUpgrades, root: lay.root, name: lay.name,
@@ -577,12 +505,12 @@ func runRoom(keys transport.Keys, db, human, agent string, restartAfter time.Dur
 	d.SetStreamer(room)
 	d.SetHubDialer(climbing{dial})
 	d.SetSSHWizard(sshWizardHandler(keys.Dir, dial))
-	// THE HUB'S SET OF SSH KEYS, kept current in this room's authorized_keys. Best effort, never makes a key.
+	// Keeps the hub's ssh keys current in this room's authorized_keys. Best effort, never makes a key.
 	go sshSyncLoop(ctx, keys.Dir, dial)
-	// THE AGENT PACK THE HUB NAMES, installed and kept in step. Best effort, never stops the room.
+	// Best effort, never stops the room.
 	d.SetPackSync(kickPackSync, packSyncFailure)
 	go packSyncLoop(ctx, saved.Room, dial, agent)
-	// THE HUB RUNS THE FORGE. This room asks it about pull requests and issues and never runs gh or bb itself.
+	// The hub runs the forge. This room never runs gh or bb.
 	d.SetHubForge(forge.NewRemote(room.Forge))
 	// The room's stable hub remote forwards over the same link's git kind.
 	d.SetHubGit(func() (http.RoundTripper, error) {
@@ -624,15 +552,8 @@ func linkContext() (context.Context, context.CancelFunc) {
 	return context.WithCancel(context.Background())
 }
 
-// roomHandler is the board with the room's git surface in front of it: /v1/git/ is sync,
-// its status, and upload-pack over the clones. Clones live under the git_root setting,
-// which is set on the room and never by the hub, and defaults to ~/git.
-//
-// IT IS THE LINK'S HANDLER ONLY, set as room.Handler, which serves connections the hub asked
-// for. The room's own human listener and a lent session's guest listener use
-// d.BoardHandler() directly and have no /v1/git/ at all. The hub's board proxy refuses the
-// path as well, so the hub's own sync and collect are the only way in. And only a repository
-// the hub has synced since this room started is served (gitsync.Syncer.Served).
+// roomHandler is the board with the room's git surface in front: sync, status, and upload-pack over the clones under
+// git_root. On the link's handler only, never on the room's own listener.
 func roomHandler(d *daemon.Daemon, room *conn.Room) http.Handler {
 	sy := &gitsync.Syncer{Root: func() string {
 		if v, err := d.Store().Setting(gitsync.SettingGitRoot); err == nil && strings.TrimSpace(v) != "" {
@@ -673,9 +594,8 @@ func roomHandler(d *daemon.Daemon, room *conn.Room) http.Handler {
 	})
 }
 
-// liveBranches is the branches of this room's live cards in the repository `name` (`github/o/r`), which the
-// room's git route serves beside claude/*. It is asked on every fetch, so a card that ends stops being served at
-// once.
+// liveBranches is the branches of this room's live cards in a repository, which the git route serves beside claude/*.
+// Asked on every fetch, so a card that ends stops being served.
 func liveBranches(d *daemon.Daemon, name string) []string {
 	tasks, err := d.Store().List(store.StatusRunning, store.StatusNeedsInput, store.StatusNeedsPermission)
 	if err != nil {
@@ -684,10 +604,8 @@ func liveBranches(d *daemon.Daemon, name string) []string {
 	return selectLive(name, tasks)
 }
 
-// selectLive picks the branches of the live cards in a repository. LIVE IS THE CARD'S STATUS, not whether a process
-// is running: a card is live while it is running or waiting on somebody, and a PARKED card (no process, its status
-// kept) is still live, so a review it owes keeps being served until it ends. A done, paused, dead or backlog card
-// is not live (a backlog card has no branch of its own yet). A card is matched to its repository by gitsync.RepoMatches.
+// selectLive picks the branches of the live cards in a repository. By the card's status, not a running process, so a
+// parked card is still served.
 func selectLive(name string, tasks []*store.Task) []string {
 	var out []string
 	for _, t := range tasks {
@@ -703,13 +621,7 @@ func selectLive(name string, tasks []*store.Task) []string {
 	return out
 }
 
-// defaultRoomName is the machine's name, because that is what somebody would
-// have typed.
-//
-// A hostname is whatever the machine was told it is, and a macOS one can carry a space or an apostrophe ("Operator's Mac")
-// that a room name refuses, since the name goes into a certificate and a URL. Every character the hub's name check
-// would turn away becomes a hyphen, and the result is cut to the 64 it allows, so the first run on any machine can
-// make its room.
+// defaultRoomName is the machine's name, with every character a room name refuses turned into a hyphen.
 func defaultRoomName() string { return roomNameOf(hostname()) }
 
 // roomNameOf is host as a room name. See defaultRoomName.
@@ -724,9 +636,7 @@ func roomNameOf(host string) string {
 		}
 	}
 	name := b.String()
-	if len(name) > 64 {
-		name = name[:64]
-	}
+	name = text.Shorten(name, 64)
 	if strings.Trim(name, "-.") == "" {
 		return "room"
 	}
@@ -748,22 +658,8 @@ func liveRoomHoldsLocation(read func() (daemon.Location, bool), alive func(int) 
 	return ok && loc.PID != 0 && loc.PID != os.Getpid() && alive(loc.PID)
 }
 
-// roomLocationEnv decides the two values that keep a room's hooks pointed at
-// itself: where it writes its own address, and whether it also publishes a
-// shared copy.
-//
-// A room never writes the shared copy, isolated or not: the shared file is the
-// machine's answer to "where is atrium", and a room is not the machine's atrium.
-// So the shared value is always `-`, which internal/daemon.SharedLocationPath
-// reads as "write none".
-//
-// The address file is where the difference lives. The normal room uses the
-// FIXED shared path so hooks, the CLI and the control MCP find it without being
-// told its dir. That is right for one room per machine and wrong for two: a
-// second room started the same way overwrites the pointer and steals the first
-// room's hooks. `--isolated` says this is that second, throwaway room, so its
-// address goes in a PRIVATE file beside its own `--dir` and the first room's
-// pointer is left alone.
+// roomLocationEnv decides where a room writes its own address. The shared value is always `-`, no shared copy, because
+// a room is not the machine's atrium.
 func roomLocationEnv(isolated bool, dir string) (location, shared string) {
 	if isolated {
 		return filepath.Join(dir, "daemon.json"), "-"

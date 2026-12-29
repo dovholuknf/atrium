@@ -71,7 +71,36 @@ func commandWords(cmd string) []string {
 // existing file is copied to settings.json.statusline-<stamp>.bak first, and one that is not JSON is left alone. It
 // returns the backup's path, empty when the file was new.
 func InstallStatusLine(home, exe string) (string, error) {
-	path := filepath.Join(home, ".claude", "settings.json")
+	return installStatusLineAt(filepath.Join(home, ".claude", "settings.json"), exe)
+}
+
+// InstallStatusLineIfNone is InstallStatusLine for claude's settings.json as claude reads it, which honors
+// CLAUDE_CONFIG_DIR, and only when that file has no status line of the operator's. It says whether it wrote one.
+func InstallStatusLineIfNone(exe string) (backup string, installed bool, err error) {
+	path, err := UserSettingsPath()
+	if err != nil || statusLineSet(path) {
+		return "", false, err
+	}
+	backup, err = installStatusLineAt(path, exe)
+	return backup, err == nil, err
+}
+
+// statusLineSet is whether the settings file at path already names a status line. A file that is not JSON counts as
+// set, because nothing is written over a file that cannot be read back.
+func statusLineSet(path string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		StatusLine struct {
+			Command string `json:"command"`
+		} `json:"statusLine"`
+	}
+	return json.Unmarshal(raw, &doc) != nil || strings.TrimSpace(doc.StatusLine.Command) != ""
+}
+
+func installStatusLineAt(path, exe string) (string, error) {
 	doc := map[string]json.RawMessage{}
 	backup := ""
 	raw, err := os.ReadFile(path)

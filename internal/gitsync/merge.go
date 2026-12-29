@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // The merge queue's git, in the hub's own store.
@@ -101,7 +102,7 @@ func (s *Store) MergeCandidate(ctx context.Context, name, branch, sha string, n 
 		return r, refuse("the hub has no branch %s. push it first: git push hub %s", branch, branch)
 	}
 	if sha != "" && (len(sha) < MinSHAPrefix || !strings.HasPrefix(tip, strings.ToLower(sha))) {
-		return r, refuse("the hub's %s is at %s, not the %s asked to merge. push again, then ask again", branch, short(tip), short(sha))
+		return r, refuse("the hub's %s is at %s, not the %s asked to merge. push again, then ask again", branch, text.Shorten(tip, 12), text.Shorten(sha, 12))
 	}
 	base, ok, err := s.tipOf(ctx, dir, IntegrationBranch)
 	if err != nil {
@@ -139,7 +140,7 @@ func (s *Store) MergeCandidate(ctx context.Context, name, branch, sha string, n 
 		}
 		tree := strings.TrimSpace(lines[0])
 		if !ValidSHA(tree) {
-			return r, fmt.Errorf("merge-tree answered %q, not a tree", short(tree))
+			return r, fmt.Errorf("merge-tree answered %q, not a tree", text.Shorten(tree, 12))
 		}
 		env := append(s.env(), "GIT_AUTHOR_NAME="+mergeName, "GIT_AUTHOR_EMAIL="+mergeEmail,
 			"GIT_COMMITTER_NAME="+mergeName, "GIT_COMMITTER_EMAIL="+mergeEmail)
@@ -150,7 +151,7 @@ func (s *Store) MergeCandidate(ctx context.Context, name, branch, sha string, n 
 		}
 		cand = strings.TrimSpace(out)
 		if !ValidSHA(cand) {
-			return r, fmt.Errorf("commit-tree answered %q, not a commit", short(cand))
+			return r, fmt.Errorf("commit-tree answered %q, not a commit", text.Shorten(cand, 12))
 		}
 	}
 	unlock, err := s.lockMerge(name, dir)
@@ -199,12 +200,12 @@ func (s *Store) MergeLand(ctx context.Context, name string, n int64, base, candi
 		return nil
 	}
 	if now != base {
-		return conflict("claude/main moved from %s to %s while request %d was tested", short(base), short(now), n)
+		return conflict("claude/main moved from %s to %s while request %d was tested", text.Shorten(base, 12), text.Shorten(now, 12), n)
 	}
 	if ok, err := s.isAncestor(ctx, dir, base, candidate); err != nil {
 		return err
 	} else if !ok {
-		return refuse("%s does not have claude/main under it", short(candidate))
+		return refuse("%s does not have claude/main under it", text.Shorten(candidate, 12))
 	}
 	if adopted {
 		return s.landInCheckout(ctx, dir, mirror, n, base, candidate)
@@ -221,7 +222,7 @@ func (s *Store) landInCheckout(ctx context.Context, dir string, r Repo, n int64,
 	ck := slash(r.Checkout)
 	at, _ := s.h.runner().GitCall(ctx, ck, Call{Config: []string{"safe.directory=" + ck}}, gitexec.RevParseVerify{Rev: "refs/heads/" + r.Branch + "^{commit}", Quiet: true})
 	if at = strings.TrimSpace(at); at != base {
-		return conflict("the checkout %s has claude/main at %s and not %s while request %d was tested", r.Checkout, short(at), short(base), n)
+		return conflict("the checkout %s has claude/main at %s and not %s while request %d was tested", r.Checkout, text.Shorten(at, 12), text.Shorten(base, 12), n)
 	}
 	if _, err := s.git(ctx, dir, gitexec.UpdateRef{Message: fmt.Sprintf("merge queue %d", n), Ref: ClaudeMainRef,
 		New: candidate, Old: base}); err != nil {
@@ -291,7 +292,7 @@ func (s *Store) DeleteLanded(ctx context.Context, name, branch, sha string) (boo
 	if !s.holdsAll(ctx, dir, tip, ClaudeMainRef) {
 		return false, nil
 	}
-	if err := s.dropRef(ctx, dir, name, headsPrefix+branch, tip); err != nil {
+	if err := s.dropRef(ctx, dir, name, headsPrefix+branch, tip, ClaudeMainRef); err != nil {
 		return false, err
 	}
 	s.dropStashCopies(ctx, dir, name, branch)
@@ -413,7 +414,7 @@ func (s *Store) MergeLandCut(ctx context.Context, name string, n int64, by LandA
 			return c, err
 		}
 		if strings.TrimSpace(out) == "" {
-			return c, refuse("main (%s) is neither under claude/main nor a land, so a land would undo what main has", short(c.MainBefore))
+			return c, refuse("main (%s) is neither under claude/main nor a land, so a land would undo what main has", text.Shorten(c.MainBefore, 12))
 		}
 	}
 	trees, err := s.git(ctx, dir, gitexec.RevParseRevs{Revs: []string{c.ClaudeBefore + "^{tree}", c.MainBefore + "^{tree}"}})
@@ -422,7 +423,7 @@ func (s *Store) MergeLandCut(ctx context.Context, name string, n int64, by LandA
 	}
 	tt := strings.Fields(trees)
 	if len(tt) != 2 || !ValidSHA(tt[0]) {
-		return c, fmt.Errorf("rev-parse answered %q, not two trees", short(trees))
+		return c, fmt.Errorf("rev-parse answered %q, not two trees", text.Shorten(trees, 12))
 	}
 	c.Commit = c.MainBefore
 	if tt[0] != tt[1] {
@@ -434,7 +435,7 @@ func (s *Store) MergeLandCut(ctx context.Context, name string, n int64, by LandA
 			return c, err
 		}
 		if c.Commit = strings.TrimSpace(out); !ValidSHA(c.Commit) {
-			return c, fmt.Errorf("commit-tree answered %q, not a commit", short(c.Commit))
+			return c, fmt.Errorf("commit-tree answered %q, not a commit", text.Shorten(c.Commit, 12))
 		}
 		c.Moved = true
 	}

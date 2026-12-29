@@ -1,6 +1,9 @@
 package daemon
 
 import (
+	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/endoflife"
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -11,9 +14,8 @@ import (
 // This is the question only. The reaper tick that asks it, and the clock, are
 // the next stage.
 
-// ParkIdleTag once opted one of the operator's own cards into idle parking. It no
-// longer does: only agent cards (`origin:agent`) are subject. It still asks for a
-// handoff, see takesHandoff.
+// ParkIdleTag asks for a handoff before the card is parked, see takesHandoff. It
+// has no say in whether the card is parked.
 const ParkIdleTag = "atrium:park-idle"
 
 // OrchestratorTag marks the orchestrator card. It is its OWN rule and not the
@@ -39,17 +41,28 @@ func (d *Daemon) fixtureCards() map[string]bool {
 	return out
 }
 
-// idleParkSubject reports whether a card is one the idle clock may park: a card an
-// agent launched, and only that. A card a human started is never parked on a
-// clock, whatever it is tagged, because the operator reads running cards as what
-// they are working on. Never a fixture, a throwaway, or a card with a lent session
-// in use. A shell is not a card's runner (it lives in the supervisor's other map),
+// operatorIdleFloor is the least time a card the operator started, or paused, sits
+// idle before it is parked, however short `idle_park_after` is. The operator reads
+// those cards as what they are working on, and a two hour clock once parked five.
+const operatorIdleFloor = 14 * 24 * time.Hour
+
+// idleParkSubject reports whether a card is one the idle clock may park. Never a
+// fixture, a throwaway, a card with a lent session in use, or one tagged to stay
+// open. A shell is not a card's runner (it lives in the supervisor's other map),
 // so it never gets here.
 func (d *Daemon) idleParkSubject(t *store.Task) bool {
 	if t == nil || t.Throwaway || d.fixtureCards()[t.ID] || d.Guests.Get(t.ID) != nil {
 		return false
 	}
-	return small.HasTag(t.Tags, OriginAgentTag)
+	return !small.HasTag(t.Tags, endoflife.KeepOpenTag)
+}
+
+// idleParkAfter is the clock for one card, from the room's setting.
+func idleParkAfter(t *store.Task, setting time.Duration) time.Duration {
+	if small.HasTag(t.Tags, OriginAgentTag) && t.Status != store.StatusPaused {
+		return setting
+	}
+	return max(setting, operatorIdleFloor)
 }
 
 // othersLive reports whether any card other than `except` has a live runner.

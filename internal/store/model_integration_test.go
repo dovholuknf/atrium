@@ -40,10 +40,7 @@ func TestModelArgumentsSurviveBeingSaved(t *testing.T) {
 	}
 }
 
-// THE BACKFILL IS THE REASON THIS FEATURE WORKS ON A DATABASE THAT ALREADY
-// EXISTS. `DefaultHarnesses` is seeded once on first run, so without it the
-// operator's own `claude` row would gain the column and no way to use it, and
-// the runner most likely to be asked for a model would be the one that refuses.
+// `DefaultHarnesses` seeds only a new database, so without the backfill an existing `claude` row would refuse a model.
 func TestAnExistingClaudeRowCanBeGivenAModel(t *testing.T) {
 	t.Parallel()
 	s := openTestStore(t)
@@ -67,13 +64,8 @@ func TestAnExistingClaudeRowCanBeGivenAModel(t *testing.T) {
 	}
 }
 
-// NOTHING THAT CANNOT TAKE A MODEL IS GIVEN ONE.
-//
-// This used to name the shell row, which no longer exists: a shell is the
-// machine's, not a runner. The rule it was protecting is not about shells. A
-// runner that would treat `--model` as something to execute must have an empty
-// `model_args`, so a launch naming a model is refused rather than started with
-// the flag as an argument.
+// A runner that cannot take a model must have an empty `model_args`, so a launch naming one is refused and not started
+// with the flag as an argument.
 func TestOnlyRunnersThatTakeAModelDeclareOne(t *testing.T) {
 	t.Parallel()
 	s := openTestStore(t)

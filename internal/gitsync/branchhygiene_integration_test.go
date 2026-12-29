@@ -90,16 +90,16 @@ func TestSweepLandedDeletesByContentAndListsTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Deleted) != 2 || len(res.Unlanded) != 2 {
+	if len(res.Deleted) != 1 || len(res.Unlanded) != 1 {
 		t.Fatalf("result = %+v", res)
 	}
 	left := strings.Join(refsOf(t, dir), " ")
-	for _, want := range []string{"refs/heads/claude/main", "claude/uniq", "stash/abc12345/claude/uniq"} {
+	for _, want := range []string{"refs/heads/claude/main", "claude/uniq", "stash/abc12345/claude/sq", "stash/abc12345/claude/uniq"} {
 		if !strings.Contains(left, want) {
 			t.Errorf("%s was deleted: %s", want, left)
 		}
 	}
-	if strings.Contains(left, "claude/sq") {
+	if strings.Contains(left, "refs/heads/claude/sq") {
 		t.Errorf("a landed branch is still there: %s", left)
 	}
 }
@@ -113,7 +113,7 @@ func TestSweepAsksGitOncePerBranchUntilClaudeMainMoves(t *testing.T) {
 	sweep := func() int64 {
 		before := run.Spawned.Load()
 		res, err := st.SweepLanded(context.Background(), "github/o/r")
-		if err != nil || len(res.Unlanded) != 2 {
+		if err != nil || len(res.Unlanded) != 1 {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
 		return run.Spawned.Load() - before
@@ -129,7 +129,7 @@ func TestSweepAsksGitOncePerBranchUntilClaudeMainMoves(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	res, err := st.SweepLanded(context.Background(), "github/o/r")
-	if err != nil || len(res.Deleted) != 2 {
+	if err != nil || len(res.Deleted) != 1 {
 		t.Fatalf("claude/main moved and the sweep did not ask again: %+v, %v", res, err)
 	}
 }
@@ -145,7 +145,7 @@ func TestSweepKeepsItsAnswersThroughARestartAndAMergeOfOtherFiles(t *testing.T) 
 	sweep := func() int64 {
 		before := h2.runner().Spawned.Load()
 		res, err := h2.Store().SweepLanded(context.Background(), "github/o/r")
-		if err != nil || len(res.Unlanded) != 2 {
+		if err != nil || len(res.Unlanded) != 1 {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
 		return h2.runner().Spawned.Load() - before
@@ -209,8 +209,8 @@ func TestSweepAsksAFewGitForAnyNumberOfBranches(t *testing.T) {
 		}
 		return h.runner().Spawned.Load() - before, res
 	}
-	if n, res := sweep(); n > 12 || len(res.Unlanded) != 63 {
-		t.Fatalf("a cold sweep of 65 branches, two of them landed, ran %d git commands, want a handful: %+v", n, res)
+	if n, res := sweep(); n > 12 || len(res.Unlanded) != 62 {
+		t.Fatalf("a cold sweep of 63 branches, one of them landed, ran %d git commands, want a handful: %+v", n, res)
 	}
 	c = exec.Command("git", "fast-import", "--quiet", "--force")
 	c.Dir = dir
@@ -221,9 +221,9 @@ func TestSweepAsksAFewGitForAnyNumberOfBranches(t *testing.T) {
 	}
 	n, res := sweep()
 	if n > 14 {
-		t.Fatalf("a claude/main move over 63 branches ran %d git commands, want a handful", n)
+		t.Fatalf("a claude/main move over 62 branches ran %d git commands, want a handful", n)
 	}
-	if strings.Join(res.Deleted, " ") != "refs/heads/claude/same" || len(res.Unlanded) != 62 {
+	if strings.Join(res.Deleted, " ") != "refs/heads/claude/same" || len(res.Unlanded) != 61 {
 		t.Fatalf("after the move: %+v", res)
 	}
 }
@@ -231,12 +231,232 @@ func TestSweepAsksAFewGitForAnyNumberOfBranches(t *testing.T) {
 func TestSweepSkipsABranchPushedJustNow(t *testing.T) {
 	h, dir := hygieneRepo(t)
 	h.PushLog = seedPushes(t, map[string]time.Duration{"refs/heads/claude/sq": time.Hour})
+	h.Cards = cardSays(CardState{}, ErrCardGone)
 	res, err := h.Store().SweepLanded(context.Background(), "github/o/r")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(refsOf(t, dir), " "), "refs/heads/claude/sq") || len(res.Deleted) != 1 {
+	if !strings.Contains(strings.Join(refsOf(t, dir), " "), "refs/heads/claude/sq") || len(res.Deleted) != 0 {
 		t.Errorf("result = %+v, refs = %v", res, refsOf(t, dir))
+	}
+}
+
+func cardSays(st CardState, err error) CardLookup {
+	return func(context.Context, string, string) (CardState, error) { return st, err }
+}
+
+func TestSweepDeletesALandedBranchOnlyOnceItsCardIsClosed(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		st   CardState
+		err  error
+		gone bool
+	}{
+		{"running", CardState{Status: "running"}, nil, false},
+		{"done and not closed", CardState{Status: "done", IdleSeconds: 90 * 86400}, nil, false},
+		{"room away", CardState{}, ErrRoomUnreachable, false},
+		{"closed", CardState{Status: "done", Closed: true}, nil, true},
+		{"gone", CardState{}, ErrCardGone, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, dir := hygieneRepo(t)
+			h.PushLog = seedPushes(t, map[string]time.Duration{"refs/heads/claude/sq": 5 * day, "refs/heads/claude/uniq": 5 * day})
+			h.Cards = cardSays(c.st, c.err)
+			if _, err := h.Store().SweepLanded(context.Background(), "github/o/r"); err != nil {
+				t.Fatal(err)
+			}
+			left := strings.Join(refsOf(t, dir), " ")
+			if strings.Contains(left, "refs/heads/claude/sq") == c.gone {
+				t.Errorf("deleted should be %v: %s", c.gone, left)
+			}
+			if !strings.Contains(left, "refs/heads/claude/uniq") {
+				t.Errorf("an unlanded branch was deleted: %s", left)
+			}
+		})
+	}
+}
+
+func TestSweepMeasuresAgainstMainWhereThereIsNoClaudeMain(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	gitOut(t, dir, "update-ref", "refs/heads/main", "refs/heads/claude/main")
+	gitOut(t, dir, "update-ref", "-d", "refs/heads/claude/main")
+	res, err := h.Store().SweepLanded(context.Background(), "github/o/r")
+	if err != nil || strings.Join(res.Deleted, " ") != "refs/heads/claude/sq" || len(res.Unlanded) != 1 {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(h.BundleDir("github/o/r"), "*.bundle")); len(files) != 1 {
+		t.Errorf("bundles = %v", files)
+	}
+	if !strings.Contains(strings.Join(refsOf(t, dir), " "), "refs/heads/main") {
+		t.Error("main was deleted")
+	}
+}
+
+// The base changed the landed lines again, so a merge conflicts and only the patch ids say the branch landed.
+func TestSweepDeletesACherryPickedBranchTheBaseHasSinceChanged(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	c := exec.Command("git", "fast-import", "--quiet", "--force")
+	c.Dir = dir
+	c.Stdin = strings.NewReader("commit refs/heads/claude/main\ncommitter t <t@t> 1577836800 +0000\ndata 1\nm\n" +
+		"from refs/heads/claude/main^0\nM 100644 inline b\ndata 8\nchanged\n\n")
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	h.PushLog = seedPushes(t, map[string]time.Duration{"refs/heads/claude/sq": 5 * day, "refs/heads/claude/uniq": 5 * day})
+	sweep := func() SweepResult {
+		res, err := h.Store().SweepLanded(context.Background(), "github/o/r")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	h.Cards = cardSays(CardState{Status: "running"}, nil)
+	if res := sweep(); len(res.Deleted) != 0 {
+		t.Fatalf("an open card's branch was deleted: %+v", res)
+	}
+	h.Cards = cardSays(CardState{Closed: true}, nil)
+	if res := sweep(); strings.Join(res.Deleted, " ") != "refs/heads/claude/sq" || strings.Join(res.Unlanded, " ") != "claude/uniq" {
+		t.Fatalf("result = %+v", res)
+	}
+	before := h.runner().Spawned.Load()
+	sweep()
+	if n := h.runner().Spawned.Load() - before; n != 1 {
+		t.Errorf("a sweep with no ref moved ran %d git commands, want the one listing", n)
+	}
+}
+
+// `git cherry` lists no merge commit, so a conflict's fix made in one is work it cannot see. A merge git makes again by
+// itself holds none.
+func TestSweepJudgesABranchWithAMergeByWhetherGitMakesTheMergeAgain(t *testing.T) {
+	for _, c := range []struct{ name, edit, want string }{
+		{"a fix in the merge", "M 100644 inline b\ndata 6\nfixed\n\n", ""},
+		{"a clean merge", "\n", "refs/heads/claude/sq"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, dir := hygieneRepo(t)
+			// Merging the parent of the landed commit, not the commit, leaves `git cherry` its match.
+			old := strings.TrimSpace(gitOut(t, dir, "rev-parse", "claude/main~1"))
+			cmd := exec.Command("git", "fast-import", "--quiet", "--force")
+			cmd.Dir = dir
+			cmd.Stdin = strings.NewReader("commit refs/heads/claude/main\ncommitter t <t@t> 1577836800 +0000\ndata 1\nm\n" +
+				"from refs/heads/claude/main^0\nM 100644 inline b\ndata 8\nchanged\n\n" +
+				"commit refs/heads/claude/sq\ncommitter t <t@t> 1577836800 +0000\ndata 1\nm\n" +
+				"from refs/heads/claude/sq^0\nmerge " + old + "\n" + c.edit)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v %s", err, out)
+			}
+			if out := gitOut(t, dir, "cherry", "claude/main", "claude/sq"); strings.Contains(out, "+") {
+				t.Fatalf("git cherry sees the merge: %s", out)
+			}
+			h.PushLog = seedPushes(t, map[string]time.Duration{"refs/heads/claude/sq": 5 * day, "refs/heads/claude/uniq": 5 * day})
+			h.Cards = cardSays(CardState{Closed: true}, nil)
+			res, err := h.Store().SweepLanded(context.Background(), "github/o/r")
+			if err != nil || strings.Join(res.Deleted, " ") != c.want || len(res.Deleted)+len(res.Unlanded) != 2 {
+				t.Fatalf("result = %+v, %v", res, err)
+			}
+		})
+	}
+}
+
+func TestSweepCountsWhyItKeptABranch(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		age   time.Duration
+		cards CardLookup
+		want  SweepResult
+	}{
+		{"open", 5 * day, cardSays(CardState{Status: "running"}, nil), SweepResult{Open: 2}},
+		{"silent", 5 * day, cardSays(CardState{}, ErrRoomUnreachable), SweepResult{Silent: 2}},
+		{"recent", time.Hour, cardSays(CardState{Closed: true}, nil), SweepResult{Recent: 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, _ := hygieneRepo(t)
+			h.PushLog = seedPushes(t, map[string]time.Duration{"refs/heads/claude/sq": c.age, "refs/heads/claude/uniq": c.age})
+			h.Cards = c.cards
+			res, err := h.Store().SweepLanded(context.Background(), "github/o/r")
+			if err != nil || fmt.Sprintf("%+v", res) != fmt.Sprintf("%+v", c.want) {
+				t.Fatalf("result = %+v, %v, want %+v", res, err, c.want)
+			}
+		})
+	}
+}
+
+func TestHeldAskAnswersMoreTipsThanOneMergeTreeTakes(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	base := strings.TrimSpace(gitOut(t, dir, "rev-parse", "claude/main~1"))
+	var in strings.Builder
+	for i := range mergeAskMax + 1 {
+		fmt.Fprintf(&in, "commit refs/heads/claude/n%d\ncommitter t <t@t> 1577836800 +0000\ndata 1\nm\nfrom %s\n"+
+			"M 100644 inline n%d\ndata 1\nn\n\n", i, base, i)
+	}
+	cmd := exec.Command("git", "fast-import", "--quiet", "--force")
+	cmd.Dir, cmd.Stdin = dir, strings.NewReader(in.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	tips := strings.Fields(gitOut(t, dir, "for-each-ref", "--format=%(objectname)", "refs/heads/claude/n*",
+		"refs/heads/claude/sq"))
+	h.Store().heldAsk(context.Background(), dir, tips, ClaudeMainRef)
+	held := 0
+	for _, tip := range tips {
+		a, ok := h.Store().heldGet(dir + "\x00" + tip)
+		if !ok {
+			t.Fatalf("%s has no answer", tip)
+		}
+		if a.Held {
+			held++
+		}
+	}
+	if len(tips) != mergeAskMax+2 || held != 1 {
+		t.Errorf("%d of %d tips held, want only claude/sq", held, len(tips))
+	}
+}
+
+func TestASlowSweepDoesNotStopTheCollectTimer(t *testing.T) {
+	h, _ := hygieneRepo(t)
+	h.Rooms, h.Repos = passRooms{}, func() ([]Repo, error) { return nil, nil }
+	h.CollectEvery, h.MirrorEvery = 5*time.Millisecond, time.Hour
+	ctx, cancel := context.WithCancel(context.Background())
+	sweeping, ticks := make(chan struct{}), make(chan struct{})
+	h.hk.inSweep = func() { close(sweeping); <-ctx.Done() }
+	h.Observed = func() {
+		select {
+		case ticks <- struct{}{}:
+		case <-ctx.Done():
+		}
+	}
+	defer h.Runner.Stop(10 * time.Second)
+	defer cancel()
+	h.Start(ctx, 10*time.Second)
+	bound := time.After(30 * time.Second)
+	for began, after := (<-chan struct{})(sweeping), 0; after < 3; {
+		select {
+		case <-began:
+			began = nil
+		case <-ticks:
+			if began == nil {
+				after++
+			}
+		case <-bound:
+			t.Fatal("the collect timer stopped while a sweep ran")
+		}
+	}
+}
+
+func TestSweepAllGoesOnPastARepositoryThatFails(t *testing.T) {
+	h, dir := hygieneRepo(t)
+	bad := filepath.Join(h.Dir, "github", "a", "bad.git")
+	if err := os.MkdirAll(bad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bad, Marker), []byte("made by test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SweepAll(context.Background()); err == nil || !strings.Contains(err.Error(), "github/a/bad") {
+		t.Errorf("err = %v", err)
+	}
+	if left := strings.Join(refsOf(t, dir), " "); strings.Contains(left, "refs/heads/claude/sq") {
+		t.Errorf("the repository after the failing one was not swept: %s", left)
 	}
 }
 
@@ -292,7 +512,7 @@ func TestSweepWritesNoLooseObjects(t *testing.T) {
 	h, dir := hygieneRepo(t)
 	loose := func() int {
 		n := 0
-		filepath.WalkDir(filepath.Join(dir, "objects"), func(p string, d os.DirEntry, err error) error {
+		_ = filepath.WalkDir(filepath.Join(dir, "objects"), func(p string, d os.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && len(filepath.Base(filepath.Dir(p))) == 2 {
 				n++
 			}

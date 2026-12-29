@@ -1,13 +1,5 @@
-// The phone page's bell and its sound. The same two things the board has: a bell with the count of what arrived since
-// it was last opened, and a sound that can be muted, both kept in this browser's localStorage under the board's own keys
-// (`atrium.toastlog`, `atrium.sound`) so the two pages agree and a mute on one is a mute on the other.
-//
-// WHAT RINGS: a permission request that was not there before, and a card that has started waiting for the operator. Not
-// the card whose sheet is open on a page that is showing, which the operator is reading. The first read after the page
-// loads is the baseline and says nothing. Event driven, no timers.
-//
-// WHY A SOUND MAY BE SILENT: a mobile browser starts audio only from inside a touch that ends or a click, not from a
-// touch that begins. So every one of those tries to start it, and the first touch anywhere unlocks it.
+// The phone page's bell, with the count of what arrived since it was last opened, and its sound. Both use the board's
+// localStorage keys (`atrium.toastlog`, `atrium.sound`), so a mute on one is a mute on the other.
 (function () {
   "use strict";
 

@@ -1,11 +1,11 @@
 package ptyhost
 
-// THE CLIENT API. This is the contract the daemon's supervisor seam is written against. Keep it small.
+// The client API the daemon's supervisor is written against.
 //
 //	Dial(addr) (*Client, error)                      connect, retrying briefly while the host comes up
 //	DialTimeout(addr, d) (*Client, error)            the same with your own patience
 //	(*Client).Probe() (Probe, error)                 read-only: proto, build, host pid, daemon connected, in_job
-//	(*Client).Hello(build, takeover) (Probe, error)  become THE daemon. takeover replaces a connected one
+//	(*Client).Hello(build, takeover) (Probe, error)  become the daemon. takeover replaces a connected one
 //	(*Client).Spawn(SpawnArgs) (Spawned, error)      start a pty and its runner, get {Pid, RunID}
 //	(*Client).List() ([]PtyInfo, error)              every pty the host holds, exited ones included
 //	(*Client).Attach(runID, from) (*Attachment, error)  replay from an absolute offset, then follow live
@@ -16,23 +16,18 @@ package ptyhost
 //	(*Client).Close() error                          idempotent, safe from any goroutine
 //	(*Client).Done() <-chan struct{}                 closed when the connection is gone, Err() says why
 //
-// Every verb after Spawn names the pty by RunID alone, and an unknown RunID is refused with a *RemoteError. A card's
-// `id` is only an attribute.
+// Every verb after Spawn names the pty by RunID, and an unknown RunID is refused with a *RemoteError.
 //
-// Only a connection that has said Hello may spawn, list, attach, write, resize, signal or collect. Probe needs no
-// hello, evicts nobody, and is what to call to look at a host. A second Hello without takeover fails with "a
-// daemon is already connected".
+// Every verb but Probe needs a Hello first. A second Hello without takeover fails with "a daemon is already connected".
 //
 // An Attachment carries the replay bytes with their size cuts and a `Truncated` flag (the `from` asked for was older
-// than the ring, so the replay starts at the ring's start instead, and `From` says where), then Events: live output
-// at absolute offsets and finally one exit event, `Exited` true and `ExitCode` set, never before the last output
-// bytes. Events is closed when the connection ends or the pty is collected. The offset to ask for after a
-// reconnect is the end of the last output event seen, or From+len(Replay) if there was none. A slow consumer never
-// blocks the connection: it is buffered in memory on this side, while the HOST closes a client that falls more than
-// 4 MB behind (G4), and the way back is Attach again from that offset.
+// than the ring, so the replay starts at the ring's start, and `From` says where), then Events: live output at absolute
+// offsets and finally one exit event, never before the last output bytes. Events is closed when the connection ends or
+// the pty is collected. The offset to ask for after a reconnect is the end of the last output event seen, or
+// From+len(Replay) if there was none. A slow consumer is buffered in memory on this side. The host closes a client that
+// falls more than 4 MB behind, and the way back is Attach again from that offset.
 //
-// Replies are matched by a sequence number, so calls may be made from several goroutines. Writes and resizes made
-// from one goroutine reach the pty in that order.
+// Calls may be made from several goroutines. Writes and resizes made from one goroutine reach the pty in that order.
 
 import (
 	"bufio"

@@ -18,9 +18,7 @@ func boardWith(t *testing.T, cards ...map[string]any) string {
 	return srv.URL
 }
 
-// THE ONE THAT HUNG. A session that declared its work over is not mid-tool,
-// and a `done` card never moves back to `needs-input` on its own, so counting
-// it as busy meant a restart could never proceed.
+// A `done` card never moves back to `needs-input` on its own.
 func TestASessionThatSaidItIsDoneIsNotBusy(t *testing.T) {
 	for _, status := range []string{"done", "dead", "paused"} {
 		board := boardWith(t, map[string]any{
@@ -109,14 +107,7 @@ func TestAnUnsupervisedSessionIsNotBusy(t *testing.T) {
 	}
 }
 
-// THE LOOP THAT WASTED AN HOUR.
-//
-// Telling a session to stop makes it think: it reads the message, writes a
-// sentence saying it has stopped, and that turn is activity. So the more
-// politely it obeys, the more it looks like it is working, and each retry sends
-// another message and starts it again.
-//
-// After a session has been told, only work in flight counts.
+// Reading the message and answering it is activity, so an obedient session would look busy for ever.
 func TestOnceToldThinkingStopsCounting(t *testing.T) {
 	got := stillHoldingSomething([]busyCard{
 		{ID: "a", Title: "obedient", Doing: "thinking"},

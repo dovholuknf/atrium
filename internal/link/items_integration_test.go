@@ -164,7 +164,7 @@ func TestGetAnItemNamesTheCurrentHolderOfARoleOwner(t *testing.T) {
 	if obj(t, body)["holder"] != nil {
 		t.Fatalf("a holder from nowhere: %s", body)
 	}
-	x.st.RoleSet(hubstore.RoleDirector, "room-e", "c7", "operator")
+	_, _, _ = x.st.RoleSet(hubstore.RoleDirector, "room-e", "c7", "operator")
 	_, body = x.send("GET", "/_hub/items/it-1", "", loopAddr)
 	if str(obj(t, body), "holder", "room") != "room-e" || str(obj(t, body), "holder", "card") != "c7" {
 		t.Fatalf("holder: %s", body)

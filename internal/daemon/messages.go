@@ -161,7 +161,7 @@ func (d *Daemon) takeMessages(taskID, via string) ([]*store.Message, error) {
 	}
 	// HELD FOR A DEPLOY: another agent's words wait for the wake, and the
 	// operator's still go. See roomhold.go.
-	if d.DeployHeld(taskID) {
+	if d.DeployHeld(taskID) || d.usageHeldID(taskID) {
 		kept := msgs[:0:0]
 		for _, m := range msgs {
 			if m.FromPeer == "" {
@@ -215,6 +215,7 @@ func (d *Daemon) takeMessages(taskID, via string) ([]*store.Message, error) {
 			d.noteEscalated(taskID, m.ID, m.FromPeer, age)
 		}
 	}
+	d.showHookMessages(taskID, msgs)
 	log.Printf("[atrium] delivered %d message(s) to %s via the %s hook", len(msgs), taskID, via)
 	return msgs, nil
 }
@@ -289,6 +290,7 @@ func (d *Daemon) handleStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	in.Agent, in.NameSource = d.outsideName(in.Agent, in.NameSource, in.TaskID, in.Resume, in.PID)
 	obs := observedFor(in.Agent)
 	if in.Runner != "" {
 		obs.Runner = in.Runner
@@ -328,6 +330,7 @@ func (d *Daemon) handleStop(w http.ResponseWriter, r *http.Request) {
 		var created bool
 		task, created, err = d.st.Register(obs)
 		if err != nil {
+			log.Printf("[atrium] dropped a stop from %s in %s: %v", logLine(in.Agent), logLine(in.Cwd), err)
 			nothing()
 			return
 		}
@@ -486,6 +489,7 @@ func (d *Daemon) turnEndedBecause(taskID, reason string) {
 	if err != nil {
 		return
 	}
+	d.usageTurnEnded(t)
 	switch t.Status {
 	case store.StatusRunning, store.StatusDead:
 	default:
@@ -666,7 +670,18 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if gate == sayParked && (from == "" || body.Wake || d.fromFamily(from, gated)) {
+	// AN AGENT DOES NOT WAKE A CARD WHOSE ACCOUNT IS AT ITS LIMIT. The words are kept, and the reset wakes it.
+	usageWhy := ""
+	if from != "" && (gate == sayParked || gate == sayGone || gate == sayPaused) {
+		usageWhy = d.usageHeldWhy(gated)
+	}
+	if usageWhy != "" {
+		if gate == sayParked && (body.Wake || d.fromFamily(from, gated)) {
+			d.usageWakeLater(gated)
+		}
+		body.Wake = false
+	}
+	if gate == sayParked && usageWhy == "" && (from == "" || body.Wake || d.fromFamily(from, gated)) {
 		if err := d.unpark(taskID, wakeVia(from)); err != nil {
 			small.WriteJSONErr(w, http.StatusInternalServerError, err)
 			return
@@ -674,7 +689,7 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 		woke, gate = true, sayOK
 	}
 	// A DONE OR DEAD CARD WITH A CONVERSATION IS WOKEN BY WAKE, AND THE OPERATOR'S OWN WORDS WAKE IT TOO.
-	if gate == sayGone && gated != nil && resumable(gated) &&
+	if gate == sayGone && usageWhy == "" && gated != nil && resumable(gated) &&
 		(from == "" || body.Wake || (parseKind(body.Kind) != KindFYI && d.fromFamily(from, gated))) {
 		if err := d.wakeGone(taskID, wakeVia(from)); err != nil {
 			small.WriteJSONErr(w, http.StatusInternalServerError, err)
@@ -701,6 +716,9 @@ func (d *Daemon) handleMessage(w http.ResponseWriter, r *http.Request) {
 			if body.Wake {
 				why = "it has no conversation to resume"
 			}
+		}
+		if usageWhy != "" {
+			why = usageWhy
 		}
 		var km *store.Message
 		var kerr error

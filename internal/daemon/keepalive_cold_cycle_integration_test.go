@@ -77,7 +77,7 @@ func TestAColdCardShowsColdAndIsNotKeptWarmAfterItsHandoff(t *testing.T) {
 	t.Parallel()
 	f := newKAFix(t)
 	n := f.coldCounter()
-	f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff)
+	f.mustKA(f.st.SetKeepaliveState(f.task.ID, store.KeepaliveOff))
 	f.reply(f.now.Add(-56*time.Minute), replyOpt{})
 	f.tick()
 	if n.Load() != 1 {

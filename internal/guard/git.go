@@ -351,6 +351,17 @@ func (c *evalCtx) hubOK(g *gitCall, remotes []string) bool {
 		if len(a) == 3 && a[0].Lit == "-u" {
 			a = a[1:]
 		}
+		if len(a) == 3 {
+			for i, w := range a {
+				if w.Lit == "--delete" || w.Lit == "-d" {
+					a = append(append([]Word{}, a[:i]...), a[i+1:]...)
+					if !strings.HasPrefix(a[1].Lit, "claude/") {
+						return false
+					}
+					break
+				}
+			}
+		}
 		if len(a) != 2 || !hubBranch.MatchString(a[1].Lit) {
 			return false
 		}
@@ -406,6 +417,9 @@ func (c *evalCtx) hubOK(g *gitCall, remotes []string) bool {
 // the hub op, joined by a newline or &&.
 func (c *evalCtx) hubShape(git *Cmd) bool {
 	s := c.Script()
+	if n := len(s.Chain); n > 1 && len(s.Cmds) == n && s.Chain[n-1].Cmd == git {
+		return c.localSteps(s.Chain[:n-1])
+	}
 	switch len(s.Chain) {
 	case 1:
 		return len(s.Cmds) == 1 && s.Chain[0].Cmd == git
@@ -422,6 +436,38 @@ func (c *evalCtx) hubShape(git *Cmd) bool {
 		return cd.Sep == "\n" || cd.Sep == "&&"
 	}
 	return false
+}
+
+// localSteps is an optional leading directory change then local-only `git add` and `git commit`, each joined to the
+// next by &&.
+func (c *evalCtx) localSteps(links []Link) bool {
+	for i, l := range links {
+		if l.Cmd == nil {
+			return false
+		}
+		if i == 0 {
+			switch l.Cmd.Name() {
+			case "cd", "sl", "set-location", "pushd":
+				if l.Sep != "\n" && l.Sep != "&&" {
+					return false
+				}
+				continue
+			}
+		}
+		if l.Sep != "&&" {
+			return false
+		}
+		ok := false
+		for _, g := range c.Gits() {
+			if g.cmd == l.Cmd {
+				ok = !g.aliased && g.bad == "" && (g.sub == "add" || g.sub == "commit")
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func checkGitPlainCheckout(c *evalCtx, r *Rule) (bool, string) {

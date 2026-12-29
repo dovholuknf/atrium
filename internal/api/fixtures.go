@@ -8,9 +8,6 @@ import (
 )
 
 // Terminals that come up with the daemon.
-//
-// Rows in a table, edited one at a time, like runners. The daemon owns
-// starting one, so that is injected the same way launching is.
 
 // StartFixture brings one up now rather than at boot. Supplied by the daemon,
 // which owns process spawning.
@@ -28,10 +25,7 @@ func (s *Server) getFixtures(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"fixtures": list})
 }
 
-// putFixture creates or replaces one.
-//
-// The same handler for POST and PUT: the board holds the id either way, and
-// two paths that do the same thing is two places for them to disagree.
+// putFixture creates or replaces one, for POST and PUT.
 func (s *Server) putFixture(w http.ResponseWriter, r *http.Request) {
 	var f store.Fixture
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&f); err != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -172,13 +173,13 @@ func (d *Daemon) writeHandReply(w http.ResponseWriter, path string, rep *handRep
 // boardWithHand is the board handler with the route a carried hook arrives on beside it.
 func (d *Daemon) boardWithHand() http.Handler {
 	board := d.ap.Handler()
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return humanOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == handHookPath {
 			d.handHook(w, r)
 			return
 		}
 		board.ServeHTTP(w, r)
-	})
+	}))
 }
 
 // handHook runs a carried hook on the card this room holds. A hook with no card is a session start looking for the
@@ -243,4 +244,32 @@ func writeJSONError(w http.ResponseWriter, code int, msg string) {
 	w.WriteHeader(code)
 	b, _ := json.Marshal(map[string]string{"error": strings.TrimSpace(msg)})
 	_, _ = w.Write(b)
+}
+
+// hubDraining asks the hub whether this room is draining. A hub that cannot be asked in time says no, so a session never
+// waits on it and a room with no hub is never drained.
+func (d *Daemon) hubDraining() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), handFindWait)
+	defer cancel()
+	code, data, _ := d.HandCall(ctx, "", "", "/draining", json.RawMessage(`{}`))
+	var rep struct {
+		Draining bool `json:"draining"`
+	}
+	return code == http.StatusOK && json.Unmarshal(data, &rep) == nil && rep.Draining
+}
+
+// drainGate refuses a launch of a new card while the hub has this room draining. A launch onto a card, and one the human
+// approved, go through.
+func (d *Daemon) drainGate(r *http.Request, body []byte) error {
+	var in struct {
+		TaskID string `json:"task_id"`
+	}
+	if r.Header.Get("X-Atrium-Drain-Approved") == "yes" || (json.Unmarshal(body, &in) == nil && in.TaskID != "") {
+		return nil
+	}
+	if d.hubDraining() {
+		return errors.New("this room is draining, so it takes no new cards without the human's approval. " +
+			"what is already on it carries on as normal")
+	}
+	return nil
 }

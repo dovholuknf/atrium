@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -68,7 +69,9 @@ func addToPath(dirs []string) {
 			cur += string(os.PathListSeparator) + d
 		}
 	}
-	os.Setenv("PATH", cur)
+	if err := os.Setenv("PATH", cur); err != nil {
+		log.Printf("atrium: could not set PATH: %v", err)
+	}
 }
 
 // toolEnv is the build env a found toolchain implies: CC and CXX, and CGO_ENABLED when there is a C compiler.
@@ -90,13 +93,17 @@ func discoverTools() {
 	if runtime.GOOS == "windows" {
 		home, _ := os.UserHomeDir()
 		if b, err := os.ReadFile(filepath.Join(home, ".atrium", "toolchain", "path.txt")); err == nil {
-			os.Setenv("PATH", pathRecordFirst(string(b), os.Getenv("PATH")))
+			if err := os.Setenv("PATH", pathRecordFirst(string(b), os.Getenv("PATH"))); err != nil {
+				log.Printf("atrium: could not set PATH: %v", err)
+			}
 		}
 	}
 	addToPath(toolExtraDirs(runtime.GOOS))
 	for k, v := range toolEnv(os.Getenv("PATH")) {
 		if os.Getenv(k) == "" {
-			os.Setenv(k, v)
+			if err := os.Setenv(k, v); err != nil {
+				log.Printf("atrium: could not set %s: %v", k, err)
+			}
 		}
 	}
 }

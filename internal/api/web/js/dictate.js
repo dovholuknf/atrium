@@ -1,19 +1,5 @@
-// ── push-to-talk on the desk ────────────────────────────────────────────────
-//
-// Hold the key (Right Ctrl by default, settings "dictation") or the mic in the header, talk, release.
-// The card's room transcribes the clip (m/js/voice.js) and the words go where the focus is. The attached terminal takes
-// them only when it has the focus, pasted and then Enter sent, and the chat view's box only when its frame has it. A
-// board text box with the focus, such as a card filter, takes them and nothing is sent. Anywhere else the words go on
-// the clipboard to paste, transcribed on the first card. The focus is read on press, before the mic button can take it.
-// Holding Shift with the key (or the mic) adds the text FOLLOWED BY A NEWLINE inside the same bracketed paste
-// instead, which Claude Code keeps in its input, so the person reads it and presses Enter. A runner with no
-// bracketed paste gets a space instead, because a bare newline there is Enter. A clip ENDING with the send word
-// ("send it", localStorage atrium.dictate.sendword) has it cut off and is sent even with Shift. The room is asked
-// first whether it can transcribe, so "not set up" shows on press and not after talking.
-//
-// RIGHT CTRL waits DICT_ARM_MS before it opens the mic, and any other key in that time or while held cancels, so a
-// Ctrl+C typed with the right hand never records. SPACE holds-to-talk only when nothing that takes typing has the
-// focus: a held Space in a terminal, a box or on a button is still a space.
+// Push-to-talk on the desk: hold the key (Right Ctrl by default) or the mic in the header, talk, release. The card's
+// room transcribes the clip (m/js/voice.js) and the words go where the focus is.
 const DICT_KEY = "atrium.dictate.key";
 const DICT_SHIFT = "atrium.dictate.shift";
 const DICT_ARM_MS = 200;
@@ -90,11 +76,11 @@ function paintDictation() {
   const ptt = k === "space" ? dictKeycap("Space", "hot") : k === "right-ctrl" ? dictKeycap("Right Ctrl", "hot") : dictKeycap("mic button");
   const row = (what, keys) => '<div class="dk-row"><b>' + what + '</b><div class="dk-keys">' + keys + "</div></div>";
   const then = t => '<span class="dk-then">' + t + "</span>";
-  map.innerHTML =
+  map.innerHTML = k === "none" ? row("Talk", then("off, no key and no mic in the header")) :
     row("Talk", ptt + then("hold, speak, then") + dictKeycap("release") + then("&rarr; sent with Enter")) +
     row("Type, don't send", ptt + '<span class="dk-plus">+</span>' + dictKeycap(sh) + then("&rarr; text waits on the input line")) +
     (word ? row("Send phrase", dictKeycap("\u201c" + word + "\u201d") + then("said last &rarr; sends even with " + sh)) : "") +
-    row("Cancel", dictKeycap("Esc") + then("while talking"));
+    row("Cancel", k === "right-ctrl" ? then("any other key while talking") : dictKeycap("Esc") + then("while talking"));
   for (const [id, v] of [["dk-ptt", k], ["dk-shift", dictShiftKey()]])
     document.querySelectorAll("#" + id + " button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   const pick = document.getElementById("dk-boop");
@@ -160,6 +146,7 @@ function dictUI() {
 
 function dictMicTip(mic) {
   const k = dictKey();
+  mic.hidden = k === "none";
   const key = k === "space" ? "Space (when no box or terminal has the focus)" : k === "right-ctrl" ? "Right Ctrl" : "";
   mic.dataset.tip = "hold to talk, release to send the words" + (key ? ", or hold " + key : "") +
     ". Hold " + dictShiftName() + " as well to add them to the input line without sending. Transcribed on the card's room, nothing leaves your machines.";
@@ -538,6 +525,7 @@ document.addEventListener("keydown", e => {
     if ((dictArm || dictState === "listening") && dictShiftOn(e)) dictShift = true;
     return;
   }
+  if (!code) return;
   if (e.code !== code) {
     if (dictArm) { clearTimeout(dictArm); dictArm = 0; }
     if (dictState === "listening" && code === "ControlRight") dictCancel();

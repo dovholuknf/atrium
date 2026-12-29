@@ -165,8 +165,8 @@ func TestFailedDialsWhileAGitConnectionMovesBytesDoNotDropTheLink(t *testing.T) 
 	d := &failDialer{}
 	r, drops := newDialRoom(d, time.Hour)
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	push := movingConn{&buffered{Conn: a, br: bufio.NewReader(a)}, r, new(int64)}
 	go func() { _, _ = b.Read(make([]byte, 4)) }()
 	if _, err := push.Write([]byte("PACK")); err != nil {

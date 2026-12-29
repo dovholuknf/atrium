@@ -1,14 +1,5 @@
-// The backlog pane: the items filed on the hub and the reports directors left. It wears the same view bar as the stack,
-// board and terminals (js/filter-drawer.js): a search box, then SHOW (status), PRIORITY, DEPT, SORT BY and GROUP. Items
-// also sort by a click on a header (and back again on a second), and take a new priority from the select on a row.
-//
-// The hub holds both so a director on any room sees what another room filed.
-// Filing, changing a status and adding a report are `atrium backlog` and `atrium reports`, and the tools of the same
-// names. The board only changes a priority.
-//
-// HUB-ONLY. `/_hub/backlog` is a 404 on a plain daemon, so the tab shows once the hub probe in rooms.js has found a
-// hub, through `paintBacklogTab`. It is live by the `backlog` and `report` events, and fetched on open.
-// Every chip row is a set and an empty set means all of it, as on the other tabs. Each is kept per browser under its own key.
+// The backlog pane: the items filed on the hub and the reports directors left, with the view bar of
+// js/filter-drawer.js. Items also sort by a click on a header, and take a new priority from the select on a row.
 const BACKLOG_SHOW_KEY = "atrium.backlog.show";
 const BACKLOG_PRIO_KEY = "atrium.backlog.prios";
 const BACKLOG_DEPT_KEY = "atrium.backlog.depts";

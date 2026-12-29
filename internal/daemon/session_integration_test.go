@@ -18,7 +18,7 @@ func TestSessionStartRegistersImmediately(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	if err := d.onSession(SessionEvent{
@@ -59,7 +59,7 @@ func TestAFreshSessionLeavesReadyWhenItWorks(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	if err := d.onSession(SessionEvent{
@@ -95,7 +95,7 @@ func TestSessionEndMarksDead(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	ev := SessionEvent{Agent: "ends-1", Event: "start", Cwd: "d:/w", PID: 10}
@@ -124,7 +124,7 @@ func TestSessionStartRevivesADeadCard(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	ev := SessionEvent{Agent: "revive-1", Event: "start", Cwd: "d:/w", PID: 11}
@@ -163,7 +163,7 @@ func TestSessionEndLeavesShelvedAlone(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	ev := SessionEvent{Agent: "shelf-1", Event: "start", Cwd: "d:/w", PID: 12}
@@ -196,7 +196,7 @@ func TestSessionBindsToLaunchedCard(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	pre, _, err := d.Store().Register(store.Observed{

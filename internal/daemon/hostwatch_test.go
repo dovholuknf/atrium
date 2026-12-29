@@ -157,3 +157,31 @@ func TestHostStopAndLimits(t *testing.T) {
 		t.Fatal("sameUser compares the account part")
 	}
 }
+
+// A PROCESS IS NAMED BY THE CARD THAT OWNS ANY ANCESTOR, and "not started by atrium" is said only when none does.
+func TestHostWhoseWalksParents(t *testing.T) {
+	tree := map[int]roomstats.HostProc{
+		1: {PID: 1, PPID: 0, Name: "init"},
+		2: {PID: 2, PPID: 1, Name: "claude.exe"},
+		3: {PID: 3, PPID: 2, Name: "claude.exe"},
+		4: {PID: 4, PPID: 1, Name: "vmmem"},
+		5: {PID: 5, PPID: 1, Name: "stray"},
+	}
+	look := func(at int) (roomstats.Proc, bool) {
+		p := roomstats.Proc{PID: at, PPID: tree[at].PPID, Kind: roomstats.ProcForeign}
+		if at == 2 {
+			p.Kind, p.Card = roomstats.ProcCardLive, "c-1"
+		}
+		return p, tree[at].PID != 0
+	}
+	for pid, want := range map[int]string{
+		3: "under live card c-1 (via pid 2)",
+		2: "under live card c-1",
+		4: "a virtual machine's host process, not a card's",
+		5: "not started by atrium",
+	} {
+		if got := whoseTree(pid, tree, look); got != want {
+			t.Errorf("pid %d: got %q, want %q", pid, got, want)
+		}
+	}
+}

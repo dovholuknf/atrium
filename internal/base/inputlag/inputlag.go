@@ -1,22 +1,13 @@
-// Package inputlag is the switch for terminal input-lag logging on the hub and
-// the room.
-//
-// OFF UNLESS ASKED FOR. The keystroke path is the hottest one in atrium and the
-// point of this is to find what slows it, so the default costs one atomic load
-// and logs nothing. Turned on from the gear ("log terminal input lag"), which
-// reaches the hub and the room as a setting and takes effect at once, or with
-// an environment variable, read once at start:
+// Package inputlag is the switch for terminal input-lag logging on the hub and the room. Off by default, because the
+// keystroke path is hot: it then costs one atomic load. The board's setting ("log terminal input lag") takes effect at
+// once, or an environment variable is read once at start:
 //
 //	ATRIUM_DEBUG_INPUTLAG=1     log any hop slower than 20ms
 //	ATRIUM_DEBUG_INPUTLAG=5     log any hop slower than 5ms
 //
-// THE VARIABLE WINS. Set to anything, it pins the logging for the life of the
-// process and the setting is ignored, so a process started with a 5ms threshold
-// to chase one hop is not reset by somebody clicking a checkbox.
+// The variable wins: set to anything, it pins the logging for the life of the process and the setting is ignored.
 //
-// Only a hop OVER the threshold is logged, so a healthy session stays quiet
-// and a slow one names the hop that added the delay. See
-// docs/terminal/input-lag-logging.md for how to read the lines.
+// Only a hop over the threshold is logged. See docs/terminal/input-lag-logging.md for how to read the lines.
 package inputlag
 
 import (
@@ -54,11 +45,8 @@ func newSwitch(env string) *Switch {
 	return sw
 }
 
-// parse turns the variable into a threshold, zero meaning off.
-//
-// A number is milliseconds. "1" is the exception and means the default, since
-// a 1ms threshold would log every frame and nobody setting a flag to 1 means
-// that.
+// parse turns the variable into a threshold in milliseconds, zero meaning off. "1" means the default, since a 1ms
+// threshold would log every frame.
 func parse(v string) time.Duration {
 	v = strings.TrimSpace(strings.ToLower(v))
 	switch v {

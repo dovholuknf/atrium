@@ -22,7 +22,7 @@ type pruneRoom struct {
 
 func (p *pruneRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/v1/tasks/prune" {
-		io.WriteString(w, `{}`)
+		_, _ = io.WriteString(w, `{}`)
 		return
 	}
 	b, _ := io.ReadAll(r.Body)

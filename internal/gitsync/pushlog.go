@@ -283,6 +283,8 @@ type CardState struct {
 	// IdleSeconds is how long since the card last did anything. For a done card it is the time since it
 	// finished, as nearly as the room can say.
 	IdleSeconds int
+	// Closed is a card atrium_close has closed. A done card that was not closed is still open.
+	Closed bool
 }
 
 // ErrCardGone is the answer when the room is reachable and has no such card: it was culled.

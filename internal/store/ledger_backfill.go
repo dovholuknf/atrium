@@ -6,14 +6,8 @@ import (
 	"time"
 )
 
-// Putting the last two weeks of launched cards on the ledger, once.
-//
-// The evidence is thin and every item this makes says so. It does NOT use
-// LatestAgentReports, which reads only seven days, skips progress, blocked and
-// question, and does not decode a report's status. It reads each card's own
-// `submitted` events. The hot window may already have dropped some of them,
-// and `recap` and `report_sha` may describe different reports, so each item is
-// marked `inferred`. It is a starting list to rule on, not a reconstruction.
+// Putting the last two weeks of launched cards on the ledger, once. It reads each card's own `submitted` events, some
+// of which may already be gone, so each item is marked `inferred`.
 
 // SettingLedgerBackfill records that the backfill finished, so it runs once.
 const SettingLedgerBackfill = "work_ledger_backfilled_at"
@@ -32,13 +26,11 @@ type BackfillResult struct {
 	Unknown  int  `json:"unknown"`
 }
 
-// BackfillWorkLedger gives every card launched by another session in the last
-// fourteen days an item, marked inferred. `liveness` says whether each card's
-// session is there, which only the daemon can answer.
+// BackfillWorkLedger gives every card launched by another session in the last fourteen days an item, marked inferred.
+// `liveness` says whether each card's session is there.
 //
-// Restart safe: an item already there is left alone, and the setting is
-// written only at the end, so a crash part way runs it again without doubling
-// anything.
+// An item already there is left alone, and the setting is written only at the end, so a crash part way runs it again
+// safely.
 func (s *Store) BackfillWorkLedger(liveness func(*Task) Liveness) (*BackfillResult, error) {
 	res := &BackfillResult{}
 	done, err := s.Setting(SettingLedgerBackfill)

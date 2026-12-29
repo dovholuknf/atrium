@@ -1,31 +1,5 @@
-// ── a terminal remembers where you left it ───────────────────────────────────
-//
-// Leaving a terminal (another card, another tab, the window losing focus) writes down where you were, and coming back
-// puts you there with what is new marked, the way Slack and Mattermost do: a divider at the first line written after
-// you left and a pill counting the lines below the view. The setting `atrium.termReturn` picks between that ("left",
-// the default) and the bottom, which is where a terminal always opened before. The divider is drawn either way, so
-// with "bottom" it is still there in the scrollback.
-//
-// WHAT COUNTS AS NEW. A runner like claude redraws its own screen in place (a spinner, a status line, the input box)
-// and never stops, so "the buffer changed" would be true every frame. What is counted is the cursor's ABSOLUTE ROW:
-// `baseY + cursorY` when you left, against now. A repaint moves the cursor up and back to the same row and adds
-// nothing, while every line appended below it moves the row down by one. The divider sits at the cursor's row when
-// that row was empty (the next line written lands on it) and one below it when it held text (an input box that the
-// new output pushes down). Limits, said plainly: a live region that grows (a taller input box, a new status line)
-// counts its growth as new lines, and a runner that scrolls the whole screen to redraw it is counted as it scrolled.
-//
-// STAYING ON ITS LINE. While the page is up the position is an xterm marker, which follows its line through a
-// resize's reflow, through scrollback trimming, and goes to line -1 when the line is gone. A marker does not survive
-// `term.reset()` (a reattach replays the scrollback into a reset terminal), a reload, or a closed terminal, so the
-// same position is also kept as a FINGERPRINT in this browser's localStorage: the text of the two nearest meaningful
-// rows above it and how far below them it was. Coming back without a live marker searches the buffer for that
-// fingerprint, nearest the old row first. NOT FOUND MEANS NO DIVIDER, never one in a guessed place: a room restart
-// or a context cycle gives a history the fingerprint is not in, and the terminal opens at the bottom as before.
-//
-// THE STORE is the browser's, per card (`atrium.lastread.<bare id>`), and only while somebody is away: the record is
-// removed when they are back. A store on the card's side would add what this cannot: the same place on another
-// browser or the phone, and a position that survives a cleared browser. It would also let the room say how many lines
-// arrived while nobody was looking, instead of this page working it out from the replay.
+// A terminal remembers where you left it. Coming back marks what is new: a divider at the first line written after you
+// left, and a pill counting the lines below the view. The setting `atrium.termReturn` picks where you land.
 
 // A window losing focus for less than this is not leaving. Alt-tabbing to copy a path should not move the view.
 let lrBlurMin = 5000;
@@ -282,10 +256,8 @@ function lrPill(t) {
 // Per terminal, once it is built.
 function lrInit(t) {
   if (LR_OFF) return;
-  // xterm leaves a marker where it was after a reset, pointing at whatever now has that number. Nothing may trust one.
-  // A clear while away (2J, or 3J from /clear) moves the cursor's row for reasons that are not new lines, so the
-  // divider is dropped rather than drawn at a row that no longer means what it did. Registered after the board's own
-  // J handler in openTerm, which swallows 3J before an earlier one would see it.
+  // xterm leaves a marker in place after a reset, and a clear moves the cursor's row, so the divider is dropped then.
+  // Registered after the board's own J handler in openTerm, which swallows 3J.
   t.parser.registerCsiHandler({ final: "J" }, params => {
     const n = params[0];
     if ((n === 2 || n === 3) && t._lr && t._lr.away) t._lr.cleared = true;

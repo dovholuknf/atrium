@@ -330,7 +330,5 @@ func cardUnplaced(w http.ResponseWriter, bare string, asked []wire.Attached, off
 	if offline != "" {
 		msg += ". it was last seen on " + offline + ", which is not attached"
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusNotFound)
-	fmt.Fprintf(w, `{"error":%q}`, msg)
+	jsonio.Fail(w, http.StatusNotFound, msg)
 }

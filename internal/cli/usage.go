@@ -65,7 +65,7 @@ func usageBackfillCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("open %s: %w", db, err)
 			}
-			defer st.Close()
+			defer func() { _ = st.Close() }()
 			res, err := daemon.BackfillUsage(st, time.Now().UTC().Add(-span), dry, nil)
 			if err != nil {
 				return err

@@ -1,21 +1,19 @@
-# What provision-room.ps1 and room-check.ps1 share to drive `atrium room setup`. DOT-SOURCED, runs nothing by itself:
+# What provision-room.ps1 and room-check.ps1 share to drive `atrium room setup`. Dot-sourced, runs nothing by itself:
 #
 #   . (Join-Path $PSScriptRoot 'room-spec.ps1')
 #
-# The work root, the tool caches, the room's folder settings and the agent pack are made, read and judged by the room's own
-# atrium (internal/roomspec, `atrium room setup --spec - --plan|--apply`), not by anything in these scripts. This file only
+# The room's own atrium makes, reads and judges the work root, the tool caches, the room's folder settings and the agent
+# pack (internal/roomspec, `atrium room setup --spec - --plan|--apply`). This file only
 #
 #   - writes the room.yaml for a room (New-RoomSpecYaml), from what the operator typed or the manifest recorded,
 #   - builds the remote script that pipes it to `atrium room setup` (Get-RoomSetupScript),
 #   - reads what that printed (ConvertFrom-RoomSetup): `setup <step> <status> <detail>` lines, then, after
 #     `an administrator runs:`, the lines an administrator pastes, and the exit code (0 ok, 13 an administrator is needed,
 #     3 a step failed, 1 the arguments are wrong), and
-#   - gets the agent pack's source onto the room, since the room's /git/hub forwarder is tokenized per card and no card exists
-#     at provision time: THIS machine clones the hub's own mirror (New-PackSource) and the room is told `--pack-dir`.
+#   - gets the agent pack's source onto the room (New-PackSource), because the room's /git/hub forwarder is tokenized
+#     per card.
 #
-# The account in the spec is written as @@ACCOUNT@@ and the remote script puts the ssh login there, because everything runs as
-# that login and the binary compares the account with who it runs as. Text in and text out, so scripts/test-room-spec.ps1 runs
-# it without ssh.
+# The account in the spec is written as @@ACCOUNT@@ and the remote script puts the ssh login there.
 
 . (Join-Path $PSScriptRoot 'room-folders.ps1')
 
@@ -74,11 +72,11 @@ function New-RoomSpecYaml {
 
 # ── the remote script ───────────────────────────────────────────────────────
 
-# Get-RoomSetupScript is the script that runs `atrium room setup` on the room, for Invoke-Remote. Windows gets PowerShell and
-# the spec rides as base64, so a path with a non-ASCII letter or a quote arrives as it was. Unix gets sh and a quoted printf.
-# $Mode is plan (reads, cannot write) or apply. $UsePackDir takes the pack from ~/.atrium/provision/pack-src (put there by
-# Send-PackSource) and removes it, and its tarball, afterwards. It prints what setup prints and exits with its code, or with 127
-# and `setup-missing=binary` when atrium is not there.
+# Get-RoomSetupScript is the script that runs `atrium room setup` on the room, for Invoke-Remote. Windows gets
+# PowerShell and the spec rides as base64, so a non-ASCII letter or a quote arrives as it was. Unix gets sh and a quoted
+# printf. $Mode is plan (reads, cannot write) or apply. $UsePackDir takes the pack from ~/.atrium/provision/pack-src and
+# removes it, and its tarball, afterwards. It prints what setup prints and exits with its code, or with 127 and
+# `setup-missing=binary` when atrium is not there.
 function Get-RoomSetupScript {
     param([ValidateSet('windows', 'linux', 'darwin', 'unix')] [string] $Os, [string] $Yaml, [ValidateSet('plan', 'apply')] [string] $Mode, [switch] $UsePackDir)
     if ($Os -eq 'windows') {
@@ -130,9 +128,9 @@ function ConvertFrom-RoomSetup {
 # and human (an administrator must) is a fail. room-check keeps human, which is its own status.
 function ConvertTo-StepStatus { param([string] $s) switch ($s) { 'todo' { 'warn' } 'human' { 'fail' } default { $s } } }
 
-# Limit-PackFailures keeps the agent pack from stopping a run. The pack is the operator's extras, so a pack that cannot be
-# fetched or installed is a warn here and never an exit code (docs/room-accounts.md). `atrium room setup` exits 3 on any fail
-# row, so the code is worked out again without the pack's: 13 if an administrator is needed, 3 if another step failed, else 0.
+# Limit-PackFailures keeps the agent pack from stopping a run: a pack that cannot be fetched or installed is a warn
+# (docs/room-accounts.md). `atrium room setup` exits 3 on any fail row, so the code is worked out again without the
+# pack's: 13 if an administrator is needed, 3 if another step failed, else 0.
 function Limit-PackFailures {
     param($Res)
     if ($Res.Kind -ne 'ok') { return $Res }
@@ -143,10 +141,9 @@ function Limit-PackFailures {
     $Res
 }
 
-# Test-WorkRootLocal asks THIS machine's atrium whether a -WorkRoot is one the room's operating system accepts
-# (`atrium room setup --validate`: strings only, no disk, no ssh), so a bad one is refused before anything on the room changes.
-# Returns $null when it is fine, or when this atrium has no --validate (an older build: the room's own atrium judges it later,
-# at the plan or apply), else the reason. $Account is the login the room runs as, or '' when it is not known yet.
+# Test-WorkRootLocal asks this machine's atrium whether a -WorkRoot is one the room's operating system accepts (`atrium
+# room setup --validate`: strings only). Returns $null when it is fine, or when this atrium has no --validate, else the
+# reason. $Account is the login the room runs as, or '' when it is not known yet.
 function Test-WorkRootLocal {
     param([string] $Exe, [string] $Os, [string] $Root, [string] $Account)
     if (-not $Exe) { return $null }
@@ -159,9 +156,8 @@ function Test-WorkRootLocal {
     $null
 }
 
-# Set-PackRowLatest settles the agent-pack row against the commit THIS machine read from the hub's mirror. The room cannot be
-# told the hub's address (it is the address as this machine sees it), so the room's row says "could not be asked", and here is
-# where a stale pack is found. $latest is $null when the mirror could not be asked either.
+# Set-PackRowLatest settles the agent-pack row against the commit this machine read from the hub's mirror, because the
+# room cannot be told the hub's address. $latest is $null when the mirror could not be asked either.
 function Set-PackRowLatest {
     param($Rows, [string] $Latest)
     foreach ($r in @($Rows)) {
@@ -206,9 +202,9 @@ function Get-HubMirrorCommit {
 # Get-PackTar is bsdtar where Windows ships it, since the GNU tar a Windows bash puts first on the PATH reads C:\x as a host.
 function Get-PackTar { $w = Join-Path $env:SystemRoot 'System32\tar.exe'; if ($IsWindows -ne $false -and (Test-Path -LiteralPath $w)) { $w } else { 'tar' } }
 
-# New-PackSource clones the hub's mirror of the pack's repository, WHOLE (the hub serves whole fetches only), and tars it WITH
-# its .git, because the room's `atrium room setup --pack-dir` asks the checkout for its commit. The checkout on this machine is
-# never read. Returns Ok, Why, Commit and Tgz (<OutDir>/pack-src.tgz).
+# New-PackSource clones the hub's mirror of the pack's repository, whole (the hub serves whole fetches only), and tars
+# it with its .git, because the room's `atrium room setup --pack-dir` asks the checkout for its commit. Returns Ok, Why,
+# Commit and Tgz (<OutDir>/pack-src.tgz).
 function New-PackSource {
     param([string] $HubAddr, [string] $Repo, [string] $Branch, [string] $OutDir)
     $fail = { param($why) [pscustomobject]@{ Ok = $false; Why = $why; Commit = $null; Tgz = $null } }

@@ -25,16 +25,16 @@ func fakeDoor(t *testing.T, status int, body string, hits *atomic.Int64, seen *a
 		}
 		if status != http.StatusSwitchingProtocols {
 			w.WriteHeader(status)
-			io.WriteString(w, body)
+			_, _ = io.WriteString(w, body)
 			return
 		}
 		c, rw, err := w.(http.Hijacker).Hijack()
 		if err != nil {
 			return
 		}
-		defer c.Close()
-		io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: atrium-stream\r\n\r\n")
-		io.WriteString(c, "SSH-2.0-fake\r\n")
+		defer func() { _ = c.Close() }()
+		_, _ = io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: atrium-stream\r\n\r\n")
+		_, _ = io.WriteString(c, "SSH-2.0-fake\r\n")
 		_, _ = io.Copy(c, rw.Reader)
 		if tc, ok := c.(*net.TCPConn); ok {
 			_ = tc.CloseWrite()
@@ -59,7 +59,6 @@ func runProxyT(t *testing.T, o proxyOpts, in string) (code int, out, errs string
 
 const deadAddr = "http://127.0.0.1:1"
 
-// STDOUT IS STREAM BYTES AND NOTHING ELSE: the banner, then the echo of what ssh sent.
 func TestTheProxyWritesOnlyStreamBytesToStdout(t *testing.T) {
 	var seen atomic.Value
 	hub := fakeDoor(t, http.StatusSwitchingProtocols, "", nil, &seen)
@@ -72,7 +71,6 @@ func TestTheProxyWritesOnlyStreamBytesToStdout(t *testing.T) {
 	}
 }
 
-// EVERY REFUSAL IS ONE SENTENCE ON STDERR, exit 255, and nothing on stdout, which ssh would read as protocol.
 func TestARefusalIsOneSentenceOnStderrAndExit255(t *testing.T) {
 	sentence := "room-d has remote access off. turn it on at that machine: atrium room remote-access on"
 	var roomHits atomic.Int64
@@ -133,7 +131,6 @@ func TestARoomsRefusalIsSaidAsTheRoomSaidIt(t *testing.T) {
 	}
 }
 
-// A HUB ON THE DEFAULT PORT IS FOUND even when what boardAddress finds is something else (a room's own board).
 func TestTheProxyFallsBackToTheAltHubDoor(t *testing.T) {
 	var seen atomic.Value
 	hub := fakeDoor(t, http.StatusSwitchingProtocols, "", nil, &seen)
@@ -165,7 +162,7 @@ func TestHubDoorsHonourTheFlagTheEnvAndTheDefault(t *testing.T) {
 func joinT(t *testing.T, stdin io.Reader, w parentWatch) (net.Conn, <-chan struct{}) {
 	t.Helper()
 	near, far := net.Pipe()
-	t.Cleanup(func() { near.Close(); far.Close() })
+	t.Cleanup(func() { _ = near.Close(); _ = far.Close() })
 	done := make(chan struct{})
 	go func() {
 		joinStdio(stdin, io.Discard, near, bufio.NewReader(near), w)
@@ -190,15 +187,15 @@ func TestJoinStdioReturnsWhenStdinHitsEOF(t *testing.T) {
 
 func TestJoinStdioReturnsWhenTheStreamCloses(t *testing.T) {
 	pr, pw := io.Pipe()
-	t.Cleanup(func() { pw.Close() })
+	t.Cleanup(func() { _ = pw.Close() })
 	far, done := joinT(t, pr, parentWatch{})
-	far.Close()
+	_ = far.Close()
 	mustReturn(t, done)
 }
 
 func TestJoinStdioReturnsWhenTheParentIsGone(t *testing.T) {
 	pr, pw := io.Pipe()
-	t.Cleanup(func() { pw.Close() })
+	t.Cleanup(func() { _ = pw.Close() })
 	var calls atomic.Int64
 	w := parentWatch{every: time.Millisecond, gone: func() bool { return calls.Add(1) >= 3 }}
 	_, done := joinT(t, pr, w)

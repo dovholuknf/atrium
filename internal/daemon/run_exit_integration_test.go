@@ -289,3 +289,36 @@ func TestAMissingRunnerEndsItsCardWithTheReason(t *testing.T) {
 		t.Fatalf("status %q why %q", got.Status, got.Why)
 	}
 }
+
+func TestAnUnplannedExitKeepsAnIdleCardsLastActivity(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	d, _, cancel, _ := startDaemon(t)
+	defer cancel()
+	task := cardAt(t, d, "idle-then-died", t.TempDir())
+	runID := store.NewRunID()
+	if err := d.st.RecordRun(store.PtyRun{RunID: runID, TaskID: task.ID, Kind: store.RunKindRunner}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.st.BackdateActivity(task.ID, 10*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	before, err := d.st.Get(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.fileExit(runExit{taskID: task.ID, runID: runID, code: 1, lived: time.Hour}) {
+		t.Fatal("the exit was not filed")
+	}
+	after, err := d.st.Get(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Status != store.StatusDead {
+		t.Fatalf("status %s, want dead", after.Status)
+	}
+	if !after.LastActivityAt.Equal(before.LastActivityAt) {
+		t.Fatalf("last activity moved from %s to %s", before.LastActivityAt, after.LastActivityAt)
+	}
+}

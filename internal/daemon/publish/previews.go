@@ -307,7 +307,7 @@ func (p *Previews) Save(cfg PreviewConfig) error {
 		cfg.Pass = p.cfg.Pass
 	}
 	old := p.cfg
-	p.unbindLocked(false)
+	p.unbindLocked()
 	if old.Set && (old.Name != cfg.Name || old.Env != cfg.Env) {
 		p.B.Unreserve(old)
 	}
@@ -353,7 +353,7 @@ func (p *Previews) Remove() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.load()
-	p.unbindLocked(false)
+	p.unbindLocked()
 	if p.cfg.Set {
 		p.B.Unreserve(p.cfg)
 	}
@@ -432,7 +432,7 @@ func (p *Previews) bindLocked() error {
 	return nil
 }
 
-func (p *Previews) unbindLocked(bool) {
+func (p *Previews) unbindLocked() {
 	l := p.live
 	if l == nil {
 		return
@@ -451,7 +451,7 @@ func (p *Previews) unbindLocked(bool) {
 func (p *Previews) Shutdown() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.unbindLocked(false)
+	p.unbindLocked()
 }
 
 // Base is the public address of the share, or "" when it is not up.
@@ -629,17 +629,6 @@ func (p *Previews) Register(room string, in PreviewPage) (PreviewView, error) {
 	}
 	p.pages[pg.ID] = pg
 	return p.view(pg), nil
-}
-
-// ExpiryFor is the expiry a page published now would get: "" for never.
-func (p *Previews) ExpiryFor() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.load()
-	if d := p.ttlLocked(); d > 0 {
-		return p.now().Add(d).Format(time.RFC3339)
-	}
-	return ""
 }
 
 func (p *Previews) dropLocked(id string) {

@@ -86,16 +86,8 @@ func (st *Store) RecogniserByID(id string) (*rules.Recogniser, error) {
 	return r, err
 }
 
-// SaveRecogniser creates or replaces a row.
-//
-// THE PATTERN IS COMPILED HERE AND THE SAVE IS REFUSED IF IT DOES NOT. A bad
-// regular expression that is only discovered when somebody pastes a URL is a
-// feature that appears broken at the moment it is being relied on, and the
-// person who typed the pattern is long gone. Refusing at save time puts the
-// error in front of the person who can fix it.
-//
-// The failure bookkeeping is not writable, the same as a source: it is what
-// atrium observed, and the operator does not get to type it.
+// SaveRecogniser creates or replaces a row. A pattern that does not compile is refused here, in front of the person who
+// typed it. The failure bookkeeping is observed, so it is not writable.
 func (st *Store) SaveRecogniser(r rules.Recogniser) (*rules.Recogniser, error) {
 	r, err := rules.CheckRecogniser(r)
 	if err != nil {
@@ -154,20 +146,8 @@ func (st *Store) DeleteRecogniser(id string) error {
 	})
 }
 
-// RecogniserFetched records what a fetch command did.
-//
-// A FETCH THAT FAILS NEVER SWITCHES THE ROW OFF, and this is deliberately
-// unlike a source. A source is a timer nobody is watching, so a broken one
-// retrying forever is a process spawned every fifteen minutes to produce an
-// error into an empty room, and switching it off is a kindness. A recogniser is
-// a verb somebody just typed, with the board open in front of them. Switching
-// the row off would mean the NEXT paste silently matches nothing while they
-// watch, which turns "gh was not logged in" into "atrium is broken".
-//
-// So the reason goes on the row where the settings screen shows it, the count
-// says how long it has been going on, and the URL still resolves from its
-// captures. Losing the fetched title is a worse card. Losing the card is worse
-// than that.
+// RecogniserFetched records what a fetch command did. A failed fetch never switches the row off, unlike a source: the
+// URL still resolves from its captures, and somebody is watching.
 func (st *Store) RecogniserFetched(id string, fetchErr error) error {
 	n := ts(st.now())
 	if fetchErr == nil {
@@ -186,18 +166,8 @@ func (st *Store) RecogniserFetched(id string, fetchErr error) error {
 	})
 }
 
-// MatchRecogniser finds the first enabled row whose pattern matches, and
-// returns it with the variables its captures produced.
-//
-// FIRST MATCH WINS, in rank order. That is the whole dispatch: the specific
-// rows are asked before the generic ones, and the generic one at the bottom is
-// a shrug rather than an error, because a URL on a known host that matches
-// nothing is still worth opening a dialog for.
-//
-// The url is trimmed and nothing else. No scheme is added, no trailing slash is
-// removed, nothing is lowercased. Every one of those would be atrium deciding
-// what a URL means, which is the one thing it must not do: a pattern author who
-// wants to accept a bare host writes `(?:https?://)?` and has said so.
+// MatchRecogniser finds the first enabled row, in rank order, whose pattern matches, and returns it with the variables
+// its captures produced. The url is trimmed and otherwise matched as given.
 func (st *Store) MatchRecogniser(url string) (*rules.Recogniser, map[string]string, error) {
 	if strings.TrimSpace(url) == "" {
 		return nil, nil, errors.New("no url to recognise")

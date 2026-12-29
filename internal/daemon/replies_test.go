@@ -19,7 +19,7 @@ func transcriptReply(t *testing.T, path, id string, at time.Time, sidechain bool
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(b))
 }
 

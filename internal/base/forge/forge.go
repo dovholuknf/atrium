@@ -1,13 +1,7 @@
-// Package forge is the small interface between atrium and a code forge's command
-// line tool.
+// Package forge is the small interface between atrium and a code forge's command line tool.
 //
-// A forge holds nothing. An implementation builds an argv for a named CLI, runs it
-// through the bounded Runner it is given, and parses what the CLI prints into
-// atrium's own shapes. It never holds a token: the CLI owns the login, and atrium
-// holds only the NAME of the command. Every method is read only.
-//
-// Nothing here assumes GitHub. A second forge fills the same PR struct from
-// different output.
+// An implementation builds an argv for a named CLI, runs it through the bounded Runner it is given, and parses the
+// output into atrium's own shapes. It never holds a token: the CLI owns the login. Every method is read only.
 package forge
 
 import (

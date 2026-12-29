@@ -103,7 +103,7 @@ func TestRunnerReopenedUnderTheSameRoomKeepsItsScrollback(t *testing.T) {
 	dir, _ := hostFixture(t)
 	d := daemonAt(t, dir)
 	task, r := hostRunnerCard(t, d, "restart-keeps")
-	r.buf.Write([]byte("before the pty host restart\r\n"))
+	_, _ = r.buf.Write([]byte("before the pty host restart\r\n"))
 
 	d.stopRunners.Store(true)
 	d.stopSupervised(200 * time.Millisecond)

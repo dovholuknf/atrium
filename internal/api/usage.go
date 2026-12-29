@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -8,16 +9,14 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// roomUsage is the whole room's spend in buckets, for the usage tab. Summed in
-// SQL and bounded there, so the answer is a few hundred buckets at most. The
-// card titles are not here: the board has the card list already.
+// roomUsage is the whole room's spend in buckets, for the usage tab. Bounded in SQL.
 func (s *Server) roomUsage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	until := time.Now().UTC()
 	if v := q.Get("until"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, `{"error":"until is not an RFC 3339 time"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("until is not an RFC 3339 time"))
 			return
 		}
 		until = t
@@ -26,7 +25,7 @@ func (s *Server) roomUsage(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, `{"error":"since is not an RFC 3339 time"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("since is not an RFC 3339 time"))
 			return
 		}
 		since = t
@@ -35,14 +34,14 @@ func (s *Server) roomUsage(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("bucket"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
-			http.Error(w, `{"error":"bucket is a number of seconds, at least 1"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("bucket is a number of seconds, at least 1"))
 			return
 		}
 		bucket = n
 	}
 	group := q.Get("group")
 	if group != "" && group != store.UsageByDept && group != store.UsageByLauncher {
-		http.Error(w, `{"error":"group is dept or launcher"}`, http.StatusBadRequest)
+		writeErr(w, http.StatusBadRequest, errors.New("group is dept or launcher"))
 		return
 	}
 	out, err := s.st.UsageBucketsBy(since, until, bucket, q.Get("card"), group)

@@ -140,9 +140,9 @@ func BuildEfficacy(in EffReportIn) EffReport {
 		landed, figs := Figures(views, s, cut)
 		rep.Periods = append(rep.Periods, EffPeriod{Key: periodKey(s, by), Start: s.UTC().Format(time.RFC3339), End: end.UTC().Format(time.RFC3339),
 			Partial: partial, Landed: landed, TooFew: landed < EffMinItems, Figures: figs})
-		if len(rep.Periods) >= 60 {
-			break
-		}
+	}
+	if len(rep.Periods) > 60 {
+		rep.Periods = rep.Periods[len(rep.Periods)-60:]
 	}
 	this := rep.Periods[len(rep.Periods)-1]
 	thisEnd := periodNext(thisStart, by)

@@ -1,14 +1,6 @@
-// A reply is model output, and some of it echoes web content, so it is rendered SAFELY.
-//
-// Every character is escaped before any markup is added, raw HTML is never passed through, and a link survives only
-// as http or https, the same allow list `SafeURL` in internal/store/intake.go applies to intake links. Code goes in
-// monospace blocks that scroll sideways inside themselves, with a copy button.
-//
-// FILES OF THE CARD. An absolute path under the card's directory (`ctx.worktree`) is a tap to open or download it, and an
-// image one is a thumbnail that opens larger on a tap. Both go through the card's own download endpoint, which
-// internal/safepath bounds on the daemon, so a refusal there shows "not available" and never a broken image. A path
-// outside the card is plain text. A remote image is never loaded: it is shown as a link. Nothing here copies an
-// attribute out of the reply, the data attributes hold escaped values the page's own code reads back.
+// A reply is model output and may echo web content. Every character is escaped before any markup is added, and a link
+// survives only as http or https, as `SafeURL` in internal/store/intake.go allows. An absolute path under the card's
+// directory (`ctx.worktree`) opens the file.
 (function () {
   "use strict";
 
@@ -37,9 +29,9 @@
   const DRIVE = /^[A-Za-z]:\//;
   const isAbs = p => p[0] === "/" || DRIVE.test(p);
 
-  // Whether a path names something inside the card's directory. Absolute and under it, or relative with no way out.
-  // A Windows worktree is `D:/...` and compares without regard to case. A single letter and a colon then a slash is a
-  // drive, anything else before a colon is a scheme and is refused.
+  // Whether a path names something inside the card's directory: absolute and under it, or relative with no way out. A
+  // Windows worktree compares without regard to case. A single letter, a colon and a slash is a drive, and anything
+  // else before a colon is a scheme and is refused.
   function inside(path, ctx) {
     // A text that is not a card's (a hub document) has no folder: nothing in it is a file of the card.
     if (ctx && ctx.noFiles) return false;

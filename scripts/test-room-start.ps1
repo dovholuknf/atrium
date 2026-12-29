@@ -3,7 +3,7 @@
 #
 #   pwsh -NoProfile -File scripts/test-room-start.ps1
 #
-# The start script is RUN here, locally, with a fake schtasks, a fake health endpoint and a fake atrium, so its branches
+# The start script is run here with a fake schtasks, a fake health endpoint and a fake atrium, so its branches
 # are really taken: the room already up, the task bringing it up, the task unable to (267011) and `room --detach` doing
 # it, and both failing. The MinGit release choice is run against a fake GitHub answer. What this cannot run: a real
 # Windows remote over ssh, the registry Path edit and the unzip (the install script is only parsed here).

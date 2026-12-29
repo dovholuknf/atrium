@@ -10,16 +10,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/guard"
 )
 
-// `atrium hook --event pre-tool-use`: the guard. Rules as data, a real shell
-// parser, and the hub remote this room already knows. See internal/guard and
-// docs/changes/r-hooks-all-in-atrium.md.
-//
-// OFF unless ATRIUM_GUARD says on. Switching a machine over is the operator's
-// call, made in settings.json, not something an upgrade does.
-//
-// Unlike every other atrium hook, a broken guard DENIES: a broken override
-// file, or a check that panics. What fails open is what Claude Code decides
-// for us: a hook that times out, and a payload that never arrived.
+// `atrium hook --event pre-tool-use`: the guard, off unless ATRIUM_GUARD says on. Unlike every other atrium hook, a
+// broken guard denies. See internal/guard and docs/changes/r-hooks-all-in-atrium.md.
 
 // preToolUseEvent is the --event value that selects the guard.
 const preToolUseEvent = "pre-tool-use"

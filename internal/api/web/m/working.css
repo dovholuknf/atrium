@@ -153,9 +153,8 @@
 #m-card .pullup.tap { pointer-events: auto; cursor: pointer; }
 #m-card .pullup.go .pull-spin, #m-card .pullup.busy .pull-spin { animation: wk-turn .7s linear infinite; }
 
-/* Bubble text selects and copies natively (long-press included): nothing here turns it off. Each bubble's header ends in
-   two small actions, copy and reply. They are 15px high on screen with a 40px hit area from the ::after, grown above the button and only 4px below it, and they are not
-   part of a selection. */
+/* Bubble text selects and copies natively. The copy and reply buttons have a 40px hit area from the ::after, only
+   4px of it below, over the text. */
 #m-card .reply, #m-card .reply .md, #m-card .reply .own, #m-card .reply pre { -webkit-user-select: text; user-select: text; }
 #m-card .rh .acts { flex: none; display: flex; margin-left: auto; }
 #m-card .rh .tag + .acts { margin-left: 6px; }
@@ -191,3 +190,24 @@
 #m-card .wkrow .working { flex: 1 1 0; min-width: 0; }
 #m-usageline { flex: none; margin: 0 max(16px, env(safe-area-inset-right, 0px)) 2px auto; font-size: 12px; line-height: 16px; color: var(--dim); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 #m-usageline[hidden] { display: none; }
+/* What the card is doing is itself the stop button: the spinner with a stop square inside, the activity, and the action.
+   32px tall to the eye, 44px to a finger through the ::after, grown upward as the copy and reply buttons are. */
+#m-card .wkrow .working { padding-top: 0; padding-bottom: 0; }
+#m-card .wk-note { flex: none; display: flex; align-items: center; gap: 6px; }
+#m-card .wk-note:empty { display: none; }
+#m-card .wk-stop { position: relative; z-index: 3; flex: 0 1 auto; min-width: 0; height: 32px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px 0 6px;
+  border: 0; border-radius: 16px; background: var(--teal-bg); box-shadow: 0 0 0 1px var(--teal) inset; color: var(--head); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#m-card .wk-stop[hidden] { display: none; }
+#m-card .wk-stop::after { content: ""; position: absolute; inset: -11px 0 -1px; }
+#m-card .wk-stop:active:not(:disabled) { opacity: .65; }
+#m-card .wk-stop:disabled { cursor: default; }
+#m-card .wk-ring { position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; }
+#m-card .wk-ring .wk-spin { position: absolute; inset: 0; width: 22px; height: 22px; }
+#m-card .wk-sq { width: 8px; height: 8px; border-radius: 2px; background: var(--danger); }
+#m-card .wk-stop:disabled .wk-sq { display: none; }
+#m-card .wk-stop:disabled .wk-spin { animation-duration: 2.4s; opacity: .55; }
+#m-card .wk-stop .wk-what { color: inherit; }
+#m-card .wk-do { flex: none; padding-left: 8px; border-left: 1px solid var(--teal); }
+#m-card .wk-do:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { #m-card .wk-ring .wk-spin { background: none; border-color: var(--working-fg, var(--teal)); } }

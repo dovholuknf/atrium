@@ -1,12 +1,5 @@
-// Answering a card's open questions from its peek. Each question opens a flyout with a box for the answer.
-// Answers are DRAFTS until sent: they are saved on the card (`answer_drafts`, PATCH /v1/tasks/{id}), not in this
-// browser, so the phone and a second window see the same ones, and a reload, a blur or the agent's next turn loses
-// nothing. A card holding drafts wears a mail chip (js/seen.js, `answerChip`).
-//
-// The stored shape is a JSON array of groups, one per turn that asked: {at, qs, a}. `at` is that turn's
-// `seen.questions_at`, `qs` its questions as it asked them, `a` the answer to each, "" for none. A group whose `at`
-// is not the card's current one is an earlier turn, and its answers are sent marked as such.
-// Sending is a say to the card (POST /v1/tasks/{id}/message), so it is queued and never typed over a human.
+// Answers a card's open questions from its peek. Answers are drafts until sent, saved on the card (`answer_drafts`), so
+// every window and the phone see the same ones. A card holding drafts wears a mail chip (`answerChip` in js/seen.js).
 
 const QA_SAVE_MS = 350;
 // A question in the peek shows three lines, and the rest behind "click to expand". Which ones are open is kept
@@ -52,9 +45,10 @@ function qaClock(iso) {
   const d = new Date(iso);
   return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 }
-// A question in as few words as will still say which one: its first four, without the trailing mark.
+// A question in as few words as will still say which one: its first eight, without the trailing mark. The phone's
+// `label` (m/js/answers.js) is the same rule.
 function qaShort(q) {
-  return String(q).replace(/^[\s\W_]+/, "").split(/\s+/).slice(0, 4).join(" ").replace(/[\s?:.,;!]+$/, "");
+  return String(q).replace(/^[\s\W_]+/, "").split(/\s+/).slice(0, 8).join(" ").replace(/[\s?:.,;!]+$/, "");
 }
 
 // The one message the answers become. `re 10:12 Q2 (autocompact source): use the hub value` for an earlier turn's

@@ -10,9 +10,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/transport"
 )
 
-// roomLayout is one room's folders under the machine's root: <root>/<room>/config holds the database and everything
-// the room keeps beside it, logs the room's output, cards its card homes. A zero layout is a room started the old way,
-// by --dir and --db.
+// roomLayout is one room's folders under the machine's root: <root>/<room>/config, logs and cards. A zero layout is a
+// room started by --dir and --db.
 type roomLayout struct{ root, name string }
 
 // rootEnv names the machine's root when --root is not given.

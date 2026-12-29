@@ -3,9 +3,9 @@
 #
 #   pwsh -NoProfile -File scripts/test-room-folders.ps1
 #
-# The text helpers are called directly. The script that runs the verb on the remote is BUILT the way provision builds
-# it and then RUN here, locally, against a fake `atrium` that prints what the contract says the verb prints (or says
-# unknown command, or is not there), once as sh and once as PowerShell, so the quoting of a folder with a space or a
+# The text helpers are called directly. The script that runs the verb on the remote is built the way provision builds
+# it and run here against a fake `atrium`, once as sh and once as PowerShell, so the quoting of a folder with a space or
+# a
 # quote in it is really exercised. What this cannot run: ssh to a real room, a Windows host (the PowerShell form is run
 # by pwsh here), and the step's own flow (Invoke-AllowedFolders, the smoke), which need a hub and a room.
 $ErrorActionPreference = 'Stop'
@@ -105,7 +105,8 @@ try {
     $weird = @("/srv/plain", "/srv/my work", "/srv/it's", 'C:\Users\me\a b',
         "/srv/a$q2; Write-Output INJECTED; $q2", "/srv/${q1}x${q2}", '/srv/$x', '/srv/`tick', '/srv/a|b&c')
 
-    # THE FAKE VERB. `list --json` prints the contract's JSON, and `allow` prints one `allowed` and one `trusted` line per
+    # The fake verb. `list --json` prints the contract's JSON, and `allow` prints one `allowed` and one `trusted` line
+    # per
     # dir, or `skipped <dir>: is the home directory` for a dir named home, and exits 1 then. The args it got are echoed
     # to a file, one per line, so the test can see what survived the quoting.
     $argsFile = Join-Path $tmp 'args.txt'
@@ -167,7 +168,7 @@ exit `$rc
         Write-Host 'skip sh: no sh here'
     }
 
-    # THE POWERSHELL FORM, which a Windows room runs under Windows PowerShell, run here by pwsh. The fake is a .ps1.
+    # The PowerShell form, which a Windows room runs under Windows PowerShell, run here by pwsh. The fake is a .ps1.
     $fakePs = Join-Path $tmp 'atrium-ok.ps1'
     Set-Content -LiteralPath $fakePs -Value @"
 Set-Content -LiteralPath '$argsFile' -Value `$args
@@ -205,8 +206,8 @@ exit 0
 
 # ── the step itself, Invoke-AllowedFolders, with the remote faked ───────────
 
-# THE REAL FUNCTIONS, lifted out of provision-room.ps1 by parsing it, so what is tested is what ships. Invoke-Remote is
-# replaced by one that runs the script on THIS machine under sh with a fake home, and Step, Save-Manifest and
+# The real functions, lifted out of provision-room.ps1 by parsing it. Invoke-Remote is
+# replaced by one that runs the script on this machine under sh with a fake home, and Step, Save-Manifest and
 # Get-StateDirs record instead of print. The fake atrium keeps its list in a file, so a second call sees the first.
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'provision-room.ps1'), [ref]$null, [ref]$null)
 $lift = 'Invoke-RoomFolders', 'Get-RoomFolderList', 'Get-FoldersCommand', 'Get-FolderRemoteHome', 'Invoke-AllowedFolders'
@@ -223,7 +224,7 @@ if ($unixOk) {
     $stateFile = Join-Path $sh2 'roots.txt'
     $callsFile = Join-Path $sh2 'calls.txt'
     try {
-        # A STATEFUL FAKE. `allow` appends each dir to the file and prints allowed and trusted, except a dir named home
+        # A stateful fake. `allow` appends each dir to the file and prints allowed and trusted, except a dir named home
         # or one that does not exist (a dir under /nonexistent), which are skipped, and exit 1 then. `list --json`
         # prints the file. MODE=old makes it an atrium without the verb.
         $fake = Join-Path $fakeHome '.local/bin/atrium'

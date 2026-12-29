@@ -7,16 +7,6 @@ import (
 	"testing"
 )
 
-// THE BOX HAS TO ACTUALLY SAVE.
-//
-// `shell_command` was posted by the board, drawn as a field in the settings
-// pane, and read back by two more fields, and it had no member on the struct
-// the request body decodes into. So it was dropped on the floor: the write
-// answered 200 carrying the OLD value, which reads exactly like a save that
-// worked, and the only way to change the setting was to edit the database.
-//
-// Nothing rejected it either. The guard on this handler is a rule about one
-// specific pair of fields, not a check that every key is one the handler knows.
 func TestTheShellCommandCanBeSaved(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := fileServer(t)
@@ -29,12 +19,6 @@ func TestTheShellCommandCanBeSaved(t *testing.T) {
 	}
 }
 
-// OFF IS A VALUE, and it is the switch that stops a machine opening shells.
-//
-// There used to be one by accident: a shell was a runner, so disabling that row
-// turned shells off. Removing the row removed the switch with it, and the only
-// way left would have been to name a command that does not exist. `off` is the
-// same word the worktree command already takes for the same idea.
 func TestShellsCanBeSwitchedOffAndBackOn(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := fileServer(t)
@@ -50,9 +34,7 @@ func TestShellsCanBeSwitchedOffAndBackOn(t *testing.T) {
 	if out["shell_command"] != "off" {
 		t.Fatalf("off read back as %v", out["shell_command"])
 	}
-	// The board hangs the `agent | shell` control off this, so a machine with
-	// shells switched off has to report that it has none. Otherwise the button
-	// stays and every press is refused.
+	// The board hides its `agent | shell` control on this.
 	if out["shell_command_ok"] != false {
 		t.Fatal("shells are off and the daemon still says one is available")
 	}
@@ -63,5 +45,36 @@ func TestShellsCanBeSwitchedOffAndBackOn(t *testing.T) {
 	}
 	if got := settingsGet(t, srv)["shell_command_ok"]; got != true {
 		t.Fatal("clearing the box did not turn shells back on")
+	}
+}
+
+// The list's sort and grouping are kept by the daemon, and a grouping expression is refused whole.
+func TestTheListViewIsKeptAndNeverHoldsAnExpression(t *testing.T) {
+	t.Parallel()
+	srv, _, _ := fileServer(t)
+
+	if got, _ := settingsGet(t, srv)["list_view"].(map[string]any); len(got) != 0 {
+		t.Fatalf("a daemon never asked holds %v", got)
+	}
+	ok := `{"list_view":{"atrium.termSort":"started","atrium.grouping.terms":{"on":true,"mode":"tag","picked":true}}}`
+	if rec := settingsPost(t, srv, ok); rec.Code != http.StatusOK {
+		t.Fatalf("saving the list view answered %d: %s", rec.Code, rec.Body.String())
+	}
+	got, _ := settingsGet(t, srv)["list_view"].(map[string]any)
+	if got["atrium.termSort"] != "started" {
+		t.Fatalf("the sort read back as %v", got)
+	}
+	for name, body := range map[string]string{
+		"an expression":   `{"list_view":{"atrium.grouping.terms":{"mode":"code","by":"t => t.id"}}}`,
+		"a stored order":  `{"list_view":{"atrium.grouping":{"order":"(a, b) => 0"}}}`,
+		"an unknown key":  `{"list_view":{"atrium.other":"x"}}`,
+		"one beside skin": `{"board_skin":"harbour","list_view":{"atrium.grouping":{"by":"x"}}}`,
+	} {
+		if rec := settingsPost(t, srv, body); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s answered %d, want 400: %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	if got, _ := settingsGet(t, srv)["list_view"].(map[string]any); got["atrium.termSort"] != "started" {
+		t.Fatalf("a refused write changed what is stored: %v", got)
 	}
 }

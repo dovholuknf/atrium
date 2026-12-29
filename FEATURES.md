@@ -686,10 +686,6 @@ on `claude/main` and is not yet on `main`. Whether a build is deployed on a give
 
 ## Diagnostics
 
-- **You save a terminal trace from its cog.**
-  Each terminal keeps its last 64KB of raw attach traffic. `node scripts/replay-term-trace.js` replays it. Docs:
-  `CHANGELOG.md`. Landed 2026-09-22 (`02625fa`).
-
 - **`atrium replay` renders a captured terminal stream the way an attach would.**
   Streams come from `ATRIUM_TAP_DIR`, `/v1/tasks/{id}/scrollback/raw`, or `/scrollback/text` in a browser tab.
   Docs: `CHANGELOG.md`. Landed 2026-09-14 (`53b728c`, `c6b9eda`).

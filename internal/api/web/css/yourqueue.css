@@ -5,6 +5,9 @@
 .v-sign { --vc: hsl(268 48% 50%); }
 .v-unblock { --vc: var(--danger); }
 
+/* The operator's answer to a card's page, on its row. See verdictChip in js/terminal-list.js. */
+.chip.verdict { color: color-mix(in srgb, var(--vc) 50%, var(--head)); border: 1px solid var(--vc); background: color-mix(in srgb, var(--vc) 12%, transparent); }
+
 .yq-badge {
   font: 700 var(--fs-sm)/1 var(--mono); padding: 6px 12px; border-radius: var(--r-pill); cursor: pointer;
   color: var(--warn); background: rgba(var(--warn-rgb), .15); border: 1px solid rgba(var(--warn-rgb), .4);

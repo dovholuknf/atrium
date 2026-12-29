@@ -12,25 +12,20 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/packlayout"
 )
 
-// Gemini, measured against gemini-cli 0.60.0 by reading the installed bundle
-// (`packages/core/dist/src/utils/trust.js` inside it), not the docs.
+// Gemini, measured against gemini-cli 0.60.0 by reading the installed bundle.
 //
-//   - Trust is `~/.gemini/trustedFolders.json`, a flat object from a path to
-//     TRUST_FOLDER, TRUST_PARENT or DO_NOT_TRUST. GEMINI_CLI_TRUSTED_FOLDERS_PATH
-//     moves the file, GEMINI_CLI_HOME moves the whole `~/.gemini`.
-//   - TRUST_FOLDER covers the path and its subtree. TRUST_PARENT covers the
-//     path's parent and its subtree. The longest matching rule key wins.
-//   - Keys are normalised on read: absolute, symlinks resolved, lowercased on
-//     Windows and macOS.
-//   - An unknown trust level or a file that is not an object is FATAL to
-//     gemini, so atrium never writes one and refuses to edit one.
-//   - `security.folderTrust.enabled` in settings.json defaults to true. Off
-//     trusts everything. GEMINI_CLI_TRUST_WORKSPACE=true|false and
-//     GEMINI_RESTRICTED_MODE=true override the file.
-//   - Sign-in is `security.auth.selectedType`. An API key comes from
-//     GEMINI_API_KEY, a `.env` file, or the OS keychain with
-//     `gemini-credentials.json` as its encrypted fallback. A Google sign-in is
-//     `oauth_creds.json`. `~/.gemini/.env` is read only in a trusted folder.
+//   - Trust is `~/.gemini/trustedFolders.json`, a flat object from a path to TRUST_FOLDER, TRUST_PARENT or
+//     DO_NOT_TRUST. GEMINI_CLI_TRUSTED_FOLDERS_PATH moves the file, GEMINI_CLI_HOME moves the whole `~/.gemini`.
+//   - TRUST_FOLDER covers the path and its subtree. TRUST_PARENT covers the path's parent and its subtree. The longest
+//     matching rule key wins.
+//   - Keys are normalised on read: absolute, symlinks resolved, lowercased on Windows and macOS.
+//   - An unknown trust level or a file that is not an object is fatal to gemini, so atrium never writes one and refuses
+//     to edit one.
+//   - `security.folderTrust.enabled` in settings.json defaults to true. Off trusts everything.
+//     GEMINI_CLI_TRUST_WORKSPACE=true|false and GEMINI_RESTRICTED_MODE=true override the file.
+//   - Sign-in is `security.auth.selectedType`. An API key comes from GEMINI_API_KEY, a `.env` file, or the OS keychain
+//     with `gemini-credentials.json` as its encrypted fallback. A Google sign-in is `oauth_creds.json`.
+//     `~/.gemini/.env` is read only in a trusted folder.
 var Gemini = &Adapter{
 	ID: "gemini", Label: "gemini", Cmds: []string{"gemini"}, Package: "@google/gemini-cli",
 	Checks: []Check{
@@ -367,7 +362,7 @@ func envFileNames(path, name string) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(sc.Text()), "export "))

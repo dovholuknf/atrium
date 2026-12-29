@@ -1,4 +1,4 @@
-// merge: the board shows nothing of the hub merge queue. A red or refused request goes to the orchestrator instead.
+// merge: the board shows nothing of the hub merge queue.
 //
 // Units: mergeStripGone.
 // `units` is what the harness runs, in suite order. Alone: `node scripts/board-tests/merge.js`.

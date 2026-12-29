@@ -6,9 +6,8 @@
   document.addEventListener("click", e => {
     const t = e.target;
     if (!t || !t.closest || t.closest("input, textarea, select, [contenteditable], .xterm")) return;
-    // A key press on a focused control, or a script's .click(), clicks with detail 0 and no pointer, so the last
-    // mouse-down is not its press and the distance from it means nothing. Measuring it ate every Space and Enter
-    // after a mouse click. A selection touching the target still counts.
+    // A key press on a focused control, or a script's .click(), clicks with detail 0 and no pointer, so the distance
+    // from the last mouse-down means nothing. A selection touching the target still counts.
     const fromKey = e.detail === 0;
     let drag = !fromKey && !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > down.slop;
     if (!drag) {

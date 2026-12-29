@@ -25,12 +25,12 @@ func AutoVacuumIncremental(db *sql.DB) (bool, error) {
 func Pragmas(db *sql.DB, fresh bool) error {
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
-		db.Close()
+		_ = db.Close()
 		return fmt.Errorf("PRAGMA busy_timeout = 5000: %w", err)
 	}
 	if fresh {
 		if err := retryExec(db, "PRAGMA auto_vacuum = INCREMENTAL"); err != nil {
-			db.Close()
+			_ = db.Close()
 			return err
 		}
 	}
@@ -40,7 +40,7 @@ func Pragmas(db *sql.DB, fresh bool) error {
 		"PRAGMA synchronous = NORMAL",
 	} {
 		if err := retryExec(db, pragma); err != nil {
-			db.Close()
+			_ = db.Close()
 			return err
 		}
 	}

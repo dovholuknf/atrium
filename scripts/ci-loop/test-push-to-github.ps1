@@ -184,7 +184,7 @@ Invoke-Request 'r7' 'push sqplain' | Out-Null
 Assert ((Origin-Files 'sqplain') -join ',' -eq 'src/c.go') 'squashed main, plain: one commit with only the new file'
 Assert ((Run-Git -C $origin rev-list --count main..sqplain) -eq '1') 'squashed main, plain: one commit over main'
 
-# f-037: a rename left both files on origin.
+# A rename left both files on origin.
 New-Hub 'sqrename' @{ 'src/one.go' = $null; 'src/one_integration.go' = "one`n"; '.github/workflows/ci.yml' = "rn`n" } 'claude/main'
 Write-Pr 'r8'
 Invoke-Request 'r8' 'push sqrename' | Out-Null

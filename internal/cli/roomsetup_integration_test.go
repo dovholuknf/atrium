@@ -92,7 +92,7 @@ func TestRoomSetupPlanLeavesTheRoomDatabaseAsItWas(t *testing.T) {
 	if err := s.SetSetting("git_root", "/somewhere/else"); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	before := dirState(t, dbDir)
 
 	tmp := t.TempDir()
@@ -119,7 +119,7 @@ func TestRoomSettingsSetKeepsTheRunningRoomError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close() // the room is running: it holds its store
+	defer func() { _ = s.Close() }() // the room is running: it holds its store
 	err = roomSettings{db: db}.Set("git_root", filepath.ToSlash(t.TempDir()))
 	if !errors.Is(err, roomspec.ErrRoomRunning) {
 		t.Fatalf("%v", err)

@@ -196,7 +196,7 @@ func liveTrees(room string, cards []CardState) []everyCard {
 	return out
 }
 
-// replace swaps one room's cards for what it just announced, and says whether
+// Replace swaps one room's cards for what it just announced, and says whether
 // that changed the index.
 func (e *everywhere) Replace(room string, cards []CardState) bool {
 	changed := e.swap(room, cards)

@@ -1,18 +1,5 @@
-// The permissions queue at phone width, checked against the real file.
-//
-// Backlog item 11 is answering an approval from a phone. The transport for it
-// already existed: the board is reachable over an overlay and there is a login
-// in front of it. What was missing was that the screen was unusable at 390
-// pixels, and every rule below is one of the ways it was unusable, found by
-// narrowing a window onto a queue with three frozen agents in it.
-//
-// None of this is reachable from a parser. The markup stays valid and the
-// script keeps running with every one of these broken. What breaks is which
-// button your thumb lands on, which is not a thing a test suite normally gets
-// to see, so what is checked here is the SHAPE that makes each failure
-// possible.
-//
-// A rule that fails is not style. It is the bug, back.
+// The permissions queue at phone width. The markup stays valid with every one of these broken, and what breaks is which
+// button a thumb lands on, so the shape of the code is checked here.
 const fs = require("fs");
 
 const html = fs.readFileSync(process.argv[2], "utf8");
@@ -33,14 +20,8 @@ if (!phone) {
     "whole of backlog item 11 and it lives in one block.");
 }
 
-// Rule 1: THE QUESTION ABOVE THE ANSWER.
-//
-// The 900px block sets `.row.perm .actions { order: 1 }` and `.who { order: 2 }`,
-// which is right for a popped-out window: one card, one screen, and the buttons
-// are what you came for. Inherited by a phone it puts `approve once` directly
-// under the header with the command it would approve below the fold, so the
-// first thing reachable by thumb is a decision about something you have not
-// read. The phone block has to put them back.
+// Rule 1: the question above the answer. The 900px block puts the buttons first, for a popped-out window. On a phone
+// that would put `approve once` above the command it approves.
 if (!/\.row\.perm \.who \{[^}]*order:\s*1/.test(phone) ||
     !/\.row\.perm \.actions \{[^}]*order:\s*2/.test(phone)) {
   fail("the phone block does not put `.row.perm .who` at order 1 and `.actions` at " +
@@ -48,11 +29,7 @@ if (!/\.row\.perm \.who \{[^}]*order:\s*1/.test(phone) ||
     "buttons sit ABOVE the command they decide on.");
 }
 
-// Rule 2: A THUMB NEEDS 44 PIXELS.
-//
-// Padding alone did not get there. The four decision buttons measured 42 and
-// the scope chips 37, and these are the controls where pressing the wrong one
-// approves something you meant to block.
+// Rule 2: a thumb needs 44 pixels, and padding alone does not get there.
 for (const sel of [".row.perm .actions button", ".row.perm .hints button"]) {
   const re = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{[^}]*min-height:\\s*44px");
   if (!re.test(phone)) {
@@ -61,16 +38,8 @@ for (const sel of [".row.perm .actions button", ".row.perm .hints button"]) {
   }
 }
 
-// Rule 3: THE COMMAND BOX IS SIZED WHERE IT IS DRAWN.
-//
-// `autosize` sets height from `scrollHeight`, and a DETACHED element reports
-// zero. `permCard` builds a detached card, so autosizing there wrote
-// `height: 2px` inline and left it: every command clipped to whatever
-// `min-height` gave it, forever, with the inline height beating any rule that
-// would have grown it. A six line command showed two.
-//
-// It cost nothing on a desktop, where two lines is most commands, and made the
-// phone unusable, where two lines is none of them.
+// Rule 3: the command box is sized where it is drawn. `autosize` sets height from `scrollHeight`, and a detached
+// element reports zero. `permCard` builds a detached card, so autosizing there clips every command.
 const cardAt = html.indexOf("function permCard(");
 const cardEnd = html.indexOf("\nasync function renderPerms", cardAt);
 const card = cardAt < 0 ? "" : html.slice(cardAt, cardEnd);
@@ -84,17 +53,9 @@ if (!/function sizeCommands\(\)/.test(html)) {
   fail("there is no `sizeCommands`. Something has to grow the command boxes once " +
     "they are in the document, or every command is clipped to two lines.");
 }
-// Three callers, and each answers a different way of being the wrong size: a
-// card that was just added, a card added while the view was hidden (hidden
-// measures as zero exactly like detached), and a window that changed width
-// (rotating a phone rewraps every command, and crossing 480 changes the font
-// size and rewraps them again).
-// Anchored on the DECLARATION, not the name: `switchView` and `renderPerms`
-// are both called from a dozen places, and searching from the first mention
-// measures the distance from some unrelated call site. The call is looked for
-// in the BODY, up to the closing brace at column 0. A fixed window in
-// characters read a one line addition near the top of `switchView` as the call
-// having been removed.
+// Three callers: a card that was just added, a card added while the view was hidden, and a window that changed width.
+// Anchored on the declaration, because `switchView` and `renderPerms` are called from a dozen places. The call is
+// looked for in the body, up to the closing brace at column 0.
 for (const [caller, why] of [
   ["async function renderPerms(", "a newly added card is never measured"],
   ["function switchView(", "a card built while the perms view was hidden stays " +
@@ -113,12 +74,8 @@ if (!/addEventListener\("resize",[^\n]*sizeCommands/.test(html)) {
     "rotating a phone rewraps every command and nothing resizes the box.");
 }
 
-// Rule 4: THE ANNOUNCEMENTS DO NOT BURY THE QUEUE.
-//
-// Measured, not guessed: at 390 pixels a toast carrying a command wrapped to
-// five lines and stood 194px tall, so the cap of three was 582 of an 844 pixel
-// screen, drawn on top of the permissions queue. The queue is the only reason
-// the board is open on a phone at all.
+// Rule 4: the announcements do not bury the queue. At 390 pixels a toast carrying a command stands about 194px tall, so
+// three cover most of the screen.
 if (!/function toastCap\(\) \{ return innerWidth <= PHONE \? 1 : 3; \}/.test(html)) {
   fail("the toast stack is not capped to one at phone width. Three toasts at 390 " +
     "pixels cover 69% of the screen, and what they cover is the queue they are " +
@@ -129,13 +86,7 @@ if (!/-webkit-line-clamp/.test(phone)) {
     "lines at this width, which is what made one toast 194px tall.");
 }
 
-// Rule 5: ONE PHONE WIDTH, DECLARED TWICE, AND THE TWO AGREE.
-//
-// A media query cannot read a constant and `matchMedia` would put the literal
-// back on the script side anyway, so the number exists in both places. Two of
-// them apart is not a crash: it is a toast cap applying at a width where the
-// layout it was written for has not started, which looks like nothing at all
-// until somebody counts toasts on a phone.
+// Rule 5: one phone width, declared twice, and the two agree. A media query cannot read a constant.
 const constAt = /const PHONE = (\d+);/.exec(html);
 if (!constAt) {
   fail("there is no `const PHONE = <n>;` in the board's script.");
@@ -145,18 +96,10 @@ if (!constAt) {
     `phone rules do not.`);
 }
 
-// Rule 6: A TOAST DOES NOT TALK OVER THE ROW IT IS ABOUT.
+// Rule 6: a toast does not talk over the row it is about.
 //
-// `notify` already refuses to raise an operating system notification when you
-// can see the board, on the grounds that the toast has already told you. The
-// same argument one level down: if the request's own row is on screen, with
-// its command and its four buttons, a floating copy of the first 120
-// characters is a panel drawn over the answer.
-//
-// Three-valued on purpose. A missing row is not an absent row: the alerting
-// pass and the repaint are two separate requests, so on the first poll after a
-// reload there is no list yet, and reading that as "not on screen" toasted the
-// card you were looking at on every reload.
+// Three-valued, because a missing row is not an absent row: on the first poll after a reload there is no list yet, and
+// reading that as "not on screen" toasts the card you are looking at.
 if (!/function permShowing\(id\)/.test(html)) {
   fail("there is no `permShowing`. Without it the nag toasts a request whose own " +
     "row is already on screen.");
@@ -175,14 +118,8 @@ if (nagBody.indexOf("permShowing(p.id)") > nagBody.indexOf("nagged[p.id] = slot"
     "spends the minute's one alert on nothing at all.");
 }
 
-// Rule 7: THE SERVICE WORKER'S LAST RESORT EXISTS.
-//
-// A notification button is how this gets answered from a pocket, and the one
-// thing that can go wrong with it is answering a request somebody already
-// answered. That path raises a "too late" notification and then retires it by
-// tag, through a function that was never written: pressing approve on a stale
-// notification threw a ReferenceError inside a worker and put nothing at all
-// on screen, which is the same silence the message exists to prevent.
+// Rule 7: the service worker's last resort exists. Pressing approve on a notification whose request is already answered
+// raises a "too late" notification and then retires it by tag.
 const sw = fs.readFileSync(process.argv[3], "utf8");
 for (const name of (sw.match(/\bawait (\w+)\(/g) || []).map(m => m.slice(6, -1))) {
   if (["sleep", "fetch"].includes(name)) continue;
@@ -193,14 +130,8 @@ for (const name of (sw.match(/\bawait (\w+)\(/g) || []).map(m => m.slice(6, -1))
   }
 }
 
-// Rule 8: THE AUTO SWITCH IS NEVER A BLANK PILL.
-//
-// At narrow width the header's global-auto toggle cannot fit its full phrase
-// (`approving everything, 5m`). Dropping it to `font-size: 0` and nothing else
-// left a coloured dot in an empty pill that said neither what the control was
-// nor whether it was on: the symptom that started the whole responsive pass. The
-// collapse has to leave a word behind, and the word has to answer the state, so
-// both `::after` labels are required.
+// Rule 8: the auto switch is never a blank pill. At narrow width the header's global-auto toggle cannot fit its full
+// phrase, so both `::after` labels must give a word that says whether it is on.
 if (/\.gauto\s*\{[^}]*font-size:\s*0/.test(html)) {
   if (!/\.gauto::after\s*\{[^}]*content:/.test(html) ||
       !/\.gauto\.on::after\s*\{[^}]*content:/.test(html)) {

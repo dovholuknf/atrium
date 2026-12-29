@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // WHICH BRANCHES ARE LANDED, BY WHAT THEY CHANGE, NOT BY WHERE THEY SIT. See docs/fabric/branch-status-design.md, phase 1.
@@ -305,7 +306,7 @@ func (s *Store) branchPass(ctx context.Context, name string, st *branchState) (R
 		res.Branches = append(res.Branches, b)
 	}
 	st.facts, st.sig, st.last, st.own, st.added, st.dirty = facts, sig.String(), res, ownByTip, added, true
-	log.Printf("[hub] branches %s: landed %d, open %d, orphaned %d, room-only %d, %d commits read, %s", logLine(res.Repo),
+	log.Printf("[hub] branches %s: landed %d, open %d, orphaned %d, room-only %d, %d commits read, %s", text.LogLine(res.Repo),
 		res.Counts[BranchLanded], res.Counts[BranchOpen], res.Counts[BranchOrphaned], res.Counts[BranchRoomOnly],
 		len(need), time.Since(started).Round(time.Millisecond))
 	return res, nil
@@ -617,7 +618,7 @@ func (s *Store) buildBranches(name string, e *branchEntry) {
 				}
 				if msg != st.logged {
 					st.logged = msg
-					log.Printf("[hub] branches %s: %s", logLine(name), msg)
+					log.Printf("[hub] branches %s: %s", text.LogLine(name), msg)
 				}
 			}
 			c.mu.Unlock()

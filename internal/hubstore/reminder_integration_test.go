@@ -25,13 +25,13 @@ func TestAReminderSurvivesTheStoreBeingReopened(t *testing.T) {
 	if _, err := s.ReminderAdd(remindAt("alpha~a", now.Add(72*time.Hour))); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 
 	s, err = Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	s.SetClock(func() time.Time { return now })
 	got, err := s.ReminderPendingOf("alpha~a")
 	if err != nil || len(got) != 1 || got[0].Text != "delete the old folder" || !got[0].DueAt.Equal(now.Add(72*time.Hour)) {

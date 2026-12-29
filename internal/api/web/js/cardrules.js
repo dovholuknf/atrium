@@ -19,10 +19,8 @@ const parts = path.split("/").filter(Boolean);
 if (parts.length >= 2) return parts.slice(-2).join("/");
 return parts[0] || "";`;
 
-// A FORGE'S SHORT LABEL AND ITS HOST NAME ARE ONE HOST, and the short label is the canonical form (the hub's git paths and
-// hubrepos.js already say `github`). A checkout kept under `.../github.com/org/repo` and one under `.../github/org/repo` are the
-// same forge, so they group, filter and colour as one. Twin of store.ForgeLabel in Go: the two lists have to agree.
-// Only the heading changes. A URL to the forge still says github.com.
+// A forge's short label and its host name are one host, and the short label is the canonical form. Twin of
+// store.ForgeLabel in Go: the two lists have to agree. A URL to the forge still says github.com.
 const FORGE_HOST_LABELS = { "github.com": "github", "bitbucket.org": "bitbucket", "gitlab.com": "gitlab" };
 function forgeHostLabel(h) {
   const s = String(h == null ? "" : h);
@@ -66,9 +64,8 @@ if (!a) return 1;
 if (!b) return -1;
 return a.localeCompare(b);`;
 
-// THE NAMED RULES, one per entry in the settings dialog's "group by" picker. Plain code, never a stored expression: the board
-// stores only the NAME the operator picked. Each takes a task and returns the group name, "" for no group. `project` is the
-// default rule above and `repo` is the repo alone, without the org.
+// The named rules, one per entry in the settings dialog's "group by" picker. The board stores only the name. Each takes
+// a task and returns the group name, "" for no group. `repo` is the repo without the org.
 const GROUP_RULES = {
   repo: t => {
     const parts = String(t.worktree || "").replace(/\\/g, "/").split("/").filter(Boolean);
@@ -119,10 +116,8 @@ function groupOrderCmp(order, cardsOf) {
   return byName;
 }
 
-// THE GROUP SUBMENUS ("add to group", "remove from group") list names A to Z, whatever order the view keeps them in,
-// and a group made in the last ten minutes wears a "new" tag. A group is only a name in the browser's `groups` list, so
-// when it was made is kept beside it in `made`, a name to epoch milliseconds. A group with no entry there (made before
-// this was recorded, or typed into the settings by hand) is not new.
+// The group submenus list names A to Z, and a group made in the last ten minutes wears a "new" tag. When it was made is
+// kept beside the browser's `groups` list, which holds only names.
 const GROUP_NEW_MS = 10 * 60 * 1000;
 function groupMenuNames(names) {
   return (names || []).slice().sort((a, b) => a.localeCompare(b));
@@ -143,32 +138,30 @@ function isPickableGroup(g) {
   return !s.includes(":") && s !== "pull-request";
 }
 
-// A DOER IS AN AGENT-LAUNCHED SESSION, see the note in js/terminal-list.js. Matched exactly as the daemon's `hasOriginTag` does.
+// A doer is an agent-launched session. Matched exactly as the daemon's `hasOriginTag` does.
 const DOER_TAG = "origin:agent";
 function isDoer(t) {
   return !!(t && Array.isArray(t.tags) &&
     t.tags.some(x => String(x).trim().toLowerCase() === DOER_TAG));
 }
 
-// A SUBAGENT IS A WORKER, the card the launch cap counts: tagged `atrium:subagent` (SubagentTag). A resident an agent launched
-// (a director, the orchestrator) has `origin:agent` and not this, so it is a doer and not a subagent. The quiet rule and the
-// terminals "subagents" hide toggle both key on this one tag, so "subagent" means one thing on the board.
+// A subagent is the card the launch cap counts, tagged `atrium:subagent` (SubagentTag). A resident an agent launched
+// has `origin:agent` and not this, so it is a doer and not a subagent.
 const SUBAGENT_TAG = "atrium:subagent";
 function isSubagent(t) {
   return !!(t && Array.isArray(t.tags) &&
     t.tags.some(x => String(x).trim().toLowerCase() === SUBAGENT_TAG));
 }
 
-// AN INTERVIEW IS NEVER NESTED. A card tagged `atrium:interview` shows in its own tag group, a top row, whoever launched it:
-// the human has to find it, and a fold under its launcher hid it. THE ONE RULE every list that nests a card under the card
-// that launched it asks (terminals `termNest`, stack and board `subagentRollup`).
+// A card tagged `atrium:interview` is never nested, whoever launched it, because the human has to find it. Every list
+// that nests a card under its launcher asks this.
 const INTERVIEW_TAG = "atrium:interview";
 function isInterview(t) {
   return !!(t && Array.isArray(t.tags) &&
     t.tags.some(x => String(x).trim().toLowerCase() === INTERVIEW_TAG));
 }
-// A MINION IS THE THROWAWAY SESSION AN ITEM GETS, tagged `atrium:minion` by the orchestrator's launch (no Go stamps it). It wins
-// over `atrium:director`, which its launch also carries, and an item worker without this tag is not one. Matched exactly.
+// A minion is the throwaway session an item gets, tagged `atrium:minion` by the orchestrator's launch (no Go stamps
+// it). It wins over `atrium:director`, which its launch also carries.
 const MINION_TAG = "atrium:minion";
 function isMinion(t) {
   return !!(t && Array.isArray(t.tags) &&
@@ -182,14 +175,15 @@ function minionShown() { return !!(minionShownFn && minionShownFn()); }
 function cardLeftover(t) { return t && t.status === "done" ? Number(t.report_dirty) || 0 : 0; }
 // A launched card's leftovers are its launcher's to handle, so the human is not asked.
 function cardLeftoverIsHumans(t) { return cardLeftover(t) > 0 && !(t.spawned_by_id || t.spawned_by); }
-// A card HAS SOMETHING FOR THE HUMAN: waiting on them, an open question, a permission, or stuck. Not one whose room is silent.
+// A card has something for the human: waiting on them, an open question, a permission, or stuck. Not one whose room is
+// silent.
 function cardNeedsYou(t) {
   if (!t || t.offline) return false;
   return cardWaiting(t) || cardHasOpenQuestion(t) || t.status === "needs-permission" ||
     (typeof isStuck === "function" && isStuck(t));
 }
-// ONE ANSWER TO "IS THIS CARD LEFT OUT OF EVERY LIST RIGHT NOW". A view filter only: the card list still holds it, so counts
-// and alerts see it. A minion that needs you, or is the attached one, is not hidden.
+// Whether this card is left out of every list right now. A view filter only: counts and alerts still see it. A minion
+// that needs you, or is the attached one, is not hidden.
 function cardHidden(t) {
   if (!isMinion(t) || minionShown() || cardNeedsYou(t)) return false;
   return !(typeof termTask !== "undefined" && termTask && termTask.id === t.id);
@@ -203,39 +197,26 @@ function nestsUnderLauncher(t) {
   return !!t && (isSubagent(t) || !has(DIRECTOR_TAG)) && !isInterview(t) && !has(TOP_LEVEL_TAG);
 }
 
-// The bare card id, with any `room~` tag stripped. Here rather than in js/notify.js because the phone page nests by it
-// too. Mirrors the hub's splitTag in internal/link/rooms.go: the aggregate view tags ids as `room~id` only
-// while MORE THAN ONE room is attached, so one card is `room~id` with two rooms
-// and bare with one. A room dropping (2 -> 1) flips every id at once, and a
-// diff on the raw id reads that as every card arriving. Diffing on the bare id
-// keeps a card's identity across the flip. Card ids are uuids and carry no `~`
-// of their own, so the first `~` is the tag join.
+// The bare card id, without a `room~` tag. Mirrors the hub's splitTag in internal/link/rooms.go. Ids are tagged only
+// while more than one room is attached, so a diff on the raw id reads a room dropping as every card arriving. Card ids
+// carry no `~` of their own.
 function bareId(id) {
   const s = String(id);
   const i = s.indexOf("~");
   return i > 0 ? s.slice(i + 1) : s;
 }
 
-// The room a card lives in, read off the tag the hub writes on its id. The other
-// half of `bareId`: the aggregate view addresses a card as `room~id` while MORE
-// THAN ONE room is attached and serves it bare with one (see the hub's tagFor /
-// splitTag in internal/link/rooms.go), so the tag is present EXACTLY when there
-// is more than one room and telling them apart matters. Answers "" for a bare id,
-// which is one room attached or scoped mode, and the badge that reads this then
-// draws nothing on its own. The tag is the room name, not an id.
+// The room a card lives in, read off the tag the hub writes on its id. Ids are tagged only while more than one room is
+// attached, so this is "" when there is nothing to tell apart. The tag is the room name.
 function roomOf(id) {
   const s = String(id);
   const i = s.indexOf("~");
   return i > 0 ? s.slice(0, i) : "";
 }
 
-// THE CARD THAT LAUNCHED `t`, from `cards`, or null. Every list that nests a child under its launcher asks this one
-// function (terminals `termNest`, stack and board `subagentRollup`, reveal, the usage groups), so a child on another room
-// nests exactly like a same-room one. A launcher on the same room is named by `spawned_by_id`, matched on the bare id.
-// One on ANOTHER room is only known by its handle, `spawned_by` = "name@room" (the hub qualifies it), so that is read as
-// the launcher's wire name (or alias) on the card whose id is tagged `room~`. A bare `spawned_by` is a launcher on the child's
-// own room, which the room did not resolve to an id. `byBare` is an optional prebuilt
-// bare-id index, so a list does not rescan itself for every child.
+// The card that launched `t`, from `cards`, or null. One on the same room is named by `spawned_by_id`, matched on the
+// bare id. One on another room is only known by `spawned_by` = "name@room". A bare `spawned_by` is a launcher on the
+// child's own room. `byBare` is an optional prebuilt index.
 function launcherOf(t, cards, byBare) {
   if (!t) return null;
   let p = null;
@@ -256,12 +237,9 @@ function launcherOf(t, cards, byBare) {
   return p && p !== t ? p : null;
 }
 
-// SPAWNED CARDS FILE UNDER THEIR PARENT, whatever the sort or the grouping. A card that nests under its launcher
-// (`nestsUnderLauncher`) whose launcher is in the list is drawn inside the launcher's row, so it cannot sit beside it under
-// the same name. Done on the sorted list before grouping, so every group mode sees only the top rows and the kids keep the
-// sort's order. A pinned card stays a row of its own because pinning is a deliberate placement. A child whose parent is
-// not in the list, or whose lineage loops, stays a normal row. The desktop terminal list (`termNest`) and the phone list
-// both nest with this, so a card nests the same on each.
+// Spawned cards file under their parent, whatever the sort or grouping. Done on the sorted list before grouping, so the
+// kids keep the sort's order. A pinned card, one whose parent is not in the list, or one whose lineage loops stays a
+// row of its own.
 function cardNest(list) {
   const byBare = new Map(list.map(t => [bareId(t.id), t]));
   const parentOf = t => {
@@ -284,9 +262,8 @@ function cardNest(list) {
   return { kids, nested };
 }
 
-// A launcher and everything it launched sort as one unit, on the first place any card in the group holds in the sorted
-// list. A pinned row keeps its own place, since its order is the one somebody dragged. By name nothing is fresher.
-// `mode` is `cardSortMode`'s answer, `byAge` whether the list is cut by age (no pinned bucket there).
+// A launcher and everything it launched sort as one unit, on the first place any of them holds. A pinned row keeps its
+// own place. `mode` is `cardSortMode`'s answer, and `byAge` is whether the list is cut by age (no pinned bucket there).
 function cardNestOrder(sorted, top, kids, mode, byAge) {
   if (mode !== "started" && mode !== "activity") return top;
   const at = new Map(sorted.map((t, i) => [t.id, i]));
@@ -300,9 +277,9 @@ function cardKidsCount(id, pred, kids) {
   return (kids.get(id) || []).reduce((n, k) => n + (pred(k) ? 1 : 0) + cardKidsCount(k.id, pred, kids), 0);
 }
 
-// A PARENT'S FOLD lives in `atrium.folded` with the group folds, keyed by the bare id so a room-set change keeps it. It
-// records what is NOT as it comes, and what it comes as is the subagents chip's say (`subsOn`): off, a parent comes folded
-// and an entry means expanded; on, it comes expanded and an entry means folded.
+// A parent's fold lives in `atrium.folded`, keyed by the bare id so a room-set change keeps it. It records the
+// exception to the subagents chip (`subsOn`): with the chip off an entry means expanded, and with it on an entry means
+// folded.
 function cardKidsKey(t) { return "kids:" + bareId(t.id); }
 function cardFoldList() {
   try {
@@ -330,15 +307,10 @@ function cardHasOpenQuestion(t) {
   return open || ((t && t.asks_open) || 0) > 0;
 }
 
-// GREY MEANS NOT RUNNING, AND NOTHING ELSE. A card with a live runner that is waiting for the operator is orange, whatever its
-// origin tag says: an agent-launched interview is waiting on a person like any other. The one rule every surface shares
-// (stack, terminals, phone, counts, bell) is `runnerGone`, and a card is grey exactly when it is over or its runner is gone.
-//
-// A runner is gone when the status still says it is alive (running, needs-input, needs-permission) and nothing vouches for it:
-// atrium does not hold its terminal (`supervised`, api.go Supervised), it is not being launched (`starting`), and no process id
-// was reported for the reaper to ask the OS about (`pid`, daemon/reaper.go only files a card dead whose pid is gone, and
-// exempts a waiting card with no pid, because it is quiet and not necessarily gone). A joined terminal has a pid, so it is live.
-// A running card with no pid is given the no-contact window before it counts as gone, since hooks may still be reaching it.
+// Whether the card's runner is gone, which is the only thing grey means. The status says it is alive but nothing
+// vouches for it: atrium does not hold its terminal, it is not being launched, and it has no pid for the reaper to
+// check. A waiting card with no pid is exempt, and a running one with no pid gets the no-contact window, because hooks
+// may still reach it.
 const NO_CONTACT_AFTER_SECONDS = 20 * 60;
 const LIVE_STATUSES = ["running", "needs-input", "needs-permission"];
 function runnerGone(t) {
@@ -352,9 +324,8 @@ function runnerGone(t) {
   if (t.parked_at) return true;
   return t.status !== "running" || cardIdleAge(t) > NO_CONTACT_AFTER_SECONDS;
 }
-// PAUSED IS NOT DEAD. A DEAD card has no agent and cannot be revived. A PAUSED card has no agent running either, but it
-// CAN be resumed: the operator paused it (status `paused`) or it sat idle and was parked (`parked_at`, no process). A
-// paused card is never "ready": ready means a live runner is waiting on you.
+// A dead card has no agent and cannot be revived. A paused card has no agent and can be resumed: status `paused`, or
+// parked (`parked_at`, no process). A paused card is never ready, because ready means a live runner is waiting on you.
 function cardPaused(t) {
   if (!t || t.offline) return false;
   if (t.status === "paused") return true;
@@ -383,8 +354,8 @@ function staleActivity(t) {
   if (t.supervised) return false;
   return t.status === "done";
 }
-// IS THIS SESSION WORKING RIGHT NOW: a live `activity.what` that is not idle, on a card that is not waiting on the operator,
-// not paused, and whose activity is not stale. The board, the stack and the terminals all ask this one function.
+// Whether this session is working right now: a live `activity.what` that is not idle or stale, on a card that is not
+// waiting on the operator and not paused.
 function workingNow(t) {
   const a = t && t.activity;
   return !!(a && a.what && a.what !== "idle" && !a.looks_idle &&
@@ -404,11 +375,8 @@ function cardState(t) {
   return "off";
 }
 
-// WHICH BOARD COLUMN A CARD IS IN. The board's columns follow the state, not the stored
-// status: `needs you` holds a live runner waiting on the operator, `working` a live runner doing or ready to do something,
-// and `done` every card with no agent running (finished, dead, runner gone, parked, paused). A ready card whose runner is
-// gone is done, never needs you. The inbox is the stored status `backlog`. A card on a room that is not answering is
-// `unreachable`, which says nothing about its runner, so it is filed by the status it last had.
+// Which board column a card is in, by its state and not its stored status. A ready card whose runner is gone is done,
+// never needs you. A card on a room that is not answering is filed by the status it last had.
 function boardColumnOf(t) {
   if (!t || t.status === "backlog") return "backlog";
   const s = cardState(t);
@@ -430,10 +398,9 @@ function cardProjectOf(task) {
   try { return String(cardProjectRule(task) ?? ""); } catch (e) { return ""; }
 }
 
-// Seconds since the card last did anything, as of `now`. `last_activity_at` is a fact about the card and is preferred.
-// `idle_seconds` is a count taken when the row was read, so rows read at different times (a list a minute old beside a row an
-// event just replaced) cannot be compared by it. It is the fallback for a card with no stamp, and a card with neither is
-// the quietest there is.
+// Seconds since the card last did anything, as of `now`. `idle_seconds` is a count taken when the row was read, so it
+// cannot compare rows read at different times and is only the fallback for `last_activity_at`. A card with neither is
+// the quietest.
 function cardIdleSeconds(t, now) {
   const at = Date.parse(t && t.last_activity_at);
   // Not clamped: a stamp a little ahead of this clock is still ordered ahead of one a little behind it.
@@ -442,9 +409,8 @@ function cardIdleSeconds(t, now) {
   return Infinity;
 }
 
-// Seconds the card has been waiting for the operator, as of `now`. The daemon makes `wait_seconds` the same way it makes
-// `idle_seconds` (time since a stamp, at the moment the row is serialised), so it goes stale the same way. `waiting_since` is the
-// stamp and is preferred. A card that is not waiting has neither and reads 0.
+// Seconds the card has been waiting for the operator, as of `now`. `waiting_since` is preferred, because `wait_seconds`
+// is counted when the row is read and goes stale. A card that is not waiting reads 0.
 function cardWaitSeconds(t, now) {
   const at = Date.parse(t && t.waiting_since);
   if (!isNaN(at)) return ((now == null ? Date.now() : now) - at) / 1000;
@@ -474,18 +440,14 @@ function cardGroupCmp(a, b) {
   return cardGroupRule ? cardGroupRule(a, b) : String(a).localeCompare(String(b));
 }
 
-// Break sorting ties by creation time, then id, so rows stay in the same
-// order even when polls return them in a different sequence. Both the stack
-// and terminal strip use this.
+// Break sorting ties by creation time, then id, so rows keep their order between polls.
 function cardTieBreak(a, b) {
   return (a.created_at || "").localeCompare(b.created_at || "") ||
     (a.id || "").localeCompare(b.id || "");
 }
 
-// ── THE TERMINAL LIST'S SORT AND GROUP, shared by the desktop strip (js/terminal-list.js, js/board.js) and the phone page
-// (m/js/home.js). One implementation and one stored setting: `atrium.termSort` and the `terms` view of `atrium.grouping`.
-// The settings live in the browser's localStorage, so a phone and a desktop share the keys and the format, and each
-// browser keeps its own values.
+// The terminal list's sort and group, shared by the desktop strip and the phone page (m/js/home.js): `atrium.termSort`
+// and the `terms` view of `atrium.grouping`.
 
 const GROUPING_KEY = "atrium.grouping";
 const GROUPING_DEFAULTS = { on: true, mode: "project", by: "", order: "", orderBy: "", picked: false, label: "title", hues: {}, groups: [], made: {} };
@@ -526,7 +488,7 @@ function cardWriteGrouping(patch, view) {
   }
 }
 
-// ONE WORD FOR THE GROUP PILL ON SHOW: the mode, or "off".
+// The group pill's word: the mode, or "off".
 function cardGroupModeOf(p) {
   return p.on ? (p.mode === "code" || (!p.picked && !!String(p.by || "").trim()) ? "code" : (p.mode || "project")) : "off";
 }
@@ -677,18 +639,16 @@ function cardListSections(cards, p) {
     .map(name => ({ name, cards: by.get(name) }));
 }
 
-// ── the terminal list's show chips, row kinds and cold test ──────────────────────────────────────────────────────────────
-// Shared by the desktop terminal list (js/terminal-list.js) and the phone card list (m/js/home.js), so both list the same cards.
-// The explanations of each rule are with the code that draws the desktop list.
+// The terminal list's show chips, row kinds and cold test, shared by the desktop list and the phone card list, so both
+// list the same cards.
 function termNarrow() {
   return !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
 }
 function termDeviceKey(base) { return termNarrow() ? base + ".mobile" : base; }
 
 const TERM_SHOW_KEY = "atrium.terms.show";
-//   - `minions`: off, the throwaway sessions an item launched are left out of every list (`cardHidden`). On, they are
-//     drawn like any session, with a `minion` chip. It is the debug toggle, and the board and stack read THIS key too,
-//     so there is one switch and not three (`minionShown`, js/cardrules.js).
+// - `minions`: off, the throwaway sessions an item launched are left out of every list (`cardHidden`). On, they are
+// drawn with a `minion` chip. The board and stack read this key too.
 const TERM_CHIPS = ["paused", "dead", "subagents", "minions"];
 
 function termShow() {
@@ -747,20 +707,16 @@ function termEnded(t) {
     (t.status === "done" || t.status === "dead");
 }
 
-// Where a session lives and what it is on, kept apart.
-//
-// `terminalLabel` joins these with a colon and the strip's tree used to take
-// them apart again by splitting on the last one. That is fine until a field
-// carries a colon of its own, and one did: a card launched from a shell had
-// `main:desktop-edge-win` stored as its BRANCH, so the joined label was
-// `github/openziti/desktop-edge-win:main:desktop-edge-win`, the split kept
-// `desktop-edge-win:main` as a path segment, and the card got a heading of its
-// own beside the repo it belongs to.
-//
-// Nothing here validates the branch, deliberately. A branch is whatever git
-// says and atrium does not get to have opinions about it. What this fixes is
-// the round trip: the two halves are handed over as two values, so no amount
-// of punctuation in either can make the reader mistake one for the other.
+// A session quit in a terminal atrium does not hold, less than a day ago. It is listed whatever the chips say, so the
+// person who quit it finds it to resume here.
+const JUST_QUIT_MS = 24 * 3600e3;
+function termJustQuit(t) {
+  return !!t && !!t.outside && !!t.resume_id && !t.offline && !t.supervised && !t.parked_at && !t.archived_at &&
+    (t.status === "done" || t.status === "dead") && Date.now() - Date.parse(t.last_activity_at || "") < JUST_QUIT_MS;
+}
+
+// Where a session lives and what it is on, as two values. `terminalLabel` joins them with a colon, and a branch may
+// carry a colon of its own, so the joined label cannot be split again.
 function terminalParts(task) {
   if (!task) return { where: "", branch: "" };
   const label = terminalLabel(task);
@@ -778,17 +734,21 @@ function isCardHomePath(path) {
   return /\/cards\/[^/]+\/work$/.test(path);
 }
 
+// A repo as a name. One that is a local path (`D:\atrium\projects\atrium`, `/home/me/atrium`) is its last folder.
+function repoNameOf(repo) {
+  const s = String(repo == null ? "" : repo).trim();
+  if (!/^[a-z]:[\\/]|^\\\\|^\/|^~[\\/]/i.test(s)) return s;
+  return s.split(/[\\/]+/).filter(Boolean).pop() || "";
+}
+
 function terminalLabel(task) {
   if (!task) return "";
   const path = String(task.worktree || "").replace(/\\/g, "/").replace(/\/+$/, "");
   const segs = path.split("/").filter(Boolean);
-  // `display_repo` and not `repo`: the daemon resolves an override, then what
-  // the launcher recorded, then a guess read off the path. A card launched
-  // without a repo used to leave this empty, and with nothing to anchor on the
-  // label fell back to the last three path segments. For a worktree kept below
-  // its checkout that is three directories that mean nothing, which the strip
-  // then drew as three nested headings holding one row.
-  const repo = String(task.display_repo || task.repo || "").trim();
+  // `display_repo` and not `repo`: the daemon resolves an override, then what the launcher recorded, then a guess from
+  // the path.
+  // A copy of a local folder records the folder's path as its repo, so only the folder's own name is a repo name.
+  const repo = repoNameOf(task.display_repo || task.repo);
   const branch = String(task.branch || "").trim();
 
   // Last match, not first: a repo called `ziti` under `.../github/openziti/ziti`
@@ -807,14 +767,8 @@ function terminalLabel(task) {
   } else if (isCardHomePath(path)) {
     where = "";
   } else if (segs.length) {
-    // No repo on the card. That happens for a worktree atrium has not been
-    // able to ask git about, and for a directory that is not a checkout at
-    // all.
-    //
-    // The last segment is dropped when it IS the branch, or the name appears
-    // twice: `openziti/ziti/discourse-6036:discourse-6036` reads as two
-    // different things and is one. Dropping it leaves the repo as the last
-    // segment, which is what the branch should hang off.
+    // No repo on the card: a worktree git has not been asked about, or not a checkout at all. The last segment is
+    // dropped when it is the branch, or the name appears twice.
     let tail = segs;
     if (branch && tail[tail.length - 1] === branch) tail = tail.slice(0, -1);
     // Never the drive letter, which is the same on every card and says
@@ -834,15 +788,9 @@ function terminalLabel(task) {
   return task.display_title || "";
 }
 
-// A STABLE colour per room, so sg4 and sgg are told apart at a glance rather than
-// read letter by letter. Hashed from the name the same way `groupHue` colours a
-// project group, then landed on a curated wheel of hues spread far enough apart
-// that two rooms are always tellable, and offset from the group palette so a room
-// chip does not echo the group heading beside it. A given room always gets the
-// same hue and different rooms get different ones, with nothing configured. The
-// chip renders it through `--rhue` and the skin decides the rest, so it stays
-// legible on a paper board and a dark one alike (see `.chip.room` in cards.css).
-// The palette lives inside the function so the strip's harness can lift it whole.
+// A stable colour per room, hashed from the name onto a wheel of well-spaced hues, offset from the group palette. The
+// chip renders it through `--rhue` (see `.chip.room` in cards.css). The palette lives inside the function so the
+// strip's harness can lift it whole.
 function roomHue(name) {
   const hues = [205, 150, 285, 25, 175, 320, 95, 250, 45, 190, 130, 350];
   const s = String(name || "");
@@ -856,9 +804,8 @@ function emptyGroupsOn(view) {
   try { return localStorage.getItem(EMPTY_GROUPS_KEY + "." + view) !== "off"; } catch (e) { return true; }
 }
 
-// Flips one show chip and stores the list. A parent's fold means the opposite on each side of the subagents chip, so the
-// entries written under the other meaning are dropped and every parent starts the way the chip says. `folds` is the
-// fold list to clean, which the board passes as its own migrated read of it.
+// Flips one show chip and stores the list. A parent's fold means the opposite on each side of the subagents chip, so
+// the entries written under the other meaning are dropped. `folds` is the fold list to clean.
 function termShowFlip(id, folds) {
   const on = termShow();
   if (on.has(id)) on.delete(id); else on.add(id);

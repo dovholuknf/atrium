@@ -26,7 +26,7 @@ func fakeSSHD(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() { _ = ln.Close() })
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -34,7 +34,7 @@ func fakeSSHD(t *testing.T) int {
 				return
 			}
 			go func() {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_, _ = io.WriteString(c, "SSH-2.0-fake\r\n")
 				_, _ = io.Copy(c, c)
 				if tc, ok := c.(*net.TCPConn); ok {
@@ -153,7 +153,7 @@ func (s *streamRig) door(room string, headers ...string) (net.Conn, *bufio.Reade
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	s.t.Cleanup(func() { c.Close() })
+	s.t.Cleanup(func() { _ = c.Close() })
 	req := fmt.Sprintf("POST /_hub/ssh/%s HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: %s\r\nX-Atrium-Claim: claude@room-e\r\n",
 		room, addr, StreamUpgrade)
 	for _, h := range headers {
@@ -204,7 +204,7 @@ func TestAnSSHStreamReachesTheRoomsSSHDThroughTheHub(t *testing.T) {
 		t.Fatalf("echo %q, %v", got, err)
 	}
 	// ssh's own shutdown: finish writing and still read to the end.
-	c.(*net.TCPConn).CloseWrite()
+	_ = c.(*net.TCPConn).CloseWrite()
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	if rest, err := io.ReadAll(br); err != nil {
 		t.Fatalf("after the half close: %q, %v", rest, err)
@@ -241,7 +241,7 @@ func TestAnotherRoomOpensAStreamAndIsNamedByItsCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	br := bufio.NewReader(conn)
 	readBanner(t, br, conn)
 	if !s.hasLine("ssh-open", "room-a -> room-d") {
@@ -323,7 +323,7 @@ func TestTurningRemoteAccessOffEndsAnOpenStream(t *testing.T) {
 		t.Fatalf("the stream was still open five seconds after remote access went off: %v", err)
 	}
 	// A real ssh closes when it sees the end. The hub then audits the target as the one that ended it.
-	c.Close()
+	_ = c.Close()
 	// The room knows why it ended it.
 	waitFor(t, 10*time.Second, func() bool {
 		for _, l := range remoteaccess.RecentLog(s.rooms["room-d"].dir, 10) {
@@ -353,7 +353,7 @@ func TestADroppedCallerLosesItsStreamsAndOthersKeepThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer mc.Close()
+	defer func() { _ = mc.Close() }()
 	mbr := bufio.NewReader(mc)
 	readBanner(t, mbr, mc)
 
@@ -401,7 +401,7 @@ func TestASSHDThatDoesNotAnswerIsSaidInWords(t *testing.T) {
 	// A port that was just free.
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	dead := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
+	_ = ln.Close()
 	st := remoteaccess.State{Version: remoteaccess.Version, On: true, Port: dead, From: []string{"hub"}}
 	if err := remoteaccess.Save(s.rooms["room-d"].dir, st); err != nil {
 		t.Fatal(err)
@@ -504,16 +504,20 @@ func TestTheRoomDialsTheAddrItsSwitchNames(t *testing.T) {
 				if err != nil {
 					return
 				}
-				go func() { defer c.Close(); _, _ = io.WriteString(c, "SSH-2.0-fake\r\n"); _, _ = io.Copy(io.Discard, c) }()
+				go func() {
+					defer func() { _ = c.Close() }()
+					_, _ = io.WriteString(c, "SSH-2.0-fake\r\n")
+					_, _ = io.Copy(io.Discard, c)
+				}()
 			}
 		}()
 		port := ln.Addr().(*net.TCPAddr).Port
 		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 		if err != nil {
-			ln.Close()
+			_ = ln.Close()
 			return nil, 0, false
 		}
-		l.Close()
+		_ = l.Close()
 		return ln, port, true
 	}
 
@@ -541,7 +545,7 @@ func TestTheRoomDialsTheAddrItsSwitchNames(t *testing.T) {
 		_, _, resp := s.door("room-d")
 		body := streamBody(t, resp)
 		if resp.StatusCode == http.StatusSwitchingProtocols {
-			ln.Close()
+			_ = ln.Close()
 			continue
 		}
 		if resp.StatusCode != http.StatusBadGateway || !strings.Contains(body, fmt.Sprintf("on 127.0.0.1:%d", port)) {
@@ -549,7 +553,7 @@ func TestTheRoomDialsTheAddrItsSwitchNames(t *testing.T) {
 		}
 		break
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	save("127.0.0.2", port)
 	c, br, resp := s.door("room-d")

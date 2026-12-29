@@ -91,7 +91,7 @@ func appendRaw(t *testing.T, path string, b []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	if _, err := fh.Write(b); err != nil {
 		t.Fatal(err)
 	}

@@ -77,7 +77,7 @@ The hub address is `--url`, then `ATRIUM_HUB_MCP`, then `http://127.0.0.1:7778/_
 | `atrium_merge` | Land your pushed branch on `claude/main` through the hub's merge queue: merged with the sha, red with the failing tests, a conflict, or refused. |
 | `atrium_publish` | Publish a document on the hub, with a stable `/d/<slug>` link that outlives the card. |
 | `atrium_backlog` | The backlog, kept on the hub, so an item filed on one room is seen on every room. |
-| `atrium_remind` | Bring something back to a card later, up to 90 days out: an alert on the board and the phone, and with `wake` the text typed into the card. Kept on the hub. With `when: restart`, one prompt typed into your own card once a restart brings it back. |
+| `atrium_remind` | Bring something back to a card later, up to 90 days out, or on a repeat (`every` such as `30m`, or a 5-field `cron` in the hub's time zone) until cancelled: an alert on the board and the phone, and with `wake` the text typed into the card. Kept on the hub. With `when: restart`, one prompt typed into your own card once a restart brings it back. |
 
 A worker, a card tagged `atrium:subagent` and not a director, gets only the tools it needs to talk, report and
 push: `atrium_peers`, `atrium_say`, `atrium_done`, `atrium_blocked`, `atrium_publish` and `atrium_git_url`. A card

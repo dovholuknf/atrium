@@ -180,7 +180,7 @@ func TestAStderrFileGetsEveryLineUnlessAppendKeptOpenedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer launchd.Close()
+	defer func() { _ = launchd.Close() }()
 	os.Stderr = launchd
 	undo := Setup(dir, "room-a", "")
 	log.Printf("[link] attached to hub h")
@@ -193,7 +193,7 @@ func TestAStderrFileGetsEveryLineUnlessAppendKeptOpenedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer errf.Close()
+	defer func() { _ = errf.Close() }()
 	os.Stderr = errf
 	undo = Setup(dir, "room-a", "")
 	log.Printf("[link] attached again")

@@ -9,9 +9,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/transport"
 )
 
-// `room join --no-run` saves the join and returns, which is what lets a
-// provisioner join over ssh and hand the running to a service. Without the flag
-// the command runs the room and never returns, so a hang here is the failure.
+// A hang here is the failure: without the flag the command runs the room and never returns.
 func TestRoomJoinNoRunSavesAndReturns(t *testing.T) {
 	dir := t.TempDir()
 	tok, err := transport.MintOverlayToken("ziti", "vm1", "atrium-hub", "")

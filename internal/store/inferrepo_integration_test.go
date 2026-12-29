@@ -37,8 +37,7 @@ func TestInferRepoReadsTheRepoOutOfAWorktreePath(t *testing.T) {
 	}
 }
 
-// AN EMPTY ANSWER IS THE SAFE ANSWER. Every caller falls back to what it did
-// before, so a path this does not recognise cannot be made worse by it.
+// An empty answer is the safe answer: every caller then falls back to what it did before.
 func TestInferRepoDeclinesWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	for _, p := range []string{

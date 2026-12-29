@@ -1,17 +1,10 @@
-// Run terminalLabel from the board's own script against the cards on a RUNNING
-// board.
+// Run terminalLabel from the board's own script against the cards on a running board.
 //
 //   node scripts/check-terminal-titles.js
 //
-// Not part of `check-board.sh`, because it needs a daemon. Run it by hand when
-// the naming changes.
-//
-// It exists because the rule cannot be reasoned about from the code: the cases
-// that break it are all in real data. A worktree directory that disagrees with
-// its branch (`.../desktop-edge-win/fix-app-version` on branch
-// `promote-2.11.3.1-and-beta`), a repo whose name matches its org, and a card
-// with no repo at all. Two of those produced a label naming the branch twice,
-// and neither was visible by reading the function.
+// Not part of `check-board.sh`, because it needs a daemon. Run it by hand when the naming changes. Real data has the
+// hard cases: a worktree directory that disagrees with its branch, a repo whose name matches its org, a card with no
+// repo.
 const http = require("http");
 
 // The board's scripts, concatenated in the order the page loads them.

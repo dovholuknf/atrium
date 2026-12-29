@@ -1,8 +1,8 @@
-# Tests for scripts/room-gate.ps1: a room gets ONE permission gate, atrium's own. Needs no ssh, no hub and no room:
+# Tests for scripts/room-gate.ps1: a room gets one permission gate, atrium's own. Needs no ssh, no hub and no room:
 #
 #   pwsh -NoProfile -File scripts/test-room-gate.ps1
 #
-# room-gate.ps1 is RUN here with -Local on a temp .claude folder, so the real ~/.claude is never read or written.
+# room-gate.ps1 is run here with -Local on a temp .claude folder, so the real ~/.claude is never read or written.
 $ErrorActionPreference = 'Stop'
 
 $script:failed = 0

@@ -8,14 +8,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// SettingInputLag is whether this room logs terminal input lag, `on` or `off`.
-// Empty means never set, which is off. See internal/inputlag.
-//
-// A SETTING AND NOT ONLY A VARIABLE, because the variable is read once at start
-// and finding a lag means switching the logging on while the lag is happening.
-// A restart is the one thing that makes the lag go away for a while. The gear
-// writes this through the hub, which keeps its own copy and passes the write to
-// every room, so one checkbox times the browser, the hub and the room together.
+// SettingInputLag is whether this room logs terminal input lag, `on` or `off`. Empty is off. A setting, so it can be
+// switched on without the restart that hides the lag. See internal/inputlag.
 const SettingInputLag = "input_lag_log"
 
 // ApplyInputLag switches the room's logging to what is stored, for a daemon

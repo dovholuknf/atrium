@@ -11,48 +11,23 @@ import (
 	"time"
 )
 
-// A recogniser is a row that turns a URL into a filled-in launch dialog.
+// A recogniser is a row that turns a URL into a filled-in launch dialog: a pattern and a mapping.
 //
-// The same shape as a harness and a source, and the same reason. A harness row
-// says how to start a runner without atrium knowing what claude is. A source
-// row says how to find work without atrium knowing what GitHub is. A
-// recogniser row says what a URL MEANS without atrium knowing what a pull
-// request is.
-//
-// ATRIUM LEARNS NOTHING ABOUT ANY SOURCE SYSTEM. A recogniser is a pattern and
-// a mapping, and whoever wrote the row did the understanding. That is the rule
-// that lets this serve a ticketing system nobody has thought of yet, and it is
-// the rule that keeps the binary from growing a `case "github"`. There is no
-// built-in row: an atrium with an empty recogniser table recognises nothing,
-// which is correct.
-//
-// It also does not learn git. A recogniser produces a PATH, and how that path
-// came into existence is somebody else's business. Where the path does not
-// exist, resolution says so and stops, rather than making one. See
-// docs/runtime/scm-design.md, part one.
+// Atrium itself knows no source system and no git. There is no built-in row, so an empty table recognises nothing. A
+// recogniser produces a path, and resolution stops when that path does not exist. See docs/runtime/scm-design.md, part
+// one.
 
 // Recogniser is one row: a pattern, and the templates it fills in.
 type Recogniser struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	Enabled bool   `json:"enabled"`
-	// Rank orders the table, lowest first, and it is load bearing rather than
-	// cosmetic.
-	//
-	// `.../pull/5/files` and `.../pull/5` are the same pull request, and a
-	// generic "any repo on a known host" pattern will happily swallow both. So
-	// the specific rows have to be asked first, and the shrug at the bottom is
-	// what catches everything else. Ties break on id, so a table where nobody
-	// set a rank is at least stable.
+	// Rank orders the table, lowest first. A specific row has to be asked before a generic one that also matches, such
+	// as "any repo on a known host". Ties break on id.
 	Rank int `json:"rank"`
-	// Pattern is a Go regular expression with named groups. The groups are the
-	// variables every template below can read, plus `url` for the whole match
-	// and whatever a fetch adds.
-	//
-	// The names that matter to a card are `host`, `org` and `repo`: those three
-	// go onto the card as themselves, which is how two forks of one repo stop
-	// landing in the same pile. `num` is the convention for an issue or pull
-	// request number and atrium does nothing with it beyond substitution.
+	// Pattern is a Go regular expression with named groups. The groups are the variables every template below can read,
+	// plus `url` for the whole match and whatever a fetch adds. `host`, `org` and `repo` go onto the card as
+	// themselves. `num` is the convention for an issue or pull request number.
 	Pattern string `json:"pattern"`
 
 	// Every one of these is a template over the captures. Missing variables are
@@ -72,17 +47,9 @@ type Recogniser struct {
 	// topic. Empty is a scratch folder of the card's own. Not a template: the link's text never chooses a repo.
 	DefaultRepo string `json:"default_repo"`
 
-	// Fetch is an OPTIONAL argv that prints more facts as JSON on stdout.
-	//
-	// THIS IS THE WHOLE EXTENSIBILITY STORY AND IT HOLDS NO CREDENTIAL. The
-	// pattern gives you an issue number. Turning that into a title needs an
-	// authenticated network call, and atrium does not make one: it runs a
-	// command the operator wrote, exactly as a source does, and reads what it
-	// printed. `gh` already has a token, in the keyring it already uses.
-	//
-	// The command and its arguments are templated the same way everything else
-	// here is, so `gh issue view {num} --repo {org}/{repo}` is the whole
-	// configuration.
+	// Fetch is an optional argv that prints more facts as JSON on stdout, such as an issue's title. The command holds
+	// its own login, so atrium holds no credential. It and its arguments are templated:
+	// `gh issue view {num} --repo {org}/{repo}`.
 	Fetch     string   `json:"fetch"`
 	FetchArgs []string `json:"fetch_args"`
 	FetchCwd  string   `json:"fetch_cwd"`
@@ -141,11 +108,8 @@ type Resolved struct {
 	FetchDetail string `json:"fetch_detail,omitempty"`
 }
 
-// ErrNoRecogniser is what a URL nothing matches comes back as.
-//
-// An error rather than an empty result, because "no row wanted this" and "a row
-// matched and filled in nothing" are different answers and the caller says
-// different things about them.
+// ErrNoRecogniser is what a URL nothing matches comes back as. It is an error so a caller can tell it from a row that
+// matched and filled in nothing.
 var ErrNoRecogniser = errors.New("no recogniser matches this")
 
 // CheckRecogniser is the save rule without a store: an id, a pattern that compiles, a label. The hub's table holds
@@ -263,22 +227,11 @@ func MatchRecogniserIn(rows []*Recogniser, url string) (*Recogniser, map[string]
 	return nil, nil, ErrNoRecogniser
 }
 
-// placeholder is `{name}` and nothing cleverer.
-//
-// No expressions, no defaults, no filters. A template language grows one
-// feature at a time until it is a programming language nobody can debug inside
-// a text box, and the thing that needs computing already has a place to be
-// computed: the fetch command.
+// placeholder is `{name}` only: no expressions, defaults or filters. The fetch command does any computing.
 var placeholder = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)\}`)
 
-// Fill turns the row's templates into a resolution.
-//
-// UNKNOWN PLACEHOLDERS ARE LEFT STANDING AND REPORTED. The two alternatives are
-// both worse. Blanking `{branch}` turns `feature/{branch}` into `feature/`,
-// which is a directory somebody will create by accident. Failing the whole
-// resolution throws away the five fields that did work because the sixth did
-// not. Leaving the hole visible means the dialog shows exactly what atrium
-// could not work out, next to a field the operator can type into.
+// Fill turns the row's templates into a resolution. An unknown placeholder is left standing and reported: blanking
+// `{branch}` would turn `feature/{branch}` into a real-looking path, and failing would lose the fields that did work.
 func (r *Recogniser) Fill(vars map[string]string) *Resolved {
 	missing := map[string]bool{}
 	fill := func(tmpl string) string {
@@ -330,9 +283,9 @@ func (r *Recogniser) Fill(vars map[string]string) *Resolved {
 	return out
 }
 
-// FillPrompt fills the prompt from the URL's captures only. LINKED TEXT NEVER REACHES A PROMPT: an
-// issue body is written by anybody, and a prompt is what the runner
-// obeys. A placeholder naming a fetched fact becomes "", and anything else stays `{name}`, as Fill leaves it.
+// FillPrompt fills the prompt from the URL's captures only. Fetched text never reaches a prompt, because anybody can
+// write an issue and a runner obeys its prompt. A placeholder naming a fetched fact becomes "", and anything else stays
+// `{name}`, as Fill leaves it.
 func (r *Recogniser) FillPrompt(captures map[string]string, fetched map[string]bool) string {
 	return placeholder.ReplaceAllStringFunc(r.Prompt, func(m string) string {
 		key := m[1 : len(m)-1]
@@ -346,13 +299,11 @@ func (r *Recogniser) FillPrompt(captures map[string]string, fetched map[string]b
 	})
 }
 
-// Resolve is the whole resolution once a fetch has run: the facts merged under the captures, the templates filled,
-// the prompt from the captures alone. The room and the hub both resolve through here, so a link reads the same
-// whichever of them answered.
+// Resolve is the whole resolution once a fetch has run: the facts merged under the captures, the templates filled, the
+// prompt from the captures alone. The room and the hub both resolve through here.
 //
-// THE CAPTURES WIN. Fetched facts come off the network, from a tracker anybody may have written into. The captures
-// came off the URL the operator pasted. A fetch that could redefine `repo` could move `cwd`, so a fact only fills a
-// name the pattern did not capture, and never overwrites one it did.
+// The captures win. Anybody may have written the fetched facts, so a fact only fills a name the pattern did not
+// capture: one that could redefine `repo` could move `cwd`.
 func (r *Recogniser) Resolve(vars, facts map[string]string, fetchErr error) *Resolved {
 	captures := make(map[string]string, len(vars))
 	all := make(map[string]string, len(vars))
@@ -375,16 +326,11 @@ func (r *Recogniser) Resolve(vars, facts map[string]string, fetchErr error) *Res
 	return out
 }
 
-// DescribeCwd says what stat found at the directory the templates named: CwdExists, or the one sentence in Problem.
-// This package looks at no disk, so the caller hands it the stat of whichever machine it is answering for. The room
-// and the hub share it, so the sentence is the same wherever the link was recognised.
-//
-// ATRIUM DOES NOT CREATE THE DIRECTORY. Making a worktree is `gwt`'s job, so a missing one is a sentence naming the
-// path, beside a field the operator can point somewhere else.
+// DescribeCwd says what stat found at the directory the templates named: CwdExists, or one sentence in Problem. The
+// caller passes the stat of the machine it answers for. Atrium does not create the directory.
 func DescribeCwd(out *Resolved, stat func(string) (fs.FileInfo, error)) {
-	// A HOLE IN THE PATH IS ANSWERED BEFORE THE FILESYSTEM IS. A directory still called `.../{branch}` does not exist
-	// for an uninteresting reason, and saying "no such directory" about it sends somebody off to make one with a
-	// brace in its name. Only a hole in the PATH: a `{title}` nothing filled in is named in Missing and stops nothing.
+	// A hole in the path is answered first, because "no such directory" about `.../{branch}` would mislead. A hole in
+	// any other field is named in Missing and stops nothing.
 	if holes := placeholder.FindAllString(out.Cwd, -1); len(holes) > 0 {
 		out.Problem = fmt.Sprintf(
 			"the directory still says %s, because nothing filled it in. "+
@@ -409,16 +355,8 @@ func DescribeCwd(out *Resolved, stat func(string) (fs.FileInfo, error)) {
 	out.Problem = out.Cwd + " is not here yet. make the worktree, then start it"
 }
 
-// FillArgv substitutes into a command and its arguments.
-//
-// Separate from `Fill` because an argv is not a card field: nothing is
-// collapsed to one line, nothing is reported as missing, and an unfilled
-// placeholder is left exactly as written. The command sees `{num}` and says
-// what it thinks of it, which is a better error than atrium guessing.
-//
-// EVERY ARGUMENT STAYS ITS OWN ARGUMENT. Nothing here joins them into a command
-// string, so a repo name with a space in it is one argument rather than a
-// quoting problem for whichever shell got involved.
+// FillArgv substitutes into a command and its arguments. An unfilled placeholder is left as written, so the command
+// itself reports it. Arguments are never joined, so a value with a space stays one argument.
 func FillArgv(cmd string, args []string, vars map[string]string) (string, []string) {
 	sub := func(s string) string {
 		filled := placeholder.ReplaceAllStringFunc(s, func(m string) string {
@@ -440,11 +378,7 @@ func FillArgv(cmd string, args []string, vars map[string]string) (string, []stri
 	return sub(cmd), out
 }
 
-// oneLine keeps a fetched value from turning one field into three.
-//
-// A title fetched from an issue tracker is somebody else's text, and somebody
-// else's text has newlines in it. Every field but the prompt is a single line
-// on a card or a path on a filesystem, and neither survives one.
+// oneLine folds a fetched value onto one line, because a card field or a path cannot hold a newline.
 func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ")

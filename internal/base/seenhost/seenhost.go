@@ -124,6 +124,6 @@ func logFile(line string) {
 	}
 	if f, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
 		fmt.Fprintf(f, "%s %s\n", time.Now().Format(time.RFC3339), line)
-		f.Close()
+		_ = f.Close()
 	}
 }

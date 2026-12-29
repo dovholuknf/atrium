@@ -113,23 +113,8 @@ func (s *Store) ItemLink(id, card, by string) (BacklogItem, error) {
 	if why := CRText("changer", by, backlogByMax, false); why != "" {
 		return BacklogItem{}, refuse(errors.New(why))
 	}
-	var out BacklogItem
-	err := s.tx(func(t *sql.Tx) error {
-		res, err := t.Exec(`UPDATE backlog_item SET status = ?, card = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
-			ItemInProgress, card, ts(s.now()), by, id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(ErrItemNotFound)
-		}
-		out, err = scanItem(t.QueryRow(`SELECT `+itemCols+` FROM backlog_item WHERE id = ?`, id))
-		return err
-	})
-	if errors.Is(err, ErrItemNotFound) {
-		return BacklogItem{}, ErrItemNotFound
-	}
-	return out, err
+	return s.itemUpdate(id, `UPDATE backlog_item SET status = ?, card = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
+		ItemInProgress, card, ts(s.now()), by, id)
 }
 
 // FollowStatus is the item status a card's report brings: done is built, and blocked and incomplete are themselves.
@@ -163,6 +148,9 @@ func (s *Store) ItemFollow(card, report, by string) (BacklogItem, bool, error) {
 		if err != nil {
 			return err
 		}
+		if prior.Status == ItemDone || prior.Status == ItemDropped {
+			return nil
+		}
 		found = true
 		if _, err := t.Exec(`UPDATE backlog_item SET status = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
 			status, ts(s.now()), by, prior.ID); err != nil {
@@ -190,23 +178,8 @@ func (s *Store) ItemResult(id, result, ref, card, by string) (BacklogItem, error
 	if len(clean) > ItemResultMax {
 		clean = clean[:ItemResultMax]
 	}
-	var out BacklogItem
-	err := s.tx(func(t *sql.Tx) error {
-		at := ts(s.now())
-		res, err := t.Exec(`UPDATE backlog_item SET result = ?, result_ref = ?, result_card = ?, result_at = ?,
-			status = CASE WHEN status IN (?, ?) THEN status ELSE ? END, changed_at = ?, changed_by = ? WHERE id = ?`,
-			string(clean), strings.TrimSpace(ref), card, at, ItemDone, ItemDropped, ItemBuilt, at, by, id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return refuse(ErrItemNotFound)
-		}
-		out, err = scanItem(t.QueryRow(`SELECT `+itemCols+` FROM backlog_item WHERE id = ?`, id))
-		return err
-	})
-	if errors.Is(err, ErrItemNotFound) {
-		return BacklogItem{}, ErrItemNotFound
-	}
-	return out, err
+	at := ts(s.now())
+	return s.itemUpdate(id, `UPDATE backlog_item SET result = ?, result_ref = ?, result_card = ?, result_at = ?,
+		status = CASE WHEN status IN (?, ?) THEN status ELSE ? END, changed_at = ?, changed_by = ? WHERE id = ?`,
+		string(clean), strings.TrimSpace(ref), card, at, ItemDone, ItemDropped, ItemBuilt, at, by, id)
 }

@@ -21,13 +21,13 @@ func TestAnOldHubIsToldApartAndNotHeldFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	go func() {
 		c, err := ln.Accept()
 		if err != nil {
 			return
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		br := bufio.NewReader(c)
 		var h hello
 		_ = readJSON(br, &h)
@@ -45,8 +45,8 @@ func TestAnOldHubIsToldApartAndNotHeldFor(t *testing.T) {
 // hub says, or every room would think its hub was old.
 func TestTheRelayKindIsKnown(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	go func() { _ = writeJSON(a, hello{V: Version, Kind: relayKind, Room: "x"}) }()
 	if _, err := hearHello(b, bufio.NewReader(b)); err != nil {
 		t.Fatalf("hearHello refused the relay kind: %v", err)
@@ -57,8 +57,8 @@ func TestTheRelayKindIsKnown(t *testing.T) {
 // does, so a room never reads a new hub as older than cross-room say.
 func TestANewHubsRefusalNamesTheRelay(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	go func() { _ = writeJSON(a, hello{V: Version, Kind: "teleport", Room: "x"}) }()
 	var w welcome
 	done := make(chan struct{})

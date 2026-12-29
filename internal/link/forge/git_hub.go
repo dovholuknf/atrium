@@ -71,7 +71,7 @@ func (p *Service) SetGitSettings(s GitSettings, hubDir string) {
 	p.gitSettings, p.gitDir = s, hubDir
 }
 
-// serveGit answers /_hub/git/{sync,collect,status,init,release,settings,repos,branches,url,walk}. Loopback only, like
+// ServeGit answers /_hub/git/{sync,collect,status,init,release,settings,repos,branches,url,walk}. Loopback only, like
 // the control server, for everything but the list of repos: these start work on a room or on the
 // hub's disk, and an overlay is not an auth layer.
 func (p *Service) ServeGit(w http.ResponseWriter, r *http.Request, sub string) {

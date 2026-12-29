@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // uploadTimer times one board upload through the hub, one line per paste. The id is the browser's, and the room logs
@@ -53,7 +55,7 @@ func timeUpload(w http.ResponseWriter, r *http.Request, t0 time.Time) (http.Resp
 		defer u.mu.Unlock()
 		ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 		log.Printf("[hub upload] id=%s room=%s bytes=%d route=%.0fms conn=%.0fms body-first=%.0fms body-done=%.0fms "+
-			"wrote=%.0fms room-reply=%.0fms total=%.0fms", logLine(id), logLine(room), u.bytes, ms(u.route), ms(u.conn),
+			"wrote=%.0fms room-reply=%.0fms total=%.0fms", text.LogLine(id), text.LogLine(room), u.bytes, ms(u.route), ms(u.conn),
 			ms(u.first), ms(u.eof), ms(u.wrote), ms(u.reply), ms(time.Since(t0)))
 	}
 }

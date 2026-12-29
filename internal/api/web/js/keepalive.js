@@ -1,9 +1,5 @@
-// ── the cache keep-alive, on the board ──────────────────────────────────────
-//
-// An idle Claude card's prompt cache is refreshed shortly before it expires, so
-// coming back to the card costs a cache read rather than a write of its whole
-// context. The daemon does the work. This file draws the switch, the chip and
-// the toast. See docs/runtime/cache-keepalive-design.md.
+// The cache keep-alive, on the board: the switch, the chip and the toast. The daemon does the work. See
+// docs/runtime/cache-keepalive-design.md.
 
 // What each stopped state means, for the chip's tooltip.
 const KEEPALIVE_STOPPED = {
@@ -31,17 +27,8 @@ function keepaliveTime(at) {
   return new Date(at).toLocaleTimeString();
 }
 
-// ── the cache chip ───────────────────────────────────────────────────────────
-//
-// ONE chip on every Claude card, drawn by `keepaliveChip` on the board, the stack
-// row, the terminals list, the attached terminal's header and the phone tray. It is
-// a coloured dot and nothing else, because words there squeezed the title to one
-// letter. The words (is it warm, who keeps it so, until when, and if not, why) are
-// in the tooltip. A card with no `keepalive` is
-// not Claude and draws nothing. See docs/backlog/ui/u-032.md.
-//
-// `kaModel` is the ONE function that decides what a card is. The chip and the
-// summary line both read it, so the two cannot disagree.
+// The cache chip: one coloured dot on every Claude card, with the words in its tooltip. A card with no `keepalive`
+// draws nothing. `kaModel` decides what a card is, for the chip and the summary line.
 
 // What the daemon's `why` means, in one word after "won't refresh:". A why not
 // listed here draws no word and stays in the tooltip.
@@ -108,9 +95,8 @@ function kaSuspendedTip(reason) {
     "clear it with the clear it button under the keep-alive setting";
 }
 
-// What a card's cache is at `now`, or null for a card with no keepalive.
-// `bucket` is what the summary line counts: "kept", "warm" or "cold".
-// `flip` is when its words next change on their own, 0 for never.
+// What a card's cache is at `now`, or null for a card with no keepalive. `bucket` is "kept", "warm" or "cold". `flip`
+// is when its words next change on their own, 0 for never.
 function kaModel(t, now) {
   const k = t && t.keepalive;
   if (!k) return null;
@@ -171,10 +157,8 @@ function kaModel(t, now) {
     if (rawWhy) m.tip.push(rawWhy);
     return m;
   }
-  // Warm and on. A refresh fires only when every gate in the daemon's `decide`
-  // passes, so "next" is promised only for a card that is just waiting for its
-  // time. Any other reason is said as a word instead. The tick is once a minute,
-  // hence the tilde on the inferred time.
+  // Warm and on. "next" is promised only when every gate in the daemon's `decide` passes, and any other reason is said.
+  // The tick is once a minute, hence the tilde.
   const exact = kaWhen(k.next_refresh_at);
   const next = exact || (why === "not due" ? wu - KA_MARGIN_MS : 0);
   const waiting = next > now && (exact || why === "not due");
@@ -234,9 +218,8 @@ function keepaliveChip(t) {
     data-tip="${esc(m.full + ". " + tip)}"><span class="cfull">${esc(m.full)}</span></span>`;
 }
 
-// The snowflake on a card's title when its cache is fully cold, with the chip's own words as its tooltip. It reads
-// `kaModel`, so the chip and the mark cannot disagree. Warm and "no cache yet" draw an empty span, which
-// `kaRepaint` fills when the cache goes cold.
+// The snowflake on a card's title when its cache is cold. It reads `kaModel`, as the chip does. Otherwise an empty
+// span, which `kaRepaint` fills when the cache goes cold.
 function kaTitleMark(t) {
   if (!t || !t.keepalive || over(t) || t.archived_at) return "";
   KA_SEEN.set(t.id, t);
@@ -248,12 +231,8 @@ function kaTitleMark(t) {
   return `<span class="kamark on" data-cid="${esc(t.id)}" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">❄</span>`;
 }
 
-// ── keeping the words true without a fetch ───────────────────────────────────
-//
-// ONE timeout, for the soonest moment a drawn card's words change, re-armed after
-// every repaint. It redraws chips from what they already hold: a label
-// tick, no request. Never an interval. A background tab throttles timers, so a tab
-// that becomes visible repaints too, and so does every card list.
+// Keeps the words true without a fetch. One timeout, for the soonest moment a drawn card's words change, set again
+// after every repaint. A background tab throttles timers, so a tab that becomes visible repaints too.
 
 let kaTimer = 0;
 let kaQueued = false;

@@ -17,18 +17,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The routes a provider answers on.
-//
-// Every refusal in here runs BEFORE any write, and a body carrying a blocked
-// change is refused whole. That is the posture the settings boundary already
-// takes: applying half a request and then reporting a failure is the worst of
-// both, because the caller reads an error and the machine has changed anyway.
-// So a request that turns the worktree toggle off AND renames the root leaves
-// the root exactly where it was.
+// The routes a provider answers on. Every refusal runs before any write, so a refused body changes nothing.
 
-// makeWorktreeDeadline bounds `git worktree add`. Generous, because it can
-// check out a large tree, and bounded, because a command waiting on a
-// credential prompt it will never get would otherwise hold a request forever.
+// makeWorktreeDeadline bounds `git worktree add`, which can check out a large tree or wait on a credential prompt.
 const makeWorktreeDeadline = 3 * time.Minute
 
 func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
@@ -43,13 +34,8 @@ func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"providers": rows})
 }
 
-// saveProvider creates or updates one.
-//
-// Three refusals, in this order, and none of them writes anything:
-//
-//  1. the toggle going OFF while the worktree directory holds something
-//  2. a root that nests inside another provider's root
-//  3. whatever the store itself refuses, which is what is true of the row alone
+// saveProvider creates or updates one. Refused, before any write, when worktrees go off while their directory holds
+// something, or the root nests in another provider's.
 func (s *Server) saveProvider(w http.ResponseWriter, r *http.Request) {
 	var p store.Provider
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&p); err != nil {
@@ -70,8 +56,7 @@ func (s *Server) saveProvider(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// THE TOGGLE GOING OFF IS THE ONLY CASE THAT READS THE FILESYSTEM.
-	// Turning it ON never does, because there is nothing to orphan.
+	// Only turning worktrees off reads the filesystem: turning them on orphans nothing.
 	if had != nil && had.Worktrees && !p.Worktrees {
 		blockers, err := worktreeRootBlockers(had.WorktreeRoot)
 		if err != nil {
@@ -104,12 +89,8 @@ func (s *Server) saveProvider(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, saved)
 }
 
-// deleteProvider removes a provider, and refuses for the same reason the toggle
-// does.
-//
-// Deleting one whose worktree support is on would leave those directories on
-// disk with nothing describing them, which is the identical failure. To delete,
-// turn the toggle off first, which forces the check.
+// deleteProvider removes a provider. Refused while its worktree support is on, or those directories would be described
+// by nothing.
 func (s *Server) deleteProvider(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	p, err := s.st.Provider(name)
@@ -135,8 +116,7 @@ func (s *Server) deleteProvider(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// NO CARD IS TOUCHED. A card's directory is a string a human typed and it
-	// outlives every configuration row that describes it.
+	// No card is touched: its directory outlives the row that describes it.
 	s.Broadcast("providers", map[string]any{"deleted": p.Name})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -166,12 +146,8 @@ func (s *Server) checkWorktrees(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// discoverNow adopts what is under the root.
-//
-// A run that could not read the root answers 200 with its error in the body
-// rather than a failure status, and that is deliberate: nothing went wrong with
-// the REQUEST, and the rows are untouched. The same posture a source takes,
-// where a failed run is reported on its own row and halts nothing.
+// discoverNow adopts what is under the root. A root it could not read is a 200 with the error in the body, since the
+// rows are untouched.
 func (s *Server) discoverNow(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.Provider(r.PathValue("name"))
 	if err != nil {
@@ -207,11 +183,7 @@ func (s *Server) listProviderRepos(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"repos": repos, "orgs": orgs})
 }
 
-// saveProviderRepo adds or updates one row.
-//
-// An org and a repo naming no directory are allowed. Adding a repository is
-// typing two fields, and atrium does not clone, so a row for something not yet
-// on disk is a legitimate thing to hold.
+// saveProviderRepo adds or updates one row. It may name a repo not yet on disk.
 func (s *Server) saveProviderRepo(w http.ResponseWriter, r *http.Request) {
 	var rec store.ProviderRepo
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&rec); err != nil {
@@ -234,9 +206,7 @@ func (s *Server) saveProviderRepo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, one[0])
 }
 
-// forgetProviderRepo is the DELIBERATE removal, and the only thing that ever
-// deletes a row. Discovery never does, which is what makes it safe to run
-// against a root that is temporarily not there.
+// forgetProviderRepo is the only thing that deletes a row. Discovery never does, so it is safe while a root is missing.
 func (s *Server) forgetProviderRepo(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	org, repo := r.URL.Query().Get("org"), r.URL.Query().Get("repo")
@@ -257,15 +227,8 @@ func (s *Server) forgetProviderRepo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// listRepoWorktrees asks git what worktrees a repository already has.
-//
-// SEPARATE FROM THE REPOSITORY LIST, and asked only when one repository is
-// being looked at. The old scan asked every repository at once, eight at a
-// time, because it had to fill a list of all of them: that is a process spawn
-// per repository, and on a root with two hundred it is the difference between a
-// list that appears and a list that arrives. A provider knows the paths without
-// asking git anything, so the only question left is per repository and is asked
-// when somebody opens one.
+// listRepoWorktrees asks git what worktrees one repository has. Apart from the repository list, because it costs a
+// process per repository.
 func (s *Server) listRepoWorktrees(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.Provider(r.PathValue("name"))
 	if err != nil {
@@ -275,9 +238,7 @@ func (s *Server) listRepoWorktrees(w http.ResponseWriter, r *http.Request) {
 	repoPath := store.ProviderPath(p.Root, r.URL.Query().Get("org"), r.URL.Query().Get("repo"))
 	out := worktreesOf(repoPath)
 	if out == nil {
-		// A repository git will not talk about, or one that is not there,
-		// contributes no worktrees. Not an error: the checkout is still a
-		// directory a card can start in, and the picker still offers it.
+		// Not an error: the checkout is still a directory a card can start in.
 		out = []projectWorktree{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"worktrees": out})
@@ -291,25 +252,8 @@ type worktreeRequest struct {
 	Branch string `json:"branch"`
 }
 
-// makeProviderWorktree runs `git worktree add` AS AN ARGV, with no shell.
-//
-// The mechanism this replaces ran an operator-supplied command template through
-// a profile-loading shell, and every one of its four defects is gone with the
-// shell:
-//
-//   - the default template also STARTED A SESSION, so "make" then "start"
-//     started two. `git worktree add` makes a directory and nothing else.
-//   - a template had to be quoted correctly under three different shell
-//     grammars, which is why a branch name had to pass a regular expression
-//     before it was allowed anywhere near one. As argv, a path with a space or
-//     an apostrophe is simply a string.
-//   - the destination had to be read back out of the command's output, because
-//     output is for a person. Atrium chooses the path, so it already knows.
-//   - a repository name needed quoting in a custom template.
-//
-// What is lost: `gwt new` also fetches, writes a ledger entry and seeds a
-// prompt. Somebody who wants those keeps using it in a terminal, and because
-// the worktree lands under the declared root the next discovery adopts it.
+// makeProviderWorktree runs `git worktree add` as an argv, with no shell. Atrium chooses the path from the declared
+// layout.
 func (s *Server) makeProviderWorktree(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.Provider(r.PathValue("name"))
 	if err != nil {
@@ -354,8 +298,7 @@ func (s *Server) makeProviderWorktree(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	// ATRIUM DOES NOT CLONE. A repository that is not there is a sentence, not
-	// a network call.
+	// Atrium does not clone here: a repository that is not there is a refusal.
 	if !isCheckout(filepath.FromSlash(repoPath)) {
 		writeErr(w, http.StatusBadRequest, errors.New(
 			repoPath+" is not a git checkout, so there is nothing to make a worktree of. "+
@@ -363,8 +306,7 @@ func (s *Server) makeProviderWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// ALREADY THERE IS THE ANSWER, NOT AN ERROR. Asked first, so pressing make
-	// twice takes you to the worktree rather than failing.
+	// Already there is the answer, not an error, so pressing make twice works.
 	for _, wt := range worktreesOf(repoPath) {
 		if strings.EqualFold(wt.Branch, branch) {
 			writeJSON(w, http.StatusOK, map[string]any{
@@ -380,19 +322,13 @@ func (s *Server) makeProviderWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := os.Stat(safepath.NoNUL(filepath.FromSlash(dest))); err == nil {
-		// A directory already standing where the worktree would go, which git
-		// itself would refuse with a less useful sentence. Reported rather than
-		// overwritten: see `flattenBranch` for how two branch names can land
-		// here.
+		// Two branch names can land on one directory: see `flattenBranch`.
 		writeErr(w, http.StatusConflict, errors.New(
 			dest+" already exists but is not a worktree of that branch. "+
 				"move it aside, or use a different branch name"))
 		return
 	}
-	// The one directory atrium creates. A provider's ROOT is never created,
-	// because a typo would become a directory and discovery would then report
-	// success over an empty tree. This is somewhere atrium is about to put
-	// something, which is a different act.
+	// A provider's root is never created: a typo would become a directory that discovery calls empty.
 	if err := os.MkdirAll(safepath.NoNUL(filepath.Dir(filepath.FromSlash(dest))), 0o755); err != nil {
 		s.fail(w, err)
 		return
@@ -401,10 +337,8 @@ func (s *Server) makeProviderWorktree(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), makeWorktreeDeadline)
 	defer cancel()
 
-	// WHERE THE BRANCH DOES NOT EXIST, MAKE IT off the repository's own HEAD.
-	// A provider-level default branch is deliberately not a setting: the branch
-	// is a fact about a repository, and two repositories under one root
-	// routinely disagree about main versus master.
+	// A missing branch is made off the repository's own HEAD, since repositories under one root disagree about main and
+	// master.
 	made := !branchExists(ctx, repoPath, branch)
 	add := gitexec.WorktreeAdd{Path: filepath.FromSlash(dest), Commitish: branch}
 	if made {
@@ -447,15 +381,8 @@ func climbs(name string) bool {
 	return false
 }
 
-// flattenBranch turns `feature/thing` into `feature-thing`.
-//
-// Nesting would round-trip more cleanly and git would not mind, but it leaves
-// an empty parent directory behind when a worktree is removed, and an empty
-// directory in the worktree root BLOCKS THE TOGGLE. That would make the
-// feature's own refusal fire on debris the feature created.
-//
-// The cost is a collision between `a/b` and `a-b`, which is rare and which the
-// caller detects and reports rather than silently overwriting.
+// flattenBranch turns `feature/thing` into `feature-thing`, so a removed worktree leaves no empty parent that would
+// block the toggle. The caller reports a collision of `a/b` and `a-b`.
 func flattenBranch(b string) string {
 	b = strings.TrimSpace(b)
 	b = strings.ReplaceAll(b, "\\", "/")

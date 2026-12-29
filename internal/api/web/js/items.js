@@ -1,23 +1,5 @@
-// The items tab: every backlog item the hub holds, from designed to pushed. HUB-ONLY, like the backlog: `/_hub/items` is a 404 on a
-// plain daemon, so the tab shows once the hub probe in rooms.js has found a hub, through `paintItemsTab`.
-// The look is list, detail and blocked, in the board's own tokens: css/items.css.
-//
-// THIS FILE ONLY DRAWS. Where the data comes from is js/items-data.js (`itemsData`), the one file that changes when the hub's
-// step, git and cost routes land. Every number it shows is already an item field, and every dollar is an ESTIMATE from real token
-// counts, with the tokens always beside it.
-//
-// The LIST (docs/ui/items-tab-ux-pass.md): one row per BACKLOG id, its cards folded under it (items-data.js `foldItems`). A line of
-// count chips, a legend, then groups: needs you (the oldest question first), idle, working, queued, finished. A row has the title and
-// its backlog id, an eight-segment bar, and "step 3 of 8 · building". A row that needs you carries the real question, who asked and
-// how long ago, and `answer` opens the answer box on the row itself, so answering is no trip to the detail. Two columns from 1700px.
-// The DETAIL is a page: a click on a row opens it, the crumb or `back` returns. Its timeline is one card per step.
-//
-// The board acts as the human owner: it sends `by: board`, which the hub takes from its own machine only (internal/link/items.go,
-// ownerMayAct). `cancel` is behind a confirm on every item that is not finished.
-//
-// The count on the tab is the items blocked on the human. Live by the hub's `item` event, and polled every 5s while the tab is on
-// screen as a backstop, since an event is not guaranteed to reach a board that was asleep. See docs/changes/items-view.md and
-// docs/changes/item-lifecycle-l6.md.
+// The items tab: every backlog item the hub holds. Hub-only, so the tab shows once rooms.js has found a hub
+// (`paintItemsTab`). This file only draws, and the data comes from js/items-data.js.
 let itemsList = [];
 let itemsStats = null;
 let itemsOpen = null;          // the id whose detail page is open
@@ -454,9 +436,8 @@ function itemQuestionHtml(it) {
     '" data-id="' + id + '">' + (approval ? "send back" : "send") + "</button></div></div>";
 }
 
-// The landed check. `docs.not_said` is a landed feature whose change note says nothing of its
-// docs, and `docs.offer` a landed doc worker's item whose doc item is still open. Neither acts: the offer opens the doc item, and a person
-// closes it. The board remembers a dismissed offer, since the hub does not.
+// The landed check. `docs.not_said` is a landed feature whose change note says nothing of its docs, and `docs.offer` a
+// landed doc item still open. Neither acts. The board remembers a dismissed offer, because the hub does not.
 const ITEMS_DOCS_KEY = "atrium.items.docsOfferDismissed";
 function itemsDocsDismissed() {
   try { return JSON.parse(localStorage.getItem(ITEMS_DOCS_KEY) || "[]"); } catch (e) { return []; }

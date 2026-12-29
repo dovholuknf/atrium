@@ -79,7 +79,7 @@ async function hubReposSection(browser, base) {
     if (!/room-e c-gone/.test(got.branches[1]) || /undefined|null/.test(got.branches[1]) || !/released/.test(got.branches[1]))
       fail("hubRepos: the gone-card released branch is wrong: " + got.branches[1]);
     if (got.released !== 1) fail("hubRepos: released should be marked once, got " + got.released);
-    // THE SWITCHER: Shelf with nothing stored, a click moves it, the arrow keys move it as one radio group, an unknown
+    // The switcher: Shelf with nothing stored, a click moves it, the arrow keys move it as one radio group, an unknown
     // stored value is Shelf, and another window's choice is followed through the storage event.
     const viewNow = () => p.evaluate(() => ({ view: document.getElementById("hubrepos-list").dataset.view, stored: localStorage.getItem("atrium.reposView"),
       checked: [...document.querySelectorAll("#hubrepos-views [role=radio]")].filter(b => b.getAttribute("aria-checked") === "true").map(b => b.dataset.hrview),
@@ -442,10 +442,10 @@ async function hubReposTimelineDotsSection(browser, base) {
   if (!bad) console.log("hubReposTimelineDots ok");
 }
 
-// The repos tab's fifth view, Branches (docs/fabric/branch-status-design.md section 9, phase 2): the fixture's GET
-// /_hub/git/branches, chips with counts, landed folded until asked for, how and kind on the rows, every repository with a
-// choice to narrow it, a hostile branch name drawn as text, state that is this window's and never another's. With
-// HR_SHOTS=<dir> it also saves the view at 2000 and 390, paper and dark.
+// The repos tab's fifth view, Branches (docs/fabric/branch-status-design.md section 9): chips with counts, landed
+// folded until asked for, how and kind on the rows, a choice to narrow the repositories, a hostile branch name drawn as
+// text, and state that is this window's own. With HR_SHOTS=<dir> it also saves the view at 2000 and 390, paper and
+// dark.
 async function hubReposBranchesSection(browser, base) {
   const wasHub = mock.hubMode; mock.hubMode = true;
   const tag = "hubReposBranches";

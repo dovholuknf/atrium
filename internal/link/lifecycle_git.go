@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/deployready"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/hubstore"
@@ -159,16 +160,9 @@ func buildWords(b BuildSeen) string {
 	case b.Commit == "":
 		return "(does not report a build)"
 	case !b.Known:
-		return "(on " + shortSHA(b.Commit) + ", older than the mirror holds)"
+		return "(on " + text.ShortSHA(b.Commit) + ", older than the mirror holds)"
 	}
-	return "(on " + shortSHA(b.Commit) + ")"
-}
-
-func shortSHA(s string) string {
-	if len(s) > 7 {
-		return s[:7]
-	}
-	return s
+	return "(on " + text.ShortSHA(b.Commit) + ")"
 }
 
 // ── reading it ──────────────────────────────────────────

@@ -181,7 +181,7 @@ func carryChanges(from, to, tmp string) ([]string, error) {
 	if _, err := gitIn(from, gitexec.Diff{Revs: []string{"HEAD"}, Binary: true, Output: patch}); err != nil {
 		return nil, err
 	}
-	defer os.Remove(patch)
+	defer func() { _ = os.Remove(patch) }()
 	if fi, err := os.Stat(patch); err == nil && fi.Size() > 0 {
 		if _, err := gitIn(to, gitexec.Apply{Binary: true, Whitespace: "nowarn", Patch: patch}); err != nil {
 			return nil, err
@@ -253,7 +253,7 @@ func copyInside(fromRoot, toRoot, name string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -262,8 +262,8 @@ func copyInside(fromRoot, toRoot, name string) error {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		os.Remove(dst)
+		_ = out.Close()
+		_ = os.Remove(dst)
 		return err
 	}
 	return out.Close()

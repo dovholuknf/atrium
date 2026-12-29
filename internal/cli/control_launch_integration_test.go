@@ -13,9 +13,7 @@ import (
 	"testing"
 )
 
-// The stdio atrium_launch takes the launch options and warns, as the hub's does,
-// when the room hands back a card that does not carry them. The sentence comes
-// from internal/link so the two cannot drift.
+// The sentence comes from internal/link, so the two servers cannot drift.
 func TestStdioLaunchWarnsWhenARoomDropsItsOptions(t *testing.T) {
 	echo := true
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

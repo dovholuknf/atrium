@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
@@ -320,12 +321,6 @@ func packIssues(ctx context.Context, f *wire.RoomSetup, tip func(ctx context.Con
 	if !f.PacksKnown {
 		return nil
 	}
-	short := func(c string) string {
-		if len(c) > 7 {
-			return c[:7]
-		}
-		return c
-	}
 	if len(f.Packs) == 0 {
 		if hubNames && slices.Contains(f.Runners, "claude") {
 			return []wire.SetupIssue{{Kind: "pack", Text: "no agent pack installed. run atrium room setup --apply"}}
@@ -339,7 +334,7 @@ func packIssues(ctx context.Context, f *wire.RoomSetup, tip func(ctx context.Con
 			continue
 		}
 		out = append(out, wire.SetupIssue{Kind: "pack",
-			Text: fmt.Sprintf("agent pack %s, hub has %s", short(pk.Commit), short(want))})
+			Text: fmt.Sprintf("agent pack %s, hub has %s", text.ShortSHA(pk.Commit), text.ShortSHA(want))})
 	}
 	return out
 }

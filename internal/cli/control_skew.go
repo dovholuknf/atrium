@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/api"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // buildID is what `/v1/health` says about a build: the code fingerprint with the board left out, and the commit.
@@ -17,11 +18,8 @@ type buildID struct {
 	Commit string
 }
 
-// controlSkewNote says, in plain words, that the control exe is not the build its room runs. It answers "" when
-// the two match or either side does not say what it is, so a dev build never warns.
-//
-// The tool schemas this server advertises are compiled in, and nothing updates an installed copy on its own, so
-// an old one silently lacks every parameter added since.
+// controlSkewNote says that the control exe is not the build its room runs, since an old one lacks newer tool
+// parameters. "" when they match or either is unknown.
 func controlSkewNote(own, room buildID) string {
 	switch {
 	case own.Code != "" && room.Code != "":
@@ -44,10 +42,7 @@ func shortCommit(c string) string {
 	if c == "" {
 		return "unknown commit"
 	}
-	if len(c) > 12 {
-		c = c[:12]
-	}
-	return c
+	return text.Shorten(c, 12)
 }
 
 // warnIfControlOlderThanRoom asks the local room once and writes the note to w, which is stderr: stdout is the MCP

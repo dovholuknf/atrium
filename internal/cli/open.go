@@ -15,23 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Handing atrium a URL.
-//
-// The counterpart to `atrium launch`, and the inversion is the same one. Launch
-// says "here is a directory I have already prepared". This says "here is a link,
-// work out what it is", and the working out is a row in a table somebody wrote
-// rather than anything in this binary.
-//
-// IT OPENS THE LINK. `POST /v1/open` makes the worktree, the review and the card
-// in one call, or answers the card the link already has, and this prints where
-// the card is. The same verb the board's paste and ctrl-alt-r call. See
-// internal/api/open.go.
-//
-// `--show` is the old print and starts nothing. Writing a recogniser is a loop
-// of paste, look, adjust the template, and a verb that opened a card every time
-// round that loop would be unusable. A link the verb does not open (a bare repo
-// page) is shown the same way, and `--start` launches it from what it resolved
-// to, as before.
+// `atrium open <url>` hands atrium a link, and `POST /v1/open` makes the worktree, the review and the card.
 
 type openOpts struct {
 	boardURL string
@@ -62,16 +46,7 @@ func newOpen() *cobra.Command {
 			"loop for writing a recogniser. A link that names no piece of work (a repo page) is shown the same " +
 			"way, and --start launches it from what it resolved to. No directory is created for one of those.",
 		Args: cobra.MaximumNArgs(1),
-		// The flag list is not the answer to "nothing recognises this url".
-		//
-		// Cobra prints usage on any error a RunE returns, which is right when
-		// the mistake was in how the command was typed. The commonest failure
-		// here is not that: it is a url no row wants yet, which is a fact about
-		// the table and gets buried under twelve lines about flags.
-		//
-		// Errors too, because `Execute` already prints them with the `atrium:`
-		// prefix and cobra printing its own copy first says the same sentence
-		// twice.
+		// The commonest failure is a url no row wants, which usage text would bury. `Execute` prints the error itself.
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -204,7 +179,9 @@ func openLink(link string, o openOpts) error {
 		return fmt.Errorf("could not read the response: %w", err)
 	}
 	if o.asJSON {
-		os.Stdout.Write(raw)
+		if _, err := os.Stdout.Write(raw); err != nil {
+			return err
+		}
 		fmt.Println()
 	} else {
 		printOpened(board, got)
@@ -258,7 +235,7 @@ func printOpened(board string, o opened) {
 	row("worktree", o.Worktree)
 	row("review", o.PR)
 	row("board", strings.TrimRight(board, "/")+"/#term="+url.QueryEscape(o.Card))
-	w.Flush()
+	_ = w.Flush()
 }
 
 // showURL prints what the recogniser table made of a url, and launches it with --start.
@@ -295,7 +272,9 @@ func showURL(url string, o openOpts) error {
 		return fmt.Errorf("could not read the response: %w", err)
 	}
 	if o.asJSON {
-		os.Stdout.Write(raw)
+		if _, err := os.Stdout.Write(raw); err != nil {
+			return err
+		}
 		fmt.Println()
 		return nil
 	}
@@ -303,10 +282,7 @@ func showURL(url string, o openOpts) error {
 	if !o.start {
 		return nil
 	}
-	// REFUSED RATHER THAN CREATED. Atrium does not make the directory, and a
-	// launch into one that is not there fails inside the daemon with a message
-	// about a path it resolved itself. Saying it here names the recogniser that
-	// asked for it.
+	// Refused here, to name the recogniser that asked for the directory. Atrium does not make it.
 	if !got.CwdExists {
 		return fmt.Errorf("not starting: %s", got.Problem)
 	}
@@ -316,10 +292,7 @@ func showURL(url string, o openOpts) error {
 		source: got.Kind, itemURL: got.URL,
 		repo: got.Repo, org: got.Org, host: got.Host, branch: got.Branch,
 		window: got.Window, theme: got.Theme,
-		// A URL pasted twice is one piece of work. Handing the card back is
-		// what a script wants and what a person pasting the same link again
-		// meant, and it is the difference between this and two runners writing
-		// to one worktree.
+		// A URL pasted twice is one piece of work, or two runners would write to one worktree.
 		ifRunning: "skip",
 	})
 }
@@ -342,7 +315,7 @@ func printResolution(r resolution) {
 	row("window", r.Window)
 	row("theme", r.Theme)
 	row("kind", r.Kind)
-	w.Flush()
+	_ = w.Flush()
 
 	if strings.TrimSpace(r.Prompt) != "" {
 		fmt.Printf("\nfirst instruction:\n%s\n", indentBlock(r.Prompt))

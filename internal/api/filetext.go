@@ -14,39 +14,16 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Reading a file as text, and writing it back.
-//
-// The counterpart to download, for the case where you want to change one line
-// rather than fetch the whole thing: a TODO, a note, a config the agent got
-// nearly right. Over an overlay there is no other way to do it at all, because
-// the file is on the daemon's machine and `files/open` starts an editor there,
-// where nobody is sitting.
-//
-// **A write carries the hash of what was read, and the daemon refuses if the
-// file has moved on.** This is the one thing that makes editing a file an agent
-// is also editing safe to offer. Without it a save is last-write-wins against
-// something working at machine speed, and the loss is silent: the agent's edit
-// is simply gone and nothing anywhere says so. `docs/backlog.md` names this as
-// worth having with or without an editor, and it is.
-//
-// Optimistic, not a lock. Nothing is held, nothing has to be released, and a
-// session that crashes mid-edit blocks nobody. A refused write hands back the
-// current content and its hash, so the answer to a conflict is to look at what
-// changed rather than to be told to try again.
+// Reading a file as text, and writing it back. A write carries the hash of what was read and is refused if the file has
+// moved on, with the current content, so an agent's edit is never lost silently.
 
-// maxTextBytes is how large a file this will read.
-//
-// A text box is the wrong tool past this, and a browser that has to hold a
-// hundred megabytes of string is a browser that stops responding. Download
-// exists for everything else and has no such limit.
+// maxTextBytes is how large a file this will read. Download has no such limit.
 const maxTextBytes = 2 << 20 // 2 MiB
 
 type textOut struct {
 	Path string `json:"path"`
 	Text string `json:"text"`
-	// Hash is what a later write must quote back. Of the BYTES ON DISK, so a
-	// caller cannot compute it from the text after transforming line endings
-	// and get a different answer.
+	// Hash is what a later write must quote back, of the bytes on disk, before line endings change.
 	Hash string `json:"hash"`
 	// Eol is what the file used, so a write can put back what it found rather
 	// than imposing the platform's own.
@@ -75,9 +52,7 @@ func (s *Server) readText(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, safepath.ErrOutside)
 		return
 	}
-	// Refused rather than mangled. Handing a binary to a text box produces a
-	// string that cannot round trip, and saving it destroys the file with no
-	// error anywhere.
+	// Refused: a binary cannot round trip through a text box, and saving it would destroy the file.
 	if !utf8.Valid(raw) {
 		writeErr(w, http.StatusBadRequest, errors.New(
 			"that file is not text. download it instead"))
@@ -90,9 +65,7 @@ func (s *Server) readText(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, textOut{
 		Path: filepath.ToSlash(full),
-		// Normalised on the way out so the browser sees one kind of line, and
-		// put back on the way in. A textarea rewrites line endings whatever
-		// arrives, so a file would silently change ending on the first save.
+		// Normalised here and put back on the way in, because a textarea rewrites line endings.
 		Text: strings.ReplaceAll(string(raw), "\r\n", "\n"),
 		Hash: hashOf(raw),
 		Eol:  eol,
@@ -146,9 +119,7 @@ func (s *Server) writeText(w http.ResponseWriter, r *http.Request) {
 	if body.Eol == "\r\n" {
 		out = strings.ReplaceAll(strings.ReplaceAll(out, "\r\n", "\n"), "\n", "\r\n")
 	}
-	// Written in place rather than through a temp file and a rename. A rename
-	// would break a symlink the operator put there on purpose, and the file is
-	// already inside the card by the time this runs.
+	// Written in place: a rename would break a symlink the operator put there.
 	if err := os.WriteFile(full, []byte(out), 0o644); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -159,15 +130,7 @@ func (s *Server) writeText(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// deleteFiles removes the selected files.
-//
-// FILES ONLY. A directory is refused rather than removed recursively: losing a
-// tree to one press in a file picker is not a risk worth carrying for a
-// convenience nobody asked for, and `rm` is one terminal away for the times it
-// is genuinely wanted.
-//
-// Each path is resolved through `internal/safepath` on its own, so a selection
-// cannot smuggle one past the check by being long.
+// deleteFiles removes the selected files, each contained on its own. A directory is refused.
 func (s *Server) deleteFiles(w http.ResponseWriter, r *http.Request) {
 	task, err := s.st.Get(r.PathValue("id"))
 	if err != nil {
@@ -220,11 +183,8 @@ func (s *Server) deleteFiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": gone})
 }
 
-// resolveCardFile turns `?path=` into a real path inside this card, or answers
-// and reports that it did not.
-//
-// The same rule every file endpoint follows: one answer for outside and for
-// missing, so this is not an oracle for what is on the machine.
+// resolveCardFile turns `?path=` into a real path inside this card, or answers and reports that it did not. One answer
+// for outside and for missing.
 func (s *Server) resolveCardFile(w http.ResponseWriter, r *http.Request) (string, bool) {
 	task, err := s.st.Get(r.PathValue("id"))
 	if err != nil {

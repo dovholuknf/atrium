@@ -1,11 +1,9 @@
 // Package remoteaccess is a room's switch for letting its own sshd be reached through the hub, the file
-// `remote_access.json` beside the room's key.
+// `remote_access.json` beside the room's key. It says whether the sshd (127.0.0.1, one port) may be reached over the
+// link, and by whom. It holds no credential: the login is sshd's own.
 //
-// ATRIUM CARRIES BYTES AND HOLDS NO CREDENTIAL. This file says whether the room's own sshd (127.0.0.1, one port) may
-// be reached over the link, and by whom. The login is sshd's own.
-//
-// ONLY THE CLI ON THE ROOM'S MACHINE WRITES IT. Nothing on the link, the agent listener, the room's api or its board
-// calls Save. The room reads it at every stream open, and the environment can only turn it off.
+// Only the CLI on the room's machine writes it. The room reads it at every stream open, and the environment can only
+// turn it off.
 package remoteaccess
 
 import (
@@ -41,14 +39,6 @@ const (
 
 // DefaultUser is the login other rooms use when the room has not said otherwise.
 const DefaultUser = "claude"
-
-// LoginUser is the account other rooms log in as.
-func (s State) LoginUser() string {
-	if s.User == "" {
-		return DefaultUser
-	}
-	return s.User
-}
 
 var userRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
 

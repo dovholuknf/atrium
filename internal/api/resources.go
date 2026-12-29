@@ -11,14 +11,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
-// A CARD'S INVENTORY, READ AND MEASURED. Item
-// r-card-inventory. The table is store/resources.go. The open verb writes it (open.go), and finish frees it.
-//
-//	GET  /v1/tasks/{id}/resources          the rows, and the card's disk
-//	POST /v1/tasks/{id}/resources/measure  measure the sizes now, then the same answer
-//
-// SIZES ARE MEASURED ON ASK, and after an open, never on a timer. A worktree and a dir are their directory, and a
-// review is its run folder. The card's disk is the sum over its live rows.
+// A card's inventory, read and measured. Sizes are measured on ask and after an open, never on a timer.
 
 // measureWait bounds one measure of a card. A huge tree is reported as far as the walk got.
 const measureWait = 30 * time.Second

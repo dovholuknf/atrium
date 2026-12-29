@@ -25,12 +25,16 @@ func TestASecondHolderIsRefusedWithThePidOfTheFirst(t *testing.T) {
 	if !strings.Contains(err.Error(), "store held by another process, pid "+strconv.Itoa(os.Getpid())) {
 		t.Fatalf("message: %v", err)
 	}
-	first.Release()
+	if err := first.Release(); err != nil {
+		t.Fatal(err)
+	}
 	again, err := Acquire(db)
 	if err != nil {
 		t.Fatalf("after release: %v", err)
 	}
-	again.Release()
+	if err := again.Release(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // A holder that crashed leaves its sidecar, pid and all, and the operating system has already let go of the lock.
@@ -43,5 +47,7 @@ func TestALockFileLeftBehindByACrashDoesNotBlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a stale sidecar blocked a restart: %v", err)
 	}
-	l.Release()
+	if err := l.Release(); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -20,20 +20,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 )
 
-// A stdio relay in front of the hub's HTTP control MCP.
-//
-// WHY. Claude Code connects an HTTP MCP server once. When the hub goes down, every
-// live runner keeps running (the pty host holds them) but its atrium-control tools
-// fail with ECONNREFUSED for the rest of the session, because Claude Code never
-// redials. A stdio server is the one transport it keeps for the life of the
-// session, so this process holds the stdio side and redials the hub per request
-// with backoff. A hub restart then costs a slow tool call, not a dead session.
-//
-// WHAT IT IS NOT. It does not interpret MCP. The hub's control server is stateless
-// (every POST is read on its own), so each line in is one POST and each message
-// back is one line out. It adds X-Atrium-Agent and X-Atrium-Room from the
-// environment atrium sets in every session, which is what the HTTP config's
-// `${ATRIUM_AGENT_NAME}` did.
+// A stdio relay in front of the hub's HTTP control MCP. Claude Code never redials an HTTP server, so after a hub
+// restart its tools would fail for the rest of the session. A stdio server stays, and this redials.
 
 const defaultRelayURL = "http://127.0.0.1:7778/_hub/mcp"
 
@@ -252,9 +240,8 @@ func (r *mcpRelay) once(ctx context.Context, msg []byte) (retry bool, err error)
 	return false, nil
 }
 
-// toolsChanged records the hub's tools fingerprint and says whether it differs from the last one seen. The first one
-// is no change: Claude Code has just listed them. A hub from before the fingerprint sends none, so the first one after
-// it is a change: that is a deploy.
+// toolsChanged records the hub's tools fingerprint and says whether it differs from the last. The first is no change,
+// unless a hub that sent none came before it.
 func (r *mcpRelay) toolsChanged(fp string) bool {
 	r.smu.Lock()
 	defer r.smu.Unlock()

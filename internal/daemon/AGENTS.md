@@ -82,8 +82,8 @@ close of a Windows handle is not a Go panic: the process disappears with no outp
 process; the agent loop IS the IPC.
 
 The peer bus types only into a terminal atrium owns. One session messaging another is typed when the target's
-terminal is free, and queued and delivered by a hook when it is not. `peers.go` says why at length: the pty is
-shared, so the question is contention, which `runner.howBusy` answers.
+terminal is free, and queued and delivered by a hook when it is not. The pty is shared with the operator, so the gate
+(`peerGateOpen` in `supervisor.go`) never types into a part written line.
 
 **A lent session is the agent's terminal and never the card's shell.** `overlay_guest.go` is an allowlist, and
 the hazard it did not catch on its own is a route that grows a parameter: `<id>/attach` was already allowed when

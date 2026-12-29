@@ -1,9 +1,5 @@
-# Copy the atrium binary to sgg over the existing SSH path. Idempotent.
-#
-# sgg is Windows amd64, same as SG4, so the binary built here runs there with no
-# cross-compile. This only stages the file. It starts nothing on sgg and opens
-# no ports. Bringing the room up is bringup-sgg.md, and it needs an overlay
-# client on sgg first (see that file).
+# Copy the atrium binary to sgg over ssh. Idempotent. It starts nothing on sgg and opens no ports. Bringing the room up
+# is bringup-sgg.md.
 #
 #     pwsh -File scripts\sgg\stage-sgg.ps1
 
@@ -16,9 +12,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-# Use Windows OpenSSH explicitly. On this box `scp` on PATH is the msys64 build,
-# which shells out to `/usr/bin/ssh` and cannot talk to a Windows remote. ssh and
-# scp have to be the same family, so both are pinned to System32\OpenSSH.
+# Windows OpenSSH explicitly, because an msys64 `scp` on PATH shells out to `/usr/bin/ssh` and cannot talk to a Windows
+# remote.
 $sshExe = "$env:WINDIR\System32\OpenSSH\ssh.exe"
 $scpExe = "$env:WINDIR\System32\OpenSSH\scp.exe"
 if (-not (Test-Path $sshExe)) { $sshExe = 'ssh' }

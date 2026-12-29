@@ -111,10 +111,8 @@ func TestAllowedSwapExeRefusesAJunctionOutOfHome(t *testing.T) {
 	}
 }
 
-// A room detach started through WMI runs under cmd's `>>`, which holds room.log for reading only. Each generation
-// restarts into the next as sg4 does: the room spawns its restarter, exits, and the restarter starts the next room
-// under cmd into room.log. Two restarts in a row is the case that failed. cmd is started directly, since WMI is
-// refused to some users and the share mode is cmd's.
+// A room started through WMI runs under cmd's `>>`, which holds room.log for reading only. Two restarts in a row,
+// because the second is the one that can fail. cmd is started directly, since WMI is refused to some users.
 func TestRestartIntoTwiceFromARoomUnderCmd(t *testing.T) {
 	dir := t.TempDir()
 	roomLog, chain := filepath.Join(dir, "room.log"), filepath.Join(dir, "chain.txt")

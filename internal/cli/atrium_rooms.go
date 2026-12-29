@@ -15,24 +15,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium rooms ...`: the inventory, from a terminal.
-//
-// ── why these run beside a hub rather than through it ────
-//
-// Every one of these opens the hub's store directly, including while a hub is
-// running on it. SQLite in WAL mode is built for that, and the alternative
-// would be an API on the hub that these commands call, which is a second way in
-// to guard and a reason the commands stop working the moment the hub is down.
-//
-// Adding a room to a hub that is not running is a thing somebody will do, and
-// it has to work.
-//
-// ── and why they exist at all when the board is coming ───
-//
-// The board grows this list next (item 3 in docs/fabric/hub-decisions.md). These come
-// first because every later piece needs a room to exist before it can be shown,
-// and because a hub that can only be set up through its own web page is a hub
-// nobody can script.
+// `atrium rooms ...`: the inventory, from a terminal. These open the hub's store directly, which WAL allows beside a
+// running hub, so they work with the hub down.
 
 func hubRoomsCmd(use, prefix string) *cobra.Command {
 	var hub string
@@ -50,18 +34,14 @@ func hubRoomsCmd(use, prefix string) *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&hub, "hub", "", "the hub's board address, when it is not the default")
-	c.AddCommand(roomAddCmd(prefix), roomApproveCmd(prefix), roomListCmd(prefix), roomTokenCmd(prefix), roomMarkCmd(prefix), roomAwayCmd(prefix),
+	c.AddCommand(roomAddCmd(prefix), roomApproveCmd(prefix), roomListCmd(prefix), roomTokenCmd(prefix), roomMarkCmd(prefix), roomAwayCmd(prefix), roomDrainCmd(prefix),
 		roomRemoveCmd(prefix), roomLogCmd(prefix), roomLegacyCmd(prefix), roomGitCmd(prefix),
 		roomSpecCmd(prefix), roomLockCmd(prefix), roomPackCmd(prefix), roomTransportsCmd(prefix), roomTransportCmd(prefix), roomRetireShareCmd(prefix))
 	return c
 }
 
-// roomLegacyCmd is the switch for the old, certificate-less overlay link.
-//
-// NEVER FLIPPED BY ANYTHING BUT THIS COMMAND. A hub upgrade leaves the old path
-// on, so no room loses its link by surprise, and the operator turns it off after
-// `atrium rooms log` has shown that nobody is still attaching with a `room-unproven`
-// line. Reversible in one command: `allow` lets those rooms straight back in.
+// roomLegacyCmd is the switch for the old, certificate-less overlay link. Only this command flips it, so an upgrade
+// cuts no room off.
 func roomLegacyCmd(prefix string) *cobra.Command {
 	var f hubStoreFlags
 	c := &cobra.Command{
@@ -81,7 +61,7 @@ func roomLegacyCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			out := cmd.OutOrStdout()
 
 			if len(args) == 0 {
@@ -115,16 +95,7 @@ func roomLegacyCmd(prefix string) *cobra.Command {
 	return c
 }
 
-// roomLogCmd is what makes wholesale replacement answerable.
-//
-// A room coming back replaces everything the hub was holding for it, which is
-// the right rule and is also the one that can quietly lose something a person
-// remembers seeing. This is where "I am sure there was a card there" stops
-// being an argument and becomes a lookup.
-//
-// It outlives its subject. Forcing out a machine that is never coming back
-// removes the room and leaves this, because the record of having done that is
-// exactly what somebody wants afterwards.
+// roomLogCmd shows what happened to a room and its cards. The log outlives the room.
 func roomLogCmd(prefix string) *cobra.Command {
 	var f hubStoreFlags
 	var limit int
@@ -137,14 +108,11 @@ func roomLogCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 
 			var entries []hubstore.Entry
 			if len(args) == 1 {
-				// BY NAME, NOT BY LOOKING THE ROOM UP FIRST. Resolving the name
-				// through the room list would mean this command stops working
-				// at exactly the moment it is most wanted: after the room was
-				// forced out and somebody is asking what happened to it.
+				// By name, because the room may already be gone from the list.
 				entries, err = store.AuditByName(args[0], limit)
 			} else {
 				entries, err = store.Audit(limit)
@@ -190,17 +158,8 @@ func (f *hubStoreFlags) bind(c *cobra.Command, prefix string) {
 	c.Flags().StringVar(&f.db, prefix+"db", "", "the hub's own store (default: under --"+prefix+"dir)")
 }
 
-// nudge tells a RUNNING hub its store changed under it, so the `rooms` event a
-// board is waiting on goes out now instead of never.
-//
-// These commands write the store from another process, which the hub cannot
-// see, and the event is what replaced the poll that used to notice. So: one
-// POST to the hub's loopback board, no arguments. The hub re-reads its own store
-// and trusts nothing in the request.
-//
-// BEST EFFORT, and silent about it. A hub that is not running has nobody to tell
-// and the change is already durable, which is the case the header above insists
-// must work. A short timeout so a wedged hub cannot hold a command open.
+// nudge tells a running hub its store changed, so the board's `rooms` event goes out. Best effort: the write has
+// already landed.
 func (f *hubStoreFlags) nudge() {
 	addr := orDefault(f.board, recordedBoard(f.keys().Dir))
 	client := &http.Client{Timeout: 750 * time.Millisecond}
@@ -221,9 +180,7 @@ func (f *hubStoreFlags) path() string {
 	return orDefault(f.db, filepath.Join(f.keys().Dir, "hub.db"))
 }
 
-// backupsIn is where a store's snapshots live: beside it, in their own
-// directory, so a backup is never mistaken for the database and a directory
-// somebody points a sync tool at is one thing rather than a pattern.
+// backupsIn is where a store's snapshots live: in their own directory beside it.
 func backupsIn(dir, db string) string {
 	if strings.TrimSpace(db) != "" {
 		return filepath.Join(filepath.Dir(db), "backups")
@@ -242,7 +199,7 @@ func roomApproveCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			if err := store.Approve(args[0]); err != nil {
 				return err
 			}
@@ -274,9 +231,9 @@ func roomAddCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 
-			// A SPEC THAT WILL NOT BE KEPT STOPS THE ADD, before the room exists, so nothing is half made.
+			// Checked before the room exists, so nothing is half made.
 			var spec []byte
 			if specFile != "" {
 				if spec, err = readSpecArg(cmd, specFile); err != nil {
@@ -355,11 +312,7 @@ func loopbackJoinWarning(transport, port, advertise string) string {
 		"  and add the room again."
 }
 
-// roomTokenCmd replaces a room's join string with a fresh one.
-//
-// NOT "SHOW ME THE OLD ONE", because the hub cannot: it holds a hash, the way a
-// password store does. Regenerating is the honest version of that, and it also
-// means a string that leaked stops working the moment somebody notices.
+// roomTokenCmd replaces a room's join string with a fresh one. The hub holds only a hash of the old one.
 func roomTokenCmd(prefix string) *cobra.Command {
 	var f hubStoreFlags
 	var port, advertise, service string
@@ -372,7 +325,7 @@ func roomTokenCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 
 			r, err := store.ByName(args[0])
 			if err != nil {
@@ -417,18 +370,8 @@ func roomRetireShareCmd(prefix string) *cobra.Command {
 	return c
 }
 
-// joinStringFor mints the secret and wraps it up for the transport.
-//
-// The two halves are deliberately apart. The store decides what a credential is
-// and which room it belongs to; the transport decides what else has to travel
-// beside it. Neither knows the other's business, which is what lets a fourth
-// transport arrive without touching the store.
-//
-// NOT THROUGH `openHub`, which is the same assembly the running hub does and is
-// the wrong thing to call here: opening the zrok side RESERVES A SHARE, so a
-// command that only meant to print a line would stand up a second way in and
-// then tear it down. What that costs is worth avoiding for a `token` command
-// somebody might run twice by accident.
+// joinStringFor mints the secret and wraps it up for the transport. Not through `openHub`: opening the zrok side
+// reserves a share.
 func joinStringFor(keys transport.Keys, store *hubstore.Store, r *hubstore.Room,
 	port, advertise, transport, service string) (string, error) {
 	if strings.TrimSpace(transport) == "" {
@@ -440,9 +383,8 @@ func joinStringFor(keys transport.Keys, store *hubstore.Store, r *hubstore.Room,
 			return "", errors.New("this machine is not a hub yet. run `" + atriumCmd("run") +
 				"` once first, so it can make itself a certificate authority")
 		}
-		// The address a remote room dials. A wide --link with no --link-advertise
-		// is refused here for the same reason it is at hub startup: a loopback
-		// token that looks right and fails for every remote room.
+		// A wide --link with no --link-advertise is refused, or the token would name loopback and fail for every remote
+		// room.
 		adv, err := advertiseFor(port, advertise)
 		if err != nil {
 			return "", err
@@ -467,10 +409,7 @@ func joinStringFor(keys transport.Keys, store *hubstore.Store, r *hubstore.Room,
 		return keys.MintProvenOverlayToken("ziti", r.Name, service, "", secret)
 
 	case hubstore.TransportZrok:
-		// The share token belongs to the hub that reserved it, and this
-		// command is not that process. It reads the share the running hub
-		// wrote down rather than reserving a second one nobody asked for. See
-		// zrokShareFile.
+		// The running hub reserved the share, so read what it wrote down. See zrokShareFile.
 		share, err := readZrokShare(keys)
 		if err != nil {
 			return "", err
@@ -500,7 +439,7 @@ func roomListCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 
 			rooms, err := store.Rooms()
 			if err != nil {
@@ -516,21 +455,12 @@ func roomListCmd(prefix string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				// WHAT THE ROOM CALLS ITSELF, BESIDE WHAT IT IS CALLED. Never
-				// instead of: the hub's name is the name and the machine's own
-				// is observed. Showing both is the point, and choosing between
-				// them would be a second source of truth for one fact.
+				// The room's own name for itself is shown beside the hub's, never instead.
 				line := fmt.Sprintf("%-20s %-10s %s", r.Name, r.Transport, sinceHeard(r))
 				if r.SelfName != "" && !strings.EqualFold(r.SelfName, r.Name) {
 					line += "   (calls itself " + r.SelfName + ")"
 				}
-				// THE CACHE IS READ ONLY WHEN THE ROOM IS NOT ANSWERING.
-				//
-				// Not a rule about staleness, a rule about there being one
-				// answer. A room that is here can be asked, and printing a
-				// remembered number beside a live room is the third state
-				// decision 15 exists to rule out: some of what you are reading
-				// is current, some is remembered, and nothing says which.
+				// A remembered number is shown only for a room that is not answering.
 				if cards > 0 && !r.LikelyAttached() {
 					line += fmt.Sprintf("   [%d card(s) when last heard from]", cards)
 				}
@@ -565,7 +495,7 @@ func roomMarkCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 
 			r, err := store.ByName(args[0])
 			if err != nil {
@@ -614,7 +544,7 @@ func roomAwayCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 
 			r, err := store.ByName(args[0])
 			if err != nil {
@@ -636,6 +566,46 @@ func roomAwayCmd(prefix string) *cobra.Command {
 	f.bindBoard(c, prefix)
 	c.Flags().BoolVar(&undo, "undo", false, "take the mark off")
 	c.Flags().StringVar(&note, "note", "", "why it is away")
+	return c
+}
+
+// roomDrainCmd sets a room to drain: its cards run out, and nothing new starts without approval.
+func roomDrainCmd(prefix string) *cobra.Command {
+	var f hubStoreFlags
+	var undo bool
+	c := &cobra.Command{
+		Use:   "drain <name>",
+		Short: "Let a room's cards run out, and take no new ones without approval, or end that",
+		Long: "A draining room keeps every card it has: running, paused and dormant cards resume, restart, wake and take\n" +
+			"says as ever. A new launch on it is refused for an agent, and the board asks the human first. Launches that\n" +
+			"pick a room never pick it. The mark survives a restart of the room or the hub, and only --undo ends it.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			store, err := f.open()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = store.Close() }()
+
+			r, err := store.ByName(args[0])
+			if err != nil {
+				return knownRooms(store, args[0], err)
+			}
+			if err := store.SetDraining(r.ID, !undo, osUser()); err != nil {
+				return err
+			}
+			f.nudge()
+			if undo {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s takes new cards again\n", r.Name)
+			} else {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s is draining. its cards run on, and it takes no new ones without approval\n", r.Name)
+			}
+			return nil
+		},
+	}
+	f.bind(c, prefix)
+	f.bindBoard(c, prefix)
+	c.Flags().BoolVar(&undo, "undo", false, "end the drain")
 	return c
 }
 
@@ -661,7 +631,7 @@ func roomRemoveCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 
 			r, err := store.ByName(args[0])
 			if err != nil {
@@ -671,10 +641,7 @@ func roomRemoveCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// A CONNECTED ROOM IS NOT DELETED, and `--force` does not change
-			// that. Forcing is for a machine that is never coming back, and one
-			// that said hello ten seconds ago is not that. Refused ahead of the
-			// ordinary checks so the message is about the right thing.
+			// A connected room is not deleted, even with `--force`. Checked first, so the message is about that.
 			if r.LikelyAttached() {
 				return fmt.Errorf("%s was heard from at %s, so it is still attached. "+
 					"stop it there first. forcing is for a machine that is never "+
@@ -693,14 +660,7 @@ func roomRemoveCmd(prefix string) *cobra.Command {
 						"that machine first: they are work, on a computer this hub does not "+
 						"own, and forgetting them here does not stop them", r.Name, cards)
 				}
-				// AND THE ROOM ITSELF HAS TO HAVE SAID SO.
-				//
-				// An empty cache is not the room confirming anything: a room
-				// that has never connected has one, and so does a room whose
-				// last announcement was lost. The confirmation is the room
-				// saying, while attached, that it is holding nothing. The hub
-				// cannot see whether a directory was cleaned up, so it does not
-				// guess.
+				// An empty cache confirms nothing: the room must have said, while attached, that it holds nothing.
 				if r.ClearedAt == nil {
 					return fmt.Errorf("%s has never told this hub it is finished. start it, "+
 						"let it say it is holding nothing, then stop it and remove it. "+
@@ -737,10 +697,6 @@ func roomRemoveCmd(prefix string) *cobra.Command {
 }
 
 // knownRooms turns "no room by that name" into the list that would have worked.
-//
-// The same courtesy `atrium tell` pays an unknown handle. Somebody who typed a
-// name wrong is one line away from the right one, and making them run another
-// command to find it is a small rudeness that adds up.
 func knownRooms(store *hubstore.Store, asked string, cause error) error {
 	if !errors.Is(cause, hubstore.ErrNoSuchRoom) {
 		return cause

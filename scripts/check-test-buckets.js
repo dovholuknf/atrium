@@ -2,8 +2,8 @@
 // subject: scripts/test-buckets.json, scripts/test-buckets.js, scripts/test-touched-plan.js
 //
 // The lint behind scripts/test-buckets.json: every board source file, every internal/api and internal/link Go source
-// file, and every headless unit name is in exactly one bucket, and nothing in the file points at nothing. A new file
-// outside a bucket fails here, which is what keeps the planner from guessing about it.
+// file, and every headless unit name is in exactly one bucket, and nothing in the file points at nothing, so the
+// planner never has to guess.
 //
 //   node scripts/check-test-buckets.js
 //   node scripts/check-test-buckets.js --probe-file internal/api/web/js/new.js --probe-unit newUnit --probe-go-test internal/api/new_test.go

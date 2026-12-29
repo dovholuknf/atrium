@@ -1,10 +1,6 @@
 // The debug section of the terminal's details drawer: the live typing gate for the attached card, and the two
-// per-terminal debug switches (the gate line and the input lag log). Only the drawer on the shortcut strip carries
-// it. The card hover and the card menu open the same details without it. See js/peek.js.
-//
-// The gate runs in the daemon whether or not anyone looks. This asks `GET /v1/tasks/{id}/typing` while the drawer
-// is open and stops the moment it closes, so a closed drawer costs nothing. It polls because the daemon pushes no
-// gate state and the keystroke path must do no extra work for it. See js/typing.js.
+// per-terminal debug switches. Only on the shortcut strip's drawer (js/peek.js). It asks `GET /v1/tasks/{id}/typing`
+// while the drawer is open and stops when it closes.
 
 const DBG_POLL_MS = 500;
 // The quiet the gate waits for after the last key. Mirrors `peerGateIdle` in internal/daemon/supervisor.go.
@@ -95,10 +91,8 @@ function dbgDrawer(open) {
   dbgPoll(seq);
 }
 
-// A click anywhere outside the drawer closes it, as the hover and menu popovers do, and Escape too. The caret and the
-// strip toggle it themselves. A click in the terminal closes it and still focuses the terminal, since nothing here
-// cancels the event. Escape is taken only when it is aimed at the terminal or the drawer, and is swallowed so it
-// does not also reach the program in the terminal.
+// A click outside the drawer closes it, and Escape too. Escape is taken only when it is aimed at the terminal or the
+// drawer, and does not also reach the program in the terminal.
 document.addEventListener("pointerdown", e => {
   if (typeof termDrawerOpen === "undefined" || !termDrawerOpen) return;
   const t = e.target;

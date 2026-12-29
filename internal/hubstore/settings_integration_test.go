@@ -54,13 +54,13 @@ func TestHubSkinSurvivesReopen(t *testing.T) {
 	if err := s.SetHubSkin("ember"); err != nil {
 		t.Fatalf("set: %v", err)
 	}
-	s.Close()
+	_ = s.Close()
 
 	again, err := Open(dir)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer again.Close()
+	defer func() { _ = again.Close() }()
 	if got, _ := again.HubSkin(); got != "ember" {
 		t.Fatalf("after a reopen the hub skin was %q, wanted ember", got)
 	}

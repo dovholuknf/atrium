@@ -263,12 +263,10 @@ async function chatterTabSection(browser, base) {
   }
 }
 
-// ── the chat tab (f-chat-tab) ──────────────────────────────────────────────
-// A top-nav tab whose left side is the terminals' session list and whose right side is the phone's conversation view,
-// embedded. The tab opens, a row selects a card (and does not attach it), replies are bubbles on the left and the
-// operator's own on the right inside a capped column, the working line spins while the card works, a send goes to the
-// card, and the terminal button and the terminals tab's chat button switch back and forth. `CHAT_SHOTS=<dir>` writes the
-// before (terminals) and after (chat) pictures at 1400x900.
+// ── the chat tab ───────────────────────────────────────────────────────────
+// The left side is the terminals' session list and the right side is the phone's conversation view, embedded. The tab
+// opens, a row selects a card and does not attach it, the working line spins while the card works, a send goes to the
+// card, and the terminal and chat buttons switch back and forth. `CHAT_SHOTS=<dir>` writes the pictures at 1400x900.
 async function chatTabSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -289,7 +287,11 @@ async function chatTabSection(browser, base) {
     };
     Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
   });
-  const sent = [];
+  const sent = [], stopped = [];
+  await ctx.route("**/v1/tasks/*/interrupt", route => {
+    stopped.push(route.request().url());
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ interrupted: true }) });
+  });
   await ctx.route("**/v1/tasks/*/replies*", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({
     source: "transcript", more: false, replies: [
       { at: "2026-10-15T10:00:00Z", text: "Here is **the plan**:\n\n- one\n- two", truncated: false },
@@ -345,6 +347,15 @@ async function chatTabSection(browser, base) {
     if (Math.abs(lay.compose.left - (lay.w - lay.compose.right)) > 2) fail(tag + "the composer is not centred: " + JSON.stringify(lay));
     // the working line spins while the card works
     await fr.waitForFunction(() => { const w = document.getElementById("m-working"); return w && !w.hidden && /thinking/.test(w.textContent); }, null, { timeout: slow(8000) });
+    // the working line is the stop button and posts the interrupt, the desktop's Esc
+    const pill = () => fr.$eval("#m-interrupt", e => ({ text: e.textContent.replace(/\s+/g, " ").trim(), off: e.disabled, sq: getComputedStyle(e.querySelector(".wk-sq")).display !== "none" }));
+    let pl = await pill();
+    if (pl.text !== "thinking tap to stop" || pl.off || !pl.sq) fail(tag + "the pill does not offer the stop: " + JSON.stringify(pl));
+    await fr.click("#m-interrupt");
+    await until(async () => stopped.length > 0, 5000, "the interrupt posted");
+    if (!/chat-a\/interrupt$/.test(stopped[0])) fail(tag + "the stop button posted to " + stopped[0]);
+    pl = await pill();
+    if (pl.text !== "stopping…" || !pl.off || pl.sq) fail(tag + "the pill does not say it is stopping: " + JSON.stringify(pl));
     // send goes to the card, and the operator's words come back as a right bubble
     await fr.fill("#m-compose textarea", "hello from the chat tab");
     await fr.evaluate(() => document.querySelector("#m-compose textarea").dispatchEvent(new Event("input", { bubbles: true })));

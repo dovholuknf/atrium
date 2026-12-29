@@ -18,11 +18,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/sshwizard"
 )
 
-// roomRemoteAccessCmd is `atrium room remote-access`, this room's switch for letting the hub carry an ssh stream to
-// its own sshd.
-//
-// ONLY THIS COMMAND WRITES THE FILE, on this machine. The hub, the board, the room's api and the agent listener have
-// no route that does, and that is the point: the room decides.
+// roomRemoteAccessCmd is `atrium room remote-access`, this room's switch for letting the hub carry an ssh stream to its
+// sshd. Only this command writes the file, and no route does, so the room decides.
 func roomRemoteAccessCmd() *cobra.Command {
 	var dir, running, resolved string
 	where := func() string { return resolved }
@@ -96,8 +93,7 @@ func roomRemoteAccessCmd() *cobra.Command {
 				addr = ""
 			}
 			s := remoteaccess.State{On: true, Addr: addr, Port: port, From: list, SetBy: remoteWho()}
-			// THE LOGIN USER IS KEPT ACROSS ON AND OFF: it is a standing choice, and turning on is not a decision to
-			// forget it. --user changes it.
+			// The login user is kept across on and off. --user changes it.
 			if cur, err := remoteaccess.Load(where()); err == nil {
 				s.User = cur.User
 			}
@@ -171,9 +167,8 @@ func roomRemoteAccessCmd() *cobra.Command {
 	return c
 }
 
-// pickSSHDAddr is the address to dial when --addr was not given. Loopback stays the answer when it is this machine's own
-// sshd. When it is not (wslrelay holds 127.0.0.1:22 on a Windows machine with WSL), the door would open onto WSL, so
-// this says so and picks the address that is this machine's. "" means keep the default and say nothing more.
+// pickSSHDAddr is the address to dial when --addr was not given. Loopback, unless something else holds it, as wslrelay
+// does on Windows with WSL. "" means keep the default.
 func pickSSHDAddr(out io.Writer, port int) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()

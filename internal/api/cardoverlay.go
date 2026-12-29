@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -31,24 +32,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
-// A CARD'S OWN ZITI OVERLAY: a throwaway network the card owns for a test, never the operator's network and never
-// the board's share. Q8 and Q9. Item f-card-overlay.
-//
-//	POST /v1/tasks/{id}/overlay {action: up, name}                          a quickstart on two of the card's ports
-//	POST /v1/tasks/{id}/overlay {action: identity, overlay, name, roles}    an identity, created and enrolled
-//	POST /v1/tasks/{id}/overlay {action: tunnel, overlay, identity, mode}   a tunneler, host or proxy
-//	POST /v1/tasks/{id}/overlay {action: down, overlay}                     stop it and delete its folder
-//
-// A card has as many as it wants. Each lives in <data>/cards/<card>/overlay/<name>, its PKI, its database and its
-// identities with it, and every part is a row of the card's inventory: the overlay (its folder), its ports, the
-// quickstart and each tunneler as a proc, each identity. Closing the card stops the tunnelers, then the quickstart
-// (procs stop newest first), then deletes the folder. The sweep frees a row whose folder or file is gone.
-//
-// THE ROOM NEVER ELEVATES. A tunneler in tun mode needs admin or root, so it is refused with the command to ask the operator
-// to run in an elevated shell (Q9). Host and proxy mode need nothing.
-//
-// The admin password is made here and written to the overlay's folder, never to the inventory. Identities are made
-// through the controller's management API, so no `ziti edge login` touches the operator's own ziti config.
+// A card's own ziti overlay: a throwaway network for a test, never the operator's. Actions on POST
+// /v1/tasks/{id}/overlay are up, identity, tunnel and down. Each lives in <data>/cards/<card>/overlay/<name>, every
+// part a row of the card's inventory. The room never elevates, so tun mode is refused with the command to run.
 
 // CardsDir is where a card's own state goes, <data>/cards. Set by the daemon.
 var CardsDir string
@@ -191,7 +177,9 @@ func (s *Server) overlayUp(w http.ResponseWriter, ctx context.Context, t *store.
 		}
 	}
 	fail := func(code int, err error) {
-		s.overlayFree(t.ID, home, st, err.Error())
+		if ferr := s.overlayFree(t.ID, home, st, err.Error()); ferr != nil {
+			log.Printf("[api] overlay %s was not freed: %v", home, ferr)
+		}
 		_ = s.st.FreeResource(t.ID, row.Seq, err.Error())
 		writeErr(w, code, err)
 	}
@@ -222,7 +210,12 @@ func (s *Server) overlayUp(w http.ResponseWriter, ctx context.Context, t *store.
 		fail(http.StatusInternalServerError, err)
 		return
 	}
-	ready := waitController(ctx, home, ctrl, pid, overlayReadyWait) == nil
+	werr := waitController(ctx, home, ctrl, pid, overlayReadyWait)
+	if errors.Is(werr, errQuickstartExited) {
+		fail(http.StatusInternalServerError, werr)
+		return
+	}
+	ready := werr == nil
 	out := map[string]any{"name": name, "home": filepath.ToSlash(home), "controller": ctrl,
 		"router": "127.0.0.1:" + strconv.Itoa(ports[1]), "username": "admin",
 		"password_file": filepath.ToSlash(pwFile), "log": filepath.ToSlash(logFile), "pid": pid, "ready": ready}
@@ -265,13 +258,15 @@ func (s *Server) startOwned(card, dir, logFile, bin string, args ...string) (pid
 	return pid, row.Seq, nil
 }
 
+var errQuickstartExited = errors.New("the quickstart exited")
+
 // waitController waits for the overlay's admin to log in over its own CA, or for the quickstart to end. The controller
 // answers a while before the quickstart has made its admin, so an answer alone is not ready.
 func waitController(ctx context.Context, home, ctrl string, pid int, wait time.Duration) error {
 	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		if _, err := cardproc.StartTime(pid); errors.Is(err, cardproc.ErrGone) {
-			return errors.New("the quickstart exited")
+			return errQuickstartExited
 		}
 		if c, err := overlayClient(home); err == nil {
 			rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -412,7 +407,7 @@ func makeIdentity(ctx context.Context, bin, home, ctrl, dir, name string, roles 
 	if err := os.WriteFile(jwt, []byte(got.Data.Enrollment.OTT.JWT), 0o600); err != nil {
 		return "", err
 	}
-	defer os.Remove(jwt)
+	defer func() { _ = os.Remove(jwt) }()
 	ectx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	enroll := exec.CommandContext(ectx, bin, "edge", "enroll", "--jwt", jwt,
@@ -579,8 +574,12 @@ func (s *Server) overlayDown(w http.ResponseWriter, t *store.Task, name string) 
 		return
 	}
 	overlayMu.Lock()
-	st, _ := readOverlayState(home)
+	st, rerr := readOverlayState(home)
 	overlayMu.Unlock()
+	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		writeErr(w, http.StatusInternalServerError, rerr)
+		return
+	}
 	if st == nil {
 		st = &overlayState{}
 	}
@@ -614,6 +613,8 @@ func (s *Server) overlayFree(card, home string, st *overlayState, why string) er
 					_ = s.st.ResourceFailed(card, r.Seq, err.Error())
 					return fmt.Errorf("process %s did not stop: %v", r.Ref, err)
 				}
+			} else if pid, err := procPID(r.Ref); err == nil && r.Detail != "" {
+				cardproc.StopOrphans(pid, r.Detail)
 			}
 			_ = s.st.FreeResource(card, r.Seq, why)
 		case store.ResPort:

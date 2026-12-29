@@ -1,6 +1,5 @@
-// When the board offers a walk. An agent's done is the moment: a card that went done carries a "walk ready" chip until
-// its walk is opened, a toast says so once, and the card menu always has the entry. Nothing here asks the agent for
-// anything: the card's own status and recap_at are the event, and the file count is read once per done.
+// When the board offers a walk: a card that went done carries a "walk ready" chip until its walk is opened, and a toast
+// says so once. Read from the card's status and recap_at, with the file count read once per done.
 
 const walkOffers = new Map();   // card id -> { at: recap_at it was read for, n: files, pending }
 const WALK_SEEN = "atrium.walkSeen.";
@@ -13,10 +12,8 @@ function walkOffered(t) {
   return !!t && t.status === "done" && !!t.recap_at && !!t.worktree && walkSeenAt(t.id) !== t.recap_at;
 }
 
-// Reads how many files the done card changed, once for each done. Repaints the list when it lands.
-// A board's first paint after a load or a reattach draws every done card at once, and each asked its diff then and
-// repainted the whole board on its answer: 36 reads ahead of a paste, and a long task per answer. Two at a time, one
-// paint for a burst, and a failure is asked again later rather than on the next paint.
+// Reads how many files the done card changed, once for each done. Two at a time with one paint for a burst, because a
+// first paint draws every done card at once. A failure is asked again later.
 const WALK_OFFER_AT_ONCE = 2;
 const WALK_OFFER_RETRY_MS = 5000;
 const WALK_OFFER_RETRY_MAX_MS = 300000;

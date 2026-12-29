@@ -1,19 +1,9 @@
 package store
 
-// Naming cards that were created before atrium asked git.
-//
-// Run once at startup rather than lazily on registration. Registration is on
-// the hot path of every hook of every session, and a card whose directory is
-// in no repository would otherwise re-answer that question forever. Bounded by
-// the number of cards, and each answer is two small file reads.
+// Naming cards from git. Run once at startup, because registration is on the hot path of every hook.
 
-// BackfillGitInfo fills in repo and branch, and renames what atrium had only
-// guessed at.
-//
-// A title the operator overrode is left alone, because an override beating an
-// observed value is the rule the whole card is built on. A title that is still
-// whatever atrium last guessed is fair game: it was a guess, it was wrong, and
-// nobody chose it.
+// BackfillGitInfo fills in repo and branch, and renames a card whose title is still atrium's own guess. A title the
+// operator overrode is left alone.
 func (s *Store) BackfillGitInfo() (int, error) {
 	tasks, err := s.List()
 	if err != nil {
@@ -34,11 +24,7 @@ func (s *Store) BackfillGitInfo() (int, error) {
 		if _, override := t.Overrides["title"]; !override {
 			title = TitleFor(git, t.Worktree, t.Title)
 		}
-		// Recomputed rather than filled in once. The naming rule itself gets
-		// corrected, and a card fixed by an earlier version would otherwise
-		// keep a name that version chose and this one would not. Deterministic
-		// from the directory, so doing it every startup costs two file reads
-		// per card and changes nothing when nothing changed.
+		// Recomputed on every start, so a card named by an older naming rule is corrected.
 		if t.Repo == git.Repo && t.Branch == git.Branch && t.Title == title && t.Origin == git.Origin {
 			continue
 		}

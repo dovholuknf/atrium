@@ -1,4 +1,4 @@
-// deploy: landing and deploying from the board. The deploy ready chip is gone, so only the land units remain.
+// deploy: landing from the board.
 //
 // Units: land, landThePlane.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.

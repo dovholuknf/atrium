@@ -138,7 +138,7 @@ func TestARefusalDoesNotFallBack(t *testing.T) {
 				return
 			}
 			viaZiti.Add(1)
-			c.Close()
+			_ = c.Close()
 		}
 	}()
 	ladder := NewLadder([]Rung{
@@ -214,7 +214,7 @@ func TestDataFollowsTheControlWhenTheHubAdvertisesAnotherAddress(t *testing.T) {
 			t.Fatalf("data connection %d never arrived: %v (data dials went to the advertise %d times)",
 				i, err, spy.off.Load())
 		}
-		c.Close()
+		_ = c.Close()
 	}
 	if n := spy.off.Load(); n != 0 {
 		t.Fatalf("the room sent %d data dials to an address other than the one it joined on", n)
@@ -269,7 +269,7 @@ func TestTheHubFlagsARoomWhoseDataDialsFail(t *testing.T) {
 	if c, err := hub.Dial(dctx, "starved"); err != nil {
 		t.Fatal(err)
 	} else {
-		c.Close()
+		_ = c.Close()
 	}
 	waitFor(t, 5*time.Second, func() bool {
 		a, ok := attachedAs(hub, "starved")

@@ -8,11 +8,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium ledger`.
-//
-// The room rewrites work-ledger.md beside its database on every change. When
-// the room died between a change and that rewrite the file is stale, and this
-// prints the same list from the database itself, opened read only.
+// `atrium ledger` prints the work ledger from the database, opened read only. work-ledger.md is stale when the room
+// died before rewriting it.
 
 func ledgerCmd() *cobra.Command {
 	var (

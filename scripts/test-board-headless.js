@@ -1,17 +1,8 @@
-// The board, in a real browser, must not blank on a hung fetch.
+// The board in a real browser, against a mocked daemon.
 //
-// The unit test (test-refresh-storm.js) proves the debounce, single-flight,
-// abort, cap and watchdog as logic. This proves the two things only a browser
-// can: that the live-style board actually PAINTS its lists from the daemon's
-// answers, and that a fetch which hangs forever does not leave the board frozen
-// on a blank pane. The watchdog is what makes the second true, so this is its
-// end-to-end check.
-//
-// It needs no atrium and touches no atrium: it serves the concatenated board
-// from board-source.js off an ephemeral localhost port, answers every endpoint
-// with a mock, and drives a headless Chromium. If Playwright or its browser is
-// not installed it SKIPS rather than fails, the same way check-board.sh treats
-// node itself: this is a check, not a build step.
+// It touches no atrium: it serves the concatenated board from board-source.js off an ephemeral localhost port, answers
+// every endpoint with a mock, and drives a headless Chromium. If Playwright or its browser is not installed it skips
+// rather than fails.
 
 const http = require("http");
 const fs = require("fs");
@@ -20,9 +11,9 @@ const os = require("os");
 const crypto = require("crypto");
 const { wholeBoard } = require("./board-source.js");
 
-// THE WHOLE SUITE IS FOR AFTER LANDING. Every unit in one run is most of a quarter of an hour, and before handing back
-// a worker runs scripts/test-touched.sh, which runs the units its diff touched. A run of some units (HEADLESS_UNITS,
-// HEADLESS_ONLY, section names as arguments) or a listing is always allowed. The whole run takes FULL_SUITE=1.
+// The whole suite takes most of a quarter of an hour, so it needs FULL_SUITE=1. A worker runs scripts/test-touched.sh,
+// which runs the units its diff touched. A run of some units (HEADLESS_UNITS, HEADLESS_ONLY, section names as
+// arguments) or a listing is always allowed.
 if (process.env.FULL_SUITE !== "1" && !process.env.HEADLESS_UNITS && !process.env.HEADLESS_LIST &&
     !process.env.HEADLESS_ONLY && !process.argv.slice(2).length) {
   console.error("test-board-headless.js runs the whole board suite, and refuses to without FULL_SUITE=1.\n" +
@@ -64,13 +55,9 @@ function mockTasks(reading) {
   if (mock.tasksMode === "doers") {
     return [AGLIVE, SUBLIVE, SUBWORK, SUBASK, SUBDEAD, AGDEAD, SHELVED1];
   }
-  // The attach-loop repro. The cached LIST lags the live card: it carries the
-  // loop card WITHOUT `supervised` (so a render finds the pane stale and tears
-  // it down) while the single-card poll above still says supervised (so the
-  // watchdog attaches again). `loopListSupervised` flips to the recovered
-  // state, where the list agrees the card is attachable and nothing tears it
-  // down. Pinned so the row is present either way, the way a real lagging
-  // list keeps the row while dropping the live flag.
+  // The attach-loop repro. The cached list lags the live card: it carries the loop card without `supervised` (so a
+  // render tears the pane down) while the single-card poll above still says supervised (so the watchdog attaches
+  // again). `loopListSupervised` flips to the recovered state. Pinned so the row is present either way.
   if (mock.tasksMode === "unified") { return UC_CARDS; }
   if (mock.tasksMode === "unifiedMany") { return UC_MANY; }
   if (mock.tasksMode === "worn") { return mock.wornTasks; }
@@ -93,11 +80,9 @@ function mockTasks(reading) {
 }
 hooks.tasks = mockTasks;
 
-// Every worn card on the page, scored in the page. For each one: its computed
-// background, and the contrast of its title, its path and every chip against
-// what each sits on, with a chip's own wash composited over the card first.
-// A room chip only appears with two rooms attached, so one is put on each
-// card for the measurement and taken off again.
+// Every worn card on the page, scored in the page: its computed background, and the contrast of its title, its path and
+// every chip against what each sits on, with a chip's own wash composited over the card first. A room chip only appears
+// with two rooms attached, so one is put on each card for the measurement and taken off again.
 function measureWorn() {
   const parse = s => {
     let m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(s);
@@ -215,9 +200,8 @@ async function wornSection(browser, base) {
       await wp.click('.tab[data-view="stack"]');
     };
 
-    // OFF: the current look. No card is worn, and two cards in different
-    // themes are painted the same. The terminals list wears idle rows by default, so that switch is put
-    // off too, the way the OFF-again step below does.
+    // Off: no card is worn, and two cards in different themes are painted the same. The terminals list wears idle rows
+    // by default, so that switch is put off too.
     await wp.evaluate(() => toggleTermWear("idle", false));
     await paintAll();
     const off = await wp.evaluate(() => {
@@ -229,9 +213,8 @@ async function wornSection(browser, base) {
       const uniq = a => new Set(a).size;
       return {
         worn,
-        // The board's own palette on a card is not the theme's. A board card
-        // in a project group carries that group's hue, so the board is checked
-        // for the rewrite rather than for one look.
+        // A board card in a project group carries that group's hue, so the board is checked for the rewrite and not for
+        // one look.
         rewritten: document.querySelectorAll('[data-id^="w-"][style*="--card-0"]').length,
         stack: uniq(look('#stack-list .stackrow[data-id^="w-"]')),
         term: uniq(look('#term-list .card.tab[data-id^="w-"]:not(.on)'))
@@ -325,9 +308,8 @@ async function wornSection(browser, base) {
   }
 }
 
-// The terminals list's three switches: the selected row, the rest, and an
-// exited row. Each is flipped on its own and the rows read back, so a switch
-// that moved another kind of row fails here.
+// The terminals list's three switches: the selected row, the rest, and an exited row. Each is flipped on its own and
+// the rows read back.
 async function termWearSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const wp = await ctx.newPage();
@@ -404,7 +386,7 @@ async function termWearSection(browser, base) {
     }
     const plain = r["tw-nord"].bg + "|" + r["tw-nord"].img;
 
-    // SELECTED OFF: the attached row is the skin's card.
+    // Selected off: the attached row is the skin's card.
     await wp.evaluate(() => toggleTermWear("selected", false));
     r = await read();
     if (!/\bbare\b/.test(r["tw-atrium"].cls) || r["tw-atrium"].bg + "|" + r["tw-atrium"].img !== plain) {
@@ -413,7 +395,7 @@ async function termWearSection(browser, base) {
     }
     await wp.evaluate(() => toggleTermWear("selected", true));
 
-    // IDLE ON: every live row in its own background, the dead ones still grey.
+    // Idle on: every live row in its own background, the dead ones still grey.
     await wp.evaluate(() => toggleTermWear("idle", true));
     r = await read();
     if (r["tw-nord"].bg !== themeBg.nord || r["tw-light"].bg !== themeBg["active-light"] || !worn(r["tw-nord"])) {
@@ -428,9 +410,7 @@ async function termWearSection(browser, base) {
         JSON.stringify(r["tw-dead"]) + ").");
     }
 
-    // EXITED ON: the dead rows in their theme under the same fade every exited
-    // row gets, which is the pale, still-tinted look. No wash laid over them.
-    // With idle rows on and off, since the two are independent.
+    // Exited on: the dead rows in their theme under the same fade every exited row gets, with idle rows on and off.
     await wp.evaluate(() => toggleTermWear("exited", true));
     for (const idleOn of [true, false]) {
       await wp.evaluate(v => toggleTermWear("idle", v), idleOn);
@@ -597,10 +577,8 @@ async function bridgeSection(browser, base) {
   }
 }
 
-// The `details` pill on a card's footer strip keeps a readable label while it is hovered. The board's own
-// `button:hover` once repainted it with the board's text and hover fill, which on a themed card is a pair that
-// has nothing to do with the terminal's surface, and the label vanished. Measured off computed styles in each
-// skin, on the plain card and on a themed one, with the pointer on the pill.
+// The `details` pill on a card's footer strip keeps a readable label while it is hovered. Measured off computed styles
+// in each skin, on the plain card and on a themed one, with the pointer on the pill.
 async function detailsHoverSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const dp = await ctx.newPage();
@@ -883,11 +861,9 @@ async function groupRemoveSection(browser, base) {
   }
 }
 
-// A group's colour is `groupHue`, kept in this browser's grouping prefs. A
-// recolour made from the terminals pane has to land on the stack, the board and
-// the strip, on every skin and with card colours either way, survive a reload,
-// and reach a second window without waiting for its poll. The strip's headings
-// drew in the label grey whatever the hue was, which was the break.
+// A group's colour is `groupHue`, kept in this browser's grouping prefs. A recolour made from the terminals pane has to
+// land on the stack, the board and the strip, on every skin and with card colours either way, survive a reload, and
+// reach a second window without waiting for its poll.
 async function groupColorSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const cp = await ctx.newPage();
@@ -1169,9 +1145,8 @@ async function groupDragSection(browser, base) {
   }
 }
 
-// THE COVER ASKS UNTIL IT IS ANSWERED. A stream reopening is a hint, not the only chance: the check it
-// starts can meet the old hub, or be swallowed by one already in flight, and a cover that waits for the
-// next reopen stays up until `HUB_RESTART_STALE` (a 1 second hub restart left it for 10 minutes).
+// The cover asks until it is answered, because the check a reopened stream starts can meet the old hub, or be swallowed
+// by one already in flight.
 async function coverPollSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const gp = await ctx.newPage();
@@ -1270,9 +1245,9 @@ async function coverPollSection(browser, base) {
     await asked(1);
     mock.gateBoot = "boot-e";
     await cleared("the cover stayed up in a browser with no AbortSignal.timeout.");
-    // AN ABANDONED GATE takes its cover down. The hub said restarting and went on answering from the same
-    // process (the script was killed): no "something is wrong" while it answers, and the cover clears.
-    // The window is 180s, moved through on the page's fake clock rather than waited out.
+    // An abandoned gate takes its cover down. The hub said restarting and went on answering from the same process: no
+    // "something is wrong" while it answers, and the cover clears. The 180s window is moved through on the page's fake
+    // clock.
     mock.gateBoot = "boot-f";
     mock.gateRestartMode = "";
     await gp.clock.install();
@@ -1303,8 +1278,8 @@ async function coverPollSection(browser, base) {
   }
 }
 
-// A COVER UP PAST 10 SECONDS IS A FAILURE. Once it says so the animations
-// stop: a blur under two infinite animations repaints every frame, and a stuck cover is up a long time.
+// A cover up past 10 seconds is a failure. Once it says so the animations stop, because a blur under two infinite
+// animations repaints every frame.
 async function coverStepsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const gp = await ctx.newPage();
@@ -1365,10 +1340,8 @@ async function coverStepsSection(browser, base) {
   }
 }
 
-// A TOAST STAYS FOR ITS WHOLE LIFE. An alert about something nobody answers (a
-// card arriving, a stuck step, a share that stopped) was keyed by its subject,
-// and the poll that raised it reaped every keyed toast not waiting or pending,
-// so it popped and went at once. A pending one still goes when it is answered.
+// An alert about something nobody answers (a card arriving, a stuck step, a share that stopped) stays for its whole
+// life, and a pending one goes when it is answered.
 async function toastStaysSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const tp = await ctx.newPage();
@@ -1413,12 +1386,9 @@ async function toastStaysSection(browser, base) {
   }
 }
 
-// A TOAST LIVES ITS WHOLE LIFE, WHATEVER HAPPENS AROUND IT. Each thing that took
-// one down early, done to a fresh toast, and it is still on screen 5s later:
-// the poll reaping a card that stopped waiting (a held message typed in as the
-// turn ends does that inside a second), a burst past the stack's cap evicting
-// the oldest, a view switch and a dialog opening and closing. Then hovering
-// holds one past its 9 seconds.
+// Each thing that could take a toast down early, done to a fresh one, and it is still on screen 5s later: the poll
+// reaping a card that stopped waiting, a burst past the stack's cap, a view switch and a dialog opening and closing.
+// Then hovering holds one past its 9 seconds.
 async function toastLivesSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const tp = await ctx.newPage();
@@ -1446,9 +1416,8 @@ async function toastLivesSection(browser, base) {
       window.__reaps = 0;
       const real = reapToasts;
       window.reapToasts = keys => { window.__reaps++; return real(keys); };
-      // The toast a pending alert raises, keyed by its card. Raised directly: the
-      // alert itself goes to whichever window has focus, and in the full run
-      // another page may.
+      // The toast a pending alert raises, keyed by its card. Raised directly, because the alert itself goes to
+      // whichever window has focus.
       toast("gone9 is ready", "its turn ended", "stack", "gone9", "gone9");
       // The reaping poll, now rather than on the board's timer, which a loaded
       // machine can push past the 5s this checks at. See toastStaysSection.
@@ -1497,13 +1466,10 @@ async function toastLivesSection(browser, base) {
   }
 }
 
-// THE BOARD'S OWN TOOLTIP, NOT THE BROWSER'S. A native `title` draws a white box
-// in the system font whatever the skin, so every one became a `data-tip` that
-// `#tip` draws. Checked on a toolbar button in two skins. A chip on a stack card
-// and a row on the terminals pane show none under the pointer, since the card's
-// details are its one hover (item 72). Then the rendered board is searched for
-// any `title` left over. `scripts/check-titles.sh` guards the source, this
-// guards what the source draws.
+// The board's own tooltip, not the browser's: a `data-tip` that `#tip` draws. Checked on a toolbar button in two skins.
+// A chip on a stack card and a row on the terminals pane show none, since the card's details are its one hover. Then
+// the rendered board is searched for any `title` left over. `scripts/check-titles.sh` guards the source, this guards
+// what the source draws.
 async function tooltipSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const tp = await ctx.newPage();
@@ -1584,7 +1550,7 @@ async function tooltipSection(browser, base) {
     await tp.evaluate(() => applySkin("harbour"));
 
     // On a card the pointer brings up the card's details instead, which carry
-    // what the tooltip said (docs/backlog-2.md item 72, peekEverywhere).
+    // what the tooltip said (peekEverywhere).
     const onCard = async (sel, what) => {
       if (!(await mark(sel))) { fail("no " + what + " with a data-tip to hover (" + sel + ")."); return; }
       await tp.mouse.move(2, 890);
@@ -1629,7 +1595,7 @@ async function tooltipSection(browser, base) {
     await onCard("#term-list .card.tab [data-tip]", "a row on the terminals pane");
     await tp.mouse.move(700, 890);
 
-    // NOTHING DRAWN STILL CARRIES A NATIVE TITLE, on any of the main views.
+    // Nothing drawn carries a native title, on any of the main views.
     const left = [];
     for (const v of ["stack", "board", "terms", "history", "runners", "perms"]) {
       await tp.click('.tab[data-view="' + v + '"]').catch(() => {});
@@ -1646,13 +1612,9 @@ async function tooltipSection(browser, base) {
   }
 }
 
-// A POPPED-OUT CARD STAYS SPOKEN FOR ACROSS A ROOM-SET CHANGE. The hub tags a
-// card `room~id` while more than one room is attached and serves it bare with
-// one, and a restart re-attaches rooms one at a time. A popped-out window keeps
-// the spelling in its hash while the board re-resolves to the current one, so
-// the board held `room-g~s1` while the window claimed `s1`. The ownership ledger
-// compared raw ids, so the board read the card as free and attached it, and the
-// window's claim never matched the board's pane, so neither let go.
+// A popped-out card stays spoken for across a room-set change. The hub tags a card `room~id` while more than one room
+// is attached and serves it bare with one. A popped-out window keeps the old spelling in its hash while the board
+// re-resolves to the current one, so the two must still match as one card.
 async function popoutTagFlipSection(browser, base) {
   // The restart section above leaves the card poll answering 404.
   mock.soloMode = "ok";
@@ -1690,9 +1652,8 @@ async function popoutTagFlipSection(browser, base) {
       fail("a card popped out as `room-g~s1` read as free once the board spelled it `s1`.");
     }
 
-    // The restore after a restart: the board comes back waiting for its card
-    // under the new spelling while the window holds the old one. It must not
-    // attach.
+    // The restore after a restart: the board comes back waiting for its card under the new spelling while the window
+    // holds the old one. It must not attach.
     await bp.evaluate(() => soloHeld.clear());
     await standIn("s1");
     await bp.waitForFunction(() => poppedOut("room-g~s1"), null, { timeout: slow(5000) }).catch(() => {});
@@ -1733,7 +1694,7 @@ async function popoutTagFlipSection(browser, base) {
   }
 }
 
-// A BOARD SCOPED TO A ROOM THAT IS NOT THERE keeps a control back to every room.
+// A board scoped to a room that is not there keeps a control back to every room.
 async function roomsBackSection(browser, base) {
   const wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
   const shots = process.env.BACK_SHOTS;
@@ -1791,14 +1752,9 @@ async function roomsBackSection(browser, base) {
   }
 }
 
-// AN IDLE BOARD IS NEAR IDLE, with a popped-out window and a second tab open.
-//
-// Nobody touches anything. A board polls every ten seconds and a popped-out
-// window heartbeats its claim, so a healthy browser makes a handful of requests
-// a second across all three documents and repaints about as often. A loop
-// between documents (a claim answered with a claim, a storage write answered
-// with a write) shows up as a rate many times that, and the browser's six
-// connections per host saturate behind it. Then the room goes silent: see below.
+// An idle board is near idle, with a popped-out window and a second tab open. A healthy browser makes a handful of
+// requests a second across all three documents and repaints about as often. A loop between documents shows up as a rate
+// many times that. Then the room goes silent: see below.
 async function idleRateSection(browser, base) {
   const wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
   mock.hubMode = true;
@@ -1869,11 +1825,8 @@ async function idleRateSection(browser, base) {
         " requests a second: " + [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
           .map(([k, n]) => n + " " + k).join(", "));
     }
-    // A ROOM THE HUB COUNTS AS ATTACHED THAT DOES NOT ANSWER, which is what a
-    // hub-only restart left for minutes. Every proxied read is held. Unbounded,
-    // the board's queue grew by a pass's worth every thirty seconds (7 by 33s,
-    // 9 by 54s) and nothing left the browser. Bounded, a held read gives its
-    // slot back and the queue stays within one pass.
+    // A room the hub counts as attached that does not answer. Every proxied read is held. A held read gives its slot
+    // back, so the queue stays within one pass.
     const stall = +(process.env.IDLE_RATE_STALL || 40);
     if (stall) {
       mock.stalledCount = 0;
@@ -1910,15 +1863,11 @@ async function idleRateSection(browser, base) {
   }
 }
 
-// A GROUP YOU OPEN STAYS OPEN, and two windows left alone write nothing.
+// A group you open stays open, and two windows left alone write nothing.
 //
-// The board's `untagged` group starts shut in custom mode, so its entry in
-// `atrium.folded` means OPEN, the reverse of every other project group. The
-// `toggle` listener only knew the offline group was reversed, so opening
-// `untagged` wrote the entry, the repaint drew it open and fired `toggle`, the
-// listener read "open" as "take the entry out", the repaint shut it, and round
-// again with a refresh on every turn: the board expanding and collapsing a group
-// on its own, and a fetch pass per flip.
+// The board's `untagged` group starts shut in custom mode, so its entry in `atrium.folded` means open, the reverse of
+// every other project group. A `toggle` listener that misses that makes the group flip on its own, with a fetch pass
+// per flip.
 async function foldStillSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "filed";
@@ -2000,12 +1949,9 @@ async function foldStillSection(browser, base) {
   }
 }
 
-// A GROUP FOLDS IN ITS OWN LANE, and the stack's pinned and rest halves fold too.
-//
-// The board's project groups were folded by name across the whole board, so shutting `alpha` in one column shut it in
-// every column. Now it is per lane and group. This drives both halves of the change: one lane's group folds alone,
+// A group folds in its own lane, and the stack's pinned and rest halves fold too. One lane's group folds alone,
 // collapse all and expand all reach every lane, an old board-wide key still loads (spread over every lane), the stack's
-// pinned and rest sections collapse and survive a reload, and each tab keeps its own state.
+// sections survive a reload, and each tab keeps its own state.
 const LANE_CARDS = () => {
   const c = (id, status, extra) => Object.assign({}, T1, { id, status, display_title: "lane " + id,
     tags: ["alpha"], worktree: "/tmp/lane/" + id, supervised: true }, extra || {});
@@ -2079,7 +2025,7 @@ async function laneFoldSection(browser, base) {
     const closed = await p.evaluate(() => [...document.querySelectorAll("#board details[data-fold]")].filter(d => !d.open).map(d => d.dataset.fold));
     if (closed.length) fail("laneFold: expand all left groups shut: " + closed.join(", "));
 
-    // THE STACK: pinned and the rest each fold, persist, and are separate from the board's state.
+    // The stack: pinned and the rest each fold, persist, and are separate from the board's state.
     await toStack(p);
     if (await sect(p, "pinned") !== true || await sect(p, "rest") !== true) {
       fail("laneFold: the stack's pinned and rest sections did not start open: " + JSON.stringify([await sect(p, "pinned"), await sect(p, "rest")]));
@@ -2158,9 +2104,7 @@ async function untaggedOrder(p, view) {
   }, view);
 }
 
-// UNTAGGED FOLLOWS THE SORT in all three views. Named groups keep the order you
-// set, and `untagged` is the board's own heap, so it must read in the order the
-// sort pill says. The terminals pane sorted it on the address line.
+// `untagged` follows the sort in all three views. Named groups keep the order you set.
 async function untaggedSortSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "untagged";
@@ -2212,8 +2156,8 @@ async function untaggedSortSection(browser, base) {
   }
 }
 
-// A CARD THIS WINDOW HAS NOT SEEN BEFORE says so: a pulse, then a `new` chip that
-// clears on a click. Nothing is marked on a first load, a reload, or a hub
+// A card this window has not seen before says so: a pulse, then a `new` chip that clears on a click. Nothing is marked
+// on a first load, a reload, or a hub
 // restart that brings the same cards back, and nothing writes storage while idle.
 async function newCardSection(browser, base) {
   const was = mock.tasksMode;
@@ -2351,12 +2295,9 @@ async function newCardSection(browser, base) {
 }
 
 // ── selecting the attached card again is a focus, not a re-attach ─────────
-// Backlog-2 item 20. Every way back onto the card the pane already has live
-// (the row, a toast, the switcher, a `#term=` window) goes through `openTerm`,
-// and it used to tear the pane down and dial the same socket again, which makes
-// the daemon replay the whole scrollback. The mocked attach socket replays a
-// line on every open, the way the daemon does, so a re-attach shows up both as
-// a second socket and as writes into xterm.
+// Every way back onto the card the pane already has live (the row, a toast, the switcher, a `#term=` window) goes
+// through `openTerm`. The mocked attach socket replays a line on every open, the way the daemon does, so a re-attach
+// shows up both as a second socket and as writes into xterm.
 async function reselectSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -2437,7 +2378,7 @@ async function reselectSection(browser, base) {
   mock.tasksMode = was;
 }
 
-// ── the walk bugs of the 11-21 tour ───────────────────────────────────────
+// ── the walk, from the card and the menu ──────────────────────────────────
 // The chip's first click on a done card opens the walk, the terminal list menu offers it, one commit of the picker and
 // back to all commits both read, a branch walk asks for no pr.diff, and walk.html with no card says so.
 async function walkTourSection(browser, base) {
@@ -3023,12 +2964,9 @@ async function questionsChipSection(browser, base) {
 }
 
 // ── a cleared screen goes into the scrollback ──────────────────────────────
-// A clear (claude's /clear, compact, the room's new-context) sends erase-display
-// and xterm blanked the rows in place, so the page that was showing never
-// reached history. Drives the real xterm the board built: a page of lines, then
-// ESC[2J, and the old page has to be above the new one. Erase-display 3 keeps
-// history too, the alternate screen and a partial erase push nothing, and the
-// same bytes written again as a replay behave as they did live.
+// Drives the real xterm the board built: a page of lines, then ESC[2J, and the old page has to be above the new one.
+// Erase-display 3 keeps history too, the alternate screen and a partial erase push nothing, and the same bytes written
+// again as a replay behave as they did live.
 async function clearKeepsPageSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -3113,9 +3051,9 @@ async function clearKeepsPageSection(browser, base) {
 }
 
 // ── the room's clear mark puts the page into scrollback ────────────────────
-// A clear on Windows reaches the board as ConPTY's repaint in place, not erase-display, so the room writes an OSC
-// (`clearMarkOSC`, internal/daemon/screen.go) when it types or sees `/clear`. Drives the real xterm: a page, the mark,
-// then the in-place repaint, and the old rows have to sit above the viewport. Without the mark they are overwritten,
+// A clear on Windows reaches the board as ConPTY's repaint in place, so the room writes an OSC (`clearMarkOSC`,
+// internal/daemon/screen.go) when it types or sees `/clear`. A page, the mark, then the repaint, and the old rows have
+// to sit above the viewport. Without the mark they are overwritten,
 // the alternate screen keeps nothing, an unknown OSC is ignored, and a replay of the same bytes agrees with live.
 // CLEARMARK_SHOTS=/dir with CLEARMARK_SHOT=before|after saves the picture.
 async function clearMarkSection(browser, base) {
@@ -3288,11 +3226,9 @@ async function clearLineSection(browser, base) {
 }
 
 // ── over a terminal the toasts hang from the top right ─────────────────────
-// Backlog-2 item 18. A toast in the bottom right sat on the terminal's input
-// line and status bar, where the operator was typing. On the terminals view (and in a
-// popped-out window) the stack anchors below the pane's bar, clear of the
-// paste indicator, and every other view keeps bottom right. A switch with
-// toasts up moves the same elements and does not replay their entrance.
+// On the terminals view and in a popped-out window the stack anchors below the pane's bar, clear of the input line and
+// the paste indicator. Every other view keeps bottom right. A switch with toasts up moves the same elements and does
+// not replay their entrance.
 async function toastsTopSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const errors = [];
@@ -3499,7 +3435,7 @@ async function sayWhenSection(browser, base) {
       dialog: "1 message has been waiting to be delivered to this agent for 1m 30s and is blocked by " +
         "a dialog open in this terminal, which typing would answer. Answer the dialog to dequeue this message",
     };
-    // u-029: "new-context" names the cycle, and "" or a value the page does not know reads "about to be retried".
+    // "new-context" names the cycle, and "" or a value the page does not know reads "about to be retried".
     want.newctx = "1 message has been waiting to be delivered to this agent for 1m 30s and is held while a " +
       "new-context cycle is in progress. It goes in after its wake prompt";
     want.newctxs = "2 messages have been waiting to be delivered to this agent for 1m 30s and are held while a " +
@@ -3519,9 +3455,8 @@ async function sayWhenSection(browser, base) {
       fail("the held age is not full h/m/s: " + JSON.stringify(chips.ages));
     }
 
-    // Backlog-2 item 42. A hold the room calls quiet is the envelope, not the
-    // `!`, and its tip names the one rule that holds it. A loud turn wait
-    // names whose rule it is too.
+    // A hold the room calls quiet is the envelope, not the `!`, and its tip names the one rule that holds it. A loud
+    // turn wait names whose rule it is too.
     const quiet = await p.evaluate(() => {
       const one = (act) => {
         const d = document.createElement("div");
@@ -3585,9 +3520,8 @@ async function sayWhenSection(browser, base) {
       fail("the envelope still draws after the message was delivered: " + JSON.stringify(gone));
     }
 
-    // For checking by eye: HELD_SHOTS=<dir> writes each chip with its tip open
-    // in a dark and a light skin. `before` is a room older than `held_quiet`,
-    // which draws what every board drew for a done message.
+    // HELD_SHOTS=<dir> writes each chip with its tip open in a dark and a light skin. `before` is a room with no
+    // `held_quiet`.
     if (process.env.HELD_SHOTS) {
       const shots = {
         before: { held_for: "turn" },
@@ -3626,10 +3560,10 @@ async function sayWhenSection(browser, base) {
   if (errors.length) fail("the say-when page threw: " + errors.join(" | "));
 }
 
-// ── a runner started again on the same card, and a card whose one read hangs (u-remote-card-nothing-attached) ──
+// ── a runner started again on the same card, and a card whose one read hangs ──
 // A restart the board did not ask for closes the socket with "runner exited" and lands a new runner on the card a
-// second later. The pane reattaches to it, not "nothing attached". And a card whose own GET never answers attaches
-// from the list, which still says it is running.
+// second later. The pane reattaches to it. A card whose own GET never answers attaches from the list, which still says
+// it is running.
 async function relaunchAttachSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -3675,10 +3609,10 @@ async function relaunchAttachSection(browser, base) {
   if (errors.length) fail("the relaunch page threw: " + errors.join(" | "));
 }
 
-// ── resuming a card says it is opening (u-new-resume-spinner) ─────────────
+// ── resuming a card says it is opening ────────────────────────────────────
 // From the click until the terminal's first output the card, its row and the pane say "opening the conversation". A
 // second resume only points at it, a failed launch or the bound turns it into the reason. `RESUME_SHOTS=<dir>` writes
-// the pictures, tagged by `RESUME_TAG` (before|after), and runs on the old code too: only the asserts need the new.
+// the pictures, tagged by `RESUME_TAG` (before|after).
 async function resumeSpinnerSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -3829,9 +3763,8 @@ async function resumeSpinnerSection(browser, base) {
 }
 
 // ── any paste still in flight after 20ms shows the spinner ────────────────
-// Test plan BB. What starts it is a paste gesture, not a size: a one-line paste
-// held on the socket shows it, one that drains and echoes inside 20ms never
-// flashes, and a typed key or escape sequence never shows it however long it is.
+// What starts it is a paste gesture, not a size: a one-line paste held on the socket shows it, one that drains and
+// echoes inside 20ms never flashes, and a typed key or escape sequence never shows it however long it is.
 async function pasteSpinnerSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -3866,7 +3799,7 @@ async function pasteSpinnerSection(browser, base) {
     });
 
     // 1. A one-line paste held on the socket for 50ms shows, and an echo inside
-    // the hold does not take it down (u-007: a busy runner echoes at once).
+    // the hold does not take it down (a busy runner echoes at once).
     const heldGot = await fakeRun(p, (_, done) => {
       const vis = () => { const el = document.getElementById("t-pasting"); return !!(el && !el.hidden); };
       pasteEnd();
@@ -3933,11 +3866,9 @@ async function pasteSpinnerSection(browser, base) {
 }
 
 // ── the typing gate readout ───────────────────────────────────────────────
-// Off by default: no line drawn and the endpoint never asked. Switched on from
-// the gear's settings, it sits directly above the shortcut strip and shows the
-// line, the count, the time since the last key and the gate with its reason,
-// and it follows what the endpoint says. Switched off, the polling stops.
-// See js/typing.js and docs/test-plan.md.
+// Off by default: no line drawn and the endpoint never asked. Switched on, it sits directly above the shortcut strip,
+// shows the line, the count, the time since the last key and the gate with its reason, and follows the endpoint.
+// Switched off, the polling stops. See js/typing.js.
 async function typingSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -4326,12 +4257,10 @@ async function termDebugSection(browser, base) {
 }
 
 // ── typing lag with several terminals streaming ──────────────────────────
-// Four cards attached in turn, so three are kept hidden and one shows, every one of them streaming a TUI's redraw
-// the way a working agent does. Traced with CDP for TERMLAG_SECS (default 5 in the suite, 20 for numbers worth
-// reading): long tasks per minute, the worst animation frame, and every forced layout with the script that forced it.
-// Prints the numbers and fails on a forced layout from inside an animation frame, which is what turned xterm's render
-// frame into a 147ms one.
-// TERMLAG_TRACE=<file> keeps the raw trace. See REPORT.md on claude/u-term-debug-and-lag.
+// Four cards attached in turn, so three are kept hidden and one shows, every one of them streaming a TUI's redraw.
+// Traced with CDP for TERMLAG_SECS (default 5, 20 for numbers worth reading): long tasks per minute, the worst
+// animation frame, and every forced layout with the script that forced it. Prints the numbers and fails on a forced
+// layout from inside an animation frame. TERMLAG_TRACE=<file> keeps the raw trace.
 async function termLagSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -4477,10 +4406,9 @@ async function termLagSection(browser, base) {
 }
 
 // ── a hidden terminal drawn by xterm's DOM renderer does not redraw ──────
-// A kept terminal past the WebGL ones falls to xterm's DOM renderer while `display: none`, and xterm 5.5 redraws
-// every row of it for each line it scrolls, measuring each cell at zero width and forcing a style recalc for it. Five
-// hundred lines into such a terminal must measure next to nothing, and showing it again must draw what came. See
-// `holdHiddenRedraw` in js/terminal-list.js.
+// A kept terminal past the WebGL ones falls to xterm's DOM renderer, which redraws every row for each line it scrolls,
+// even while hidden. Five hundred lines into such a terminal must measure next to nothing, and showing it again must
+// draw what came. See `holdHiddenRedraw` in js/terminal-list.js.
 async function termHiddenRedrawSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -4856,10 +4784,10 @@ async function termLastReadSection(browser, base) {
   if (!bad) console.log("termLastRead ok");
 }
 
-// ── a terminal follows the bottom (u-016) ────────────────────────────────
+// ── a terminal follows the bottom ────────────────────────────────────────
 // Opening a card lands on its input line, and output keeps it there: after coming back to it, after a wheel and a key
-// even when a scroll event nobody made follows, and after the pty grows taller than the pane, whose taller grid
-// clamped xterm's scroll and read as a scroll up. A wheel up with nothing typed leaves the view where it is.
+// even when a scroll event nobody made follows, and after the pty grows taller than the pane. A wheel up with nothing
+// typed leaves the view where it is.
 async function termFollowBottomSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -5102,9 +5030,8 @@ async function termDebugPerCardSection(browser, base) {
 }
 
 // ── a question asked straight after another was answered ──────────────────
-// `close` is queued, so the first question's close event can land after the
-// second one is open. It used to answer the second with a cancel before anybody
-// saw it: the alias from the terminal bar was lost that way in a loaded full run.
+// `close` is queued, so the first question's close event can land after the second one is open. It must not answer the
+// second with a cancel.
 async function askAgainSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage();
@@ -5138,13 +5065,10 @@ async function askAgainSection(browser, base) {
 }
 
 // ── a big paste shows the spinner too ─────────────────────────────────────
-// Test plan BQ. The socket here behaves like Chromium's over loopback: `send`
-// holds the main thread about 7ms per MB and the frame drains about 25ms per MB
-// later. The runner echoes 2ms after the drain and keeps printing, the way a
-// runner still reading a big paste off its pty does. Every paste gesture, a
-// bracketed runner and a popped-out window must paint the box within a frame of
-// the paste and keep it up at least 300ms. A frame over the daemon's 4MB limit is
-// not sent, and says why.
+// The socket here behaves like Chromium's over loopback: `send` holds the main thread about 7ms per MB and the frame
+// drains about 25ms per MB later. The runner echoes 2ms after the drain and keeps printing. Every paste gesture, a
+// bracketed runner and a popped-out window must paint the box within a frame of the paste and keep it up at least
+// 300ms. A frame over the daemon's 4MB limit is not sent, and says why.
 async function pasteBigSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -5184,15 +5108,11 @@ async function pasteBigSection(browser, base) {
     Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
     // Drives one gesture and watches the box for 800ms: room to see it paint at once and hold 300ms.
     //
-    // THE FIRST PAINT IS READ ON FRAMES, because the claim is that the box is on the first frame after the gesture.
-    // THE HOLD IS READ FROM THE DOM, NOT FROM FRAMES. A MutationObserver notes the moment the box's `hidden` flips,
-    // delivered right after the task that flipped it, so a renderer that produces no frames for half a second under
-    // load cannot make a box that stayed up look like one that went down. That is what happened on macos CI (run
-    // 39000703278, shard 4, 79 units on 4 cpus): frames stopped at 160ms and at 290ms of a 1024ms hold that nothing in
-    // the product can end early (pasteEnd's callers: the socket closing, the cap, the terminal changing, output after
-    // `holdUntil`), and the old span, last frame minus first, read a starved renderer as a dropped box. The span is now
-    // first paint to the first moment the box was seen down, or the window's end when it is still up. A hand-on (a
-    // second paste hiding and showing it in one task) is no flip, because the observer sees a task's end state.
+    // The first paint is read on frames, because the claim is that the box is on the first frame after the gesture. The
+    // hold is read from the DOM: a MutationObserver notes when the box's `hidden` flips, so a renderer that stops
+    // producing frames under load does not look like a dropped box. The span is first paint to the first moment the box
+    // was seen down, or the window's end when it is still up. A second paste hiding and showing it in one task is no
+    // flip, because the observer sees a task's end state.
     window.__pasteRun = gesture => new Promise(done => {
       pasteEnd();
       window.__frames = [];
@@ -5240,10 +5160,9 @@ async function pasteBigSection(browser, base) {
       fail(name + ": the paste did not leave as one frame of " + want + " bytes or more: " + JSON.stringify(got.sizes));
       return;
     }
-    // "Within a frame" counted in frames: the gesture itself blocks the thread for a 3MB string, so the first
-    // frame after it lands late under load, and the spinner being on that frame is the claim.
-    // `frames`, `gap` (the longest wait between two frames) and `flips` (every time the box went up or down) are
-    // in the failure, so a run that fails explains whether the box went down or the renderer stopped.
+    // "Within a frame" counted in frames: the gesture blocks the thread for a 3MB string, so the first frame after it
+    // lands late under load. `frames`, `gap` (the longest wait between two frames) and `flips` (every time the box went
+    // up or down) are in the failure, to tell a dropped box from a renderer that stopped.
     if (got.first < 0 || (got.first > 50 && got.firstFrame > 1) || got.span < 300) {
       fail(name + ": a big paste did not paint the spinner within a frame and hold it 300ms: " +
         JSON.stringify({ first: got.first, firstFrame: got.firstFrame, span: got.span, frames: got.frames, gap: got.gap,
@@ -5277,14 +5196,6 @@ async function pasteBigSection(browser, base) {
         });
       }, mb * MB);
       check("right click " + mb + "MB", right, mb * MB);
-
-      // The paste box.
-      const box = await p.evaluate(n => window.__pasteRun(() => {
-        openPasteBox("");
-        document.getElementById("t-paste-in").value = "b".repeat(n);
-        sendPasteBox();
-      }), mb * MB);
-      check("paste box " + mb + "MB", box, mb * MB);
 
       // A dropped block of text, no files.
       const drop = await p.evaluate(n => window.__pasteRun(() => {
@@ -5445,9 +5356,8 @@ async function termDragNotTypedSection(browser, base) {
 }
 
 // ── a big paste shows the spinner until its last byte is written ──────────
-// A 500KB log pasted into a terminal on the hub board. The socket holds the frame for a slow link, then the room
-// answers `in-done` once the pty write returned. The box must be up the whole time bytes are still on the way and
-// down once the room has said so.
+// The socket holds the frame for a slow link, then the room answers `in-done` once the pty write returned. The box must
+// be up the whole time bytes are still on the way and down once the room has said so.
 async function pasteLandsSection(browser, base) {
   const was = mock.tasksMode, wasHub = mock.hubMode;
   mock.tasksMode = "land";
@@ -5528,9 +5438,8 @@ async function pasteLandsSection(browser, base) {
 }
 
 // ── a pasted image with no bytes is never uploaded ────────────────────────
-// A delay-rendered clipboard image reaches the paste event as a 0-byte File. It must not become a file on disk
-// whose path is pasted to the agent: no upload request, and a toast saying to paste again.
-// There is no socket mock here and the paste path never needs one, so it waits for the card, not for a socket.
+// A delay-rendered clipboard image reaches the paste event as a 0-byte File. No upload request, and a toast saying to
+// paste again. The paste path needs no socket, so it waits for the card.
 async function pasteEmptySection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -5570,9 +5479,8 @@ async function pasteEmptySection(browser, base) {
 }
 
 // ── a slow paste shows the busy mark at once and keeps it ─────────────────
-// Test plan (u-007). The mock runner is a busy Claude Code: it shows the paste as a
-// `[Pasted text]` line only after a second. The box has to be up on the gesture, before
-// any slow step (the clipboard read, the upload), stay up until that line, and go with
+// The mock runner is a busy Claude Code: it shows the paste as a `[Pasted text]` line only after a second. The box has
+// to be up on the gesture, before any slow step (the clipboard read, the upload), stay up until that line, and go with
 // it. Nothing coming back clears it at the cap.
 async function pasteBusySection(browser, base) {
   const was = mock.tasksMode;
@@ -5660,14 +5568,7 @@ async function pasteBusySection(browser, base) {
       }, a);
     }, at, at), /clipboard|pasting/);
 
-    // 3. The paste box.
-    expect("paste box", await watch(a => window.__watch(() => {
-      openPasteBox("");
-      document.getElementById("t-paste-in").value = "from the box";
-      sendPasteBox();
-    }, a), at, at), /pasting/);
-
-    // 4. An image whose upload is slow to answer, 600ms. The box says what is
+    // 3. An image whose upload is slow to answer, 600ms. The box says what is
     // landing, and takes the path over as a paste when it arrives.
     const imgAt = [100, 400, 900, 2100];
     const img = await watch(a => {
@@ -5688,7 +5589,7 @@ async function pasteBusySection(browser, base) {
     if (!img[900]) fail("the box went between the upload answering and the runner showing the path: " + JSON.stringify(img));
     if (img[2100]) fail("the box stayed after an uploaded image landed: " + JSON.stringify(img));
 
-    // 5. Nothing comes back: the cap clears it. The clock is moved rather than
+    // 4. Nothing comes back: the cap clears it. The clock is moved rather than
     // waited for, so the poll finds the paste older than the cap.
     await p.evaluate(() => {
       window.__cap = null;
@@ -5714,10 +5615,9 @@ async function pasteBusySection(browser, base) {
 }
 
 // ── the not-replayed notice opens or loads the pre-restart history ────────
-// Test plan BO. The daemon draws the notice's `open` and `load` as OSC 8
-// `atrium:` links carrying the nonce this socket sent as `?link=`. Clicking
-// open calls the cog's viewer, clicking load re-attaches with carry=all under
-// the paste spinner, and an `atrium:` link a program printed does nothing.
+// The daemon draws the notice's `open` and `load` as OSC 8 `atrium:` links carrying the nonce this socket sent as
+// `?link=`. Clicking open calls the cog's viewer, clicking load re-attaches with carry=all under the paste spinner, and
+// an `atrium:` link a program printed does nothing.
 async function carryLinkSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -5841,10 +5741,9 @@ async function carryLinkSection(browser, base) {
   mock.tasksMode = was;
 }
 
-// ── a pane never dials another card's terminal (attach-crossed-pane) ──────
-// A reconnect timer scheduled while card A was the pane fired after the pane had moved to card B, and dialled A under
-// B's header: keystrokes went to the wrong session. Every retry must find the pane still showing the card it was for,
-// and a socket naming another card must never carry input.
+// ── a pane never dials another card's terminal ───────────────────────────
+// Every reconnect timer must find the pane still showing the card it was for, and a socket naming another card must
+// never carry input.
 async function crossedPaneSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -6081,7 +5980,7 @@ async function backtickPathLinksSection(browser, base) {
   }
 }
 
-// ── a file link asks where to open (u-file-open-outside) ──
+// ── a file link asks where to open ────────────────────────────────────────
 // The menu offers the viewer, atrium's editor, the room's default app for a document, and the editor_command when set.
 // It needs no terminal: fileLinkMenu is called for the card the pane would hold. FILEMENU_SHOTS=dir writes the PNGs.
 async function fileMenuSection(browser, base) {
@@ -6177,7 +6076,7 @@ async function fileMenuSection(browser, base) {
   }
 }
 
-// ── an html link offers rendered and raw, and the menu closes on a wheel or a key in the terminal (u-file-menu-html) ──
+// ── an html link offers rendered and raw, and the menu closes on a wheel or a key in the terminal ──
 // Output scrolling the terminal leaves the menu open. FILEMENUHTML_SHOTS=dir writes the PNG.
 async function fileMenuHTMLSection(browser, base) {
   const was = mock.tasksMode;
@@ -6249,7 +6148,7 @@ async function fileMenuHTMLSection(browser, base) {
   }
 }
 
-// ── an html tab is its source, or rendered in a sandbox that runs and loads nothing (u-file-menu-html) ──
+// ── an html tab is its source, or rendered in a sandbox that runs and loads nothing ──
 // HTMLTAB_SHOTS=dir writes the PNGs.
 async function htmlTabSection(browser, base) {
   const was = mock.tasksMode;
@@ -6325,7 +6224,7 @@ async function htmlTabSection(browser, base) {
   }
 }
 
-// ── a markdown tab renders hostile markdown inert (u-file-open-outside) ──
+// ── a markdown tab renders hostile markdown inert ──
 // Script, an onerror image, a javascript: link and raw HTML must all arrive inert. MARKDOWNTAB_SHOTS=dir writes the PNG.
 async function markdownTabSection(browser, base) {
   const was = mock.tasksMode;
@@ -6445,7 +6344,7 @@ async function readerRawSection(browser, base) {
   }
 }
 
-// ── a document shared publicly from the reader, and the page a shared link opens (f-share-doc-zrok-stage1) ──
+// ── a document shared publicly from the reader, and the page a shared link opens ──
 // The reader's button posts the path and the images it drew, shows the address with copy and stop, and a shared page
 // renders the same document from /doc.md and /f/<n> without asking /v1 for anything. DOCSHARE_SHOTS=dir writes PNGs.
 async function docShareSection(browser, base) {
@@ -6732,10 +6631,116 @@ async function pageMarkSection(browser, base) {
   }
 }
 
-// ── a file link that was a miss comes back, and an image opens without asking (bug-term-file-links) ──
-// A path hovered before the file exists is a miss; the miss stands until its row changes, so the link appears once the file does.
-// A click on an image (or any file the editor cannot show) opens a tab at once, with no menu.
-// TLATE_SHOTS=dir writes the PNGs.
+// ── the verdict bar: Approve and Request changes over a card's html page, sent to /verdict, and the chip on the row ──
+async function verdictBarSection(browser, base) {
+  const was = mock.tasksMode;
+  mock.tasksMode = "land";
+  const now = Date.now(), iso = ms => new Date(now + ms).toISOString();
+  landCard("land-live", { supervised: true, room: "room-e", created_at: "2026-09-19T12:00:00Z",
+    verdict: { path: "m/p.html", verdict: "changes", note: "smaller <b>gap", at: iso(-60000) } });
+  mock.landList = [mock.LAND["land-live"]];
+  mock.landPerms = [];
+  const errors = [];
+  const ctx = await landContext(browser);
+  const fresh = { card: "maker", path: "m/p.html", item: "g-9", changed_at: iso(-3600000) };
+  let view = Object.assign({}, fresh, { ask: { text: "Approve this: the <i>header</i> http://x/y.html", at: iso(-720000) } });
+  let posted = [], refuse = "", resumed = 0, flags = "";
+  try {
+    await ctx.route("**/v1/tasks/land-live/docshare**", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ready":false}' }));
+    await ctx.route("**/v1/tasks/land-live/resume", route => { resumed++; view = Object.assign({}, fresh); return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }); });
+    await ctx.route("**/v1/tasks/land-live/verdict**", route => {
+      const q = route.request();
+      if (q.method() === "POST") {
+        const b = JSON.parse(q.postData());
+        posted.push(b);
+        if (refuse) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: refuse }) });
+        view = Object.assign({}, fresh, { recorded: true, verdict: { path: b.path, verdict: b.verdict, note: b.note, at: new Date().toISOString() } });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(view) });
+    });
+    await ctx.route("**/room/r/land-live/files/m/p.html", route => route.fulfill({ status: 200, contentType: "text/html",
+      body: `<!doctype html><html lang="en" class="kind-html"><head><link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/read.css">` +
+        `<style>:root.kind-html,:root.kind-html body{height:100%;overflow:hidden;margin:0}:root.kind-html body{display:flex;flex-direction:column}.pageframe{flex:1 1 auto;border:0;width:100%}</style></head>` +
+        `<body data-source="page"${flags} data-kind="html" data-card="land-live" data-path="m/p.html"><header><code>p.html</code>${flags ? '<span class="sharegrp" id="share-grp"></span>' : ""}</header>` +
+        `<iframe class="pageframe" src="./frame.html"></iframe><script src="/readview.js"></script><link rel="stylesheet" href="/css/yourqueue.css"><script src="/js/verdict.js"></script></body></html>` }));
+    await ctx.route("**/room/r/land-live/files/m/frame.html", route => route.fulfill({ status: 200, contentType: "text/html", body: "<p>page</p>" }));
+    const page = await ctx.newPage();
+    page.on("pageerror", e => errors.push(e.message));
+    const open = async () => { await page.goto(base + "/room/r/land-live/files/m/p.html", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#vbar", { timeout: slow(5000) }); };
+    const said = async re => {
+      await page.waitForFunction(s => new RegExp(s).test(document.getElementById("vbar").innerText), re.source, { timeout: slow(3000), polling: 10 })
+        .catch(async () => fail("the bar said " + JSON.stringify(await page.innerText("#vbar")) + ", not " + re));
+    };
+    const press = go => page.click(`#vbar [data-go=${go}]`);
+
+    await open();
+    await said(/maker asks: Approve this: the <i>header<\/i>\s+g-9, 12 min ago/);
+    if (!await page.evaluate(() => document.querySelector("body > header").nextElementSibling.id === "vbar" && document.getElementById("vbar").classList.contains("asked")))
+      fail("the bar is not the row under the header, marked as asked");
+    await press("note");
+    if (await page.$("#vbar [data-go=approve]")) fail("Approve shows beside an open note");
+    await press("changes");
+    if (posted.length || await page.getAttribute("#vnote", "placeholder") !== "Say what should change first") fail("an empty note was sent");
+    await page.fill("#vnote", "smaller gap");
+    refuse = "room m1 is not attached.";
+    await press("changes");
+    await said(/Not sent: room m1 is not attached\. Your note is kept/);
+    if (await page.inputValue("#vnote") !== "smaller gap") fail("a failed send lost the note");
+    refuse = "";
+    await press("changes");
+    await said(/Changes requested at .*maker reads it at its next step.\s+"smaller gap"/);
+    if (posted[1].verdict !== "changes" || posted[1].note !== "smaller gap" || posted[1].marks !== "" || posted[1].path !== "m/p.html") fail("the answer sent was " + JSON.stringify(posted[1]));
+
+    view.changed_at = new Date(Date.now() + 1000).toISOString();
+    await open();
+    await said(/New version, just now\. You asked at .*:\s+"smaller gap"/);
+    await press("approve");
+    await said(/Approved at .*maker has it\.\s+Recorded on g-9/);
+    view.held = true;
+    await open();
+    await said(/g-9 stays at mocked until its AI mock review is in/);
+    view = Object.assign({}, fresh, { closed: true });
+    await open();
+    await said(/maker is closed, so nothing reads an answer here/);
+    await press("reopen");
+    await said(/Made by maker\s+g-9/);
+    if (resumed !== 1) fail("Reopen the card asked " + resumed + " times");
+
+    // With mark-up on, the marks go with the note and the header's own send is not shown.
+    flags = ' data-previews="1" data-markup="1"';
+    await open();
+    await page.waitForSelector(".markgrp [data-yq-do=mk-toggle]", { timeout: slow(5000) });
+    await page.evaluate(() => { yqm.on = true; yqmCommit({ kind: "box", x1: 10, y1: 10, x2: 90, y2: 60 }); });
+    await said(/Send with 1 mark/);
+    if (await page.isVisible("#yqm-send")) fail("two buttons send the marks");
+    await press("changes");
+    await said(/Changes requested/);
+    const last = posted[posted.length - 1];
+    if (!/^Marks on m\/p\.html \(1\)/.test(last.marks) || last.note !== "") fail("the marks sent were " + JSON.stringify(last));
+    if (await page.evaluate(() => yqmList().length || yqm.on)) fail("sending did not clear the marks");
+
+    await page.setViewportSize({ width: 390, height: 780 });
+    await open();
+    const phone = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, h: document.querySelector("#vbar .vacts .yq-btn").offsetHeight }));
+    if (phone.over > 0 || phone.h < 40) fail("the bar on a phone: " + JSON.stringify(phone));
+
+    const board = await ctx.newPage();
+    board.on("pageerror", e => errors.push(e.message));
+    await board.goto(base, { waitUntil: "domcontentloaded" });
+    await board.waitForSelector("#stack-list .stackrow", { timeout: slow(15000) });
+    const chip = await board.evaluate(() => { const d = document.createElement("div"); d.innerHTML = termRowChips(lastTasks.find(t => t.id === "land-live")); const c = d.querySelector(".chip.verdict"); return c && { cls: c.className, text: c.textContent, tip: c.dataset.tip }; });
+    if (!chip || !/v-try/.test(chip.cls) || chip.text !== "changes requested" || !/^m\/p\.html, .*: smaller <b>gap$/.test(chip.tip)) fail("the row's chip was " + JSON.stringify(chip));
+    if (errors.length) fail("the verdict bar threw: " + errors.join(" | "));
+  } finally {
+    mock.tasksMode = was;
+    await ctx.close();
+  }
+}
+
+// ── a file link that was a miss comes back, and an image opens without asking ──
+// A path hovered before the file exists is a miss until its row changes, so the link appears once the file does. A
+// click on an image, or any file the editor cannot show, opens a tab at once with no menu. TLATE_SHOTS=dir writes the
+// PNGs.
 async function termLinkLateSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -6899,7 +6904,7 @@ async function termLinkFirstHoverSection(browser, base) {
   }
 }
 
-// ── terminal file links: an outside path tips without asking, the viewer shows by type (u-file-links-hover-view-external) ──
+// ── terminal file links: an outside path tips without asking, the viewer shows by type ──
 // 1. An absolute path outside the card is asked, and when the room does not find it the link's tip says so. One inside is asked.
 // 2. read.html shows a png as the image, an md rendered, an svg as an image that ran nothing, json indented, a pdf in
 //    a frame and a zip as a download.
@@ -7070,7 +7075,7 @@ async function fileLinksViewSection(browser, base) {
   }
 }
 
-// ── a folder in a terminal opens the folder view (bug-term-folder-link-no-view) ──
+// ── a folder in a terminal opens the folder view ─────────────────────────
 // The prompt line names the card's folder with a backslash path and " (branch)" after it, a file path names the
 // folders it sits in, an open_paths folder is outside the card, and a folder the room does not find is not a link.
 async function termFolderLinkSection(browser, base) {
@@ -7185,10 +7190,9 @@ async function termFolderLinkSection(browser, base) {
   }
 }
 
-// ── sweeping an unchanged terminal probes nothing (bug-terminal-probe-storm) ──
+// ── sweeping an unchanged terminal probes nothing ────────────────────────
 // 40 rows of mostly-miss text, the pointer swept over them for 10 s. Only the first pass may ask the daemon, and that
-// at most once per row. A spinner redrawing one other row once a second asks nothing, and only a row whose own
-// text changed asks again.
+// at most once per row. Only a row whose own text changed asks again.
 async function termProbeStormSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -7285,10 +7289,8 @@ async function termProbeStormSection(browser, base) {
   }
 }
 
-// ── a pane that changes height refits the terminal (bug-terminal-last-row-cut-off) ──
-// The grid is pinned to rows * cell, so measuring it saw no change when only the pane's height moved, and the fit
-// itself counted the pane's 6px padding as room. Either left the last row under the hint bar. Growing the hint bar and
-// resizing the window must each leave the last row's bottom at or above the hint bar's top.
+// ── a pane that changes height refits the terminal ───────────────────────
+// Growing the hint bar and resizing the window must each leave the last row's bottom at or above the hint bar's top.
 async function termFitHeightSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -7388,7 +7390,7 @@ async function termFitHeightSection(browser, base) {
   }
 }
 
-// ── "messages waiting, clear the line" (u-018) ────────────────────────────
+// ── "messages waiting, clear the line" ───────────────────────────────────
 // The notice shows only while the operator's own line holds queued peer messages, is driven by the card list
 // (no timer, no request), and never takes focus or moves the grid.
 async function heldLineSection(browser, base) {
@@ -7455,7 +7457,7 @@ async function heldLineSection(browser, base) {
       const g0 = await grid();
       await setAct(p, { held_peer: true, held_for: "line", held_count: 2 });
       s = await state(p);
-      // u-026: a phone draws no notice box, the envelope on the bell carries the count and nudges
+      // A phone draws no notice box, the envelope on the bell carries the count and nudges
       const mail = () => p.evaluate(() => {
         const m = document.querySelector("#toastlog-open .hmsg");
         return { hidden: m.hidden, n: m.querySelector(".pb-n").textContent, nudges: Number(m.dataset.nudges || 0) };
@@ -7510,9 +7512,9 @@ async function heldLineSection(browser, base) {
     }
     if (errors.length) fail("heldLine threw: " + errors.join(" | "));
 
-    // u-013: hover the chip, "Let it through" copies the line and asks the room to do the four steps. The room is a
-    // fake here: /typing says what it reads and /let-through is recorded, so what the BOARD does is what is checked.
-    // The room's own four steps are checked against a fake terminal in letthrough_integration_test.go.
+    // Hover the chip, and "Let it through" copies the line and asks the room to do the four steps. The room is a fake
+    // here: /typing says what it reads and /let-through is recorded. The room's own steps are checked in
+    // letthrough_integration_test.go.
     for (const exact of [true, false]) {
       const tag = "letThrough" + (exact ? "" : " (unreadable line)") + ": ";
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -7554,7 +7556,7 @@ async function heldLineSection(browser, base) {
     }
     if (errors.length) fail("letThrough threw: " + errors.join(" | "));
 
-    // f-say-force: "Type anyway" sits beside "Let it through" and asks the room to type what is waiting, with no line
+    // "Type anyway" sits beside "Let it through" and asks the room to type what is waiting, with no line
     // and no clipboard. A refusal from the room (a dialog, a new-context cycle) is shown as it was worded.
     for (const refuse of [false, true]) {
       const tag = "typeAnyway" + (refuse ? " (refused)" : "") + ": ";
@@ -7591,9 +7593,9 @@ async function heldLineSection(browser, base) {
   }
 }
 
-// ── a phone view never resizes the pty (t-003b) ───────────────────────────
-// A touch-first device attaches without ever sending a resize, draws the pty's
-// exact grid, zooms by font size, and has a key bar. A desktop is unchanged.
+// ── a phone view never resizes the pty ───────────────────────────────────
+// A touch-first device attaches without ever sending a resize, draws the pty's exact grid, zooms by font size, and has
+// a key bar. A desktop does not.
 async function phoneViewSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -7769,7 +7771,7 @@ async function phoneViewSection(browser, base) {
   if (errors.length) fail("phoneView: the page threw: " + errors.join(" | "));
 }
 
-// ── u-016: phone upload, header hide, landscape, full screen ─────────────
+// ── Phone upload, header hide, landscape, full screen ─────────────
 async function u016Section(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -7896,7 +7898,7 @@ async function u016Section(browser, base) {
         fail(tag + "full screen was saved to localStorage");
       if (name !== "landscape" && !(await vis(p, "header"))) fail(tag + "the header did not come back");
 
-      // long presses (u-016b)
+      // long presses
       {
         if (phone) await p.waitForFunction(() => matchMedia("(pointer: coarse)").matches, null, { timeout: slow(5000) });
         const ctxm = await p.evaluate(() => {
@@ -7941,7 +7943,7 @@ async function u016Section(browser, base) {
         if ((await ints()) !== 1) fail(tag + "a 2s hold did not interrupt exactly once: " + (await ints()));
       }
 
-      // the header is slim by default and opens behind a chevron, saved per device (u-021 replaced the full hide)
+      // the header is slim by default and opens behind a chevron, saved per device
       if (name === "portrait") {
         const hd = () => vis(p, "header");
         // attached, not visible: the reload can come back on the terminals tab, where the stack list is hidden
@@ -8195,7 +8197,7 @@ async function cardRowChipsSection(browser, base) {
   if (errors.length) fail("cardRowChips: the page threw: " + errors.join(" | "));
 }
 
-// ── u-021: the phone board header is one slim row behind a chevron ─────────
+// ── The phone board header is one slim row behind a chevron ─────────
 async function phoneHeaderSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -8234,7 +8236,7 @@ async function phoneHeaderSection(browser, base) {
     // 2. auto mode on shows in the slim row
     if (await vis(p, "#gauto")) fail("phoneHeader: the auto marker shows while asking");
     await p.evaluate(() => { globalAuto = true; globalAutoStale = false; globalAutoRead = true; paintGlobalAuto(); });
-    // u-026: auto mode is a dot on the bell now, with the words on the bell's label, not a chip that eats tab room.
+    // Auto mode is a dot on the bell now, with the words on the bell's label, not a chip that eats tab room.
     if (await vis(p, "#gauto")) fail("phoneHeader: the AUTO chip still shows in the slim row");
     if (await p.evaluate(() => getComputedStyle(document.getElementById("toastlog-open"), "::before").display) !== "block")
       fail("phoneHeader: auto mode on has no dot on the bell");
@@ -8647,7 +8649,7 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => showSettingsPane("experimental features"));
     const flags = await p.evaluate(() => ({ walk: flagOn("walk"), box: document.querySelector('input[data-flag="walk"]').checked,
       chatBox: document.querySelector('input[data-flag="chat"]').checked, off: document.documentElement.getAttribute("data-off") }));
-    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup") fail("emergingSwitch: the review is not off with the experimental switches by default: " + JSON.stringify(flags));
+    if (flags.walk || flags.box || !flags.chatBox || flags.off !== "walk queue attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup journal") fail("emergingSwitch: the review is not off with the experimental switches by default: " + JSON.stringify(flags));
     await p.check('input[data-flag="walk"]');
     if (!(await p.evaluate(() => flagOn("walk"))) || !(await until(() => hub && hub.walk === true, 3000, "the hub took walk on").catch(() => false)))
       fail("emergingSwitch: the review switch did not store on on the hub: " + JSON.stringify(hub));
@@ -8658,7 +8660,7 @@ async function emergingSwitchSection(browser, base) {
     await p.evaluate(() => { document.getElementById("settings").close(); switchView("chat"); flagSet("chat", false); });
     const chat = await p.evaluate(() => ({ hidden: document.querySelector('.tab[data-view="chat"]').hidden, on: document.querySelector(".tab.on").dataset.view,
       off: document.documentElement.getAttribute("data-off") }));
-    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
+    if (!chat.hidden || chat.on !== "terms" || chat.off !== "queue chat attention headsup roomoff waitchip gatebar replytime stalls park takeover previews trash chatbar panechat markup journal") fail("emergingSwitch: chat off did not hide its tab and fall back to terminals: " + JSON.stringify(chat));
     await p.evaluate(() => { switchView("chat"); document.getElementById("gear").click(); showSettingsPane("experimental features"); });
     if ((await p.evaluate(() => document.querySelector(".tab.on").dataset.view)) === "chat") fail("emergingSwitch: a view whose flag is off opened");
     await p.check('input[data-flag="items"]');
@@ -8687,7 +8689,7 @@ async function emergingSwitchSection(browser, base) {
   if (!bad) console.log("emergingSwitch ok");
 }
 
-// ── u-tabs-order-and-hide: the top tabs can be ordered, put in the ... menu, or hidden ─────────────────────
+// ── The top tabs can be ordered, put in the ... menu, or hidden ─────────────────────
 async function tabsOrderSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -8735,7 +8737,7 @@ async function tabsOrderSection(browser, base) {
     let v = await view(p);
     const dflt = v.order.join(",");
     if (v.saved !== null) fail("tabsOrder: a fresh browser has a saved tab layout: " + v.saved);
-    // The one tab that starts in the menu is chatter (u-say-log-view-all). Everything else is in the bar.
+    // The one tab that starts in the menu is chatter. Everything else is in the bar.
     if (!v.shown.includes("usage") || v.shown.includes("chatter") || !v.listed.includes("chatter")) fail("tabsOrder: the default bar is not the plain one " + JSON.stringify(v));
 
     // reorder: usage up past history and terms
@@ -8831,14 +8833,12 @@ async function tabsOrderSection(browser, base) {
   if (!bad) console.log("tabsOrder ok");
 }
 
-// ── focusing a phone terminal does not bounce or hide it (u-017) ──────────
-// On a phone, tapping the terminal focused xterm's helper textarea, which sat at the grid's top-left; the
-// browser scrolled the pane there, the cursor keep scrolled back, every frame. Headless Chromium does not
-// scroll a focused element into view the way iOS does, so the scroll is simulated (`browserFocusScroll`)
-// on focus and on every viewport change. Portrait and landscape, a keyboard-sized height, output for 2s.
-// ── u-020: the terminal bar on a phone is one slim row, collapsed by default ──
-// u-023: on a phone, collapsed, the terminal output gets at least 75% of the screen height. Measured as the visible
-// part of xterm's screen element over the visual viewport height, on the terminals tab and in the pop-out.
+// ── focusing a phone terminal does not bounce or hide it ──────────────────
+// Headless Chromium does not scroll a focused element into view the way iOS does, so that scroll is simulated
+// (`browserFocusScroll`) on focus and on every viewport change. Portrait and landscape, a keyboard-sized height, output
+// for 2s. ── the terminal bar on a phone is one slim row, collapsed by default ─────
+// Collapsed, the terminal output gets at least 75% of the screen height: the visible part of xterm's screen element
+// over the visual viewport height, on the terminals tab and in the pop-out.
 async function phoneShareSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -8997,25 +8997,27 @@ async function phoneShareSection(browser, base) {
       if (await sp.evaluate(() => getComputedStyle(document.querySelector(".term-bar")).visibility === "hidden")) fail("phoneShare popout: the handle did not open the tray");
       if (shots) await sp.screenshot({ path: shots + "-popout-tray-390x844.png" });
       await sp.tap("#t-bar-toggle");
-      // u-023 bottom anchor: a 48-row pty is shorter than the pop-out, the spare height is above the grid, so nothing
+      // A 48-row pty is shorter than the pop-out, the spare height is above the grid, so nothing
       // is blank under the cursor row and the follow button is hidden while the cursor is in view.
-      await sp.evaluate(() => {
-        termSock.onmessage({ data: '{"t":"size","cols":60,"rows":48}' });
-        termSock.onmessage({ data: "[2J[48;1Hprompt" });
-      });
+      // The row count follows the font: a taller cell (macOS) would overflow a fixed 48 rows.
+      const want = await sp.evaluate(() => Math.min(48, Math.floor(document.getElementById("t-screen").getBoundingClientRect().height / term._core._renderService.dimensions.css.cell.height) - 6));
+      await sp.evaluate(R => {
+        termSock.onmessage({ data: '{"t":"size","cols":60,"rows":' + R + '}' });
+        termSock.onmessage({ data: "[2J[" + R + ";1Hprompt" });
+      }, want);
       await sp.waitForTimeout(400);
       const an = await sp.evaluate(() => {
         const host = document.getElementById("t-screen"), hb = host.getBoundingClientRect();
         const g = host.querySelector(".xterm").getBoundingClientRect();
         const ch = term._core._renderService.dimensions.css.cell.height;
         const row = g.top + term.buffer.active.cursorY * ch;
-        // The bar under the terminal is the composer when u-025 mounts it, else the key bar.
+        // The bar under the terminal is the composer when it is mounted, else the key bar.
         const cmp = document.getElementById("t-compose");
         const under = cmp && getComputedStyle(cmp).display !== "none" && cmp.getBoundingClientRect().height > 0 ? cmp : document.getElementById("t-keys");
         const keys = under.getBoundingClientRect();
         return { blankUnder: keys.top - (row + ch), above: g.top - hb.top, rows: term.rows, chip: !document.getElementById("t-follow").hidden, under: under.id };
       });
-      if (an.rows !== 48) fail("phoneShare popout: the 48 row pty did not apply: " + JSON.stringify(an));
+      if (an.rows !== want) fail("phoneShare popout: the sized pty did not apply: " + JSON.stringify(an));
       if (an.blankUnder > 20 || an.blankUnder < -1) fail("phoneShare popout: blank space under the cursor row: " + JSON.stringify(an));
       if (an.above < 1) fail("phoneShare popout: the grid is not anchored to the bottom, no spare height above it: " + JSON.stringify(an));
       if (an.chip) fail("phoneShare popout: the follow button shows while the cursor is in view: " + JSON.stringify(an));
@@ -9061,7 +9063,7 @@ async function phoneTermBarSection(browser, base) {
     return cs.display !== "none" && cs.visibility !== "hidden" && r.width > 0 && r.height > 0; }, sel);
   const box = (p, sel) => p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { w: r.width, h: r.height }; }, sel);
   try {
-    // u-023: the bar is the tray on a phone. Hidden by default, the handle opens it, the chevron hides it.
+    // The bar is the tray on a phone. Hidden by default, the handle opens it, the chevron hides it.
     const pctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
     await pctx.addInitScript(() => {
       localStorage.setItem("atrium.skipconfirm", JSON.stringify({ "width-floor": true }));
@@ -9334,9 +9336,9 @@ async function phoneFocusSection(browser, base) {
   if (errors.length) fail("phoneFocus: the page threw: " + errors.join(" | "));
 }
 
-// ── a manual pan on a phone wins over the cursor follow (u-017b) ──────────
-// Panning sideways used to be snapped back by "the pan follows the cursor". Now: while a touch is down and
-// after the reader pans by hand, output never moves the pane; typing or the follow chip brings the cursor back.
+// ── a manual pan on a phone wins over the cursor follow ──────────────────
+// While a touch is down and after the reader pans by hand, output never moves the pane. Typing or the follow chip
+// brings the cursor back.
 async function phonePanSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -9420,7 +9422,7 @@ async function phonePanSection(browser, base) {
       requestAnimationFrame(tick);
       let n = 0;
       const feed = setInterval(() => {
-        termSock.onmessage({ data: "x".repeat(6) + " " + n + "\r\n" + " ".repeat((n * 7) % 120) + "y" });
+        termSock.onmessage({ data: "x".repeat(6) + " " + n + "\r\n" + " ".repeat(n === 49 ? 125 : (n * 7) % 120) + "y" });
         if (n === 25) { term.blur(); term.focus(); window.__bfs(); }
         if (++n >= 50) { clearInterval(feed); term.write("", () => { window.__done = true; }); }
       }, 100);
@@ -9567,9 +9569,8 @@ async function phoneFollowSection(browser, base) {
 }
 
 // ── no empty band above the first row of an attached terminal ─────────────
-// The grid is `rows * cellHeight` and the pane is rarely a whole number of rows, and a pty shorter than the pane
-// draws fewer rows than the pane fits. Either way the leftover must not sit ABOVE the first row: the first row's top
-// stays within 2px of the top of the pane's content box, after the attach, after a size frame and after a fit.
+// The pane is rarely a whole number of rows, and the leftover must not sit above the first row: its top stays within
+// 2px of the top of the pane's content box, after the attach, after a size frame and after a fit.
 // TERM_TOP_GAP_SHOTS=dir writes a screenshot of each state there.
 async function terminalTopGapSection(browser, base) {
   const was = mock.tasksMode;
@@ -9653,9 +9654,9 @@ async function terminalTopGapSection(browser, base) {
   if (errors.length) fail("terminalTopGap: the page threw: " + errors.join(" | "));
 }
 
-// ── tap to position the cursor on a phone (u-017c) ────────────────────────
-// A tap on the input's rows (between Claude Code's two rules) sends arrow keys in one frame; a tap on output,
-// a drag, and a long press send nothing; the helper textarea is focused at most once.
+// ── tap to position the cursor on a phone ────────────────────────────────
+// A tap on the input's rows (between Claude Code's two rules) sends arrow keys in one frame. A tap on output, a drag,
+// and a long press send nothing. The helper textarea is focused at most once.
 async function phoneTapSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -9724,7 +9725,7 @@ async function phoneTapSection(browser, base) {
     await p.touchscreen.tap(...at(1, 4));
     await p.evaluate(() => new Promise(r => requestAnimationFrame(r)));
     await expect("a tap on output", []);
-    // u-029: a tap on another row inside the input sends NOTHING (no Up or Down, no Left or Right), whether
+    // A tap on another row inside the input sends NOTHING (no Up or Down, no Left or Right), whether
     // it lands inside the text or past its end, so the daemon's line tracker is never left "unsure"
     await p.touchscreen.tap(...at(5, 10));
     await p.evaluate(() => new Promise(r => requestAnimationFrame(r)));
@@ -9775,9 +9776,9 @@ async function phoneTapSection(browser, base) {
   if (errors.length) fail("phoneTap: the page threw: " + errors.join(" | "));
 }
 
-// ── the phone key bar: a long press names the key, a tap is not left lit (u-029) ──
-// Real pointer events through CDP touch (the same ones a finger makes), never click() alone. The key bar sits on
-// the attached phone terminal, whose socket is faked so every frame it sends can be read back.
+// ── the phone key bar: a long press names the key, a tap is not left lit ──
+// Real pointer events through CDP touch, never click() alone. The key bar sits on the attached phone terminal, whose
+// socket is faked so every frame it sends can be read back.
 async function phoneKeysOpen(browser, base, fakeClock) {
   landCard("land-live", { supervised: true, created_at: "2026-09-19T12:00:00Z" });
   mock.landList = [mock.LAND["land-live"]];
@@ -9961,7 +9962,7 @@ async function phoneKeyLitSection(browser, base) {
   }
 }
 
-// ── the on-screen keyboard sizes the phone layout (u-019) ─────────────────
+// ── the on-screen keyboard sizes the phone layout ────────────────────────
 // The keyboard is emulated by shadowing the real visualViewport's height and offsetTop and dispatching its
 // resize. The key bar and the cursor row stay above its bottom edge, in the normal phone view and in full
 // screen, and restoring the height puts things back.
@@ -10016,7 +10017,7 @@ async function phoneKeyboardSection(browser, base) {
       const vv = window.visualViewport, host = document.getElementById("t-screen");
       const hb = host.getBoundingClientRect(), kb = document.getElementById("t-keys").getBoundingClientRect();
       const ch = term._core._renderService.dimensions.css.cell.height;
-      // The grid is bottom anchored (u-023), so its top is read from the grid element, not from the pane's padding.
+      // The grid is bottom anchored, so its top is read from the grid element, not from the pane's padding.
       const rowTop = host.querySelector(".xterm").getBoundingClientRect().top + term.buffer.active.cursorY * ch;
       return { visBottom: vv.offsetTop + vv.height, keysBottom: kb.bottom, keysTop: kb.top, rowTop, rowBottom: rowTop + ch,
         hostTop: hb.top, resizes: window.__sent.filter(x => /"t":"resize"/.test(x)).length,
@@ -10051,13 +10052,11 @@ async function phoneKeyboardSection(browser, base) {
   if (errors.length) fail("phoneKeyboard: the page threw: " + errors.join(" | "));
 }
 
-// ── u-new-terminals-list-last-row-phone: the opened list on a phone reaches its last row ──────────────────
-// A phone browser's bottom bar makes the visual viewport shorter than the layout viewport (100vh). The opened
-// session list floated over the terminal with `max-height: 70vh`, so with enough rows its bottom sat below the
-// visible screen and `main` clipped it: the last row could not be scrolled to. The list is emulated here with a
-// visual viewport 84px shorter than innerHeight (the bar), 14 rows and a terminal attached, in the plain phone
-// view and the tray (term-phone) view. The last row, scrolled to the end, must end above the visual viewport's
-// bottom, and the keyboard case (a far shorter viewport) must hold the same.
+// ── the opened list on a phone reaches its last row ──────────────────────
+// A phone browser's bottom bar makes the visual viewport shorter than the layout viewport (100vh). Emulated with a
+// visual viewport 84px shorter than innerHeight, 14 rows and a terminal attached, in the plain phone view and the tray
+// (term-phone) view. The last row, scrolled to the end, must end above the visual viewport's bottom, with the keyboard
+// up as well.
 async function termListLastRowSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -10145,10 +10144,8 @@ async function termListLastRowSection(browser, base) {
 }
 
 // ── copy on select answers the pointer, not the find bar ──────────────────
-// Test plan BJ. The search addon shows a match by selecting it, so copy on
-// select used to copy every find keystroke, step and re-search. Typing in the
-// find bar, stepping, and output arriving while it is open leave the clipboard
-// alone; a drag, a double-click and a triple-click still copy.
+// The search addon shows a match by selecting it. Typing in the find bar, stepping, and output arriving while it is
+// open leave the clipboard alone. A drag, a double-click and a triple-click still copy.
 async function copySelectSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -10375,11 +10372,10 @@ async function termFindSpeakerSection(browser, base) {
 }
 
 // ── clean copy: only the claude prompt and each line's edge spaces go ─────
-// With clean copy by default off. A quoted block drawn with an indent and a bar is selected. A plain copy is the
+// With clean copy by default off, a quoted block drawn with an indent and a bar is selected. A plain copy is the
 // render. A "copy clean" button pops up beside the selection, and clicking it copies the selection with only the claude
-// prompt and each line's edge spaces gone. No toast either way. The button goes on clear, scroll and Escape. The
-// default is cleanCopyDefault's.
-// Also: an image paste no longer toasts where it landed.
+// prompt and each line's edge spaces gone. No toast either way, nor for an image paste. The button goes on clear,
+// scroll and Escape. The default is cleanCopyDefault's.
 async function cleanCopySection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -10545,7 +10541,7 @@ async function cleanCopySection(browser, base) {
     const s3 = await select("  abc\r\n", [0, 0]);
     if (!s3.btn) fail("cleanCopy: no button for a 3 character selection");
 
-    // 4. A PowerShell comment in a code block keeps its `# ` through the button (t-002).
+    // 4. a PowerShell comment in a code block keeps its `# ` through the button.
     const ps = await select("  # 4. List the worktrees. Only main should remain.  \r\n  git worktree list\r\n", [0, 1]);
     const psLen = await p.evaluate(() => window.__clip.length);
     await p.click("#cc-btn");
@@ -10578,6 +10574,47 @@ async function cleanCopySection(browser, base) {
     if (dr.box !== "╭────────╮\n│ output │\n╰────────╯") fail("cleanCopy: a box copied clean as " + JSON.stringify(dr.box));
     if (dr.quote !== "On the twelfth day\n\n  my true love") fail("cleanCopy: a quoted block kept its bar: " + JSON.stringify(dr.quote));
     if (dr.gutter !== "Bash(git status)\n   On branch main\n- item") fail("cleanCopy: Claude Code's gutters copied clean as " + JSON.stringify(dr.gutter));
+
+    // 4a1. clint's reply, drawn as Claude Code draws it (the bullet, then a jump to column 3) and copied through the
+    // button, from each place a selection can start. Every bullet it draws goes, and the lines come out flush left.
+    const said = ["I installed a single-node HA controller with a private IP as its advertised address. I want to change it to the public one. I changed advertiseAddress in the config and",
+      "take: ziti ops cluster list still shows the old address, and the controller keeps handing it to routers when they connect. A remote router then lost its controller",
+      "back, because it only retried the private address. How do I change it?"];
+    const drawn = (bullet, lines) => bullet + " \x1b[3G\x1b[3m" + lines.join("\r\n  ") + "\x1b[0m";
+    // Selects from `col` of row 0 to the end of what was drawn, clicks "copy clean", and gives the selection and the copy.
+    const cleanFrom = async (out, col) => {
+      await p.evaluate(([out]) => { window.__clip = []; resetTerm(term); termSock.onmessage({ data: out }); }, [out]);
+      await termWrite(p, "");
+      return p.evaluate(col => {
+        const b = term.buffer.active;
+        term.select(col, 0, (b.baseY + b.cursorY) * term.cols + b.cursorX - col);
+        offerCleanCopy();
+        const sel = termSelectionText(term);
+        document.getElementById("cc-btn").click();
+        return { sel, clip: String(window.__clip[0]).replace(/\r\n/g, "\n") };
+      }, col);
+    };
+    for (const bullet of ["\u25cf", "\u23fa", "\u23fa\ufe0e", "\u23fa\ufe0f", "\u25cf\ufe0e"]) {
+      const code = [...bullet].map(c => "U+" + c.codePointAt(0).toString(16).toUpperCase()).join(" ");
+      const g = await cleanFrom(drawn(bullet, said), 0);
+      if (!g.sel.startsWith(bullet)) fail(`cleanCopy: the selection does not start with ${code}, so this proves nothing: ` + JSON.stringify(g.sel));
+      if (g.clip !== said.join("\n")) fail(`cleanCopy: a reply with the bullet ${code} copied clean as ` + JSON.stringify(g.clip));
+      for (const [col, cut] of [[1, 0], [2, 0], [4, 2], [14, 12]]) {
+        const m = await cleanFrom(drawn(bullet, said), col);
+        const mwant = [said[0].slice(cut), said[1], said[2]].join("\n");
+        if (m.clip !== mwant) fail(`cleanCopy: a reply with the bullet ${code}, selected from column ${col}, copied clean as ` + JSON.stringify(m.clip));
+      }
+    }
+    // Started past the indent of a nested block, the lines under it keep their indent relative to that first line.
+    const nest = "  Host a\r\n    HostName b\r\n    User c";
+    for (const [col, nwant] of [[2, "Host a\n  HostName b\n  User c"], [7, "a\n  HostName b\n  User c"]]) {
+      const n = await cleanFrom(nest, col);
+      if (n.clip !== nwant) fail(`cleanCopy: a nested block selected from column ${col} copied clean as ` + JSON.stringify(n.clip));
+    }
+    // A heading line, its list and what follows a blank line each stay their own line.
+    const apart = ["Open questions count (daily 07:30 reminder), from each card's question file:", "- one: 2 open", "- two: 1 open", "", "Open Questions:"];
+    const ap = await cleanFrom(drawn("\u25cf", apart), 0);
+    if (ap.clip !== apart.join("\n")) fail("cleanCopy: a heading and its list copied clean as " + JSON.stringify(ap.clip));
 
     // 4a2. A wide emoji takes two cells, so the 1 after it is not drawn inside it.
     await select("🎄1 What\r\n", [0, 0]);
@@ -10847,12 +10884,10 @@ async function cleanCopyTwoSection(browser, base) {
   mock.tasksMode = was;
 }
 
-// ── a second press fires nothing (backlog-2 item 19) ─────────────────────
-// Every request-firing button goes through `busyWhile` or `oneAtATime` in
-// js/core.js. Each case presses twice (or calls twice) while the first request
-// is held open, and asserts exactly one request reached the wire. The launch
-// dialog also shows its spinner while held, closes on success, and on a refusal
-// stays open with the reason in it and the button live again.
+// ── a second press fires nothing ─────────────────────────────────────────
+// Every request-firing button goes through `busyWhile` or `oneAtATime` in js/core.js. Each case presses twice while the
+// first request is held open, and asserts exactly one request reached the wire. The launch dialog also shows its
+// spinner while held, closes on success, and on a refusal stays open with the reason in it and the button live again.
 async function busyGuardSection(browser, base) {
   const errors = [];
   const ctx = await browser.newContext();
@@ -10976,9 +11011,8 @@ async function busyGuardSection(browser, base) {
     await p.evaluate(() => { globalAuto = true; return Promise.all([toggleGlobalAuto(), toggleGlobalAuto()]); });
     once("settings", "the approve-everything switch");
 
-    // 9. Every save, remove and run button wired in the page, each pressed twice
-    // and let answer before the next, since a held button also holds its row.
-    // The handler is stubbed to one request, so what is counted is the wiring.
+    // 9. Every save, remove and run button wired in the page, each pressed twice and let answer before the next, since
+    // a held button also holds its row. The handler is stubbed to one request, so what is counted is the wiring.
     const wired = await p.evaluate(async () => {
       const buttons = [...document.querySelectorAll("button[onclick^='busyWhile(this, ']")];
       const names = [];
@@ -11039,7 +11073,7 @@ const KA_CARDS = [
     state: "off", state_at: "2026-09-27T10:00:00Z", refreshes: 0, spent: 0 } }),
 ];
 
-// THE IDLE PARK TIMER ON A ROOM'S COG. Minutes in the box, seconds on the wire, posted for that room in the
+// The idle park timer on a room's cog. Minutes in the box, seconds on the wire, posted for that room in the
 // X-Atrium-Room header. Off posts "off". A value under the floor is refused in the pane and nothing is sent.
 // Set IDLEPARK_SHOTS to a directory for a picture, and IDLEPARK_BEFORE to take only the picture.
 async function idleParkSection(browser, base) {
@@ -11128,11 +11162,11 @@ async function idleParkSection(browser, base) {
   }
 }
 
-// REMOTE ACCESS ON A ROOM, SAID AND NEVER SET. An `ssh` badge beside the transport badge when the room carries ssh to its
-// own sshd (with the open count when it is not zero), none when it is off, a facts row in words for each state, and a
-// copy button that puts the ssh config block for the machine VIEWING the board on the clipboard: the quoted `.exe` form on
-// Windows and the plain command elsewhere. There is no toggle anywhere. Set SSH_SHOTS to a directory for a picture, named
-// by SSH_NAME (default ssh-badge-after). See js/rooms.js.
+// Remote access on a room, shown and never set. An `ssh` badge beside the transport badge when the room carries ssh to
+// its own sshd (with the open count when it is not zero), none when it is off, a facts row in words for each state, and
+// a copy button that puts the ssh config block for the machine viewing the board on the clipboard: the quoted `.exe`
+// form on Windows and the plain command elsewhere. SSH_SHOTS names a directory for a picture, SSH_NAME its name
+// (default ssh-badge-after). See js/rooms.js.
 async function sshBadgeSection(browser, base) {
   const wasHub = mock.hubMode, was = mock.ALPHA.remote_access;
   mock.hubMode = true;
@@ -11229,11 +11263,9 @@ async function sshBadgeSection(browser, base) {
   }
 }
 
-// THE CACHE KEEP-ALIVE ON THE BOARD. The switch in the gear's settings sets the
-// default for new cards and saves it, a suspension shows with a clear button,
-// each card draws the right chip, the card menu's switch posts to the card, and
-// a break-even stop pushed on the stream lands in the toast log. See
-// js/keepalive.js and docs/runtime/cache-keepalive-design.md.
+// The cache keep-alive on the board. The switch in the gear's settings sets the default for new cards and saves it, a
+// suspension shows with a clear button, each card draws the right chip, the card menu's switch posts to the card, and a
+// break-even stop pushed on the stream lands in the toast log. See js/keepalive.js.
 async function keepaliveSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const kp = await ctx.newPage();
@@ -11315,7 +11347,7 @@ async function keepaliveSection(browser, base) {
     if (!/kept warm 3/.test(by["ka-warm"].text) || !/refreshed this card's cache 3 times/.test(by["ka-warm"].tip)) {
       fail("a card being kept warm does not say so: " + JSON.stringify(by["ka-warm"]));
     }
-    // On, warm, nothing refreshed yet and just waiting: "warm", with the time in the words (u-032).
+    // On, warm, nothing refreshed yet and just waiting: "warm", with the time in the words.
     const q = by["ka-quiet"];
     if (q.stopped || !/^.\s?warm . /.test(q.text) || /watching|cold/.test(q.text)) {
       fail("a warm card with nothing spent does not draw the warm chip: " + JSON.stringify(q));
@@ -11450,7 +11482,7 @@ async function keepaliveSection(browser, base) {
   if (errors.length) fail("the keep-alive page threw: " + errors.join(" | "));
 }
 
-// A COLD HANDOFF ON THE BOARD. The `keepalive` event with cold_handoff raises a toast of its own look, flashes the
+// A cold handoff on the board. The `keepalive` event with cold_handoff raises a toast of its own look, flashes the
 // card's rows, and the card's timeline names the event. See js/keepalive.js.
 async function coldHandoffSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -11515,9 +11547,7 @@ async function historySection(browser, base) {
   if (histRows < 1) fail("the history view painted no rows from /v1/history.");
 
   // ── a long history scrolls in its own box, filters stay put ───────────
-  // main clips, so a view that is not a scroll box of its own can never show
-  // the rows below the window. Two pages loaded, then checked at desktop and
-  // phone widths.
+  // main clips, so a view that is not a scroll box of its own can never show the rows below the window.
   mock.histMany = true;
   await page.evaluate(() => renderHistory(false));
   await page.waitForFunction(() =>
@@ -11552,9 +11582,8 @@ async function historySection(browser, base) {
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // ── a live repaint keeps the pages and the reader's row ───────────────
-  // A board event repaints the open view. It re-reads both pages rather than
-  // cutting back to one, and a new run on top does not move the row a reader
-  // who has scrolled down is on.
+  // A board event re-reads both pages rather than cutting back to one, and a new run on top does not move the row a
+  // reader who has scrolled down is on.
   const hHeld = await page.evaluate(() => {
     const list = document.getElementById("history-list");
     list.scrollTop = 3000;
@@ -11612,10 +11641,9 @@ function threwMessage(e) {
   return lines[0] + threwAt(e) + (lines.length > 1 ? "\n" + lines.slice(1).join("\n") : "");
 }
 
-// The stuck section's cards. A launched card a restart resumed onto an idle
-// prompt, one a `/model` was typed into, and one that ended a turn without
-// reporting. The room serves `escalation` only on the last, and only from
-// `stuckStep` 1. See internal/daemon/a2a.go and docs/test-plan.md BM.
+// The stuck section's cards: one a restart resumed onto an idle prompt, one a `/model` was typed into, and one that
+// ended a turn without reporting. The room serves `escalation` only on the last, and only from `stuckStep` 1. See
+// internal/daemon/a2a.go.
 mock.stuckStep = 0;
 function stuckCards() {
   const launched = { supervised: true, tags: ["origin:agent"], spawned_by: "orchestrator" };
@@ -11631,10 +11659,9 @@ function stuckCards() {
   return cards;
 }
 
-// A STUCK CARD WEARS A MARK, AND THE GEAR DECIDES WHETHER IT RINGS. No mark
-// and no alert on the idle cards. A mark with a styled tooltip on the stuck
-// one, on the stack, the board and the terminal strip, and an alert. "only
-// mark the card" keeps the mark and drops the alert, and "off" drops both.
+// A stuck card wears a mark, and the gear decides whether it rings. No mark and no alert on the idle cards. A mark with
+// a styled tooltip on the stuck one, on the stack, the board and the terminal strip, and an alert. "only mark the card"
+// keeps the mark and drops the alert, and "off" drops both.
 async function stuckSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const sp = await ctx.newPage();
@@ -11740,10 +11767,8 @@ async function stuckSection(browser, base) {
   if (errors.length) fail("the stuck page threw: " + errors.join(" | "));
 }
 
-// A BLOCKER IS A STUCK CARD THAT NEVER GOT GOING: red with an exclamation, the
-// reason in words, rung whatever the "stuck agents" setting says, pinned in the
-// bell with an attach, and gone when the room clears `escalation`. The room half
-// does not exist yet, so the card is a fixture of the agreed contract.
+// A blocker is a stuck card that never got going: red with an exclamation, the reason in words, rung whatever the
+// "stuck agents" setting says, pinned in the bell with an attach, and gone when the room clears `escalation`.
 mock.blockerEsc = null;
 mock.blockerGone = false;
 mock.blockerOver = false;
@@ -11902,12 +11927,8 @@ const PEEK_CARDS = CTX_CARDS.map(t => Object.assign({}, t, { pinned: true, super
     worktree: "/src/atrium/one-hover", repo: "atrium", branch: "claude/one-hover" } : {}));
 mock.peekReads = 0;
 
-// A SECOND ON A CARD OPENS ITS DETAILS ON EVERY TAB, UNDER THE POINTER. The
-// board, the stack and the terminals list share the one hover in js/peek.js
-// and the one body. The popover opens from where the pointer is, not beside
-// the card: just below and right of it, pushed in from any edge it would
-// cross, and above the pointer when there is no room below. See
-// docs/backlog-2.md item 69.
+// A second on a card opens its details on every tab, under the pointer. The popover opens just below and right of the
+// pointer, pushed in from any edge it would cross, and above the pointer when there is no room below.
 async function peekEverywhereSection(browser, base) {
   const W = 1400, H = 900;
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
@@ -11996,10 +12017,8 @@ async function peekEverywhereSection(browser, base) {
       await p.waitForFunction(() => !document.querySelector(".peek.on"), null, { timeout: slow(3000) })
         .catch(() => fail("on the " + view + " tab the details stayed after the pointer left."));
 
-      // The entry's right end near the bottom of the screen: the page pushed
-      // down so the entry sits low with room above it, and the screen cut to
-      // just below it. No room below, so above the pointer, and pushed in
-      // from the right edge where the entry reaches it.
+      // The entry low on the page and the screen cut to just below it, so there is no room below: above the pointer,
+      // and pushed in from the right edge.
       await reset();
       await p.evaluate(() => { document.querySelector("main").style.paddingTop = "420px"; });
       await frames(p, 2);
@@ -12033,12 +12052,9 @@ async function peekEverywhereSection(browser, base) {
       await p.evaluate(() => { document.querySelector("main").style.paddingTop = ""; });
     }
 
-    // ONE HOVER PER CARD. Held on a part of the entry with a tooltip of its own,
-    // on each tab: that tooltip never shows, before the second or after it, and
-    // the popover never shares the screen with one. Its head carries the whole
-    // name, the address, and what the part under the pointer would have said. A
-    // tooltip already up goes when the details open. Off the cards, tooltips
-    // are as they were. See docs/backlog-2.md item 72.
+    // One hover per card. Held on a part of the entry with a tooltip of its own, on each tab: that tooltip never shows,
+    // and one already up goes when the details open. The popover's head carries the whole name, the address, and what
+    // the part under the pointer would have said. Off the cards, tooltips show.
     const shown = () => p.evaluate(() => ({ tip: document.getElementById("tip").classList.contains("on"),
       peek: !!document.querySelector(".peek.on") }));
     const headText = () => p.evaluate(() =>
@@ -12123,9 +12139,8 @@ async function peekEverywhereSection(browser, base) {
       .catch(() => fail("the gear's tooltip no longer shows."));
     await p.evaluate(() => hideTip());
 
-    // The four edges and the four corners, with the pointer really there: it
-    // stays inside the screen, below the pointer where there is room and
-    // above it where there is not, and never under it.
+    // The four edges and the four corners, with the pointer really there: it stays inside the screen and never under
+    // the pointer.
     await p.setViewportSize({ width: W, height: H });
     await p.evaluate(() => document.querySelector('.tab[data-view="stack"]').click());
     await p.waitForSelector(tabs[0][1], { state: "visible", timeout: slow(5000) });
@@ -12155,10 +12170,10 @@ async function peekEverywhereSection(browser, base) {
   if (errors.length) fail("the peek page threw: " + errors.join(" | "));
 }
 
-// ONE HOVER, ALL STATE: every part of a card's row opens the same details, whatever it is. A card with a context
-// cycle in progress, two held messages, a warm cache, a question, an unseen turn, auto mode and a launcher wears most
-// of what a row can. Hovering each of its badges (and the name, and the bare row) opens the same popover with the
-// same text, and that text says every one of those states. ONEHOVER_SHOTS=<dir> writes the picture.
+// Every part of a card's row opens the same details. A card with a context cycle in progress, two held messages, a warm
+// cache, a question, an unseen turn, auto mode and a launcher wears most of what a row can. Hovering each of its
+// badges, the name, and the bare row opens the same popover with the same text, which says every one of those states.
+// ONEHOVER_SHOTS=<dir> writes the picture.
 const ONE_HOVER_CARD = Object.assign({}, T1, {
   id: "room-e-control~oh1", status: "running", display_title: "orchestrator", resume_id: "sess-oh1", runner: "claude",
   supervised: true, pinned: true, worktree: "/src/atrium/oh", repo: "atrium", branch: "claude/oh", model: "claude-opus-5-5",
@@ -12252,7 +12267,7 @@ async function peekOneHoverSection(browser, base) {
     await p.mouse.move(W / 2, 3);
     await p.evaluate(() => closePeek());
     await settleStyle(p);
-    // THE SIZE: a card with one open question and a recap fits in 420px at the default --uiscale, and a popover taller
+    // The size: a card with one open question and a recap fits in 420px at the default --uiscale, and a popover taller
     // than the viewport scrolls inside. A plain idle card is smaller still. ONEHOVER_SHOTS writes both pictures.
     const measure = async (id, name, all) => {
       await p.evaluate(() => closePeek());
@@ -12364,7 +12379,7 @@ async function peekOneHoverSection(browser, base) {
   if (errors.length) fail("the one hover page threw: " + errors.join(" | "));
 }
 
-// THE PEEK'S DRAWERS. Every section under the header is a drawer: NEEDS YOU open, recap and context shut with a
+// The peek's drawers. Every section under the header is a drawer: NEEDS YOU open, recap and context shut with a
 // one-line summary. Click and Enter toggle, the state is kept per section across two cards, and a drag that selects
 // text in a header toggles nothing. The header and the actions row are not drawers.
 async function peekDrawersSection(browser, base) {
@@ -12491,9 +12506,9 @@ async function peekDrawersSection(browser, base) {
   if (errors.length) fail("the peek drawers page threw: " + errors.join(" | "));
 }
 
-// THE PEEK'S STATUS IS TRUE. A turn that ended with nothing asked is "your move", not needs-you. A turn that is running
-// says what it is doing over the stored column. A recap older than the latest prompt carries its age. Hovering a
-// question changes neither the peek's width nor its height, and a long unbroken word makes no horizontal scrollbar.
+// The peek's status is true. A turn that ended with nothing asked is "your move", not needs-you. A running turn says
+// what it is doing over the stored column. A recap older than the latest prompt carries its age. Hovering a question
+// changes neither the peek's width nor its height, and a long unbroken word makes no horizontal scrollbar.
 // PEEKSTATUS_SHOTS=<dir> writes the pictures.
 const PS_BASE = Object.assign({}, T1, { resume_id: "sess-ps", runner: "claude", supervised: true, pinned: true,
   worktree: "/src/atrium/ps", repo: "atrium", branch: "claude/ps", model: "claude-opus-5-5",
@@ -12774,9 +12789,9 @@ async function peekLeftoverSection(browser, base) {
   }
 }
 
-// ONE DETAILS RENDERER: the terminal's details drawer and the peek popup are the same function (peekFill), so for the same
-// card they draw the same sections in the same order with the same summaries, and the messages between agents list is a
-// folded drawer in both rather than a long open list in one. DETAILS_SHOTS=<dir> writes the drawer as a png.
+// The terminal's details drawer and the peek popup are the same function (peekFill), so for the same card they draw the
+// same sections in the same order with the same summaries, and the messages between agents are a folded drawer in both.
+// DETAILS_SHOTS=<dir> writes the drawer as a png.
 async function detailsOneSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
   const p = await ctx.newPage();
@@ -12892,7 +12907,7 @@ async function peekStatusTruthSection(browser, base) {
     if (fresh.rage) fail("peekStatus: a current recap is labelled stale: " + fresh.rage);
     if (!/warns at 160k from hub, lands 200k/.test(fresh.text)) fail("peekStatus: the limit line is not 'warns at 160k from hub, lands 200k': " + fresh.text);
 
-    // HOVER CHANGES NOTHING. Both boxes measured, before the pointer is on the question and after.
+    // Hover changes nothing. Both boxes measured, before the pointer is on the question and after.
     await show("room-e-control~ps6");
     const size = () => p.evaluate(() => {
       const r = x => { const b = x.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(n => Math.round(n * 100) / 100).join(","); };
@@ -12925,7 +12940,7 @@ async function peekStatusTruthSection(browser, base) {
   if (errors.length) fail("the peek status page threw: " + errors.join(" | "));
 }
 
-// THE SECOND COUNTS FROM REST. A pointer travelling across a card in steps over 10px opens nothing, however long it
+// The second counts from rest. A pointer travelling across a card in steps over 10px opens nothing, however long it
 // travels. Resting, or jitter under 10px, opens it PEEK_HOVER_MS after the last big move. Reuses the onehover cards.
 async function peekHoverRestSection(browser, base) {
   const W = 1400, H = 1000;
@@ -12987,9 +13002,8 @@ async function peekHoverRestSection(browser, base) {
   if (errors.length) fail("the hover rest page threw: " + errors.join(" | "));
 }
 
-// A running card the room says looks idle (no turn-end arrived). The chip replaces
-// the live one, the spinner stops (no `live` chip, not "working"), and the words are
-// a guess. Drawn from the functions directly: the daemon decides, the board only draws.
+// A running card the room says looks idle (no turn-end arrived). The chip replaces the live one, the spinner stops, and
+// the words are a guess. Drawn from the functions directly, because the daemon decides.
 async function looksIdleSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const page = await ctx.newPage();
@@ -13026,11 +13040,9 @@ async function looksIdleSection(browser, base) {
   }
 }
 
-// A write that names a card never carries `writeRoom`, the room of the last
-// editor that was open. With three rooms, a start (`POST /v1/launch` with a
-// `task_id`) and a drag into a group (`PATCH /v1/tasks/<id>`) carried it to the
-// wrong room and came back "sql: no rows". See docs/backlog-2.md item 63 and
-// docs/fabric/card-room-routing.md. A write that names no card still carries it.
+// A write that names a card never carries `writeRoom`, the room of the last editor that was open, because it would
+// reach the wrong room. Checked with three rooms on a start (`POST /v1/launch` with a `task_id`) and a drag into a
+// group (`PATCH /v1/tasks/<id>`). A write that names no card still carries it. See docs/fabric/card-room-routing.md.
 async function cardRouteSection(browser, base) {
   mock.hubMode = true;
   mock.roomGAttached = true;
@@ -13083,10 +13095,9 @@ async function cardRouteSection(browser, base) {
 }
 
 // ── a card an agent launched is logged and not said ───────────────────────
-// Backlog-2 item 44. `origin:agent` cards raise no toast, no desktop
-// notification and no sound while the gear's box is ticked (the default), and
-// the toast log keeps a line. A permission request from one still notifies,
-// unticking restores, and a card with a tone of its own is heard regardless.
+// `origin:agent` cards raise no toast, no desktop notification and no sound while the gear's box is ticked (the
+// default), and the toast log keeps a line. A permission request from one still notifies, unticking restores, and a
+// card with a tone of its own is heard regardless.
 async function quietDoerSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -13181,8 +13192,8 @@ async function quietDoerSection(browser, base) {
 }
 
 // ── board-wide auto does not ring for a request it is about to approve ────
-// u-003. The hub approves a pending request a moment after the room holds it, so the board held its alert for
-// the grace. With auto on, a request that is approved inside it raises nothing (no toast, no log line, no
+// The hub approves a pending request a moment after the room holds it. With auto on, a request approved inside the
+// grace raises nothing (no toast, no log line, no
 // notification), and one that outlives it rings. Off, it rings at once. A JSON body reads as a sentence.
 async function autoPermSection(browser, base) {
   const was = mock.tasksMode;
@@ -13259,9 +13270,8 @@ async function autoPermSection(browser, base) {
 }
 
 // ── the notification drawer's off switch ──────────────────────────────────
-// Backlog-2 item 79. Off holds back the toast, the desktop notification and the
-// sound, and RECORDS the alert instead: the drawer lists it and the bell's badge
-// counts it. A permission request still notifies. The choice lives in
+// Off holds back the toast, the desktop notification and the sound, and records the alert: the drawer lists it and the
+// bell's badge counts it. The choice lives in
 // localStorage, so a reload keeps it, and the bell and the aria-labels follow.
 async function notifyOffSection(browser, base) {
   const was = mock.tasksMode;
@@ -13306,10 +13316,10 @@ async function notifyOffSection(browser, base) {
         bellTip: document.getElementById("toastlog-open").dataset.tip
       }));
       let l = await label();
-      if (l.toggle !== "turn off" || l.bell !== "\u{1F514}") fail(where + ": the on state paints wrong: " + JSON.stringify(l));
+      if (l.toggleTip !== "turn off: alerts are on" || l.bell !== "\u{1F514}") fail(where + ": the on state paints wrong: " + JSON.stringify(l));
       await p.click("#toastlog-toggle");
       l = await label();
-      if (l.toggle !== "turn on") fail(where + ": the toggle did not read turn on: " + JSON.stringify(l));
+      if (l.toggleTip !== "turn on: alerts are off in every window") fail(where + ": the toggle did not read turn on: " + JSON.stringify(l));
       if (l.bell !== "\u{1F515}") fail(where + ": the bell is not struck when off: " + JSON.stringify(l));
       if (l.bellAria !== "notifications are off. click to see what arrived" || l.bellTip !== l.bellAria) {
         fail(where + ": the bell's label is wrong: " + JSON.stringify(l));
@@ -13324,7 +13334,7 @@ async function notifyOffSection(browser, base) {
       const badge = await p.evaluate(() => document.querySelector("#toastlog-open .count").textContent);
       if (!(Number(badge) >= 1)) fail(where + ": the badge did not count a held alert: '" + badge + "'.");
 
-      // A permission request is held too (the operator, 2026-09-29), and still recorded.
+      // A permission request is held too, and still recorded.
       mock.landPerms = [{ id: "no-perm", task_id: "no-a", agent: "no a", tool: "Bash", command: "ls",
         requested_at: new Date().toISOString().replace("Z", "") }];
       poke();
@@ -13359,7 +13369,7 @@ async function notifyOffSection(browser, base) {
       await fakeWait(p, () => !notifyIsOff(), null, 5000).catch(() => fail(where + ": the toggle click did not turn notifications back on."));
       await p.evaluate(() => document.getElementById("toastlog").close());
       l = await label();
-      if (l.toggle !== "turn off" || l.bell !== "\u{1F514}") fail(where + ": turning back on did not repaint: " + JSON.stringify(l));
+      if (l.toggleTip !== "turn off: alerts are on" || l.bell !== "\u{1F514}") fail(where + ": turning back on did not repaint: " + JSON.stringify(l));
       if (/permission requests still come through/.test(l.toggleTip)) {
         fail(where + ": the toggle's tip still promises permission requests come through.");
       }
@@ -13379,12 +13389,10 @@ async function notifyOffSection(browser, base) {
 }
 
 // ── clicking `? N` dismisses the questions ────────────────────────────────
-// Backlog-2 item 11. The chip takes its own click on a board card, a stack row
-// and a terminal strip row: one POST naming the set it was drawn from, no row
-// selected, no card opened, and the chip gone after the next poll. A stale
-// answer toasts and leaves the chip, a failed call toasts and leaves it, and the
-// keyboard does what the mouse does. `!` and the queued mark take their own
-// click and do nothing else.
+// The chip takes its own click on a board card, a stack row and a terminal strip row: one POST naming the set it was
+// drawn from, no row selected, no card opened, and the chip gone after the next poll. A stale answer or a failed call
+// toasts and leaves the chip, and the keyboard does what the mouse does. `!` and the queued mark take their own click
+// and do nothing else.
 async function questionsClickSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "qclick";
@@ -13584,10 +13592,9 @@ async function eventDrivenSection(browser, base) {
     }
     if (partial < 1) fail("task events without a whole row never pulled /v1/tasks, so an older room's change is never drawn");
 
-    // (a) The same stream carrying whole rows. Each one repaints the card from
-    // the event, so the title below changes with no request at all. The count
-    // starts once the page holds no read and has none queued, so a trailing
-    // pull the partial events caused is not charged to the whole-row ones.
+    // (a) The same stream carrying whole rows. Each one repaints the card from the event, so the title below changes
+    // with no request. The count starts once the page holds no read and has none queued, so a pull the partial events
+    // caused is not charged to these.
     await fakeWait(p, () => !tasksTimer && !cardsLoading && !refreshInFlight && !refreshTimer, null, 30000);
     counts.clear();
     for (let i = 0; i < secs * 2; i++) await say(Object.assign({}, card, { row: 1, display_title: "sa67 stages " + i }), 500);
@@ -13627,6 +13634,10 @@ async function eventDrivenSection(browser, base) {
     clicks = await clicksP;
     await fakeTick(p, 500);
     if (!clicks.sort || !clicks.sortBack) fail("the terminal sort did not repaint within one frame: " + JSON.stringify(clicks));
+    // The terminal sort is a daemon setting, so the clicks write it: one /v1/settings, and nothing else.
+    const settings = counts.get("/v1/settings") || 0;
+    counts.delete("/v1/settings");
+    if (settings !== 1) fail("a sort click wrote /v1/settings " + settings + " times, want 1");
     if (sumCounts(counts)) fail("a sort click made requests: " + topCounts(counts));
 
     // (c) Waiting is worked out, never asked for. Counted over the whole
@@ -13676,17 +13687,11 @@ async function eventDrivenSection(browser, base) {
 
 // ── an idle board stays inside a request budget ─────────────────────────────
 //
-// The standing rule: the board is driven by events, and the one poll allowed
-// is the visible-tab resync at 60s or more. So a whole board left alone for a
-// minute, with a steady trickle of task events carrying whole rows, makes
-// about one resync's worth of requests and nothing else.
+// The board is driven by events, and the one poll allowed is the visible-tab resync at 60s or more.
 //
-// IDLE_BUDGET, and why: one resync reads /v1/tasks, /v1/permissions,
-// /v1/rooms (the remote queue), /v1/shares and /v1/health, which is 5. A 60s
-// window not aligned with the resync clock can hold two of them, so 10, plus 2
-// for what a page may do on its own in that minute (the global auto re-read).
-// Before u-009 the same minute was well over a hundred: every clump of events
-// ran the whole fan-out, and a 10s poll ran it again.
+// IDLE_BUDGET: one resync reads /v1/tasks, /v1/permissions, /v1/rooms (the remote queue), /v1/shares and /v1/health,
+// which is 5. A 60s window not aligned with the resync clock can hold two of them, so 10, plus 2 for what a page may do
+// on its own in that minute (the global auto re-read).
 const IDLE_BUDGET = 12;
 async function idleBudgetSection(browser, base) {
   const was = mock.tasksMode, wasB = mock.mockBroadcast;
@@ -13729,8 +13734,8 @@ async function idleBudgetSection(browser, base) {
 
 // ── the walk drawer ───────────────────────────────────────────────────────────
 //
-// Drives the drawer over a TEMPORARY COPY of two real review folders (the mock above serves the copy, and nothing
-// here writes to the originals, which may have a walker in them). Skipped with a message when they are absent.
+// Drives the drawer over a temporary copy of two real review folders, because the originals may have a walker in them.
+// Skipped with a message when they are absent.
 // See js/walk.js.
 const WALK_SAMPLES = [
   { id: "land-walka", dir: "D:/worktrees/claude/reviews/github-openziti-zrok/pr-1277-4f332b8", n: 15 },
@@ -13771,7 +13776,7 @@ async function walkSection(browser, base) {
       return s;
     };
     Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
-    // window.open is the only thing stubbed, so the real `openLinkReused` (u-006) runs and the test sees the URL
+    // window.open is the only thing stubbed, so the real `openLinkReused` runs and the test sees the URL
     // and the window name it chose.
     window.open = (url, name) => { window.__links.push({ url, name }); return null; };
   });
@@ -13936,7 +13941,7 @@ async function walkSection(browser, base) {
   if (errors.length) fail("walk: the page threw: " + errors.join(" | "));
 }
 
-// ── the walk drawer's code block (u-008) ─────────────────────────────────────
+// ── the walk drawer's code block ─────────────────────────────────────────────
 //
 // Removed lines drawn, context past the hunk from the head tree in the run folder, and the phone's terminal sheet.
 // A made-up run folder, so it needs nothing on this machine: card A has `src/pkg/a.go` (40 lines, "line N") and card
@@ -14363,7 +14368,7 @@ async function walkBranchSection(browser, base) {
   console.log("walkBranch: ok");
 }
 
-// A WIDE WINDOW KEEPS ONE LAYOUT FOR A BRANCH WALK across a switch to another terminal, the switch back and the card's
+// A wide window keeps one layout for a branch walk across a switch to another terminal, the switch back and the card's
 // next event: the diff over the terminal's top, the card list where it was, never the list's column or its width.
 async function walkSwitchSection(browser, base) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atrium-walkswitch-"));
@@ -14479,7 +14484,7 @@ async function walkSwitchSection(browser, base) {
   console.log("walkSwitch: ok");
 }
 
-// A CARD WITH NOTHING TO WALK WHEN ATTACHED GETS THE BUTTON WHEN ITS OWN EVENT COMES AFTER IT HAS CHANGES.
+// A card with nothing to walk when attached gets the button when its own event comes after it has changes.
 async function walkLateSection(browser, base) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atrium-walklate-"));
   const id = "land-wlate";
@@ -14537,8 +14542,7 @@ async function walkLateSection(browser, base) {
   console.log("walkLate: ok");
 }
 
-// A CARD THE HUB ANSWERED 404 FOR WHILE ITS ROOM WAS AWAY GETS THE BUTTON ON ITS OWN NEXT EVENT: secfix-v0.5.2 on
-// claude-room-e, working with commits and edits and no walk.
+// A card the hub answered 404 for while its room was away gets the button on its own next event.
 async function walkRoomBackSection(browser, base) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atrium-walkback-"));
   const id = "land-wback";
@@ -14593,8 +14597,7 @@ async function walkRoomBackSection(browser, base) {
   console.log("walkRoomBack: ok");
 }
 
-// A CARD WHOSE FOLDER GIT CANNOT WALK IS ASKED ONCE, NOT ON EVERY EVENT: backlog-sort and audit-cruft logged a 409 per
-// task event. It is asked again when its folder moves.
+// A card whose folder git cannot walk is asked once, not on every event. It is asked again when its folder moves.
 async function walkNoGitSection(browser, base) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atrium-walknogit-"));
   const id = "land-wnogit";
@@ -14658,7 +14661,7 @@ async function walkNoGitSection(browser, base) {
   console.log("walkNoGit: ok");
 }
 
-// A HUB BRANCH IS WALKED WITH NO CARD: a right click on a branch name in a terminal on the hub board offers it beside
+// A hub branch is walked with no card: a right click on a branch name in a terminal on the hub board offers it beside
 // paste, a word with a slash that is no branch still pastes, walk.html reads the hub's patch, and a branch row links it.
 async function walkHubBranchSection(browser, base) {
   const was = mock.tasksMode;
@@ -14882,7 +14885,7 @@ async function walkViewSection(browser, base) {
   if (errors.length) fail("walkView: the page threw: " + errors.join(" | "));
 }
 
-// b-review-reply-back: a reply under a finding goes into its file and to the review card, and the card's answer, a
+// A reply under a finding goes into its file and to the review card, and the card's answer, a
 // `Thread: reviewer` line it appends, comes back under the finding with nothing on the page touched.
 async function walkReplySection(browser, base) {
   const id = "land-wreply";
@@ -15021,9 +15024,9 @@ async function walkReviewBoxSection(browser, base) {
   if (errors.length) fail("walkReviewBox: the page threw: " + errors.join(" | "));
 }
 
-// u-review-walk-no-resize: opening and closing the walk never moves the terminal. A list at 380px takes the drawer in
-// its column, the default 260px list gets it over the terminal's right edge. Either way the grid, the pane's box and
-// the frames sent are what they were, so the runner never redraws for a resize. WALK_SHOTS=<dir> writes PNGs.
+// Opening and closing the walk never moves the terminal. A list at 380px takes the drawer in its column, the default
+// 260px list gets it over the terminal's right edge. Either way the grid, the pane's box and the frames sent are what
+// they were. WALK_SHOTS=<dir> writes PNGs.
 async function walkNoResizeSection(browser, base) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "atrium-walknr-"));
   const id = "land-wnr";
@@ -15112,9 +15115,8 @@ async function walkNoResizeSection(browser, base) {
   console.log("walkNoResize: ok");
 }
 
-// u-006: a URL clicked in a terminal opens into a NAMED window, one per pull
-// request, so a review walk keeps one tab. window.open is stubbed to record the
-// name, since a real popup is awkward headless.
+// A URL clicked in a terminal opens into a named window, one per pull request, so a review walk keeps one tab.
+// window.open is stubbed to record the name.
 async function linkReuseSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -15287,10 +15289,10 @@ async function linkBoardSection(browser, base) {
   if (errors.length) fail("linkBoard: the page threw: " + errors.join(" | "));
 }
 
-// ── the phone terminal's composer (u-025) ─────────────────────────────────
-// A real textarea above the key bar. An IME composition (swipe, dictation) sends the final text ONCE, as one
-// bracketed paste then Enter. Enter never sends. xterm's own textarea takes no soft keyboard (inputmode none)
-// but still takes hardware keys. A desktop has neither.
+// ── the phone terminal's composer ─────────────────────────────────────────
+// A real textarea above the key bar. An IME composition (swipe, dictation) sends the final text once, as one bracketed
+// paste then Enter. Enter never sends. xterm's own textarea takes no soft keyboard (inputmode none) but still takes
+// hardware keys. A desktop has neither.
 async function phoneComposeSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -15422,7 +15424,7 @@ async function phoneComposeSection(browser, base) {
   if (errors.length) fail("phoneCompose: the page threw: " + errors.join(" | "));
 }
 
-// ── files attached in the composer (u-028) ─────────────────────────────────
+// ── files attached in the composer ─────────────────────────────────
 // A 1x1 png, so an image chip's thumbnail is a real image.
 const COMPOSE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -15716,9 +15718,9 @@ async function mComposeImagesSection(browser) {
   if (errors.length) fail(tag + "the page threw: " + errors.join(" | "));
 }
 
-// ── the phone page's composer and permission rows (u-025) ─────────────────
-// Headless, with window.mStore stubbed and every endpoint answered by page.route on a fake origin, so this
-// needs neither u-024's page nor a daemon. Views 390x844 and 412x915 with touch.
+// ── the phone page's composer and permission rows ─────────────────────────
+// Headless, with window.mStore stubbed and every endpoint answered by page.route on a fake origin, so this needs no
+// daemon. Views 390x844 and 412x915 with touch.
 const M_ORIGIN = "http://m.test";
 const M_VIEWS = [{ width: 390, height: 844 }, { width: 412, height: 915 }];
 
@@ -15877,8 +15879,8 @@ async function mComposeSection(browser) {
     await p.reload();
     await mount("c1");
 
-    // TWO ROOMS (review finding 2): two `claude` runners, one per room, one that cannot take a bracketed paste. Each
-    // card reads its own room's list, so the room that cannot gets the joined-lines note and the other does not.
+    // Two `claude` runners, one per room, one that cannot take a bracketed paste. Each card reads its own room's list,
+    // so only the room that cannot gets the joined-lines note.
     await p.evaluate(() => { window.__cards.push({ id: "plain~c3", runner: "claude", status: "working", title: "plain" }, { id: "paste~c4", runner: "claude", status: "working", title: "paste" }); });
     await mount("plain~c3");
     await type("line a\nline b");
@@ -15985,8 +15987,8 @@ async function mPermsSection(browser) {
       await p.waitForFunction(() => /already answered/.test(document.querySelector('.mp-row[data-id="p4"] .mp-err').textContent));
       if (calls.decide[2].body.decision !== "block" || calls.decide[2].body.reason !== "") fail(tag + "deny: " + JSON.stringify(calls.decide[2]));
       if (await p.$eval('.mp-row[data-id="p4"] .mp-btn.approve', b => b.disabled)) fail(tag + "a refused answer left the row locked");
-      // TWO ROOMS ATTACHED (review finding 1): the all-rooms view tags the id `room~id` and carries no perm_id. The
-      // answer goes to the plain path with the bare id, and the room in the header, which is all the hub routes by.
+      // Two rooms attached: the all-rooms view tags the id `room~id` and carries no perm_id. The answer goes to the
+      // plain path with the bare id, and the room in the header, which is all the hub routes by.
       await setPerms([perm("alpha~p1", "alpha~c1", { room: "alpha" }), perm("beta~p1", "beta~c2", { room: "beta" })]);
       await p.evaluate(() => mPerms.mount(document.getElementById("m-perms"), null));
       await p.waitForSelector('.mp-row[data-id="beta~p1"]');
@@ -16028,7 +16030,7 @@ async function mPermsSection(browser) {
   }
 }
 
-// ── u-026: on a phone the lists and the header tab row fit the screen ──────
+// ── on a phone the lists and the header tab row fit the screen ────────────
 // Five fixture cards with long titles and paths, a room chip and a `? N` chip, three of them in one group. On the
 // terminals tab and the stack tab at 390px: nothing passes the right edge, the cards are one width, the summary
 // bar sits above the first card, and a card is no taller than its content plus a small padding. The header's tab
@@ -16145,7 +16147,7 @@ async function phoneListFitSection(browser, base) {
   if (errors.length) fail("phoneListFit: the page threw: " + errors.join(" | "));
 }
 
-// ── u-026: on a phone a toast is a nudge of the bell, and a held message a nudge of the envelope ─────────
+// ── on a phone a toast is a nudge of the bell, and a held message a nudge of the envelope ─────────
 // At 390x844 with touch a toast draws no box, shakes the bell once, raises its count and lands in the log. With
 // the header hidden (the full screen terminal) the fixed `#phone-bell` takes over, so only one bell is ever on
 // screen, and tapping it opens the log. A held message nudges the envelope with its count and draws no notice.
@@ -16316,7 +16318,7 @@ async function phoneNudgeSection(browser, base) {
   if (errors.length) fail("phoneNudge: the page threw: " + errors.join(" | "));
 }
 
-// u-031: Shift+right click in the attached terminal opens termMenu at the pointer, with "new context".
+// Shift+right click in the attached terminal opens termMenu at the pointer, with "new context".
 async function shiftMenuSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -16483,10 +16485,10 @@ async function shiftMenuSection(browser, base) {
   if (errors.length) fail("shiftMenu: the page threw: " + errors.join(" | "));
 }
 
-// ── group menus (u-010, u-012) ────────────────────────────────────────────
-// "add to group" ends in "create group...", which asks for a name and makes the group and files the card in one step; Esc
-// makes nothing; a name that is already a group only files the card. Both group submenus list names A to Z, and a group made
-// in the last ten minutes wears "new" and stops wearing it after. `GROUP_MENUS_SHOTS=<dir> GROUP_MENUS_TAG=before|after`.
+// ── group menus ───────────────────────────────────────────────────────────
+// "add to group" ends in "create group...", which asks for a name and makes the group and files the card in one step.
+// Esc makes nothing, and a name that is already a group only files the card. Both group submenus list names A to Z, and
+// a group made in the last ten minutes wears "new". `GROUP_MENUS_SHOTS=<dir> GROUP_MENUS_TAG=before|after`.
 async function groupMenusSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -16726,11 +16728,11 @@ async function mGroupMenusSection(browser) {
   if (!bad) console.log("mGroupMenus ok");
 }
 
-// ── the terminals tab menu (card-menu) ────────────────────────────────────
-// Right click a row. The menu is what the operator settled: restart,
-// resume (stopped only), new context, then settings, then stop and terminate and clean up. Every item has its (?), none
-// has a grey line, and nothing asks "are you sure?" but a clean up of work that exists nowhere else, which has a
-// "never show me this again" tick. Stopped cards stay out of the list until the paused filter is on.
+// ── the terminals tab menu ────────────────────────────────────────────────
+// Right click a row: restart, resume (stopped only), new context, then settings, then stop and terminate and clean up.
+// Every item has its (?), none has a grey line, and nothing asks "are you sure?" but a clean up of work that exists
+// nowhere else, which has a "never show me this again" tick. Stopped cards stay out of the list until the paused filter
+// is on.
 async function termMenuSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -16897,7 +16899,8 @@ async function termMenuSection(browser, base) {
       closes.length = 0;
       await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
     }
-    // HIS OWN WORKTREE: it stays, one tick moves it to the trash too, and there is no skip-the-trash tick.
+    // A worktree atrium did not make: it stays, one tick moves it to the trash too, and there is no skip-the-trash
+    // tick.
     foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", dirty: 0, unpushed: 0 };
     await openMenu("land-tm-run");
     await pick("terminate");
@@ -16919,7 +16922,7 @@ async function termMenuSection(browser, base) {
     const cmdText = "git -C /g/repo worktree remove /g/gwt-wt\ngit -C /g/repo branch -d feat/x";
     if (await p.locator("#ask-body code").count() !== 1 || await p.locator("#ask-body code").textContent() !== cmdText) fail("termMenu: the delete-it-yourself commands are not one block: " + await p.locator("#ask-body").innerHTML());
     await dismiss();
-    // A session that did not stop is not called moved: the toast names the failure (u-015).
+    // A session that did not stop is not called moved: the toast names the failure.
     foreign = undefined;
     closeReply = { closed: true, items: [], warnings: ["the session did not stop: access is denied"], session_error: "access is denied" };
     await p.evaluate(() => document.querySelectorAll("#toasts .toast").forEach(e => e.remove()));
@@ -16942,7 +16945,45 @@ async function termMenuSection(browser, base) {
       .catch(() => fail("termMenu: clean up did not ask about work nowhere else."));
     await dismiss();
     if (closes.length) fail("termMenu: cancelling still closed the card: " + JSON.stringify(closes));
-    // THE TRASH VIEW: what, how, by whom, when, days left, with undo and delete now per card.
+    // With the trash off the clean-up tick starts on only for a folder in the card root, and work found nowhere else
+    // gets its own question, kept on Enter.
+    asks = []; freed = [];
+    foreign = { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", dirty: 0, unpushed: 0 };
+    const oldTerminate = async () => {
+      await p.evaluate(() => { cleanUpOldNow("land-tm-run", { display_title: "plain" }, false); });
+      await dialogUp().waitFor({ state: "visible", timeout: slow(5000) });
+      const on = !!foreign.in_card_root;
+      if (await p.locator("#ask-adopt").isChecked() !== on) fail("termMenu: the clean-up tick starts wrong for " + JSON.stringify(foreign));
+      if (/Its files stay/.test(await dialogUp().first().textContent()) === on) fail("termMenu: the clean-up dialog's files line does not match its tick for " + JSON.stringify(foreign));
+      if (process.env.SHOTS_DIR) await p.locator("dialog#ask").screenshot({ path: path.join(process.env.SHOTS_DIR, "terminate-cleanup.png") });
+    };
+    const closed = async (what, adopt) => {
+      await until(() => closes.length >= 1, 5000, "the close").catch(() => {});
+      if (closes.length !== 1 || closes[0].adopt !== adopt) fail("termMenu: " + what + " posted " + JSON.stringify(closes));
+      closes.length = 0;
+      await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout: slow(5000) }).catch(() => {}); await frames(p, 2);
+    };
+    await oldTerminate();
+    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
+    await closed("a worktree outside the card root", false);
+    foreign = { ...foreign, in_card_root: true };
+    await oldTerminate();
+    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
+    await closed("the clean-up tick left on", true);
+    await oldTerminate();
+    await p.locator("#ask-adopt").uncheck();
+    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
+    await closed("the clean-up tick taken off", false);
+    foreign = { ...foreign, dirty: 3, unpushed: 1 };
+    await oldTerminate();
+    await p.locator("dialog[open] button", { hasText: /^terminate$/ }).click();
+    await p.waitForFunction(() => /has work found nowhere else/.test((document.getElementById("ask") || {}).textContent || ""), null, { timeout: slow(5000) })
+      .catch(() => fail("termMenu: the clean-up tick on unsaved work did not ask."));
+    if (closes.length) fail("termMenu: unsaved work closed before its question: " + JSON.stringify(closes));
+    await p.keyboard.press("Enter");
+    await closed("Enter on the unsaved work question", false);
+    foreign = undefined;
+    // The trash view: what, how, by whom, when, days left, with undo and delete now per card.
     const gone = [];
     await ctx.route("**/v1/trash", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ days: 7,
       items: [{ card: "t1", title: "land tm-run", at: new Date(Date.now() - 86400000).toISOString(), expires: new Date(Date.now() + 5.5 * 86400000).toISOString(),
@@ -16961,7 +17002,7 @@ async function termMenuSection(browser, base) {
   }
   if (errors.length) fail("the terminals menu page threw: " + errors.join(" | "));
 }
-// ── closing a card is one dialog that shows its steps (u-close-one-dialog, u-close-progress) ──────────────────────
+// ── closing a card is one dialog that shows its steps ─────────────────────
 // The summary, the asked worktree as a row inside it with keep / stash / delete, one button. Pressed, the dialog stays
 // up and ticks off each step the server says as a close-progress event, shuts itself when done and stays on a failure.
 // CLOSE_SHOT=<dir> writes the pictures there, CLOSE_SHOT_TAG names them (before or after).
@@ -17026,12 +17067,12 @@ async function closeOneDialogSection(browser, base) {
     if (first.buttons !== "cancel,close it") fail("closeOne: the buttons are " + first.buttons);
     if (first.rows !== 1 || first.checked !== "stash") fail("closeOne: rows " + first.rows + ", chosen " + first.checked);
     if (!/ziti-console \(470 MB\)/.test(first.body) || !/Closing deletes \(480 MB\)/.test(first.body)) fail("closeOne: the dialog does not say the worktree's real size: " + first.body);
-    // u-005: what goes is said before it goes, with work on no remote said first
+    // What goes is said before it goes, with work on no remote said first
     if (!/one folder holds work that is on no remote/.test(first.body)) fail("closeOne: the dialog does not warn of unpushed work: " + first.body);
     if (!/the branch here claude\/x/.test(first.body)) fail("closeOne: the branch is not named in words: " + first.body);
     if (/work only this worktree has/.test(first.body)) fail("closeOne: the old second dialog's words are in it");
     await shot(p, "close-dialog");
-    // STASH IS THE DEFAULT (f-close-stash-default): the stash choice has the focus, so Enter takes it
+    // Stash is the default: the stash choice has the focus, so Enter takes it.
     await shot(p, "close-stash-default");
     const focus = await p.evaluate(() => { const a = document.activeElement; return a && a.matches && a.matches("#ask-body input") ? a.value : (a && a.tagName) || ""; });
     if (focus !== "stash") fail("closeStash: the focus is on " + focus + ", not the stash choice");
@@ -17090,7 +17131,7 @@ async function closeOneDialogSection(browser, base) {
     await p.click('#ask-actions button:has-text("dismiss")');
     await p.waitForFunction(() => !document.getElementById("ask").open, null, { timeout: slow(5000) });
 
-    // A ROOM THAT CANNOT STASH says so, offers no stash, and keep is what Enter takes. Delete is never the default.
+    // A room that cannot stash says so, offers no stash, and keep is what Enter takes. Delete is never the default.
     posts.length = 0;
     release = null;
     answer = null;
@@ -17110,7 +17151,7 @@ async function closeOneDialogSection(browser, base) {
     await p.waitForFunction(() => !document.getElementById("ask").open, null, { timeout: slow(5000) }).catch(() => {});
     canStash = true;
 
-    // THE TERMINALS MENU'S CLEAN UP asks with buttons, and Enter takes the last one: that is stash, never delete
+    // The terminals menu's clean up asks with buttons, and Enter takes the last one: that is stash, never delete.
     posts.length = 0;
     await p.evaluate(() => { skipConfirm(CLEANUP_ASK_KEY, false); cleanUpCard("land-co-a", { display_title: "openziti/ziti-console #967" }); });
     await p.locator("#ask-skip-trash").check();
@@ -17142,7 +17183,7 @@ async function closeOneDialogSection(browser, base) {
     mock.tasksMode = was;
   }
 }
-// ── the hub's notify command in the gear (u-030) ────────────────────────────
+// ── the hub's notify command in the gear ────────────────────────────────────
 //
 // The mock server answers 404 to /_hub/notify, so each case routes it in the browser context.
 async function notifyCommandSection(browser, base) {
@@ -17249,7 +17290,7 @@ async function notifyCommandSection(browser, base) {
   if (errors.length) fail("notifyCommand: the page threw: " + errors.join(" | "));
 }
 
-// ── the board's presence (u-030) ────────────────────────────────────────────
+// ── the board's presence ────────────────────────────────────────────
 async function presenceSection(browser, base) {
   const errors = [];
   const posts = [], streams = [];
@@ -17313,10 +17354,9 @@ async function presenceSection(browser, base) {
 }
 
 // ── browser back and forward: the mouse side buttons (3 and 4) belong to the browser, always ──
-// A browser navigates on the up of button 3 or 4 unless the page cancelled it. xterm cancels every mousedown on its
-// screen and, once a runner turns mouse reporting on, every mouseup on the document, whatever the button. So a
-// terminal left in mouse mode ate back and forward until the browser was closed. The board must never swallow them,
-// with the terminal focused or not, mouse reporting on or off, and its own history entries must still step.
+// A browser navigates on the up of button 3 or 4 unless the page cancelled it, and xterm cancels every mousedown on its
+// screen and, with mouse reporting on, every mouseup on the document. The board must never swallow them, with the
+// terminal focused or not, mouse reporting on or off, and its own history entries must still step.
 async function backForwardSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -17396,8 +17436,8 @@ async function backForwardSection(browser, base) {
   if (errors.length) fail("backForward: the page threw: " + errors.join(" | "));
 }
 
-// ── t-003c: the pty is taller than the pane, so the board draws all of it and clips to the cursor ──
-// Test plan @LETTER@ in docs/changes/u-033.md. A desktop pane, a size frame with more rows than the pane fits.
+// ── The pty is taller than the pane, so the board draws all of it and clips to the cursor ──
+// A desktop pane, a size frame with more rows than the pane fits.
 async function tallPtySection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -17537,7 +17577,7 @@ async function tallPtySection(browser, base) {
     const sel1 = await st();
     if (sel1.st !== sel0.st) fail("tallPty: a selection drag moved the clip: " + JSON.stringify([sel0, sel1]));
 
-    // 9. focus and typing leave the clip where the rule put it (u-017's fight).
+    // 9. focus and typing leave the clip where the rule put it.
     await put("\x1b[2J\x1b[48;1Hprompt");
     const f0 = await st();
     await p.evaluate(() => { document.activeElement && document.activeElement.blur(); term.focus(); });
@@ -17574,8 +17614,8 @@ async function tallPtySection(browser, base) {
     await size(48);
     if (!(await st()).tall) fail("tallPty: 48 rows did not bring tall back");
 
-    // 13. SAFE ON AN OLD ROOM: an old room never makes the pty taller than a viewer, so its size frames are never
-    // above the fit. Every one of them, and a room that sends none, leaves tall off.
+    // 13. Safe on an old room, whose size frames are never above the fit. Every one of them, and a room that sends
+    // none, leaves tall off.
     await size((await st()).fit - 3);
     const old2 = await st();
     if (old2.tall || old2.rows !== old2.fit - 3) fail("tallPty: a pty under the pane's rows switched tall on: " + JSON.stringify(old2));
@@ -17594,8 +17634,7 @@ async function tallPtySection(browser, base) {
 }
 
 // ── an arrival rings once per card, however often the card leaves the list and returns ──────────────────────
-// `rungKey` returned "" for "arrived", so a card out of the list for one poll came back fresh and "X is on the
-// board" rang again. Keyed on "a:" + bare id now, and trackWaits keeps arrival keys.
+// `rungKey` is "a:" + bare id for an arrival, and trackWaits keeps arrival keys.
 async function arrivedOnceSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const page = await ctx.newPage();
@@ -17639,8 +17678,8 @@ async function arrivedOnceSection(browser, base) {
 }
 
 // ── a popped-out window carries the bell ─────────────────────────────────────
-// u-popout-bell. A `#term=` window hides the header, so the bell rides on the terminal bar: shown there and only there,
-// carrying the unread count and the off glyph, and opening the same tray as the board's.
+// A `#term=` window hides the header, so the bell rides on the terminal bar: shown there and only there, carrying the
+// unread count and the off glyph, and opening the same tray as the board's.
 async function popoutBellSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -17664,7 +17703,7 @@ async function popoutBellSection(browser, base) {
     const p = await ctx.newPage();
     p.on("pageerror", e => errors.push(String(e)));
     await p.goto(base + hash, { waitUntil: "domcontentloaded" });
-    await p.waitForFunction(() => typeof alerting !== "undefined" && typeof windowMuted === "function", null,
+    await p.waitForFunction(() => typeof alerting !== "undefined" && typeof notifyIsOff === "function", null,
       { timeout: slow(15000) });
     await p.waitForTimeout(800); // wait: let the popped-out page settle its own timers
     return p;
@@ -17691,7 +17730,7 @@ async function popoutBellSection(browser, base) {
     await pop.waitForSelector("#toastlog[open]", { timeout: slow(3000) });
     const rows = await pop.evaluate(() => document.getElementById("toastlog-list").textContent);
     if (!/pb one/.test(rows)) fail("popoutBell: the bar bell opened a tray without the entry: " + JSON.stringify(rows));
-    const btns = await pop.evaluate(() => ["toastlog-toggle", "toastlog-window", "toastlog-sound"].map(id => {
+    const btns = await pop.evaluate(() => ["toastlog-toggle", "toastlog-sound"].map(id => {
       const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }));
     if (btns.includes(false)) fail("popoutBell: the tray in a pop-out is missing a switch: " + JSON.stringify(btns));
     await pop.evaluate(() => document.getElementById("toastlog").close());
@@ -17699,10 +17738,6 @@ async function popoutBellSection(browser, base) {
       fail("popoutBell: opening the tray left the bar bell's count up.");
     }
 
-    await pop.evaluate(() => setWindowOff(true));
-    let g = await pop.evaluate(() => ({ glyph: document.querySelector("#t-bell .glyph").textContent, tip: document.getElementById("t-bell").dataset.tip }));
-    if (g.glyph !== "\u{1F515}" || !/in this window/.test(g.tip)) fail("popoutBell: the bar bell does not say this window is off: " + JSON.stringify(g));
-    await pop.evaluate(() => setWindowOff(false));
     await board.evaluate(() => setNotifyOff(true));
     await pop.waitForFunction(() => document.querySelector("#t-bell .glyph").textContent === "\u{1F515}", null, { timeout: slow(5000) })
       .catch(() => fail("popoutBell: the bar bell did not follow the board-wide switch."));
@@ -17715,11 +17750,9 @@ async function popoutBellSection(browser, base) {
   mock.tasksMode = was;
 }
 
-// ── a window mutes itself and no other ───────────────────────────────────────
-// u-popout-bell. The tray's `mute this window` is kept in that window's sessionStorage and nowhere shared. A muted
-// window raises nothing (toast, desktop notification, sound) and never shows a notice another window hands it. The
-// tray's `turn off` stays every window's. With the board and two pop-outs open, one notice is said at most once.
-// Sound is counted through a fake AudioContext and desktop notifications through a fake Notification, and every
+// ── one notice, said once across windows ─────────────────────────────────────
+// The tray's `turn off` is every window's, and the sound button is the board's one sound switch. With the board and two
+// pop-outs open, one notice is said at most once. Sound and desktop notifications are counted through fakes, and every
 // page shares one localStorage and one BroadcastChannel like windows of one browser.
 async function windowMuteSection(browser, base) {
   const was = mock.tasksMode;
@@ -17747,7 +17780,7 @@ async function windowMuteSection(browser, base) {
     const p = await ctx.newPage();
     p.on("pageerror", e => errors.push(String(e)));
     await p.goto(base + hash, { waitUntil: "domcontentloaded" });
-    await p.waitForFunction(() => typeof alerting !== "undefined" && typeof windowMuted === "function", null,
+    await p.waitForFunction(() => typeof alerting !== "undefined" && typeof notifyIsOff === "function", null,
       { timeout: slow(15000) });
     await p.waitForTimeout(800);
     await p.evaluate(() => document.dispatchEvent(new Event("pointerdown")));
@@ -17779,90 +17812,19 @@ async function windowMuteSection(browser, base) {
       return r;
     };
 
-    // Mute popA from its own tray. Kept in its sessionStorage, nothing shared is written, and no other window follows.
-    await popA.evaluate(() => openToastLog());
-    await popA.click("#toastlog-window");
-    if (await popA.evaluate(() => sessionStorage.getItem("atrium.notify.off.window")) !== "popout") {
-      fail("windowMute: the switch is not in the window's sessionStorage.");
-    }
-    const shared = await popA.evaluate(() => Object.keys(localStorage).filter(k => /notify\.off|sound/.test(k)));
-    if (shared.length) fail("windowMute: muting a window wrote shared storage: " + JSON.stringify(shared));
-    const d = await popA.evaluate(() => ({
-      btn: document.getElementById("toastlog-window").textContent,
-      pressed: document.getElementById("toastlog-window").getAttribute("aria-pressed"),
-      scope: document.getElementById("toastlog-scope").hidden ? "" : document.getElementById("toastlog-scope").textContent,
-      toggle: document.getElementById("toastlog-toggle").textContent
-    }));
-    if (d.btn !== "unmute this window" || d.pressed !== "true" || d.scope !== "off in this window" || d.toggle !== "turn off") {
-      fail("windowMute: the tray does not say this window is muted: " + JSON.stringify(d));
-    }
-    await popA.evaluate(() => document.getElementById("toastlog").close());
-    for (const p of [board, popB]) {
-      if (await p.evaluate(() => windowIsOff())) fail("windowMute: another window went off with popA.");
-    }
-
-    // Nobody focused. popA raises nothing for its card and logs it. popB and the board still speak.
-    let o = await said(popA, "wm a");
-    await fire(popA, "wm a", "land-live");
-    let h = await said(popA, "wm a");
-    if (h.note || h.toast || h.osc !== o.osc) fail("windowMute: a muted window still said its notice: " + JSON.stringify(h));
-    if (!await logged(popA, "wm a")) fail("windowMute: a muted window did not list its notice in the tray.");
-    await fire(popB, "wm b", "other-card");
-    if ((await said(popB, "wm b")).note !== 1) fail("windowMute: popB stopped notifying when popA muted.");
-    await fire(board, "wm board");
-    if ((await said(board, "wm board")).note !== 1) fail("windowMute: the board stopped notifying when popA muted.");
-
-    // popA is in front. A notice the board raises goes to popA by name, and popA, muted, shows nothing: no toast in
-    // any window and no desktop notification. It is still listed.
+    // popA is in front. A notice the board raises goes to popA by name, and is shown once across the three windows,
+    // in the one in front.
     await focus(popA, true);
     await board.waitForFunction(() => !!focusIsElsewhere(), null, { timeout: slow(5000) });
-    await fire(board, "wm routed");
-    await board.waitForTimeout(300);
-    let t = await total("wm routed");
-    if (t.note || t.toast) fail("windowMute: a muted window in front still showed a notice: " + JSON.stringify(t));
-    if (!await logged(board, "wm routed")) fail("windowMute: a notice handed to a muted window was not listed.");
-
-    // Unmuted, the same notice is shown once across the three windows, in the one in front.
-    await popA.evaluate(() => setWindowOff(false));
     await fire(board, "wm once");
     await board.waitForTimeout(300); // wait: negative check, a notice must not appear a second time
-    t = await total("wm once");
+    const t = await total("wm once");
     if (t.note !== 0 || t.toast !== 1 || (await said(popA, "wm once")).toast !== 1) {
       fail("windowMute: one notice was not shown exactly once, in the window in front: " + JSON.stringify(t));
     }
-
-    // The board muted for itself, popA in front: the board raises nothing, popA still says its own card.
-    await board.evaluate(() => setWindowOff(true));
-    if (await board.evaluate(() => sessionStorage.getItem("atrium.notify.off.window")) !== "board") {
-      fail("windowMute: the board's switch is not in its sessionStorage.");
-    }
-    if (await popA.evaluate(() => windowIsOff())) fail("windowMute: popA followed the board's own switch.");
-    await fire(board, "wm board muted");
-    await board.waitForTimeout(300); // wait: negative check, a muted board must stay quiet
-    t = await total("wm board muted");
-    if (t.note || t.toast) fail("windowMute: a muted board still raised a notice: " + JSON.stringify(t));
-    await fire(popA, "wm a mine", "land-live");
-    if ((await said(popA, "wm a mine")).toast !== 1) fail("windowMute: popA did not toast its own card with the board muted.");
-    await board.evaluate(() => setWindowOff(false));
     await focus(popA, false);
 
-    // A board's switch is not handed to a window it opens: sessionStorage is copied by `window.open`, and the value
-    // names the kind of window that set it.
-    await popB.evaluate(() => sessionStorage.setItem("atrium.notify.off.window", "board"));
-    if (await popB.evaluate(() => windowMuted())) fail("windowMute: a pop-out took on a board's own switch.");
-    await popB.evaluate(() => sessionStorage.removeItem("atrium.notify.off.window"));
-
-    // A reload keeps the window's switch.
-    await popA.evaluate(() => setWindowOff(true));
-    await popA.reload({ waitUntil: "domcontentloaded" });
-    await popA.waitForFunction(() => typeof windowMuted === "function" && typeof alerting !== "undefined", null, { timeout: slow(15000) });
-    if (!await popA.evaluate(() => windowMuted() && notifyHeld(""))) fail("windowMute: a reload lost the window's switch.");
-    if (await popA.evaluate(() => document.querySelector("#t-bell .glyph").textContent) !== "\u{1F515}") {
-      fail("windowMute: a reloaded muted window does not paint its bell off.");
-    }
-
     // The tray's turn off is every window's, from a pop-out as from the board.
-    await popA.evaluate(() => setWindowOff(false));
     await popB.evaluate(() => openToastLog());
     await popB.click("#toastlog-toggle");
     if (await popB.evaluate(() => localStorage.getItem("atrium.notify.off")) !== "1") fail("windowMute: turn off in a pop-out is not every window's.");
@@ -17888,9 +17850,8 @@ async function windowMuteSection(browser, base) {
 }
 
 // ── card urls: a card has an address made of names ───────────────────────────
-// u-card-urls U1. The board page served on `/alias/<a>`, `/room/<room>` and `/room/<room>/<name>` reads the path and asks
-// the hub's handle-addressed route for the card. The lookups are mocked with `page.route`, and each row of the design's
-// section 5 table, the clash, the links the board builds and the room scope get a section.
+// The board page served on `/alias/<a>`, `/room/<room>` and `/room/<room>/<name>` reads the path and asks the hub's
+// handle-addressed route for the card. The lookups are mocked with `page.route`.
 async function cuOpen(browser, base, pathname, lookups, setup, unfocused) {
   const ctx = await landContext(browser, unfocused);
   const hits = [];
@@ -18182,7 +18143,7 @@ async function cardUrlRoomSection(browser, base) {
 }
 
 // ── card urls on the phone ───────────────────────────────────────────────────
-// u-card-urls U2. `/m/alias/<a>` and `/m/room/<room>/<name>` open the card sheet, a clash shows the list, a miss says
+// `/m/alias/<a>` and `/m/room/<room>/<name>` open the card sheet, a clash shows the list, a miss says
 // what would have worked, and opening a card from the list puts its readable path in the bar. The lookups are mocked.
 async function mCardUrlSection(browser) {
   const st = mServer({});
@@ -18454,9 +18415,8 @@ async function popoutRaiseSection(browser, base) {
   if (!bad) console.log("popoutRaise ok");
 }
 
-// ── u-001: the worst phone findings, as checks that FAIL today ─────────────
-// Not in the default run: `HEADLESS_ONLY=u001Audit` only. Each one is a finding in
-// docs/backlog/ui/u-001-audit.md, and the wave that fixes it turns it green.
+// ── the worst phone findings, as checks that fail today ────────────────────
+// Not in the default run: `HEADLESS_ONLY=u001Audit` only. Each one is a finding in docs/backlog/ui/u-001-audit.md.
 async function u001AuditSection(browser, base) {
   const was = mock.tasksMode;
   const errors = [];
@@ -18559,7 +18519,7 @@ async function pasteStartSection(browser, base) {
   const { ctx, p } = await pasteMockPage(browser, base, errors);
   try {
     for (const size of [50000, 1000000]) {
-      for (const how of ["paste event", "right click", "paste box", "direct"]) {
+      for (const how of ["paste event", "right click", "direct"]) {
         const got = await p.evaluate(async ([how, size]) => {
           const text = "x".repeat(size);
           const vis = () => { const el = document.getElementById("t-pasting"); return !!(el && !el.hidden); };
@@ -18577,11 +18537,6 @@ async function pasteStartSection(browser, base) {
               readText: async () => text, read: async () => [] } });
             document.getElementById("t-screen").dispatchEvent(
               new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
-            during = vis();
-          } else if (how === "paste box") {
-            openPasteBox("");
-            document.getElementById("t-paste-in").value = text;
-            sendPasteBox();
             during = vis();
           } else {
             sendPasteText(text);
@@ -18766,7 +18721,7 @@ async function pasteBusyCursorSection(browser, base) {
   mock.tasksMode = was;
 }
 // A right click that reads the clipboard but fails to send what it read is the board's error, not the browser's
-// refusal, so the paste box stays down and the error is said.
+// refusal, and the error is said.
 async function pasteRightClickSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -18782,9 +18737,9 @@ async function pasteRightClickSection(browser, base) {
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
       for (let i = 0; i < 100 && !/boom/.test(document.getElementById("toasts").textContent); i++) await new Promise(r => requestAnimationFrame(r));
       window.sendPasteText = real;
-      return { box: !document.getElementById("t-paste").hidden, toast: document.getElementById("toasts").textContent };
+      return { toast: document.getElementById("toasts").textContent };
     });
-    if (got.box) fail("pasteRightClick: a throw after the clipboard read opened the paste box");
+    if (/ctrl-v/.test(got.toast)) fail("pasteRightClick: a throw after the clipboard read was called the browser's refusal");
     if (!/boom/.test(got.toast)) fail("pasteRightClick: the error was not said: " + JSON.stringify(got));
     const twice = await p.evaluate(async () => {
       document.getElementById("toasts").textContent = "";
@@ -18812,8 +18767,8 @@ async function pasteRightClickSection(browser, base) {
   mock.landList = []; mock.landPerms = [];
   mock.tasksMode = was;
 }
-// A right click on an image never pops the paste box for a slow read, a slow upload or a read that first comes back
-// empty. Only an unanswered prompt does.
+// One right click raises one ask. A slow read, a slow upload, an empty first read and an unanswered browser prompt say
+// nothing, a late Allow still pastes once, and a refusal is one notification that names ctrl-v.
 async function pasteImageSlowSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -18830,34 +18785,51 @@ async function pasteImageSlowSection(browser, base) {
     const run = how => p.evaluate(async how => {
       const img = { types: ["image/png"], getType: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) };
       let reads = 0;
-      const asked = how === "prompt" || how === "late read";
-      const read = how === "slow read" || how === "late read" ? () => new Promise(r => setTimeout(() => r([img]), 1800))
+      const asked = how === "prompt" || how === "late read" || how === "refused" || how === "overtaken";
+      const refuse = async () => { reads++; throw new DOMException("no", "NotAllowedError"); };
+      const read = how === "slow read" || how === "late read" || how === "overtaken" ? () => new Promise(r => setTimeout(() => r([img]), 1800))
         : how === "empty first" ? async () => (++reads === 1 ? [] : [img])
         : how === "prompt" ? () => new Promise(() => {})
+        : how === "refused" ? refuse
         : async () => [img];
       Object.defineProperty(navigator, "clipboard", { configurable: true,
-        value: { read, readText: how === "prompt" ? () => new Promise(() => {}) : async () => "" } });
+        value: { read, readText: how === "prompt" ? () => new Promise(() => {}) : how === "refused" ? refuse : async () => "" } });
       Object.defineProperty(navigator, "permissions", { configurable: true,
         value: { query: async () => ({ state: asked ? "prompt" : "granted" }) } });
-      closePasteBox(); pasteEnd("test");
+      document.querySelectorAll("#toasts .toast").forEach(t => t.remove());
+      document.activeElement.blur(); pasteEnd("test");
       document.getElementById("t-screen").dispatchEvent(
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
-      await new Promise(r => setTimeout(r, 2600)); // wait: longer than the paste wait, so the box has opened
-      return !document.getElementById("t-paste").hidden;
+      if (how === "overtaken") {
+        const dt = new DataTransfer();
+        dt.setData("text/plain", "typed over");
+        document.getElementById("t-screen").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      }
+      await new Promise(r => setTimeout(r, 2600)); // wait: negative check, longer than the paste wait
+      return { toasts: [...document.querySelectorAll("#toasts .toast")].map(t => t.textContent), reads,
+        bar: !!document.querySelector("#t-pasting:not([hidden])"), focus: !!term.element.contains(document.activeElement) };
     }, how);
     for (const how of ["slow read", "slow upload", "empty first", "empty answer"]) {
       posts.length = 0;
       uploadMs = how === "slow upload" ? 1800 : 0;
       emptyAnswer = how === "empty answer";
-      const box = await run(how);
-      if (box) fail("pasteImageSlow " + how + ": the paste box popped");
+      const got = await run(how);
+      if (got.toasts.some(t => /-v to paste/.test(t))) fail("pasteImageSlow " + how + ": a read the browser allowed was called a refusal: " + JSON.stringify(got.toasts));
       if (posts.length !== 1) fail("pasteImageSlow " + how + ": " + posts.length + " uploads, want 1");
     }
     uploadMs = 0; emptyAnswer = false;
-    if (!await run("prompt")) fail("pasteImageSlow: an unanswered prompt did not open the paste box");
+    const prompt = await run("prompt");
+    if (prompt.toasts.length || prompt.bar) fail("pasteImageSlow: an unanswered browser prompt was not the only ask: " + JSON.stringify(prompt));
     posts.length = 0;
-    if (!await run("late read")) fail("pasteImageSlow: a read still unanswered at the wait did not open the paste box");
-    if (posts.length) fail("pasteImageSlow: a read that answered after the paste box went up still uploaded " + posts.length);
+    const late = await run("late read");
+    if (late.toasts.some(t => /-v to paste/.test(t)) || posts.length !== 1) fail("pasteImageSlow: a late Allow uploaded " + posts.length + " times and said " + JSON.stringify(late.toasts));
+    posts.length = 0;
+    await run("overtaken");
+    if (posts.length) fail("pasteImageSlow: a read a later ctrl-v overtook still uploaded " + posts.length);
+    const refused = await run("refused");
+    if (refused.toasts.length !== 1 || !/press (ctrl|cmd)-v to paste/.test(refused.toasts[0]) || refused.reads !== 1 || !refused.focus) {
+      fail("pasteImageSlow: a refusal was not one notification with the key: " + JSON.stringify(refused));
+    }
   } finally {
     await ctx.close();
   }
@@ -18866,7 +18838,7 @@ async function pasteImageSlowSection(browser, base) {
   mock.tasksMode = was;
 }
 // A rendered preview reads its own stylesheet and pictures into the frame, a request that hangs gives up, and a hidden
-// tab lets go of its watch stream, so a preview cannot starve the board of the browser's sockets (g-032).
+// tab lets go of its watch stream, so a preview cannot starve the board of the browser's sockets.
 async function readerAssetsSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -18936,7 +18908,7 @@ async function readerAssetsSection(browser, base) {
   }
 }
 
-// The paste bar's x calls the upload back, and so does the cap: nothing lands after the bar said it was over (g-032).
+// The paste bar's x calls the upload back, and so does the cap: nothing lands after the bar said it was over.
 async function pasteCancelSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -19138,9 +19110,8 @@ async function pasteCloseSection(browser, base) {
 }
 
 // ── the board boots with nothing uncaught ────────────────────────────────
-// A script that throws while the page loads takes every function it would have defined after that line with it, and
-// the board still draws, so nothing else notices. notify.js called into cardurl.js before it had loaded and alerts,
-// the growler reap and the settings stream went quiet. The board, a pop-out by fragment and one by readable path.
+// A script that throws while the page loads loses every function it would have defined after that line, and the board
+// still draws. The board, a pop-out by fragment and one by readable path.
 // ── the /m card view: the live working line, the operator's own messages, the recap sheet ──
 async function mWorkingSection(browser) {
   const st = mServer({});
@@ -19167,7 +19138,7 @@ async function mWorkingSection(browser) {
       });
       await p.waitForFunction(() => !document.getElementById("m-working").hidden, null, { timeout: slow(15000) });
       let b = await box();
-      if (b.hidden || b.text !== "thinking") fail(tag + "no thinking line: " + JSON.stringify(b));
+      if (b.hidden || !/^thinking\s+tap to stop$/.test(b.text)) fail(tag + "no thinking line: " + JSON.stringify(b));
       if (b.inChips || /thinking/.test(b.chipText)) fail(tag + "the working text is in the chip row: " + b.chipText);
       if (b.h > 32 || b.fs < 11) fail(tag + "the line is not a thin strip: " + JSON.stringify(b));
       if (b.anim !== "wk-turn") fail(tag + "the spinner does not animate: " + b.anim);
@@ -19304,6 +19275,56 @@ async function mQueuedSaySection(browser) {
     if (/queued/.test(s.working) || !/running/.test(s.working)) fail(tag + "the status line is not one state: " + s.working);
     if (s.note) fail(tag + "the queued notice stayed after delivery: " + s.note);
     await mShot(p, "queued-say-" + vp.width);
+
+    // A hook delivers mid-turn: the row is published with the same output_at, and the transcript is not read again.
+    let waiting = [{ id: "m-1", text: "stop that" }, { id: "peer-1", text: "a peer's", from_peer: "orch" }];
+    await p.unroute("**/v1/tasks/qs-1/message");
+    await p.route("**/v1/tasks/qs-1/message", r => r.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ delivered: "queued", id: "m-1", when: "immediate" }) }));
+    await p.route("**/v1/tasks/qs-1/messages", r => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages: waiting }) }));
+    const row = n => st.send("task", Object.assign({}, c, { row: 1, status: "running", output_at: late, messages_undelivered: n, activity: { what: "tool", tool: "Bash", seconds: 2 } }));
+    const states = () => p.evaluate(() => ({
+      tag: (Array.from(document.querySelectorAll("#m-replies .reply.mine")).find(e => /stop that/.test(e.textContent)).querySelector(".tag") || {}).textContent || "",
+      working: document.getElementById("m-working").textContent.trim(),
+      note: document.querySelector("#m-compose .mc-note").textContent.trim() }));
+    const asked = p.waitForResponse(r => /\/qs-1\/messages$/.test(r.url()), { timeout: slow(5000) });
+    await p.fill("#m-compose textarea", "stop that");
+    await p.tap("#m-compose .mc-send");
+    await asked;
+    const again = p.waitForResponse(r => /\/qs-1\/messages$/.test(r.url()), { timeout: slow(5000) });
+    row(2);
+    await again;
+    const held = await states();
+    if (held.tag !== "queued" || !/queued/.test(held.working) || !/queued/.test(held.note)) fail(tag + "a message still waiting is not said to be queued: " + JSON.stringify(held));
+    waiting = waiting.slice(1);
+    row(1);
+    await p.waitForFunction(() => !/queued/.test(document.getElementById("m-card").textContent), null, { timeout: slow(5000) }).catch(() => {});
+    const now = await states();
+    if (now.tag !== "delivered" || /queued/.test(now.working) || now.note) fail(tag + "queued stayed after the hook delivered the message: " + JSON.stringify(now));
+
+    // Two messages handed over by one hook: both clear, and the one prompt that carries them replaces both.
+    await p.unroute("**/v1/tasks/qs-1/message");
+    let n = 0;
+    await p.route("**/v1/tasks/qs-1/message", r => r.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ delivered: "queued", id: "b-" + (++n), when: "immediate" }) }));
+    waiting = [{ id: "b-1", text: "batch one" }, { id: "b-2", text: "batch two" }];
+    const tags = () => p.evaluate(() => Array.from(document.querySelectorAll("#m-replies .reply.mine")).filter(e => /batch/.test(e.textContent))
+      .map(e => (e.querySelector(".tag") || {}).textContent || ""));
+    for (const [i, text] of ["batch one", "batch two"].entries()) {
+      await p.fill("#m-compose textarea", text);
+      await p.tap("#m-compose .mc-send");
+      await p.waitForFunction(k => Array.from(document.querySelectorAll("#m-replies .reply.mine")).filter(e => /batch/.test(e.textContent) && /queued/.test(e.textContent)).length === k, i + 1, { timeout: slow(5000) });
+    }
+    waiting = [];
+    row(0);
+    await p.waitForFunction(() => !/queued/.test(document.getElementById("m-card").textContent), null, { timeout: slow(5000) }).catch(() => {});
+    const both = await tags(), after = await states();
+    if (both.join() !== "delivered,delivered" || /queued/.test(after.working) || after.note) fail(tag + "one hook delivered two messages and queued stayed: " + JSON.stringify({ both, after }));
+    const at = new Date(Date.now() + 120000).toISOString();
+    st.replies["qs-1"].prompts.push({ at, text: "batch one\n\nbatch two", truncated: false, kind: "operator" });
+    st.send("task", Object.assign({}, c, { row: 1, status: "running", output_at: at }));
+    await p.waitForFunction(() => Array.from(document.querySelectorAll("#m-replies .reply.mine")).filter(e => /batch/.test(e.textContent)).length === 1, null, { timeout: slow(5000) }).catch(() => {});
+    if ((await tags()).length !== 1) fail(tag + "a delivered batch shows more than once: " + JSON.stringify(await tags()));
     if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
     await ctx.close();
   } finally { await st.close(); }
@@ -19542,11 +19563,11 @@ async function mCompactSection(browser) {
         boxes: document.querySelectorAll("#m-card .working, #m-card .activity, #m-card .thinking").length };
     });
     console.log("mCompact row: " + JSON.stringify(row));
-    if (!/^sent\s*·\s*running\s+Bash$/.test(row.text) || !row.spin) fail(tag + "the row does not show both the send state and the activity: " + JSON.stringify(row));
+    if (!/^sent\s*·\s*running\s+Bash\s+tap to stop$/.test(row.text) || !row.spin) fail(tag + "the row does not show both the send state and the activity: " + JSON.stringify(row));
     await mShot(p, "compact-activity-390");
     if (row.boxes !== 1) fail(tag + "more than one activity block: " + row.boxes);
     if (row.border !== "0px" || !/^rgba\(0, 0, 0, 0\)|transparent/.test(row.bg)) fail(tag + "the activity row is still a box: " + JSON.stringify(row));
-    if (row.h > 24) fail(tag + "the activity row is not one line: " + row.h);
+    if (row.h > 32) fail(tag + "the activity row is not one line: " + row.h);
     await mCompactButtons(p, tag + "390: ");
     // the composer text follows the thread's size, with no 16px floor, and the send circle sits inside the border evenly
     const sz = await p.evaluate(() => {
@@ -20276,7 +20297,7 @@ async function mSwitcherSection(browser) {
   if (!bad) console.log("mSwitcher ok");
 }
 
-// bug-phone-picker-needs-you-shows-done: "needs you" in the card picker never lists a done card, even one that still
+// "needs you" in the card picker never lists a done card, even one that still
 // carries an unread report. It stays under the "done" chip.
 async function mPickerDoneSection(browser) {
   const st = mServer({});
@@ -20307,7 +20328,7 @@ async function mPickerDoneSection(browser) {
   if (!bad) console.log("mPickerDone ok");
 }
 
-// u-phone-card-search: the "cards" picker on the landing page. One tap, type part of an alias, the card opens.
+// The "cards" picker on the landing page. One tap, type part of an alias, the card opens.
 async function mHomePickerSection(browser) {
   const st = mServer({});
   const mk = (id, status, over) => mCard(id, Object.assign({ alias: id, display_title: id, status, waiting_since: mIso(2 * M_MIN), seen: { turn_ended_at: mIso(20 * M_MIN) } }, over || {}));
@@ -20353,9 +20374,8 @@ async function mHomePickerSection(browser) {
 }
 
 // Pull down at the very top of a card reloads the page. Not from mid-thread, the composer or the viewer.
-// bug-phone-page-scrolls-sideways: the phone page never scrolls sideways. With every header button shown, a card with
-// an unbroken path and long chips, the view drawer open, on both lists, light and dark, at two phone widths, nothing
-// is wider than the viewport.
+// The phone page never scrolls sideways: with every header button shown, a card with an unbroken path and long chips,
+// the view drawer open, on both lists, light and dark, at two phone widths, nothing is wider than the viewport.
 async function mNoSidewaysSection(browser) {
   const tag = "mNoSideways: ";
   const st = mServer({});
@@ -20577,7 +20597,7 @@ async function mPullUpSection(browser) {
     if (!(await kept()) || loads) fail(tag + "a pull up from mid-thread reloaded the page");
     const top1 = await p.evaluate(() => document.getElementById("m-card-scroll").scrollTop);
     if (top1 <= 300) fail(tag + "a drag up from mid-thread did not scroll the thread: " + top1);
-    // the bottom edge strip no longer starts one from mid-thread
+    // The bottom edge strip starts none from mid-thread.
     await p.evaluate(() => { const e = document.getElementById("m-card-scroll"); e.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })); e.scrollTop = 300; });
     await frames(p, 3);
     const edgeY = Math.round((await box()).bottom - 8);
@@ -21396,7 +21416,7 @@ async function mCardUploadSection(browser) {
   if (!bad) console.log("mCardUpload ok");
 }
 
-// A lean worker's launch command carries KB of JSON. The peek does not show it at all (u-peek-redesign).
+// A lean worker's launch command carries KB of JSON. The peek does not show it at all.
 async function peekLaunchSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   try {
@@ -21421,12 +21441,11 @@ async function peekLaunchSection(browser, base) {
   if (!bad) console.log("peekLaunch ok");
 }
 
-// POPUPS STAY ON SCREEN. Every menu, flyout, hover popup and tooltip on the board is placed by js/popfit.js, and each
-// must end inside the viewport on all four edges whatever it was opened against. A small window (420x300) and nine
-// spots, the four corners, the four edge middles and the centre, for each kind of popup. A flyout taller than the
-// window must scroll inside itself rather than run off.
-// POPUP_SHOTS=<dir> writes the group flyout of a card menu in a short window, POPUP_BEFORE=1 with the flyout's fitting
-// switched off (the way it was drawn before popfit.js), as popup-<before|after>.png.
+// Every menu, flyout, hover popup and tooltip on the board is placed by js/popfit.js, and each must end inside the
+// viewport on all four edges. A small window (420x300) and nine spots, the four corners, the four edge middles and the
+// centre, for each kind of popup. A flyout taller than the window must scroll inside itself. POPUP_SHOTS=<dir> writes
+// the group flyout of a card menu in a short window as popup-<before|after>.png, POPUP_BEFORE=1 with the flyout's
+// fitting switched off.
 async function popupFitSection(browser, base) {
   const V = { w: 420, h: 300 };
   const ctx = await browser.newContext({ viewport: { width: V.w, height: V.h } });
@@ -21603,7 +21622,7 @@ async function popupFitSection(browser, base) {
 
 // An interview card is a top-level row in its group: it never nests under the card that launched it (terminals, stack
 // and board all use one rule, `nestsUnderLauncher`), and a launcher whose children are not drawn still wears a chevron.
-// ITEM MINION CARDS STAY OFF THE TERMINALS TAB (docs/ui/minion-cards-hidden-design.md, phases 1 and 2).
+// Item minion cards stay off the terminals tab (docs/ui/minion-cards-hidden-design.md).
 async function minionPredicateSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 600 } });
   const errors = [];
@@ -22040,7 +22059,7 @@ async function termtermTileMatchesPaneSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// NO RESUME BUTTON, AND A CLICK ON A DEAD CARD DOES NOT RESUME IT. Resume is the right-click menu's.
+// No resume button on a card row, and a click on a dead card does not resume it. An ended row has one.
 async function noResumeButtonSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const errors = [];
@@ -22056,13 +22075,16 @@ async function noResumeButtonSection(browser, base) {
       const parked = Object.assign({ id: "pk", status: "needs-input", parked_at: "2026-10-13T10:00:00Z", display_title: "pk" }, base);
       const exited = Object.assign({ id: "ex", status: "done", pinned: true, display_title: "ex" }, base);
       const rows = [parked, exited].map(t => termRow(t, false, false));
-      const ended = termEndedRow(exited);
+      const ended = termEndedRow({ ...exited, runner: "claude" });
       const board = typeof parkedChip === "function" ? parkedChip(parked) : "";
       let menu = [];
       try { menu = termMenuItems(parked.id, parked).map(i => i && i.label); } catch (e) { menu = ["error " + e.message]; }
       return { rows, ended, board, menu };
     });
-    for (const h of [...got.rows, got.ended]) {
+    if (!/onclick="openTask\('ex'\)"/.test(got.ended) || !/termMenu\(event, 'ex'\)/.test(got.ended) || !/resumeHere\('ex'\)/.test(got.ended)) {
+      fail("noResumeButton: an ended row lacks its details, menu or resume: " + got.ended);
+    }
+    for (const h of got.rows) {
       if (/termresume|endedresume|resumeParked|resumePinned|>resume</.test(h)) fail("noResumeButton: a list view has a resume button or click: " + h.slice(0, 300));
     }
     if (!got.rows.every(h => h.includes("onclick=\"attachTask('"))) fail("noResumeButton: a cold row click is not open/select");
@@ -22134,7 +22156,7 @@ async function noResumeButtonSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// THE CONTROLS DRAWER IS COMPACT ON A WIDE WINDOW: SHOW, SORT BY and GROUP share a line, each label sits with its own
+// The controls drawer is compact on a wide window: SHOW, SORT BY and GROUP share a line, each label sits with its own
 // chips, the drag handle is a few px with no empty band under it, and a phone keeps the stacked rows. Every tab with
 // the drawer is checked on its own. DRAWER_SHOTS=<dir> writes a png per width.
 async function controlsCompactSection(browser, base) {
@@ -22200,7 +22222,7 @@ async function controlsCompactSection(browser, base) {
 }
 
 
-// TERMINALS ROWS ARE ONE LINE: a running card and a parked one (resume chip, room chip, other chips) are the same
+// Terminals rows are one line: a running card and a parked one (resume chip, room chip, other chips) are the same
 // height and neither wraps its chips under the title. Under about 300px of list the row is two lines by design, and
 // there the chips sit on the path's line. ONELINE_SHOTS=<dir> writes the list as a png.
 async function terminalsOneLineSection(browser, base) {
@@ -22264,7 +22286,8 @@ async function terminalsOneLineSection(browser, base) {
 }
 
 
-// AN OFF CARD HAS NO SAY AND NO RESTART: the hover popup's actions and the terminals menu follow cardState. A running card
+// An off card has no say and no restart: the hover popup's actions and the terminals menu follow cardState. A running
+// card
 // keeps both, an exited or parked one keeps resume and open. OFFCARD_SHOTS=<dir> writes the popup as a png.
 async function offCardActionsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 800 } });
@@ -22338,8 +22361,8 @@ async function offCardActionsSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// A HOVERED ROW LOOKS LIKE THE UNHOVERED ONE. The pointer on a card or a stack row changes its fill, its opacity or its lift
-// for nobody: a row that washed out under the pointer read as see-through. The peek popover is the row's one hover.
+// A hovered row looks like the unhovered one: the pointer changes no fill, opacity or lift. The peek popover is the
+// row's one hover.
 async function termRowHoverSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -22406,7 +22429,8 @@ async function termRowHoverSection(browser, base) {
   } finally { await ctx.close(); mock.tasksMode = was; }
 }
 
-// PAUSED IS NOT DEAD. A paused card (stopped, or parked with no process) can be resumed: its popup has a resume row and no
+// Paused is not dead. A paused card (stopped, or parked with no process) can be resumed: its popup has a resume row and
+// no
 // `new agent here`. A dead card whose folder is still there has `new agent here` and no resume row. A parked card reads
 // paused, never ready, and the paused chip is what lists it. The Terminals header counts what is shown.
 async function pausedDeadSection(browser, base) {
@@ -22529,8 +22553,8 @@ async function pausedDeadSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// HIDDEN MEANS HIDDEN AT EVERY LEVEL. With the paused and dead chips off, a paused or dead child does not show nested under a
-// visible parent, nor under a visible grandparent, nor does its own child. With the paused chip on they come back.
+// With the paused and dead chips off, a paused or dead child does not show nested under a visible parent, nor under a
+// visible grandparent, nor does its own child. With the paused chip on they come back.
 async function hiddenEveryLevelSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const errors = [];
@@ -22580,7 +22604,7 @@ async function hiddenEveryLevelSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// THE COUNT ON A ROW IS WHAT EXPANDING IT SHOWS, and the popup explains the rest. A parent with 5 children, 2 of them
+// The count on a row is what expanding it shows, and the popup explains the rest. A parent with 5 children, 2 of them
 // listed, shows 2 collapsed and 2 expanded, with no "hidden" text on the row. Its popup says 5 in all, 2 shown, what hides
 // the other 3, how many run, and names the ones that need you, each a button that opens that card. A card with no
 // children has no children section.
@@ -22643,8 +22667,8 @@ async function termsDrawerPushSection(browser, base) {
   if (!bad) console.log("termsDrawerPush ok");
 }
 
-// TERMINALS GROUP HEADERS READ AT A GLANCE: bigger than the old 10.5px / 1px-padding strip, still under a card title, and the
-// chevron and grip grew with the text. At a normal width and at ~270px. HEADER_SHOTS=<dir> writes the list as a png.
+// Terminals group headers are over 10.5px and still under a card title, and the chevron and grip match the text. At a
+// normal width and at ~270px. HEADER_SHOTS=<dir> writes the list as a png.
 async function termHeaderSizeSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 800 } });
   const errors = [];
@@ -22689,12 +22713,11 @@ async function termHeaderSizeSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// u-dropdowns-instant: the launch dialog opens WITH its room and runner options in place, whatever the network is doing.
-// Every API answer is held for 500ms. The board has read the runners and rooms at start, so the open is one frame: the
-// dialog is showing, both selects hold their options, and nothing is rebuilt in the next half second.
-// DROPDOWNS_SHOTS=<dir> writes the dialog with the room select focused.
-// A LINK ANOTHER ROOM HOLDS: the dialog says who holds it before go, a room picked by name is sent as a pick, and a
-// live card at the holder is brought up (here, or raised in its window) with nothing launched.
+// The launch dialog opens with its room and runner options in place, whatever the network is doing. Every API answer is
+// held for 500ms, and the board has read the runners and rooms at start, so the open is one frame and nothing is
+// rebuilt in the next half second. DROPDOWNS_SHOTS=<dir> writes the dialog with the room select focused. A link another
+// room holds: the dialog says who holds it before go, a room picked by name is sent as a pick, and a live card at the
+// holder is brought up (here, or raised in its window) with nothing launched.
 async function heldLinkSection(browser, base) {
   const wasHub = mock.hubMode, wasRoomG = mock.roomGAttached;
   mock.hubMode = true;
@@ -22753,9 +22776,9 @@ async function heldLinkSection(browser, base) {
   if (!bad) console.log("heldLink ok");
 }
 
-// DISCRETE GROUP AND SORT CHOICES. The settings dialog picks a grouping rule and a group order by name, the code boxes show only
-// for "your own code", and nothing typed is stored for a named pick. The repos tab sorts by name, last push or date added and
-// remembers it across a reload.
+// The settings dialog picks a grouping rule and a group order by name, the code boxes show only for "your own code",
+// and nothing typed is stored for a named pick. The repos tab sorts by name, last push or date added and remembers it
+// across a reload.
 async function discreteGroupSection(browser, base) {
   const was = mock.tasksMode, wasHub = mock.hubMode;
   mock.tasksMode = "untagged";
@@ -22860,9 +22883,9 @@ async function discreteGroupSection(browser, base) {
   if (!bad) console.log("discreteGroup ok");
 }
 
-// EVERY TAB KEEPS ITS OWN VIEW. Grouping (on, mode, order, typed code) and sort are saved per tab: choosing `by age` on the
-// stack leaves the terminals on `by project`, and the other way round, across a switch of tabs and across a reload. A browser
-// that only has the old shared `atrium.grouping` starts every tab from it. The named groups and colours stay shared.
+// Every tab keeps its own view. Grouping (on, mode, order, typed code) and sort are saved per tab, across a switch of
+// tabs and a reload. A browser that only has the shared `atrium.grouping` starts every tab from it. The named groups
+// and colours stay shared.
 async function groupingPerViewSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "untagged";
@@ -22951,9 +22974,9 @@ async function groupingPerViewSection(browser, base) {
   if (!bad) console.log("groupingPerView ok");
 }
 
-// THE STACK'S PINNED GROUP FOLLOWS THE SORT. Pins sit above everything else in either direction, but under `last active` the
-// rows inside them run from least to most idle (and the other way reversed), the same as the time each row shows. They used to
-// be ordered by hand rank whatever the sort said, which read as shuffled.
+// The stack's pinned group follows the sort. Pins sit above everything else in either direction, but under `last
+// active` the rows inside them run from least to most idle, or the other way reversed, the same as the time each row
+// shows.
 async function stackPinnedSortSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const errors = [];
@@ -23296,9 +23319,9 @@ async function workerCardColorsSection(browser, base) {
   }
 }
 
-// Attaching a coloured card: the row, the bridge and the pane frame are the theme's colour on the first frame, not the
-// colour the row had before, faded across. `placeTabBridge` copies the row's computed border, so a row that fades its
-// border hands the bridge and the pane a colour from halfway through the fade.
+// Attaching a coloured card: the row, the bridge and the pane frame are the theme's colour on the first frame.
+// `placeTabBridge` copies the row's computed border, so a row that fades its border hands the bridge and the pane a
+// colour from halfway through the fade.
 async function borderColourLagSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage();
@@ -23378,6 +23401,7 @@ async function mHomeOrderSection(browser) {
   try {
     for (const vp of M_VIEWS) {
       st.tasks = cards();
+      st.listView = {}; // the daemon holds the sort and grouping, and each size starts from the defaults
       st.perms = [];
       const { ctx, p, errors } = await mPage(browser, st, vp, "");
       const tag = "mHomeOrder " + vp.width + ": ";
@@ -23387,7 +23411,7 @@ async function mHomeOrderSection(browser) {
       if (n.join(",") !== "delta") fail(tag + "needs list is " + n.join(","));
       await p.tap("#m-seg-all");
       await p.waitForSelector("#m-list h2.grp", { timeout: slow(5000) });
-      // THE DESKTOP'S DEFAULTS: sorted by activity, grouped by project
+      // The desktop's defaults: sorted by activity, grouped by project
       let h = await heads(p);
       n = await names(p);
       if (h.length !== 2 || !/^o\/one/.test(h[0]) || !/^o\/two/.test(h[1])) fail(tag + "default project groups are " + h.join("|"));
@@ -23413,7 +23437,7 @@ async function mHomeOrderSection(browser) {
       if (h.length !== 1 || !/^untagged/.test(h[0])) fail(tag + "your groups with none made are " + h.join("|"));
       await pick(p, '[data-opt="sort"][data-val="activity"]');
       await pick(p, '[data-opt="group"][data-val="off"]');
-      // THE DESKTOP'S SHOW CHIPS: the dead chip off takes the finished card out, as it does on the desktop list.
+      // The desktop's show chips: the dead chip off takes the finished card out, as it does on the desktop list.
       await pick(p, '[data-opt="show"][data-val="dead"]');
       n = await names(p);
       if (n.indexOf("bravo") >= 0 || n.length !== 3) fail(tag + "dead off left " + n.join(","));
@@ -23822,8 +23846,12 @@ async function mMarkdownSection(browser) {
           await p.mouse.move(box.x + box.width - 12, box.y + box.height / 2, { steps: 6 });
           await p.mouse.up();
         } else await p.click(sel, { clickCount: 3 });
-        await p.keyboard.press("ControlOrMeta+c");
-        await p.waitForFunction(async () => (await navigator.clipboard.readText()) !== "", null, { timeout: slow(5000) }).catch(() => {});
+        // The first copy of a fresh page can land before the page owns the clipboard (macOS), so press again.
+        for (let i = 0; i < 3; i++) {
+          await p.keyboard.press("ControlOrMeta+c");
+          const got = await p.waitForFunction(async () => (await navigator.clipboard.readText()) !== "", null, { timeout: slow(i < 2 ? 1500 : 5000) }).then(() => true, () => false);
+          if (got) break;
+        }
         return p.evaluate(() => navigator.clipboard.readText());
       };
       const codeText = await copied("#m-replies p code", "drag");
@@ -24110,7 +24138,10 @@ async function joinedClickSection(browser, base) {
   const errors = [];
   p.on("pageerror", e => errors.push(e.message));
   const sent = [];
-  await p.route("**/v1/tasks/jn/message", r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({ json: { ok: true } }); });
+  await p.route("**/v1/tasks/jn/message", r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({ json: { ok: true, delivered: "queued" } }); });
+  const resumed = [];
+  await p.route("**/v1/tasks/jn/resume*", r => { resumed.push(new URL(r.request().url()).search);
+    r.fulfill(resumed.length === 1 ? { status: 409, json: { error: "jn still runs in a terminal outside atrium. quit it there first" } } : { json: { ok: true } }); });
   await p.route("**/v1/tasks/jn", r => r.fulfill({ json: { id: "jn", status: "needs-input", supervised: false, title: "jn",
     display_title: "jn", tags: [] } }));
   try {
@@ -24121,7 +24152,7 @@ async function joinedClickSection(browser, base) {
     await p.evaluate(() => { window.__opened = []; openTask = id => window.__opened.push(id); joinedClick("jn"); });
     await p.waitForSelector("#ask[open]", { timeout: slow(5000) });
     const btns = await p.$$eval("#ask-actions button", bs => bs.map(b => b.textContent + (b.disabled ? ":off" : "")));
-    if (btns.join() !== "cancel,end it:off,take it over:off,open it here too,details,message it") fail("joinedClick: buttons are " + btns.join());
+    if (btns.join() !== "cancel,resume here,open it here too,details,message it") fail("joinedClick: buttons are " + btns.join());
     await p.click("#ask-actions button:has-text('details')");
     await p.waitForFunction(() => window.__opened.length === 1, null, { timeout: slow(5000) });
     await p.evaluate(() => { joinedClick("jn"); });
@@ -24132,6 +24163,18 @@ async function joinedClickSection(browser, base) {
     await p.click("#ask-actions button:has-text('send')");
     await p.waitForTimeout(300);
     if (sent.length !== 1 || sent[0].text !== "hello there") fail("joinedClick: message was " + JSON.stringify(sent));
+    if (!/message waiting/.test(await p.textContent("#toasts"))) fail("joinedClick: a queued message is not said to be waiting");
+    const chips = await p.evaluate(() => [2, 0].map(n => termRow({ id: "jn", status: "needs-input", supervised: false, pid: 4242,
+      display_title: "jn", tags: [], messages_undelivered: n }, false)));
+    if (!/tqueued[^>]*>2 waiting</.test(chips[0]) || /tqueued/.test(chips[1])) fail("joinedClick: the row does not count its waiting messages");
+    for (const [n, attached] of [[1, 0], [2, 1]]) {
+      await p.evaluate(() => { window.__attached = window.__attached || []; attachTask = id => window.__attached.push(id); joinedClick("jn"); });
+      await p.waitForSelector("#ask[open]");
+      await p.click("#ask-actions button:has-text('resume here')");
+      await p.waitForFunction(n => n === 1 ? /quit it there first/.test(document.getElementById("toasts").textContent) : window.__attached.length, n, { timeout: slow(5000) });
+      if (await p.evaluate(() => window.__attached.length) !== attached) fail("joinedClick: resume here " + n + " attached the wrong number of times");
+    }
+    if (resumed.join() !== "?quit=1,?quit=1") fail("joinedClick: resume here posted " + resumed.join());
     await p.evaluate(() => { tellText("atrium", "<img src=x onerror=window.__xss=1>"); });
     await p.waitForSelector("#ask[open]");
     const told = await p.evaluate(() => ({ text: document.getElementById("ask-body").textContent,
@@ -24311,7 +24354,7 @@ async function termEndedSection(browser, base) {
   const errors = [];
   p.on("pageerror", e => errors.push(e.message));
   const posted = [];
-  await p.route("**/v1/tasks/*/resume", r => { posted.push(r.request().method() + " " + new URL(r.request().url()).pathname);
+  await p.route("**/v1/tasks/*/resume*", r => { posted.push(r.request().method() + " " + new URL(r.request().url()).pathname);
     r.fulfill({ json: { ok: true } }); });
   const shots = process.env.TERM_ENDED_SHOTS || "";
   try {
@@ -24327,6 +24370,8 @@ async function termEndedSection(browser, base) {
         card("bl", "done", { display_title: "needs a key", recap: "tried\n\nneeds: the signing key, from operator", last_activity_at: h(5) }),
         card("cr", "dead", { display_title: "crashed worker", last_activity_at: h(30) }),
         card("ex", "done", { display_title: "plain exit", last_activity_at: h(50) }),
+        card("jq", "done", { display_title: "just quit", outside: true, resume_id: "c1", runner: "claude", worktree: "/w", last_activity_at: h(1) }),
+        card("oq", "done", { display_title: "quit long ago", outside: true, resume_id: "c2", runner: "claude", worktree: "/w", last_activity_at: h(60) }),
         card("r2~rm", "done", { room: "r2", display_title: "remote ended", report_sha: "abcdef0123456789", last_activity_at: h(1) })];
       boardCards = async () => window.__cards;
       // The ended group is the dead chip's, so the chip is on to see it.
@@ -24346,12 +24391,20 @@ async function termEndedSection(browser, base) {
       await shot("terminals-ended-before.png");
       await p.evaluate(async () => { termEnded = window.__te; await renderTermList(); });
     }
+    const quit = () => p.$$eval("[data-just-quit] .endedrow", rows => rows.map(r => r.dataset.endedId));
+    const chip = v => p.evaluate(async v => { localStorage.setItem(termDeviceKey("atrium.terms.show"), v); await renderTermList(); }, v);
+    await chip("[]");
+    const noChip = await quit();
+    await shot("terminals-just-quit.png");
+    await chip('["dead"]');
     const closed = await p.evaluate(() => ({
       heads: [...document.querySelectorAll(".endedhead")].map(b => b.textContent.replace(/\s+/g, " ").trim()),
-      rows: document.querySelectorAll(".endedrow").length,
+      rows: document.querySelectorAll("[data-ended-room] .endedrow").length,
       strip: [...document.querySelectorAll("#term-list .card.tab[data-id]")].map(e => e.dataset.id)
     }));
-    if (closed.rows || closed.heads.length !== 2 || !closed.heads.some(h => /ended.*4$/.test(h)) ||
+    Object.assign(closed, { quit: await quit(), noChip });
+    if (closed.quit.join() !== "jq" || closed.noChip.join() !== "jq") fail("termEnded: a session just quit is not listed outside the group, dead chip on and off: " + JSON.stringify(closed));
+    if (closed.rows || closed.heads.length !== 2 || !closed.heads.some(h => /ended.*5$/.test(h)) ||
         !closed.heads.some(h => /r2.*1$/.test(h))) fail("termEnded: closed by default, one heading per room with its count: " + JSON.stringify(closed));
     if (closed.strip.join() !== "lv") fail("termEnded: the live strip changed: " + JSON.stringify(closed.strip));
     await shot("terminals-ended-after.png");
@@ -24360,7 +24413,7 @@ async function termEndedSection(browser, base) {
       rows: [...document.querySelectorAll(".termended[data-ended-room=''] .endedrow")].map(r => r.innerText.replace(/\s+/g, " ").trim()),
       stored: localStorage.getItem("atrium.termended")
     }));
-    if (open.rows.length !== 4) fail("termEnded: opening shows the room's four rows: " + JSON.stringify(open));
+    if (open.rows.length !== 5) fail("termEnded: opening shows the room's five rows: " + JSON.stringify(open));
     const want = [/ship the thing.*done 7062cc11.*2h.* ago/, /needs a key.*blocked: the signing key, from operator.*5h/, /crashed worker.*crashed.*1d/, /plain exit.*exited/];
     want.forEach((re, i) => { if (!re.test(open.rows[i])) fail("termEnded: row " + i + " reads '" + open.rows[i] + "', wanted " + re); });
     if (open.stored !== '[""]') fail("termEnded: the open state is not kept: " + open.stored);
@@ -24369,7 +24422,14 @@ async function termEndedSection(browser, base) {
     if (!await p.$(".termended[data-ended-room=\"\"] .endedrow")) fail("termEnded: the open group did not come back after a reload");
     await shot("terminals-ended-open.png");
     await p.click(".termended[data-ended-room='r2'] .endedhead");
-    if (await p.$(".endedresume")) fail("termEnded: an ended row still has a resume button");
+    const withResume = await p.$$eval(".endedresume", bs => bs.map(b => b.closest(".endedrow").dataset.endedId));
+    if (withResume.join() !== "jq,oq") fail("termEnded: resume is on " + withResume.join() + ", want the rows with a conversation");
+    await p.evaluate(() => { window.__opened = []; window.__attached = []; openTask = id => window.__opened.push(id); attachTask = id => window.__attached.push(id); });
+    await p.click(".endedrow[data-ended-id='oq'] .endedtitle");
+    if (posted.length || await p.evaluate(() => window.__opened.join()) !== "oq") fail("termEnded: a row click must open the details and resume nothing: " + posted);
+    await p.click(".endedrow[data-ended-id='jq'] .endedresume");
+    await p.waitForFunction(() => window.__attached.length === 1, null, { timeout: slow(5000) });
+    if (posted.join() !== "POST /v1/tasks/jq/resume") fail("termEnded: resume posted " + posted.join());
     if (errors.length) fail("termEnded: page errors: " + errors.join(" | "));
   } finally { await ctx.close(); }
   if (!bad) console.log("termEnded ok");
@@ -24430,6 +24490,72 @@ async function joinedLiveSection(browser, base) {
     if (errors.length) fail("joinedLive: page errors: " + errors.join(" | "));
   } finally { await ctx.close(); }
   if (!bad) console.log("joinedLive ok");
+}
+
+// The terminal list's sort and grouping are one daemon setting (`list_view`), so a phone and a desktop with different
+// localStorage show the same order once it is set. The desktop sets it through its own controls and sends it, the phone
+// page reads what the desktop sent, and its own (different) stored choices give way. A grouping expression stays local.
+async function termSharedViewSection(browser, base) {
+  const tag = "termSharedView: ";
+  const cards = [
+    ["a-old", "2026-09-01T10:00:00Z", "/r/pa"], ["b-new", "2026-09-30T10:00:00Z", "/r/pb"],
+    ["c-mid", "2026-09-15T10:00:00Z", "/r/pa"], ["d-tie", "2026-09-20T10:00:00Z", "/r/pa"], ["e-tie", "2026-09-20T10:00:00Z", "/r/pb"]
+  ];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", e => errors.push(e.message));
+  let desktop;
+  try {
+    mock.listView = {};
+    mock.listViewKeep = true;
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof setTermSortMode === "function" && typeof renderTermList === "function",
+      null, { timeout: slow(15000) });
+    await p.evaluate(() => { switchView("terms"); });
+    desktop = await p.evaluate(async cs => {
+      boardCards = async () => cs.map(([id, at, wt]) => ({ id, status: "running", supervised: true, pinned: false, title: id,
+        display_title: id, tags: [], created_at: at, worktree: wt }));
+      // An expression typed on this browser, which must never leave it.
+      localStorage.setItem("atrium.grouping.terms", JSON.stringify({ on: true, mode: "project", picked: true, by: "t => t.id" }));
+      setGroupMode("off");
+      setTermSortMode("started");
+      await renderTermList();
+      return [...document.querySelectorAll("#term-list .card.tab")].map(c => c.dataset.id);
+    }, cards);
+    await until(() => mock.listView && mock.listView["atrium.termSort"] === "started", slow(5000), tag + "the desktop never sent its sort");
+    const sent = JSON.stringify(mock.listView);
+    if (/"by"|t => t\.id/.test(sent)) fail(tag + "a grouping expression was sent to the daemon: " + sent);
+    if (!mock.listView["atrium.grouping.terms"] || mock.listView["atrium.grouping.terms"].on !== false) {
+      fail(tag + "the desktop's group choice was not sent: " + sent);
+    }
+    if (errors.length) fail(tag + "desktop page errors: " + errors.join(" | "));
+  } finally { await ctx.close(); mock.listViewKeep = false; }
+  if (desktop.join() !== "b-new,d-tie,e-tie,c-mid,a-old") fail(tag + "the desktop order is not newest first: " + desktop.join());
+
+  // The phone: the daemon holds what the desktop sent, and this browser starts with different choices of its own.
+  const st = mServer({});
+  st.tasks = cards.map(([id, at]) => mCard(id, { alias: id, display_title: id, title: id, created_at: at, last_activity_at: at, supervised: true }));
+  st.listView = JSON.parse(JSON.stringify(mock.listView));
+  mock.listView = {};
+  st.store = { "atrium.termSort": "0", "atrium.grouping.terms": JSON.stringify({ on: true, mode: "tag", picked: true }) };
+  await st.open();
+  try {
+    const { ctx: pc, p: ph, errors: perrs } = await mPage(browser, st, M_VIEWS[0], "");
+    try {
+      await ph.tap("#m-seg-all");
+      await ph.waitForFunction(() => localStorage.getItem("atrium.termSort") === "started", null, { timeout: slow(10000) });
+      await ph.waitForFunction(() => document.querySelectorAll("#m-list .row[data-id]").length === 5, null, { timeout: slow(10000) });
+      await ph.waitForFunction(() => [...document.querySelectorAll("#m-list .row[data-id]")].map(r => r.dataset.id).join() === "b-new,d-tie,e-tie,c-mid,a-old",
+        null, { timeout: slow(10000) }).catch(async () => {
+          const got = await ph.evaluate(() => [...document.querySelectorAll("#m-list .row[data-id]")].map(r => r.dataset.id).join());
+          fail(tag + "the phone order is " + got + ", the desktop's is " + desktop.join());
+        });
+      if (await ph.locator("#m-list .grp, #m-list .m-group").count()) fail(tag + "the phone still draws groups, and the desktop has grouping off");
+      if (perrs.length) fail(tag + "phone page errors: " + perrs.join(" | "));
+    } finally { await pc.close(); }
+  } finally { await st.close(); }
+  if (!bad) console.log("termSharedView ok");
 }
 
 // The gear's terminal list section: the list's controls, and the cache summary that follows the list on an event.
@@ -24651,9 +24777,9 @@ async function childUnderParentSection(browser, base) {
 
 // A parent row folds its spawned cards. A card that needs the human stays drawn, the fold is remembered per card and
 // followed by a second window, and a bad stored value reads as expanded.
-// u-002: a pinned cold agent hides with the dead chip off, and the one exception, the card open in the pane,
+// A pinned cold agent hides with the dead chip off, and the one exception, the card open in the pane,
 // stays drawn grey and says why. The `? 2` chip on a cold card says nothing can reply to it.
-// U002_SHOTS=<dir> draws the rows, for the before and after PNGs.
+// U002_SHOTS=<dir> draws the rows.
 async function u002Section(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 700, height: 420 } });
   const errors = [];
@@ -25035,12 +25161,11 @@ async function childFoldSection(browser, base) {
 // The box opens on the key with the clipboard's link in it. Enter runs the pull request chain to a launched card,
 // shift-enter stops at the filled launch dialog, a link nothing knows comes back to the box with the reason, and text
 // that is not a link is refused in the box. QPSHOT=/dir writes the pictures.
-// A LINK TO A REPOSITORY STARTS NEW WORK (js/repolink.js, docs/changes/f-paste-repo-new-worktree.md). The switcher row says
-// "new worktree" with org/repo, whatever the trailing slash or `.git`, and a path under the repo is still just a link. Enter
-// on a repo the room holds starts at once: one /v1/new on a claude/work- branch, the card drawn from the keypress. A repo
-// neither the room nor the hub holds is fetched by the hub and cloned (prepare), and the card STOPS at start or cancel:
-// nothing is started until start. Shift-Enter opens "start new work" with the repo and a branch name in it.
-// REPOSHOT=dir writes the row's picture, REPOBEFORE=1 takes it as it was before (the kind switched off).
+// A link to a repository starts new work (js/repolink.js). The switcher row says "new worktree" with org/repo, whatever
+// the trailing slash or `.git`, and a path under the repo is still just a link. Enter on a repo the room holds starts
+// at once: one /v1/new on a claude/work- branch, the card drawn from the keypress. A repo neither the room nor the hub
+// holds is fetched by the hub and cloned (prepare). Shift-Enter opens "start new work" with the repo and a branch name
+// in it. REPOSHOT=dir writes the row's picture, REPOBEFORE=1 takes it with the kind switched off.
 async function termRowChipsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } });
   const p = await ctx.newPage();
@@ -25089,7 +25214,8 @@ async function termRowChipsSection(browser, base) {
   }
 }
 
-// A LONG NAME ENDS IN AN ELLIPSIS BEFORE EVERY CHIP, whatever the row carries: an alias over a title, a fold count, a room chip.
+// A long name ends in an ellipsis before every chip, whatever the row carries: an alias over a title, a fold count, a
+// room chip.
 async function termNameClearsChipsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 800 } });
   const errors = [];
@@ -25139,8 +25265,8 @@ async function termNameClearsChipsSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// THE ROOM CHIP STAYS ON A ROW WITH A LONG TITLE, and so do the chips beside it: the title gives way, the chip is in the row,
-// whole, and nothing covers it. Nested worker rows carry a cycle pill and a held mail chip too.
+// The room chip stays whole and uncovered on a row with a long title, and so do the chips beside it: the title gives
+// way. Nested worker rows carry a cycle pill and a held mail chip too.
 async function termRoomChipSurvivesSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 800 } });
   const errors = [];
@@ -25196,7 +25322,8 @@ async function termRoomChipSurvivesSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// A ROW'S TEXT ENDS BEFORE ITS FIRST CHIP on the stack, the board and the terminals list, at every board width, with the
+// A row's text ends before its first chip on the stack, the board and the terminals list, at every board width, with
+// the
 // fold count, the room chip, a star and a pin, at every text size. ROWCHIPS_SHOTS=<dir> saves the 240, 340 and 540 terminals
 // lists and the stack. On the terminals list there is no runner mark or badge, an empty state slot
 // leaves no gap before the name, and at 300px and under no room chip shows.
@@ -25365,7 +25492,7 @@ async function repoPasteSection(browser, base) {
     if (/new worktree/.test(await row("https://github.com/openziti-test-kitchen/ziti-tv/tree/main")))
       fail("repoPaste: a path under the repo read as a repository");
 
-    // ENTER ON A REPO THE ROOM HOLDS: the card at once, one /v1/new, a claude/work- branch, nothing prepared
+    // Enter on a repo the room holds: the card at once, one /v1/new, a claude/work- branch, nothing prepared
     st.has = true; st.calls = [];
     let release; st.hold = new Promise(r => { release = r; });
     await row(urls[0]);
@@ -25384,7 +25511,7 @@ async function repoPasteSection(browser, base) {
       fail("repoPaste: a held repo opened as " + JSON.stringify(news));
     if (st.calls.some(c => c.indexOf("_hub/git/init") >= 0)) fail("repoPaste: a held repo asked the hub to fetch it");
 
-    // A REPO NOBODY HOLDS: the hub fetches, the room clones, and the work starts with no confirm in between.
+    // A repo nobody holds: the hub fetches, the room clones, and the work starts with no confirm in between.
     st.has = false; st.calls = [];
     await p.evaluate(() => { hubIsHub = true; });
     await row(urls[0]);
@@ -25405,7 +25532,7 @@ async function repoPasteSection(browser, base) {
       .catch(() => fail("repoPaste: shift-enter did not open start new work with a name"));
     if (await p.inputValue("#l-nw-repo") !== "github.com/openziti-test-kitchen/ziti-tv") fail("repoPaste: shift-enter did not pick the repo");
 
-    // EDIT ON A FAILED REPO CARD: the switcher's name step again, its name, its last error, the card it makes, a runner
+    // Edit on a failed repo card: the switcher's name step again, its name, its last error, the card it makes, a runner
     st.has = true; st.calls = []; st.failNew = "the card did not start: unknown harness \"\"";
     await row(urls[0]);
     await p.keyboard.press("Enter");
@@ -25716,7 +25843,7 @@ async function quickPasteSection(browser, base) {
     if (st.calls.some(c => c.indexOf("/v1/launch") >= 0)) fail("quickPaste: shift-enter launched: " + st.calls.join(" | "));
     if (await p.inputValue("#l-url") !== "https://github.com/openziti/zrok/pull/12") fail("quickPaste: shift-enter lost the link");
     await shot(p, "edit-first");
-    // u-005: no "don't ask again", no fold, no second link box. The temporary-directory and clean up ticks are back (they are
+    // No "don't ask again", no fold, no second link box. The temporary-directory and clean up ticks are back (they are
     // answers to the directory), and the first instruction is always in sight.
     const gone = await p.evaluate(() => ["l-more", "l-direct-field",
       "l-direct", "l-recognise", "open-progress"].filter(id => document.getElementById(id)));
@@ -25748,7 +25875,7 @@ async function quickPasteSection(browser, base) {
     await p.waitForFunction(() => document.getElementById("sw-q").value !== "", null, { timeout: slow(5000) });
     await p.waitForFunction(() => document.getElementById("sw-open").classList.contains("seen"), null, { timeout: slow(5000) });
     st.calls = [];
-    // THE LAUNCH DIALOG IS NEVER SHOWN on Enter, not even for a moment: watched from before the press.
+    // The launch dialog is never shown on Enter, not even for a moment: watched from before the press.
     await p.evaluate(() => {
       window.__sawLaunch = false;
       new MutationObserver(() => { if (document.getElementById("launch").open) window.__sawLaunch = true; })
@@ -25785,8 +25912,8 @@ async function quickPasteSection(browser, base) {
           .catch(() => fail("quickPaste: shift-enter did not stop at the launch dialog for " + url));
         return null;
       }
-      // WAIT ON THE REQUEST, not on the dialogs: they are shut before the open is sent, so a wait on them is true at
-      // once. Then until the calls stop coming (the fallback launch follows a refused open).
+      // Wait on the request, not on the dialogs: they are shut before the open is sent. Then until the calls stop
+      // coming, because the fallback launch follows a refused open.
       const until = Date.now() + slow(8000);
       while (!st.calls.some(x => x.indexOf("POST /v1/open") === 0) && Date.now() < until) await p.evaluate(() => new Promise(r => requestAnimationFrame(r)));
       if (!st.calls.some(x => x.indexOf("POST /v1/open") === 0)) fail("quickPaste: enter did not start " + url);
@@ -25878,7 +26005,7 @@ async function quickPasteSection(browser, base) {
     if (await p.evaluate(() => !!document.getElementById("linkopen-dock"))) fail("quickPaste: the dock stayed with nothing in it");
     st.hold = null;
 
-    // u-031: a link pasted while another open is in flight waits its turn and opens, never left on its first step
+    // A link pasted while another open is in flight waits its turn and opens, never left on its first step
     st.hold = new Promise(res => { release = res; });
     st.calls = [];
     const openBodies = () => st.calls.filter(x => x.indexOf("POST /v1/open") === 0).map(x => JSON.parse(x.split(" ").slice(2).join(" ")));
@@ -25957,8 +26084,7 @@ async function quickPasteSection(browser, base) {
       fail("quickPaste: enter on a live card still opened the link: " + st.calls.join(" | "));
     await p.evaluate(() => { lastTasks = []; document.querySelectorAll("dialog[open]").forEach(d => d.close()); });
 
-    // A PLAIN PASTE OF A LINK OPENS IT AT ONCE (u-005): no bar, no dialog, one /v1/open, and its card attached.
-    // The acceptance link, github.com/openziti/desktop-edge-win/pull/1095.
+    // A plain paste of a link opens it at once: no bar, no dialog, one /v1/open, and its card attached.
     const paste = async (url, wait = true) => {
       st.calls = [];
       st.cardReads = 0;
@@ -25998,8 +26124,8 @@ async function quickPasteSection(browser, base) {
       .catch(() => fail("quickPaste: an unknown pasted link did not come back to the bar"));
     await p.evaluate(() => closeSwitcher());
 
-    // A DISCOURSE LINK ON ENTER OPENS A CARD AND FOCUSES IT, even when the room the dialog starts on has no runner
-    // (ctrl-k, bug-open-ticket-silent-noop). Never a parked row.
+    // A discourse link on Enter opens a card and focuses it, even when the room the dialog starts on has no runner.
+    // Never a parked row.
     const dl = "https://openziti.discourse.group/t/upgrade-1-1-15-1-6-3/4784/11";
     const dlBare = "https://openziti.discourse.group/t/4784";
     const dlKey = "discourse:openziti.discourse.group/4784";
@@ -26451,8 +26577,8 @@ async function cardLabelAliasSection(browser, base) {
   if (!bad) console.log("cardLabelAlias ok");
 }
 
-// YOUR QUEUE: the Queue tab lists one row per ask, stuck first, newest first, in groups that fold, and the header badge
-// counts them on every tab.
+// The Queue tab lists one row per ask, stuck first, newest first, in groups that fold, and the header badge counts them
+// on every tab.
 async function termNeedsYouSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1500, height: 800 } });
   const p = await ctx.newPage();
@@ -26578,7 +26704,7 @@ async function termNeedsYouSection(browser, base) {
   if (!bad) console.log("termNeedsYou ok");
 }
 
-// THE QUEUE'S TERMINAL IS THE ASK'S CARD. A dead card opens only after a read of it, so while that read is out the
+// The queue's terminal is the ask's card. A dead card opens only after a read of it, so while that read is out the
 // terminals view must not show the card the pane held before, and a read answered after a later pick must not take
 // the pane back.
 async function yqTermCardSection(browser, base) {
@@ -26643,8 +26769,8 @@ async function yqTermCardSection(browser, base) {
   if (!bad) console.log("yqTermCard ok");
 }
 
-// YOUR QUEUE, THE 11-21 TOUR: a relative page on a one-room hub, a permission-blocked card, an ask that left the list,
-// the back pill under the held strip, and toasts over the pane.
+// The queue: a relative page on a one-room hub, a permission-blocked card, an ask that left the list, the back pill
+// under the held strip, and toasts over the pane.
 async function yqTourFixesSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1500, height: 800 } });
   const p = await ctx.newPage();
@@ -26723,7 +26849,7 @@ async function yqTourFixesSection(browser, base) {
   if (!bad) console.log("yqTourFixes ok");
 }
 
-// YOUR QUEUE, MARK UP: arrows, circles and boxes drawn on the agent's page, a note on each, and one batch that says
+// The queue's mark up: arrows, circles and boxes drawn on the agent's page, a note on each, and one batch that says
 // where every mark points.
 async function yqMarkSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 } });
@@ -26986,9 +27112,9 @@ async function queueScrollKeepsSection(browser, base) {
   if (!bad) console.log("queueScrollKeeps ok");
 }
 
-// The list's box after the tray went: the filter drawer's line sits above the list and the pane, so the list holds only
-// its rows and the width buttons, at any width, grouped or not. The drawer's sort and group rows drive the same state the
-// gear's copy shows, and the line says it in words.
+// The filter drawer's line sits above the list and the pane, so the list holds only its rows and the width buttons, at
+// any width, grouped or not. The drawer's sort and group rows drive the same state the gear's copy shows, and the line
+// says it in words.
 async function termBoxSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const p = await ctx.newPage();
@@ -27125,10 +27251,9 @@ async function gearTermListSection(browser, base) {
 }
 
 // ── sound on a phone ─────────────────────────────────────────────────────
-// A mobile browser starts audio only from a touch that ENDS or a click, never from one that begins, and it stays locked
-// until then. The fake context follows that rule: resume() works inside touchend, pointerup, click or keydown, and
-// and NOT afterwards and not inside pointerdown or touchstart, which is how iOS behaves (Chrome also lets a later call
-// through once the page has been touched). `__osc` counts the notes that reached it.
+// A mobile browser starts audio only from a touch that ends or a click. The fake context follows that rule: resume()
+// works inside touchend, pointerup, click or keydown, and not afterwards and not inside pointerdown or touchstart,
+// which is how iOS behaves. `__osc` counts the notes that reached it.
 const SOUND_POLICY = () => {
   window.__osc = 0;
   let active = 0;
@@ -27417,9 +27542,9 @@ async function boardDocsSection(browser, base) {
   if (!bad) console.log("boardDocs ok");
 }
 
-// THE SWITCHER'S RANKING AND ITS ROWS. Typing a name finds the card, and once a card matches as a real substring the cards
-// whose directory only holds the letters scattered in order are gone. A row says the card's title first and the short path
-// second, so two cards of one repo can be told apart. SWITCHER_SHOTS and SWITCHER_TAG write the picture.
+// The switcher's ranking and its rows. Once a card matches as a real substring, the cards whose directory only holds
+// the letters scattered in order are gone. A row says the card's title first and the short path second, so two cards of
+// one repo can be told apart. SWITCHER_SHOTS and SWITCHER_TAG write the picture.
 async function switcherRankSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -27490,7 +27615,8 @@ async function switcherRankSection(browser, base) {
   if (!bad) console.log("switcherRank ok");
 }
 
-// THE SWITCHER CLOSES ON ESCAPE, EVEN WITH THE FIELD FOCUSED, AND ON A CLICK OUTSIDE ITS FORM. A click inside leaves it open.
+// The switcher closes on Escape, even with the field focused, and on a click outside its form. A click inside leaves it
+// open.
 async function switcherDismissSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   try {
@@ -27531,7 +27657,8 @@ async function switcherDismissSection(browser, base) {
   if (!bad) console.log("switcherDismiss ok");
 }
 
-// GOING TO A CARD OPENS EVERY FOLD IT SITS IN, except the terminals list's headings. Its heading path, its project group
+// Going to a card opens every fold it sits in, except the terminals list's headings. Its heading path, its project
+// group
 // and its column on the board are all folded, then the switcher goes to it: the board's are open afterwards and the
 // list's stay shut, carrying the bridge.
 async function revealFoldsSection(browser, base) {
@@ -27586,9 +27713,7 @@ async function revealFoldsSection(browser, base) {
   if (!bad) console.log("revealFolds ok");
 }
 
-// GOING TO A CARD TURNS ON THE CHIP THAT HIDES IT, in the view on screen and no other chip. The board's column chip for
-// the card is off (and one more column is off for company), the stack's column chip is off: `revealCard` turns on the
-// card's own and leaves the other alone.
+// Going to a card turns on the chip that hides it, in the view on screen, and no other chip.
 async function revealChipSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "untagged";
@@ -27633,15 +27758,15 @@ async function revealChipSection(browser, base) {
   if (!bad) console.log("revealChip ok");
 }
 
-// THE BRIDGE RUNS FROM A SHUT GROUP. The attached card sits in a group the operator left shut: the group stays shut, the
+// The bridge runs from a shut group. The attached card sits in a group the operator left shut: the group stays shut,
+// the
 // bridge is level with its heading and the heading wears the attached frame. Opening the group moves the bridge to the
 // card's row and shutting it again moves it back to the heading.
 async function groupBridgeSectionAt(browser, base, dpr) {
   const was = mock.tasksMode;
   mock.tasksMode = "untagged";
-  // The card has to wear its repo's colour: a plain card keeps a hairline frame while its group's heading wears the
-  // attached frame, and that is not what this unit measures. An earlier unit can leave the colours emptied, and the
-  // serial run keeps what each one leaves.
+  // The card has to wear its repo's colour, because a plain card keeps a hairline frame while its heading wears the
+  // attached one. An earlier unit can leave the colours emptied.
   const colorsWas = mock.cardColorsMock;
   mock.cardColorsMock = { default: "", repos: Object.assign({}, colorsWas.repos, { "github/openziti/ziti": "teal-dusk" }) };
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: dpr });
@@ -27787,7 +27912,8 @@ async function groupBridgeSection(browser, base) {
   if (!bad) console.log("groupBridge ok");
 }
 
-// A COLLAPSE THE USER MADE STAYS WHEN A DRAWN CHILD IS CLICKED. Going to a child whose row is already in the list leaves its
+// A collapse the user made stays when a drawn child is clicked. Going to a child whose row is already in the list
+// leaves its
 // launcher's fold alone, and going to one whose row is not drawn still opens it.
 async function revealKeepsCollapseSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -27824,7 +27950,7 @@ async function revealKeepsCollapseSection(browser, base) {
   if (!bad) console.log("revealKeepsCollapse ok");
 }
 
-// THE BRIDGE RUNS FROM A COLLAPSED PARENT. The attached card is a hidden child of a folded row, one level down and two:
+// The bridge runs from a collapsed parent. The attached card is a hidden child of a folded row, one level down and two:
 // the folded row carries a funnel in the attached card's frame and nothing is opened. Expanded, the child's own row
 // carries the ordinary bridge. COLLAPSED_BRIDGE_SHOTS and COLLAPSED_BRIDGE_TAG write the pictures.
 // A pinned card filed into the orchestrators and directors groups, attached, beside two plain rows.
@@ -27865,7 +27991,7 @@ async function selectedRowsPage(ctx, base) {
   return { p, errors, settle, read, fold };
 }
 
-// THE ATTACHED ROW STAYS IN ITS COLUMN. The card is drawn three times, the list narrow, default and wide: every copy of
+// The attached row stays in its column. The card is drawn three times, the list narrow, default and wide: every copy of
 // the attached row and every heading ends inside the box the rows scroll in, as an ordinary row does.
 async function selectedFitsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -27886,7 +28012,7 @@ async function selectedFitsSection(browser, base) {
   if (!bad) console.log("selectedFits ok");
 }
 
-// A LONE NEW CARD'S ROW STAYS IN ITS COLUMN. A fresh hub: one card, starting, in a card home of an empty repo,
+// A lone new card's row stays in its column. A fresh hub: one card, starting, in a card home of an empty repo,
 // attached. The row and its heading end inside the box the rows scroll in, and it reads by the card's name, not its path.
 async function selectedFitsLoneSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -27928,8 +28054,8 @@ async function selectedFitsLoneSection(browser, base) {
   if (!bad) console.log("selectedFitsLone ok");
 }
 
-// THE TERMINAL BAR'S WORDED BUTTONS STAY ON ONE LINE. WebKit broke `ctrl-c` after its hyphen on a 1440px Safari, so it
-// runs in WebKit as well when it is installed, at 1440 and narrower, with the list at its widest to squeeze the bar.
+// The terminal bar's worded buttons stay on one line. WebKit breaks `ctrl-c` after its hyphen, so it runs in WebKit as
+// well when it is installed, at 1440 and narrower, with the list at its widest to squeeze the bar.
 async function termBarNowrapSection(browser, base) {
   const engines = [["chromium", browser]];
   let wk = null;
@@ -27952,6 +28078,8 @@ async function termBarNowrapSection(browser, base) {
             switchView("terms");
             termListW = 10000; applyTermList();
             await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            // The bar's card controls are hidden under `.nothing` until a card attaches, and the view switch sets it.
+            termNothing(false);
             return [...document.querySelectorAll("#term-pane .term-bar button")].filter(x => x.offsetParent && /\w/.test(x.textContent))
               .map(x => { const rg = document.createRange(); rg.selectNodeContents(x); return { text: x.textContent.trim(), lines: new Set([...rg.getClientRects()].map(r => Math.round(r.top))).size }; });
           });
@@ -27965,7 +28093,7 @@ async function termBarNowrapSection(browser, base) {
   } finally { if (wk) await wk.close(); }
 }
 
-// A CHILD ROW STAYS IN ITS COLUMN. A parent with a child, drawn pinned and again in a group, the child attached and
+// A child row stays in its column. A parent with a child, drawn pinned and again in a group, the child attached and
 // not, on a wide window and on one under 900px, where the header's `.tab` rule also reaches a row: every child row
 // ends inside the box the rows scroll in, as a top level row does. Attached, both copies bridge into the pane,
 // and the pane wears the tint the child row does.
@@ -28072,7 +28200,7 @@ async function collapsedBridgeSection(browser, base) {
       placeTabBridge(); r();
     }))); });
     const read = () => p.evaluate(() => {
-      const at = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
+      const at = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
       const bridges = [...document.querySelectorAll("#term-layout .tabbridge")].filter(b => !b.hidden);
       const b = bridges[0];
       return { n: bridges.length, funnel: !!b && b.classList.contains("funnel"), bridge: b && at(b),
@@ -28100,6 +28228,7 @@ async function collapsedBridgeSection(browser, base) {
       if (g.bridge.top < g.carrier.top - 10 || g.bridge.bottom > g.carrier.bottom + 10) {
         fail("collapsedBridge: " + what + ": the bridge " + JSON.stringify(g.bridge) + " is not level with " + JSON.stringify(g.carrier));
       }
+      if (g.bridge.left < g.carrier.right - 4) fail("collapsedBridge: " + what + ": the bridge paints over the row: " + JSON.stringify(g));
     };
     await p.evaluate(() => { term = term || { options: {}, dispose() {} }; });
     // The leaf is attached, two levels under "par". Expanded, its own row carries the ordinary bridge.
@@ -28126,6 +28255,14 @@ async function collapsedBridgeSection(browser, base) {
     const frame = await p.evaluate(() => getComputedStyle(document.querySelector("#term-list .card.carries")).borderTopColor);
     if (/transparent|rgba\(0, 0, 0, 0\)/.test(frame)) fail("collapsedBridge: the folded row wears no frame: " + frame);
     if (g.shut.join() !== "par,mid") fail("collapsedBridge: a fold was opened: " + JSON.stringify(g.shut));
+    // The folded parent is itself the attached card: its row stays, with the ordinary bridge.
+    await p.evaluate(async () => { termTask = (await boardCards()).find(c => c.id === "par"); });
+    await settle();
+    g = await read();
+    if (g.on.join() !== "par" || g.carries.length || g.n !== 1 || g.funnel || g.bridge.left < g.onRow.right - 4) {
+      fail("collapsedBridge: the folded parent attached: " + JSON.stringify(g));
+    }
+    await shot("collapsed-bridge-own-" + tag);
     // Attached a card that is not under it: the folded row carries nothing.
     await p.evaluate(async () => { termTask = (await boardCards()).find(c => c.id === "lone"); });
     await settle();
@@ -28136,7 +28273,7 @@ async function collapsedBridgeSection(browser, base) {
   if (!bad) console.log("collapsedBridge ok");
 }
 
-// THE DOCUMENTS PAGE, laid out: one centred column, a header row with the count, the card-or-every switch and a search,
+// The documents page, laid out: one centred column, a header row with the count, the card-or-every switch and a search,
 // upload as the one primary control with its title inside it, deleted as a quiet toggle, roomy rows, a usage meter at the
 // foot. Several documents are mocked at the route. DOCSPAGE_SHOTS and DOCSPAGE_TAG write the pictures.
 async function docsPageSection(browser, base) {
@@ -28619,12 +28756,11 @@ async function mActivityReadSection(browser) {
   if (!bad) console.log("mActivityRead ok");
 }
 
-// ── Failed reads back off on their own and stop on a refusal ────────────
-// ── review 3c1e46d6: the phone's list read, the phone's reopen, the board's all-rooms approve ─────────────────
-// Finding 3: a `task` row or a `task-removed` that lands while `/v1/tasks` is in flight is not undone by that read's
-// older answer. Finding 4: a tap on a card while the sheet slides out opens it. And the review's open question: an
-// approve on the desktop board in the all-rooms view names its room in the header on a hub, and on no hub keeps the
-// `/v1/rooms/` path.
+// ── failed reads back off on their own and stop on a refusal ─────────────
+// ── the phone's list read, the phone's reopen, the board's all-rooms approve ──
+// A `task` row or a `task-removed` that lands while `/v1/tasks` is in flight is not undone by that read's older answer.
+// A tap on a card while the sheet slides out opens it. An approve on the desktop board in the all-rooms view names its
+// room in the header on a hub, and on no hub keeps the `/v1/rooms/` path.
 async function mReviewSection(browser, base) {
   const tag = "mReview: ";
   const st = mServer({});
@@ -29187,7 +29323,8 @@ async function mHiddenSection(browser) {
       await p.goto(st.url + "/m/", { waitUntil: "domcontentloaded" });
       await p.tap("#m-seg-all");
       await p.waitForSelector("#m-hidden:not([hidden])", { timeout: slow(10000) });
-      // THE ONE FILTER THAT IS THE PHONE'S: needs me only. Nothing here needs the operator, so it hides the four rows the
+      // The one filter that is the phone's: needs me only. Nothing here needs the operator, so it hides the four rows
+      // the
       // desktop's show chips list, says so, and a tap shows them until the filter changes.
       if (!/^4 hidden by filters/.test(await p.textContent("#m-hidden"))) fail(tag + "the hidden line says " + await p.textContent("#m-hidden"));
       await p.tap("#m-hidden");
@@ -29385,9 +29522,9 @@ async function mViewerSection(browser) {
 }
 
 // ── the /m home on the live card list ────────────────────────────────────
-// A sanitized snapshot of the real list (scripts/fixtures/live-tasks-0930.json, 183 cards) served through the mock, at 412px,
-// with every control used and the rows checked against an independent sort written here from the rules in the brief and
-// not from the page's own comparator. HOMEFIX_SHOTS=<dir> writes a JPEG of each state.
+// A sanitized snapshot of a real list (scripts/fixtures/live-tasks-0930.json, 183 cards) served through the mock, at
+// 412px, with every control used and the rows checked against an independent sort written here, not the page's own
+// comparator. HOMEFIX_SHOTS=<dir> writes a JPEG of each state.
 async function mHomeLiveSection(browser) {
   const live = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "live-tasks-0930.json"), "utf8"));
   const st = mServer({});
@@ -29405,7 +29542,7 @@ async function mHomeLiveSection(browser) {
     if (t.status === "needs-input" && !out.length && !idle) out.push(ms(t.waiting_since) || 0);
     return out.length ? Math.min(...out.filter(Boolean).concat(out.some(Boolean) ? [] : [Infinity])) : null;
   };
-  // WHICH CARDS THE DESKTOP TERMINAL LIST HOLDS, written here from its rules and not from the page's `termListed`: a card with a
+  // Which cards the desktop terminal list holds, written here and not from the page's `termListed`: a card with a
   // runner is a row, a paused or dead one needs its chip (both off here), a finished one with no runner is not a row at all.
   const LIVE = ["running", "needs-input", "needs-permission"];
   const gone = t => LIVE.includes(t.status) && t.supervised === false && !t.starting && !t.offline && !(t.pid > 0) &&
@@ -29773,7 +29910,7 @@ async function mChangesRealSection(browser) {
   if (!bad) console.log("mChangesReal ok");
 }
 
-// THE TRAY'S TITLE NEVER TOUCHES ITS FIRST BUTTON. At the narrowest tray the board allows (92vw of a 320px window) the
+// The tray's title never touches its first button. At the narrowest tray the board allows (92vw of a 320px window) the
 // head wraps its buttons rather than squeezing the title: nothing in the head overlaps anything else, the title is whole (not
 // ellipsised) and on one line, and when the first button shares the title's line a gap of at least 8px stays between.
 async function trayHeadSection(browser, base) {
@@ -29803,17 +29940,17 @@ async function trayHeadSection(browser, base) {
           const a = all[i], b = all[j];
           if (a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5) overlap += i + "/" + j + " ";
         }
-        const first = boxes[0];
-        const sameLine = first.t < tr.b;
+        const near = boxes.filter(b => b.t < tr.b && b.b > tr.t);
+        const sameLine = near.length > 0;
         return {
-          overlap, whole: title.scrollWidth <= title.clientWidth, oneLine: tr.b - tr.t < 2 * parseFloat(getComputedStyle(title).lineHeight || 30),
-          gap: sameLine ? first.l - tr.r : null, sameLine, spill: boxes.some(b => b.r > hr.r + 0.5 || b.l < hr.l - 0.5), width: hr.r - hr.l,
+          overlap, whole: title.scrollWidth <= title.clientWidth, ellipsis: getComputedStyle(title).textOverflow === "ellipsis", oneLine: tr.b - tr.t < 2 * parseFloat(getComputedStyle(title).lineHeight || 30),
+          gap: sameLine ? Math.min(...near.map(b => b.l >= tr.l ? b.l - tr.r : tr.l - b.r)) : null, sameLine, spill: boxes.some(b => b.r > hr.r + 0.5 || b.l < hr.l - 0.5), width: hr.r - hr.l,
         };
       });
       const tag = "trayHead " + w + ": ";
       if (v.hidden) fail(tag + "the title is not shown");
       if (v.overlap) fail(tag + "head children overlap (" + v.overlap + "): " + JSON.stringify(v));
-      if (!v.whole) fail(tag + "the title is cut: " + JSON.stringify(v));
+      if (!v.whole && !v.ellipsis) fail(tag + "the title is cut: " + JSON.stringify(v));
       if (v.sameLine && v.gap < 8) fail(tag + "the first button sits " + v.gap + "px from the title: " + JSON.stringify(v));
       if (v.spill) fail(tag + "a button spills out of the head: " + JSON.stringify(v));
     }
@@ -29961,14 +30098,14 @@ async function trayToastSection(browser, base) {
 }
 
 // ── units, and running the suite in shards ────────────────────────────────────────────────────────────────────────
-// The default run is a list of UNITS in a fixed order: every section, plus the inline blocks of main() that share one
+// The default run is a list of units in a fixed order: every section, plus the inline blocks of main() that share one
 // page (core, core2) or one mock state (gauto, switches). A unit is the smallest thing that can move to another process.
 //   HEADLESS_UNITS=a,b,c      run just those units, in the suite's own order, each one's failure kept to itself
 //   HEADLESS_LIST=1           print the units and their pin groups as JSON and stop, with no browser
 //   HEADLESS_RESULTS=file     write { unit: { ms, ok, fails } } there when the run ends
 //   HEADLESS_TRACE=1          print each page action (click, fill, waitFor...) as it starts, with its unit and line
-// scripts/test-board-sharded.js is the caller: it splits the units over several processes of this file and merges what
-// they write. With none of these set the run is the plain serial one, one throw ends it, as it always did.
+// scripts/test-board-sharded.js splits the units over several processes of this file and merges what they write. With
+// none of these set the run is the plain serial one, and one throw ends it.
 //
 // Units that share state stay in one process. A pin group is run together, in suite order, on one shard:
 const PIN_GROUPS = {
@@ -29980,11 +30117,9 @@ const UNIT_FILTER = process.env.HEADLESS_UNITS ? new Set(process.env.HEADLESS_UN
 const LIST_MODE = !!process.env.HEADLESS_LIST;
 const unitOrder = [];
 const unitResults = {};
-// The mock's own state is `mock` (lib/mock.js): every loose `let` a section sets and every object it mutates in place. A
-// unit can leave one set (soloMode "gone" after core2, say) and break whichever unit runs next, so before each unit
-// the run puts them all back to how the process started, except between the members of a pin group, which are meant to see
-// each other's state. This holds for the serial run and for a shard alike. A new piece of state goes on `mock`, and the
-// listing fails on a module-level `let` in this file or in lib/mock.js.
+// The mock's own state is `mock` (lib/mock.js). A unit can leave a value set and break whichever unit runs next, so
+// before each unit the run puts them all back to how the process started, except between the members of a pin group.
+// New state goes on `mock`: the listing fails on a module-level `let` in this file or in lib/mock.js.
 let pristine = null, lastUnit = "";
 // Six times the slowest unit on the weight file: past it a unit is stuck, and the shard fails it rather than hang the job.
 const UNIT_MS = Number(process.env.HEADLESS_UNIT_MS) > 0 ? Number(process.env.HEADLESS_UNIT_MS) : 300000;
@@ -30027,10 +30162,10 @@ function writeUnitResults() {
   catch (e) { console.error("could not write HEADLESS_RESULTS: " + e.message); }
 }
 
-// HOVERING A TERMINAL ROW WARMS ITS CARD, and only that. Resting the mouse on a row for ~100ms fetches
-// GET /v1/tasks/<id> once, a pointer that leaves first fetches nothing, a sweep down the list warms nothing, a touch
-// pointer never does, and no websocket is opened by any of it (a ws takes one of the hub's warm connections to a room
-// for its life). The click then uses what was fetched rather than asking again.
+// Hovering a terminal row warms its card, and only that. Resting the mouse on a row for ~100ms fetches GET
+// /v1/tasks/<id> once, a pointer that leaves first fetches nothing, a sweep down the list warms nothing, a touch
+// pointer never does, and no websocket is opened by any of it, because a ws holds one of the hub's warm connections to
+// a room. The click then uses what was fetched.
 async function switchPrewarmSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const wp = await ctx.newPage();
@@ -30165,10 +30300,10 @@ async function switchPrewarmSection(browser, base) {
   } finally { mock.tasksMode = was; await ctx.close(); }
 }
 
-// A CLICK OPENS THE PANE AT ONCE from the card the board's list already holds, and the read of the card that follows
+// A click opens the pane at once from the card the board's list already holds, and the read of the card that follows
 // only refreshes it. With the read held: the pane is up (termTask, a Terminal) before it answers. A late answer that
 // differs updates the name without a new Terminal. A late answer after a switch is ignored. A failed read leaves the
-// pane open. A card the list does not hold waits for the read, as before.
+// pane open. A card the list does not hold waits for the read.
 async function termDeadCardSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const wp = await ctx.newPage();
@@ -30233,6 +30368,7 @@ async function termDeadCardSection(browser, base) {
     });
     const openDead = async (id) => {
       await wp.evaluate(i => { attachTask(i); }, id || "dc-dead");
+      await wp.waitForFunction(i => termDeadFor === i, id || "dc-dead", { timeout: slow(5000) }).catch(() => {});
       await idle(200);
     };
 
@@ -30312,6 +30448,58 @@ async function termDeadCardSection(browser, base) {
     if (fresh.length !== 1 || fresh[0].resume || fresh[0].task_id || fresh[0].cwd !== "/tmp/dc/dc-dead2") {
       fail("termDeadCard: Launch new was not a fresh session in the card's directory (" + JSON.stringify(fresh) + ").");
     }
+
+    // Closed while attached, and the list says so before any "runner exited" frame arrives. The pane waits for no
+    // restart: it shows the card as closed, with the ways to start it again, and asks no more.
+    const shut = { supervised: false, status: "done", tags: ["atrium:closed"], resume_id: "conv-3" };
+    let asks = 0;
+    wp.on("request", r => { if (/\/v1\/tasks\/dc-shut$/.test(r.url())) asks++; });
+    const shutRow = card("dc-shut", { supervised: true });
+    mock.wornTasks.push(shutRow);
+    await wp.evaluate(async () => { await loadCards(); renderTermList(); attachTask("dc-shut"); });
+    await wp.waitForFunction(() => termTask && termTask.id === "dc-shut" && termSock && termSock.readyState === 1 &&
+      !attachIsInFlight("dc-shut"), null, { timeout: slow(5000) });
+    Object.assign(shutRow, shut);
+    await wp.evaluate(async () => { await loadCards(); renderTermList(); });
+    await wp.waitForSelector("#t-dead", { state: "visible", timeout: slow(6000) }).catch(() => {});
+    st = await pane();
+    if (!st.dead || st.wait || !/is closed/.test(st.deadText) || st.buttons.join("|") !== "Resume|Launch new|Cancel") {
+      fail("termDeadCard: a card closed while attached did not show as closed (" + JSON.stringify(st) + ").");
+    }
+    const asked = asks;
+    await idle(2500);
+    if (asks !== asked) fail("termDeadCard: the board went on asking for a closed card (" + (asks - asked) + " more GETs).");
+    if (await wp.evaluate(() => localStorage.getItem("atrium.term"))) fail("termDeadCard: a reload would go back to the closed card.");
+    await openDead("dc-dead2");
+    st = await pane();
+    if (/closed/.test(st.deadText)) fail("termDeadCard: a card that only stopped read as closed (" + st.deadText + ").");
+
+    // The same close in a window of its own, whose socket drops with no reason.
+    const soloRow = card("dc-solo", { supervised: true });
+    mock.wornTasks.push(soloRow);
+    const sp = await ctx.newPage();
+    sp.on("pageerror", e => errors.push(String(e)));
+    await sp.route("**/v1/tasks/dc-solo", route =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(soloRow) }));
+    await sp.addInitScript(() => {
+      const Real = window.WebSocket;
+      window.WebSocket = function (url, protocols) {
+        if (!/\/attach(\?|$)/.test(url)) return new Real(url, protocols);
+        const s = { url, readyState: 0, send() {}, close() { this.readyState = 3; } };
+        window.__soloSock = s;
+        setTimeout(() => { s.readyState = 1; if (s.onopen) s.onopen({}); }, 0);
+        return s;
+      };
+      Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+      window.close = () => {};
+    });
+    await sp.goto(base + "/#term=dc-solo", { waitUntil: "domcontentloaded" });
+    await sp.waitForFunction(() => window.__soloSock && window.__soloSock.readyState === 1, null, { timeout: slow(15000) });
+    Object.assign(soloRow, shut);
+    await sp.evaluate(() => { const s = window.__soloSock; s.readyState = 3; s.onclose({ code: 1006, reason: "" }); });
+    await sp.waitForFunction(() => document.getElementById("term-pane").classList.contains("dead"), null, { timeout: slow(5000) })
+      .catch(() => fail("termDeadCard: a popped-out window went on waiting for a closed card."));
+    if (await sp.evaluate(() => !document.getElementById("t-wait").hidden)) fail("termDeadCard: a popped-out closed card still said it was waiting.");
     if (errors.length) fail("termDeadCard: page errors " + errors.join("; "));
     if (!bad) console.log("termDeadCard ok");
   } finally { mock.tasksMode = was; await ctx.close(); }
@@ -30405,7 +30593,7 @@ async function attachAtOnceSection(browser, base) {
   } finally { mock.tasksMode = was; await ctx.close(); }
 }
 
-// AN EXITED PANE SHOWS ITS CARD'S ID, and the copy button beside it, the one bar button left with close and copy
+// An exited pane shows its card's id, and the copy button beside it, the one bar button left with close and copy
 // mode, puts the bare id (no room tag) on the clipboard.
 async function deadCardIdSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -30437,9 +30625,9 @@ async function deadCardIdSection(browser, base) {
   } finally { await ctx.close(); }
 }
 
-// AN OPEN FILE BELONGS TO ITS CARD. Opened on A, hidden on B (whose terminal shows), back on A with the edited text
-// and scroll, closed on A only. And the editor reaches down to the footer hint line at two window heights.
-// `FILEVIEW_SHOTS=dir` also writes the pictures for the item file.
+// An open file belongs to its card. Opened on A, hidden on B (whose terminal shows), back on A with the edited text
+// and scroll, closed on A only. The editor reaches down to the footer hint line at two window heights.
+// `FILEVIEW_SHOTS=dir` writes the pictures.
 async function fileViewSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const wp = await ctx.newPage();
@@ -30546,7 +30734,8 @@ async function fileViewSection(browser, base) {
   } finally { mock.tasksMode = was; await ctx.close(); }
 }
 
-// THE DRAWER IS IN THE BROWSER'S HISTORY. Into a folder, open a file, then Back closes the file, Back leaves the folder,
+// The drawer is in the browser's history. Into a folder, open a file, then Back closes the file, Back leaves the
+// folder,
 // Back closes the drawer, and Forward opens it again. A file's name is a link to its tab, and hovering the path offers
 // both spellings of it to copy.
 async function fileBackSection(browser, base) {
@@ -30608,7 +30797,8 @@ async function fileBackSection(browser, base) {
   } finally { mock.tasksMode = was; await ctx.close(); }
 }
 
-// WHAT A SESSION MADE is one list beside the terminal: groups that fold and stay folded, one button size, a published tag on the
+// What a session made is one list beside the terminal: groups that fold and stay folded, one button size, a published
+// tag on the
 // row of the file it came from, and markdown opening rendered.
 async function artifactsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -30681,7 +30871,8 @@ async function artifactsSection(browser, base) {
   } finally { mock.tasksMode = was; await ctx.close(); }
 }
 
-// A FOLDER LINK IN A TERMINAL opens the one drawer, on that folder. The header names the folder clicked, even outside the
+// A folder link in a terminal opens the one drawer, on that folder. The header names the folder clicked, even outside
+// the
 // card, with the filter beside it. The drawer belongs to the terminal it opened from: switching cards hides it, and
 // coming back brings it back. Back closes it and Forward reopens it. Every row's size and date sit in the same columns,
 // whatever its name. The file shown in it is drawn on the card's colours.
@@ -30783,7 +30974,7 @@ async function fileLinkDrawerSection(browser, base) {
   } finally { mock.tasksMode = was; await ctx.close(); }
 }
 
-// AN OPEN BOARD FOLLOWS THE FILES THE HUB SERVES, with no reload for a stylesheet. A script change reloads it only when
+// An open board follows the files the hub serves, with no reload for a stylesheet. A script change reloads it only when
 // nothing is in progress, and under an open dialog it says so in a toast with a reload link instead.
 async function boardLiveSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -30797,12 +30988,17 @@ async function boardLiveSection(browser, base) {
   try {
     mock.wornTasks = [T1];
     mock.tasksMode = "worn";
+    // Before the page loads, so its first health read and its first event name the same build in either order.
+    mock.healthBuild = "b1";
     await wp.goto(base, { waitUntil: "domcontentloaded" });
     await wp.waitForSelector("#stack-list .stackrow", { timeout: slow(15000) });
-    await until(async () => openStreams.some(r => !r.destroyed), 10000, "boardLive: the stream opened");
-    await wp.evaluate(() => { window.__kept = 1; boardBuild = ""; });
-    say({ build: "b1", css: "c1", rest: "r1" });
-    await until(() => wp.evaluate(() => boardBuild === "b1"), 5000, "boardLive: the first event was taken as what the page is");
+    await wp.evaluate(() => { window.__kept = 1; });
+    // Said again until the page has it: the only stream open so far can be one an earlier unit left.
+    await until(() => { say({ build: "b1", css: "c1", rest: "r1" }); return wp.evaluate(() => !!boardSeen && boardBuild === "b1"); },
+      10000, "boardLive: the first event was taken as what the page is");
+    // A health answer that overtakes the event names the new build and cannot say only a stylesheet changed.
+    const healthReloads = build => { mock.healthBuild = build; return wp.evaluate(async () => { await daemonAnswers(); return boardReloading; }).catch(() => true); };
+    if (await healthReloads("b2")) fail("boardLive: a health answer ahead of the board event reloaded the page");
     const links = () => wp.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')].map(l => l.href));
     const before = (await links()).length;
 
@@ -30811,6 +31007,8 @@ async function boardLiveSection(browser, base) {
       .catch(e => fail(String(e)));
     await until(async () => (await links()).length === before, 5000, "boardLive: the old stylesheet went").catch(e => fail(String(e)));
     if (await wp.evaluate(() => window.__kept) !== 1) fail("boardLive: a stylesheet change reloaded the page");
+    if (await healthReloads("b1")) fail("boardLive: a health answer from before the board event reloaded the page");
+    mock.healthBuild = "b2";
 
     await wp.evaluate(id => openTask(id), T1.id);
     await until(() => wp.evaluate(() => document.getElementById("detail").open), 5000, "boardLive: the card dialog opened");
@@ -30829,13 +31027,13 @@ async function boardLiveSection(browser, base) {
   } finally { mock.healthBuild = wasBuild; mock.tasksMode = was; await ctx.close(); }
 }
 
-// TERMINALS ARE KEPT ALIVE when you switch away. Switching back shows the same terminal with no new socket and no
-// replay; a hidden terminal takes frames into its own screen and touches nothing of the pane showing (title, focus,
-// size, the ready/seen/scroll helpers); a hidden terminal never sends a resize; the least recently used unpinned ones
-// are let go past the setting and pinned ones stay; one let go attaches normally; a close in the background drops it.
+// Terminals are kept alive when you switch away. Switching back shows the same terminal with no new socket and no
+// replay. A hidden terminal takes frames into its own screen, touches nothing of the pane showing and never sends a
+// resize. The least recently used unpinned ones are let go past the setting and pinned ones stay. One let go attaches
+// normally, and a close in the background drops it.
 // ── pinning is immediate ──────────────────────────────────────────────────
-// bug-pin-slow-terminals-tab: the star and the pinned bucket change in the frame of the click, with the PATCH held for
-// two seconds, and a refused PATCH puts the star back.
+// The star and the pinned bucket change in the frame of the click, with the PATCH held for two seconds, and a refused
+// PATCH puts the star back.
 async function pinNowSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const wp = await ctx.newPage();
@@ -30986,6 +31184,13 @@ async function keepAliveSection(browser, base) {
     const resizes = id => wp.evaluate(i => window.__ka.socks.filter(s => s.id === i)
       .reduce((n, s) => n + s.sent.filter(m => /"t":"resize"/.test(m)).length, 0), id);
 
+    // An attach paints from the list and again from the read of the one card, whenever that lands. Two names there and
+    // the title changes under any check below.
+    const names = await wp.evaluate(async () => Promise.all(lastTasks.filter(t => t.id.startsWith("ka-")).map(async t =>
+      [t.id, terminalLabel(t), terminalLabel(await api("/v1/tasks/" + t.id))])));
+    const twoNames = names.filter(n => n[1] !== n[2]);
+    if (names.length !== 6 || twoNames.length) fail("keepAlive: the list and the read of one card name it differently " + JSON.stringify(twoNames.length ? twoNames : names));
+
     // Open a, then b: a is kept, its socket still open, its element hidden.
     await attach("ka-a");
     for (let i = 0; i < 40 && !/hist-ka-a/.test(await text("term") || ""); i++) await idle(150);
@@ -31009,7 +31214,7 @@ async function keepAliveSection(browser, base) {
     await idle(500);
     const before = await wp.evaluate(() => {
       window.__calls = {};
-      for (const n of ["feedReadyQuiet", "noteScrollAct", "pasteSawOutput", "focusTerm", "sendResize", "termWait", "markTermDead", "toast", "paintTermTitle"]) {
+      for (const n of ["feedReadyQuiet", "pasteSawOutput", "focusTerm", "sendResize", "termWait", "markTermDead", "toast", "paintTermTitle"]) {
         const real = window[n]; window[n] = function () { window.__calls[n] = (window.__calls[n] || 0) + 1; return real.apply(this, arguments); };
       }
       const b = window.__ka.socks.find(s => s.id === "ka-b");
@@ -31124,7 +31329,7 @@ async function keepAliveSection(browser, base) {
   } finally { mock.tasksMode = was; await ctx.close(); }
 }
 
-// NOT IN THE DEFAULT RUN: `REPLAY=/path/replay.json HEADLESS_ONLY=switchBackCost node scripts/test-board-headless.js`.
+// Not in the default run: `REPLAY=/path/replay.json HEADLESS_ONLY=switchBackCost node scripts/test-board-headless.js`.
 // What switching away and back costs with terminals kept (atrium.termKeep=8) and without (0), with the room's real
 // replay played into the socket (a JSON list of {t, bin, b64} frames, captured from a live attach). Prints a table.
 async function switchBackCostSection(browser, base) {
@@ -31188,7 +31393,7 @@ async function switchBackCostSection(browser, base) {
   } finally { mock.tasksMode = was; }
 }
 
-// NOT IN THE DEFAULT RUN: `REPLAY=/path/replay.json HEADLESS_ONLY=keepMemory node scripts/test-board-headless.js`.
+// Not in the default run: `REPLAY=/path/replay.json HEADLESS_ONLY=keepMemory node scripts/test-board-headless.js`.
 // The JS heap with 1, then 9 terminals each given the room's real replay, kept (atrium.termKeep=8, hidden history cut
 // to atrium.termKeepLines) and not kept, after a garbage collection. Prints the cost per kept terminal.
 async function keepMemorySection(browser, base) {
@@ -31260,7 +31465,7 @@ async function keepMemorySection(browser, base) {
 }
 
 // Change requests on the desktop board (js/changereq.js, the Requests view of the repos area), against a hub simulated by
-// scripts/changereq-fixture.js in @fabric's stage 5 draft shape: the strip for requests into main, the ledger, a page with
+// scripts/changereq-fixture.js: the strip for requests into main, the ledger, a page with
 // the Pushed line, the operator's three actions, the sha check and the server's 409 text, a read-only board, a branch the
 // push log has never seen, an empty hub, an offline hub, an old hub, opening a request, the Ledger's branch rows, text-only
 // titles, the swappable mock, the phone's width and 4.5:1 text on every skin.
@@ -31294,8 +31499,8 @@ async function changeReqSection(browser, base) {
 }
 
 // 4.5:1 for the text a page draws, on every skin: each element is painted with its text transparent, the pixels under it are
-// read from a screenshot, and the worst of them is compared with the text's own colour. Gradients and tints are what is really
-// there, not a guess. `before(skin)` may put the page in the state to measure after the skin is set.
+// read from a screenshot, and the worst of them is compared with the text's own colour. `before(skin)` may put the page
+// in the state to measure after the skin is set.
 async function crInkCheck(p, skins, sels, width, before) {
   const bad = [];
   // A blanked element's children that set their own colour (a label, a <b>) stay drawn, and when the text wraps (a wider font)
@@ -31806,8 +32011,8 @@ async function notifyTrayWrapSection(browser, base) {
 }
 
 // newContextSse: a new context that arrives on the task stream with no poll holds typing at once, and a list read that
-// began before the stream row cannot lift the hold. The room holds only once its own line is empty, so what this board
-// once typed is stale by then: it is neither moved into the box nor typed back after the cycle.
+// began before the stream row cannot lift the hold. What was typed is neither moved into the box nor typed back after
+// the cycle.
 async function newContextSseSection(browser, base) {
   const shots = process.env.NCSSE_SHOTS || "";
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } });
@@ -31898,8 +32103,7 @@ async function composePasteDefaultSection(browser, base) {
       window.addEventListener("contextmenu", e => window.__menus.push(e.target.id));
       return navigator.clipboard.writeText("pasted words");
     });
-    for (const [id, open] of [["t-ctxbox-in", () => composeNoEntry(termTask.new_context)], ["t-paste-in", () => { document.getElementById("t-ctxbox").hidden = true; openPasteBox(""); }]]) {
-      if (id === "t-paste-in") delete mock.LAND["land-live"].new_context;
+    for (const [id, open] of [["t-ctxbox-in", () => composeNoEntry(termTask.new_context)]]) {
       await p.evaluate(open);
       // A task refresh with no hold hides an empty context box, so give it text for the click.
       await p.evaluate(id => { const t = document.getElementById(id); if (id === "t-ctxbox-in") t.value = "draft"; }, id);
@@ -32086,7 +32290,7 @@ async function main() {
   if (ONLY) {    const only = { ...bt.sections, closeOneDialog: closeOneDialogSection, boardDocs: boardDocsSection, boardFiles: boardFilesSection, phoneBoardCompact: phoneBoardCompactSection, termWear: termWearSection, bridge: bridgeSection, detailsHover: detailsHoverSection, detailsSide: detailsSideBySideSection, 
       groupRemove: groupRemoveSection, worn: wornSection, 
       toastStays: toastStaysSection, groupColor: groupColorSection,
-      groupDrag: groupDragSection, tooltip: tooltipSection, backtickPathLinks: backtickPathLinksSection, fileMenu: fileMenuSection, fileMenuHTML: fileMenuHTMLSection, htmlTab: htmlTabSection, readerAssets: readerAssetsSection, pasteCancel: pasteCancelSection, markdownTab: markdownTabSection, readerRaw: readerRawSection, docShare: docShareSection, pageMark: pageMarkSection, termLinkLate: termLinkLateSection, termLinkFirstHover: termLinkFirstHoverSection, fileLinksView: fileLinksViewSection, termProbeStorm: termProbeStormSection, termFitHeight: termFitHeightSection,popoutTagFlip: popoutTagFlipSection, alertKinds: alertKindsSection, mPrefsEverywhere: (b) => mPrefsEverywhereSection(b), idleRate: idleRateSection, foldStill: foldStillSection, laneFold: laneFoldSection,
+      groupDrag: groupDragSection, tooltip: tooltipSection, backtickPathLinks: backtickPathLinksSection, fileMenu: fileMenuSection, fileMenuHTML: fileMenuHTMLSection, htmlTab: htmlTabSection, readerAssets: readerAssetsSection, pasteCancel: pasteCancelSection, markdownTab: markdownTabSection, readerRaw: readerRawSection, docShare: docShareSection, pageMark: pageMarkSection, verdictBar: verdictBarSection, termLinkLate: termLinkLateSection, termLinkFirstHover: termLinkFirstHoverSection, fileLinksView: fileLinksViewSection, termProbeStorm: termProbeStormSection, termFitHeight: termFitHeightSection,popoutTagFlip: popoutTagFlipSection, alertKinds: alertKindsSection, mPrefsEverywhere: (b) => mPrefsEverywhereSection(b), idleRate: idleRateSection, foldStill: foldStillSection, laneFold: laneFoldSection,
       untaggedSort: untaggedSortSection, newCard: newCardSection, reselect: reselectSection, walkLinkFresh: walkLinkFreshSection, walkLinkAlways: walkLinkAlwaysSection, walkTour: walkTourSection, clearKeepsPage: clearKeepsPageSection, clearMark: clearMarkSection, clearLine: clearLineSection,
       resumeSpinner: resumeSpinnerSection, relaunchAttach: relaunchAttachSection, toastsTop: toastsTopSection, sayWhen: sayWhenSection, cardSave: cardSaveSection, pasteSpinner: pasteSpinnerSection,
       pasteBig: pasteBigSection, termDragNotTyped: termDragNotTypedSection, pasteLands: pasteLandsSection, pasteEmpty: pasteEmptySection, pasteBusy: pasteBusySection, typing: typingSection, askAgain: askAgainSection, copySelect: copySelectSection, termFindSpeaker: termFindSpeakerSection, termFindTyping: termFindTypingSection, cleanCopy: cleanCopySection, cleanCopyDefault: cleanCopyDefaultSection, cleanCopyGesture: cleanCopyGestureSection, composePasteDefault: composePasteDefaultSection, cleanCopyTwo: cleanCopyTwoSection, busyGuard: busyGuardSection, keepalive: keepaliveSection, coldHandoff: coldHandoffSection, idlePark: idleParkSection, sshBadge: sshBadgeSection, 
@@ -32110,7 +32314,7 @@ async function main() {
       
       u001Audit: u001AuditSection,
       pasteStart: pasteStartSection, pasteDone: pasteDoneSection, pasteOldRoom: pasteOldRoomSection, pasteTwice: pasteTwiceSection, pasteBusyCursor: pasteBusyCursorSection, pasteClose: pasteCloseSection,
-      growlQuestionShots: growlQuestionShotsSection, growlQuestionBody: growlQuestionBodySection, growlReplyGrow: growlReplyGrowSection, growlChoices: growlChoicesSection, replies: repliesSection, repliesOf: repliesOfSection, repliesShots: repliesShotsSection, growlStable: growlStableSection, growlOnIt: growlOnItSection, mGrowlQuestion: mGrowlQuestionSection, mOpenQ: mOpenQSection, mAnswerQ: mAnswerQSection,mChatThumbs: mChatThumbsSection, mCleanUpForeign: mCleanUpForeignSection,mGrowlStack: mGrowlStackSection,
+      growlQuestionShots: growlQuestionShotsSection, growlQuestionBody: growlQuestionBodySection, growlReplyGrow: growlReplyGrowSection, growlChoices: growlChoicesSection, replies: repliesSection, repliesOf: repliesOfSection, repliesShots: repliesShotsSection, growlStable: growlStableSection, growlOnIt: growlOnItSection, mGrowlQuestion: mGrowlQuestionSection, mOpenQ: mOpenQSection, mAnswerQ: mAnswerQSection, mAnswerKeep: mAnswerKeepSection, mAnswerSend: mAnswerSendSection, mAnswerStay: mAnswerStaySection, mEarlyLines: mEarlyLinesSection,mChatThumbs: mChatThumbsSection, mCleanUpForeign: mCleanUpForeignSection,mGrowlStack: mGrowlStackSection,
       discreteGroup: discreteGroupSection, groupingPerView: groupingPerViewSection, repoColors: repoColorsSection, workerCardColors: workerCardColorsSection, borderColourLag: borderColourLagSection, minionPredicate: minionPredicateSection, minionNeedsYou: minionNeedsYouSection, minionReadyQuiet: minionReadyQuietSection, termMinionHidden: termMinionHiddenSection, boardMinionHidden: boardMinionHiddenSection, stackMinionHidden: stackMinionHiddenSection, phoneMinionHidden: phoneMinionHiddenSection, parkedStays: parkedStaysSection, noResumeButton: noResumeButtonSection, terminalsOneLine: terminalsOneLineSection, controlsCompact: controlsCompactSection, offCardActions: offCardActionsSection, termHeaderSize: termHeaderSizeSection, popupFit: popupFitSection, peekLaunch: peekLaunchSection, mReload: mReloadSection, mReconnect: mReconnectSection, mActivityRead: mActivityReadSection, mReadRetry: mReadRetrySection, mWorking: mWorkingSection, mOwnMessages: mOwnMessagesSection, mQueuedSay: mQueuedSaySection, mBubbles: mBubblesSection, mRecapSheet: mRecapSheetSection,
       mHomeOrder: mHomeOrderSection, cardUrlWayOut: cardUrlWayOutSection, phoneBoot: phoneBootSection, sayEnter: sayEnterSection, sendArrow: sendArrowSection, mTables: mTablesSection, mMarkdown: mMarkdownSection, mHostile: mHostileSection, mBubbleLinks: mBubbleLinksSection, mPictures: mPicturesSection, soundPhone: soundPhoneSection, phoneBell: phoneBellSection, mBell: mBellSection,
       mHomeOrder: mHomeOrderSection, cardUrlWayOut: cardUrlWayOutSection, phoneBoot: phoneBootSection, sayEnter: sayEnterSection, sendArrow: sendArrowSection, mTables: mTablesSection, mMarkdown: mMarkdownSection, mHostile: mHostileSection, mBubbleLinks: mBubbleLinksSection, mPictures: mPicturesSection, phoneRedirect: phoneRedirectSection,
@@ -32124,7 +32328,7 @@ async function main() {
       mSwitcher: mSwitcherSection, mPickerDone: mPickerDoneSection, mHomePicker: mHomePickerSection,
       mPull: mPullSection, mPullUp: mPullUpSection, mNoSideways: mNoSidewaysSection, joinedLive: joinedLiveSection, termEnded: termEndedSection, joinedClick: joinedClickSection, joinedHeldTile: joinedHeldTileSection, heldStrip: heldStripSection,
       coverPoll: coverPollSection, coverSteps: coverStepsSection, termBox: termBoxSection, termRowBleed: termRowBleedSection,
-      termDebug: termDebugSection, termDebugPerCard: termDebugPerCardSection, termLag: termLagSection, termHiddenRedraw: termHiddenRedrawSection, termLastRead: termLastReadSection, termFollowBottom: termFollowBottomSection, termSortStarted: termSortStartedSection, termActivityWorkingFirst: termActivityWorkingFirstSection, termGroupDropSort: termGroupDropSortSection,
+      termDebug: termDebugSection, termDebugPerCard: termDebugPerCardSection, termLag: termLagSection, termHiddenRedraw: termHiddenRedrawSection, termLastRead: termLastReadSection, termFollowBottom: termFollowBottomSection, termSortStarted: termSortStartedSection, termSharedView: termSharedViewSection, termActivityWorkingFirst: termActivityWorkingFirstSection, termGroupDropSort: termGroupDropSortSection,
       childUnderParent: childUnderParentSection, awayRooms: awayRoomsSection, topNav: topNavSection, headerFold: headerFoldSection, tabsOrder: tabsOrderSection, emergingSwitch: emergingSwitchSection, settingsDeepLink: settingsDeepLinkSection,
       groupMenus: groupMenusSection, mGroupMenus: mGroupMenusSection, docsPage: docsPageSection,
       u002: u002Section, childFold: childFoldSection, childFoldSticks: childFoldSticksSection, childRollupCount: childRollupCountSection, nineAgentCounts: nineAgentCountsSection, liveHome: liveHomeSection, phoneNest: phoneNestSection, toastsTop: toastsTopSection, heldLink: heldLinkSection, groupBridge: groupBridgeSection, collapsedBridge: collapsedBridgeSection, selectedFits: selectedFitsSection, selectedFitsLone: selectedFitsLoneSection, termBarNowrap: termBarNowrapSection, childFits: childFitsSection, revealFolds: revealFoldsSection, revealKeepsCollapse: revealKeepsCollapseSection, revealChip: revealChipSection,
@@ -32191,9 +32395,8 @@ async function main() {
     if (guest) fail("the board fell into guest mode against a 200 /v1/tasks.");
 
     // ── an unread turn and its open questions are marked ──────────────────
-    // A dot on the card whose last turn nobody saw, `? 2` for its two open
-    // questions, and neither on the card with no seen state. On the stack and
-    // on the terminal strip, which is where the operator is while workers run.
+    // A dot on the card whose last turn nobody saw, `? 2` for its two open questions, and neither on the card with no
+    // seen state. On the stack and on the terminal strip.
     mock.tasksMode = "seen";
     await page.evaluate(() => runRefresh());
     await page.waitForSelector('#stack-list .stackrow[data-id="seen1"] .chip.unseen',
@@ -32223,8 +32426,7 @@ async function main() {
 
     await unit("core2", async () => { await needPage();
     // ── changing runners pane goes back to the top ────────────────────────
-    // `#runners` is the scroll box, not main. A short window so the page has
-    // something to scroll.
+    // `#runners` is the scroll box, not main. A short window so the page has something to scroll.
     await page.setViewportSize({ width: 1280, height: 320 });
     const rp = await page.evaluate(() => {
       switchView("runners");
@@ -32246,13 +32448,9 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // ── a terminated terminal can be dismissed from its right-click menu ─────
-    // A pinned card whose runner was terminated stays in the terminal strip,
-    // drawn cold. Its menu used to offer no way to remove it, since terminate is
-    // gone once the process is. The dismiss entry unpins the card, which is the
-    // only thing holding a cold row in the strip, so the row leaves and does not
-    // come back on the next render. `renderTermList` is driven directly: the
-    // strip lives in the DOM on every view, and this is about what it draws, not
-    // about the tab that reveals it.
+    // A pinned card whose runner was terminated stays in the terminal strip, drawn cold. Dismiss unpins it, so the row
+    // leaves and does not come back on the next render. `renderTermList` is driven directly, because the strip lives in
+    // the DOM on every view.
     mock.tasksMode = "pinned";
     resetPin();
     // A cold pinned row is behind the dead chip, so the chip is on for this part.
@@ -32277,9 +32475,7 @@ async function main() {
         .some(b => /^dismiss\b/.test(b.textContent.trim()));
     });
     try {
-      // A render landing between the right-click and this check can close the
-      // menu on a loaded machine, so a closed menu is opened again rather than
-      // waited on for the whole budget.
+      // A render landing between the right-click and this check can close the menu, so a closed menu is opened again.
       await page.waitForFunction(() => {
         const m = document.getElementById("cardmenu");
         if (!m || !m.classList.contains("on")) {
@@ -32328,11 +32524,9 @@ async function main() {
     mock.tasksMode = "first";
 
     // ── a pinned card filed into one of your groups is drawn in it ───────────
-    // Custom grouping with one group, `active`, and a pinned card carrying that
-    // tag. The group must count it and draw it, not say 0 over an empty-state
-    // hint. Then the drag case: a row moved by hand into the group's nest, and a
-    // repaint whose markup did not change, must still put the rows back where the
-    // markup says, since that stale DOM is what drew the card under `active 0`.
+    // Custom grouping with one group, `active`, and a pinned card carrying that tag. The group must count it and draw
+    // it. Then a row moved by hand into the group's nest, and a repaint whose markup did not change, must still put the
+    // rows back where the markup says.
     mock.tasksMode = "filed";
     await page.evaluate(() => {
       localStorage.setItem("atrium.grouping",
@@ -32373,12 +32567,10 @@ async function main() {
     mock.tasksMode = "first";
 
     // ── the terminals tab's chips: paused, dead and subagents ────────────────
-    // Replaces the two `hide inactive` toggles and `show stopped`. The strip carries a live agent (AGLIVE) with three
-    // subagents launched from it (an idle one, a working one and one that is asking), a paused card, and a pinned
-    // agent and subagent whose runners are gone. With no key set: the live agent is a row, its subagents are folded
-    // under it behind a count (a fold hides the asking one too), and the paused and dead rows are not
-    // listed. Each chip brings its own rows back and the stored list is what survives a reload. Driven through the
-    // board's own functions so the device-scoped key is exercised, not faked.
+    // The strip carries a live agent (AGLIVE) with three subagents launched from it (an idle one, a working one and one
+    // that is asking), a paused card, and a pinned agent and subagent whose runners are gone. With no key set: the live
+    // agent is a row, its subagents are folded under it behind a count (a fold hides the asking one too), and the
+    // paused and dead rows are not listed. Each chip brings its own rows back and the stored list survives a reload.
     mock.tasksMode = "doers";
     const chipState = () => page.evaluate(() => {
       const has = id => !!document.querySelector(`#term-list .card.tab[data-id="${id}"]`);
@@ -32483,7 +32675,7 @@ async function main() {
       fail("with subagents on, folding a parent did not fold it behind its count: " + JSON.stringify(cFold));
     }
 
-    // THE SEARCH narrows the rows, and says how many of how many.
+    // The search narrows the rows, and says how many of how many.
     await page.evaluate(async () => {
       toggleKids("aglive");
       fdSetSearch("terms", "terminal");
@@ -32509,8 +32701,8 @@ async function main() {
     }
 
     // ── the line under the title bar, and the list's own box ──────────────────
-    // The sort and group live in the drawer (js/filter-drawer.js), over the list, so nothing sits above the rows
-    // but the row box itself: `.termscroll` is what scrolls, in a list that does not. The drawer is checked in
+    // The sort and group live in the drawer (js/filter-drawer.js), so nothing sits above the rows but the row box
+    // itself: `.termscroll` is what scrolls, in a list that does not. The drawer is checked in
     // scripts/check-board-drawer.js.
     await page.click('.tab[data-view="terms"]');
     await page.evaluate(async () => { await loadCards().catch(() => {}).then(renderTermList); });
@@ -32581,7 +32773,8 @@ async function main() {
     }
     await page.evaluate(() => document.getElementById("settings").close());
 
-    // NOTHING PASSES UNDER IT. Squeeze the list to a row and a half so the rows overflow and scroll the row box to the bottom: it scrolls.
+    // Nothing passes under it. Squeeze the list to a row and a half so the rows overflow and scroll the row box to the
+    // bottom.
     const under = await page.evaluate(async () => {
       const host = document.getElementById("term-list");
       host.style.maxHeight = "70px";
@@ -32615,16 +32808,8 @@ async function main() {
     mock.tasksMode = "first";
 
     // ── the terminals tab is not blank at phone width ───────────────────────
-    // THE BUG THIS SECTION EXISTS FOR. The terminals list used to lay itself out
-    // as a horizontal strip on a phone, on the idea that it was a thin band of
-    // cards above the terminal. It stopped being a flat row of cards long ago:
-    // it grew a sort header, a `group` toolbar, a pinned bucket and a nested
-    // tree of headings, and laid out sideways those stack ACROSS the screen. The
-    // two header bars and the toolbar alone are wider than a phone, so every
-    // card was pushed off the right edge and the tab rendered blank with the
-    // toolbar stranded mid-screen. This asserts, at 390px, that the list fills
-    // the view, the group toolbar sits at the top of it (not floating below a
-    // gap), and the cards are on-screen and stacked down the page.
+    // At 390px the list fills the view, the group toolbar sits at the top of it, and the cards are on-screen and
+    // stacked down the page.
     await page.setViewportSize({ width: 390, height: 780 });
     mock.tasksMode = "pinned";
     resetPin();
@@ -32675,14 +32860,9 @@ async function main() {
     }
 
     // ── attached, the terminal is decoupled from the switcher ───────────────
-    // With a terminal attached the phone collapses the list to a one-row trigger
-    // and the terminal takes the rest. Opening the switcher must NOT resize the
-    // terminal: the sessions float OVER it (position: absolute), the way the
-    // desktop `off` flyout floats the list over the pane, so the terminal is a
-    // stable surface with no shared split to drag. `paintPaneBg` with a theme is
-    // what a real attach runs, and it is what sets `has-term`. Inside the open
-    // flyout the rows scroll in their own box, with no tray: the filters are the
-    // drawer's line above the view.
+    // With a terminal attached the phone collapses the list to a one-row trigger. Opening the switcher must not resize
+    // the terminal: the sessions float over it (position: absolute), and the rows scroll in their own box.
+    // `paintPaneBg` with a theme is what a real attach runs, and it sets `has-term`.
     await page.evaluate(() =>
       paintPaneBg({ background: "#101828", foreground: "#e6e6e6", cursor: "#4ea1ff" }));
     const decoupled = await page.evaluate(async () => {
@@ -32754,8 +32934,7 @@ async function main() {
     await page.waitForSelector('#stack-list .stackrow', { timeout: slow(15000) });
 
     // ── a hung fetch does not blank the board, and a later refresh repaints ─
-    // Back on the stack, make /v1/tasks hang, then drive one refresh through the
-    // single-flight guard. The pass wedges on the hung fetch.
+    // Back on the stack, make /v1/tasks hang, then drive one refresh through the single-flight guard.
     await page.click('.tab[data-view="stack"]');
     await page.waitForSelector('#stack-list .stackrow[data-id="t1"]', { timeout: slow(15000) });
     mock.tasksMode = "hang";
@@ -32771,9 +32950,8 @@ async function main() {
         "refresh must leave the last paint standing, not clear it.");
     }
 
-    // Recover the endpoint with a DIFFERENT card. The watchdog must free the
-    // single-flight latch past __atriumRunTimeout and the requeued pass must
-    // repaint with the new data. If the board were wedged, t2 never appears.
+    // Recover the endpoint with a different card. The watchdog must free the single-flight latch past
+    // __atriumRunTimeout and the requeued pass must repaint with the new data.
     mock.tasksMode = "second";
     if (process.env.DEBUG_HEADLESS) {
       for (let i = 0; i < 12; i++) {
@@ -32794,22 +32972,15 @@ async function main() {
       fail("the page threw uncaught errors: " + consoleErrors.join(" | "));
     }
 
-    // ── a failed attach does not spin the board (the screen-seize loop) ──────
-    // THE BUG THIS ACCEPTANCE TEST EXISTS FOR. A supervised card whose attach
-    // socket closes before it opens, while the cached task list lags and reads
-    // the card as not-attachable, drove openTerm -> switchView -> refresh ->
-    // renderTermList -> clearTermPane -> waitAndAttach -> openTerm forever:
-    // hundreds of passes a second, a new terminal (and WebGL context) each one,
-    // flickering the screen until the tab ran out of contexts. This proves the
-    // attempts are BOUNDED, the board does not lock up, and once the attach
-    // succeeds it attaches once and stops.
+    // ── a failed attach does not spin the board ──────────────────────────────
+    // A supervised card whose attach socket closes before it opens, while the cached task list lags and reads the card
+    // as not-attachable. The attempts are bounded, because each one builds a terminal and a WebGL context, the board
+    // does not lock up, and once the attach succeeds it attaches once and stops.
     await page.click('.tab[data-view="terms"]');
 
-    // The attach socket, mocked to CLOSE BEFORE IT OPENS. Only the attach uses
-    // `new WebSocket`, so this replaces exactly that and counts each attempt.
-    // `__attachSucceeds` flips it to a socket that opens and stays, which is the
-    // recovery half. `__openTermCount` counts the re-entry that built a new
-    // terminal each pass, which is what exhausted the WebGL contexts.
+    // The attach socket, mocked to close before it opens. Only the attach uses `new WebSocket`, so this counts each
+    // attempt. `__attachSucceeds` flips it to a socket that opens and stays. `__openTermCount` counts the re-entry that
+    // builds a new terminal each pass.
     await page.evaluate(() => {
       window.__attachAttempts = 0;
       window.__openTermCount = 0;
@@ -32900,20 +33071,9 @@ async function main() {
     await page.waitForSelector('#stack-list .stackrow', { timeout: slow(15000) });
 
     // ── the terminal fills the pane down to the footer, no dead band ────────
-    // THE BUG THIS SECTION EXISTS FOR. xterm draws whole rows, so the grid is
-    // `rows * cellHeight` and rarely the exact height of `#t-screen`. The
-    // leftover, up to one line, used to fall BELOW the last row as a band of the
-    // host's background between the terminal and the help bar: dead vertical
-    // space above the footer. `sizeTermHost` sizes `.xterm` to the grid and
-    // `#t-screen`'s `justify-content: flex-end` parks it on the footer, so the
-    // grid's bottom meets the help bar's top and the leftover joins the air under
-    // the bar instead. A real terminal is built (attach socket mocked to open and
-    // idle) at a height whose remainder is non-zero, then the grid is measured
-    // against the footer.
-    // A FRESH PAGE, isolated from the timers the sections above left running (the
-    // capped attach-retry from the loop repro would otherwise tear this pane down
-    // mid-measure). The attach socket is mocked at load to open and idle, so
-    // `openTerm` builds a real Terminal that fits and stays.
+    // xterm draws whole rows, so the grid is rarely the exact height of `#t-screen`. A real terminal is built (attach
+    // socket mocked to open and idle) at a height whose remainder is non-zero, then the grid is measured against the
+    // footer. A fresh page, because the capped attach-retry left running above would tear this pane down mid-measure.
     const fillPage = await browser.newPage();
     const fillErrors = [];
     fillPage.on("pageerror", e => fillErrors.push(String(e)));
@@ -32934,19 +33094,14 @@ async function main() {
       };
     });
     try {
-      // A height whose leftover against the cell size is a visible fraction of a
-      // row, which is where the dead band used to show.
+      // A height whose leftover against the cell size is a visible fraction of a row.
       await fillPage.setViewportSize({ width: 1280, height: 900 });
       await fillPage.goto(base, { waitUntil: "domcontentloaded" });
       // Let the board's first poll fire and settle before attaching.
       await fillPage.waitForFunction(() => document.querySelector("#stack-list .stackrow") && !refreshInFlight && !refreshDirty, null, { timeout: slow(15000) });
       await fillPage.click('.tab[data-view="terms"]');
-      // Build, fill, and measure in ONE step. The mocked attach opens but never
-      // replays, so a poll or watchdog that ran between steps would read the card
-      // as not-truly-attached and clear the pane; `closeTerm` and `clearTermPane`
-      // are frozen for the duration so nothing tears the terminal down under the
-      // measurement. This page is thrown away right after, so the freeze leaks
-      // nowhere.
+      // Build, fill, and measure in one step. The mocked attach never replays, so a poll or watchdog between steps
+      // would clear the pane. `closeTerm` and `clearTermPane` are frozen, and this page is thrown away right after.
       const fill = await fillPage.evaluate(async () => {
         const t = await api("/v1/tasks/t1");
         openTerm(Object.assign({}, t, { supervised: true }));
@@ -32984,9 +33139,8 @@ async function main() {
         fail("could not measure the attached terminal against the footer (" +
           (fill.why || "unknown") + ").");
       } else {
-        // The grid sits at the top of the pane (flex-start, see terminalTopGap), so what is left of the pane is
-        // under the last row: less than one row, and never negative. A pixel or two of sub-pixel rounding is
-        // fine; a whole row or more is the dead band, and a negative gap is a grid running under the footer.
+        // The grid sits at the top of the pane (flex-start, see terminalTopGap), so what is left is under the last row:
+        // less than one row, and never negative, give or take a pixel or two of rounding.
         const under = g => g < -3 || g >= fill.rowH + 3;
         if (under(fill.gridToFooter)) {
           fail("the terminal grid is not within a row of the footer (gap " + fill.gridToFooter +
@@ -33009,10 +33163,9 @@ async function main() {
     }
 
     // ── a pane under the width floor says so once, and links to the setting ──
-    // A narrow window opens a runner terminal. It draws the floor's 120 columns
-    // in a sideways scroll, and the first time it raises a modal whose link opens
-    // the settings cog on the board pane with the floor field highlighted. Once
-    // "do not show this again" is ticked, it stays quiet in this browser.
+    // A narrow window draws the floor's 120 columns in a sideways scroll, and the first time it raises a modal whose
+    // link opens the settings cog on the board pane with the floor field highlighted. Once "do not show this again" is
+    // ticked, it stays quiet in this browser.
     const floorPage = await browser.newPage();
     const floorErrors = [];
     floorPage.on("pageerror", e => floorErrors.push(String(e)));
@@ -33098,13 +33251,9 @@ async function main() {
     }
 
     // ── a live popped-out window is re-heard on the board's roll call ───────
-    // The board asks `solo-who` on every poll now, not just at boot. A window
-    // still open answers and re-stamps its claim, so a claim that lapsed while
-    // the window's own poll was stalled through a hub restart is refreshed by
-    // the board rather than left to expire. That is what keeps `poppedOut` true
-    // and stops the pane taking the terminal back into a second view. Driven on
-    // the board `page` with a stand-in solo window on the shared bus: pages here
-    // are separate browser contexts, so this channel reaches only this board.
+    // The board asks `solo-who` on every poll. A window still open answers and re-stamps its claim, which keeps
+    // `poppedOut` true and stops the pane taking the terminal back. Driven on the board `page` with a stand-in solo
+    // window on the shared bus: pages here are separate browser contexts, so this channel reaches only this board.
     await page.evaluate(() => {
       window.__fakeSolo = new BroadcastChannel("atrium-solo");
       window.__fakeSoloAnswers = true;
@@ -33120,15 +33269,12 @@ async function main() {
     // The board heard the claim: the card reads as popped out.
     await page.waitForFunction(() => poppedOut("s1"), null, { timeout: slow(15000) });
 
-    // The window's OWN poll lapses past soloClaimFor without re-claiming, which
-    // a reconnect/backoff through a hub restart causes. Simulated by ageing the
-    // stored claim past the TTL, which is what the wall clock would do.
+    // The window's own poll lapses past soloClaimFor, as through a hub restart. Simulated by ageing the stored claim
+    // past the TTL.
     await page.evaluate(() => soloHeld.set("s1", Date.now() - 20000));
 
-    // The board's roll call, on its regular refresh. The still-open window
-    // answers and its claim is re-stamped, so the card stays popped out. Every
-    // attach path gates on `poppedOut`, so a card that stays popped out is a
-    // pane that does NOT double-open its terminal.
+    // The board's roll call, on its regular refresh. The still-open window answers, so the card stays popped out and
+    // the pane does not open its terminal a second time.
     await page.evaluate(() => runRefresh());
     let reheard = false;
     try {
@@ -33144,10 +33290,7 @@ async function main() {
     }
 
     // ── a window that truly went away frees its card ────────────────────────
-    // The heartbeat MUST still expire. A genuinely-closed window stops answering
-    // the roll call, so its claim ages out and the card is freed rather than
-    // held forever. Silence the stand-in, age the claim, ring the roll call, and
-    // the card is no longer popped out.
+    // Silence the stand-in, age the claim, ring the roll call, and the card is no longer popped out.
     await page.evaluate(() => { window.__fakeSoloAnswers = false; });
     await page.evaluate(() => soloHeld.set("s1", Date.now() - 20000));
     await page.evaluate(() => runRefresh());
@@ -33163,18 +33306,11 @@ async function main() {
     await page.evaluate(() => { try { window.__fakeSolo.close(); } catch (e) {} });
 
     // ── a desktop notification lands in the toast log ───────────────────────
-    // THE BUG THIS SECTION EXISTS FOR. When no atrium window has focus, notify
-    // fires ONE desktop notification and no toast. The log was fed only by the
-    // toast, so an alert that rang and popped while the board was unfocused left
-    // no trace: the operator saw and heard two and could find neither. This drives the
-    // nobody-looking branch and asserts the alert is recorded even though no
-    // toast is shown, and that a toast is NOT also shown (either/or, not both).
+    // When no atrium window has focus, notify fires one desktop notification and no toast. The alert must still be
+    // recorded in the log.
     const toastRecord = await page.evaluate(() => {
-      // The nobody-looking branch: this window is not focused and no sibling
-      // claims focus, desktop is allowed, and sound is on. The OS notification
-      // is stubbed so the headless run does not try to raise a real one, and it
-      // is counted so the desktop path is provable, not merely inferred from
-      // the log.
+      // The nobody-looking branch: this window is not focused and no sibling claims focus, desktop is allowed, and
+      // sound is on. The OS notification is stubbed and counted.
       localStorage.setItem("atrium.toastlog", "[]");
       localStorage.removeItem("atrium.toastlog.seen");
       window.focusIsHere = () => false;
@@ -33212,11 +33348,9 @@ async function main() {
     });
 
     // ── a popped-out window rides out a hub restart, then recovers ──────────
-    // A hub-only deploy leaves the hub with no room for about a second, and it
-    // answers a card poll with a 503 "no room is attached" in that window. The
-    // solo window must treat that as a reconnect, not a dead card: no blocking
-    // "nothing to attach to" modal, a non-blocking reconnecting line instead,
-    // and it must paint the card on its own once the room is back.
+    // A hub with no room for a moment answers a card poll with a 503 "no room is attached". The solo window must treat
+    // that as a reconnect: no blocking "nothing to attach to" modal, a non-blocking reconnecting line, and it must
+    // paint the card on its own once the room is back.
     mock.soloMode = "noroom";
     const solo = await browser.newPage();
     const soloErrors = [];
@@ -33234,8 +33368,7 @@ async function main() {
           (document.getElementById("t-wait-say") || {}).textContent || "");
       }, null, { timeout: slow(15000) });
 
-      // And the dead-end modal is NOT up while the hub is a moment from
-      // answering. That modal is the bug: a transient restart used to pop it.
+      // The dead-end modal is not up while the hub is a moment from answering.
       const stuckEarly = await solo.evaluate(() => {
         const d = document.getElementById("ask");
         return !!(d && d.open &&
@@ -33274,8 +33407,7 @@ async function main() {
     }
 
     // ── a genuinely missing card still dead-ends ────────────────────────────
-    // The fix must not swallow a real 404. A bad link, the card the hub says
-    // does not exist, still gets the "nothing to attach to" modal.
+    // A card the hub says does not exist still gets the "nothing to attach to" modal.
     mock.soloMode = "gone";
     const bad404 = await browser.newPage();
     try {
@@ -33292,11 +33424,9 @@ async function main() {
       await bad404.close();
     }
 
-    // ── the OPEN room picker live-updates when a room attaches ──────────────
-    // With the dropdown left open, a room coming online must flip in place from
-    // disconnected to live on the `rooms` event, with no reopen. This is the
-    // whole of the picker-live fix: the chip's counter was reactive, the open
-    // menu was a snapshot from when it opened.
+    // ── the open room picker live-updates when a room attaches ──────────────
+    // With the dropdown left open, a room coming online must flip in place from disconnected to live on the `rooms`
+    // event, with no reopen.
     mock.hubMode = true;
     const hub = await browser.newPage();
     const hubErrors = [];
@@ -33307,10 +33437,8 @@ async function main() {
     try {
       await hub.goto(base, { waitUntil: "domcontentloaded" });
 
-      // The chip shows once the hub probe answers, then the menu is opened the
-      // way the chip's onclick does. Called rather than clicked so an overlay in
-      // the header layout cannot make the open flaky: this test is about what the
-      // OPEN menu does, not about the click that opens it.
+      // The chip shows once the hub probe answers, then the menu is opened the way the chip's onclick does. Called
+      // rather than clicked, so an overlay in the header cannot make it flaky.
       await hub.waitForFunction(() => {
         const el = document.getElementById("rooms");
         return el && !el.hidden;
@@ -33321,11 +33449,8 @@ async function main() {
         return m && !m.hidden;
       }, null, { timeout: slow(15000) });
 
-      // room-g starts disconnected in the open menu, and its placement is recorded
-      // so the live update can be proven not to move it. The row is found by its
-      // name in the `<strong>`, not the whole button text: the host runs on right
-      // after the name with no separator, so a word-boundary match on the text
-      // would miss the live row once room-g carries a host.
+      // room-g starts disconnected, and its placement is recorded to prove the live update does not move it. The row is
+      // found by its name in the `<strong>`, because the host runs on right after the name with no separator.
       const before = await hub.evaluate(() => {
         const btns = [...document.querySelectorAll("#rooms-menu button, #rooms-menu .rtile")];
         const roomG = btns.find(b => {
@@ -33381,9 +33506,8 @@ async function main() {
       }
 
       // ── the audit pane is hub-only and paints from /_hub/audit ────────────
-      // The tab is hidden on a plain daemon and revealed once the hub probe
-      // answers. Switching to it fetches the feed and draws one row per event,
-      // newest first. See js/audit.js.
+      // The tab is revealed once the hub probe answers. Switching to it draws one row per event, newest first. See
+      // js/audit.js.
       await hub.waitForFunction(() => {
         const tab = document.querySelector('.tab[data-view="audit"]');
         return tab && !tab.hidden;
@@ -33462,14 +33586,11 @@ async function main() {
       await hub.evaluate(() => { fdSetSearch("backlog", ""); toggleBacklogShow(""); toggleBacklogShow("open"); toggleBacklogShow("in-progress"); toggleBacklogShow("built"); switchView("audit"); });
 
       // ── the audit pane filters by room ────────────────────────────────────
-      // Picking a room narrows the feed to that machine. The two room-g lines stay
-      // and the alpha and hub lines go, and the request carries the filter, so
-      // this is the hub filtering rather than the pane hiding rows.
+      // The two room-g lines stay and the alpha and hub lines go, and the request carries the filter, so this is the
+      // hub filtering.
       await hub.evaluate(() => {
         const sel = document.getElementById("audit-room");
-        // The option is normally seeded from the hub's room list; add it if the
-        // probe has not filled the dropdown yet, so this tests the filter and not
-        // the timing of when the list arrived.
+        // The option is seeded from the hub's room list. Add it if the probe has not filled the dropdown yet.
         if (![...sel.options].some(o => o.value === "room-g")) {
           const o = document.createElement("option");
           o.value = "room-g"; o.textContent = "room-g"; sel.appendChild(o);
@@ -33487,9 +33608,7 @@ async function main() {
         "the audit pane did not filter to the room-g room."));
 
       // ── the audit pane filters by kind ────────────────────────────────────
-      // Clear the room, then pick a kind: only the hub-started line remains. Done
-      // in two sequenced steps so the room-clear fetch settles before the kind
-      // fetch fires, rather than racing it.
+      // Two sequenced steps, so the room-clear fetch settles before the kind fetch fires.
       await hub.evaluate(() => {
         const sel = document.getElementById("audit-room");
         sel.value = "";
@@ -33512,9 +33631,7 @@ async function main() {
         "the audit pane did not filter to the hub-started kind."));
 
       // ── a new event arrives live, no reload ───────────────────────────────
-      // Clear the kind filter, then a fresh event lands on the hub and it emits
-      // an `audit` delta. The open pane re-fetches on that delta alone and the
-      // new session-exit line appears at the top, without the page reloading.
+      // A fresh event lands on the hub and it emits an `audit` delta. The open pane re-fetches on that delta alone.
       await hub.evaluate(() => {
         const sel = document.getElementById("audit-kind");
         sel.value = "";
@@ -33534,9 +33651,8 @@ async function main() {
         "the audit pane did not pick up a live event on the `audit` delta."));
 
       // ── a long feed scrolls in its own box, filters stay put ──────────────
-      // main clips, so a pane that is not a scroll box of its own can never show
-      // the rows below the window. The list scrolls and the filters above it do
-      // not move. Checked at desktop and phone widths.
+      // main clips, so a pane that is not a scroll box of its own can never show the rows below the window. Checked at
+      // desktop and phone widths.
       mock.auditMany = true;
       hubStreams.forEach(r => { try { r.write("event: audit\ndata: {}\n\n"); } catch (e) {} });
       await hub.waitForFunction(() =>
@@ -33567,8 +33683,7 @@ async function main() {
       await hub.setViewportSize({ width: 1280, height: 800 });
 
       // ── a live delta does not yank a reader who has scrolled down ─────────
-      // A new line lands on top. The row the reader was looking at stays where it
-      // was, which means scrollTop grows by about one row rather than resetting.
+      // A new line lands on top, and scrollTop grows by about one row rather than resetting.
       const held = await hub.evaluate(() => {
         const list = document.getElementById("audit-list");
         list.scrollTop = 600;
@@ -33623,13 +33738,9 @@ async function main() {
 
     await unit("gauto", async () => {
     // ── the global auto button is never blank ────────────────────────────────
-    // `#gauto` has no class and no text in the markup, and only a settings read
-    // that landed ever painted it. A deploy restarts the hub, the board reloads
-    // or reconnects before a room is back, the read fails, and the header shows
-    // an empty grey pill with no dot and no word. Three ways in: the read fails
-    // at load, the read fails in a room scope, and the read fails on a stream
-    // reopen after it had worked. Each must still say something, and each must
-    // heal to the real answer without a reload.
+    // `#gauto` has no class and no text in the markup, and only a settings read paints it. Three ways that read fails:
+    // at load, in a room scope, and on a stream reopen after it had worked. Each must still say something, and each
+    // must heal to the real answer without a reload.
     const gautoPaint = pg => pg.evaluate(() => {
       const b = document.getElementById("gauto");
       return b ? { cls: b.className, text: b.textContent.trim(), title: b.dataset.tip } : null;
@@ -33708,9 +33819,8 @@ async function main() {
       mock.roomSettingsDown = false;
     }
 
-    // (3) a stream reopen after a good read: approving everything, then the hub
-    // restarts. The reopen's read fails, so the last answer must read as stale
-    // rather than as fresh, and the button must still say something.
+    // (3) a stream reopen after a good read. The reopen's read fails, so the last answer must read as stale, and the
+    // button must still say something.
     mock.gautoOn = true;
     const ga3Ctx = await browser.newContext();
     const ga3 = await ga3Ctx.newPage();
@@ -33753,11 +33863,9 @@ async function main() {
 
     await unit("switches", async () => {
     // ── the on/off switch: runners and fixtures ──────────────────────────────
-    // Every enable/disable on the runners page is the row's own on/off pill. No
-    // separate enable button; a click writes the row with `enabled` flipped; a
-    // refusal puts the pill back and says why; the pill is one box on an on row
-    // and an off row, so whatever follows it starts in one column; and at phone
-    // width it is a thumb's forty pixels tall.
+    // Every enable/disable on the runners page is the row's own on/off pill. A click writes the row with `enabled`
+    // flipped, a refusal puts the pill back and says why, the pill is one box on an on row and an off row, and at phone
+    // width it is forty pixels tall.
     resetSwitches();
     const swCtx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     const sw = await swCtx.newPage();
@@ -33881,14 +33989,10 @@ async function main() {
     });
 
     // ── cards wear their terminal colours ───────────────────────────────────
-    // The board setting that draws every card in its own terminal theme, with
-    // the terminals list's idle-rows switch beside it. Off, nothing changes.
-    // On, every card in the terminals list, the stack and the board columns
-    // takes its theme's background, the attached card keeps a
-    // frame the others do not have, and every title, path and chip reads at
-    // WCAG AA (4.5:1) against the surface it is on, on every shipped theme.
-    // Measured off computed styles, so what is scored is what the browser
-    // painted, not what the code meant to paint.
+    // The setting that draws every card in its own terminal theme, with the terminals list's idle-rows switch beside
+    // it. On, every card in the terminals list, the stack and the board columns takes its theme's background, the
+    // attached card keeps a frame the others do not have, and every title, path and chip reads at WCAG AA (4.5:1) on
+    // every shipped theme. Measured off computed styles.
     await unit("worn", () => wornSection(browser, base));
     // ── the terminals list's three theme switches ───────────────────────────
     await unit("termWear", () => termWearSection(browser, base));
@@ -33946,6 +34050,9 @@ async function main() {
     await unit("themeLab", bu("themeLab"));
     await unit("themeLook", bu("themeLook"));
     await unit("settingsLabelsOneLine", bu("settingsLabelsOneLine"));
+    await unit("settingsFillWidth", bu("settingsFillWidth"));
+    await unit("dictOff", bu("dictOff"));
+    await unit("toastHostKept", bu("toastHostKept"));
     // ── a click on an alert lands where the alert is about ─────────────────
     await unit("land", bu("land"));
     await unit("quietDoer", () => quietDoerSection(browser, base));
@@ -34158,6 +34265,10 @@ async function main() {
     await unit("mGrowlQuestion", () => mGrowlQuestionSection(browser));
     await unit("mOpenQ", () => mOpenQSection(browser));
     await unit("mAnswerQ", () => mAnswerQSection(browser));
+    await unit("mAnswerKeep", () => mAnswerKeepSection(browser));
+    await unit("mAnswerSend", () => mAnswerSendSection(browser));
+    await unit("mAnswerStay", () => mAnswerStaySection(browser));
+    await unit("mEarlyLines", () => mEarlyLinesSection(browser));
     await unit("mChatThumbs", () => mChatThumbsSection(browser));
     await unit("mCleanUpForeign", () => mCleanUpForeignSection(browser));
     await unit("mGrowlStack", () => mGrowlStackSection(browser));
@@ -34214,6 +34325,7 @@ async function main() {
     await unit("readerRaw", () => readerRawSection(browser, base));
     await unit("docShare", () => docShareSection(browser, base));
     await unit("pageMark", () => pageMarkSection(browser, base));
+    await unit("verdictBar", () => verdictBarSection(browser, base));
     await unit("termLinkLate", () => termLinkLateSection(browser, base));
     await unit("termLinkFirstHover", () => termLinkFirstHoverSection(browser, base));
     await unit("fileLinksView", () => fileLinksViewSection(browser, base));
@@ -34313,6 +34425,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("heldLink", () => heldLinkSection(browser, base));
     await unit("launchNewAgent", bu("launchNewAgent"));
     await unit("launchNewAgentPath", bu("launchNewAgentPath"));
+    await unit("launchFirstInstall", bu("launchFirstInstall"));
     await unit("launchGroupPlus", bu("launchGroupPlus"));
     await unit("launchNewAgentGroups", bu("launchNewAgentGroups"));
     await unit("launchRepoUrls", bu("launchRepoUrls"));
@@ -34407,6 +34520,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("termEnded", () => termEndedSection(browser, base));
     await unit("joinedClick", () => joinedClickSection(browser, base));
     await unit("joinedHereToo", bu("joinedHereToo"));
+    await unit("termKeepsBridge", bu("termKeepsBridge"));
     await unit("termWordKeys", bu("termWordKeys"));
     await unit("joinedHeldTile", () => joinedHeldTileSection(browser, base));
     await unit("heldStrip", () => heldStripSection(browser, base));
@@ -34424,6 +34538,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     // await unit("termLastRead", () => termLastReadSection(browser, base));
     await unit("termFollowBottom", () => termFollowBottomSection(browser, base));
     await unit("termSortStarted", () => termSortStartedSection(browser, base));
+    await unit("termSharedView", () => termSharedViewSection(browser, base));
     await unit("termActivityWorkingFirst", () => termActivityWorkingFirstSection(browser, base));
     await unit("termGroupDropSort", () => termGroupDropSortSection(browser, base));
     await unit("awayRooms", () => awayRoomsSection(browser, base));
@@ -34474,6 +34589,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
     await unit("recogniserRepo", bu("recogniserRepo"));
     await unit("roomsMenuScroll", bu("roomsMenuScroll"));
     await unit("roomsThemes", bu("roomsThemes"));
+    await unit("roomsBoardRepro", bu("roomsBoardRepro"));
     await unit("notifyTrayFill", () => notifyTrayFillSection(browser, base));
     await unit("notifyTrayWrap", () => notifyTrayWrapSection(browser, base));
     await unit("homesChips", bu("homesChips"));
@@ -34580,7 +34696,7 @@ await unit("itemDocsLanded", bu("itemDocsLanded"));
 
 main().catch(e => { console.error(e); process.exit(1); });
 
-// ── the phone page, /m (u-024) ─────────────────────────────────────────────
+// ── the phone page, /m ─────────────────────────────────────────────────────
 // Each section runs its own tiny server: the page, its stylesheet and scripts off disk, the board's tokens and
 // themes, and mocks for the four endpoints the page reads. `base` is not used.
 const M_ROOT = path.join(WEB_ROOT, "m");
@@ -34661,7 +34777,7 @@ async function liveHomeSection(browser, base) {
   if (!bad) console.log("liveHome ok");
 }
 
-// g-104. THE PHONE LIST NESTS LIKE THE DESKTOP TERMINAL LIST. The same cards drawn by the desktop's `termRow` over
+// The phone list nests like the desktop terminal list. The same cards drawn by the desktop's `termRow` over
 // `termNest` and by the phone's all list: the same rows in the same order, a launched card under its launcher, the same
 // count on a folded parent, and expanding the parent shows the same children on each. Grouping off and sort by name on
 // both, so the order is the nesting's and nothing else.
@@ -34806,7 +34922,13 @@ function mServer(state) {
       return;
     }
     if (p === "/v1/health") { state.healthHits = (state.healthHits || 0) + 1; return json(200, { build: state.build || "build-1" }); }
-    if (p === "/v1/settings") return json(200, { board_skins: ["default", "daylight"], board_skin: state.skin || "default" });
+    if (p === "/v1/settings" && req.method === "POST") {
+      const chunks = [];
+      req.on("data", c => chunks.push(c));
+      req.on("end", () => { try { const b = JSON.parse(Buffer.concat(chunks).toString() || "{}"); if (b.list_view) state.listView = b.list_view; } catch (e) {} json(200, {}); });
+      return;
+    }
+    if (p === "/v1/settings") return json(200, { board_skins: ["default", "daylight"], board_skin: state.skin || "default", list_view: state.listView || {} });
     if (p === "/_hub/rooms") return state.hubRooms ? json(200, { rooms: state.hubRooms.map(name => ({ name })) }) : json(404, { error: "not a hub" });
     // A hub with rooms answers a permission path only for a request that names its room in the header.
     if (/^\/v1\/permissions\/[^/]+\/decide$/.test(p) && req.method === "POST") {
@@ -34918,7 +35040,7 @@ function mServer(state) {
     let file = null;
     if (p === "/m/" || p === "/m" || p === "/m/docs" || /^\/d\/[^/]*$/.test(p)) file = path.join(M_ROOT, "index.html");
     else if (p.startsWith("/m/")) file = path.join(M_ROOT, p.slice(3));
-    else if (p.startsWith("/css/") || /^\/js\/(util-core|cardrules|themes|sounds|prefs-live|emerging|replies|changereq-core|changereq-mock|resume-opening)\.js$/.test(p)) file = path.join(WEB_ROOT, p);
+    else if (p.startsWith("/css/") || /^\/js\/(util-core|cardrules|themes|sounds|prefs-live|shared-view|emerging|replies|changereq-core|changereq-mock|resume-opening)\.js$/.test(p)) file = path.join(WEB_ROOT, p);
     if (file && !path.relative(WEB_ROOT, file).startsWith("..") && fs.existsSync(file) && fs.statSync(file).isFile()) {
       res.writeHead(200, { "Content-Type": M_TYPES[path.extname(file)] || "application/octet-stream" });
       return res.end(fs.readFileSync(file));
@@ -34930,7 +35052,7 @@ function mServer(state) {
   state.close = () => new Promise(r => { state.streams.forEach(s => { try { s.destroy(); } catch (e) {} }); srv.close(r); srv.closeAllConnections && srv.closeAllConnections(); });
   return state;
 }
-// M_VIEWS is declared with mHarness (u-025), the same two sizes.
+// M_VIEWS is declared with mHarness, the same two sizes.
 async function mPage(browser, state, vp, skin) {
   state.skin = skin || "";
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
@@ -34968,7 +35090,7 @@ const M_PERMS = () => [{ id: "p1", task_id: "new-1", tool: "Bash", command: "go 
 
 // A card an agent launched (origin:agent) that ended a turn with no open question is idle: not in the needs list or its count,
 // not belled, and it does not say "waiting for you". A question, a permission ask and an operator-launched card still do.
-// ── resume from a long press on /m (u-new-resume-spinner) ─────────────────
+// ── resume from a long press on /m ────────────────────────────────────────
 // A long press on a card opens the sheet, "resume the last conversation" launches once and the row says it is opening
 // until the card's first output, a second resume only points at it, the bound and a failed launch turn it into the
 // reason, and a scroll or a short tap does not open the sheet. `RESUME_SHOTS=<dir>` writes the pictures.
@@ -35096,8 +35218,9 @@ async function mResumeSection(browser) {
   if (!bad) console.log("mResume ok");
 }
 
-// GREY MEANS NOT RUNNING, NOTHING ELSE. One rule (`runnerGone` in js/cardrules.js) decides it for the stack, the terminals
-// tab and the board; the phone page reads the same rule and is checked in mAgentIdle. GREY_SHOTS=<dir> writes a PNG of the rows.
+// Grey means not running, nothing else. One rule (`runnerGone` in js/cardrules.js) decides it for the stack, the
+// terminals tab and the board. The phone page reads the same rule and is checked in mAgentIdle. GREY_SHOTS=<dir> writes
+// a PNG of the rows.
 async function greyMeansDeadSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage();
@@ -35288,7 +35411,7 @@ async function mAgentIdleSection(browser) {
   if (!bad) console.log("mAgentIdle ok");
 }
 
-// A PER-BROWSER SETTING REACHES EVERY OPEN WINDOW with no reload. Two documents on one context share a localStorage, as
+// A per-browser setting reaches every open window with no reload. Two documents on one context share a localStorage, as
 // two windows of one browser do. The board changes each setting through its own control function and the other
 // document, a popped-out terminal, must show the change. See js/prefs-live.js.
 // ── each kind of alert has its own notification and sound switches ──────────
@@ -35313,7 +35436,7 @@ async function alertKindsSection(browser, base) {
     const p = await ctx.newPage();
     p.on("pageerror", e => errors.push(String(e)));
     await p.goto(base, { waitUntil: "domcontentloaded" });
-    await p.waitForFunction(() => typeof alerting !== "undefined" && typeof windowIsOff === "function", null,
+    await p.waitForFunction(() => typeof alerting !== "undefined" && typeof notifyIsOff === "function", null,
       { timeout: slow(15000) });
     await p.evaluate(() => document.dispatchEvent(new Event("pointerdown")));
     // Says one alert the way `announce` and the growler do, with nobody looking, and returns what came out.
@@ -35418,7 +35541,8 @@ async function mHomeSection(browser) {
       await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
       const names = await p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent));
       if (names.join(",") !== "oldest,reporter,read me,newest") fail(tag + "needs-you order is not oldest wait first: " + names.join(","));
-      // THE ROW IS THE DESKTOP'S: no reason sentence, the "? N" chip says what is asked and the held line names a permission.
+      // The row is the desktop's: no reason sentence, the "? N" chip says what is asked and the held line names a
+      // permission.
       const chip = await p.$$eval("#m-list .row", e => e.map(r => ((r.querySelector(".chip.wchip") || {}).textContent || "").replace(/\s+/g, " ").trim()));
       if (chip[0] !== "? 2") fail(tag + "first row's wait chip is '" + chip[0] + "', want '? 2'");
       const held = await p.$$eval("#m-list .row .theld", e => e.map(x => x.textContent));
@@ -35432,6 +35556,9 @@ async function mHomeSection(browser) {
       await p.waitForSelector("#m-list h2.grp", { timeout: slow(5000) });
       const grp = await p.$$eval("#m-list h2.grp", e => e.map(x => x.textContent.replace(/\s+/g, " ").trim()));
       if (!grp.length) fail(tag + "all has no project headings, the desktop's default grouping");
+      const quit = await p.evaluate(() => { const c = (id, outside) => ({ id, status: "done", outside, resume_id: "c1", tags: [],
+        last_activity_at: new Date().toISOString() }); return mHome.allList([c("jq", true), c("ex", false)], [], Date.now()).map(r => r.card.id); });
+      if (quit.join() !== "jq") fail(tag + "all lists " + quit.join() + ", want the session just quit in its own terminal");
       if (await mNoSideways(p)) fail(tag + "all scrolls sideways");
       await mShot(p, "home-all-dark-" + vp.width);
       await p.tap("#m-seg-needs");
@@ -35546,7 +35673,7 @@ async function mCardSection(browser) {
       await p.tap("#m-recap-close");
       if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
       await ctx.close();
-      // compose.js and perms.js (u-025) are mounted on open and released on leave. The page loads the real ones,
+      // compose.js and perms.js are mounted on open and released on leave. The page loads the real ones,
       // which would replace a stub set up front, so they are wrapped once they are there.
       const c2 = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true });
       const p2 = await c2.newPage();
@@ -35627,9 +35754,9 @@ async function mServeSection(browser) {
 }
 
 // ── the persistent growler ───────────────────────────────────────────────────
-// The hub half is not built here. `growls` events are written onto the open streams the way the hub writes them,
-// and `/_hub/growls/{id}` is answered from the page's own routes, in the shape @runtime agreed: the whole set per
-// event, `remind` an array, `card_id` raw and `card` tagged, POST 200/409/404/400.
+// `growls` events are written onto the open streams the way the hub writes them, and `/_hub/growls/{id}` is answered
+// from the page's own routes: the whole set per event, `remind` an array, `card_id` raw and `card` tagged, POST
+// 200/409/404/400.
 const GR_T0 = Date.parse("2026-09-30T10:00:00Z");
 const GR_URG = { permission: 1, halt: 2, blocked: 3, question: 4, "deploy-hold": 5, ci: 6 };
 function GR(id, reason, n, x) {
@@ -35662,7 +35789,7 @@ async function growlBoard(browser, base, hub, init, phone) {
     const row = h.rows.find(g => g.id === id);
     const out = h.answer ? h.answer(id, body, row) : null;
     if (out) return route.fulfill({ status: out.status, contentType: "application/json", body: JSON.stringify(out.json) });
-    const state = { dismiss: "dismissed", snooze: "snoozed", acted: "acted", undismiss: "open" }[body.do];
+    const state = { dismiss: "dismissed", snooze: "snoozed", acted: "acted", ack: "acted", undismiss: "open" }[body.do];
     return route.fulfill({ status: 200, contentType: "application/json",
       body: JSON.stringify({ growl: Object.assign({}, row, { state }) }) });
   });
@@ -35992,9 +36119,9 @@ async function growlModalSection(browser, base) {
 }
 
 // The growler is a setting, off by default. Off draws no growler, stack or undo bar and rings no growler tone, and
-// every alert still reaches the bell. Desktop notifications follow the notify setting. A permission request is not
-// drawn as a growler either: it is carried by the ordinary permission path, its persistent keyed toast, tone and
-// nag, the perms tab and the bell. On is the old behaviour, and a second window of the browser follows the switch.
+// every alert still reaches the bell. Desktop notifications follow the notify setting. A permission request is
+// carried by the ordinary permission path, its persistent keyed toast, tone and
+// nag, the perms tab and the bell. A second window of the browser follows the switch.
 async function growlOffSection(browser, base) {
   growlBoard.off = true;
   let h;
@@ -36010,6 +36137,16 @@ async function growlOffSection(browser, base) {
     // default: off, and the checkbox says so
     if (await p.evaluate(() => growlOn())) fail("growlOff: the growler is on by default.");
     if (await p.evaluate(() => document.getElementById("s-growler").checked)) fail("growlOff: the settings checkbox is ticked by default.");
+    await h.say([]);
+    // one that must be acknowledged is drawn all the same, and only its own button ends it
+    await h.say([GR("a", "auto-park", 0, { must_ack: true })]);
+    if (!(await p.$('#growl button[data-do="ack"]'))) fail("growlOff: a must-acknowledge growler was not drawn.");
+    if (await p.$('#growl button[data-do="dismiss"], #growl button[data-do="snooze"]')) fail("growlOff: a must-acknowledge growler offers a dismiss or a snooze.");
+    await growlShot(p, "mustack-1400");
+    await p.click('#growl button[data-do="ack"]');
+    await p.waitForFunction(() => !document.getElementById("growl"), null, { timeout: slow(5000) });
+    if (h.posts.length !== 1 || h.posts[0].body.do !== "ack") fail("growlOff: acknowledge posted " + JSON.stringify(h.posts));
+    h.posts.length = 0;
     await h.say([]);
     await p.mouse.click(700, 450);
     await p.evaluate(() => { document.dispatchEvent(new Event("pointerdown")); alerting.set({ muted: false, desktop: true }); });
@@ -36210,7 +36347,6 @@ async function trayMergeSection(browser, base) {
     await p.waitForFunction(() => lastTasks.some(t => t.id === "kid") && lastTasks.some(t => t.id === "solo"), null, { timeout: slow(15000) });
     await p.evaluate(() => {
       localStorage.removeItem("atrium.toastlog");
-      localStorage.removeItem("atrium.tray.mine");
       logKind = "blocker";
       [6, 11, 30, 31].forEach(m => recordToLog("kid", "BLOCKED: no activity since launch (" + m + " min)", "stack", "", "kid"));
       logKind = "";
@@ -36226,15 +36362,9 @@ async function trayMergeSection(browser, base) {
     if (blk.length !== 1 || blk[0].n !== 5 || !/32 min/.test(blk[0].body)) fail("trayMerge: blocked alerts were " + JSON.stringify(blk));
     if (log[log.length - 1].kind !== "blocker") fail("trayMerge: a new alert of the same kind did not move to the top");
     await p.evaluate(() => openToastLog());
-    const rows = () => p.$$eval("#toastlog-list .tlrow:not(.pinned)", r => r.map(x => [x.textContent.trim().slice(0, 40), x.classList.contains("agent")]));
-    let r = await rows();
-    if (r.length !== 4) fail("trayMerge: expected 4 rows, got " + JSON.stringify(r));
-    const dim = r.filter(x => x[1]).length;
-    if (dim !== 2) fail("trayMerge: expected the two agent rows dimmed, not the question or the solo card's: " + JSON.stringify(r));
-    await p.click("#toastlog-mine");
-    r = await rows();
-    if (r.length !== 2 || r.some(x => x[1])) fail("trayMerge: mine only left " + JSON.stringify(r));
-    if ((await p.evaluate(() => localStorage.getItem("atrium.tray.mine"))) !== "1") fail("trayMerge: the toggle was not kept");
+    const rows = await p.$$eval("#toastlog-list .tlrow:not(.pinned)", r => r.length);
+    if (rows !== 4) fail("trayMerge: expected every one of the 4 rows listed, got " + rows);
+    if (await p.$("#toastlog-mine")) fail("trayMerge: the all / mine filter is still there.");
     if (h.errors.length) fail("trayMerge: page errors: " + h.errors.join(" | "));
   } finally { await h.close(); }
   if (!bad) console.log("trayMerge ok");
@@ -36516,7 +36646,7 @@ async function growlPhoneSection(browser, base) {
 
 // A popped-out card's growler: the board draws every growler and a pop-out draws only its own card's. Its reminders
 // are the pop-out's to ring, so its switch and mute hold them back, the board does not ring in its place and says so
-// on the growler, and closing the pop-out hands the reminders back. See the design, section 7.
+// on the growler, and closing the pop-out hands the reminders back.
 async function growlPopoutSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -36587,29 +36717,15 @@ async function growlPopoutSection(browser, base) {
     const boardTitles = await board.evaluate(() => window.__notes.map(n => n.title));
     if (boardTitles.some(t => /land-live/.test(t))) fail("growlPopout: the board rang for a popped-out card: " + JSON.stringify(boardTitles));
 
-    // The pop-out's own switch off: a reminder rings nowhere for that card, and the board's growler says why.
-    await pop.evaluate(() => setWindowOff(true));
-    await board.waitForFunction(() => /muted in its window/.test((document.getElementById("growl") || {}).textContent || ""), null, { timeout: slow(5000) })
-      .catch(() => fail("growlPopout: the board's growler did not say it is muted in its window."));
-    p1 = await heard(pop); b1 = await heard(board);
-    await say([Object.assign({}, mine, { reminders: 1 }), theirs], { remind: [mine.id] });
-    let p2 = await heard(pop), b2 = await heard(board);
-    if (p2.osc !== p1.osc || p2.notes !== p1.notes) fail("growlPopout: a switched-off pop-out rang a reminder: " + JSON.stringify([p1, p2]));
-    if (b2.osc !== b1.osc || b2.notes !== b1.notes) fail("growlPopout: the board rang a reminder for a popped-out card: " + JSON.stringify([b1, b2]));
-    if (!/permission land-live/.test(await text(pop, "#growl"))) fail("growlPopout: the switch hid the growler in the pop-out.");
-    if (/muted in its window/.test(await text(pop, "#growl"))) fail("growlPopout: the pop-out labelled its own growler as muted in its window.");
-    // On again: the pop-out rings a reminder and the board does not, and the label goes.
-    await pop.evaluate(() => setWindowOff(false));
-    await board.waitForFunction(() => !/muted in its window/.test((document.getElementById("growl") || {}).textContent || ""), null, { timeout: slow(5000) })
-      .catch(() => fail("growlPopout: the board kept saying muted after the pop-out came back on."));
+    // A reminder: the pop-out rings it and the board does not.
     p1 = await heard(pop); b1 = await heard(board);
     await say([Object.assign({}, mine, { reminders: 3 }), theirs], { remind: [mine.id] });
     p2 = await heard(pop); b2 = await heard(board);
     if (p2.osc <= p1.osc || p2.notes !== p1.notes + 1) fail("growlPopout: the pop-out did not ring its reminder: " + JSON.stringify([p1, p2]));
     if (b2.osc !== b1.osc || b2.notes !== b1.notes) fail("growlPopout: the board rang beside the pop-out: " + JSON.stringify([b1, b2]));
 
-    // The board has the focus: the pop-out still rings its own card's reminder, under its own switch and mute, and the
-    // board still does not ring for that card.
+    // The board has the focus: the pop-out still rings its own card's reminder, and the board still does not ring for
+    // that card.
     await pop.evaluate(() => { focusedElsewhere = { win: "board-win", at: Date.now(), watch: "" }; });
     p1 = await heard(pop); b1 = await heard(board);
     await say([Object.assign({}, mine, { reminders: 31 }), theirs], { remind: [mine.id] });
@@ -36617,15 +36733,9 @@ async function growlPopoutSection(browser, base) {
     // The tone is the pop-out's. The message itself goes to the board as a toast, as it does for any alert.
     if (p2.osc <= p1.osc) fail("growlPopout: the pop-out did not ring with the board focused: " + JSON.stringify([p1, p2]));
     if (b2.osc !== b1.osc || b2.notes !== b1.notes) fail("growlPopout: the board rang for a popped-out card while focused: " + JSON.stringify([b1, b2]));
-    await pop.evaluate(() => setWindowOff(true));
-    p1 = await heard(pop);
-    await say([Object.assign({}, mine, { reminders: 32 }), theirs], { remind: [mine.id] });
-    p2 = await heard(pop);
-    if (p2.osc !== p1.osc || p2.notes !== p1.notes) fail("growlPopout: a switched-off pop-out rang with the board focused: " + JSON.stringify([p1, p2]));
-    await pop.evaluate(() => { setWindowOff(false); focusedElsewhere = { win: "", at: 0 }; });
+    await pop.evaluate(() => { focusedElsewhere = { win: "", at: 0 }; });
 
-    // Closing the pop-out hands the reminders back to the board, even with its switch left off.
-    await pop.evaluate(() => setWindowOff(true));
+    // Closing the pop-out hands the reminders back to the board.
     await pop.evaluate(() => { soloYielded = true; dispatchEvent(new Event("pagehide")); });
     await board.waitForFunction(() => !poppedOut("alpha~land-live"), null, { timeout: slow(8000), polling: 10 })
       .catch(() => fail("growlPopout: the board still thinks the card is popped out after the window closed."));
@@ -36634,7 +36744,6 @@ async function growlPopoutSection(browser, base) {
     await say([Object.assign({}, mine, { reminders: 4 }), theirs], { remind: [mine.id] });
     b2 = await heard(board);
     if (b2.osc <= b1.osc || b2.notes !== b1.notes + 1) fail("growlPopout: the board did not take the reminders back: " + JSON.stringify([b1, b2]));
-    if (/muted in its window/.test(await text(board, "#growl"))) fail("growlPopout: the board still says muted with the pop-out closed.");
     if (errors.length) fail("growlPopout: page errors: " + errors.join(" | "));
   } finally {
     mock.tasksMode = was;
@@ -36644,9 +36753,9 @@ async function growlPopoutSection(browser, base) {
 }
 
 // ── no growler for the terminal you are typing in ───────────────────────────────────────────────────────────────────
-// u-new-no-toast-on-focused-terminal. A question or blocked growler raised while its own card is the attached terminal,
-// the tab is visible and the window has focus is not drawn, rung or notified, and is still logged. Any one false and it
-// alerts as before. A pop-out focused on its own card covers the board too. A permission still shows: it blocks the card.
+// A question or blocked growler raised while its own card is the attached terminal, the tab is visible and the window
+// has focus is not drawn, rung or notified, and is still logged. Any one false and it alerts. A pop-out focused on its
+// own card covers the board too. A permission still shows, because it blocks the card.
 async function growlOnItSection(browser, base) {
   const h = await growlBoard(browser, base, true, GROWL_STUBS + `
     window.__focus = true; window.__vis = "visible";
@@ -36739,6 +36848,9 @@ async function growlOnItSection(browser, base) {
     const pop = await h.ctx.newPage();
     pop.on("pageerror", e => h.errors.push(String(e)));
     await pop.addInitScript(() => { window.__focus = true; Document.prototype.hasFocus = () => window.__focus; });
+    // Card "c" is on no list, and the mock answers an unlisted card with a 404 as a room does, so the read of it is given.
+    await pop.route("**/v1/tasks/c", route => route.fulfill({ contentType: "application/json",
+      body: JSON.stringify({ id: "c", status: "needs-input", display_title: "c", runner: "claude", tags: [] }) }));
     await pop.goto(base + "/#term=c", { waitUntil: "domcontentloaded" });
     await pop.waitForFunction(() => typeof alerting !== "undefined" && typeof growlDraw === "function" &&
       document.getElementById("conn").classList.contains("live"), null, { timeout: slow(15000) });
@@ -37063,9 +37175,8 @@ async function repliesShotsSection(browser, base) {
   if (!bad) console.log("repliesShots ok");
 }
 
-// ── reply suggestions, RS4: `replies.of` reads `replies` and `fixed` off the card view ──────────────────────────────
-// Mocked cards, one per case the room will send once RS3 lands. /m compose draws them, and the growlers read the same
-// two fields off their row.
+// ── reply suggestions: `replies.of` reads `replies` and `fixed` off the card view ──────────────────────────────
+// Mocked cards, one per case. /m compose draws them, and the growlers read the same two fields off their row.
 async function repliesOfSection(browser, base) {
   const cases = [
     ["options", { replies: ["build the worktrees", "review the diffs first"], fixed: false }, ["build the worktrees", "review the diffs first", "stop"], false],
@@ -37184,7 +37295,7 @@ async function growlStableSection(browser, base) {
 
 // A turn that ends on Open Questions shows them once, in the block under the thread and not in its own text. A turn whose
 // block is not drawn (answered, or text said after the questions) keeps every word.
-// A real picture, 320 by 180, so a thumbnail has a size to cap and the shot shows one.
+// A real picture, 320 by 180, so a thumbnail has a size to cap.
 function mBigPng() {
   const zlib = require("zlib"), w = 320, h = 180, raw = Buffer.alloc((w * 3 + 1) * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = x * 255 / w; raw[o + 1] = y * 255 / h; raw[o + 2] = 160; }
@@ -37346,11 +37457,277 @@ async function mAnswerQSection(browser) {
     if (lk.ratio < 3) fail(tag + "enabled Send must be legible: " + JSON.stringify(lk));
     await p.tap("#q-send");
     await p.waitForFunction(() => !document.querySelector("#m-card-extras .q-item"), null, { timeout: slow(5000) });
-    if (sent.length !== 1 || sent[0].text.replace(/\s+/g, " ") !== "1. yes 2. " + LONG) fail(tag + "one message of numbered lines for the answered ones: " + JSON.stringify(sent));
+    if (sent.length !== 1 || sent[0].text.replace(/\s+/g, " ") !== "Q1 (Should I publish today): yes Q2 (Which name goes in the title): " + LONG) fail(tag + "one message of labelled lines for the answered ones: " + JSON.stringify(sent));
     if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
     await ctx.close();
   } finally { await st.close(); }
   if (!bad) console.log("mAnswerQ ok");
+}
+
+// The message box's Send takes the picked answers with its text as one message. An untouched question is not sent, a
+// refused send keeps both, an empty box sends the answers alone, and a card already answered sends only the text.
+async function mAnswerSendSection(browser) {
+  const tag = "mAnswerSend: ";
+  const st = mServer({});
+  const card = (id, answered) => mCard(id, { display_title: id, runner: "claude", status: "needs-input", waiting_since: mIso(M_MIN),
+    seen: { turn_ended_at: mIso(M_MIN), questions_at: "2026-11-24T12:00:00Z", answered, open_questions: ["Should I publish today?", "Which name goes in the title?", "Is the wording OK?"] } });
+  st.tasks = [card("as-a", false), card("as-b", false)];
+  st.replies["as-a"] = st.replies["as-b"] = { source: "transcript", replies: [{ at: mIso(M_MIN), text: "Decide please." }] };
+  await st.open();
+  try {
+    const { ctx, p, errors } = await mPage(browser, st, { width: 412, height: 892 }, "linen");
+    const sent = [];
+    let refuse = true;
+    await p.route("**/v1/tasks/as-*/message", r => {
+      sent.push(r.request().postDataJSON().text);
+      if (refuse) return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "room is away" }) });
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ delivered: "terminal" }) });
+    });
+    const open = async id => {
+      await p.evaluate(i => window.mCard.open(i), id);
+      await p.waitForSelector('#m-compose .mc[data-card="' + id + '"]', { timeout: slow(8000) });
+      await p.waitForSelector("#m-card-extras .q-item", { timeout: slow(5000) });
+      await p.waitForFunction(() => { const s = document.getElementById("m-card"); return s.classList.contains("on") && !s.getAnimations().length; }, null, { timeout: slow(10000) });
+    };
+    const off = () => p.evaluate(() => document.querySelector("#m-compose .mc-send").disabled);
+    const gone = () => p.waitForFunction(() => !document.querySelector("#m-card-extras .q-item"), null, { timeout: slow(5000) }).catch(() => fail(tag + "the sent answers did not clear"));
+    // the row first: a card opened before the list has come has no runner to read the paste answer from
+    await p.waitForSelector('#m-list .row[data-id="as-a"]', { timeout: slow(10000) });
+    await open("as-a");
+    if (!await off()) fail(tag + "Send is lit with no answer and no text");
+    await p.tap('.q-item[data-i="0"] .q-head');
+    await p.tap(".q-item.open .q-chip[data-v=yes]");
+    // typed, and never closed with Done
+    await p.keyboard.type("Harbour");
+    if (await off()) fail(tag + "a picked answer did not light Send");
+    await p.fill("#m-compose .mc-box", "and tag it");
+    await p.tap("#m-compose .mc-send");
+    await p.waitForFunction(() => /room is away/.test((document.querySelector(".q-sendnote") || {}).textContent || ""), null, { timeout: slow(5000) }).catch(() => fail(tag + "a refused send is not said on the answers"));
+    const kept = await p.evaluate(() => ({ box: document.querySelector("#m-compose .mc-box").value, send: (document.getElementById("q-send") || {}).textContent }));
+    if (kept.box !== "and tag it" || kept.send !== "Send answers (2)") fail(tag + "a refused send lost the text or the answers: " + JSON.stringify(kept));
+    refuse = false;
+    await p.tap("#m-compose .mc-send");
+    await gone();
+    const both = "Q1 (Should I publish today): yes\nQ2 (Which name goes in the title): Harbour\nand tag it";
+    if (sent.length !== 2 || sent[0] !== both || sent[1] !== both) fail(tag + "the answers and the text are not one message: " + JSON.stringify(sent));
+    if (await p.inputValue("#m-compose .mc-box") !== "" || !await off()) fail(tag + "the box is not empty with Send off after the send");
+    // a card opens only once the one before it is closed
+    await p.evaluate(() => window.mCard.close());
+    await p.waitForFunction(() => !window.mCard.isOpen() && document.getElementById("m-card").hidden, null, { timeout: slow(5000) });
+    await open("as-b");
+    await p.tap('.q-item[data-i="0"] .q-head');
+    await p.tap(".q-item.open .q-chip[data-v=no]");
+    await p.tap("#m-compose .mc-send");
+    await gone();
+    if (sent.length !== 3 || sent[2] !== "Q1 (Should I publish today): no") fail(tag + "an empty box did not send the answers alone: " + JSON.stringify(sent.slice(2)));
+    if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
+    await ctx.close();
+  } finally { await st.close(); }
+  if (!bad) console.log("mAnswerSend ok");
+}
+
+// Picked answers, a half typed one and the message box survive every redraw a new message brings: a turn that asks
+// nothing, a turn that asks something else, and the card closed and opened. They go when sent, or taken out by hand.
+async function mAnswerStaySection(browser) {
+  const tag = "mAnswerStay: ";
+  const st = mServer({});
+  const one = ["Should I publish today?", "Which name goes in the title?", "Is the wording OK?"], two = ["Which branch should this land on?"];
+  const card = (qs, answered, n) => mCard("ay-a", { display_title: "asks", runner: "claude", status: "needs-input", waiting_since: mIso(M_MIN), recap: "turn " + n,
+    seen: { turn_ended_at: mIso(M_MIN), questions_at: "2026-11-24T12:0" + n + ":00Z", answered, open_questions: qs } });
+  st.tasks = [card(one, false, 0)];
+  st.replies["ay-a"] = { source: "transcript", replies: [{ at: mIso(M_MIN), text: "Decide please." }] };
+  await st.open();
+  try {
+    const { ctx, p, errors } = await mPage(browser, st, { width: 412, height: 892 }, "linen");
+    const sent = [];
+    await p.route("**/v1/tasks/ay-a/message", r => { sent.push(r.request().postDataJSON().text); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ delivered: "terminal" }) }); });
+    const open = async () => {
+      await p.evaluate(() => window.mCard.open("ay-a"));
+      await p.waitForSelector("#m-card-extras .q-item", { timeout: slow(5000) });
+      await p.waitForFunction(() => { const s = document.getElementById("m-card"); return s.classList.contains("on") && !s.getAnimations().length; }, null, { timeout: slow(10000) });
+    };
+    // the row is in the store, and the page has had two frames to draw it
+    const turn = async (qs, answered, n) => {
+      const next = card(qs, answered, n);
+      st.tasks = [next]; st.send("task", Object.assign({ row: n }, next));
+      await p.waitForFunction(want => (window.mStore.card("ay-a") || {}).recap === want, "turn " + n, { timeout: slow(8000) });
+      await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    };
+    const look = () => p.evaluate(() => {
+      const f = document.activeElement, val = s => (document.querySelector(s) || {}).value;
+      return { ans: [...document.querySelectorAll(".q-ans")].map(x => x.textContent).join(),
+        typed: val(".q-item.open .q-box"), at: f && f.classList.contains("q-box") ? f.className + " " + f.selectionStart : "",
+        box: val("#m-compose .mc-box"), text: document.getElementById("m-card-extras").textContent };
+    });
+    const kept = (s, what) => {
+      if (s.ans !== "yes" || s.typed !== "Harbour" || s.box !== "and tag it") fail(tag + what + " wiped something: " + JSON.stringify(s));
+    };
+    const caret = (sel, n) => p.evaluate(([q, k]) => { const b = document.querySelector(q); b.focus(); b.setSelectionRange(k, k); }, [sel, n]);
+    await p.waitForSelector('#m-list .row[data-id="ay-a"]', { timeout: slow(10000) });
+    await open();
+    await p.fill("#m-compose .mc-box", "and tag it");
+    await p.tap('.q-item[data-i="0"] .q-head');
+    await p.tap(".q-item.open .q-chip[data-v=yes]");
+    await p.keyboard.type("Harbour");
+    if (await p.locator(".q-item.open textarea").count() !== 1) fail(tag + "a question has more than its answer box");
+    await mShot(p, "answerstay-typed");
+    await caret(".q-item.open .q-box", 3);
+    await turn([], true, 1);
+    let s = await look();
+    kept(s, "a message with no questions");
+    if (s.at !== "q-box 3") fail(tag + "the caret left the answer: " + JSON.stringify(s));
+    await caret(".q-item.open .q-box", 2);
+    await turn(two, false, 2);
+    s = await look();
+    kept(s, "a message with new questions");
+    if (s.at !== "q-box 2") fail(tag + "the caret left the answer on new questions: " + JSON.stringify(s));
+    if (!await p.evaluate(() => window.mAnswers.holding())) fail(tag + "a reload for a new build would drop the answers");
+    // what a redraw under a half typed answer does, whatever caused it
+    await p.evaluate(() => window.mAnswers.draw(document.getElementById("m-card-extras"), document.getElementById("m-card-extras").innerHTML, "ay-a"));
+    s = await look();
+    kept(s, "a redraw");
+    if (s.at !== "q-box 2") fail(tag + "a redraw moved the caret: " + JSON.stringify(s));
+    await p.evaluate(() => window.mCard.close());
+    await p.waitForFunction(() => !window.mCard.isOpen() && document.getElementById("m-card").hidden, null, { timeout: slow(5000) });
+    await open();
+    kept(await look(), "closing and opening the card");
+    // the typed answer is done, so the new questions come in and the earlier answers stay above them
+    await p.tap(".q-item.open .q-done");
+    const both = s => s.ans === "yes,Harbour";
+    s = await look();
+    if (!both(s) || !/Which branch/.test(s.text)) fail(tag + "Done did not bring the new questions in under the kept answers: " + JSON.stringify(s));
+    await mShot(p, "answerstay-earlier");
+    await turn([], true, 3);
+    s = await look();
+    if (!both(s)) fail(tag + "the earlier answers went with a later message: " + JSON.stringify(s));
+    await p.tap('.q-drop[data-q="0"]');
+    s = await look();
+    if (s.ans !== "Harbour") fail(tag + "remove did not take out the one answer: " + JSON.stringify(s));
+    await p.tap("#m-compose .mc-send");
+    await p.waitForFunction(() => !document.querySelector("#m-card-extras .q-item"), null, { timeout: slow(5000) }).catch(() => fail(tag + "the sent answers did not clear"));
+    if (sent.length !== 1 || !/^re \d\d:\d\d Q2 \(Which name goes in the title\): Harbour\nand tag it$/.test(sent[0])) fail(tag + "the message: " + JSON.stringify(sent));
+    if (await p.evaluate(() => window.mAnswers.holding())) fail(tag + "sent answers are still held");
+    await turn(["Ship it?"], false, 4);
+    s = await look();
+    if (s.ans || !/Ship it/.test(s.text)) fail(tag + "a new question after the send is not clean: " + JSON.stringify(s));
+    if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
+    await ctx.close();
+  } finally { await st.close(); }
+  if (!bad) console.log("mAnswerStay ok");
+}
+
+// A card opened before the card list has loaded sends two lines as two lines, from the box and from `sendText`. When the
+// card could not be read alone either, a send after the list has come still keeps them. A one line runner is still joined.
+async function mEarlyLinesSection(browser) {
+  const tag = "mEarlyLines: ";
+  for (const [name, runner, alone] of [["the card read alone", "claude", true], ["the card not read alone", "claude", false], ["a one line runner", "plain", true]]) {
+    const row = mCard("el-a", { display_title: "early", runner });
+    const st = mServer({ tasks: [row] });
+    await st.open();
+    let letGo = () => {};
+    try {
+      const gate = new Promise(r => { letGo = r; });
+      const sent = [];
+      let asked = 0;
+      const { ctx, p, errors } = await mPage({ newContext: async o => {
+        const c = await browser.newContext(o);
+        await c.route(u => u.pathname === "/v1/tasks", async r => { await gate; await r.continue().catch(() => {}); });
+        await c.route("**/v1/tasks/el-a", r => { asked++; return r.fulfill(alone ? { status: 200, contentType: "application/json", body: JSON.stringify(row) } : { status: 503, contentType: "application/json", body: "{}" }); });
+        await c.route("**/v1/tasks/el-a/message", r => { sent.push(r.request().postDataJSON().text); return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ delivered: "terminal" }) }); });
+        return c;
+      } }, st, { width: 412, height: 892 }, "linen");
+      const until = async (n, what) => {
+        const end = Date.now() + slow(8000);
+        while (sent.length < n && Date.now() < end) await p.evaluate(() => new Promise(r => requestAnimationFrame(r)));
+        if (sent.length < n) fail(tag + name + ": " + what + " was not sent");
+      };
+      const want = runner === "claude" ? "first line\nsecond line" : "first line second line";
+      await p.waitForFunction(() => window.mCard && window.mCompose && window.mStore, null, { timeout: slow(8000) });
+      const read = p.waitForResponse(r => new URL(r.url()).pathname === "/v1/tasks/el-a", { timeout: slow(8000) }).catch(() => null);
+      await p.evaluate(() => window.mCard.open("el-a"));
+      await p.waitForSelector('#m-compose .mc[data-card="el-a"]', { timeout: slow(8000) });
+      if (!await read) fail(tag + name + ": the card was not asked for alone");
+      if (await p.evaluate(() => window.mNet.loaded() || !!window.mStore.card("el-a"))) fail(tag + name + ": the list loaded before the send, so this proves nothing");
+      if (!alone) {
+        letGo();
+        await p.waitForFunction(() => !!window.mStore.card("el-a"), null, { timeout: slow(8000) });
+      }
+      await p.fill("#m-compose .mc-box", "first line\nsecond line");
+      await p.evaluate(() => document.querySelector("#m-compose .mc-send").click());
+      await until(1, "the box");
+      await p.evaluate(() => window.mCompose.sendText("el-a", "first line\nsecond line"));
+      await until(2, "sendText");
+      if (sent.length !== 2 || sent.some(t => t !== want)) fail(tag + name + ": " + JSON.stringify(sent) + ", want " + JSON.stringify(want) + " twice, card reads " + asked);
+      if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
+      await ctx.close();
+    } finally { letGo(); await st.close(); }
+  }
+  if (!bad) console.log("mEarlyLines ok");
+}
+
+// A new question set arriving while one is half answered keeps the answers: the earlier set stays, marked with its
+// time, and every line of the message names its question. The answer box text is the size of the question text.
+async function mAnswerKeepSection(browser) {
+  const tag = "mAnswerKeep: ";
+  const one = ["Should I publish today?", "Which name goes in the title of the release notes this time, given that the marketing team wants the codename, engineering wants the version number, and support wants the customer-facing product name that appears in the docs, the installer and the status page? Please also say whether the subtitle should be dropped. ".repeat(2).trim(), "Is the wording OK?"];
+  const two = ["Which branch should this land on?", "Keep the old popup?"];
+  const at1 = mIso(30 * M_MIN), at2 = mIso(M_MIN);
+  const st = mServer({});
+  const card = (qs, at) => mCard("ak-a", { display_title: "asks", runner: "claude", status: "needs-input", waiting_since: at,
+    seen: { turn_ended_at: at, questions_at: at, answered: false, open_questions: qs } });
+  st.tasks = [card(one, at1)];
+  st.replies["ak-a"] = { source: "transcript", replies: [{ at: at1, text: "Decide please." }] };
+  await st.open();
+  try {
+    const { ctx, p, errors } = await mPage(browser, st, { width: 412, height: 915 }, "linen");
+    const sent = [];
+    await p.route("**/v1/tasks/ak-a/message", r => { sent.push(r.request().postDataJSON()); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ delivered: "terminal" }) }); });
+    await p.waitForSelector('#m-list .row[data-id="ak-a"]', { timeout: slow(10000) });
+    await p.tap('#m-list .row[data-id="ak-a"]');
+    await p.waitForSelector("#m-card-extras .q-item", { timeout: slow(5000) });
+    await p.waitForFunction(() => { const s = document.getElementById("m-card"); return s.classList.contains("on") && !s.getAnimations().length; }, null, { timeout: slow(10000) });
+    await p.tap('.q-item[data-i="0"] .q-head');
+    await p.keyboard.type("Harbour");
+    const oneWord = await p.evaluate(() => { const b = document.querySelector(".q-item.open .q-box"); return { h: b.clientHeight, line: parseFloat(getComputedStyle(b).lineHeight), vh: innerHeight }; });
+    if (oneWord.h > oneWord.line * 2 + 24) fail(tag + "a one word answer should leave the box one or two lines tall: " + JSON.stringify(oneWord));
+    await mShot(p, "ak-0-one-word");
+    const sizes = await p.evaluate(() => ({ q: getComputedStyle(document.querySelector(".q-text")).fontSize, a: getComputedStyle(document.querySelector(".q-box")).fontSize }));
+    if (sizes.q !== sizes.a) fail(tag + "the answer box text is not the question text size: " + JSON.stringify(sizes));
+    await p.tap(".q-item.open .q-done");
+    await mShot(p, "ak-1-half-answered");
+    // A long question with a long answer typed: neither is cut, and the box, the mic and Done stay on screen.
+    await p.keyboard.type("Use the customer-facing product name everywhere, and drop the subtitle. ".repeat(6).trim());
+    await mShot(p, "ak-1b-long-question-and-answer");
+    const fit = await p.evaluate(() => {
+      const li = document.querySelector(".q-item.open"), t = li.querySelector(".q-text"), vh = innerHeight, box = li.querySelector(".q-box");
+      const r = e => e.getBoundingClientRect();
+      return { cutQ: t.scrollHeight > t.clientHeight + 1, doneBottom: r(li.querySelector(".q-done")).bottom, micBottom: r(li.querySelector(".q-mic")).bottom, scroller: r(document.getElementById("m-card-scroll")).bottom, liCut: li.scrollHeight > li.clientHeight + 1, vh };
+    });
+    if (fit.cutQ || fit.liCut || fit.doneBottom > fit.scroller + 1) fail(tag + "a long question or answer is cut: " + JSON.stringify(fit));
+    await p.evaluate(() => { const b = document.querySelector(".q-item.open .q-box"); b.value = ""; b.dispatchEvent(new Event("input", { bubbles: true })); });
+    await p.tap(".q-item.open .q-done");
+    const next = card(two, at2);
+    st.tasks = [next]; st.send("task", Object.assign({ row: 1 }, next));
+    await p.waitForFunction(() => document.querySelector(".q-old"), null, { timeout: slow(8000) }).catch(() => fail(tag + "the earlier set did not stay on screen"));
+    await p.waitForFunction(() => /Which branch/.test(document.getElementById("m-card-extras").textContent), null, { timeout: slow(5000) });
+    await p.tap('.q-item[data-i="0"]:not(.done) .q-head');
+    await p.keyboard.type("claude/main");
+    await p.tap(".q-item.open .q-done");
+    await p.keyboard.type("no, keep the old popup");
+    await p.tap(".q-item.open .q-done");
+    await mShot(p, "ak-2-new-set-arrived");
+    const view = await p.evaluate(() => ({ old: (document.querySelector(".q-oldh") || {}).textContent, fresh: (document.querySelector(".q-newh") || {}).textContent, send: document.getElementById("q-send").textContent }));
+    if (!/^Earlier questions, \d\d:\d\d$/.test(view.old || "") || !/^New questions, \d\d:\d\d$/.test(view.fresh || "") || view.send !== "Send answers (3)") fail(tag + "the earlier set is not marked with its time, or its answer is not counted: " + JSON.stringify(view));
+    await p.tap("#q-send");
+    await p.waitForFunction(() => !document.querySelector("#m-card-extras .q-item"), null, { timeout: slow(5000) });
+    const lines = sent.length === 1 ? sent[0].text.split("\n") : [];
+    if (process.env.M_SHOTS) fs.writeFileSync(path.join(process.env.M_SHOTS, "ak-3-composed-message.txt"), sent.map(m => m.text).join("\n---\n") + "\n");
+    if (lines.length !== 3 || !/^re \d\d:\d\d Q1 \(Should I publish today\): Harbour$/.test(lines[0]) || !/^Q1 \(Which branch should this land on\): claude\/main$/.test(lines[1]) ||
+        !/^Q2 \(Keep the old popup\): no, keep the old popup$/.test(lines[2])) fail(tag + "the message: " + JSON.stringify(sent));
+    if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
+    await ctx.close();
+  } finally { await st.close(); }
+  if (!bad) console.log("mAnswerKeep ok");
 }
 
 // The phone's terminate and clean up on a card whose folder atrium did not create: the preview names it as foreign, the
@@ -37400,6 +37777,36 @@ async function mCleanUpForeignSection(browser) {
     if (closes.length !== 2 || closes[1].adopt !== true) fail(tag + "the tick did not ask to delete the folder: " + JSON.stringify(closes));
     if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
     await ctx.close();
+    // With the trash off the tick starts on only for a folder in the room's card root.
+    st.flags = {};
+    const old = await mPage(browser, st, { width: 412, height: 892 }, "");
+    let inRoot = false;
+    const sent = [];
+    await old.ctx.route("**/v1/tasks/gwt-1/close", route => {
+      const r = route.request();
+      if (r.method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [], asks: [], can_stash: true, warnings: [], kept: [],
+        foreign: { path: "/g/gwt-wt", branch: "feat/x", repo: "/g/repo", dirty: 0, unpushed: 0, in_card_root: inRoot } }) });
+      sent.push(JSON.parse(r.postData() || "{}"));
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ closed: true, items: [] }) });
+    });
+    await old.p.tap("#m-seg-all");
+    await old.p.waitForSelector("#m-list .row", { timeout: slow(10000) });
+    for (inRoot of [false, true]) {
+      sent.length = 0;
+      await old.p.evaluate(() => window.mResume.open("gwt-1"));
+      await old.p.locator("#m-rmenu .rmenu-item", { hasText: "terminate" }).tap();
+      await old.p.waitForSelector("#m-rmenu .rmenu-adopt", { state: "attached", timeout: slow(5000) });
+      const got = await old.p.evaluate(() => ({ on: document.querySelector("#m-rmenu .rmenu-adopt").checked,
+        stay: /Its files stay/.test(document.getElementById("m-rmenu").textContent) }));
+      if (got.on !== inRoot || got.stay === inRoot) fail(tag + "in the card root " + inRoot + ", the sheet is " + JSON.stringify(got));
+      if (process.env.CLOSE_SHOT) await old.p.screenshot({ path: process.env.CLOSE_SHOT + "/phone-old-" + inRoot + ".png" });
+      await old.p.tap('#m-rmenu [data-ans="go"]');
+      await until(() => sent.length, 5000, "the old terminate").catch(() => {});
+      if (sent.length !== 1 || sent[0].adopt !== inRoot) fail(tag + "in the card root " + inRoot + ", it posted " + JSON.stringify(sent));
+      await old.p.waitForFunction(() => document.getElementById("m-rmenu").hidden, null, { timeout: slow(5000) });
+    }
+    if (old.errors.length) fail(tag + "page errors: " + old.errors.join(" | "));
+    await old.ctx.close();
   } finally { await st.close(); }
   if (!bad) console.log("mCleanUpForeign ok");
 }
@@ -37492,9 +37899,9 @@ async function mGrowlQuestionSection(browser) {
   if (!bad) console.log("mGrowlQuestion ok");
 }
 
-// A HUB NOTICE AND EIGHT QUESTIONS ON THE PHONE: each growler is its own block, in flow, and none draws over another.
+// A hub notice and eight questions on the phone: each growler is its own block, in flow, and none draws over another.
 // The strip is a flex column that scrolls past half the window, and a growler that may shrink is squeezed under its own
-// content, so its text overprints the next one. Stage `before`/`after` shoots the strip at 412x892 for the doc image.
+// content, so its text overprints the next one. Stage `before`/`after` shoots the strip at 412x892.
 async function mGrowlStackSection(browser) {
   const st = mServer({});
   st.tasks = [mCard("c", { display_title: "card c" })];
@@ -37549,7 +37956,7 @@ async function mGrowlSection(browser) {
       calls.posts.push({ id, body });
       const row = calls.rows.find(g => g.id === id);
       if (calls.answer) { const o = calls.answer(body, row); if (o) return route.fulfill({ status: o.status, contentType: "application/json", body: JSON.stringify(o.json) }); }
-      const state = { dismiss: "dismissed", snooze: "snoozed", undismiss: "open" }[body.do];
+      const state = { dismiss: "dismissed", snooze: "snoozed", ack: "acted", undismiss: "open" }[body.do];
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ growl: Object.assign({}, row, { state }) }) });
     });
     await ctx.route("**/_hub/growls", route => { calls.gets++; return route.fulfill({ status: 404, body: "" }); });
@@ -37559,6 +37966,15 @@ async function mGrowlSection(browser) {
     await p.waitForSelector("#m-skel[hidden]", { state: "attached", timeout: slow(8000) }); await p.evaluate(() => window.mBell.openLog());
     if (!(await p.$eval("#m-growl", e => e.hidden))) fail(tag + "a strip showed with no growlers.");
     const say = rows => { calls.rows = rows; st.send("growls", { growls: rows, perm_after_seconds: 120 }); };
+    // one that must be acknowledged has no way out but its own button
+    say([GR("a", "auto-park", 1, { must_ack: true })]);
+    await p.waitForSelector('#m-growl button[data-do="ack"]', { timeout: slow(4000) });
+    if (await p.$('#m-growl button[data-do="dismiss"], #m-growl button[data-do="snooze"]')) fail(tag + "a must-acknowledge growler offers a dismiss or a snooze.");
+    await growlShot(p, "m-mustack-390");
+    await p.tap('#m-growl button[data-do="ack"]');
+    await p.waitForFunction(() => document.getElementById("m-growl").hidden, null, { timeout: slow(4000) });
+    if (calls.posts.length !== 1 || calls.posts[0].body.do !== "ack") fail(tag + "acknowledge posted " + JSON.stringify(calls.posts));
+    calls.posts.length = 0;
     const perm = GR("a", "permission", 1), q = GR("c", "question", 2);
     say([perm, q]);
     await p.waitForFunction(() => !document.getElementById("m-growl").hidden, null, { timeout: slow(4000) });

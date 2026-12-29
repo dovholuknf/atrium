@@ -8,38 +8,11 @@ import (
 	"strings"
 )
 
-// A terminal palette somebody brought with them, as opposed to one atrium
-// shipped.
+// A terminal palette the operator brought. `task.theme` holds the name, and this holds the palette that name refers to,
+// on the daemon so it resolves in every browser.
 //
-// THE TWO THEME SYSTEMS ARE STILL TWO. A skin is the colour of the board and
-// there is one board, so it is a setting. A terminal theme belongs to one card
-// and two terminals side by side may reasonably wear different ones, so the
-// CHOICE lives on the card, in `task.theme`. What lives here is the other half:
-// the palette that name refers to.
-//
-// WHY THE PALETTE IS ON THE DAEMON, when a grouping expression is refused
-// storage three files away for looking like the same idea.
-//
-// The argument in `internal/api/settings.go` is not about where operator input
-// is comfortable. It is about what the input IS. A grouping expression is
-// compiled with `new Function` and runs with the whole page in scope, so
-// storing one means one machine typing code that another machine runs. A
-// colour is not code and cannot become code, for the reason below.
-//
-// And a terminal theme has a requirement a grouping expression does not: the
-// name is ALREADY stored here, on the card, and has been since `0021_task_theme`.
-// Keeping the palette in `localStorage` would mean a card whose theme resolves
-// in the browser it was chosen in and nowhere else. That is the failure
-// `KnownSkin` exists to refuse for skins: a setting that saved successfully and
-// did nothing. So the definition follows the name, to the daemon, and a theme
-// brought on a laptop is there on the phone.
-//
-// A COLOUR CANNOT BECOME CODE, and that is enforced here rather than at the
-// HTTP boundary. `SaveTermTheme` normalises and refuses, so every route into
-// storage goes through the same validator: the editor, the Windows Terminal
-// import, and a configuration restored from a checkout. Anything that is not
-// six hex digits behind a `#` never reaches the database, and what is written
-// is the validator's own output rather than the bytes somebody sent.
+// `SaveTermTheme` normalises and refuses, so every route into storage goes through one validator: the editor, the
+// Windows Terminal import, and a restored configuration. Only six hex digits behind a `#` reach the database.
 
 // TermTheme is one named palette.
 type TermTheme struct {
@@ -47,17 +20,10 @@ type TermTheme struct {
 	Palette Palette `json:"palette"`
 }
 
-// Palette is what xterm.js is handed, in xterm.js's own field names.
+// Palette is what xterm.js is handed, in xterm.js's own field names. Windows Terminal's names are converted on the way
+// in.
 //
-// Stored in the consumer's vocabulary rather than Windows Terminal's, because
-// the board hands this object straight to `term.options.theme`. The conversion
-// from a Windows Terminal scheme happens once, on the way in, where the one
-// trap in it can be tested: Windows Terminal calls magenta `purple`.
-//
-// The five above the ansi block are optional. Windows Terminal has no
-// `selectionForeground` at all, and the board already reads every one of these
-// with a fallback, so an absent value means "let the board decide" rather than
-// black.
+// The five above the ansi block are optional, and an absent one means the board decides.
 type Palette struct {
 	Background          string `json:"background"`
 	Foreground          string `json:"foreground"`
@@ -92,14 +58,8 @@ type slot struct {
 	required bool
 }
 
-// slots is every colour, named, in the order the editor draws them.
-//
-// FIELD BY FIELD RATHER THAN BY REFLECTION, which is the same posture the
-// configuration export takes and for the same reason. A field added to
-// `Palette` next year is not validated until somebody writes a line here, and
-// an unvalidated colour is the one thing this file exists to prevent. Missing
-// from this list means missing from the editor too, which is how the omission
-// gets noticed on the first screenshot rather than in a year.
+// slots is every colour, named, in the order the editor draws them. A colour missing here is not validated and not in
+// the editor.
 func (p *Palette) slots() []slot {
 	return []slot{
 		{"background", &p.Background, true},
@@ -148,42 +108,18 @@ func PaletteSlots() []struct {
 	return out
 }
 
-// hexColour is the whole of what a colour may be.
-//
-// Six digits behind a `#`, and nothing else. No `rgb()`, no `hsl()`, no named
-// colour, no three digit short form. Every one of those is a colour a browser
-// would accept, and each one is a second grammar to be sure of, in a value
-// that ends up in `style.setProperty` and in `term.options.theme`. The board
-// has fifty two palettes written in this form already, Windows Terminal writes
-// this form, and a rule with no exceptions is a rule that can be read in one
-// line.
+// hexColour is the whole of what a colour may be, because the value ends up in `style.setProperty` and in
+// `term.options.theme`.
 var hexColour = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-// themeName is what a theme may be called.
+// themeName is what a theme may be called: lowercase, digits and hyphens, not starting or ending on a hyphen.
 //
-// Lowercase, digits and hyphens, starting and ending on something that is not
-// a hyphen. The same shape every shipped theme already has, so a brought theme
-// and a shipped one are told apart by nothing except which list they are in.
-//
-// THIRTY TWO RATHER THAN FORTY, and the reason is in `daemon/export.go`. The
-// configuration export refuses itself if anything in it has the shape of a
-// credential, and one of those shapes is forty or more alphanumeric characters
-// in a row. A theme called `aaaa...` forty long is a legal name that would stop
-// the whole export with an error about a key, on a machine nobody is watching.
-// Thirty two is plenty for a name and cannot reach the threshold.
+// At most 32, because the configuration export refuses itself on forty alphanumeric characters in a row, which look
+// like a credential. See `daemon/export.go`.
 var themeName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 
-// reservedNames are the names a JavaScript object answers to whether or not
-// anybody put them there.
-//
-// THE SECOND DEFENCE, and the first one is in the board: the merged theme table
-// is built with a null prototype and read with an own-property check, so
-// `TERM_THEMES.constructor` is no longer a function pretending to be a palette.
-//
-// This list is here anyway, because the two defences fail differently. The
-// board's fix is one line in one function and the next function to look a theme
-// up by name will be written by somebody who never read it. Refusing the name
-// at the point of storage means there is nothing on the board to look up.
+// reservedNames are the names every JavaScript object answers to. The board also guards its own lookup, and refusing
+// them here covers a lookup that forgets to.
 var reservedNames = map[string]bool{
 	"constructor":    true,
 	"prototype":      true,
@@ -287,11 +223,8 @@ func (s *Store) TermThemeByName(name string) (*TermTheme, error) {
 	return out, err
 }
 
-// SaveTermTheme writes one, having checked every colour in it.
-//
-// What is stored is the marshalled `Palette`, which is the validator's own
-// output. Not the caller's bytes: a field nobody has heard of cannot ride along
-// in the JSON and come back out on the next read.
+// SaveTermTheme writes one, having checked every colour in it. It stores the marshalled `Palette` and not the caller's
+// bytes, so an unknown field cannot ride along.
 func (s *Store) SaveTermTheme(t TermTheme) (*TermTheme, error) {
 	if err := t.Normalise(); err != nil {
 		return nil, err
@@ -315,16 +248,8 @@ func (s *Store) SaveTermTheme(t TermTheme) (*TermTheme, error) {
 	return &t, nil
 }
 
-// DeleteTermTheme forgets one.
-//
-// Cards wearing it are left alone rather than rewritten. `themeFor` already
-// answers the project's own colour for a name it does not know, so a deleted
-// theme costs those cards their colour and nothing else. Rewriting every card
-// that mentioned it would be a delete that edits work, and undoing it means
-// bringing the theme back and choosing it again on each one.
-//
-// Deleting a brought theme that shadows a shipped one puts the shipped one
-// back, which is the only reset this needs.
+// DeleteTermTheme forgets one. Cards wearing it are left alone, and `themeFor` answers the project's own colour for a
+// name it does not know. Deleting one that shadows a shipped theme puts the shipped one back.
 func (s *Store) DeleteTermTheme(name string) error {
 	name = strings.ToLower(strings.TrimSpace(name))
 	return s.guard(func() error {

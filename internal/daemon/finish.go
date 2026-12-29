@@ -18,6 +18,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/daemon/home"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"github.com/dovholuknf/atrium/internal/gitsync"
@@ -691,11 +692,7 @@ func reportBody(task *store.Task, status, sha string, unverified bool, dirty []s
 	}
 	head := "@" + who + " " + status
 	if sha != "" {
-		short := sha
-		if len(short) > 8 {
-			short = short[:8]
-		}
-		head += " " + short
+		head += " " + text.Shorten(sha, 8)
 		if unverified {
 			head += " unverified"
 		}

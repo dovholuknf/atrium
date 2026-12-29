@@ -37,7 +37,7 @@ func TestGitCloneWithNoSCMRootSaysHowToSetIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := cloneCall(t, d, task.ID, "https://github.com/acme/widget")
-	if code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "git.scm_root") {
+	if code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "projects folder") {
 		t.Fatalf("%d %v", code, out)
 	}
 }

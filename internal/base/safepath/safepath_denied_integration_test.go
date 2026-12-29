@@ -66,7 +66,7 @@ func TestADeniedDirectoryUnderTheRootIsRefused(t *testing.T) {
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
 	for _, p := range []string{filepath.Join(dir, "link"), filepath.Join(dir, "link", "secret")} {
 		if _, err := containedWith(eval, root, p); err == nil {

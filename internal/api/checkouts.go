@@ -18,17 +18,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
-// The launch dialog's `repo` list, room side: the checkouts this room's own cards have used, and cloning one from the
-// hub. docs/changes/launch-repo-picker.md.
-//
-// FAST BY CONSTRUCTION. The list is made from the directories of the room's cards, and each is resolved to its
-// repository by READING .git, HEAD and config, never by running git: no process on the open path. The answer is kept
-// for checkoutsFresh and a stale one is returned at once while a refresh runs behind it, so the dialog paints from
-// memory on every open but the first of a room's life.
-//
-// CLONE IS THE HUB'S COPY ONLY. It goes through Server.CloneFromHub, which the daemon refuses when the room has no hub,
-// so a room never reads a forge. It lands in `<git.scm_root>/<host>/<org>/<repo>` (`~/git` when unset), the folder
-// every other scm clone uses.
+// The launch dialog's `repo` list: the checkouts this room's cards used, read from .git files without running git, and
+// cloning one from the hub. Never from a forge.
 
 const checkoutsFresh = 20 * time.Second
 

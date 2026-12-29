@@ -29,7 +29,7 @@ func (noDialer) Describe() string { return "none" }
 
 // answerRelay is a hub that welcomes one relay and answers its request with op.
 func answerRelay(b net.Conn, got chan<- string) {
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	dec := json.NewDecoder(b)
 	var hi hello
 	if dec.Decode(&hi) != nil {
@@ -65,7 +65,7 @@ func TestARelaySaysItsHelloOnTheSpare(t *testing.T) {
 
 func TestASpareTheHubHungUpOnFallsBackToAFreshDial(t *testing.T) {
 	dead, hub := net.Pipe()
-	hub.Close()
+	_ = hub.Close()
 	a, b := net.Pipe()
 	r := &Room{Name: "room-g", up: true, Dial: pipeDialer{a}, T: DefaultTimings()}
 	offerSpare(r, dead)
@@ -147,8 +147,8 @@ func selfSigned(t *testing.T, cn string) tls.Certificate {
 func hubWaitFor(t *testing.T, clientCerts []tls.Certificate) time.Duration {
 	t.Helper()
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	srv := tls.Server(b, &tls.Config{Certificates: []tls.Certificate{selfSigned(t, "hub")},
 		ClientAuth: tls.RequestClientCert, MinVersion: tls.VersionTLS13})
 	go func() {
@@ -174,8 +174,8 @@ func TestManySmallPushWritesStartASpare(t *testing.T) {
 	dials := make(chanDialer, 2)
 	r := &Room{Dial: dials, T: DefaultTimings()}
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	go func() { _, _ = io.Copy(io.Discard, b) }()
 	push := movingConn{&buffered{Conn: a, br: bufio.NewReader(a)}, r, new(int64)}
 	piece := make([]byte, 4<<10)

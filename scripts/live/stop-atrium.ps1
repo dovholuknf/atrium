@@ -1,18 +1,17 @@
-# Stop atrium on this machine before a reboot: the claude-sg4 room, then the hub. sg4-control is OPT-IN: it is stopped,
-# first, only with both -Control and -IKnowItKillsMyShell, and one without the other is refused.
+# Stop atrium on this machine before a reboot: the claude-sg4 room, then the hub. sg4-control is stopped, first, only
+# with both -Control and -IKnowItKillsMyShell, and one without the other is refused.
 #
-# Each room is ASKED to wind down (POST /v1/shutdown), so it parks its runners and saves what to reopen, and is forced
-# only after its restart_wrap_wait_s plus 45 seconds. A reboot or a taskkill skips that and ends every runner
-# mid-turn. The hub holds nothing and goes last, so the rooms can still report to it while they wind down.
+# Each room is asked to wind down (POST /v1/shutdown), so it parks its runners and saves what to reopen, and is forced
+# only after its restart_wrap_wait_s plus 45 seconds. The hub goes last, so the rooms can still report to it while they
+# wind down.
 #
-# RUN FROM A SHELL ATRIUM DOES NOT SUPERVISE. A script running inside one of the rooms' terminals is stopped with
-# that room, halfway through. Refuses when it sees it is inside one, unless -Force.
+# Run it from a shell atrium does not supervise. It refuses when it sees it is inside a room, unless -Force.
 #
 #     pwsh -File C:\Users\claude\.atrium2\scripts\stop-atrium.ps1
 #
-# It ends everything atrium on this machine in one run: the room, its pty host and every runner the host holds, and the
-# hub, then lists what is still running. -KillRunners is accepted and implied. `atrium stop` is the gentler stop, and
-# leaves a supervised runner running.
+# It ends everything atrium on this machine: the room, its pty host and every runner the host holds, and the hub, then
+# lists what is still running. -KillRunners is accepted and implied. `atrium stop` is the gentler stop, and leaves a
+# supervised runner running.
 #
 # -WhatIf says what it would stop and stops nothing. -KeepControl is accepted and ignored. Each room first
 # asks its working cards to wrap up (up to its restart_wrap_wait_s). -Immediate skips that.

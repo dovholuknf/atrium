@@ -16,22 +16,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// A card by its handle, from a shell.
-// section 8.
-//
-// `atrium task`, `atrium exit` and `atrium new-context` name a card the way an
-// agent does, `rnd`, `@rnd`, `rnd@claude-sg4`, `room~id` or an id, and the hub
-// (or the room, on its own port) resolves it. Each prints what it reached, from
-// the answer's X-Atrium-Handle, so a script can check before it acts again.
-//
-// ON THE BOARD'S PORT, not the agent listener `atrium tell` uses, because these
-// are the human API's routes. The address is `boardAddress`: the flag, then
-// $ATRIUM_BOARD_URL, then what the running daemon wrote down.
-//
-// A BARE ALIAS REACHES WHOEVER HOLDS IT NOW. An alias moves to a new card once
-// the old one is done, so `atrium exit sa12` meant for a done sa12 reaches a
-// live one if there is one. That is atrium_exit's rule too, and what was reached
-// is printed.
+// A card by its handle, from a shell. The hub or room resolves it, and each command prints the X-Atrium-Handle it
+// reached, so a script can check. On the board's port, not the agent listener.
 
 // cardCall is one request naming a card, answered as JSON.
 type cardCall struct {

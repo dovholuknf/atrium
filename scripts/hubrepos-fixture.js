@@ -69,9 +69,9 @@
       ["room-a", "c-105", "posture check for OS version"], ["room-e", "c-401", "overlay cost report for finops"],
       ["room-d", "c-202", "reuse agent shares"]
     ].map(([room, id, title]) => ({ id, room, title, display_title: title, status: "working" }));
-    // What GET /_hub/git/branches answers for the same hub (docs/fabric/branch-status-design.md section 7, as phase 1 builds it):
-    // orphaned first, code before docs, oldest first, then landed. Only landed and orphaned exist until the hub joins the live
-    // cards (phase 3) and the room refs (phase 4). The first orphan's name is hostile on purpose: it has to come out as text.
+    // What GET /_hub/git/branches answers for the same hub (docs/fabric/branch-status-design.md section 7): orphaned
+    // first, code before docs, oldest first, then landed. The first orphan's name is hostile on purpose: it has to come
+    // out as text.
     const row = (repo, name, status, o) => Object.assign({ repo, name, status, kind: "", hub_sha: sha(name), commits: 1, uncarried: 0, how: "", last_commit: at(DAY), files: [], owner: null }, o);
     const gone = (room, card) => ({ room, card, pushed: at(DAY) });
     const landed = (repo, name, how, age, who) => row(repo, name, "landed", { how, last_commit: at(age), commits: 3, owner: who || null });

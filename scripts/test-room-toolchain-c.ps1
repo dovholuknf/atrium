@@ -5,11 +5,12 @@
 #
 # What runs here: the pure functions (quoting, the preset content and its merge, the MSYS2 release choice and discovery,
 # icacls parsing and plans, exit codes, the needs-human summary), every Windows payload built and parsed and measured, the
-# acts that need no Windows API run under pwsh against FAKE directories (a fake MSYS2 with scripts for gcc and cmake, a fake
+# acts that need no Windows API run under pwsh against fake directories (a fake MSYS2 with scripts for gcc and cmake, a
+# fake
 # vcpkg and checkout), and `local -Check -Profile c` on this machine for the Unix report.
 # What it cannot run: Windows PowerShell 5.1 itself, icacls, the MSYS2 first start and pacman, Git Credential Manager,
 # bootstrap-vcpkg.bat, ssh, or a cmake configure. The payloads are parsed by the PowerShell 7 parser and scanned for syntax
-# that 5.1 lacks, which is not the same as running them on 5.1.
+# that 5.1 lacks.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'room-toolchain-c.ps1')
 
@@ -490,8 +491,7 @@ if ($unix) {
 # A fake ssh answers `uname` like a Windows host and runs the -EncodedCommand payload under pwsh here. The room is a directory:
 # a fake Git for Windows (a script that keeps its config in files), a fake MSYS2 (scripts for gcc, cmake and the rest, and a
 # bash that "installs" them for `pacman -S`), a fake vcpkg bootstrap and fake clones. It proves the flow, the step lines, the
-# exit codes, the idempotence and that -Check writes nothing. It does not prove Windows: there are no drive letters, no icacls,
-# no real pacman, GCM or vcpkg here, and the payload runs under PowerShell 7, not 5.1.
+# exit codes, the idempotence and that -Check writes nothing.
 
 if ($unix) {
     $script = Join-Path $PSScriptRoot 'room-toolchain.ps1'
@@ -685,11 +685,11 @@ exit 0
 }
 
 
-# ── the MSYS2 stage with a pretend remote: the ACL and pacman branches the Mac disk cannot give ──
+# ── the MSYS2 stage with a pretend remote: the ACL and pacman branches ──
 #
 # The functions of room-toolchain.ps1 are lifted out of it (by the parser) and run here with CCall replaced by a script that
 # answers like the room would, so the order of the remote calls, the icacls operations, the refusals and the needs-human lines
-# are all checked. What the room itself does with icacls and pacman is not.
+# are all checked.
 
 $mainAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'room-toolchain.ps1'), [ref]$null, [ref]$null)
 foreach ($fn in 'Invoke-CMsys2', 'Get-CMsys', 'Get-PathPre', 'Need', 'Show-Tail', 'Write-CTools', 'Get-Lines') {

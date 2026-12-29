@@ -35,7 +35,7 @@ func TestANestedEndAndCompactLeaveTheParentAlone(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 	parent := nestedParent(t, d)
 	yes := true
 	if _, err := d.st.QueueMessage(parent.ID, "hello"); err != nil {
@@ -70,7 +70,7 @@ func TestTheParentsOwnEndAndAnOldHooksEndStillWork(t *testing.T) {
 			t.Fatalf("pid %d: the card's own end did nothing (%s)", pid, got.Status)
 		}
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}
 }
 
@@ -79,7 +79,7 @@ func TestANestedStopDoesNotEndTheParentsTurnOrTakeItsMessages(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 	parent := nestedParent(t, d)
 	if _, err := d.st.QueueMessage(parent.ID, "for the parent"); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestANestedPermissionIsGatedButDoesNotMoveTheParentsPid(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 	parent := nestedParent(t, d)
 	if err := d.st.SetStatus(parent.ID, store.StatusPaused); err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestANestedPermissionIsGatedButDoesNotMoveTheParentsPid(t *testing.T) {
 
 func TestANestedSessionBeforeTheRunnersOwnHookCannotEndTheCard(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 	task, _, err := d.st.Register(store.Observed{WireName: "parent", Worktree: "D:/git/atrium", Runner: "claude"})
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +172,7 @@ func TestANestedSessionBeforeTheRunnersOwnHookCannotEndTheCard(t *testing.T) {
 
 func TestAShimsRunnerStillAnnouncesItself(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 	task, _, err := d.st.Register(store.Observed{WireName: "parent", Worktree: "D:/git/atrium", Runner: "claude"})
 	if err != nil {
 		t.Fatal(err)

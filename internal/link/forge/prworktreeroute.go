@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,7 +16,7 @@ import (
 // launch that follows goes to the same room, since the worktree is only there.
 const PlacedRoomHeader = "X-Atrium-Placed-Room"
 
-// placePRWorktree places `POST /v1/providers/<name>/pr-worktree` when two or more rooms are attached and none is
+// PlacePRWorktree places `POST /v1/providers/<name>/pr-worktree` when two or more rooms are attached and none is
 // named. A PR already claimed goes to its owner, so a second paste of the same PR lands where the first one did, and
 // a new one goes to the least busy room and is claimed there. Nothing here runs for a named room or a single room,
 // which are routed as they always were. The body's `host` is the claim key's host, and the room ignores it.
@@ -72,7 +73,7 @@ type prMadeKey struct{}
 
 type prMade struct{ key, room string }
 
-// releaseOnRefusal wraps w when the request made a claim. When the placed room answers 4xx or 5xx (or the proxy could
+// ReleaseOnRefusal wraps w when the request made a claim. When the placed room answers 4xx or 5xx (or the proxy could
 // not reach it), nothing was made there, so the claim is released and a retry places the key again. Without that a
 // refused clone or fetch would leave the key owned by a room that has no worktree for it.
 func (p *Service) ReleaseOnRefusal(w http.ResponseWriter, r *http.Request) http.ResponseWriter {
@@ -108,10 +109,11 @@ type refusalWriter struct {
 	once    bool
 }
 
-// typed gives an answer that names no type a plain one, so a browser never sniffs a proxied body into HTML.
+// typed gives every answer but JSON the plain type, so a proxied body is never rendered as HTML. There is no Write
+// here on purpose: the body goes through the embedded writer, and every writer calls WriteHeader first.
 func (rw *refusalWriter) typed() {
 	h := rw.ResponseWriter.Header()
-	if h.Get("Content-Type") == "" {
+	if mt, _, _ := mime.ParseMediaType(h.Get("Content-Type")); mt != "application/json" {
 		h.Set("Content-Type", "text/plain; charset=utf-8")
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -126,14 +128,6 @@ func (rw *refusalWriter) WriteHeader(code int) {
 		}
 	}
 	rw.ResponseWriter.WriteHeader(code)
-}
-
-func (rw *refusalWriter) Write(b []byte) (int, error) {
-	rw.typed()
-	if !rw.once {
-		rw.once = true
-	}
-	return rw.ResponseWriter.Write(b)
 }
 
 func (rw *refusalWriter) Flush() {

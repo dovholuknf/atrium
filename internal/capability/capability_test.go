@@ -29,7 +29,9 @@ func TestParseRefusesBadLists(t *testing.T) {
 
 func TestLoadLocalAdditionsReplaceByID(t *testing.T) {
 	f := t.TempDir() + "/c.yaml"
-	os.WriteFile(f, []byte("version: 9\ncaps: [{id: go, kind: toolchain, probe: [mygo], optional: true}, {id: mine, kind: reach, probe: [x]}]"), 0o600)
+	if err := os.WriteFile(f, []byte("version: 9\ncaps: [{id: go, kind: toolchain, probe: [mygo], optional: true}, {id: mine, kind: reach, probe: [x]}]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	l, err := Load(f)
 	if err != nil || l.Version != 9 {
 		t.Fatalf("load: %v %d", err, l.Version)
@@ -76,7 +78,9 @@ func TestDefaultNamesNoHostOrSetup(t *testing.T) {
 func TestOverrideAddsProbesAndTightens(t *testing.T) {
 	f := t.TempDir() + "/c.yaml"
 	y := "caps: [{id: gcc, kind: toolchain, probe: [gcc, --version]}, {id: ssh, kind: toolchain, probe: [ssh, -V]}, {id: ssh:box, kind: reach, probe: [ssh, box, \"true\"], needs: [ssh]}]"
-	os.WriteFile(f, []byte(y), 0o600)
+	if err := os.WriteFile(f, []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	l, err := Load(f)
 	if err != nil {
 		t.Fatal(err)

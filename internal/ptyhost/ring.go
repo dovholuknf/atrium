@@ -1,11 +1,7 @@
 package ptyhost
 
-// ring keeps the last `cap` bytes a pty produced, the absolute offset of the next byte, and the size cuts.
-//
-// It is NOT the daemon's ringBuffer. That one lives in package daemon, is unexported, and carries the width
-// bookkeeping of a screen model, which the host must not know. Sharing it meant touching internal/daemon, which
-// this stage may not do. This is the small part the host needs: bytes, offsets, cuts. The daemon's ReplayCuts
-// shape is kept, `(offset, cols, rows)`, so the daemon can feed both into the same screen model.
+// ring keeps the last `cap` bytes a pty produced, the absolute offset of the next byte, and the size cuts. The cuts
+// have the shape of the daemon's ReplayCuts, `(offset, cols, rows)`, so the daemon can feed both into one screen model.
 //
 // Offsets are absolute and never reset. `total` is the offset of the next byte and the bytes retained are
 // `[total-len, total)`, at most `cap` of them. Not safe for concurrent use: the owner holds its lock.

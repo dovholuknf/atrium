@@ -83,9 +83,6 @@ func TestAnUploadLandsUnderTheCardsDirectory(t *testing.T) {
 		t.Fatalf("the file lost its name: %s", w.Body.String())
 	}
 
-	// Under the card's directory, in the incoming folder, and nowhere else.
-	// Not the directory root: a repository does not want a screenshot in its
-	// root turning up in `git status`.
 	entries, err := os.ReadDir(filepath.Join(work, ".atrium", "incoming"))
 	if err != nil {
 		t.Fatalf("nothing landed: %v", err)
@@ -132,9 +129,6 @@ func TestAnUploadForABusySessionAnswersAtOnce(t *testing.T) {
 	}
 }
 
-// The destination is computed, so a caller trying to name one has nothing to
-// name it with. This is the whole security argument for the first version, and
-// it is worth a test that says so.
 func TestAnUploadCannotChooseWhereItLands(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -230,13 +224,7 @@ func TestUploadingToAnArchivedCardIsRefused(t *testing.T) {
 	}
 }
 
-// Mercurius round two, C3. The upload path is computed and has no caller input
-// in it, which is what makes the rest of this safe, and that is not enough on
-// its own: if `.atrium` already exists as a symlink pointing elsewhere, then
-// creating `incoming` under it makes a directory outside the card BEFORE
-// anything has refused anything.
-//
-// The order is the whole fix. Resolve first, create second.
+// `.atrium` as a symlink elsewhere must be refused before `incoming` is made under it.
 func TestUploadRefusesAnIncomingDirectoryThatEscapes(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)
@@ -313,8 +301,7 @@ func TestUploadRefusesAnEmptyFileAndWritesNothing(t *testing.T) {
 	}
 }
 
-// Every pasted image is named pasted.png, so two pastes in one second used to collide on the exclusive create and
-// answer 500. Both seconds an upload can land in are taken first, so the collision does not depend on timing.
+// Both seconds an upload can land in are taken first, so the collision does not depend on timing.
 func TestTwoPastesInOneSecondBothLand(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -347,9 +334,7 @@ func TestTwoPastesInOneSecondBothLand(t *testing.T) {
 	}
 }
 
-// Everything is an attachment and nothing is sniffed. Serving an HTML file
-// from a working directory inline would be serving attacker-authored script on
-// the board's own origin, and the board holds the settings and every card.
+// HTML served inline would run agent-written script on the board's origin.
 func TestEverythingIsServedAsAnAttachment(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -405,8 +390,6 @@ func TestDownloadingOutsideTheCardIsRefused(t *testing.T) {
 	}
 }
 
-// One status for "outside" and for "does not exist", so this cannot be used to
-// find out what is on the machine outside the card.
 func TestOutsideAndMissingAnswerTheSame(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")
@@ -462,8 +445,7 @@ func TestDownloadingNeedsAPath(t *testing.T) {
 	}
 }
 
-// THE DOWNLOAD SAYS WHAT THE PATH RESOLVED TO, so the hub can refuse a link `notes.md -> .env` by
-// the name of the file that is really being read.
+// The hub refuses a link `notes.md -> .env` by the name of the file really read.
 func TestDownloadSaysWhatItResolvedTo(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)

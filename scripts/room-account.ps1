@@ -2,40 +2,34 @@
 # room-check.ps1 and scripts/test-room-account.ps1. It holds functions and two payload texts and runs nothing when
 # sourced. The page a person reads about it is docs/room-accounts.md.
 #
-# The stance: atrium does not recommend running a room as an administrator or as the operator's own everyday account,
-# because an agent in the room acts with everything that account holds. This says so, as ONE step line, and never stops
-# a run on its own.
+# An agent in the room acts with everything the account holds, so running as an administrator or as the operator's own
+# everyday account gets one warn line. It never stops a run on its own.
 #
-# WHAT IS LOOKED FOR, on the target and read only, as the account the script's ssh login is (which is the account the
-# room runs as, since provisioning and the toolchain run as that login, see "THE ACCOUNT" in provision-room.ps1):
+# What is looked for, on the target and read only, as the ssh login, which is the account the room runs as:
 #   Windows  the token is elevated, or the token's groups hold Administrators (S-1-5-32-544), Domain Admins
 #            (S-1-5-21-*-512), Enterprise Admins (S-1-5-21-*-519), Backup Operators (S-1-5-32-551) or Hyper-V
-#            Administrators (S-1-5-32-578). Groups are matched by SID, never by name, because the names are localized.
-#            THE GROUPS ARE READ FROM `whoami /groups /fo csv /nh`, NOT FROM WindowsIdentity.Groups, because under UAC
-#            an admin's filtered token carries Administrators as a "deny only" group, and .NET's Groups leaves those
-#            out (and IsInRole is false for them), so a filtered admin would read as a clean account. whoami lists them.
-#            The attribute column that says "deny only" is localized, so it is not read: a SID in the list is a member,
-#            and a member whose token is not elevated is reported as having a filtered token.
+#            Administrators (S-1-5-32-578). Groups are matched by SID, because the names are localized.
+#            The groups are read from `whoami /groups /fo csv /nh` and not from WindowsIdentity.Groups, because under
+#            UAC an admin's filtered token carries Administrators as a "deny only" group, which .NET leaves out. A
+#            member whose token is not elevated is reported as having a filtered token.
 #   macOS    uid 0, the group admin or wheel, or `sudo -n -l` working at all without a password.
 #   Linux    uid 0, the group sudo, wheel or admin, the groups docker, lxd, incus-admin or libvirt (each is root on the
 #            host), or `sudo -n -l` working at all without a password. A rule for one named command is still root when
 #            that command takes a shell escape (vim, less, find, tar, systemctl, docker, pip), so it warns as well.
-#   all      THE OPERATOR'S OWN ACCOUNT is a HEURISTIC and covers two cases only. (1) The login name is one the
-#            operator listed, with -OperatorAccount or the environment variable ATRIUM_OPERATOR_ACCOUNT (a comma
-#            separated list of `name`, `DOMAIN\name` or `name@host`). (2) The login name is the account running this
-#            script AND the target is this same machine (the host names match, or the target is `local`). A different
-#            machine reached under your own name cannot be told from a dedicated account, which is what -OperatorAccount
-#            is for. Nothing about the account's files or history is read.
+#   all      The operator's own account is a heuristic and covers two cases. (1) The login name is one the operator
+#            listed, with -OperatorAccount or the environment variable ATRIUM_OPERATOR_ACCOUNT (a comma separated list
+#            of `name`, `DOMAIN\name` or `name@host`). (2) The login name is the account running this script and the
+#            target is this same machine (the host names match, or the target is `local`). A different machine reached
+#            under your own name needs -OperatorAccount.
 #
-# The verdict is a pure function of the facts the probe prints, so it is tested without a machine: Get-AccountVerdict.
+# The verdict is a pure function of the facts the probe prints: Get-AccountVerdict.
 
 # ── what the target is asked ────────────────────────────────────────────────
 
 # Windows PowerShell 5.1. No variables go in, so there is nothing to quote. A failure is an err= line and never a throw.
-# The SID column of whoami's csv is the third, and it is the same on every language. An empty list is a failure, since
-# every token holds Everyone (S-1-1-0), and it must never read as "no admin group". The one group matched by NAME is
-# docker-users (Docker Desktop's, which reaches host files), because its RID differs on every machine. The name is the
-# installer's own and is not localized. Only a count is printed.
+# The SID column of whoami's csv is the third on every language. An empty list is a failure, since every token holds
+# Everyone (S-1-1-0). docker-users is matched by name, because its RID differs on every machine and its name is not
+# localized.
 $script:AccountWinProbe = @'
 try {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -50,17 +44,12 @@ try {
 } catch { "err=$($_.Exception.Message)" }
 '@
 
-# sh. `sudo -n -l` only lists, never asks (-n) and never runs anything. The group list is comma separated. sudo can wait on
-# the network (LDAP, SSSD, a host name that does not resolve), so it runs in the background with a watcher that kills it
-# after 5 seconds, which reads as sudo.rc=timeout. (macOS has no timeout(1), and a sleep and a kill need nothing.) The
-# watcher's output goes nowhere so the capture does not wait for its sleep, and nothing is written to disk. THE 5 SECONDS
-# IS USUAL, NOT A GUARANTEE: a sudo that has made itself root (real uid 0) cannot be signalled by the user, so the kill
-# does nothing and the capture waits for it. A process group kill would be refused the same way. What bounds the probe
-# then is the 45 second cap on the whole call in Invoke-AccountProbe, which reads `could not tell`.
+# sh. `sudo -n -l` only lists and never asks. sudo can wait on the network (LDAP, SSSD), so it runs in the background
+# with a watcher that kills it after 5 seconds, which reads as sudo.rc=timeout. macOS has no timeout(1). The watcher's
+# output goes nowhere so the capture does not wait for its sleep. A sudo that has made itself root cannot be signalled
+# by the user, and then the 45 second cap in Invoke-AccountProbe bounds the call.
 #
-# The probe's output is delimited by Invoke-AccountProbe with a marker pair made up on THIS side for each run (see there).
-# On Unix the marker arrives on stdin, and the account's login shell starts before `sh -s` does, so ~/.bashrc runs first
-# and can read stdin, and a determined account can learn the marker too.
+# Invoke-AccountProbe delimits the output with a marker pair made up on this side for each run.
 $script:AccountUnixProbe = @'
 echo "user=$(id -un)"; echo "uid=$(id -u)"; echo "groups=$(id -Gn | tr ' ' ',')"; echo "host=$(uname -n)"
 if command -v sudo >/dev/null 2>&1; then
@@ -73,11 +62,10 @@ else echo "sudo.rc=none"; fi
 
 # ── running a probe with a time cap ────────────────────────────────────────
 
-# Runs the probe for $Kind (windows or unix) on the target, or here for $IsLocal, and returns Out and Code like each script's
-# own Invoke-Remote. It does not use that, because it needs a time cap: an ssh that never answers, or a directory server that
-# never replies to `id`, must become the "could not tell" warn and not a hang. The cap is for the whole call, so it must be
-# longer than the ConnectTimeout in $SshBase (25). A timeout comes back as an err= line. The probes need no PATH wrapper
-# and no remote file, and the Windows one is small enough to go as plain -EncodedCommand, which the test measures.
+# Runs the probe for $Kind (windows or unix) on the target, or here for $IsLocal, and returns Out and Code like each
+# script's own Invoke-Remote. It has a time cap on the whole call, so an ssh or a directory server that never answers
+# becomes the "could not tell" warn. The cap must be longer than the ConnectTimeout in $SshBase (25). A timeout comes
+# back as an err= line.
 function Invoke-AccountProbe {
     param([string] $Kind, [string] $Ssh, [string[]] $SshBase = @(), [string] $Target, [bool] $IsLocal = $false, [int] $Seconds = 45)
     $win = $Kind -eq 'windows'
@@ -107,13 +95,10 @@ function Invoke-AccountProbe {
     Select-ProbeLines $lines $mark $p.ExitCode
 }
 
-# Only the text between the marker pair is the probe's. The login shell on the target runs the account's rc files (and an
-# EXIT trap in one prints AFTER the probe), and any of that can print `uid=1000` or `groups=staff` to make an admin read
-# as clean. The marker is random for each run and sent to the target inside the probe. IT DEFENDS AGAINST NOISE AND A
-# NAIVE PROFILE, NOT AGAINST A HOSTILE ACCOUNT: on Windows it is in the command line, which a process of the same account
-# can read, and on Unix it is on stdin, which the login shell's rc files (~/.bashrc runs before `sh -s`) can read. Exactly
-# one begin and one end, in that order, or the answer is an err= line. No marker at all and a nonzero exit is the plain
-# "the probe exited N" (ssh failed).
+# Only the text between the marker pair is the probe's, because the login shell's rc files can print `uid=1000` and make
+# an admin read as clean. The marker defends against noise and a naive profile, not against a hostile account, which can
+# read it. Exactly one begin and one end, in that order, or the answer is an err= line. No marker at all and a nonzero
+# exit is the plain "the probe exited N" (ssh failed).
 function Select-ProbeLines {
     param([string[]] $Lines, [string] $Mark, [int] $Code = 0)
     $t = @($Lines | ForEach-Object { "$_".Trim() })
@@ -215,8 +200,7 @@ function Get-AccountVerdict {
 }
 
 # The step for one run: Status (ok, warn or fail), Detail, and Refuse ($true when the caller must stop with its refuse
-# code).
-# $Out and $Code are the probe's answer. $Where names the target for a probe that did not answer.
+# code). $Out and $Code are the probe's answer. $Where names the target for a probe that did not answer.
 function Get-AccountResult {
     param($Out, [int] $Code, [string] $Kind, [string] $Where, $Local, [string[]] $Operators = @(), [bool] $SameMachine = $false,
         [bool] $Accept = $false, [bool] $Require = $false)

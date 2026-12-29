@@ -91,7 +91,7 @@ func TestTheLaunchKeyMigrationUpgradesAnExistingStore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopening a store from before launch keys: %v", err)
 	}
-	defer up.Close()
+	defer func() { _ = up.Close() }()
 	if err := up.SetLaunchKey(old.ID, "k-up"); err != nil {
 		t.Fatalf("the column is not there: %v", err)
 	}

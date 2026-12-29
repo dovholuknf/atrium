@@ -1,8 +1,6 @@
-/* The phone's conversation view as the desktop board's chat tab: the same page in an iframe (`/m/?chat=1#term=<id>`), with
-   everything that is navigation hidden, because the board's own list and toolbar do that job. Nothing here applies to the
-   phone itself: every rule is under `body.chat-embed`, which only the `?chat=1` address sets (see m/index.html). The
-   conversation column fills the pane minus a gutter, and the thread is drawn as chat bubbles: the card's
-   replies on the left, the operator's own words on the right. Each rule carries `#m-card` to outrank m/working.css. */
+/* The phone's conversation view as the board's chat tab, in an iframe, with its navigation hidden. Every rule is
+   under `body.chat-embed`, which only `?chat=1` sets (m/index.html). Each carries `#m-card` to outrank
+   m/working.css. */
 body.m.chat-embed { --gut: 16px; background: transparent; }
 body.m.chat-embed .app { max-width: none; min-height: 0; }
 body.m.chat-embed > .app > .bar,

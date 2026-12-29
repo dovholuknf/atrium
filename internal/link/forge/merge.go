@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 	"io"
 	"log"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/gitsync"
@@ -426,7 +428,7 @@ func (p *Service) mergeAskRoute(w http.ResponseWriter, r *http.Request, st *hubs
 	if sha == "" {
 		sha = tip
 	} else if len(sha) < gitsync.MinSHAPrefix || !strings.HasPrefix(tip, sha) {
-		crFail(w, http.StatusBadRequest, fmt.Sprintf("the hub's %s is at %s, not %s. push again, then ask again", in.Branch, shortHex(tip), shortHex(sha)))
+		crFail(w, http.StatusBadRequest, fmt.Sprintf("the hub's %s is at %s, not %s. push again, then ask again", in.Branch, text.ShortSHA(tip), text.ShortSHA(sha)))
 		return
 	}
 	if in.Of != 0 {
@@ -464,7 +466,7 @@ func (p *Service) mergeAskRoute(w http.ResponseWriter, r *http.Request, st *hubs
 	if existing {
 		code = http.StatusOK
 	} else {
-		p.RecordAudit(room, "merge-ask", fmt.Sprintf("#%d %s %s %s by %s", m.N, m.Repo, m.Branch, shortHex(m.SHA), agent))
+		p.RecordAudit(room, "merge-ask", fmt.Sprintf("#%d %s %s %s by %s", m.N, m.Repo, m.Branch, text.ShortSHA(m.SHA), agent))
 		p.BacklogEvent("merge", map[string]string{"n": strconv.FormatInt(m.N, 10), "state": m.State})
 		p.mergeKick()
 	}
@@ -530,13 +532,6 @@ func mergeWho(by, room string) (string, string) {
 		room = at
 	}
 	return strings.TrimSpace(agent), strings.ToLower(strings.TrimSpace(room))
-}
-
-func shortHex(s string) string {
-	if len(s) > 7 {
-		return s[:7]
-	}
-	return s
 }
 
 // mergeCard is a card as the queue needs it: who it is, its tags and who launched it.
@@ -686,7 +681,7 @@ func (p *Service) mergeKick() {
 	}
 }
 
-// mergeUnlock lets go of merges.run, then launches the mergers the schedule found, so a slow launch holds up no queue.
+// MergeUnlock lets go of merges.run, then launches the mergers the schedule found, so a slow launch holds up no queue.
 func (p *Service) MergeUnlock() {
 	launch := p.Merges.launch
 	p.Merges.launch = nil
@@ -729,7 +724,7 @@ func (p *Service) mergeTick(ctx context.Context) {
 	p.MergeWatchMergers(ctx)
 }
 
-// mergeWatchMergers refuses a conflict whose merger is gone, exited, or ended with no request carrying it on, so a
+// MergeWatchMergers refuses a conflict whose merger is gone, exited, or ended with no request carrying it on, so a
 // merger that crashed or stopped leaves no conflict open with nobody on it.
 func (p *Service) MergeWatchMergers(ctx context.Context) {
 	st := p.BacklogStore()
@@ -767,7 +762,7 @@ func (p *Service) MergeWatchMergers(ctx context.Context) {
 			continue
 		}
 		log.Printf("[hub] merge %d: %s, refused", m.N, why)
-		p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeConflict, To: hubstore.MergeRefused,
+		_, _ = p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeConflict, To: hubstore.MergeRefused,
 			Reason: cutReason(m.Reason + ", and " + why + ". merge claude/main into it, push, ask again")})
 	}
 }
@@ -794,7 +789,7 @@ func (p *Service) mergeCardState(ctx context.Context, room, agent string) (strin
 	return "", true
 }
 
-// mergeRecover queues again, free, each request left merging. A merge is made under merges.run, so one seen merging
+// MergeRecover queues again, free, each request left merging. A merge is made under merges.run, so one seen merging
 // while that lock is held was lost to a restart or a store failure.
 func (p *Service) MergeRecover() {
 	st := p.BacklogStore()
@@ -817,7 +812,7 @@ func (p *Service) MergeRecover() {
 	}
 }
 
-// mergeWatch asks the room of each testing request how its run goes. A verdict is applied and a run still going is
+// MergeWatch asks the room of each testing request how its run goes. A verdict is applied and a run still going is
 // left. A run the room has no record of past mergeGrace, or a room that does not answer past mergeSilent, gets the
 // request queued again, free, since neither is the request's fault.
 func (p *Service) MergeWatch(ctx context.Context) {
@@ -856,12 +851,12 @@ func (p *Service) MergeWatch(ctx context.Context) {
 		}
 		if why != "" {
 			log.Printf("[hub] merge %d: %s, queued again", m.N, why)
-			p.mergeAgain(ctx, st, m, why, true)
+			_ = p.mergeAgain(ctx, st, m, why, true)
 		}
 	}
 }
 
-// mergeSchedule starts the next request of every repository with nothing merging or testing. Serial.
+// MergeSchedule starts the next request of every repository with nothing merging or testing. Serial.
 func (p *Service) MergeSchedule(ctx context.Context) {
 	p.Merges.Run.Lock()
 	defer p.MergeUnlock()
@@ -900,7 +895,7 @@ func (p *Service) mergeScheduleLocked(ctx context.Context) {
 	}
 }
 
-// mergeStart merges request m in the hub's store and hands the candidate to room.
+// MergeStart merges request m in the hub's store and hands the candidate to room.
 func (p *Service) MergeStart(ctx context.Context, st *hubstore.Store, gs *gitsync.Store, m hubstore.MergeRequest, room string) {
 	m, err := st.MergeMove(hubstore.MergeStep{N: m.N, From: hubstore.MergeQueued, To: hubstore.MergeMerging, Room: room})
 	if err != nil {
@@ -912,7 +907,7 @@ func (p *Service) MergeStart(ctx context.Context, st *hubstore.Store, gs *gitsyn
 	switch {
 	case errors.Is(err, gitsync.ErrRefused):
 		log.Printf("[hub] merge %d: refused: %v", m.N, err)
-		p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeMerging, To: hubstore.MergeRefused, Reason: cutReason(err.Error())})
+		_, _ = p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeMerging, To: hubstore.MergeRefused, Reason: cutReason(err.Error())})
 	case errors.Is(err, gitsync.ErrStopped) || ctx.Err() != nil:
 		log.Printf("[hub] merge %d: stopped while merging, queued again at the next start", m.N)
 	case err != nil:
@@ -921,10 +916,10 @@ func (p *Service) MergeStart(ctx context.Context, st *hubstore.Store, gs *gitsyn
 		p.Merges.stall(m.Repo, why)
 		_ = p.mergeAgain(ctx, st, m, why, true)
 	case res.Already:
-		p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeMerging, To: hubstore.MergeLanded, Base: res.Base,
+		_, _ = p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeMerging, To: hubstore.MergeLanded, Base: res.Base,
 			Landed: res.Base, Reason: "claude/main has it already"})
 	case len(res.Conflicts) > 0 && m.Continues > 0:
-		p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeMerging, To: hubstore.MergeRefused, Base: res.Base,
+		_, _ = p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeMerging, To: hubstore.MergeRefused, Base: res.Base,
 			Reason: "the merger's branch does not merge either, " + mergeConflictWhy(res.Conflicts)})
 	case len(res.Conflicts) > 0:
 		p.mergeConflict(ctx, st, m, res)
@@ -944,8 +939,8 @@ func (p *Service) MergeStart(ctx context.Context, st *hubstore.Store, gs *gitsyn
 			_ = p.mergeAgain(ctx, st, m, why, true)
 			return
 		}
-		log.Printf("[hub] merge %d: %s %s at %s merged onto %s as %s, testing on %s", m.N, m.Repo, m.Branch, shortHex(m.SHA),
-			shortHex(res.Base), shortHex(res.Candidate), room)
+		log.Printf("[hub] merge %d: %s %s at %s merged onto %s as %s, testing on %s", m.N, m.Repo, m.Branch, text.ShortSHA(m.SHA),
+			text.ShortSHA(res.Base), text.ShortSHA(res.Candidate), room)
 	}
 }
 
@@ -967,7 +962,7 @@ func (p *Service) mergeConflict(ctx context.Context, st *hubstore.Store, m hubst
 func (p *Service) mergeMerger(ctx context.Context, st *hubstore.Store, m hubstore.MergeRequest, res gitsync.MergeResult, why string) {
 	merger, err := p.mergeLaunchMerger(ctx, m, res)
 	if err != nil {
-		p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeConflict, To: hubstore.MergeRefused,
+		_, _ = p.MergeEnd(ctx, st, hubstore.MergeStep{N: m.N, From: hubstore.MergeConflict, To: hubstore.MergeRefused,
 			Reason: cutReason(why + ", and no merger could start: " + err.Error() + ". merge claude/main into it, push, ask again")})
 		return
 	}
@@ -980,7 +975,11 @@ func (p *Service) mergeMerger(ctx context.Context, st *hubstore.Store, m hubstor
 
 func cutReason(s string) string {
 	if len(s) > hubstore.MergeReasonMax {
-		return s[:hubstore.MergeReasonMax-4] + " ..."
+		n := hubstore.MergeReasonMax - 4
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		return s[:n] + " ..."
 	}
 	return s
 }
@@ -1041,12 +1040,12 @@ func (p *Service) mergeLaunchMerger(ctx context.Context, m hubstore.MergeRequest
 	return handle + "@" + m.Room, nil
 }
 
-// mergerBrief is the smallest brief that works: the request, the paths and the steps.
+// MergerBrief is the smallest brief that works: the request, the paths and the steps.
 func MergerBrief(m hubstore.MergeRequest, res gitsync.MergeResult) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Merge conflict, request %d\n\n", m.N)
 	fmt.Fprintf(&b, "The merge queue could not merge %s (at %s) onto claude/main (at %s) of %s. The conflicted paths:\n\n",
-		m.Branch, shortHex(m.SHA), shortHex(res.Base), m.Repo)
+		m.Branch, text.ShortSHA(m.SHA), text.ShortSHA(res.Base), m.Repo)
 	for _, path := range res.Conflicts {
 		fmt.Fprintf(&b, "- %s\n", path)
 	}
@@ -1181,7 +1180,7 @@ func (p *Service) mergeVerdict(ctx context.Context, st *hubstore.Store, room str
 	case !hubstore.MergeOpen(m.State) && m.Candidate == rep.Candidate:
 		return http.StatusOK, m, nil
 	case m.State != hubstore.MergeTesting || m.Candidate != rep.Candidate:
-		return http.StatusConflict, m, fmt.Errorf("request %d is %s and not testing %s", m.N, m.State, shortHex(rep.Candidate))
+		return http.StatusConflict, m, fmt.Errorf("request %d is %s and not testing %s", m.N, m.State, text.ShortSHA(rep.Candidate))
 	}
 	g := p.Git()
 	if g == nil {
@@ -1195,7 +1194,7 @@ func (p *Service) mergeVerdict(ctx context.Context, st *hubstore.Store, room str
 		return http.StatusOK, out, nil
 	}
 	gs := g.Store()
-	log.Printf("[hub] merge %d: %s from %s", m.N, logLine(gitsync.MergeClean(rep.Verdict)), logLine(room))
+	log.Printf("[hub] merge %d: %s from %s", m.N, text.LogLine(gitsync.MergeClean(rep.Verdict)), text.LogLine(room))
 	if rep.Verdict == gitsync.VerdictCannot {
 		why := cutReason("the merge room " + room + " could not run it: " + gitsync.MergeClean(rep.Reason))
 		p.Merges.stall(m.Repo, why)
@@ -1220,7 +1219,7 @@ func (p *Service) mergeVerdict(ctx context.Context, st *hubstore.Store, room str
 			return http.StatusServiceUnavailable, m, fmt.Errorf("the hub could not move claude/main: %w", err)
 		}
 		g.Store().RefreshView()
-		p.RecordAudit(room, "merge-land", fmt.Sprintf("#%d %s %s as %s", m.N, m.Repo, m.Branch, shortHex(m.Candidate)))
+		p.RecordAudit(room, "merge-land", fmt.Sprintf("#%d %s %s as %s", m.N, m.Repo, m.Branch, text.ShortSHA(m.Candidate)))
 		return end(hubstore.MergeStep{N: m.N, From: m.State, To: hubstore.MergeLanded, Landed: m.Candidate, Output: rep.Output,
 			Reason: cutReason(gitsync.MergeClean(rep.Note))})
 	case gitsync.VerdictRed:
@@ -1245,7 +1244,7 @@ func (p *Service) mergeVerdict(ctx context.Context, st *hubstore.Store, room str
 	return http.StatusBadRequest, m, fmt.Errorf("a verdict is %s, %s or %s", gitsync.VerdictGreen, gitsync.VerdictRed, gitsync.VerdictError)
 }
 
-// mergeEnd moves a request to where it stops waiting on the queue, cleans up after it and tells. A request a merger's
+// MergeEnd moves a request to where it stops waiting on the queue, cleans up after it and tells. A request a merger's
 // request continues ends with it. The error is the store's, and nothing else is done when the move was not recorded.
 func (p *Service) MergeEnd(ctx context.Context, st *hubstore.Store, step hubstore.MergeStep) (hubstore.MergeRequest, error) {
 	m, err := st.MergeMove(step)
@@ -1574,14 +1573,14 @@ func (p *Service) mergeTellMerger(ctx context.Context, m hubstore.MergeRequest) 
 	}()
 }
 
-// mergeLine is the one line a request's end is told in.
+// MergeLine is the one line a request's end is told in.
 func MergeLine(m hubstore.MergeRequest) string {
 	switch m.State {
 	case hubstore.MergeLanded:
 		if m.Landed == m.Base && m.Candidate == "" {
-			return fmt.Sprintf("merged %s: claude/main had it already, at %s (#%d)", m.Branch, shortHex(m.Landed), m.N)
+			return fmt.Sprintf("merged %s: claude/main had it already, at %s (#%d)", m.Branch, text.ShortSHA(m.Landed), m.N)
 		}
-		return fmt.Sprintf("merged %s as %s on claude/main (#%d)", m.Branch, shortHex(m.Landed), m.N)
+		return fmt.Sprintf("merged %s as %s on claude/main (#%d)", m.Branch, text.ShortSHA(m.Landed), m.N)
 	case hubstore.MergeRed:
 		failed := "tests"
 		if len(m.Failing) > 0 {

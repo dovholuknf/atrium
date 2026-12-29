@@ -1,7 +1,5 @@
-// Package itemgate is what a work item waiting on other work is, shared by the hub's store
-// and the hub's link side so neither has to import the other. It holds the shapes and the
-// pure rules: what an item id is, what a target is, what a landed changelog path is, and
-// whether a new edge closes a loop. Nothing here touches a database or runs git.
+// Package itemgate is what a work item waiting on other work is, shared by the hub's store and the hub's link side so
+// neither has to import the other. It holds the shapes and the pure rules, and touches no database and no git.
 //
 // See docs/runtime/item-dependencies-design.md.
 package itemgate

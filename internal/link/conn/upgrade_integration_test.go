@@ -40,7 +40,7 @@ func offering(t *testing.T, up *Upgrades, builds ...Build) (*Hub, *Room, func())
 		T: Timings{Beat: 200 * time.Millisecond, Warm: 1, Backoff: 50 * time.Millisecond},
 	}
 	go func() { _ = r.Run(ctx) }()
-	return hub, r, func() { stop(); ln.Close() }
+	return hub, r, func() { stop(); _ = ln.Close() }
 }
 
 // selfBuild is an offer backed by the test binary, which is a real file of the

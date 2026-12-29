@@ -10,42 +10,16 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/rules"
 )
 
-// Work handed to another machine.
+// Work handed to another machine. The hub never dials a room: a queued launch waits here until the room it names checks
+// in, and goes back in the reply.
 //
-// `internal/daemon/rooms.go` carries cards INWARD: a room dials this hub every
-// twenty seconds and says what is on it. This is the other direction, and it
-// is deliberately not a second connection. THE HUB NEVER DIALS A ROOM. A queued
-// launch sits here until the room it names checks in, and rides back down the
-// reply to the check-in it was already making. Nothing has to be reachable that
-// was not already reachable, and a room behind NAT is not a special case.
+// Two `atrium room` processes can share one name, so a claim is one conditional update from `queued` to `claimed`. The
+// claimant gets a token, and only its holder may report a result.
 //
-// WHY A ROW WITH A ROOM NAME ON IT, RATHER THAN AN OFFER ROOMS COMPETE FOR.
-// An offer pool answers "somebody run this", and that is not the question. A
-// laptop, an M1 mini and two cloud boxes are not interchangeable: they have
-// different toolchains, different checkouts and different network reach, and
-// the operator handing an item over already knows which one it belongs on. An
-// offer pool would also make the hub arbitrate a race it has no reason to
-// have. A named row makes the common case exact and the race trivial.
-//
-// TWO ROOMS CANNOT BOTH TAKE ONE ITEM, and the guarantee is not the name. Two
-// `atrium room` processes with the SAME name is the real race: a second copy
-// started by hand, or a retry after the reply to a check-in was lost. So a
-// claim is a conditional state change, `queued` to `claimed` in one statement,
-// and the loser of that statement is told about nothing. The claimant is
-// handed a token, and a result is only accepted from whoever holds it.
-//
-// WHAT THIS TABLE IS NOT is a copy of a remote card. Once a room reports that
-// it started something, this row is finished and the work is visible the way
-// every other remote card is: in that room's own check-in, on that room's own
-// board. A durable copy of somebody else's card here is the thing federation
-// rules out.
+// Once a room reports that it started the item, this row is finished. The card is then in that room's own check-in, and
+// is never copied here.
 
-// The states a queued launch moves through.
-//
-// `running` is terminal HERE. It means the room said it started something, and
-// from that moment the room is the truth about it, exactly as it is about every
-// other card on it. The hub stops tracking and the work appears in that room's
-// check-in like anything else.
+// The states a queued launch moves through. `running` is terminal here: the room started it and tracks it from then on.
 const (
 	DispatchQueued    = "queued"
 	DispatchClaimed   = "claimed"
@@ -54,48 +28,25 @@ const (
 	DispatchCancelled = "cancelled"
 )
 
-// MaxDispatchPrompt bounds the instruction a queued launch may carry.
-//
-// The same reason `MaxActionPrompt` is bounded and a larger number: this is the
-// whole brief for a session on another machine, which is a page rather than a
-// sentence, and it is still not a place to keep a document.
+// MaxDispatchPrompt bounds the instruction a queued launch may carry, which is the whole brief for the session.
 const MaxDispatchPrompt = 16000
 
-// MaxOpenPerRoom is how many unfinished items one room may have.
-//
-// It bounds the reply to a check-in, which is the reason it exists. A script
-// that queues in a loop against a room that is switched off would otherwise
-// grow the body of every heartbeat that room ever makes.
+// MaxOpenPerRoom is how many unfinished items one room may have. It bounds the reply to a check-in.
 const MaxOpenPerRoom = 50
 
-// MaxHandout is how many items one check-in may carry away.
+// MaxHandout is how many items one check-in may carry away, so a room that was offline does not start its whole queue
+// at once.
 //
-// A room that has been offline for an hour comes back to a queue and starts
-// everything on it at once otherwise. Three at a time, twenty seconds apart, is
-// slower and is the behaviour somebody can watch.
-//
-// THE SIZE IS TIED TO THE LEASE. A room runs its handout one item at a time and
-// bounds each launch at a minute, so a full batch is three minutes against a
-// five minute lease. Raising this without raising `DispatchLease` means the hub
-// takes back an item the room is still starting, which is how one instruction
-// becomes two runners in one directory.
+// It is tied to DispatchLease. A room runs its handout one item at a time and bounds each launch at a minute. If the
+// lease were shorter than a full batch, the hub would take back an item the room is still starting.
 const MaxHandout = 3
 
-// DispatchLease is how long a claim is good for before the hub takes it back.
-//
-// A room that claims an item and then loses power never reports anything, and
-// without this the item is stuck in `claimed` until a human notices. Comfortably
-// longer than a full handout takes to run, so a room that is merely slow is not
-// stolen out from under. See `MaxHandout`.
+// DispatchLease is how long a claim is good for before the hub takes it back, for a room that lost power. It must be
+// longer than a full handout takes to run. See MaxHandout.
 const DispatchLease = 5 * time.Minute
 
-// MaxDispatchAttempts is how many times one item may be handed out.
-//
-// Two, and the second one is the retry. Beyond that the item is not unlucky,
-// it is wrong: a harness that does not exist on that room, or a directory that
-// is never going to be there. Handing it out forever would mean a permanently
-// broken item starting a permanently broken launch every time that machine
-// comes back.
+// MaxDispatchAttempts is how many times one item may be handed out: the first try and one retry. After that the item
+// itself is broken, such as a harness that room does not have.
 const MaxDispatchAttempts = 2
 
 // Dispatch is one launch queued for another machine.
@@ -104,14 +55,10 @@ type Dispatch struct {
 	// Room is the name that room reports itself under. It is the whole of the
 	// addressing: an item is only ever offered to the room named here.
 	Room string `json:"room"`
-	// Harness is the runner id AS THAT ROOM KNOWS IT. Not checked here, because
-	// this hub's harness table is a fact about this machine and says nothing
-	// about what is configured on cdaws.
+	// Harness is the runner id as that room knows it. Not checked here, because this hub cannot see that room's rows.
 	Harness string `json:"harness"`
-	// Cwd is a directory ON THAT ROOM, and it is optional on purpose. See
-	// `docs/fabric/remote-launch.md`: the ordinary case sends no directory at all and
-	// lets the room's own harness row answer, because the room is the authority
-	// on its own filesystem and this hub has never seen it.
+	// Cwd is a directory on that room. Usually empty, and the room's own harness row then answers. See
+	// docs/fabric/remote-launch.md.
 	Cwd    string   `json:"cwd,omitempty"`
 	Title  string   `json:"title,omitempty"`
 	Prompt string   `json:"prompt,omitempty"`
@@ -197,11 +144,8 @@ func (s *Store) QueueDispatch(d Dispatch) (*Dispatch, error) {
 
 	d.ID = newID()
 	d.State = DispatchQueued
-	// A REFUSAL IS NOT A STORAGE FAILURE, and `guard` cannot tell the two apart:
-	// anything it gets back that is not contention halts the store. So the full
-	// queue is reported out here, through a variable, and the closure only ever
-	// returns what sqlite said. Getting this wrong means a script queueing one
-	// item too many takes the whole daemon down.
+	// guard halts the store on any error that is not contention. So the full queue is reported through a variable, and
+	// the closure returns only what sqlite said.
 	open := 0
 	err = s.guard(func() error {
 		open = 0
@@ -279,17 +223,10 @@ func (s *Store) Dispatches(room string) ([]*Dispatch, error) {
 
 // ClaimDispatches hands the next few items to a room and marks them taken.
 //
-// THE CONDITIONAL UPDATE IS THE EXCLUSION. Selecting and then updating without
-// the `state = 'queued'` predicate would let two callers both read a row as
-// queued and both write it as claimed, which is exactly the case that matters:
-// one room name, two `atrium room` processes. `RowsAffected` of zero means
-// somebody else got there, and the item is silently left out of this handout
-// rather than handed to both.
+// The `state = 'queued'` predicate on the update is the exclusion: when two callers read one row, the second update
+// changes nothing and the item is left out of that handout.
 //
-// Each claim gets a fresh token, so a reclaimed item's old holder can no longer
-// report a result. That is deliberate. An item taken back after a lease expiry
-// has been handed to somebody else, and accepting a late answer from the
-// previous holder would overwrite the current one.
+// Each claim gets a fresh token, so the old holder of a reclaimed item can no longer report a result.
 func (s *Store) ClaimDispatches(room string, max int) ([]*Dispatch, error) {
 	room = strings.TrimSpace(room)
 	if room == "" {
@@ -351,14 +288,8 @@ func (s *Store) ClaimDispatches(room string, max int) ([]*Dispatch, error) {
 	return out, err
 }
 
-// SettleDispatch records what the room did with an item.
-//
-// The token and the `claimed` state are both in the WHERE clause, so a result
-// is refused from anybody who is not the current holder and refused for an item
-// that has already finished. A room whose claim expired gets this refusal and
-// says so in its own log, which is a readable outcome. Silently accepting it
-// would let a room that came back an hour later overwrite an item somebody
-// else has since run.
+// SettleDispatch records what the room did with an item. The token and the `claimed` state are both in the WHERE
+// clause, so a result is refused from anybody but the current holder, and for an item that has already finished.
 func (s *Store) SettleDispatch(id, token, state, cardID, cardURL, why string) (*Dispatch, error) {
 	switch state {
 	case DispatchRunning, DispatchFailed:
@@ -409,12 +340,8 @@ func (s *Store) SettleDispatch(id, token, state, cardID, cardURL, why string) (*
 	return d, nil
 }
 
-// CancelDispatch withdraws an item that has not been taken yet.
-//
-// Only `queued`. Once a room has claimed one, this hub has no way to reach in
-// and stop it: the whole design is that the hub never dials a room. Cancelling
-// a claimed item here would leave a row saying cancelled while a session starts
-// on another machine, which is worse than saying no.
+// CancelDispatch withdraws an item that has not been taken yet. A claimed one is refused, because the hub cannot stop a
+// room that is already starting it.
 func (s *Store) CancelDispatch(id string) error {
 	// Refused out here, not from inside the closure. See `QueueDispatch`.
 	took := false
@@ -443,11 +370,8 @@ func (s *Store) CancelDispatch(id string) error {
 	return nil
 }
 
-// ExpireDispatchClaims takes back items whose room went quiet, and gives up on
-// the ones that have already had their retry.
-//
-// Returns how many rows moved, so the caller can decide whether to say
-// anything.
+// ExpireDispatchClaims takes back items whose room went quiet, and gives up on the ones that have had their retry. It
+// returns how many rows moved.
 func (s *Store) ExpireDispatchClaims(lease time.Duration) (int, error) {
 	if lease <= 0 {
 		lease = DispatchLease

@@ -85,7 +85,7 @@ func TestACIRunReachesTheCardOnARoomThroughTheHubsOwnSayPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	secret, _ := st.MintCIHookSecret(false)
 	hook := NewCIHook(st, x.proxy.Deliverer(), nil)
 	x.proxy.SetCIHook(hook)
@@ -117,7 +117,7 @@ func TestAParkedCardIsPendingUntilARouteWakesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	secret, _ := st.MintCIHookSecret(false)
 	hook := NewCIHook(st, x.proxy.Deliverer(), nil)
 	x.proxy.SetCIHook(hook)

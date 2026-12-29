@@ -1,6 +1,5 @@
-// A DEBUG TOOL for card colours: the "colours" block in the terminal details drawer's debug section, and a console
-// trace behind `localStorage["atrium.debug.theme"] = "1"`. It reads the theme code and changes nothing in it.
-// See js/peek-debug.js, js/themes.js.
+// A debug tool for card colours: the "colours" block in the terminal details drawer, and a console trace behind
+// `localStorage["atrium.debug.theme"] = "1"`. It changes nothing. See js/peek-debug.js, js/themes.js.
 
 let themeDbgOn = false;
 try { themeDbgOn = localStorage.getItem("atrium.debug.theme") === "1"; } catch (e) {}

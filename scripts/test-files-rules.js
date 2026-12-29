@@ -13,7 +13,7 @@ vm.createContext(ctx);
 vm.runInContext(src + "\nthis.api = { fileOpensHere, filesShownBy, crumbSteps, cardRelPath };", ctx);
 const { fileOpensHere, filesShownBy, crumbSteps, cardRelPath } = ctx.api;
 
-// OPEN IN YOUR EDITOR only where the window opens in front of the person at the browser.
+// Open in your editor only where the window opens in front of the person at the browser.
 const rooms = [{ name: "room-e", transport: "local" }, { name: "room-g", transport: "ziti" }, { name: "room-a", transport: "mtls" }];
 const cases = [
   ["a card on the board's own daemon, browser on loopback", "01abc", "127.0.0.1", true],
@@ -33,7 +33,7 @@ for (const [what, id, host, want] of cases) {
 }
 if (fileOpensHere("room-e~01abc", "127.0.0.1", undefined)) fail("open here with no room list said yes for a room card");
 
-// SORTED, FOLDERS FIRST whatever the key, and filtered by name without case.
+// Sorted, folders first whatever the key, and filtered by name without case.
 const rows = [
   { name: "b.txt", size: 10, mtime: "2026-11-12T08:00:00Z" },
   { name: "Zdir", dir: true, mtime: "2026-11-01T00:00:00Z" },
@@ -76,7 +76,7 @@ for (const [root, at, w] of want) {
 const deep = crumbSteps("v:/cards/x/work", "V:/cards/x/work/a/b");
 if (deep[2].path !== "v:/cards/x/work/a/b") fail("a crumb's path is not under the root it walks from: " + deep[2].path);
 
-// THE CARD'S OWN SPELLING of a folder, shown beside the absolute one on hovering the breadcrumb.
+// The card's own spelling of a folder, shown beside the absolute one on hovering the breadcrumb.
 for (const [root, at, w] of [
   ["V:/cards/x/work", "V:/cards/x/work/img", "/work/img"],
   ["V:/cards/x/work/", "v:/cards/x/work", "/work"],

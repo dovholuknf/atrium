@@ -90,7 +90,7 @@ func TestAnUnqualifiedListingStartsAtIncoming(t *testing.T) {
 	s, st, work := fileServer(t)
 	task := cardIn(t, st, work)
 
-	// Nothing there yet: the card's own directory.
+	// Settling clears the slot first, so no stale resolver is left for the next question to cancel.
 	got, code := doList(t, s, task.ID, "")
 	if code != http.StatusOK {
 		t.Fatalf("answered %d", code)
@@ -197,9 +197,6 @@ func TestListingAMissingFolderInsideTheCardIsEmpty(t *testing.T) {
 	}
 }
 
-// A working directory with a node_modules in it has more entries than anybody
-// is going to read. The answer is a shorter list that says so, not a slow
-// board.
 func TestAHugeDirectoryIsBoundedAndSaysSo(t *testing.T) {
 	t.Parallel()
 	s, st, work := fileServer(t)

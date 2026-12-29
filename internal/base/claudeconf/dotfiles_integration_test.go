@@ -7,14 +7,9 @@ import (
 	"testing"
 )
 
-// The setup this was reported against: an operator whose SessionStart and
-// SessionEnd each run three commands, one of which is atrium's old script and
-// two of which are theirs. Wiring the two stale rows must correct exactly one
-// command in each and leave the other four alone.
-//
-// Written as the real shape rather than a minimal one, because the failure
-// being guarded against is a writer that replaces a whole event array, and a
-// single-command fixture cannot tell the difference.
+// Wiring two stale rows corrects one command in each and leaves the operator's other commands on the same events alone.
+// The fixture has several commands per event, because a single-command one cannot catch a writer that replaces the
+// whole array.
 func TestWiringStaleRowsLeavesTheDotfilesHooksAlone(t *testing.T) {
 	withHome(t, `{
       "hooks": {

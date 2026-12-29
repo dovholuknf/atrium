@@ -13,10 +13,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 )
 
-// A PULL REQUEST CARD READS EVERYTHING LOCALLY. A room never talks to a forge, and the permission hook refuses a
-// fetch, a pull and gh, so a card told only to "read the diff, the description and the discussion" went and tried.
-// The hub read the pull request and fetched its head and base, so the card is handed what that found: the base ref,
-// the commit to diff against, the title, and a file holding the description and the discussion.
+// A room never talks to a forge, so a pull request card is handed what the hub read: the base ref, the commit to diff
+// against, the title, and a file with the description and discussion.
 
 // prBriefFile is the file in the worktree that holds the description and the discussion.
 const prBriefFile = ".atrium/PR.md"
@@ -70,7 +68,7 @@ func excludeFromStatus(ctx context.Context, worktree string) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, _ = f.WriteString("\n.atrium/\n")
 }
 

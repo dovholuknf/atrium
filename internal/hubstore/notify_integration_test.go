@@ -104,12 +104,12 @@ func TestNotifyMigrationIsIdempotent(t *testing.T) {
 	}
 	r, _ := s.Add("sparta", TransportDirect)
 	_, _ = s.NotifyRecord(r.ID, map[string]string{"a": "a|input|1"}, []string{"a"}, true)
-	s.Close()
+	_ = s.Close()
 	s, err = Open(path)
 	if err != nil {
 		t.Fatalf("reopening: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if n, _ := s.NotifyCount(r.ID); n != 1 {
 		t.Fatalf("a reopen lost the rows: %d", n)
 	}
@@ -193,7 +193,7 @@ func TestNotifyErrorReturns(t *testing.T) {
 	s := open(t)
 	r := added(t, s, "sparta")
 	_, _ = s.NotifyRecord(r.ID, map[string]string{"a": "a|input|1"}, []string{"a"}, false)
-	s.Close()
+	_ = s.Close()
 
 	fire, err := s.NotifyRecord(r.ID, map[string]string{"b": "b|input|1"}, []string{"b"}, false)
 	if err == nil {

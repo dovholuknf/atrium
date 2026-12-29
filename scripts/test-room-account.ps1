@@ -3,17 +3,16 @@
 #   pwsh -NoProfile -File scripts/test-room-account.ps1
 #
 # What runs here: the verdict over fixtures (the groups, ids and sudo output a Windows, macOS and Linux account give, a filtered
-# token, a localized machine, a group that is only NAMED Administrators), the operator rules, the step text for every case, the
+# token, a localized machine, a group that is only named Administrators), the operator rules, the step text for every
+# case, the
 # probes themselves (the Unix one for real on this machine, the Windows one parsed, scanned for syntax 5.1 lacks, measured, and
 # run under pwsh where it must report an error and not throw), and room-toolchain.ps1 and provision-room.ps1 end to end against
 # a fake ssh that answers the account probe with a fixture.
 # What it cannot run: Windows PowerShell 5.1, a real token or UAC, a real Windows or Linux target, or `sudo -n -l` on a machine
-# that has passwordless sudo. Those answers are fixtures taken from what those systems print. ONE whoami list is real:
-# scripts/fixtures/whoami-groups-room-e-claude-nonadmin.csv, captured on room-e from a non-admin shell of ROOM-E\claude (an ordinary
-# account, NOT a filtered admin token, and real apart from room-e's machine SID, which is a placeholder). The others (a filtered admin, an elevated one, a German one, a domain admin) are written
-# in the documented format of `whoami /groups /fo csv /nh` (name, type, SID, attributes), with the integrity label's empty
-# attribute column as the capture has it, and were NOT captured. The German attribute text is from memory. The probe reads
-# only the SID column, which is the same on every language.
+# that has passwordless sudo. Those answers are fixtures. One whoami list is a real capture with the machine SID
+# replaced: scripts/fixtures/whoami-groups-room-e-claude-nonadmin.csv, an ordinary account. The others (a filtered
+# admin, an elevated one, a German one, a domain admin) are written in the documented format of `whoami /groups /fo csv
+# /nh`. The probe reads only the SID column, which is the same on every language.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'room-toolchain-c.ps1')
 . (Join-Path $PSScriptRoot 'room-account.ps1')
@@ -267,9 +266,8 @@ if ($unix) {
     Check 'unix probe: and the verdict for this machine knows the account' $v.Known $true
 }
 if ($unix) {
-    # A sudo that never answers. It is first in PATH, so the probe meets it, and the watcher must cut it off at 5 seconds with
-    # sudo.rc=timeout. (macOS has no timeout(1), so this is the path that every Mac takes.) The same probe with a sudo that
-    # answers must pass its output through.
+    # A sudo that never answers, first in PATH, so the watcher must cut it off at 5 seconds with sudo.rc=timeout. The
+    # same probe with a sudo that answers must pass its output through.
     $bin = Join-Path $tmp 'slowbin'
     New-Item -ItemType Directory -Force $bin | Out-Null
     Set-Content -LiteralPath (Join-Path $bin 'sudo') -NoNewline -Value "#!/bin/sh`nexec sleep 60`n"
@@ -467,7 +465,7 @@ echo "fake ssh: not expected: $*" >&2; exit 9
 
 # room-check.ps1 end to end: a mock hub (python3 serving /_hub/rooms with no rooms), the same fake ssh, and an atrium that has the
 # `requirements` subcommand. Skipped, and said so, where one of those is missing. The room is not attached, which is its own
-# `human` row and exit 4 whatever the account says, so the exit code must be the same for every account.
+# `human` row and exit 4, so the exit code must be the same for every account.
 function Test-Requirements { param([string] $exe) if (-not $exe) { return $false }; & $exe requirements --help *>$null; $LASTEXITCODE -eq 0 }
 $atriumBin = @((Get-Command atrium -ErrorAction SilentlyContinue).Source) | Where-Object { Test-Requirements $_ } | Select-Object -First 1
 if ($unix -and (Get-Command python3 -ErrorAction SilentlyContinue) -and $atriumBin) {

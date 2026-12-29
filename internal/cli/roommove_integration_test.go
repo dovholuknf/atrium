@@ -114,7 +114,7 @@ func TestRoomMoveRefusesARunningRoomAnotherRoomAndAFullTarget(t *testing.T) {
 	if err := moveRoom(&bytes.Buffer{}, keys, db, lay); err == nil || !strings.Contains(err.Error(), "stop the room") {
 		t.Errorf("moving an open database: %v", err)
 	}
-	st.Close()
+	_ = st.Close()
 
 	if err := os.MkdirAll(lay.config(), 0o700); err != nil {
 		t.Fatal(err)

@@ -28,31 +28,23 @@ type CompactOptions struct {
 // CompactResult is what a compaction did, for the caller to print.
 type CompactResult struct {
 	InBytes, OutBytes int64
-	// EventsBefore and EventsAfter count event rows on the copy before and after
-	// the trims, so a caller can say how much history the copy no longer holds.
+	// EventsBefore and EventsAfter count event rows on the copy before and after the trims.
 	EventsBefore, EventsAfter int64
 }
 
 // ErrDatabaseInUse is returned when another connection holds the input open.
 var ErrDatabaseInUse = errors.New("database is open elsewhere; stop whatever holds it first")
 
-// Compact writes a packed copy of the database at in to out, a path that must
-// not exist yet. It never changes in's rows and never replaces in: swapping the
-// copy into place is the operator's move, made with the room stopped.
+// Compact writes a packed copy of the database at in to out, a path that must not exist yet. It never changes in's rows
+// and never replaces in: the operator swaps the copy into place with the room stopped.
 //
-// It refuses a database somebody else has open. The input is opened with an
-// exclusive lock and no busy wait, so a running room (or anything else) holding
-// it makes this fail at once rather than copy a file that is changing under it.
-// The lock is held until the copy is written, so nothing can open the input
-// part way through.
+// It opens the input with an exclusive lock and no busy wait, so it fails at once when a room has the file open. The
+// lock is held until the copy is written.
 //
-// The copy is made with VACUUM INTO, trimmed per opt, then switched to
-// incremental auto_vacuum and rebuilt with a full VACUUM, which is the one
-// rebuild an existing file needs to change mode. A room opened on the result
-// hands freed pages back to disk from then on.
+// The copy is made with VACUUM INTO, trimmed per opt, then switched to incremental auto_vacuum and rebuilt with a full
+// VACUUM, which an existing file needs to change mode.
 //
-// If the input has a -wal file, opening it replays that log into the input,
-// the same as any SQLite open would. No row changes.
+// If the input has a -wal file, opening it replays that log into the input. No row changes.
 func Compact(in, out string, opt CompactOptions) (*CompactResult, error) {
 	for _, k := range opt.DropKinds {
 		if dbPinnedKinds[k] {
@@ -82,7 +74,7 @@ func Compact(in, out string, opt CompactOptions) (*CompactResult, error) {
 		return nil, err
 	}
 	if err := trimAndRebuild(outAbs, opt, res); err != nil {
-		os.Remove(outAbs)
+		_ = os.Remove(outAbs)
 		return nil, err
 	}
 	res.OutBytes = fileAndWALSize(outAbs)
@@ -97,7 +89,7 @@ func vacuumInto(in, out string) error {
 	if err != nil {
 		return fmt.Errorf("open %s: %w", in, err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	src.SetMaxOpenConns(1)
 	for _, stmt := range []string{
 		"PRAGMA busy_timeout = 0",
@@ -127,7 +119,7 @@ func trimAndRebuild(path string, opt CompactOptions, res *CompactResult) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 
 	if err := db.QueryRow(`SELECT COUNT(*) FROM event`).Scan(&res.EventsBefore); err != nil {

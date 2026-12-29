@@ -328,12 +328,12 @@ func TestPriorityMigrationNormalisesExistingRows(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s.Close()
+	_ = s.Close()
 	s, err = Open(path)
 	if err != nil {
 		t.Fatalf("reopening a database from before 0014: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	for id, want := range map[string]string{"a": "high", "b": "", "c": "medium", "d": "", "e": "low"} {
 		if b, err := s.ItemGet(id); err != nil || b.Priority != want {
 			t.Errorf("%s: %+v %v", id, b, err)

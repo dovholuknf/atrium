@@ -20,14 +20,14 @@
 //   PWSH <file>         a scripts/live/test-*.ps1 that names a changed scripts/live file, or is one
 //   PWSHSKIP <file> <why>  such a test that cannot run unattended, said as SKIPPED
 //
-// DECLARED FIRST. scripts/test-buckets.json says which bucket owns a file. A changed board file in a bucket's `sources`
+// scripts/test-buckets.json says which bucket owns a file. A changed board file in a bucket's `sources`
 // selects that bucket: its units (the ones the inference below ranks first, then the rest cheapest first) and its node
-// `tests`, and the plan names the bucket. A shared file (core.js, boot.js, cards.js, index.html) selects `boot` and the
-// buckets whose `needs` name it, and keeps the inference below as well, since what reads it is wider than a list. A
-// Go file in a bucket's `sources` names the bucket on its package. Only a file in no bucket goes through the inference,
-// and the plan says "add it to test-buckets.json". scripts/check-test-buckets.js fails when a file is in no bucket.
+// `tests`. A shared file (core.js, boot.js, cards.js, index.html) selects `boot` and the
+// buckets whose `needs` name it, and goes through the inference as well, since what reads it is wider than a list. A
+// Go file in a bucket's `sources` names the bucket on its package. A file in no bucket goes through the inference,
+// and the plan says "add it to test-buckets.json".
 //
-// THE BOARD MAP BELOW IS THE FALLBACK, READ OFF THE CODE, NOT KEPT BY HAND. A unit of scripts/test-board-headless.js is the text of its
+// The inference is read off the code. A unit of scripts/test-board-headless.js is the text of its
 // `await unit(...)` block plus the section function it calls (and the sections that one calls). A board file is the
 // names it declares: its top-level functions and variables, `window.x =`, the element ids and classes it writes, and,
 // for a stylesheet or a page, its selectors and ids. A unit is picked for a changed file when it names what the file
@@ -37,7 +37,7 @@
 // file that maps to no unit gets bootClean only, and a warning that says so.
 //
 // The units chosen are capped by a time budget, read from scripts/board-suite-weights.json, filled round robin so
-// every changed file gets its best units first. What the budget left out is printed, never dropped silently.
+// every changed file gets its best units first. What the budget left out is printed.
 //
 // scripts/test-touched-selftest.js asserts this mapping on fake diffs.
 

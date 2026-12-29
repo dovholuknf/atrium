@@ -110,7 +110,7 @@ func newPassRig(t *testing.T) *passRig {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	x.cancel = cancel
-	t.Cleanup(func() { cancel(); hubLn.Close() })
+	t.Cleanup(func() { cancel(); _ = hubLn.Close() })
 	go func() { _ = x.hub.Serve(ctx, hubLn) }()
 
 	x.room = &Room{Name: "ROOM-D", Dial: plain{addr: hubLn.Addr().String()}, Git: true,

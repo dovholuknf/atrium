@@ -12,9 +12,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/transport"
 )
 
-// The board has no login, so it must never bind anywhere a room, or anyone
-// else, can reach it. These are the guard that makes that an enforced invariant
-// rather than an assumed one.
+// The board has no login.
 func TestTheBoardRefusesANonLoopbackAddr(t *testing.T) {
 	for _, addr := range []string{
 		"0.0.0.0:7800",      // every interface, said out loud
@@ -48,9 +46,7 @@ func TestTheBoardKeepsLoopback(t *testing.T) {
 	}
 }
 
-// The room link is the surface that MAY bind wide, because it is authenticated
-// by the transport. A wide bind is safe; it just needs an address a remote room
-// can dial, which is exactly what --link-advertise supplies.
+// The room link is authenticated by the transport, so it may bind wide.
 func TestTheLinkAcceptsAWideBindWithAdvertise(t *testing.T) {
 	got, err := advertiseFor("0.0.0.0:7801", "10.1.2.3:7801")
 	if err != nil {
@@ -61,9 +57,7 @@ func TestTheLinkAcceptsAWideBindWithAdvertise(t *testing.T) {
 	}
 }
 
-// A wide bind with no advertise is the silent failure this exists to stop: a
-// loopback token that looks right and cannot be dialled by any remote room. It
-// must fail fast at mint time instead.
+// A loopback token looks right and no remote room can dial it.
 func TestAWideLinkWithoutAdvertiseIsRefused(t *testing.T) {
 	for _, bind := range []string{"0.0.0.0:7801", "[::]:7801"} {
 		if got, err := advertiseFor(bind, ""); err == nil {
@@ -91,10 +85,6 @@ func TestTheLinkDerivesLoopbackWithoutAdvertise(t *testing.T) {
 	}
 }
 
-// The advertise address is what a room actually dials, so it must be the thing
-// minted into the join string. This is the end to end of --link-advertise: a
-// wide bind, an advertise host, and a token a remote room can read the address
-// back out of.
 func TestTheMintedTokenCarriesTheAdvertiseAddress(t *testing.T) {
 	keys := transport.Keys{Dir: t.TempDir()}
 	if err := keys.EnsureCA(transport.Hosts("10.1.2.3")); err != nil {

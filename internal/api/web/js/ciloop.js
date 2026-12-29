@@ -1,6 +1,5 @@
-// The ci loop tab: per-project rules for what the push loop may do, its queue, a dry-run of a request, and every reason one
-// is refused. From the spike spike-ci-loop (docs in its ci-loop-spike.md). Nothing is wired to the loop yet: the projects and
-// requests below are sample data and every edit lives in this page only, which the tab says out loud.
+// The ci loop tab. Not wired to the loop: the projects and requests below are sample data and every edit lives in this
+// page only, which the tab says.
 (function () {
   "use strict";
 

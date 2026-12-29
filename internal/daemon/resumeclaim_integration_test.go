@@ -34,11 +34,12 @@ func resumeIDOf(t *testing.T, d *Daemon, id string) string {
 	return got.ResumeID
 }
 
-func stopBody(t *testing.T, d *Daemon, body map[string]any) {
+func stopBody(t *testing.T, d *Daemon, body map[string]any) string {
 	t.Helper()
 	raw, _ := json.Marshal(body)
 	rec := httptest.NewRecorder()
 	d.handleStop(rec, httptest.NewRequest("POST", "/stop", strings.NewReader(string(raw))))
+	return rec.Body.String()
 }
 
 func eventReason(t *testing.T, d *Daemon, id, kind string) string {
@@ -69,7 +70,7 @@ func TestATaskBoundResumeMovesOrIsRefusedByLiveness(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	old := resumeCard(t, d, "atriumx", "conv-1")
 	mine := resumeCard(t, d, "merge", "")
@@ -117,7 +118,7 @@ func TestANestedClaudeCannotChangeTheParentsResumeID(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	parent := resumeCard(t, d, "parent", "")
 	d.sup.runners[parent.ID] = &runner{taskID: parent.ID, pid: 100}
@@ -167,7 +168,7 @@ func TestADirectoryNameNeverReachesADoneCard(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	old := resumeCard(t, d, "atriumx", "")
 	if err := d.st.SetStatus(old.ID, store.StatusDone); err != nil {
@@ -194,7 +195,7 @@ func TestTheStrandedConversationMovesWhenItsOwnerStarts(t *testing.T) {
 		t.Skip("slow: real ptys, processes and timers")
 	}
 	d, _, cancel, errCh := startDaemon(t)
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 
 	stranded := resumeCard(t, d, "atriumx", "18fa6feb")
 	if err := d.st.SetStatus(stranded.ID, store.StatusDone); err != nil {

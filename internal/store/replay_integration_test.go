@@ -40,12 +40,8 @@ func TestDecidedRequestReplaysInsideTheWindow(t *testing.T) {
 	}
 }
 
-// The key cannot be trusted to identify one ATTEMPT. The permission hook
-// builds it by hashing the session, the tool and the command, which is stable
-// across a retry and equally stable across running the same command tomorrow.
-//
-// Without the window, one block answered once would replay against every
-// identical command for the life of the card, and replays are silent.
+// The key is the same for a retry and for the same command run tomorrow. So without the window, one block answered once
+// would replay silently for the life of the card.
 func TestStaleDecisionIsNotReplayed(t *testing.T) {
 	s := open(t)
 	task, _, err := s.Register(Observed{WireName: "stale", Worktree: "/w", Runner: "claude"})

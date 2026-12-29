@@ -1,12 +1,8 @@
-// Package sshwizard is the step engine behind turning ssh on for a room.
+// Package sshwizard is the step engine behind turning ssh on for a room. A Check only reads. The fixes are in fix.go.
 //
-// THIS PART ONLY READS. A Check looks at the machine and says what it found, and nothing here writes a key, an
-// authorized_keys file, an ssh config or the room's switch. The fixes are a later step and live in their own file.
-//
-// WHICH SSHD ANSWERS IS DECIDED BY IDENTITY, NOT BY A PROCESS NAME. This machine's sshd has host key files that any
-// user can read. An address answers as this machine's sshd when the host key it offers is one of those keys. A banner that
-// names another system is only supporting text, because wslrelay (WSL's localhost forwarding) holds 127.0.0.1:22 on a
-// Windows machine and the Windows sshd holds only the wildcard bind, and the more specific bind wins.
+// Which sshd answers is decided by host key, not by process name: an address is this machine's sshd when the key it
+// offers is one of the machine's own host key files. A banner is only supporting text. On Windows, wslrelay can hold
+// 127.0.0.1:22 while the Windows sshd holds the wildcard bind, and the more specific bind wins.
 package sshwizard
 
 import (
@@ -362,11 +358,11 @@ func hostKeyOnce(ctx context.Context, addr, algo string) (string, ssh.PublicKey,
 	if err != nil {
 		return "", nil, err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
 	}
-	defer context.AfterFunc(ctx, func() { conn.Close() })()
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 	vc := &versionConn{Conn: conn}
 	var mu sync.Mutex
 	var key ssh.PublicKey
@@ -384,7 +380,7 @@ func hostKeyOnce(ctx context.Context, addr, algo string) (string, ssh.PublicKey,
 	if c, _, _, err2 := ssh.NewClientConn(vc, addr, cfg); err2 != nil {
 		err = err2
 	} else {
-		c.Close()
+		_ = c.Close()
 	}
 	mu.Lock()
 	defer mu.Unlock()

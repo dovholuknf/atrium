@@ -46,6 +46,7 @@ const (
 	GrowlRunnerGone  = "runner-missing"
 	GrowlRunnerLogin = "runner-login"
 	GrowlReminder    = "reminder"
+	GrowlAutoPark    = "auto-park"
 )
 
 // Growl states.
@@ -84,13 +85,15 @@ type Growl struct {
 	ChangedVia       string
 	ChangedTab       string
 	EndedAt          *time.Time
+	// MustAck is a growler that outlives its card and is never pruned while it is open.
+	MustAck bool
 }
 
 // Live reports whether the growler is still one a screen shows.
 func (g Growl) Live() bool { return g.State == GrowlOpen || g.State == GrowlSnoozed }
 
 const growlCols = `g.id, g.room_id, COALESCE(r.name, ''), g.card_id, g.reason, g.title, g.body, g.subject,
-	g.raised_at, g.state, g.until, g.reminders, g.changed_at, g.changed_via, g.changed_tab, g.ended_at`
+	g.raised_at, g.state, g.until, g.reminders, g.changed_at, g.changed_via, g.changed_tab, g.ended_at, g.must_ack`
 
 const growlFrom = ` FROM growl g LEFT JOIN room r ON r.id = g.room_id`
 
@@ -98,7 +101,7 @@ func scanGrowl(sc scanner) (Growl, error) {
 	var g Growl
 	var raised, until, changed, ended string
 	err := sc.Scan(&g.ID, &g.RoomID, &g.RoomName, &g.CardID, &g.Reason, &g.Title, &g.Body, &g.Subject,
-		&raised, &g.State, &until, &g.Reminders, &changed, &g.ChangedVia, &g.ChangedTab, &ended)
+		&raised, &g.State, &until, &g.Reminders, &changed, &g.ChangedVia, &g.ChangedTab, &ended, &g.MustAck)
 	if err != nil {
 		return g, err
 	}
@@ -274,14 +277,14 @@ func (s *Store) GrowlRoom(roomID, reason string, on bool, g Growl) (raised, chan
 func (s *Store) GrowlRaise(roomID string, g Growl) (raised bool, err error) {
 	at := s.now()
 	reason := "question"
-	if g.Reason == "ci" || g.Reason == GrowlReminder {
+	if g.Reason == "ci" || g.Reason == GrowlReminder || g.Reason == GrowlAutoPark {
 		reason = g.Reason
 	}
 	err = s.tx(func(t *sql.Tx) error {
 		raised = false
 		res, err := t.Exec(`INSERT INTO growl (id, room_id, card_id, reason, title, body, subject, raised_at, state,
-			changed_at, changed_via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'hub') ON CONFLICT (id) DO NOTHING`,
-			g.ID, roomID, g.CardID, reason, g.Title, g.Body, g.Subject, ts(at), ts(at))
+			changed_at, changed_via, must_ack) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'hub', ?) ON CONFLICT (id) DO NOTHING`,
+			g.ID, roomID, g.CardID, reason, g.Title, g.Body, g.Subject, ts(at), ts(at), g.MustAck)
 		if err != nil {
 			return err
 		}
@@ -331,14 +334,15 @@ func (s *Store) GrowlFill(id, subject, body string) (bool, error) {
 	return n > 0, err
 }
 
-// GrowlLive is every open and snoozed growler whose card, if it has one, its room still holds, and every reminder.
+// GrowlLive is every open and snoozed growler whose card, if it has one, its room still holds, every reminder, and
+// every one that has to be acknowledged.
 func (s *Store) GrowlLive() ([]Growl, error) {
 	var out []Growl
 	err := s.guard(func() error {
 		var err error
 		// An archived card is never announced again, so its growler never ends: it is left out, not ended. A reminder is
 		// the human's own and outlives its card.
-		out, err = queryGrowls(s.db, `g.state IN ('open','snoozed') AND (g.card_id = '' OR g.reason = 'reminder' OR EXISTS (
+		out, err = queryGrowls(s.db, `g.state IN ('open','snoozed') AND (g.card_id = '' OR g.reason = 'reminder' OR g.must_ack = 1 OR EXISTS (
 			SELECT 1 FROM room_card c WHERE c.room_id = g.room_id AND c.card_id = g.card_id))
 			ORDER BY g.raised_at, g.id`)
 		return err
@@ -450,7 +454,7 @@ func (s *Store) GrowlPrune() (int64, error) {
 		res, err := s.db.Exec(`DELETE FROM growl WHERE
 			(ended_at != '' AND ended_at < ? AND state NOT IN ('open','snoozed') AND (card_id = '' OR NOT EXISTS (
 				SELECT 1 FROM room_card c WHERE c.room_id = growl.room_id AND c.card_id = growl.card_id)))
-			OR (card_id != '' AND changed_at < ? AND NOT EXISTS (
+			OR (card_id != '' AND changed_at < ? AND NOT (must_ack = 1 AND state IN ('open','snoozed')) AND NOT EXISTS (
 				SELECT 1 FROM room_card c WHERE c.room_id = growl.room_id AND c.card_id = growl.card_id))
 			OR NOT EXISTS (SELECT 1 FROM room r WHERE r.id = growl.room_id)`, cut, cut)
 		if err != nil {

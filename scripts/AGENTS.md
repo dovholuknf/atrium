@@ -49,6 +49,10 @@ Most take `-WhatIf`, `-Check` or a dry run by default.
 - `test-time-guard.sh` prints `WARN PACKAGE` for a package over 60s and `WARN TEST` for a test over 5s, or over the
   ceiling on its line in `test-time-allow.txt`. It always exits 0: speed is not a functional check. `ci.sh` runs it as
   its own step and puts the WARN lines in `time-guard.log` and `summary.md`.
+- **`lint.sh` runs staticcheck and errcheck, pinned, and fails on any finding.** It runs for linux and again for
+  windows, with tags `integration,git`. Windows findings that predate the run sit in `lint-baseline-windows.txt`, a line
+  is `file: check: message` with no line number, and a line that no longer occurs fails too, so delete it.
+  `lint.sh ./pkg` checks only those packages (`test-touched.sh` does). `errcheck-excludes.txt` lists the calls whose error cannot matter. `ci.sh` runs it as the `lint` step.
 - `check-imports.go` pins the Go import graph to the layer table in the file. A new edge or a package with no row
   fails it, and `ci.sh` runs it in `go-build`.
 - `check-test-globals.go` fails on a `_test.go` file assigning a package-level var. Hooks, delays and clocks belong on

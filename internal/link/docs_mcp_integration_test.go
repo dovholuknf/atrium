@@ -41,7 +41,7 @@ func newPublishHarness(t *testing.T) *publishHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	h := &publishHarness{t: t, st: st, work: work}
 	board := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -368,7 +368,7 @@ func TestPublishReportsTheCapAndTheSwitch(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	off := false
-	h.st.SetDocSettings(hubstore.DocSettingsPatch{Enabled: &off})
+	_, _ = h.st.SetDocSettings(hubstore.DocSettingsPatch{Enabled: &off})
 	_, err = h.publish(publishInput{Title: "c", Content: "c"})
 	if r := refusalOf(t, err); r.Status != 503 {
 		t.Fatalf("%+v", r)

@@ -12,7 +12,7 @@ func newItem(id string) ItemRow {
 	return ItemRow{ID: id, TaskID: "t1", Generation: 1, OwnerKind: ItemOwnerSession, Owner: "orch", CreatedBy: "orch"}
 }
 
-// A NEW ITEM IS RUNNING AT REVISION 1 AND OWES THE HUB ONE PUSH, keyed (item_id, revision, state).
+// A new item is running at revision 1 and owes the hub one push, keyed (item_id, revision, state).
 func TestItemCreateMirrorsAndOwesTheHubOnePush(t *testing.T) {
 	s := open(t)
 	it, err := s.ItemCreate(newItem("it-1"))
@@ -32,10 +32,12 @@ func TestItemCreateMirrorsAndOwesTheHubOnePush(t *testing.T) {
 	}
 }
 
-// EVERY CHANGE IS A NEW REVISION, and a change that changes nothing is not one.
+// Every change is a new revision, and a change that changes nothing is not one.
 func TestItemTransitionBumpsTheRevisionOnlyOnAChange(t *testing.T) {
 	s := open(t)
-	s.ItemCreate(newItem("it-1"))
+	if _, err := s.ItemCreate(newItem("it-1")); err != nil {
+		t.Fatal(err)
+	}
 	it, changed, err := s.ItemTransition("it-1", ItemBlocked, "need a key")
 	if err != nil || !changed || it.Revision != 2 || it.State != ItemBlocked || it.Note != "need a key" {
 		t.Fatalf("blocked: %+v %v %v", it, changed, err)
@@ -59,25 +61,31 @@ func TestItemTransitionBumpsTheRevisionOnlyOnAChange(t *testing.T) {
 	}
 }
 
-// THE OUTBOX HOLDS WHILE THE HUB IS DOWN, across a restart, and a row leaves only when the hub took it.
+// The outbox holds while the hub is down, across a restart, and a row leaves only when the hub took it.
 func TestItemOutboxSurvivesARestartAndDrainsRowByRow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "atrium.db")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.ItemCreate(newItem("it-1"))
-	s.ItemTransition("it-1", ItemBlocked, "stuck")
+	if _, err := s.ItemCreate(newItem("it-1")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ItemTransition("it-1", ItemBlocked, "stuck"); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ItemPushFailed("it-1", 1, ItemRunning, "the hub is not answering"); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	s, err = Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	owed, _ := s.ItemsOwed(10)
 	if len(owed) != 2 || owed[0].Revision != 1 || owed[1].Revision != 2 || owed[0].Attempts != 1 {
 		t.Fatalf("after a restart: %+v", owed)
@@ -95,12 +103,16 @@ func TestItemOutboxSurvivesARestartAndDrainsRowByRow(t *testing.T) {
 	}
 }
 
-// THE UNBLOCK IS WAITING UNTIL THE WORKER'S TURN STARTS FROM IT: delivery alone marks it seen, and the state is not
-// touched by either.
+// The unblock is waiting until the worker's turn starts from it: delivery alone marks it seen, and neither touches the
+// state.
 func TestItemUnblockIsAwaitedNotApplied(t *testing.T) {
 	s := open(t)
-	s.ItemCreate(newItem("it-1"))
-	s.ItemTransition("it-1", ItemBlocked, "stuck")
+	if _, err := s.ItemCreate(newItem("it-1")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ItemTransition("it-1", ItemBlocked, "stuck"); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ItemAwaitUnblock("it-1", "msg-1", "the answer"); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +142,9 @@ func TestItemOfTaskIsTheLatest(t *testing.T) {
 	if got, _ := s.ItemOfTask("t1"); got != nil {
 		t.Fatalf("an item from nowhere: %+v", got)
 	}
-	s.ItemCreate(newItem("it-1"))
+	if _, err := s.ItemCreate(newItem("it-1")); err != nil {
+		t.Fatal(err)
+	}
 	got, err := s.ItemOfTask("t1")
 	if err != nil || got == nil || got.ID != "it-1" {
 		t.Fatalf("of task: %+v %v", got, err)
@@ -138,12 +152,12 @@ func TestItemOfTaskIsTheLatest(t *testing.T) {
 }
 
 func TestItemStuckMigrationIsLast(t *testing.T) {
-	if last := migrations[len(migrations)-1].name; last != "0128_pr_recipe_no_budget" {
+	if last := migrations[len(migrations)-1].name; last != "0130_page_verdict" {
 		t.Fatalf("the last migration is %q", last)
 	}
 }
 
-// THE STUCK MARKS ARE ONCE PER REVISION, AND A NEW REVISION CLEARS THEM.
+// The stuck marks are once per revision, and a new revision clears them.
 func TestItemStuckMarksAreOncePerRevision(t *testing.T) {
 	s := open(t)
 	it, _ := s.ItemCreate(newItem("it-1"))
@@ -176,10 +190,12 @@ func TestItemStuckMarksAreOncePerRevision(t *testing.T) {
 	}
 }
 
-// A FINISHING PUSH CARRIES THE DONE TEXT, which the hub files on the backlog item. No other push does.
+// A finishing push carries the done text, which the hub files on the backlog item. No other push does.
 func TestAFinishingTransitionCarriesItsResultOnThePush(t *testing.T) {
 	s := open(t)
-	s.ItemCreate(newItem("it-1"))
+	if _, err := s.ItemCreate(newItem("it-1")); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := s.ItemTransitionResult("it-1", ItemFinished, "abc1234", "done abc1234: the fix"); err != nil {
 		t.Fatal(err)
 	}

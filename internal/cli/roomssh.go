@@ -25,12 +25,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/sshwizard"
 )
 
-// roomSSHCmd is `atrium room ssh`, the room's own side of turning ssh on.
-//
-// `setup --check` CHANGES NOTHING: it runs the wizard's checks and prints what each found. `setup` alone does the
-// fix half of steps 5 to 7: the room's key, publishing it with the login user to the hub, and writing the set the hub
-// relays into the login user's authorized keys. Everything else the wizard only checks, and a step that needs a
-// person prints the command. `setup sync` is one quiet pass of steps 6 and 7, which the room also runs on a timer.
+// roomSSHCmd is `atrium room ssh`. `setup --check` only prints what each check found. `setup` also makes the room's
+// key, publishes it with the login user, and writes the hub's set into that user's authorized keys.
 func roomSSHCmd() *cobra.Command {
 	c := &cobra.Command{Use: "ssh", Short: "Turn ssh on for this room, step by step"}
 	c.AddCommand(sshSetupCmd(), sshSyncCmd())
@@ -160,9 +156,8 @@ type hubSSH struct {
 	got      bool
 }
 
-// link is the dialer for one hub call and what to do with it afterwards. The room passes its own ladder, which is never
-// closed here, because it holds the one ziti context the hub link uses. With none, a ladder is built for the call and
-// closed after it, since a ziti dialer holds a context whose goroutines live until it is.
+// link is the dialer for one hub call and what to do with it afterwards. The room's own ladder is never closed here,
+// because it holds the hub link's ziti context. One built for the call is closed after it.
 func (h *hubSSH) link() (string, wire.Dialer, func(), error) {
 	if h.shared != nil {
 		saved, err := transport.Keys{Dir: h.dir}.Joined()
@@ -286,9 +281,8 @@ func sshSyncOnce(ctx context.Context, dir string, shared wire.Dialer) []sshwizar
 	return acts
 }
 
-// sshSyncLoop keeps this room's published record and its authorized keys current: a room added to the hub, or removed
-// from it, reaches every room within a minute and nobody copies a key. It never makes a key, and a step that cannot
-// be done is logged once per change and tried again.
+// sshSyncLoop keeps this room's published record and its authorized keys current within a minute. It never makes a key,
+// and logs a failure once per change.
 func sshSyncLoop(ctx context.Context, dir string, shared wire.Dialer) {
 	t := time.NewTimer(20 * time.Second)
 	defer t.Stop()

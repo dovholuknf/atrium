@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-skin="linen">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atrium: approve or request changes on a mock (mock)</title>
+<link rel="stylesheet" href="../../internal/api/web/css/tokens.css">
+<link rel="stylesheet" href="../../internal/api/web/css/themes.css">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: flex; flex-direction: column; background: var(--bg-2); color: var(--body); font: var(--fs-base)/1.4 var(--sans); }
+  .stage { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; position: relative; z-index: 1; }
+  .stage iframe { border: 0; width: 100%; height: 100%; background: var(--bg-1); }
+  .stage.phone { padding: 12px 0; }
+  .stage.phone iframe { width: 390px; max-width: 100%; border: 1px solid var(--stroke); border-radius: 18px; box-shadow: var(--shadow-pop); }
+  .mock-bar { position: relative; z-index: 1; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px;
+    background: var(--shell-0); border-top: 1px solid var(--stroke); font-size: var(--fs-sm); color: var(--label); }
+  .mock-bar b { font: 700 var(--fs-xs)/1 var(--mono); letter-spacing: .12em; color: var(--warn); border: 1px solid var(--warn);
+    padding: 3px 6px; border-radius: var(--r-sm); }
+  .mock-bar label { display: inline-flex; align-items: center; gap: 5px; }
+  .mock-bar select { font: inherit; height: 24px; max-width: 62vw; background: var(--chip); color: var(--body); border: 1px solid var(--stroke-dim); border-radius: var(--r-sm); }
+  @media (max-width: 700px) { .mock-bar { gap: 4px 8px; padding: 6px 8px; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"><iframe id="pv" title="the preview page"></iframe></div>
+<div class="mock-bar">
+  <b>MOCK</b>
+  <label>state <select id="state">
+    <option value="asked">the agent asked for your approval</option>
+    <option value="open">you opened a page nobody asked about</option>
+    <option value="note">Request changes pressed</option>
+    <option value="marks">Request changes, with marks on the page</option>
+    <option value="sending">sending</option>
+    <option value="approved">approved</option>
+    <option value="held">approved, AI mock review missing</option>
+    <option value="changes">changes requested</option>
+    <option value="woke">changes requested, card was parked</option>
+    <option value="rebuilt">page rebuilt after your changes</option>
+    <option value="failed">not sent</option>
+    <option value="closed">the card is closed</option>
+    <option value="card">the card rows on the board</option></select></label>
+  <label>width <select id="w"><option value="desktop">desktop</option><option value="phone">phone 390px</option></select></label>
+  <label>skin <select id="skin"></select></label>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const q = new URLSearchParams(location.search);
+const defaults = { state: "asked", w: "desktop", skin: "linen" };
+const ids = Object.keys(defaults);
+// A page in a card runs in a sandbox and cannot fetch the stylesheet, so the skins are written out.
+const SKINS = "linen abyss clay cobalt daylight dusk ember fern frost glacier graphite mint moss noir oxide paper plum sandstone slate vapor website";
+$("#skin").replaceChildren(...SKINS.split(" ").map(n => new Option(n)));
+function draw() {
+  const e = encodeURIComponent, s = $("#state").value, skin = $("#skin").value;
+  document.documentElement.dataset.skin = skin;
+  $("#stage").className = "stage" + ($("#w").value === "phone" ? " phone" : "");
+  $("#pv").src = `${s === "card" ? "card" : "preview"}.html?state=${e(s)}&skin=${e(skin)}`;
+}
+for (const k of ids) {
+  $("#" + k).value = q.get(k) || defaults[k];
+  if (!$("#" + k).value) $("#" + k).value = defaults[k];
+  $("#" + k).onchange = draw;
+}
+// The buttons in the bar work, and the state select follows them.
+addEventListener("message", e => {
+  if (e.source === $("#pv").contentWindow && e.data && e.data.mockState) $("#state").value = e.data.mockState;
+});
+draw();
+</script>
+</body>
+</html>

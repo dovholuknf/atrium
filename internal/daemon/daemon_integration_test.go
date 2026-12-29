@@ -26,8 +26,15 @@ func freePort(t testing.TB) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	return ln.Addr().String()
+}
+
+func noteEnd(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Logf("run ended: %v", err)
+	}
 }
 
 func startDaemon(t *testing.T) (*Daemon, *safeBuf, context.CancelFunc, chan error) {
@@ -159,7 +166,8 @@ func TestShutdownIsPrompt(t *testing.T) {
 	start := time.Now()
 	cancel()
 	select {
-	case <-errCh:
+	case err := <-errCh:
+		noteEnd(t, err)
 	case <-time.After(15 * time.Second):
 		t.Fatal("daemon did not stop")
 	}
@@ -189,7 +197,7 @@ func TestShutdownWithAnOpenEventStream(t *testing.T) {
 			close(heard)
 		}
 		// Hold the stream open exactly as a browser would.
-		io.Copy(io.Discard, br)
+		_, _ = io.Copy(io.Discard, br)
 	}()
 
 	select {
@@ -210,7 +218,8 @@ func TestShutdownWithAnOpenEventStream(t *testing.T) {
 	start := time.Now()
 	cancel()
 	select {
-	case <-errCh:
+	case err := <-errCh:
+		noteEnd(t, err)
 	case <-time.After(15 * time.Second):
 		t.Fatal("daemon did not stop with a stream attached")
 	}

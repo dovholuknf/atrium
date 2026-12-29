@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/store"
 	"io"
 	"net/http"
@@ -14,22 +15,15 @@ import (
 	"strings"
 )
 
-// A PROCESS THE ROOM STARTS FOR A CARD. Item r-card-procs-ports.
-//
-//	POST /v1/tasks/{id}/proc {argv, cwd, name}   run argv in the background, held on the card as a proc
-//
-// It is `atrium proc start`, `atrium own`'s proc made in one step: the room starts the process in a group of its
-// own, reads its start time and records it, so the pid is never unowned. Its life is the card's, not the runner's.
-// Closing the card stops it. Output goes to a log named for the card's short id, so two cards never share one.
+// POST /v1/tasks/{id}/proc {argv, cwd, name} starts a process in its own group and records its pid and start time on
+// the card. Closing the card stops it.
 
 // cardShortID is the first eight characters of a card's id, without the room's tag.
 func cardShortID(id string) string {
 	if i := strings.LastIndex(id, "~"); i >= 0 {
 		id = id[i+1:]
 	}
-	if len(id) > 8 {
-		id = id[:8]
-	}
+	id = text.Shorten(id, 8)
 	return id
 }
 
@@ -46,9 +40,7 @@ func procLogName(card, name string) string {
 		}
 	}
 	n := b.String()
-	if len(n) > 32 {
-		n = n[:32]
-	}
+	n = text.Shorten(n, 32)
 	if n == "" {
 		n = "proc"
 	}

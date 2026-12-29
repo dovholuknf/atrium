@@ -29,11 +29,8 @@ func holdsRoomCert(dir string) bool {
 	return dir != "" && transport.Keys{Dir: dir}.HasRoomCert()
 }
 
-// pickRoomDir is the directory remote-access reads and writes, and a line saying which room is running here.
-//
-// A --dir that holds no room certificate is REFUSED: the file is only read by a room that lives in that directory, so
-// writing it anywhere else answered "on" for a door nothing would ever open (sg3, 2026-10-14). Without --dir the
-// directory the running room recorded is taken first, then the default, and an error says where it looked.
+// pickRoomDir is the directory remote-access reads and writes, and a line saying which room is running here. A --dir
+// with no room certificate is refused, since no room would read the file.
 func pickRoomDir(flag string, running string) (dir, note string, err error) {
 	if running != "" {
 		note = "the running room on this machine uses " + running

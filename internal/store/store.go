@@ -1,18 +1,13 @@
-// Package store is atrium's durable state: tasks, their event history, and
-// pending permission requests.
+// Package store is atrium's durable state: tasks, their event history, and pending permission requests.
 //
-// The failure posture of the v2 architecture lives here. There
-// is no degraded mode. Failures sort into three tiers:
+// There is no degraded mode. Failures sort into three tiers:
 //
-//  1. Open or migration failure. Open returns an error and the daemon refuses
-//     to start.
-//  2. Contention (SQLITE_BUSY, SQLITE_LOCKED). Not a failure. Retried
-//     internally and never surfaced.
-//  3. Any other failure. The store halts: it records the cause, refuses all
-//     further work, and calls OnHalt so the daemon can close the agent-facing
-//     listener. To an agent a closed listener reads as connection-refused,
-//     the one failure its client already absorbs silently, so every session
-//     parks instead of burning tokens.
+//  1. Open or migration failure. Open returns an error and the daemon refuses to start.
+//  2. Contention (SQLITE_BUSY, SQLITE_LOCKED). Retried internally and never surfaced.
+//  3. Any other failure. The store halts: it records the cause, refuses all further work, and calls OnHalt so the
+//     daemon
+//     can close the agent-facing listener. An agent's client absorbs connection-refused silently, so every session
+//     parks.
 package store
 
 import (
@@ -52,23 +47,14 @@ const (
 	StatusDead            = "dead"
 )
 
-// Why a card is waiting. Empty is the default and means a turn ended, so every
-// card written before this existed reads correctly without a backfill.
+// Why a card is waiting. Empty is the default and means a turn ended.
 const (
 	// WaitingStarted is a session that has only just come up. It is ready
 	// because it has not done anything yet, which is the opposite of the other
 	// way into this column and has to read that way.
 	WaitingStarted = "started"
-	// WaitingAsked is a session that put a QUESTION to you, rather than one
-	// that ran out of things to do.
-	//
-	// Knowable because asking is a tool call, so the permission hook sees it
-	// by name before the turn ends. Nothing in the Stop hook could have told
-	// these apart: "the turn ended" is all it says.
-	//
-	// The difference is worth a column's worth of attention. A card that asked
-	// has a person on the other end of it who cannot proceed; a card that
-	// merely finished does not.
+	// WaitingAsked is a session that put a question to you. The permission hook sees the asking tool by name before the
+	// turn ends.
 	WaitingAsked = "asked"
 )
 
@@ -83,16 +69,8 @@ const (
 	EventNotified      = "notified"
 	EventLaunched      = "launched"
 	EventExited        = "exited"
-	// EventCompacted is a session forgetting: Claude Code's PreCompact hook,
-	// which fires as a conversation is about to be summarised into a shorter
-	// one.
-	//
-	// A moment rather than a state, so there is no status and no lane. What it
-	// answers is why an agent stopped knowing something it clearly knew an
-	// hour ago, which is a question that comes up on its own.
-	//
-	// What is deliberately NOT recorded is what was lost. That would mean
-	// reading the transcript, and a per-agent transcript is out of scope.
+	// EventCompacted is a session about to summarise its conversation: Claude Code's PreCompact hook. What was lost is
+	// not recorded.
 	EventCompacted = "compacted"
 	// ResumeMoved and ResumeRefused are the `by` of a `notified` event recording a
 	// conversation id that two cards claimed (the event kinds are a closed set, and
@@ -129,14 +107,7 @@ type Task struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	LastActivityAt time.Time  `json:"last_activity_at"`
 	WaitingSince   *time.Time `json:"waiting_since,omitempty"`
-	// WaitingReason is why this card is in a waiting column, which is a
-	// different question from how long it has been there.
-	//
-	// `needs-input` is reached two ways that mean opposite things: a session
-	// that has just started is ready because it has done nothing yet, and one
-	// that finished a turn is ready because it did what was asked. Empty means
-	// a turn ended, which is what every card written before this column
-	// existed was.
+	// WaitingReason is why this card is in a waiting column. Empty means a turn ended.
 	WaitingReason string `json:"waiting_reason,omitempty"`
 	WireName      string `json:"wire_name"`
 	// Alias is the short name the operator mentions this card by, `sa89` or
@@ -153,54 +124,24 @@ type Task struct {
 	// pick that conversation back up.
 	ExternalID string `json:"external_id,omitempty"`
 	ResumeID   string `json:"resume_id,omitempty"`
-	// Source names the system ExternalID belongs to, and URL is the way back
-	// to the thing itself.
-	//
-	// Atrium never learns what a source means. `github`, `zendesk` and `ci`
-	// are strings it renders as a badge and stores, and whoever posted the
-	// item did the reading. That is the whole reason intake can serve a system
-	// nobody has thought of yet. See docs/runtime/intake-design.md.
+	// Source names the system ExternalID belongs to, and URL is the way back to the thing itself. Atrium never
+	// interprets a source. See docs/runtime/intake-design.md.
 	Source string `json:"source,omitempty"`
 	URL    string `json:"url,omitempty"`
-	// Prompt is the instruction this card was raised with, waiting for a
-	// runner to hand it to.
-	//
-	// An offered card has no session, so there is nothing to say it to yet.
-	// Kept after the start rather than cleared: it is what this card is for,
-	// and a start that failed should be repeatable without retyping it.
+	// Prompt is the instruction this card was raised with, waiting for a runner. Kept after the start, so a failed
+	// start can be repeated.
 	Prompt string `json:"prompt,omitempty"`
-	// IntakeKey deduplicates work raised by a source. Empty on every card a
-	// human made or a script launched.
-	//
-	// Held as its own column rather than enforced over source and external id,
-	// so that uniqueness applies to a poller and not to a person. Two poll
-	// ticks reporting one ticket are one card; two deliberate launches naming
-	// one ticket are two pieces of work somebody asked for twice.
+	// IntakeKey deduplicates work raised by a source. Empty on every card a human made or a script launched, so two
+	// launches naming one ticket stay two cards.
 	IntakeKey string `json:"intake_key,omitempty"`
 	Branch    string `json:"branch,omitempty"`
-	// Model is which model this card was launched on, if one was named.
-	//
-	// ONE TIME WITH RESPECT TO THE HARNESS, STICKY WITH RESPECT TO THE CARD.
-	// The form forgets the choice the moment it is made, so nobody has to
-	// remember to turn it back off. The card does not: a session that started
-	// on a model stays on it, and `reopen.go` replays this after a restart. A
-	// model not written down here is a session quietly moved back to the
-	// default the next time the daemon comes up, which is the failure this
-	// field exists to prevent.
-	//
-	// Empty means nothing was chosen and the runner's own default applies.
-	// Atrium never learns what a model name means, exactly as it never learns
-	// what a source is: it is text the operator typed, handed to the runner in
-	// the shape that runner declared.
+	// Model is which model this card was launched on, as the operator typed it. Empty means the runner's own default.
+	// `reopen.go` replays it after a restart.
 	Model string `json:"model,omitempty"`
-	// Effort, LaunchArgs and LaunchEnv are the rest of what this card was
-	// launched with, sticky the same way Model is. See
-	// docs/runtime/launch-options-design.md. Effort is text the runner is handed in the
-	// shape its harness row declares, never checked against a list.
+	// Effort, LaunchArgs and LaunchEnv are the rest of what this card was launched with, replayed the same way Model
+	// is. See docs/runtime/launch-options-design.md.
 	//
-	// THE ENV VALUES NEVER LEAVE THE ROOM. A restart needs them, so they are
-	// stored, but a token passed as env must not land on a board or a hub, so
-	// the JSON carries the key names only.
+	// The env values never leave the room, because one may be a token. The JSON carries the key names only.
 	Effort        string            `json:"effort,omitempty"`
 	LaunchArgs    []string          `json:"launch_args,omitempty"`
 	LaunchEnv     map[string]string `json:"-"`
@@ -211,90 +152,40 @@ type Task struct {
 	// LaunchCmd is the exact command line atrium started the runner with, the last time it did. Nil for a card
 	// atrium did not launch.
 	LaunchCmd *LaunchCmd `json:"launch_cmd,omitempty"`
-	// LastCols is how wide this card's terminal was when it was last stopped.
-	//
-	// Written at the wind-down, never on the resize itself. A browser sends a
-	// resize frame whenever anything on the page moves, and that is not a rate
-	// to write to a database at.
-	//
-	// It exists so a reopened terminal comes up the size of the window it is
-	// about to appear in. Opening at a fixed width and being resized a moment
-	// later put a stretch of output composed for nobody into the scrollback on
-	// every restart, with hard line breaks a third of the way across. Zero for
-	// a card that has never had a terminal atrium owned.
+	// LastCols is how wide this card's terminal was when it was last stopped, so it reopens at that width. Written at
+	// the wind-down and never on a resize. Zero for a card that never had a terminal atrium owned.
 	LastCols int `json:"last_cols,omitempty"`
 	// LastRows is how tall it was, written and read the same way. Without it a
 	// reopened terminal came up at the launch height and the first viewer's
 	// height arrived as a second resize. Zero when never recorded.
 	LastRows int `json:"last_rows,omitempty"`
-	// PeerTyping is whether another session may type into this card's
-	// terminal, rather than only queue for it. On by default.
-	//
-	// NOT omitempty, because false is the interesting value here and a field
-	// that vanishes when it is off is a field the board cannot draw a switch
-	// from.
+	// PeerTyping is whether another session may type into this card's terminal, and not only queue for it. On by
+	// default. Not omitempty, because the board draws a switch from false.
 	PeerTyping bool `json:"peer_typing"`
-	// Org and Host are which one, above the repo name.
-	//
-	// `openziti/zrok` on `github.com` and a fork of it under another org are
-	// the same `Repo`, and a board that groups on the name alone puts them in
-	// one pile. Filled in by a launcher that resolved a URL and empty for a
-	// session that joined on its own, which is the posture every observed
-	// field here takes.
+	// Org and Host tell two repositories of one name apart. Filled in by a launcher that resolved a URL, and otherwise
+	// empty.
 	Org  string `json:"org,omitempty"`
 	Host string `json:"host,omitempty"`
-	// WindowName is which pile of work this card belongs to.
-	//
-	// The board's grouping key, and it exists because "what repo" is not the
-	// only question somebody sorts by. A pull request, a tangent, a support
-	// thread and the main line of work in one repo are four different piles,
-	// and only the last of them is answered by the path.
-	//
-	// Free text, like Tags and for the same reason: a fixed list would be
-	// atrium deciding what kinds of work exist.
+	// WindowName is which pile of work this card belongs to: the board's grouping key. Free text.
 	WindowName string `json:"window_name,omitempty"`
 	// Gated is whether this session has joined atrium. It is state rather than
 	// an environment variable so a running session can opt in or out without
 	// being restarted.
 	Gated bool `json:"gated"`
-	// AutoApprove answers this session's requests with approve instead of
-	// asking. Everything is still recorded, and the audit log is read
-	// afterwards to see what was let through.
-	//
-	// It does not override a standing never rule or a paused card: auto mode
-	// stops new questions, it does not discard answers already given.
+	// AutoApprove answers this session's requests with approve, and still records them. It does not override a standing
+	// never rule or a paused card.
 	AutoApprove bool `json:"auto_approve"`
-	// AutoUntil is when auto mode stops for this card, or nil for no deadline.
-	//
-	// Read at the moment a decision is made rather than enforced by a timer. A
-	// timer that has to fire is a timer that does not fire across a restart,
-	// and auto mode surviving a restart it should not have survived is the
-	// failure worth designing against.
+	// AutoUntil is when auto mode stops for this card, or nil for no deadline. Read when a decision is made and not
+	// enforced by a timer, which would not fire across a restart.
 	AutoUntil *time.Time `json:"auto_until,omitempty"`
-	// Tags are what the operator calls this card, as opposed to what atrium
-	// worked out from its path. Grouping already derives a project from the
-	// worktree, which answers "what repo" and nothing else. A card is also a
-	// support case, a tangent, a pull request, a lab, and none of that is in
-	// the path.
-	//
-	// Free text on purpose. A fixed list would be atrium deciding what kinds
-	// of work exist.
+	// Tags are what the operator calls this card. Free text.
 	Tags []string `json:"tags"`
-	// Throwaway marks a card whose temporary directory, card, and transcripts
-	// are removed when the session ends. PromoteTo records a permanent destination
-	// instead. The move waits until exit so the working directory is no longer
-	// in use. An empty destination leaves cleanup enabled.
+	// Throwaway marks a card whose temporary directory, card, and transcripts are removed when the session ends.
+	// PromoteTo is a permanent destination instead. The move waits until exit, when the working directory is no longer
+	// in use.
 	Throwaway bool   `json:"throwaway,omitempty"`
 	PromoteTo string `json:"promote_to,omitempty"`
-	// Pinned keeps a card at the top of every list and always in the terminal
-	// switcher. Some sessions are permanent fixtures and hunting for them in
-	// activity order is the wrong shape.
-	//
-	// A pinned card stays in the terminal switcher AFTER ITS RUNNER EXITS,
-	// greyed rather than gone. That is what makes the pinned set a bucket you
-	// keep things in instead of a filter over what happens to be running: a
-	// row that vanishes when you quit the session is a row you have to put
-	// back, and putting it back is the work pinning it was meant to save.
+	// Pinned keeps a card at the top of every list and in the terminal switcher, greyed after its runner exits.
 	Pinned bool `json:"pinned"`
 	// PinOrder is where this card sits among the other pinned ones, smallest
 	// first. Set by dragging, and meaningless on a card that is not pinned.
@@ -355,6 +246,9 @@ type Task struct {
 	// ParkedAt is when the card was parked: no process, status and resume id
 	// kept. Nil means not parked.
 	ParkedAt *time.Time `json:"parked_at,omitempty"`
+	// ParkedIdle is how many seconds the card had sat idle when the idle clock parked it. 0 is not parked, or parked by
+	// hand. The hub raises a notification from it.
+	ParkedIdle int64 `json:"parked_idle_seconds,omitempty"`
 	// MovedTo is `room~id` of the card this one became, when it moved to another
 	// room, and MovedFrom is the card a moved one came from. A card moved twice
 	// is a chain.
@@ -370,87 +264,33 @@ type Task struct {
 	// if the answer is the same tomorrow and in another browser. Empty means
 	// the board-wide default for whichever kind of alert fired.
 	Sound string `json:"sound"`
-	// Icon is the mark this card wears on a desktop notification, beside the
-	// theme and the tone for the same reason: a notification arrives with the
-	// operating system's chrome around it and one small image, and the same A
-	// on all of them says only that atrium sent it.
-	//
-	// Whatever renders in one glyph. A letter, a digit, an emoji. Empty means
-	// the atrium mark.
+	// Icon is the mark this card wears on a desktop notification: anything that renders in one glyph. Empty means the
+	// atrium mark.
 	Icon string `json:"icon"`
-	// Recap is what the session said it did, in its own words, and RecapAt is
-	// when it said so.
-	//
-	// The point of this is that a session which ended with an account of
-	// itself and one that did not are different, and until there was somewhere
-	// to put one the board could not tell them apart. A card in `done` with no
-	// recap is either still worth writing up or was never worth starting, and
-	// both of those are worth being able to see.
-	//
-	// Not a transcript. Two or three sentences, written once at the end, by
-	// the only party that knows what happened. Bounded on the way in.
+	// Recap is what the session said it did, in its own words, and RecapAt is when. Bounded on the way in. See
+	// recap.go.
 	Recap   string     `json:"recap,omitempty"`
 	RecapAt *time.Time `json:"recap_at,omitempty"`
-	// Ask is what this session needs RIGHT NOW, and AskAt is when it said so.
-	//
-	// Its own field rather than `Why`, which is where an ask used to land.
-	// Those are two different questions that read identically once they share
-	// a line: `Why` is what the card is FOR, written once by the operator and
-	// read in a week, and an ask is a question outstanding this minute. An
-	// ask writing over it lost the standing answer to "what was I even doing"
-	// to a question that would be stale by lunchtime, and nothing could put it
-	// back.
-	//
-	// Cleared when the ask is answered, so a card holding one means somebody
-	// still owes it something.
+	// Ask is what this session needs right now, and AskAt is when it said so. Apart from `Why`, which is what the card
+	// is for. Cleared when the ask is answered.
 	Ask   string     `json:"ask,omitempty"`
 	AskAt *time.Time `json:"ask_at,omitempty"`
-	// AskPeer is the session an ask was routed to, or empty when it is on the
-	// board for a human.
-	//
-	// The difference decides who is on the hook. A card that is stopped
-	// waiting on another session should not read as one waiting on you, and
-	// with only the ask stored there was no way to draw them apart.
+	// AskPeer is the session an ask was routed to, or empty when it is on the board for a human.
 	AskPeer string `json:"ask_peer,omitempty"`
 	// AskVerb and AskStage are the gate the mirrored ask set: the one verb waiting on the human and the stage it waits
 	// at. Empty for an ask that set no gate.
 	AskVerb  string `json:"ask_verb,omitempty"`
 	AskStage string `json:"ask_stage,omitempty"`
-	// Note is what you want to say next, written down while the agent is still
-	// working and not sent until you say.
-	//
-	// Deliberately not the message queue, which fires as soon as there is
-	// anything in it. What this buys is ordering: three things thought of
-	// during a long turn, sent as one instruction at the end.
+	// Note is what you want to say next, not sent until you say. Unlike the message queue, it does not fire on its own.
 	Note string `json:"note,omitempty"`
 	// AnswerDrafts is the operator's unsent answers to the card's open questions, as JSON the board reads and
 	// writes (js/peek.js). Opaque here. Empty when nothing is drafted. See SetAnswerDrafts.
 	AnswerDrafts string `json:"answer_drafts,omitempty"`
-	// Priority is how much this matters, and it is the ONE judgement on this
-	// board. Everything else is a fact: what a runner is doing, how long it has
-	// waited, what repository it is in.
-	//
-	// `high`, empty for normal, or `low`. Three levels rather than a number,
-	// because three never need a tie break and a number turns into something to
-	// fiddle with. See migration 0036 for the rest of the argument.
-	//
-	// NOT set by an agent, ever. This is the operator's judgement about their
-	// own attention, which is the same argument that keeps the status column
-	// human. A source may SUGGEST one on an offered item; accepting the item is
-	// what writes it here.
+	// Priority is `high`, empty for normal, or `low`. Nothing sets it any more. See the note in tasks.go.
 	Priority string `json:"priority,omitempty"`
-	// PriorityAt is when that judgement was made, so the board can fade one
-	// that has not been touched in a month. Read at display time and never
-	// written back: nothing acts on priority, so there is no moment to expire
-	// it in and no timer that would own doing so.
+	// PriorityAt is when Priority was set.
 	PriorityAt *time.Time `json:"priority_at,omitempty"`
-	// ArchivedAt is when this card left the board, or nil while it is on it.
-	//
-	// Off the board, still on the record. A dead card is swept so the finished
-	// column does not fill up all day, and deleting it would take the only
-	// account of what that session ran and what it was allowed to do. The
-	// board asks what wants attention now; the history asks what has ever run
-	// here. Archiving is what lets those be different questions.
+	// ArchivedAt is when this card left the board, or nil while it is on it. An archived card keeps its history.
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 }
 
@@ -468,18 +308,8 @@ func (t *Task) Display(field, observed string) string {
 // DisplayTitle is the title a client should render.
 func (t *Task) DisplayTitle() string { return t.Display("title", t.Title) }
 
-// DisplayRepo is the repository a client should render, in three tiers.
-//
-// An override first, because a human typed it. Then whatever the launcher
-// recorded, because whoever made the worktree knew. Then, and only then, a
-// guess read off the path.
-//
-// THE GUESS IS NOT STORED AND NOT OBSERVED DATA. It is computed on the way out
-// and nothing writes it back, so a launcher that starts sending the real answer
-// tomorrow wins immediately and a wrong guess costs one override to correct.
-// The v2 architecture says atrium is not learning git, and this does not:
-// it reads a directory name out of a string it already has, the same way the
-// board's own default grouping rule has always done.
+// DisplayRepo is the repository a client should render: the operator's override, then what the launcher recorded, then
+// a guess read off the path. The guess is never stored.
 func (t *Task) DisplayRepo() string {
 	if v, ok := t.Overrides["repo"]; ok && v != "" {
 		return v
@@ -490,28 +320,12 @@ func (t *Task) DisplayRepo() string {
 	return InferRepo(t.Worktree)
 }
 
-// forgeDir matches the directory a checkout tree is kept under.
-//
-// Prefix rather than exact, so `github`, `github.com` and `github-enterprise`
-// all answer. The shape below them is the one every forge uses and the one the
-// board's `DEFAULT_GROUP_BY` already keys on: <forge>/<org>/<repo>.
+// forgeDir matches the directory a checkout tree is kept under: <forge>/<org>/<repo>. A prefix, so `github`,
+// `github.com` and `github-enterprise` all match.
 var forgeDir = regexp.MustCompile(`(?i)^(github|gitlab|bitbucket|gitea|codeberg)`)
 
-// InferRepo reads a repository name out of a worktree path.
-//
-// The case this exists for: a card launched without `--repo`, whose worktree is
-// several directories BELOW the checkout. Without a repo to anchor on, the
-// terminal strip fell back to the last three path segments, so
-//
-//	D:/worktrees/github/openziti/desktop-edge-win/more-debug-skill-updates/doc/troubleshooting/debug-skill
-//
-// drew as three nested headings called doc, troubleshooting and debug-skill,
-// each holding one row. Three directories that mean nothing, arranged as though
-// they meant something.
-//
-// Returns empty when the path does not have the shape. An empty answer leaves
-// every caller exactly where it was, which is the point: this improves the
-// cards it recognises and cannot make any other card worse.
+// InferRepo reads a repository name out of a worktree path, for a card launched without `--repo` from a directory below
+// the checkout. Empty when the path does not have the shape.
 func InferRepo(worktree string) string {
 	segs := strings.FieldsFunc(
 		strings.ReplaceAll(strings.TrimSpace(worktree), `\`, "/"),
@@ -531,11 +345,7 @@ func InferRepo(worktree string) string {
 	return ""
 }
 
-// AutoOn reports whether auto mode is in force for this card right now.
-//
-// The flag and the deadline together, so no caller has to remember that the
-// two exist. A flag that is on with a deadline that has passed is off, and it
-// stays that way whether or not anything has got round to writing it down.
+// AutoOn reports whether auto mode is in force for this card right now: the flag is on and its deadline has not passed.
 func (t *Task) AutoOn(at time.Time) bool {
 	if !t.AutoApprove {
 		return false
@@ -574,6 +384,8 @@ type Observed struct {
 	// directory, and empty when it was told (ATRIUM_AGENT_NAME or --name). A
 	// derived name is a guess, so Register will not let it match a finished card.
 	NameSource string `json:"-"`
+	// NoCreate makes Register return ErrNoCreate where it would make a card. A card it finds is refreshed as ever.
+	NoCreate bool `json:"-"`
 }
 
 // NameFromDir is the NameSource of a name a hook derived from its directory.
@@ -674,25 +486,18 @@ type Store struct {
 	lock *dblock.Lock
 }
 
-// Fresh reports whether Open created the database rather than found one.
-//
-// Opening the wrong path looks identical to every card and every rule having
-// vanished. `WORKTREE_ROOT` unset once sent the path to the home directory and
-// a hundred and twenty five rules appeared to be gone. A caller is expected to
-// say loudly that it made a new one, and where.
+// Fresh reports whether Open created the database. The caller says so loudly, because opening the wrong path looks the
+// same as losing every card.
 func (s *Store) Fresh() bool { return s.fresh }
 
-// Open opens the database and applies migrations. A failure here is tier one:
-// the caller is expected to refuse to start rather than continue degraded.
+// Open opens the database and applies migrations. On an error the caller is expected to refuse to start.
 //
-// It also takes the hold on the file (see dblock): a second Open of a file that is
-// open elsewhere is refused with dblock.ErrHeld. A command that has to look at a
-// live room's database uses OpenShared.
+// It also takes the hold on the file (see dblock): a second Open of a file that is open elsewhere is refused with
+// dblock.ErrHeld. A command that has to look at a live room's database uses OpenShared.
 func Open(path string) (*Store, error) { return openStore(path, true) }
 
-// OpenShared is Open without the hold, for a short lived command run beside the
-// room that owns the file, such as backfilling usage or naming this atrium. It
-// never refuses on account of the room, and so must not be used to run one.
+// OpenShared is Open without the hold, for a short lived command run beside the room that owns the file. It must not be
+// used to run a room.
 func OpenShared(path string) (*Store, error) { return openStore(path, false) }
 
 func openStore(path string, hold bool) (st *Store, err error) {
@@ -703,7 +508,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 		}
 		defer func() {
 			if err != nil {
-				lock.Release()
+				_ = lock.Release()
 			}
 		}()
 	}
@@ -717,7 +522,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	// even for an instant. SQLite gives -wal and -shm the main file's mode.
 	if fresh {
 		if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
-			f.Close()
+			_ = f.Close()
 		}
 	}
 	db, err := sql.Open("sqlite", path)
@@ -729,7 +534,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	}
 	// A file that is not a database is refused here, while "refuse to start" is still the answer.
 	if err := sqlguard.Integrity(db, "the room"); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	// Read back the mode that is actually in force. A fresh file is now
@@ -738,7 +543,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	// mystery that the file never shrinks.
 	incremental, err := sqlguard.AutoVacuumIncremental(db)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("read auto_vacuum: %w", err)
 	}
 	if !fresh && !incremental {
@@ -754,29 +559,26 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	// setting is read. configureSinks below may add cold sinks; it never
 	// replaces this with anything that fails Recent.
 	s.hot = newDBSink(db)
-	// Another opener of this file at the same moment may create a table between
-	// our check and our CREATE, which SQLite reports as "already exists" even
-	// with IF NOT EXISTS. Every migration tolerates being there, so running
-	// again sees the winner's work and carries on.
+	// Another opener of this file may create a table between our check and our CREATE, which SQLite reports as "already
+	// exists" even with IF NOT EXISTS. Every migration can run again, so it is retried.
 	err = sqlguard.Migrate(s.migrate)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	if err := s.SeedHarnesses(); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("seed harnesses: %w", err)
 	}
 	if err := s.SeedCardActions(); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("seed card actions: %w", err)
 	}
 	// Read the event_sink setting and attach any cold sinks. A bad or unknown
 	// setting is logged and skipped rather than fatal: a misconfigured cold
 	// trail must never keep the daemon from starting.
 	s.configureSinks(path)
-	// An existing database made before this was 0600 is tightened here, with
-	// its sidecars. It holds the session key, the OIDC secret and launch_env.
+	// Tightens an existing database, with its sidecars. It holds the session key, the OIDC secret and launch_env.
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		if err := os.Chmod(path+suffix, 0o600); err != nil && !os.IsNotExist(err) {
 			log.Printf("store: chmod %s: %v", path+suffix, err)
@@ -796,9 +598,7 @@ func (s *Store) Close() error {
 			}
 		}
 	}
-	err := s.db.Close()
-	s.lock.Release()
-	return err
+	return errors.Join(s.db.Close(), s.lock.Release())
 }
 
 // NoSync turns off fsync for a store a test throws away, so closing it does not wait on a slow disk's flush.
@@ -816,11 +616,6 @@ func (s *Store) guard(op func() error) error { return s.g.Run(op) }
 
 func newID() string { return uuid.Must(uuid.NewV7()).String() }
 
-// now is a variable so a test can move time forward.
-//
-// Everything time-dependent in here is a window measured against a stored
-// timestamp, and the only honest way to test a two minute window is to be on
-// the other side of it. Sleeping for two minutes is not a test anybody runs.
 func wallNow() time.Time { return time.Now().UTC().Truncate(time.Millisecond) }
 
 // now is the store's clock: the wall clock, or the `clock` a test gave this store.
@@ -850,12 +645,8 @@ func parseTS(s string) (time.Time, error) { return time.Parse(TimeFormat, s) }
 // reclaim. At the default page size this is roughly a megabyte a tick.
 const IncrementalVacuumPages = 256
 
-// IncrementalVacuum hands a bounded batch of free pages back to disk.
-//
-// A no-op on a database not in incremental mode, and a no-op with no free pages
-// even when it is, so it is safe to call on a timer against any store. Routed
-// through guard like every other write, so contention retries and a hard
-// failure halts.
+// IncrementalVacuum hands a bounded batch of free pages back to disk. It does nothing on a database not in incremental
+// mode, so it is safe on a timer.
 func (s *Store) IncrementalVacuum() error {
 	if !s.incrementalVacuum {
 		return nil

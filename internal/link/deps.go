@@ -23,6 +23,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/itemgate"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/link/ctl"
 	"github.com/dovholuknf/atrium/internal/link/wire"
@@ -232,13 +233,6 @@ func (p *Proxy) isAncestor(ctx context.Context, r gitsync.Repo, a, b string) (bo
 	return false, err
 }
 
-func short(sha string) string {
-	if len(sha) > 7 {
-		return sha[:7]
-	}
-	return sha
-}
-
 // ── the check ───────────────────────────────────────────
 
 // landedAs finds an item's changelog entry under any name it has had.
@@ -289,9 +283,9 @@ func (p *Proxy) evaluate(ctx context.Context, d *deps, g itemgate.Gate) (bool, s
 			return false, err.Error()
 		}
 		if at == "" {
-			return false, fmt.Sprintf("not landed: no changelog/*/*-%s.md on %s %s", g.Target, r.Branch, short(tip))
+			return false, fmt.Sprintf("not landed: no changelog/*/*-%s.md on %s %s", g.Target, r.Branch, text.ShortSHA(tip))
 		}
-		return true, fmt.Sprintf("%s landed (%s on %s %s)", g.Target, at, r.Branch, short(tip))
+		return true, fmt.Sprintf("%s landed (%s on %s %s)", g.Target, at, r.Branch, text.ShortSHA(tip))
 	}
 	kind, arg := itemgate.Cond(g.Target)
 	switch kind {
@@ -308,9 +302,9 @@ func (p *Proxy) evaluate(ctx context.Context, d *deps, g itemgate.Gate) (bool, s
 		case err != nil:
 			return false, fmt.Sprintf("could not ask git about %s: %v", arg, err)
 		case !in:
-			return false, fmt.Sprintf("%s is not on %s %s", arg, r.Branch, short(tip))
+			return false, fmt.Sprintf("%s is not on %s %s", arg, r.Branch, text.ShortSHA(tip))
 		}
-		return true, fmt.Sprintf("%s is on %s %s", arg, r.Branch, short(tip))
+		return true, fmt.Sprintf("%s is on %s %s", arg, r.Branch, text.ShortSHA(tip))
 	case "live":
 		if !itemgate.ValidItem(arg) {
 			return false, fmt.Sprintf("%q is not an item id", arg)
@@ -320,7 +314,7 @@ func (p *Proxy) evaluate(ctx context.Context, d *deps, g itemgate.Gate) (bool, s
 			return false, err.Error()
 		}
 		if at == "" {
-			return false, fmt.Sprintf("%s has not landed: no changelog/*/*-%s.md on %s %s", arg, arg, r.Branch, short(tip))
+			return false, fmt.Sprintf("%s has not landed: no changelog/*/*-%s.md on %s %s", arg, arg, r.Branch, text.ShortSHA(tip))
 		}
 		if d.build == "" {
 			return false, "hub build unknown: this hub was built without a commit, so it cannot say what it runs"
@@ -334,11 +328,11 @@ func (p *Proxy) evaluate(ctx context.Context, d *deps, g itemgate.Gate) (bool, s
 		in, err := p.isAncestor(ctx, r, added, d.build)
 		switch {
 		case err != nil:
-			return false, fmt.Sprintf("could not compare %s with the hub build %s: %v", short(added), short(d.build), err)
+			return false, fmt.Sprintf("could not compare %s with the hub build %s: %v", text.ShortSHA(added), text.ShortSHA(d.build), err)
 		case !in:
-			return false, fmt.Sprintf("%s landed in %s, which is not in the hub build %s", arg, short(added), short(d.build))
+			return false, fmt.Sprintf("%s landed in %s, which is not in the hub build %s", arg, text.ShortSHA(added), text.ShortSHA(d.build))
 		}
-		return true, fmt.Sprintf("%s is live: %s is in the hub build %s", arg, short(added), short(d.build))
+		return true, fmt.Sprintf("%s is live: %s is in the hub build %s", arg, text.ShortSHA(added), text.ShortSHA(d.build))
 	}
 	return false, "a named condition, cleared by a human only"
 }

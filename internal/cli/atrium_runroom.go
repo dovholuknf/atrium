@@ -23,18 +23,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium run`: the atrium in the foreground, and a room for this machine.
-//
-// TWO PROCESSES, ON PURPOSE. The atrium restarts freely and the room does not,
-// and that split is the whole reason there are two. One process holding both
-// would make every board fix a restart of every agent. So this serves the
-// atrium here and, when this machine has no room answering, starts `atrium
-// room` detached. Stopping or restarting `atrium run` never touches the room.
-//
-// The first run on a fresh machine also makes the room: it names it after the
-// machine, mints it a join string against this atrium, and enrols it over the
-// link, the way `atrium rooms add` and `atrium room join` do by hand. So one
-// machine needs no join string at all.
+// `atrium run`: the hub in the foreground, and a detached room for this machine when none answers. Two processes, so a
+// hub restart leaves every agent running.
 
 // roomLogName is where a room `atrium run` started writes its output, beside
 // its keys, because nobody is reading a detached process's console.
@@ -93,9 +83,13 @@ func newRun() *cobra.Command {
 			if !isolated {
 				wireHooksOnFirstRun(cmd.OutOrStdout(), noHooks)
 			}
-			return serveAtrium(f, func(store *hubstore.Store, _ linktransport.Keys, side *hubSide) error {
+			err := serveAtrium(f, func(store *hubstore.Store, _ linktransport.Keys, side *hubSide) error {
 				return ensureRoom(store, side, side.kind, l)
 			})
+			if board, up := roomAnswers(roomAddressFile(l)); up {
+				fmt.Fprintln(cmd.OutOrStdout(), roomKeepsRunningNote(board))
+			}
+			return err
 		},
 	}
 	f.bind(c, "atrium-")
@@ -113,9 +107,14 @@ func newRun() *cobra.Command {
 	return c
 }
 
-// isolatedRoomLaunch gives an isolated run's room its own directory, database and ports where none were given, so it
-// never opens the machine's room's keys or database or binds its ports. The ports follow the hub's board the way the
-// defaults do: the room's board is three above it and its agents one below.
+// roomKeepsRunningNote is what a stopped `atrium run` says about the room it left up, with the command that stops it.
+func roomKeepsRunningNote(board string) string {
+	return "the hub has stopped. this machine's room keeps running in the background at " + board +
+		", and so do its agents. to stop the room too, run: atrium stop --url " + board
+}
+
+// isolatedRoomLaunch gives an isolated run's room its own directory, database and ports, so it never touches the
+// machine's room. The room's board is three above the hub's and its agents one below.
 func isolatedRoomLaunch(l roomLaunch, f atriumFlags, humanSet, agentSet bool) roomLaunch {
 	base := orDefault(f.dir, hubDir())
 	l.dir = orDefault(l.dir, filepath.ToSlash(filepath.Join(base, "room")))
@@ -192,9 +191,8 @@ func pinCardRoot(st *store.Store, env cardroot.Env) error {
 	return nil
 }
 
-// roomAddressFile is where the room this would start writes its address, which
-// is the same answer runRoom arrives at: a location already in the environment
-// wins, because the room inherits it, except under --isolated, which the room obeys over the env.
+// roomAddressFile is where the room this would start writes its address, the same answer runRoom arrives at: the
+// environment wins, except under --isolated.
 func roomAddressFile(l roomLaunch) string {
 	if p := strings.TrimSpace(os.Getenv("ATRIUM_LOCATION")); p != "" {
 		if !l.isolated {
@@ -206,11 +204,8 @@ func roomAddressFile(l roomLaunch) string {
 	return loc
 }
 
-// roomAnswers reads a room's address file and asks its board whether it is up.
-//
-// THE BOARD, NOT THE PID. A file left by a room that was killed names a pid
-// that may since belong to something else, and a port that answers health is
-// the one thing a second room could not also claim.
+// roomAnswers reads a room's address file and asks its board whether it is up. Not the pid, which the system may have
+// reused.
 func roomAnswers(path string) (string, bool) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -229,11 +224,8 @@ func roomAnswers(path string) (string, bool) {
 	return loc.Board, resp.StatusCode == http.StatusOK
 }
 
-// mintOwnRoom names a room after this machine, mints it a join string on this
-// atrium, and enrols it over the link, saving its keys in keys.Dir.
-//
-// DIRECT ONLY. Over ziti or zrok the network decides who may connect, and
-// this process cannot enrol an identity on a controller it does not run.
+// mintOwnRoom names a room after this machine, mints it a join string and enrols it over the link, saving its keys in
+// keys.Dir. Direct only: over ziti or zrok the network decides who may connect.
 func mintOwnRoom(store *hubstore.Store, side *hubSide, transport string, keys linktransport.Keys) error {
 	return mintRoomNamed(store, side, transport, keys, defaultRoomName())
 }

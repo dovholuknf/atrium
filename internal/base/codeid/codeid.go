@@ -1,8 +1,7 @@
 // Package codeid fingerprints the code a room runs, apart from the board it serves.
 //
-// The board hash (`api.BuildID`) moves with every CSS edit, so a hub redeployed with a board-only change differs from
-// every room that runs identical Go. This hash covers the Go sources, go.mod and go.sum only: the room's behaviour.
-// It is stamped at build with `-X .../internal/api.CodeID=$(go run ./tools/codeid)` and reported beside `build`.
+// The board hash (`api.BuildID`) moves with every CSS edit. This hash covers the Go sources, go.mod and go.sum only. It
+// is stamped at build with `-X .../internal/api.CodeID=$(go run ./tools/codeid)` and reported beside `build`.
 package codeid
 
 import (

@@ -4,20 +4,21 @@
 
 .DESCRIPTION
   0. Refuse, before anything runs, when the branch adds any CLAUDE.md (they are untracked links into dotagents).
-  1. go test -p 4 -timeout 30m ./...  (ATRIUM_LOCATION and ATRIUM_DEBUG_INPUTLAG cleared: room sessions inherit both and they
-     fail tests)
+  1. go test -p 4 -timeout 30m ./...  (ATRIUM_LOCATION and ATRIUM_DEBUG_INPUTLAG cleared: room sessions inherit both and
+     they fail tests)
   2. scripts/check-board.sh, including the headless run, with NODE_PATH pointed at a node_modules that has
-     Playwright. A headless run that skipped itself is a FAILURE here, unless -SkipHeadless.
+     Playwright. A headless run that skipped itself is a failure here, unless -SkipHeadless.
   3. scripts/check-skins.sh, when the board changed (git diff --name-only <Base>...HEAD touches internal/api/web/).
   4. go build -o build.claude/atrium.exe ./cmd/atrium
 
-  A check that did not run prints no count, so a skipped one is a missing entry rather than silence.
+  A check that did not run prints no count.
 
-  Known load noise, rerun ALONE once and reported as flaky-pass when they then pass: the link restart-gate tests
-  (TestTheGate*). Anything else failing is real. Exit is non-zero on any real failure.
+  The link restart-gate tests (TestTheGate*) are known load noise: rerun alone once, and reported as flaky-pass when
+  they then pass. Exit is non-zero on any real failure.
 
-  Playwright is found, in order: -NodePath, $env:ATRIUM_NODE_PATH, $env:NODE_PATH, the merge worktree, this
-  checkout, any sibling worktree, .uncommitted/ in this checkout, room-toolchain.ps1's ~/.local/share/atrium-tools/playwright. See scripts/setup-merge-worktree.ps1.
+  Playwright is found, in order: -NodePath, $env:ATRIUM_NODE_PATH, $env:NODE_PATH, the merge worktree, this checkout,
+  any sibling worktree, .uncommitted/ in this checkout, room-toolchain.ps1's ~/.local/share/atrium-tools/playwright. See
+  scripts/setup-merge-worktree.ps1.
 
 .EXAMPLE
   pwsh scripts/merge-check.ps1                 # after a merge commit: Base is HEAD^1
@@ -78,8 +79,8 @@ function Find-NodePath {
 }
 
 # ---- 0. no CLAUDE.md
-# Every CLAUDE.md here is an untracked link into dotagents. A branch that adds one has committed a worker's link, which
-# would replace the real file for everybody who checks out main. r-031's worker committed seven. Never skipped.
+# Every CLAUDE.md here is an untracked link into dotagents, and a committed one would replace the real file for
+# everybody.
 $added = @(git diff --name-only --diff-filter=A "$Base...HEAD" 2>$null | Where-Object { $_ -match '(^|/)CLAUDE\.md$' })
 if ($LASTEXITCODE -ne 0) {
   Fail "CLAUDE.md check" "could not diff against $Base"
@@ -90,8 +91,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ---- 0b. no backlog id claimed twice
-# Ids are minted by @merge at landing (docs/backlog/README.md). A branch adding an id that the base already has, in
-# any folder, was numbered from a stale base.
+# Ids are minted at landing (docs/backlog/README.md), so a branch adding an id the base already has was numbered from a
+# stale base.
 $baseIds = @{}
 git ls-tree -r --name-only $Base -- docs/backlog 2>$null | ForEach-Object {
   if ($_ -match '^docs/backlog/[^/]+/([^/]+)\.md$') { $baseIds[$Matches[1]] = $_ }
@@ -166,8 +167,7 @@ if ($SkipGo) {
 }
 
 # ---- 2. board
-# -NoUI SKIPS BOTH, check-board.sh included and not only its headless run. The merger does not run the UI tests: @ui
-# runs them on claude/main on its own schedule, and a merge or a hub deploy does not wait for them.
+# -NoUI skips both, check-board.sh included, because the UI tests run on claude/main on their own schedule.
 if (-not $NoUI) {
   $np = $null
   if ($SkipHeadless) {

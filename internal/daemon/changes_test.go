@@ -61,7 +61,7 @@ func (f *changesFix) prompt(at time.Time, text string) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(b))
 }
 

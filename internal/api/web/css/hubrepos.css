@@ -1,6 +1,4 @@
-/* The hub's repos (js/hubrepos.js): three views of one set of data, Shelf, Ledger and Feed, and one empty state.
-   Existing tokens only, so every skin wears it: the accents (teal, blue, warn, path, danger) carry colour, the card and
-   sink surfaces carry depth. Movement is transitions on hover only, none loop, and prefers-reduced-motion turns them off. */
+/* The hub's repos (js/hubrepos.js): the Shelf, Ledger and Feed views and one empty state. */
   main > #hubrepos { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   #hubrepos[hidden] { display: none; }
   #hubrepos > * { flex: 0 0 auto; }

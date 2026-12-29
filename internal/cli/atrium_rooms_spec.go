@@ -34,7 +34,7 @@ func readSpecArg(cmd *cobra.Command, path string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		r = f
 	}
 	return io.ReadAll(io.LimitReader(r, hubstore.MaxRoomSpec+1))
@@ -69,7 +69,7 @@ func roomSpecCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			sp, err := store.RoomSpecOf(args[0])
 			if err != nil {
 				return knownRooms(store, args[0], err)
@@ -92,7 +92,7 @@ func roomSpecCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			sp, err := store.SetRoomSpec(args[0], raw, specBy())
 			if err != nil {
 				return knownRooms(store, args[0], err)
@@ -231,7 +231,7 @@ func roomLockCmd(prefix string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+			defer func() { _ = store.Close() }()
 			lk, err := store.RoomLockOf(args[0])
 			if err != nil {
 				return knownRooms(store, args[0], err)
@@ -266,9 +266,8 @@ func roomLinkAt(dir string, location func() (daemon.Location, bool)) (string, wi
 	return saved.Room, d, nil
 }
 
-// PostRoomLock sends a room.lock (a JSON object with "version": 1) to the hub this machine joined, over the room's
-// mutual TLS link, as the room the certificate names. dir is the room's key directory, "" for the default. The hub
-// replaces its last lock and never changes the spec. For `atrium room setup` to call when it has applied a spec.
+// PostRoomLock sends a room.lock to the hub this machine joined, over the room's mutual TLS link. dir is the room's key
+// directory, "" for the default.
 func PostRoomLock(ctx context.Context, dir string, lock []byte) error {
 	room, d, err := roomLinkFor(dir)
 	if err != nil {
@@ -310,7 +309,7 @@ func roomSpecPullCmd() *cobra.Command {
 			if out == "" {
 				out = filepath.Join(orDefault(dir, roomDir()), "room.yaml")
 			}
-			// THE BODY MUST MATCH THE HASH THE HUB SAID, so a spec cut short or changed on the way is never written.
+			// The body must match the hash the hub said, so a cut or changed spec is never written.
 			if sum != "" {
 				got := sha256.Sum256(raw)
 				if hex.EncodeToString(got[:]) != sum {

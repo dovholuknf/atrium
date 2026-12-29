@@ -73,6 +73,10 @@ type Room struct {
 	ExpectedOfflineAt   *time.Time `json:"expected_offline_at,omitempty"`
 	ExpectedOfflineNote string     `json:"expected_offline_note,omitempty"`
 	ExpectedOfflineBy   string     `json:"expected_offline_by,omitempty"`
+	// DrainingAt is when an operator set the room to drain: no new cards without approval, the existing ones run on.
+	// Nothing clears it but the operator.
+	DrainingAt *time.Time `json:"draining_at,omitempty"`
+	DrainingBy string     `json:"draining_by,omitempty"`
 }
 
 // EverConnected reports whether this room has ever dialled in.
@@ -113,6 +117,10 @@ func (r Room) LikelyAttachedAt(at time.Time) bool {
 // choose and it does not ask the transport, so a secret authorises exactly one
 // name and there is nothing left to claim.
 func (s *Store) Add(name, transport string) (*Room, error) {
+	return s.add(name, transport, false)
+}
+
+func (s *Store) add(name, transport string, pending bool) (*Room, error) {
 	name = strings.TrimSpace(name)
 	if err := checkName(name); err != nil {
 		return nil, err
@@ -131,11 +139,14 @@ func (s *Store) Add(name, transport string) (*Room, error) {
 		ID: newID(), Name: name, Transport: transport,
 		State: StateActive, CreatedAt: s.now(),
 	}
+	if pending {
+		r.State = StatePending
+	}
 	err := s.guard(func() error {
 		_, err := s.db.Exec(
-			`INSERT INTO room (id, name, name_key, transport, state, created_at)
+			`INSERT INTO room (id, name, name_key, transport, pending, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?)`,
-			r.ID, r.Name, fold(r.Name), r.Transport, r.State, ts(r.CreatedAt))
+			r.ID, r.Name, fold(r.Name), r.Transport, pending, ts(r.CreatedAt))
 		return err
 	})
 	if isConstraint(err) {
@@ -159,18 +170,10 @@ func (s *Store) AddPending(name, transport string) (*Room, error) {
 		}
 		return nil, refuse(fmt.Errorf("there is already a room called %q on this hub", name))
 	}
-	r, err := s.Add(name, transport)
+	r, err := s.add(name, transport, true)
 	if err != nil {
 		return nil, err
 	}
-	err = s.guard(func() error {
-		_, err := s.db.Exec(`UPDATE room SET pending = 1 WHERE id = ?`, r.ID)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	r.State = StatePending
 	s.Log(r, "pending", "reached the hub and is waiting for approval")
 	return r, nil
 }
@@ -333,7 +336,8 @@ func (s *Store) Enrolled(name string) (bool, error) {
 }
 
 const roomCols = `SELECT id, name, self_name, transport, state, created_at,
-	first_seen_at, last_seen_at, version, cleared_at, pending, expected_offline_at, expected_offline_note, expected_offline_by`
+	first_seen_at, last_seen_at, version, cleared_at, pending, expected_offline_at, expected_offline_note, expected_offline_by,
+	draining_at, draining_by`
 
 func (s *Store) one(where string, args ...any) (*Room, error) {
 	var r *Room
@@ -356,10 +360,11 @@ type scanner interface{ Scan(...any) error }
 
 func scanRoom(sc scanner) (*Room, error) {
 	var r Room
-	var created, first, last, cleared, expected string
+	var created, first, last, cleared, expected, draining string
 	var pending int
 	if err := sc.Scan(&r.ID, &r.Name, &r.SelfName, &r.Transport, &r.State,
-		&created, &first, &last, &r.Version, &cleared, &pending, &expected, &r.ExpectedOfflineNote, &r.ExpectedOfflineBy); err != nil {
+		&created, &first, &last, &r.Version, &cleared, &pending, &expected, &r.ExpectedOfflineNote, &r.ExpectedOfflineBy,
+		&draining, &r.DrainingBy); err != nil {
 		return nil, err
 	}
 	if pending == 1 {
@@ -372,6 +377,7 @@ func scanRoom(sc scanner) (*Room, error) {
 	r.LastSeen = parseOrNil(last)
 	r.ClearedAt = parseOrNil(cleared)
 	r.ExpectedOfflineAt = parseOrNil(expected)
+	r.DrainingAt = parseOrNil(draining)
 	return &r, nil
 }
 
@@ -464,6 +470,32 @@ func (s *Store) SetExpectedOfflineBy(id string, on bool, note, by string) error 
 	return nil
 }
 
+// SetDraining puts a room into drain, or takes it out. Unlike the away mark, an attach never clears it.
+func (s *Store) SetDraining(id string, on bool, by string) error {
+	at := ""
+	if on {
+		at = ts(s.now())
+	} else {
+		by = ""
+	}
+	r, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	if err := s.guard(func() error {
+		_, err := s.db.Exec(`UPDATE room SET draining_at = ?, draining_by = ? WHERE id = ?`, at, strings.TrimSpace(by), id)
+		return err
+	}); err != nil {
+		return err
+	}
+	if on {
+		s.Log(r, "draining", "no new cards without approval. what is there runs on")
+	} else {
+		s.Log(r, "drain-ended", "takes new cards again")
+	}
+	return nil
+}
+
 // ClearExpectedOffline drops the mark when the room is back, and reports whether there was one.
 func (s *Store) ClearExpectedOffline(id string) (bool, error) {
 	cleared := false
@@ -505,8 +537,19 @@ func (s *Store) remove(id, kind, why string) error {
 	}
 	if err := s.guard(func() error {
 		// The cache and the secret go with it, by cascade. The audit does not.
-		_, err := s.db.Exec(`DELETE FROM room WHERE id = ?`, id)
-		return err
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if _, err := tx.Exec(`DELETE FROM room WHERE id = ?`, id); err != nil {
+			return err
+		}
+		// Capability results are kept by room name, so no cascade reaches them.
+		if _, err := tx.Exec(`DELETE FROM capability_result WHERE lower(room) = ?`, fold(r.Name)); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}); err != nil {
 		return err
 	}

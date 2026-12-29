@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // RecordFile is the pack's record inside the runner's folder, in the shape provision-room.ps1 wrote it, so a room provisioned
@@ -135,15 +137,15 @@ func (base) MakeDirs(f FS, dirs []string) (int, error) {
 	return made, nil
 }
 
-// InstallPack puts each file of the pack in dir as a real file. Rules, each one a review finding:
-//   - a folder BELOW dir that is a link or a junction would send the write to wherever it points, possibly outside dir: the
-//     file is refused and named. dir itself may be a link (a dotfiles layout): it is the account's.
-//   - a file that is a link, or a folder where a file belongs, is replaced by the real file. CLAUDE.md is the exception: a link
-//     there is the operator's own layout, so it is never replaced, and Kept names it when its target differs.
-//   - a file that is there, differs from the pack, and is not what the previous record says the last pack wrote has been edited
-//     here: it is replaced, and named in Edited.
-//   - nothing else in dir is touched, and the record is written only when files changed or the commit differs, and never when a
-//     file was refused (so a rerun tries again and the lock does not claim the pack is current).
+// InstallPack puts each file of the pack in dir as a real file:
+//   - A folder below dir that is a link or a junction could send the write outside dir, so the file is refused and
+//     named. dir itself may be a link.
+//   - A file that is a link, or a folder where a file belongs, is replaced by the real file. A linked CLAUDE.md is the
+//     operator's own layout and is never replaced, and Kept names it when its target differs.
+//   - A file that differs from the pack and from what the last pack wrote was edited here. It is replaced, and named in
+//     Edited.
+//   - Nothing else in dir is touched. The record is written only when files changed or the commit differs, and never
+//     when a file was refused, so a rerun tries again.
 //
 // With apply false nothing is written and the result says what would be.
 func (base) InstallPack(f FS, dir string, src *PackSource, prev *PackRecord, apply bool) (PackResult, error) {
@@ -244,10 +246,7 @@ func ClaudeMDIssue(r ReadFS, dir string) string {
 	if rec == nil || rec.NoClaudeMD {
 		return ""
 	}
-	short := rec.Commit
-	if len(short) > 9 {
-		short = short[:9]
-	}
+	short := text.Shorten(rec.Commit, 9)
 	want := rec.Files[ClaudeMDRel]
 	b, err := r.ReadFile(dir + "/" + ClaudeMDRel)
 	switch {
@@ -309,18 +308,12 @@ func PackVerdict(rec *PackRecord, have []string, latest string, need []string) (
 		}
 		return StatusTodo, "the agent pack is not installed." + m + " " + fix
 	}
-	short := rec.Commit
-	if len(short) > 9 {
-		short = short[:9]
-	}
+	short := text.Shorten(rec.Commit, 9)
 	if len(missing) > 0 {
 		return StatusWarn, fmt.Sprintf("the agents %s that the review panel names are missing, though the pack at %s is recorded. %s", strings.Join(missing, ", "), short, fix)
 	}
 	if latest != "" && latest != rec.Commit {
-		l := latest
-		if len(l) > 9 {
-			l = l[:9]
-		}
+		l := text.Shorten(latest, 9)
 		return StatusWarn, fmt.Sprintf("the agent pack is stale: %s is installed and the hub's mirror has %s. %s", short, l, fix)
 	}
 	d := fmt.Sprintf("the agent pack at %s, %d agents and %d skills", short, len(rec.Agents), len(rec.Skills))

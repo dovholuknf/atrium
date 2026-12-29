@@ -12,7 +12,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/gitsync"
 )
 
-// A WORKTREE STEP THAT FAILED FOR WANT OF AN SCM FOLDER ANSWERS no_scm_root, 422, so the hub tries another room.
+// The hub tries another room on no_scm_root.
 func TestWorktreeFailAnswersNoSCMRootWithItsOwnCode(t *testing.T) {
 	t.Parallel()
 	for _, err := range []error{gitsync.ErrNoSCMRoot, fmt.Errorf("wrapped: %w", errNoScratchRoot)} {

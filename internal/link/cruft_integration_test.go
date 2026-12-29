@@ -21,7 +21,7 @@ func cruftRig(t *testing.T) (*Proxy, *hubstore.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	t.Cleanup(func() { p.WaitWork(10 * time.Second) })
 	if _, err := st.Add("alpha", hubstore.TransportDirect); err != nil {
 		t.Fatal(err)

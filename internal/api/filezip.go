@@ -16,32 +16,16 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// A whole directory, as one download.
-//
-// One file at a time is the right shape for fetching a log somebody mentioned
-// and the wrong shape for everything else: a build output, a set of screenshots,
-// the directory an agent just wrote. This is the same containment and the same
-// transport as the single-file download, so it works over an overlay for free
-// and publishes nothing new.
-//
-// Streamed, not buffered. The zip is written straight to the response as the
-// tree is walked, so a large directory costs time rather than memory, and the
-// browser starts saving immediately. The cost of that choice is that a failure
-// halfway through cannot become an HTTP error: the status line is long gone. So
-// anything that goes wrong after the first byte is written INTO the archive as
-// a note, where the person who opens it will see it.
+// A whole directory as one download, streamed as the tree is walked. A failure after the first byte cannot be an HTTP
+// error, so it is written into the archive as a note.
 
-// What one archive will carry before it stops. Bounds rather than limits: they
-// exist so that pointing this at a directory with a `node_modules` in it
-// produces something rather than running until the browser gives up.
+// What one archive carries before it stops, so a `node_modules` still produces something.
 const (
 	maxZipFiles = 20000
 	maxZipBytes = int64(2) << 30
 )
 
-// zipNote is where a truncation or a skipped file is recorded. Named so it
-// sorts to the top of most listings, and prefixed so it cannot collide with
-// anything real in a source tree.
+// zipNote records a truncation or a skipped file. Named to sort first and collide with nothing.
 const zipNote = "_atrium-note.txt"
 
 func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
@@ -56,14 +40,7 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	root := filepath.FromSlash(task.Worktree)
 
-	// `path` repeats. One is the old shape and means "everything under here";
-	// several is a selection and means exactly those, files and directories
-	// alike.
-	//
-	// A selection rather than a whole directory is what people actually want.
-	// "Everything under here" is a guess that is usually wrong by a build
-	// directory, and it made the one useful case, four files out of two
-	// hundred, unreachable.
+	// `path` repeats. One means everything under it, several mean exactly those.
 	wanted := r.URL.Query()["path"]
 	if len(wanted) == 0 {
 		wanted = []string{root}
@@ -77,9 +54,7 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 		}
 		p, err := safepath.Contained(root, want)
 		if err != nil {
-			// One answer for outside and for missing, the same rule the
-			// listing and the single-file download follow, so this cannot be
-			// used to find out what is on the machine outside the card.
+			// One answer for outside and for missing, so this is no oracle for what is on the machine.
 			writeErr(w, http.StatusForbidden, safepath.ErrOutside)
 			return
 		}
@@ -90,11 +65,7 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 		roots = append(roots, p)
 	}
 
-	// What the archive is called, and what paths inside it are relative to.
-	//
-	// For a selection that is the directory they share, so `src/a.go` and
-	// `src/b.go` unpack into `src/`. Falls back to the card's own directory,
-	// which is always an ancestor because everything here passed containment.
+	// Entries are relative to the directory the selection shares, so `src/a.go` and `src/b.go` unpack into `src/`.
 	base := commonDir(roots)
 	if base == "" {
 		base = root
@@ -113,7 +84,11 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("attachment; filename=%q", safepath.SafeName(name)+".zip"))
 
 	zw := zip.NewWriter(w)
-	defer zw.Close()
+	defer func() {
+		if err := zw.Close(); err != nil {
+			log.Printf("[api] zip %s ended early: %v", name, err)
+		}
+	}()
 
 	var (
 		files   int
@@ -122,12 +97,7 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 	)
 	stopped := ""
 
-	// Every selected path is walked. A file is a walk of one, so files and
-	// directories need no separate branch.
-	//
-	// Deduplicated by the archive's own naming: two selections that overlap
-	// produce the same relative name, and `seen` drops the second rather than
-	// writing a duplicate entry that most unzip tools handle badly.
+	// `seen` drops the second of two overlapping selections, since most unzip tools handle duplicates badly.
 	seen := map[string]bool{}
 	walk := func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -150,11 +120,7 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 			stopped = fmt.Sprintf("stopped after %d bytes", maxZipBytes)
 			return fs.SkipAll
 		}
-		// Every entry is re-checked, not just the directory that was asked
-		// for. A symlink inside the tree pointing out of the card would
-		// otherwise be followed and copied into an archive the card is not
-		// entitled to, which is the whole reason `internal/safepath` resolves
-		// symlinks on both sides.
+		// Every entry is re-checked: a symlink in the tree could point out of the card.
 		if _, err := safepath.Contained(root, p); err != nil {
 			notes = append(notes, relOf(base, p)+": outside this card, not included")
 			return nil
@@ -191,7 +157,7 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		n, copyErr := io.Copy(out, f)
-		f.Close()
+		_ = f.Close()
 		if copyErr != nil {
 			notes = append(notes, relOf(base, p)+": "+copyErr.Error())
 		}
@@ -216,11 +182,6 @@ func (s *Server) zipFiles(w http.ResponseWriter, r *http.Request) {
 }
 
 // commonDir is the deepest directory every path is inside.
-//
-// What the archive's entries are named relative to. Two files in `src` unpack
-// into `src`, and a selection spread across the tree falls back toward the
-// card's own directory, which is as far as it can go: everything here has
-// already passed containment against it.
 func commonDir(paths []string) string {
 	if len(paths) == 0 {
 		return ""
@@ -238,11 +199,8 @@ func commonDir(paths []string) string {
 	return common
 }
 
-// sharedPrefix walks two paths back until they agree, segment by segment.
-//
-// Segments rather than characters: `C:\work\atrium` and `C:\work\atrium-afk`
-// share fourteen characters and no directory, and trimming to the character
-// count would name a directory that does not exist.
+// sharedPrefix walks two paths back until they agree, by segment: `C:\work\atrium` and `C:\work\atrium-afk` share no
+// directory of that name.
 func sharedPrefix(a, b string) string {
 	as := strings.Split(filepath.Clean(a), string(filepath.Separator))
 	bs := strings.Split(filepath.Clean(b), string(filepath.Separator))
@@ -265,11 +223,7 @@ func relOf(dir, p string) string {
 	return rel
 }
 
-// writeZipNote puts anything worth saying inside the archive itself.
-//
-// The response has been streaming since the first file, so there is no status
-// code left to change and no error the browser would show. A file in the zip is
-// the only channel that still reaches the person who asked.
+// writeZipNote puts anything worth saying inside the archive, the only channel left once streaming has begun.
 func writeZipNote(zw *zip.Writer, dir string, files int, written int64, stopped string, notes []string) {
 	out, err := zw.Create(zipNote)
 	if err != nil {

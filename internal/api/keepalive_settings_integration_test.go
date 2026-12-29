@@ -16,7 +16,7 @@ func TestSettingsKeepaliveTodayFigures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	now := time.Now()
 	mid := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	for _, at := range []time.Time{mid.Add(-time.Hour), mid.Add(time.Second)} {

@@ -2,12 +2,9 @@ package store
 
 import "time"
 
-// A card that goes dead or done while it waits keeps that wait here. Coming back up (a deploy, a restart, a reopen)
-// runs the card through running and into waiting again, and without this each step started a new wait: the phone and
-// the board rang "waiting for you" for a card that had been waiting before the deploy.
-//
-// The carried wait is spent on entering a waiting state with no clock of its own, and it stays until a person speaks to
-// the card or a peer sends it work (ClearCarriedWait), so the resume turn's own end gets it too.
+// A card that goes dead or done while it waits keeps that wait here, so a deploy or a reopen does not start a new wait
+// and ring again. The carried wait stays until a person speaks to the card or a peer sends it work (ClearCarriedWait),
+// so the resume turn's own end gets it too.
 
 func carryWaitOn(q querier, id string, since time.Time) error {
 	_, err := q.Exec(`INSERT INTO waiting_carry (task_id, since) VALUES (?, ?)

@@ -45,7 +45,7 @@ func TestHelperSourceProcess(t *testing.T) {
 			fmt.Fprintf(os.Stderr, "helper could not read its payload: %v", err)
 			os.Exit(4)
 		}
-		os.Stdout.Write(raw)
+		_, _ = os.Stdout.Write(raw)
 	} else {
 		fmt.Fprint(os.Stdout, os.Getenv("ATRIUM_TEST_SOURCE_OUT"))
 	}

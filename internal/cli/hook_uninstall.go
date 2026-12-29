@@ -63,9 +63,15 @@ func wireHooksOnFirstRun(out io.Writer, noHooks bool) {
 	switch {
 	case err != nil:
 		fmt.Fprintf(out, "claude has no atrium hooks, and wiring them failed: %v. run `atrium hook install`\n", err)
+		return
 	case res.Backup != "":
 		fmt.Fprintf(out, "wired atrium's hooks into %s, the old file is at %s. --no-hooks skips this\n", rep.Path, res.Backup)
 	default:
 		fmt.Fprintf(out, "wired atrium's hooks into %s. --no-hooks skips this\n", rep.Path)
+	}
+	if _, done, err := claudeconf.InstallStatusLineIfNone(exe); err != nil {
+		fmt.Fprintf(out, "could not set claude's status line: %v. the rooms pill offers a fix\n", err)
+	} else if done {
+		fmt.Fprintln(out, "set claude's status line to `atrium statusline`. --no-hooks skips this")
 	}
 }

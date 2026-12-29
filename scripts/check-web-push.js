@@ -2,16 +2,13 @@
 //
 //   NODE_PATH=<dir with playwright> node scripts/check-web-push.js [shots-dir]
 //
-// It serves the real files of internal/api/web off an ephemeral localhost port, which is a secure context, and mocks
-// the hub's three push routes (`GET /_hub/push/key`, `POST` and `DELETE /_hub/push/subscriptions`) and the endpoints
-// the phone page reads. No atrium process is involved and no push service is reached: the browser's `PushManager`
-// is replaced by a fake that hands back a subscription with an endpoint and two keys, because a headless browser has
-// no push service to subscribe to. The service worker is the real file, and a push is delivered to it through the
-// devtools protocol, the way a push service would.
+// It serves the real files of internal/api/web off a localhost port, which is a secure context, and mocks the hub's
+// three push routes (`GET /_hub/push/key`, `POST` and `DELETE /_hub/push/subscriptions`) and the endpoints the phone
+// page reads. The browser's `PushManager` is a fake that hands back a subscription, because a headless browser has no
+// push service. The service worker is the real file, and a push is delivered to it through the devtools protocol.
 //
-// WEB=<dir> serves another copy of the web tree, which is how the "before" shot is taken from claude/main.
-// With a shots dir it writes <prefix>-off.png, <prefix>-on.png and <prefix>-refused.png of the notifications sheet,
-// where <prefix> is SHOT_PREFIX, "after" by default.
+// WEB=<dir> serves another copy of the web tree. With a shots dir it writes <prefix>-off.png, <prefix>-on.png and
+// <prefix>-refused.png of the notifications sheet, where <prefix> is SHOT_PREFIX, "after" by default.
 
 const http = require("http");
 const fs = require("fs");
@@ -196,10 +193,9 @@ async function swChecks() {
   eq(opened, [{ openWindow: origin + "/m/" }], "a tap never opens an address off /m");
 }
 
-// Against a REAL hub, with HUB=http://127.0.0.1:<port> (a throwaway `atrium run --no-room --board internal/api/web`).
-// The browser's push service is still the fake, so the hub's test push goes to a made-up fcm.googleapis.com address and
-// the row is dropped if the service answers 404 or 410. What is checked is the hub's routes as the pages speak them:
-// the phone's switch and name, and the desktop gear's list, remove, switch, contact and key.
+// Against a real hub, with HUB=http://127.0.0.1:<port> (a throwaway `atrium run --no-room --board internal/api/web`).
+// The browser's push service is still the fake, so the hub's test push goes to a made-up address and the row is dropped
+// if the service answers 404 or 410. What is checked is the hub's routes as the pages speak them.
 async function realChecks(browser, view, shot) {
   const hubURL = process.env.HUB.replace(/\/$/, "");
   const api = async (method, p, body) => {

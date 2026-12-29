@@ -92,8 +92,9 @@ A's `gitpack` route answers a git bundle of the card's branch, from the merge ba
 when there is one, so it carries only the card's own commits. With no origin, or when B lacks the base, it is the
 whole branch (`full`). B's `worktree` route finds or clones the repo the same way `POST /v1/new` does
 (`repoCheckout`), fetches `origin`, fetches the bundle into `refs/heads/<branch>` (fast-forward only, so a stale
-branch of the same name on B is never overwritten), and adds the worktree at B's own layout
-(`<worktree root>/<repo>/<branch flattened>`). The answer is the path, and it becomes the successor's cwd.
+branch of the same name on B is never overwritten), and adds the worktree as a card home under B's card root
+(`<card root>/<forge>/<org>/<repo>/<branch leaf>`), as a launch with repo and branch does. A room with no usable card root
+keeps its worktree layout. The answer is the path, and it becomes the successor's cwd.
 
 When the hub has git sync (stage 1, built) the branch could ride that instead. The bundle is used because it works
 for a repo the hub does not mirror and needs no hub at all, which a move with direct urls has to do.

@@ -9,12 +9,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/edge"
 )
 
-// The board's side of reaching atrium from elsewhere.
-//
-// Every one of these is a thin pass-through: the daemon owns the child process
-// a share runs as, and this file only decides what a missing handler means.
-// Missing means the feature is not wired, which is a 501 rather than a crash,
-// because the API is meant to be servable without a daemon behind it.
+// The board's side of reaching atrium from elsewhere. The daemon owns the share's process. A missing handler is a 501,
+// so the API serves without a daemon.
 
 func (s *Server) getOverlays(w http.ResponseWriter, r *http.Request) {
 	if s.Overlays == nil {
@@ -67,11 +63,7 @@ func (s *Server) stopOverlay(w http.ResponseWriter, r *http.Request) {
 	s.afterOverlayChange(w)
 }
 
-// setupOverlay gets this machine ready to share.
-//
-// The tool's own output comes back either way. On failure it is the only thing
-// that says what went wrong, and a red box with no next step is how somebody
-// gives up.
+// setupOverlay gets this machine ready to share. The tool's output comes back either way.
 func (s *Server) setupOverlay(w http.ResponseWriter, r *http.Request) {
 	if !edge.LocalOperator(r) {
 		writeErr(w, http.StatusForbidden, errors.New("set up overlays from the machine they are for"+edge.ProxyNote(r)))
@@ -148,8 +140,6 @@ func (s *Server) inspectToken(w http.ResponseWriter, r *http.Request) {
 }
 
 // afterOverlayChange answers with the new state and tells every open board.
-// A share is one thing for the machine, so two tabs must not disagree about
-// whether it is up.
 func (s *Server) afterOverlayChange(w http.ResponseWriter) {
 	var state any = []any{}
 	if s.Overlays != nil {
@@ -159,11 +149,8 @@ func (s *Server) afterOverlayChange(w http.ResponseWriter) {
 	writeJSON(w, http.StatusOK, map[string]any{"overlays": state})
 }
 
-// reserveName holds a zrok name, so the board's address survives a restart.
-//
-// Answers with the name selection to configure rather than with "ok", because
-// the caller's next move is to put that string in the share's config and it
-// should not have to reassemble it from what it sent.
+// reserveName holds a zrok name, so the board's address survives a restart. Answers with the string to put in the
+// share's config.
 func (s *Server) reserveName(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Namespace string `json:"namespace"`
@@ -175,25 +162,15 @@ func (s *Server) reserveName(w http.ResponseWriter, r *http.Request) {
 	}
 	sel, err := s.ReserveName(body.Namespace, body.Name)
 	if err != nil {
-		// Every reason this fails is something the operator has to act on:
-		// not enabled yet, a name somebody else holds, an unreachable api. So
-		// the message goes through rather than being flattened to a status.
+		// The operator has to act on every reason this fails, so the message goes through.
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"name": sel})
 }
 
-// setApiEndpoint chooses which zrok environment atrium uses and points it at
-// an instance.
-//
-// Both fields in one request because they are one decision, and answering with
-// the whole overlay state because both of them change what the panel should
-// show: a different environment has a different account, a different address
-// and a different answer to whether anything is enabled.
-//
-// Sent as fields that may be empty rather than as a delete, because clearing
-// the endpoint is a real instruction: go back to zrok's own default.
+// setApiEndpoint chooses which zrok environment atrium uses and points it at an instance. An empty endpoint means
+// zrok's own default.
 func (s *Server) setApiEndpoint(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Endpoint string `json:"endpoint"`
@@ -210,31 +187,18 @@ func (s *Server) setApiEndpoint(w http.ResponseWriter, r *http.Request) {
 	s.afterOverlayChange(w)
 }
 
-// zitiServices reports what this identity may bind on its network.
-//
-// Always 200, including when the answer is "the controller would not talk to
-// me". The reason belongs beside the service box as something to act on, and a
-// failing status would make the board show a generic error instead of the one
-// sentence that says what to fix.
+// zitiServices reports what this identity may bind. Always 200: a refusal is a sentence the panel shows.
 func (s *Server) zitiServices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.Capabilities())
 }
 
-// zrokAccount reports what the zrok account behind this machine is using.
-//
-// Always 200, for the same reason as `zitiServices`: "the zrok instance would
-// not answer" is a sentence to show in the panel beside the counters, and a
-// failing status would replace the whole panel with a generic error.
+// zrokAccount reports what the zrok account is using. Always 200, as in `zitiServices`.
 func (s *Server) zrokAccount(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.ZrokAccount())
 }
 
-// Lending one session, over a share that reaches nothing else.
-//
-// Separate endpoints from the overlay ones on purpose. `POST /v1/overlays/zrok/
-// start` publishes THE BOARD, with every card on it, and putting both behind
-// one verb is how somebody ends up handing over the whole machine when they
-// meant to hand over one terminal.
+// Lending one session, over a share that reaches nothing else. Apart from the overlay routes, which publish the whole
+// board.
 
 func (s *Server) listGuestShares(w http.ResponseWriter, r *http.Request) {
 	docs := any([]any{})
@@ -264,9 +228,7 @@ func (s *Server) shareCard(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.ShareCard(r.PathValue("id"), body.Mode)
 	if err != nil {
-		// 400 rather than 500. Everything that fails here is a thing to fix:
-		// no zrok environment, an account at its limit, a card with no
-		// terminal. A 500 would read as atrium being broken.
+		// 400: everything that fails here is the operator's to fix.
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}

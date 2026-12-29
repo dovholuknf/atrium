@@ -89,7 +89,7 @@ func (d *Daemon) pollSources(ctx context.Context) {
 			return
 		default:
 		}
-		d.runSource(ctx, s)
+		_, _ = d.runSource(ctx, s)
 	}
 }
 

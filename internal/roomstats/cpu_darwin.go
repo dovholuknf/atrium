@@ -11,12 +11,9 @@ import (
 	"time"
 )
 
-// macOS has no kern.cp_time, and host_statistics is cgo. The one pure Go way to
-// the machine CPU is top, so one long-lived `top -l 0` streams a sample every
-// few seconds and no process is started per reading. Each sample is a percent
-// over its own interval, so it is turned into synthetic cumulative ticks (a
-// fixed number per sample) and the rest of the pipeline treats it like any
-// other platform's counters.
+// macOS has no kern.cp_time, and host_statistics needs cgo. So one long-lived `top -l 0` streams a sample every few
+// seconds. Each sample is a percent over its own interval, so it is turned into synthetic cumulative ticks, which the
+// rest of the pipeline treats like any other platform's counters.
 const (
 	topSampleSecs = 5
 	ticksPerSamp  = 1000

@@ -3,13 +3,14 @@
 #
 #   pwsh -NoProfile -File scripts/test-room-spec.ps1
 #
-# The Unix remote script is RUN here by sh (skipped when this machine has none) against a stand-in `atrium`, to prove the spec
+# The Unix remote script is run here by sh (skipped when this machine has none) against a stand-in `atrium`, to prove
+# the spec
 # arrives on stdin with the account filled in, the arguments are the ones `room setup` takes, and the exit code comes back. When
 # a built atrium is named in $env:ATRIUM_TEST_BIN (go build -o build.claude/atrium-roomspec.exe ./cmd/atrium) the spec is also
-# read by the REAL `room setup --plan`, as the account running this, so the field names are proved against the binary and not
-# against this file's idea of them, and the Windows remote script is run by a child pwsh with that binary as the room's.
+# read by the real `room setup --plan`, as the account running this, and the Windows remote script is run by a child
+# pwsh with that binary as the room's.
 # What this cannot run: ssh, Windows PowerShell 5.1, and the flow in provision-room.ps1 and room-check.ps1, which need a hub
-# and a room (see docs/changes/f-room-spec-scripts.md).
+# and a room.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'room-spec.ps1')
 

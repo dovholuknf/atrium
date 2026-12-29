@@ -15,7 +15,7 @@ func TestTheSettingsViewReportsAnUnwrittenBoardWideSwitchAsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	s := &Server{st: st}
 
 	if got := globalAutoView(s)["global_auto"]; got != true {

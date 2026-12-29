@@ -4,7 +4,7 @@
 //   SHOT=<png> is where it saves. SKIN picks the skin.
 //
 // Every endpoint is mocked. Five cards run, seven on claude-room-e and one on room-e-control are dead with `revive` set
-// (a failure killed them), and two are dead without it (closed on purpose). Only the seven and the one belong under
+// (a failure killed them), and two are dead without it (closed on purpose). Only the first eight dead ones belong under
 // Dead.
 
 const http = require("http");

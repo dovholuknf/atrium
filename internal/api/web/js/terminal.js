@@ -1,46 +1,14 @@
-// ── terminal ────────────────────────────────────────────
-// Attaching to a runner atrium owns. Bytes arrive as binary frames and go
-// straight to xterm. Everything sent back is a JSON control frame, so a
-// keystroke and a resize stay distinguishable without inventing framing.
+// Attaching to a runner atrium owns. Bytes arrive as binary frames and go straight to xterm. What is sent back is JSON.
 let term = null, termFit = null, termSock = null, termTask = null;
 // The keystroke listener, held so a reconnect can replace it rather than stack
 // another one on top. See `connectTerm`.
 let termData = null;
-// Whether this `term` has already had a socket open and be replayed into it.
-//
-// The daemon replays the whole scrollback on EVERY attach, and a reconnect
-// reuses the same `term` rather than building a fresh one the way a session
-// switch does. So a hub restart used to append a second full copy of the
-// history under the first, with a second history/live boundary: the visible
-// mess after a restart. Cleared when `openTerm` builds a new terminal, set the
-// first time a socket opens, and read on the next open to reset before the
-// replay lands. See `connectTerm`.
+// Whether this `term` has already had a replay. The daemon replays the whole scrollback on every attach, and a
+// reconnect reuses the terminal, so it is reset first or the history is there twice.
 let termReplayed = false;
 
-// THE PAGE THAT WAS CLEARED IS KEPT. A clear (claude's /clear and compact, and
-// the room's new-context) sends erase-display, and xterm answers it by blanking
-// the rows in place, so the screen that was showing never reaches the
-// scrollback: scrolling up jumped from older output straight to the new
-// banner. A real terminal emulator keeps it, so this does.
-//
-// The page is pushed by scrolling it off the top, `n` line feeds from the last
-// row, where `n` is the rows up to the last one with text, so no blank lines
-// go into history. xterm has no public call for that and a handler cannot
-// `write` (the write would run after the rest of the chunk, behind whatever
-// the clear is followed by), so this reaches `_core._inputHandler`, which is
-// xterm 5.5 as vendored. If it is not there the push is skipped and a clear
-// behaves as it always did.
-//
-// `restore` puts the rows back afterwards, for a page that is still wanted on
-// screen (new-context pushes before the session has even been asked to clear).
-// A clear itself wants the rows gone, and they are: what is left is blank.
-//
-// NEVER ON THE ALTERNATE BUFFER, where a full-screen app clears legitimately
-// and has no scrollback to keep it in. And not when the page is the one pushed
-// last, because a TUI that repaints with erase-display and then draws the same
-// frame would otherwise stack copies of it. claude's own captures
-// (internal/daemon/testdata) send one erase-display per session, not one per
-// frame, so this is a guard and not the common case.
+// The page that was cleared is kept. xterm answers erase-display by blanking the rows in place, so they never reach the
+// scrollback. They are pushed there first.
 function keepPage(t, restore) {
   const buf = t.buffer.active;
   if (buf.type !== "normal") return;
@@ -59,9 +27,8 @@ function keepPage(t, restore) {
   // The rows kept belong to the page they were taken from: a reset that clears `_atriumPushed` drops them.
   const lastRows = t._atriumRowsOf === t._atriumPushed ? t._atriumRows : null;
   t._atriumPushed = sig;
-  // Rows still showing what the last push filed, with nothing scrolled since, are the old page left under a repaint
-  // that has not reached them yet. They are already in history before the new text, so they are blanked in the copy
-  // that is pushed, not filed again. The daemon's keepPage does the same.
+  // Rows still showing what the last push filed are blanked in the copy that is pushed, or they would be in history
+  // twice.
   if (!t._atriumScrollHook) {
     t._atriumScrollHook = true;
     t.onScroll(() => { if (!t._atriumPushing) t._atriumRows = null; });
@@ -99,31 +66,8 @@ function takeTermCaps(data) {
   return true;
 }
 
-// THE PTY'S WIDTH, which is not always this window's.
-//
-// The pty follows the WIDEST attached viewer (see `runner.setViewport` in
-// internal/daemon/supervisor.go), so a window narrower than that draws the
-// pty's width and scrolls sideways rather than dragging every other window's
-// session narrow. The daemon says what the width is in a `{"t":"size"}` frame
-// before the replay and on every change. Zero means it has not said, which is
-// an older room, and then this window draws its own width as it always did.
-//
-// `termFitCols` is what this window can show, which is what it tells the
-// daemon. `term.cols` is what it draws, the larger of the two.
-//
-// THE PTY'S HEIGHT, which a taller window must draw too.
-//
-// Rows follow the SHORTEST viewer, so a taller window's fit has more rows than
-// the pty. The runner's screen reaches the board through ConPTY, which places
-// every row with an absolute `CSI row;col H` and scrolls with a newline on the
-// pty's last row. In a taller grid that newline lands on a spare row and
-// scrolls nothing, so from then on every absolute row is one off: the typed
-// text is drawn on the rule above claude's input box. So xterm draws the pty's
-// rows when the pty is shorter, and the host sits it under the bar. See
-// `applyPtySize`.
-//
-// `termFitRows` is what this window can show, and what it tells the daemon, or
-// the pty could never grow back once a short viewer leaves.
+// The pty's width, which is not always this window's. The pty follows the widest attached viewer (`runner.setViewport`
+// in internal/daemon/supervisor.go), and a narrower window scrolls sideways.
 let termPtyCols = 0;
 let termFitCols = 0;
 let termPtyRows = 0;
@@ -142,14 +86,7 @@ function takeTermSize(data) {
   return true;
 }
 
-// WHEN THE DAEMON SAID IT WAS GOING DOWN.
-//
-// Set by the `going-down` event and read by every path that has to decide
-// whether a closed socket is worth waiting on. A timestamp rather than a flag,
-// because it has to expire: a daemon that announced a restart and never came
-// back would otherwise leave this window waiting forever, and a window left
-// open overnight must not treat this morning's disconnect as last night's
-// restart.
+// When the daemon said it was going down. A timestamp, because the announcement has to expire.
 let restartAt = 0;
 const restartWindow = 5 * 60 * 1000;
 
@@ -172,16 +109,7 @@ function restartComing() {
   return restartAt > 0 && Date.now() - restartAt < restartWindow;
 }
 
-// ONE SESSION asked to restart from the cog, as opposed to the whole daemon
-// going down. The runner exits and the same conversation lands again on the
-// same card a few seconds later, so the close that follows is expected: the
-// pane waits for the card rather than tearing down the way a plain exit does.
-//
-// Scoped to a card and stamped with a time, the same as `restartAt` and for the
-// same reasons: an expectation left lying around would answer for an exit
-// somebody types an hour from now, and a restart that never comes back must not
-// wait forever. The window is generous because a cold harness can be slow to
-// come up, but it still expires. `onopen` clears it the moment the card is back.
+// One session asked to restart from the cog. The close that follows is expected, so the pane waits for the card.
 let sessionRestartCard = "", sessionRestartAt = 0;
 const sessionRestartWindow = 90 * 1000;
 
@@ -201,26 +129,8 @@ function sessionRestartComing(card) {
     Date.now() - sessionRestartAt < sessionRestartWindow;
 }
 
-// WHY THE LAST ATTACH ENDED, read off the websocket close frame.
-//
-// `whyClosed` in the daemon sends one of `restarting`, `shell closed` and
-// `runner exited`, and that word is the whole question the pane has to answer
-// when a socket drops. A restart is an outage worth waiting out. The other two
-// are answers: the thing that ended was ended on purpose and nothing is coming
-// back. The board used to throw the word away, so every teardown started the
-// restart wait and a session somebody typed `exit` into sat for ninety seconds
-// under a banner saying atrium was restarting, while the bar under it said
-// nothing attached.
-//
-// Written down here rather than passed along the call chain, because the
-// teardown is reached from several places and not all of them can see the
-// close: the socket closing, the poll that finds the card no longer
-// supervised, and the runner-exited event are three teardowns of one exit, and
-// any of them can be the one that gets there first.
-//
-// A card AND a timestamp, for the same reason `restartAt` is a timestamp. A
-// reason left lying around would go on answering for a close that happens an
-// hour from now, on a different session.
+// Why the last attach ended, read off the close frame: `restarting`, `shell closed` or `runner exited` (`whyClosed` in
+// the daemon). It decides whether the pane waits.
 let endedCard = "", endedWhy = "", endedAt = 0;
 const endedWindow = 30 * 1000;
 
@@ -238,17 +148,7 @@ function endedOnPurpose(card) {
   return Date.now() - endedAt < endedWindow;
 }
 
-// THE TERMINAL BEFORE THIS ONE, so an exit has somewhere to land.
-//
-// `atrium.term` is a single slot and every attach overwrites it, so by the
-// time a session ends it holds the card that just died. This is the slot
-// underneath it: the card that was attached before the current one, which is
-// what "the last window" means when somebody exits and expects to be put
-// somewhere rather than nowhere.
-//
-// Written from `openTerm` rather than from `rememberWhereYouAre`, because that
-// one runs on every view change and would push the current card down into the
-// previous slot without anything having changed.
+// The terminal before this one, so an exit has somewhere to land. `atrium.term` already holds the card that just ended.
 function rememberPreviousTerm(now) {
   try {
     const was = localStorage.getItem("atrium.term") || "";
@@ -260,9 +160,6 @@ function rememberPreviousTerm(now) {
 // scroll. Remembered, like the other preferences.
 let copyOnSelect = localStorage.getItem("atrium.copyOnSelect") === "1";
 
-// Kept because several places call it. The button it used to paint is gone
-// from the bar: `copy on select: off` was a permanent five word sentence
-// occupying the same room as `exit`, for a setting changed about once.
 function paintCopyMode() {
   const b = document.getElementById("t-copymode");
   if (!b) return;
@@ -340,9 +237,8 @@ function hoverFocusBlocked() {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
-// Register once because #t-screen survives attaches. Delay focus so crossing
-// the pane on the way to another control does not steal it. Recheck hover
-// when the timer fires. Leaving the pane does not change focus.
+// Registered once, because #t-screen survives attaches. Delayed and re-checked, so crossing the pane does not steal
+// focus.
 const hoverFocusDelay = 120;
 
 // Register once: #t-screen is emptied on attach, not replaced. Adding these
@@ -350,41 +246,21 @@ const hoverFocusDelay = 120;
 function wireScrollActs(screen) {
   if (screen.dataset.scrollActsWired) return;
   screen.dataset.scrollActsWired = "1";
-  // A wheel or a drag on the scrollbar ends any position atrium is holding.
-  // See `holdScrollAt`: it re-asserts where you were while a runner repaints,
-  // and the one thing it must never do is fight the operator doing it by hand.
+  // A wheel or a drag on the scrollbar ends any position atrium is holding (`holdScrollAt`), so it never fights the
+  // operator.
   screen.addEventListener("wheel", e => {
-    noteScrollAct("wheel");
     releaseScrollHold();
     if (e.deltaY < 0) stopFollow();
   }, { passive: true, capture: true });
   // BEFORE the focus, which is the only moment the position is still true.
   // Capture phase so it runs ahead of anything that might focus the textarea.
   screen.addEventListener("pointerdown", () => {
-    noteScrollAct("click");
     releaseScrollHold();
     stopFollow();
   }, true);
-  screen.addEventListener("focusin", () => noteScrollAct("focus"));
-  screen.addEventListener("focusout", () => noteScrollAct("blur"));
 }
 
-// COPY ON SELECT ANSWERS THE POINTER, not the selection.
-//
-// It used to copy on every `onSelectionChange`, and the search addon shows a
-// match by selecting it. So every keystroke in the find bar, every step to the
-// next hit, and every re-search the addon runs on new output while the bar is
-// open overwrote the clipboard with whatever the find box had just matched.
-//
-// So the copy happens on the mouseup that ends a press in the terminal, and
-// only if that press changed the selection: a drag, a double-click word, a
-// triple-click line, a shift-click extend. A click that changes nothing, on the
-// scrollbar with a find match still selected say, copies nothing. A multi-click
-// always copies, since double-clicking the word a find already selected is
-// still asking for it. Mouse events rather than pointer events because only
-// these carry the click count, and they are what xterm itself selects on.
-//
-// The mouseup is on the window because a drag can end outside the pane.
+// Copy on select answers the pointer and not the selection, because the search addon shows a match by selecting it.
 let copyPress = null;
 
 function selectionKey() {
@@ -415,13 +291,7 @@ function wireCopyOnSelect(screen) {
   }, true);
 }
 
-// THE MOUSE SIDE BUTTONS (3 back, 4 forward) ARE THE BROWSER'S, and xterm would take them.
-//
-// A browser steps history on the up of button 3 or 4 unless the page cancelled the press. xterm cancels every
-// mousedown on its screen whatever the button, and once a runner turns mouse reporting on it cancels every mouseup on
-// the document too. A terminal left in mouse mode therefore ate back and forward for the whole page, and only closing
-// the browser brought them back. xterm gets these two events for buttons 0 to 2 only. Capture phase on the window, so
-// this runs ahead of xterm's own listeners and nothing it does can cancel the navigation.
+// The mouse side buttons (3 back, 4 forward) are the browser's. xterm cancels every mousedown, which would stop them.
 for (const type of ["mousedown", "mouseup"]) {
   window.addEventListener(type, e => {
     if (e.button === 3 || e.button === 4) e.stopImmediatePropagation();
@@ -443,28 +313,7 @@ function wireHoverFocus(screen) {
   screen.addEventListener("mouseleave", () => clearTimeout(hoverFocusTimer));
 }
 
-// Everything about how THIS terminal looks and behaves, behind one cog.
-//
-// The bar was running out of room, and worse in a popped-out window, which is
-// narrow by design and is exactly where the per-window settings belong. What
-// went in here is what you set rarely: the palette, whether selecting copies,
-// and how big this card's window opens.
-//
-// Size is set explicitly rather than learned from every drag. Remembering the
-// last size automatically meant nudging an edge to see something behind the
-// window silently became the size every card opened at, which is a preference
-// nobody expressed.
-// openOlderScrollback shows what a card's terminal held before the last
-// restart, in a tab of its own.
-//
-// FETCHED BEFORE THE TAB IS OPENED, so a card with nothing saved says so here
-// instead of opening a window onto an error page. The 404 carries the reason,
-// which is the part nobody can guess: the file is written when atrium is
-// stopped, so a card whose daemon was killed has none.
-//
-// A blob rather than the url directly. The endpoint answers `text/plain` and a
-// browser would render it, but going through the fetch is what lets the
-// failure be a toast, and the same bytes then open with no second request.
+// Everything about how this terminal looks and behaves, behind one cog, for what is set rarely.
 async function openOlderScrollback(id) {
   let body;
   try {
@@ -510,14 +359,11 @@ async function termSettings(e) {
   e.stopPropagation();
   const t = termTask;
   if (!t) return;
-  // Awaited, or the first open of a page is missing `say something`.
-  if (!allActions.length) await loadActions();
   const own = readSize("atrium.popout." + t.id);
   const ctxMax = (t.context_size && t.context_size.ceiling_k) || 2000;
   // The card's own limit first: `threshold_k` is the limit in force as of the last poll, so a reopen right after a
   // save showed the old number.
   let ctxK = Number(t.overrides && t.overrides.context_limit_k) || peekThresholdK(t);
-  const say = actionItems(t), share = shareItem(t);
   // The left nav's own rows from `stop` down, so the two menus cannot drift: stop, dismiss, terminate and clean up.
   const nav = termMenuItems(t.id, t);
   const items = [
@@ -567,21 +413,6 @@ async function termSettings(e) {
       tip: "The mark this card wears on a desktop notification.",
       act: () => pickIcon(t.id, t.icon) },
     { sep: true },
-    // One flyout, so the rows used every day stay short. Flyouts do not nest, so each group is a heading.
-    { label: "more", sub: [
-      ...(say ? [{ head: "say something" }, ...say.sub] : []),
-      ...(share && share.sub.some(s => s.act) ? [{ head: share.label }, ...share.sub.filter(s => !s.quiet)] : []),
-      { head: "this terminal" },
-      { label: "history from before the restart…",
-        help: "What this card's terminal held when atrium was last stopped, as " +
-          "plain text. Written at a clean stop, so there is none if the daemon " +
-          "was killed. Opens in a tab, because a terminal can only add to the bottom.",
-        act: () => openOlderScrollback(t.id) },
-      { label: "save terminal trace",
-        help: "Downloads the last 64KB of raw bytes this terminal sent and received, " +
-          "with timestamps, plus what is on screen right now. Save it " +
-          "the moment the terminal draws something wrong and attach it to the bug.",
-        act: () => saveTermTrace() }] },
     // A window-mode or hand-joined session has no atrium terminal to exit and relaunch.
     t.supervised ? {
       label: "restart this session",
@@ -627,14 +458,13 @@ async function termSettings(e) {
   showMenu(e, items);
 }
 
-// The bar's name. See the note where `openTerm` calls it. A card with an alias
-// wears that in this slot instead, and `followTermAlias` repaints it when the
-// alias changes under an open terminal. See js/alias.js.
+// The bar's name. A card with an alias wears that, and `followTermAlias` repaints it. See js/alias.js.
 function paintTermTitle(task) {
   const solo = document.body.classList.contains("solo");
   const label = terminalLabel(task) || task.display_title;
   const named = String(task.display_title || "").trim();
   const titleEl = document.getElementById("t-title");
+  if (typeof termNothing === "function") termNothing(false);
   titleEl.textContent = solo && named ? named : label;
   titleEl.dataset.tip = solo && named && named !== label
     ? label + " · " + (task.worktree || "")
@@ -647,10 +477,7 @@ function paintTermTitle(task) {
 // opened (see `refreshAttachedCard`) can repaint them without rebuilding the terminal.
 function paintTermChips(task) {
   document.getElementById("t-mark").innerHTML = runnerMark(task.runner);  // What is left is what changes: the process, and where it is. The theme
-  // moved into the cog, with the rest of how this terminal behaves.
-  // The path copies itself. It is the thing most often wanted somewhere else,
-  // and reading it off a screen to retype it is the worst way to spend a
-  // minute.
+  // The path copies itself.
   const tc = document.getElementById("t-copy");
   if (tc && !tc.firstChild) tc.innerHTML = copyIcon();
   const homeChips = typeof homePathChips === "function" ? homePathChips(task) : "";
@@ -662,11 +489,7 @@ function paintTermChips(task) {
   document.getElementById("t-chips").innerHTML =
     (typeof keepaliveChip === "function" ? keepaliveChip(task) : "") +
     (task.pid ? `<span class="chip pid">pid ${task.pid}</span>` : "") +
-    // THE GLYPH COPIES, THE PATH DOES NOT. The whole chip used to be the
-    // button, so a row-width target sat over the bar saying `click to copy`
-    // and swallowed clicks meant for what was behind it. A path is also a
-    // thing you select with the mouse, which a click handler over all of it
-    // makes awkward.
+    // The glyph copies and the path does not, because a path is also selected with the mouse.
     (homeChips || `<span class="chip path" data-path="${esc(task.worktree || "")}"
        ><button class="copybit" data-tip="copy this path"
          onclick="event.stopPropagation();copyPath(this.parentNode)"
@@ -676,9 +499,8 @@ function paintTermChips(task) {
 }
 
 
-// WHERE A SWITCH SPENDS ITS TIME. `swMark` stamps a named point (relative marks are read off `window.__switchMarks`,
-// `[name, ms since attachTask began]`, and `performance.mark("atrium:<name>")` shows the same in a trace). Reset when
-// `attachTask` starts. Costs a push and a mark; nothing reads it unless asked. See scripts/measure-term-switch.js.
+// Where a switch spends its time. `swMark` stamps a named point in `window.__switchMarks` and in the performance trace.
+// Reset when `attachTask` starts.
 let swT0 = 0;
 function swMark(name, detail) {
   const now = performance.now();
@@ -688,25 +510,8 @@ function swMark(name, detail) {
   try { performance.mark("atrium:" + name); } catch (e) {}
 }
 
-// ── terminals kept alive ─────────────────────────────────────────────────────
-//
-// SWITCHING TO ANOTHER TERMINAL HIDES THIS ONE, it does not tear it down. The terminal you leave stays attached with
-// its xterm alive, still receiving, and coming back to it is a show: no replay, no refit unless the pane's box moved.
-//
-// HOW. `term`, `termTask`, `termSock` and the rest of the globals below mean "the terminal that is showing", which is
-// what the 400-odd places that read them want. A kept terminal is a SLOT: a copy of those globals taken when it was
-// hidden and put back when it is shown (`termSlotTake`, `termSlotPut`). Nothing else changes meaning, so a hidden
-// terminal cannot be resized, focused, painted into the title or marked seen by code that only knows `term`.
-//
-// A BACKGROUND SOCKET'S FRAMES are written into its own slot's terminal, through `termSlotRun`, which swaps the slot
-// in, runs one synchronous function and swaps back: no await inside, so nothing ever reads half-swapped globals. That
-// function does the daemon's size/caps frames and the output and nothing else: no focus, no resize, no title, no
-// sound, no seen mark. A background close drops the slot, so showing that card is an ordinary attach.
-//
-// BOUNDS. At most `termKeepN()` unpinned terminals, plus every pinned one, and never more than `KEEP_CEIL` in all,
-// least recently shown out first. A kept terminal's history is cut to `termKeepLines()` lines (a terminal at the
-// default 50000 lines is over 100MB), and only the `KEEP_GL` most recent keep a WebGL context (a page gets about
-// sixteen). The terminal showing keeps the full `scrollbackLines()`.
+// Terminals kept alive. Switching to another terminal hides this one with its socket open, so coming back needs no
+// replay. At most KEEP_CEIL.
 const KEEP_CEIL = 12;
 // Narrowing to a phone layout stops keeping, so what is kept is let go at once.
 try { if (window.matchMedia) window.matchMedia("(max-width: 900px)").addEventListener("change", () => keepEnforce()); } catch (e) {}
@@ -760,9 +565,6 @@ const TERM_SLOT_FIELDS = [
   ["typedSure", () => typedSure, v => { typedSure = v; }, () => true],
   ["followUntil", () => followScrollUntil, v => { followScrollUntil = v; }, () => 0],
   ["fontSize", () => termFontSize, v => { termFontSize = v; }, () => TERM_FONT_DEFAULT],
-  ["traceLog", () => traceLog, v => { traceLog = v; }, () => []],
-  ["traceSize", () => traceSize, v => { traceSize = v; }, () => 0],
-  ["traceT0", () => traceT0, v => { traceT0 = v; }, () => 0],
   ["cursorWanted", () => cursorWanted, v => { cursorWanted = v; }, () => true],
   ["cursorTimer", () => cursorTimer, v => { cursorTimer = v; }, () => 0]
 ];
@@ -802,9 +604,8 @@ function keptSlotOf(sock) {
 }
 function keptCount() { return keptTerms.size; }
 
-// Takes the terminal that is showing out of the globals and keeps it hidden. True when it did; the caller then
-// finishes the pane's teardown as for any switch. Anything else (no socket, a socket on its way out, the phone, a
-// window of its own, keeping off) is false and the terminal is torn down as before.
+// Takes the terminal that is showing out of the globals and keeps it hidden. False when it cannot be kept, and the
+// caller then tears it down.
 function keepPark() {
   if (!keepOn() || !term || !termTask || !termSock || !term.element) return false;
   if (termSock.readyState > WebSocket.OPEN) return false;
@@ -883,8 +684,7 @@ function keepShow(slot, task) {
   if (slot.sizeUnsent) { slot.sizeUnsent = false; sendResize(); }
   markWide();
   sizeTermHost();
-  // Shown again: back where it was left, or the bottom. A hidden element lost its scroll position on the way, which
-  // is why a kept terminal used to open part way up.
+  // A hidden element loses its scroll position, so put it back where it was left, or at the bottom.
   lrReturn("show");
   swMark("keep-fit");
   // A runner that holds the cursor hidden between frames was left with it hidden.
@@ -940,7 +740,7 @@ function keepEnforce() {
   });
 }
 
-// Kept terminals whose card is gone, or is no longer one atrium holds, are not worth keeping.
+// Kept terminals whose card is gone, or is no longer one atrium holds, are let go.
 function keepReconcile(tasks) {
   for (const s of Array.from(keptTerms.values())) {
     if (!tasks.some(t => t.supervised && bareId(t.id) === s.id)) keepDispose(s);
@@ -950,7 +750,6 @@ function keepReconcile(tasks) {
 // A frame from a kept terminal's socket. Written into its own terminal and nothing else.
 function keepFrame(slot, data) {
   termSlotRun(slot, () => {
-    traceOut(data);
     if (typeof data === "string") {
       if (takeTermCaps(data) || takeTermSize(data)) return;
       // Anything else the room says as a control frame is about the pane being looked at.
@@ -968,8 +767,8 @@ function clearTermScreen(screen) {
   if (!screen.children.length) screen.textContent = "";
 }
 
-// WHICH CARD THE PANE IS SAYING IS NOT RUNNING, or empty. A card with no runner has nothing to attach to, so the pane
-// offers the two ways forward at once instead of dialling a socket that cannot open and calling the wait a reconnect.
+// Which card the pane is saying is not running, or empty. The pane offers the ways forward at once, since there is no
+// socket to dial.
 let termDeadFor = "";
 
 function deadPaneHide() {
@@ -984,7 +783,10 @@ function deadPaneShow(task) {
   termDeadFor = task.id;
   termWait("");
   const why = typeof cannotResumeCard === "function" ? cannotResumeCard(task) : "";
-  document.getElementById("t-dead-say").textContent = waitName(task) + " has no running process. Resume picks a " +
+  const closed = termClosedGone(task);
+  document.getElementById("t-dead-title").textContent = "this session is " + (closed ? "closed" : "not running");
+  document.getElementById("t-dead-say").textContent = waitName(task) +
+    (closed ? " is closed." : " has no running process.") + " Resume picks a " +
     "conversation up on this card, Launch new starts a fresh session in " + (task.worktree || "the same directory") + ".";
   const sel = document.getElementById("t-dead-pick");
   sel.hidden = true;
@@ -1053,23 +855,13 @@ function openTerm(task) {
     tellUser("atrium", "the terminal library did not load");
     return;
   }
-  // ALREADY ATTACHING THIS EXACT CARD. A render or a watchdog that fires again
-  // while the pane is still up and its socket still connecting must not build a
-  // second terminal onto the same card: that is the re-entry that spun the
-  // board. A switch to a DIFFERENT card falls through, and so does a reattach
-  // after the pane was torn down, where nothing is showing this card any more.
-  // See `attachInFlight`.
+  // Already attaching this exact card. A render that fires again must not build a second terminal onto it.
   if (attachIsInFlight(task.id) && termTask && termTask.id === task.id) {
     rlog("attach already in flight for", task.id, "- not re-entering openTerm");
     return;
   }
-  // ALREADY ATTACHED TO THIS CARD AND LIVE. Picking it again is a focus, not a
-  // re-attach: tearing the pane down to dial the same socket replays the whole
-  // scrollback (up to 4 MB) and loses the scroll position. Every way in lands
-  // here, so the row click, a toast, the switcher and a `#term=` window all get
-  // it. Only a different card, a socket that is not open, or a pane already torn
-  // down (a shell/runner switch and the resyncs close or redial first) go on to
-  // attach. By bare id, so a room flip's respelling is still the same card.
+  // Already attached to this card and live, so picking it again is a focus. A re-attach would replay the scrollback and
+  // lose the scroll position.
   if (term && termTask && bareId(termTask.id) === bareId(task.id) &&
       termSock && termSock.readyState === WebSocket.OPEN) {
     rlog("already attached to", task.id, "- focusing, not re-attaching");
@@ -1078,37 +870,26 @@ function openTerm(task) {
     term.focus();
     return;
   }
-  // Switching sessions means tearing the old one down first, or two sockets
-  // write into one screen.
-  // The terminal being left is kept hidden when it can be (see `keepPark`), torn down otherwise.
+  // The old session goes first, or two sockets write into one screen. Kept hidden when it can be (`keepPark`).
   fileViewLeave();
   // Where it was left is written down first. See js/lastread.js.
   if (typeof lrLeave === "function") lrLeave("switch");
   if (termSock || term) { keepPark(); closeTerm(true); }
 
-  // ONE ENTRY FOR THIS ARRIVAL, not two. This runs before the card is set, so
-  // letting it record would leave `terms with nothing attached` in the history
-  // between the view you came from and the session you asked for, and back
-  // would need pressing twice to leave a place you were never in.
+  // One history entry for this arrival. This runs before the card is set, and would record a place with nothing
+  // attached.
   const wasApplying = navApplying;
   navApplying = true;
   switchView("terms");
   navApplying = wasApplying;
-  // A find left open belonged to the session that just went away, and its
-  // decorations were painted on a buffer that no longer exists.
+  // A find left open belonged to the session that just went away.
   const findbar = document.getElementById("t-find");
   if (findbar) findbar.hidden = true;
   clearFind();
   deadPaneHide();
   termWait(typeof openingSay === "function" ? openingSay(task.id) : "");
-  // A different card means the runner again. A shell belongs to the card it
-  // was opened in, so carrying the choice across would either attach to the
-  // wrong card's shell or, more likely, to nothing at all.
-  //
-  // Compared against a REMEMBERED ID rather than against `termTask`, because
-  // switching terminals within one card tears the old socket down first and
-  // `closeTerm` clears `termTask` on the way. Reading it here would say "a
-  // different card" every time and put the pane straight back on the runner.
+  // A different card means the runner again, because a shell belongs to the card it was opened in. Compared against a
+  // remembered id, because `termTask` is already cleared here.
   if (termKindFor !== task.id) termKind = "runner";
   termKindFor = task.id;
   termTask = task;
@@ -1121,54 +902,30 @@ function openTerm(task) {
   if (typeof termDrawerFollow === "function") termDrawerFollow(task);
   // The debug switches are per card. See js/peek-debug.js.
   if (typeof dbgFollow === "function") dbgFollow();
-  // Picking a session closes the phone switcher, so the terminal you just chose
-  // is what you land on rather than the list you chose it from. No-op on a
-  // desktop, where the list is not a dropdown. See `setTermListOpen`.
+  // Picking a session closes the phone switcher. A no-op on a desktop.
   if (typeof termNarrow === "function" && termNarrow()) setTermListOpen(false);
-  // Committed to this card now, and the socket has not opened yet. Held so a
-  // render or the watchdog cannot tear this pane down or start a second attach
-  // for it before the connection settles. Cleared when the socket opens and on
-  // teardown. See `attachInFlight`.
+  // Held until the socket opens, so nothing starts a second attach for it. See `attachInFlight`.
   markAttachInFlight(task.id);
-  // Written down so a reload comes back here. Only in the board: a solo
-  // window is addressed by its hash and has no business voting on where the
-  // board lands.
+  // Written down so a reload comes back here. Not in a solo window, which is addressed by its hash.
   if (!termOnly()) {
     // The card being replaced goes into the slot underneath, so an exit has a
     // terminal to fall back to. See `rememberPreviousTerm`.
     rememberPreviousTerm(task.id);
     try { localStorage.setItem("atrium.term", task.id); } catch (e) {}
   }
-  // AND A PLACE TO COME BACK TO. Switching session is the move made most
-  // often after switching view, so back that skipped it would step over the
-  // half of the journey somebody actually remembers.
-  //
-  // Here rather than in `attachTask`, because this is where the card becomes
-  // the attached one and every route in passes through it: the switcher, a
-  // card, the restore, a toast, and going back itself.
+  // And a place to come back to. Here and not in `attachTask`, because this is where the card is set.
   if (!navApplying) navPush();
-  // The same address the popped-out window carries, so a session is one name
-  // whichever way you are looking at it. The full path matters here too: the
-  // switcher beside it lists sessions whose short titles collide.
-  //
-  // POPPED OUT, THE NAME LEADS. A window of its own has no card beside it and no
-  // list to match against, so a header reading the derived address said nothing
-  // about which session it was: the list now leads with the name, and a popped
-  // window that led with the address could not be tied back to it. In solo the
-  // header is the name and the address moves to the tooltip. The board's own
-  // bar keeps the address, since there the card and the list already name it.
+  // The same address the popped-out window carries, so a session has one name. In a window of its own the name leads.
   paintTermTitle(task);
-  // The runner as its mark, in front of the name, the way a card carries it.
-  // A `claude` pill among the chips said the same thing in the place the eye
-  // goes last, and read as one more fact rather than as whose terminal this is.
+  // The runner as its mark, in front of the name, as on a card.
   paintTermChips(task);
   paintCopyMode();
   paintTermKind();
   // Whether this card holds findings to walk. See js/walk.js.
   if (typeof walkProbe === "function") walkProbe(task);
 
-  // NO RUNNER, NOTHING TO ATTACH TO. A resume in progress is the one exception: its card turns supervised when the
-  // runner is up, and the opening line is already saying so.
+  // No runner, nothing to attach to. A resume in progress is the exception: its card turns supervised when the runner
+  // is up.
   if (!task.supervised && !termOnly() && !(typeof openingState === "function" && openingState(task.id))) {
     clearAttachInFlight(task.id);
     clearTermScreen(document.getElementById("t-screen"));
@@ -1182,63 +939,26 @@ function openTerm(task) {
 
   const screen = document.getElementById("t-screen");
   clearTermScreen(screen);
-  // WHATEVER THIS CARD WAS LAST READ AT. This line used to put it back to the
-  // default, which meant switching to another session and back cleared a size
-  // somebody had just set: `openTerm` runs on every switch, not only on the
-  // first one.
+  // Whatever this card was last read at. `openTerm` runs on every switch.
   termFontSize = readTermFont(task.id);
-  // A FRESH TERMINAL HAS SEEN NO REPLAY. Set before the socket opens so the
-  // first attach fills an empty screen and only a later reconnect resets. See
-  // `termReplayed`.
+  // Set before the socket opens, so only a later reconnect resets. See `termReplayed`.
   termReplayed = false;
   // Another session's pty size must not size this one's first fit.
   termPtyCols = 0;
   termPtyRows = 0;
   term = new Terminal({
-    // Cascadia Mono ships with Windows Terminal and is drawn for exactly this:
-    // it has the box drawing and powerline glyphs an agent's output uses, which
-    // Consolas renders as boxes.
+    // Cascadia Mono has the box drawing and powerline glyphs an agent's output uses. Consolas draws them as boxes.
     fontFamily: termFontStack(termFontFor(task)),
     fontSize: termFontSize,
     lineHeight: 1.2,
     letterSpacing: 0.2,
     cursorBlink: true,
-    // ATRIUM DECIDES WHEN INPUT SCROLLS, so xterm must not also decide.
-    //
-    // This defaults to true, which snaps the viewport to the bottom whenever
-    // xterm believes the user has interacted. That belief is broader than
-    // typing: it fires on focus and on a click into the terminal, so scrolling
-    // up and clicking anywhere put you back at the end.
-    //
-    // The board already does this deliberately in `sendInput`, and the comment
-    // there says why it is done there rather than here: the inputs that matter
-    // most, a paste and a dropped file, never reach xterm at all. So this
-    // option was a second mechanism covering less, firing on things that are
-    // not input, and it was the one nobody was controlling.
+    // Atrium decides when input scrolls. xterm's default also snaps to the bottom on focus and on a click.
     scrollOnUserInput: false,
-    // REQUIRED BY SEARCH, and its absence is why find never found anything.
-    //
-    // `registerDecoration` is what paints a hit and puts a mark down the
-    // scrollbar, and in xterm 5.5 it is a proposed API that throws unless this
-    // is set. The search addon calls it from inside `findNext`, before it has
-    // searched anything, so passing `decorations` without this made the very
-    // first search throw and every subsequent one do the same. Every match in
-    // the buffer, reported as zero.
-    //
-    // It was invisible for months because the call site swallowed the
-    // exception into an empty result count, which is indistinguishable from a
-    // search that matched nothing. Do not remove this without also removing
-    // the `decorations` block in `findOpts`.
+    // Required by search: `registerDecoration` is a proposed API in xterm 5.5 and throws without this.
     allowProposedApi: true,
-    // The second of the two limits, and the smaller one wins. The daemon
-    // keeps N megabytes of every runner's output and this decides how much of
-    // it survives once it is here, so both are one setting in two units.
-    //
-    // Asked of the daemon rather than carried here, because a number in this
-    // file and a number in the database can be configured to disagree and
-    // then the buffer you paid for is not the one you get. `settingsSeen` is
-    // whatever the last GET said, so a tab that has not talked to the daemon
-    // yet gets the same default the daemon would have used.
+    // The second of two limits. The daemon keeps N megabytes of output, and this decides how much of it survives here,
+    // so one setting drives both.
     scrollback: scrollbackLines(),
     // OSC 8 links: the carryover notice's own, and xterm's default for the
     // rest. See `termLinkHandler`.
@@ -1261,12 +981,7 @@ function openTerm(task) {
   syncPhoneView();
   term.onWriteParsed(() => { phoneSyncTextarea(); phoneKeepSoon(); tallFollow(); });
   term.onScroll(() => { tallFollow(); });
-  // Erase-display 2 keeps the page first. 3 only clears the scrollback, which
-  // is the history this is here to keep, so it is swallowed without touching
-  // the rows: a lone 3 (`tput E3`, some tools on resize) must not blank the
-  // screen. The usual clear is 2 then 3, and the 2 has already kept the page.
-  // The terminal this handler belongs to, not whichever one `term` is when it runs: a kept terminal parses its
-  // writes while another is showing.
+  // Erase-display 2 keeps the page first. 3 clears the scrollback, which is the history to keep, so it is swallowed.
   const mine = term;
   term.parser.registerCsiHandler({ final: "J" }, params => {
     const n = params[0];
@@ -1279,12 +994,8 @@ function openTerm(task) {
     mine._atriumRows = null;
     return false;
   });
-  // THE CLEAR MARK. A clear on Windows reaches here as ConPTY's repaint in
-  // place, never as erase-display, so the handler above does not see it. The
-  // room writes this OSC into the stream when it types `/clear` or sees one
-  // submitted, and the same bytes are in every replay. See `clearMarkOSC` in
-  // internal/daemon/screen.go. A room that does not send it changes nothing,
-  // and a terminal that does not know it ignores it.
+  // The clear mark. A clear on Windows arrives as ConPTY's repaint and never as erase-display, so the room writes this
+  // OSC into the stream when it sees a `/clear`.
   term.parser.registerOscHandler(7777, data => {
     // The divider is drawn where the page was kept. See js/clearline.js.
     if (data === "atrium-clear" && keepPage(mine, true)) clMark(mine);
@@ -1294,8 +1005,11 @@ function openTerm(task) {
   // here, so a replayed screen or an unasked one never writes the viewer's clipboard.
   let touchedAt = 0;
   const touched = () => { touchedAt = Date.now(); };
-  screen.addEventListener("pointerup", touched, true);
-  screen.addEventListener("keydown", touched, true);
+  if (!screen.dataset.touched) {
+    screen.dataset.touched = "1";
+    screen.addEventListener("pointerup", touched, true);
+    screen.addEventListener("keydown", touched, true);
+  }
   term.parser.registerOscHandler(52, data => {
     const text = osc52Text(data);
     if (text && Date.now() - touchedAt < 3000) {
@@ -1308,20 +1022,15 @@ function openTerm(task) {
   term.open(screen);
   term.textarea.addEventListener("focus", () => { tallFollow(); requestAnimationFrame(tallFollow); });
   phoneInputMode();
-  // Before anything can write to it, so the trace starts at the first byte.
-  traceTerm(term);
   holdHiddenRedraw(term);
   useWebgl(term);
   swMark("webgl", term._atriumGl ? "on" : "off");
   useSearch(term);
-  // THESE TWO ARE IN THIS ORDER ON PURPOSE. Both linkify the terminal, and
-  // xterm gives a disputed run of text to whichever provider registered first,
-  // so a URL wins over a path that matched inside it.
+  // In this order on purpose: xterm gives a disputed run of text to the first provider, so a URL wins over a path
+  // inside it.
   useHardWrapLinks(term);
   useWebLinks(term);
-  // A path in the output is a path you can click. The card comes with it,
-  // because what makes a word a link is whether it is a file in that card's
-  // directory, and nothing else.
+  // A path in the output is a path you can click, if it is a file in that card's directory.
   useFileLinks(term, task);
   // The not-replayed notice's `open` and `load`, and nothing a program forges.
   useCarryLinks(term);
@@ -1332,24 +1041,16 @@ function openTerm(task) {
   wireHoverFocus(screen);
   wireScrollActs(screen);
   wireCopyOnSelect(screen);
-  watchScroll(term);
 
-  // Copy and paste have to win over the terminal, or selecting text and
-  // pressing ctrl-c interrupts the runner instead of copying. Returning false
-  // stops xterm treating the keystroke as input.
+  // Copy and paste have to win over the terminal, or ctrl-c on a selection interrupts the runner. Returning false stops
+  // xterm taking the key.
   term.attachCustomKeyEventHandler(e => {
     if (e.type !== "keydown") return true;
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.shiftKey && (e.key === "PageUp" || e.key === "ArrowUp" || e.key === "Home")) stopFollow();
 
-    // Anything typed puts the candidate list away. It sits over the terminal
-    // and a list that outstays its welcome is in the way.
-    //
-    // Escape is SWALLOWED when the list is up, and passed through otherwise.
-    // The hint on the list offers escape, and letting it reach the runner as
-    // well would dismiss the list and cancel whatever the runner was doing,
-    // which is one keypress doing two things the operator only asked for one
-    // of.
+    // Anything typed puts the candidate list away. Escape is swallowed while the list is up, because in the runner it
+    // would interrupt.
     if (e.key === "Escape") {
       const list = document.getElementById("t-complete");
       if (list && !list.hidden) {
@@ -1360,24 +1061,11 @@ function openTerm(task) {
     }
     if (e.key !== "Tab") hideCompletions();
 
-    // TAB IS THE RUNNER'S UNLESS ATRIUM IS CONFIDENT.
-    //
-    // Confident means: the tracked buffer is still believable, the token under
-    // the cursor looks like a path, and the daemon found something matching.
-    // Any of those failing passes Tab straight through, so claude's own
-    // completion keeps working everywhere this does not apply.
-    //
-    // The check is asynchronous and the handler is not, so the decision is made
-    // optimistically: swallow the key, and if nothing could be completed, send
-    // the Tab afterwards. A Tab arriving a few milliseconds late is invisible.
-    // Sending it first and completing afterwards would be two inputs for one
-    // press, which is the doubled-keystroke class of bug.
+    // Tab is the runner's unless atrium is confident: the buffer is believable, the token looks like a path, and the
+    // daemon found a match.
     if (e.key === "Tab" && !ctrl && !e.altKey) {
       const token = pathToken();
-      // SAID, on Tab only, because this is invisible by design and that makes
-      // it undebuggable. The rule is silence rather than a wrong guess, so a
-      // Tab that atrium declines looks identical to one it never saw. One line
-      // in the console names which of the two it was.
+      // Said in the console, because a Tab atrium declines looks the same as one it never saw.
       console.debug("[atrium] tab:", JSON.stringify({
         typed, typedSure, token, kind: termKind
       }));
@@ -1388,9 +1076,8 @@ function openTerm(task) {
       }
     }
 
-    // CTRL-BACKSPACE AND CTRL-DELETE DELETE A WORD, as they do in Windows Terminal. xterm sends them as a bare ^H and
-    // ESC[3;5~, which Claude Code's input does not read as a word delete. Ctrl-W is word back and ESC d (alt-d) is word
-    // forward, so those are sent instead. ctrlKey only: a Mac's Cmd-Backspace is not this.
+    // Ctrl-Backspace and Ctrl-Delete delete a word. xterm's own bytes for them mean nothing to a runner's input, so
+    // ctrl-w and alt-d are sent.
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "Backspace" || e.key === "Delete")) {
       e.preventDefault();
       sendInput(e.key === "Backspace" ? "\x17" : "\x1bd");
@@ -1404,15 +1091,10 @@ function openTerm(task) {
       return false;
     }
 
-    // ctrl-shift-c is Chrome's inspect-element shortcut and the browser takes
-    // it before the page ever sees it, so binding copy there both copied and
-    // opened dev tools. The insert pair is the older terminal convention and
-    // nothing claims it.
+    // Not ctrl-shift-c, which is Chrome's inspect shortcut and opens dev tools too.
     if (ctrl && e.key === "Insert") { e.preventDefault(); copySelection(); return false; }
 
-    // Use xterm selection for Ctrl+A because the WebGL canvas has no selectable
-    // DOM text. Chrome and Edge reserve Ctrl+Shift+A for Tab Search. This consumes
-    // Ctrl+A before readline or tmux can handle it.
+    // xterm's own select-all, because the WebGL canvas has no DOM text. Taken before readline or tmux sees it.
     if (ctrl && !e.shiftKey && e.code === "KeyA") {
       e.preventDefault();
       term.selectAll();
@@ -1423,32 +1105,15 @@ function openTerm(task) {
       return false;
     }
 
-    // FIND, on ctrl-SHIFT-f only.
-    //
-    // It used to take ctrl-f as well, on the grounds that the browser's own
-    // find is useless here: it walks the DOM and a WebGL terminal draws to a
-    // canvas, so ctrl-f opened a box that could never match a character of
-    // what is on screen. That reasoning holds for the GRID and not for the
-    // page, and this handler cannot tell which one somebody meant. The board
-    // is a document full of card names and paths, so ctrl-f goes back to the
-    // browser everywhere, including here.
-    //
-    // `preventDefault` still matters, to stop the browser's find opening on
-    // top of the bar this just opened.
+    // Find, on ctrl-shift-f only. ctrl-f belongs to the runner.
     if (ctrl && e.shiftKey && e.code === "KeyF") {
       e.preventDefault();
       openFind();
       return false;
     }
 
-    // NEW CONTEXT, on ctrl-alt-n: the room has the session write HANDOFF.<name>.md,
-    // clears it and tells it to read the file back. Taken here so the runner
-    // never sees the keystroke.
-    //
-    // Some layouts send ctrl+alt for AltGr, and AltGr+n is a letter someone
-    // meant to type, so an AltGr press is left alone. `getModifierState` says
-    // which one it was on the browsers that can tell. The card's menu has the
-    // same action and works whatever the layout does.
+    // New context, on ctrl-alt-n. Taken here so the runner never sees the keystroke. An AltGr+n is a letter someone
+    // meant to type, so it passes.
     if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === "KeyN" &&
         !(e.getModifierState && e.getModifierState("AltGraph"))) {
       e.preventDefault();
@@ -1457,72 +1122,20 @@ function openTerm(task) {
       return false;
     }
 
-    // PASTE IS NOT PREVENTED HERE, and that is the whole fix.
-    //
-    // `preventDefault` on ctrl-v suppresses the browser's own `paste` event,
-    // which is the only place `clipboardData` exists. Without it the code fell
-    // back to `navigator.clipboard.read()`, and that API only offers the
-    // sanitized types Chromium can re-encode. The Windows Snipping Tool writes
-    // a `CF_DIBV5` bitmap that Chromium will not convert, so `read()` returned
-    // no image, the paste silently did nothing, and the same screenshot pasted
-    // through Paint worked because Paint rewrites it as a plain DIB.
-    //
-    // Returning false still stops xterm treating the keystroke as input, so
-    // the runner never sees a bare control character. The default action goes
-    // ahead and `wireTerminalPaste` takes it from there with the real
-    // clipboard payload.
+    // Paste is not prevented here: `preventDefault` on ctrl-v suppresses the browser's `paste` event, the only place
+    // `clipboardData` exists.
     if (e.shiftKey && e.key === "Insert") return false;
     if (ctrl && !e.shiftKey && e.code === "KeyV") return false;
 
-    // CTRL-SHIFT-V ASKS THE CLIPBOARD FIRST, and opens the box only if it does
-    // not answer.
-    //
-    // The box exists because `navigator.clipboard.read()` is a permission
-    // granted per ORIGIN: every share is an origin nobody has answered for, and
-    // an unanswered prompt makes the promise never settle. On loopback that
-    // permission was answered once and is remembered, so the read comes back in
-    // single-digit milliseconds and the box is a step for nothing. Pressed out
-    // of habit on the board, it was two keystrokes and a dialog to do what
-    // ctrl-v does on its own.
-    //
-    // So this is right click's path, which is `pasteIntoTerm`: race the read
-    // against `pasteWaitMs` and fall back to the box. There is deliberately no
-    // "am I on loopback" test anywhere here. WHETHER THE CLIPBOARD ANSWERS IS
-    // THE TEST, it is the thing actually being asked about, and it stays right
-    // on a browser, an overlay or a permission model nobody has anticipated.
-    //
-    // Bound here rather than left to the browser because nothing else claims it
-    // and it is the pair to ctrl-shift-c on a terminal.
+    // Ctrl-shift-v asks the clipboard. The permission is per origin, and every share is a new one.
     if (ctrl && e.shiftKey && e.code === "KeyV") {
       e.preventDefault();
       pasteIntoTerm();
       return false;
     }
 
-    // A newline in the prompt, rather than sending it.
-    //
-    // xterm sends a plain carriage return for Enter, Shift-Enter and
-    // Ctrl-Enter alike: the modifier never reaches the runner, so all three
-    // submitted and there was no way to write a second line. The terminal is
-    // the only thing that can tell them apart, so it has to be the thing that
-    // does.
-    //
-    // Two encodings, because there is no single answer that is right for every
-    // runner and the two are wired to different keys ON PURPOSE:
-    //
-    //   Shift-Enter sends ESC CR, which is what a terminal emulator configured
-    //   by `claude /terminal-setup` sends, and what Claude Code parses back
-    //   into a newline. Exact for that harness, and meaningless to anything
-    //   else. Worse than meaningless in a shell with vi-mode readline, where a
-    //   bare ESC leaves insert mode.
-    //
-    //   Ctrl-Enter sends a line feed, which is what Ctrl-J has always sent and
-    //   what almost everything treats as "insert a newline here". Works with
-    //   nothing configured, and in some harnesses submits instead.
-    //
-    // If one of these turns out to be right everywhere, collapse them. Do not
-    // collapse them on a guess: the failure is silent and looks like the key
-    // doing nothing.
+    // A newline in the prompt. xterm sends a plain carriage return for Enter with any modifier, so the runner could not
+    // tell them apart.
     if (!ctrl && e.shiftKey && e.key === "Enter") {
       e.preventDefault();
       send({ t: "in", d: "\x1b\r" });
@@ -1544,12 +1157,8 @@ function openTerm(task) {
     return true;
   });
 
-  // Fit after the pane has a size, or the first resize is computed against a
-  // hidden element and the runner is told a nonsense width.
-  //
-  // Only for the terminal this opened. One closed or replaced before the frame
-  // (a click on an alert that lands somewhere else) has nothing to connect, and
-  // connecting it anyway threw on the null `term`.
+  // Fit after the pane has a size, or the runner is told a nonsense width. Only for the terminal this opened, because
+  // it may have been replaced before the frame.
   const opened = term;
   requestAnimationFrame(() => {
     if (!term || term !== opened) return;
@@ -1586,12 +1195,11 @@ function copySelection(quiet) {
   if (!term || !term.hasSelection()) return;
   const text = termSelectionText(term);
   const refused = () => { if (!quiet) toast("could not copy", "the browser refused clipboard access"); };
-  navigator.clipboard.writeText(text.trim() && cleanByDefault(text) ? ccDerender(text) : text).catch(refused);
+  navigator.clipboard.writeText(text.trim() && cleanByDefault(text) ? ccDerender(text, termSelectionLead(term)) : text).catch(refused);
 }
 
-// xterm joins a soft-wrapped row to the next with no newline and keeps its real spaces, so a block a TUI paints by padding
-// each row to the width with spaces (Claude Code's prompt) copies as one line of space runs. A wrap after two or more
-// trailing spaces is padding and ends the line, a wrap after text runs on, and every line loses its trailing spaces.
+// A runner that pads each row with spaces makes xterm join them into one line on copy. A wrap after two or more
+// trailing spaces is padding, so it copies as a line break.
 function termSelectionText(t) {
   let p;
   try { p = t.getSelectionPosition(); } catch (e) {}
@@ -1612,27 +1220,52 @@ function termSelectionText(t) {
   return out.map(s => s.replace(/ /g, " ").trimEnd()).join(/^Win/.test(navigator.platform) ? "\r\n" : "\n");
 }
 
-// THE COPY BUTTON. A small button pops up beside every settled selection at once and copies the other one of the two:
-// "copy as shown" when the default copy is clean, else "copy clean", which is `ccDerender` of the selection. It goes on
-// a click elsewhere, a wheel, any key, the window losing focus, and when the terminal closes. A click on it says
-// "copied" for half a second first. Never a toast, either way.
+// The text left of a selection's start on its line, over any rows that line wrapped from. `ccDerender` needs it to know
+// the first line's gutter and indent when the selection starts past them.
+function termSelectionLead(t) {
+  let p;
+  try { p = t.getSelectionPosition(); } catch (e) {}
+  const svc = t._core && t._core._selectionService;
+  if (!p || (svc && (svc._activeSelectionMode === 3 || svc._model.isSelectAllActive))) return "";
+  const a = p.start.y > p.end.y || (p.start.y === p.end.y && p.start.x > p.end.x) ? p.end : p.start;
+  const buf = t.buffer.active;
+  const first = buf.getLine(a.y);
+  let lead = first && a.x ? first.translateToString(false, 0, a.x) : "";
+  for (let y = a.y; y > 0 && buf.getLine(y) && buf.getLine(y).isWrapped; y--) {
+    const above = buf.getLine(y - 1).translateToString(false);
+    if (/[ \u00a0]{2}$/.test(above)) break;
+    lead = above + lead;
+  }
+  return lead.replace(/\u00a0/g, " ");
+}
+
+// The copy button beside a settled selection copies the other form: "copy as shown" when the default copy is clean,
+// else "copy clean" (`ccDerender`).
 let ccBtn = null;
 
 function hideCleanCopy() {
   if (ccBtn) { ccBtn.remove(); ccBtn = null; }
 }
 
-// The operator's rule: a clean copy drops only the `claude ❯` prompt, Claude Code's gutters (the `▎` quote bar, `⎿`, `●`)
-// and each line's trailing spaces and the leading spaces every line shares. Every other character and every line feed
-// stays, so a `# ` comment in a copied command block is still a comment and a nested indent (an ssh config) survives.
-// A prompt or gutter turns into spaces of its own width, so a reply's `● ` line shares the reply indent of the lines
-// under it and the whole reply comes out flush left.
-function ccDerender(sel) {
+// A clean copy drops only the `claude ❯` prompt, Claude Code's gutters, trailing spaces and the leading spaces every
+// line shares. Every other character stays, line breaks included: Claude Code ends each row it wraps with a real line
+// break, so a wrapped reply cannot be told from a full-width line of code. Its bullet is `●` (U+25CF) or `⏺` (U+23FA),
+// and either can carry a variation selector, which takes no cell. `lead` is the unselected text left of the first line
+// (`termSelectionLead`): it counts toward that line's indent and is never copied.
+function ccDerender(sel, lead) {
   const blank = m => " ".repeat(m.length);
-  const bare = String(sel).replace(/[^\r\n]+/g, line =>
-    line.replace(/^\s*(claude\s*)?❯\s*/, blank).replace(/^\s*(?:(?:▎\s*)+|[⎿●]\s*)/, blank).trimEnd());
+  const plain = t => t.replace(/^(\s*[⏺●])[\ufe0e\ufe0f]/gm, "$1");
+  const before = plain(lead || "");
+  const bare = plain(before + String(sel)).replace(/[^\r\n]+/g, line =>
+    line.replace(/^\s*(claude\s*)?❯\s*/, blank).replace(/^\s*(?:(?:▎\s*)+|[⎿⏺●]\s*)/, blank).trimEnd());
   const shared = Math.min(...(bare.match(/^[ \t]*(?=\S)/gm) || [""]).map(s => s.length));
-  return shared ? bare.replace(new RegExp("^[ \\t]{" + shared + "}", "gm"), "") : bare;
+  const dedent = t => shared ? t.replace(new RegExp("^[ \\t]{" + shared + "}", "gm"), "") : t;
+  if (!before) return dedent(bare);
+  const eol = bare.search(/[\r\n]|$/);
+  const head = bare.slice(0, eol), cut = head.slice(0, before.length), rest = head.slice(before.length);
+  // Started inside the text, the first line has no indent of its own. Started inside the indent, it keeps what is past
+  // the shared part.
+  return (cut.trim() ? rest.trimStart() : rest.slice(Math.max(0, shared - before.length))) + dedent(bare.slice(eol));
 }
 
 // Called once a selection has settled (the mouseup that ends a press, ctrl-a). The button shows at once.
@@ -1643,7 +1276,10 @@ function offerCleanCopy() {
   const text = termSelectionText(mine);
   if (!text.trim()) return;
   if (cleanByDefault(text)) showCleanCopyButton(mine, () => text, true);
-  else showCleanCopyButton(mine, () => ccDerender(text));
+  else {
+    const lead = termSelectionLead(mine);
+    showCleanCopyButton(mine, () => ccDerender(text, lead));
+  }
 }
 
 function showCleanCopyButton(mine, textNow, asShown) {
@@ -1688,23 +1324,8 @@ window.addEventListener("blur", e => { if (e.target === window) hideCleanCopy();
 window.addEventListener("pointerdown", e => { if (ccBtn && !ccBtn.contains(e.target)) hideCleanCopy(); }, true);
 window.addEventListener("wheel", () => { if (ccBtn) hideCleanCopy(); }, { capture: true, passive: true });
 
-// The browser's own paste event, which is where the clipboard actually is.
-//
-// `clipboardData` on this event carries what the source application wrote,
-// handed over synchronously. `navigator.clipboard.read()` is the async API and
-// is a different, narrower thing: Chromium will only offer types it can decode
-// and re-encode itself, so a bitmap it does not like becomes no image at all
-// rather than an error. That is why a Snipping Tool screenshot pasted nothing
-// while the same screenshot round-tripped through Paint pasted fine.
-//
-// Capture phase, so this runs before xterm's own paste handler, and both
-// stopped, so a text paste is not delivered twice.
-//
-// WIRED ONCE. `#t-screen` outlives every attach: `openTerm` empties it and
-// builds a new terminal inside it, but the element itself is the same one it
-// was at boot, so a listener added on attach is still there on the next one.
-// Without this guard the fifth attach pasted five times, four of which lost
-// the race to create the file and each of which said so in its own alert.
+// The browser's own paste event, where the clipboard's files and text arrive synchronously.
+// `navigator.clipboard.read()` needs a permission and offers less.
 function wireTerminalPaste(screen) {
   if (!screen || screen.dataset.pastes) return;
   screen.dataset.pastes = "1";
@@ -1712,9 +1333,7 @@ function wireTerminalPaste(screen) {
     const dt = e.clipboardData;
     if (!dt || !termTask) return;
 
-    // `items` rather than `files`, because a screenshot arrives as an item of
-    // kind `file` with no name, and browsers have not always populated
-    // `files` for it.
+    // `items` and not `files`, because browsers have not always put a screenshot in `files`.
     const files = [];
     let sawEmpty = false;
     for (const item of dt.items || []) {
@@ -1726,43 +1345,26 @@ function wireTerminalPaste(screen) {
 
     e.preventDefault();
     e.stopPropagation();
+    // Supersedes a clipboard read that still waits on the browser's prompt.
+    pasteAttempt++;
     lagPasteStart("paste event");
     upT0 = performance.now();
     pasteVia("ctrl+v");
     // A delay-rendered clipboard image can arrive here with no bytes, while
     // the async clipboard API still has them.
     if (!files.length && sawEmpty && !isGuest()) { pasteFilesIntoTerm(true); return; }
-    // A guest has no file endpoint, so a pasted picture is offered nothing and
-    // falls through to the text below it. Pasting TEXT is the terminal, which
-    // is the one thing this link does share.
+    // A guest has no file endpoint, so a picture falls through to the text below.
     if (files.length && !isGuest()) { uploadIntoTerm(files); return; }
 
-    // Files first, because a clipboard holding a screenshot usually also holds
-    // a text representation of it, and pasting that instead is how a paste
-    // silently does nothing useful.
+    // Files first, because a clipboard with a screenshot usually holds a text form of it too.
     const text = dt.getData("text/plain");
     if (text) sendPasteText(text);
   }, true);
 
-  // RIGHT CLICK PASTES, the way every terminal emulator on Windows does.
-  //
-  // The clipboard is loaded and the hand is already on the mouse, so the
-  // browser's own menu is the wrong thing to get: nothing on it applies to a
-  // terminal, and reaching for `ctrl-v` instead means leaving the mouse for one
-  // keystroke.
-  //
-  // CTRL LETS THE BROWSER HAVE IT, which is the convention every site that
-  // overrides this menu already follows, so `inspect` and `save image as` are
-  // one modifier away rather than gone. SHIFT opens the terminal's own menu.
-  //
-  // Goes through `pasteIntoTerm` rather than reading the clipboard here,
-  // because that is the one path that tries FILES first: right clicking with a
-  // screenshot on the clipboard uploads it and hands the runner a path, the
-  // same as `ctrl-v` does.
+  // Right click pastes, as terminal emulators on Windows do. Nothing on the browser's menu applies to a terminal.
   screen.addEventListener("contextmenu", e => {
     if (!termTask || e.ctrlKey) return;
-    // SHIFT ALONE OPENS THE TERMINAL'S MENU for this card, the row menu of the terminals list, at the
-    // pointer. Plain stays paste. A phone's long press never carries shift, so nothing changes there.
+    // Shift alone opens the terminal's menu for this card. Plain stays paste.
     if (e.shiftKey) {
       if (e.altKey || e.metaKey || typeof termMenu !== "function") return;
       termMenu(e, termTask.id);
@@ -1790,21 +1392,14 @@ function wireTerminalPaste(screen) {
       ]);
       return;
     }
-    // A LONG PRESS ON A PHONE IS NOT A RIGHT CLICK. Android fires `contextmenu` on one, and pasting the
-    // clipboard on a press that meant to select or scroll is the bug. The menu stays suppressed and nothing
-    // is pasted; paste on a phone is the paste box and the attach button.
+    // A long press on a phone is not a right click, though Android fires `contextmenu` on one. Nothing is pasted.
     if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return;
     pasteIntoTerm();
   });
 }
 
-// Clipboard handling bypasses xterm so we can receive pasted images too.
-// For text, normalize line breaks to carriage returns and add bracketed paste
-// markers when supported, as xterm would normally do.
-//
-// Check both term.modes and the harness capability. The startup enable sequence
-// may have fallen out of scrollback, but the harness flag persists. Markers
-// keep multiline or chunked input together. Unsupported runners get plain text.
+// Clipboard handling bypasses xterm so images can be received too. For text, turn line breaks into carriage returns and
+// bracket the paste when the terminal or the harness says it can.
 function sendPasteText(text) {
   let body = String(text).replace(/\r\n/g, "\r").replace(/\n/g, "\r");
   const bracketed = (term && term.modes && term.modes.bracketedPasteMode) ||
@@ -1815,36 +1410,20 @@ function sendPasteText(text) {
   sendInput(body, false, true);
 }
 
-// The fallback, for a paste that did not arrive as an event: right click, or
-// a browser that refused the default action. Kept because those cases exist,
-// and no longer the primary path.
-//
-// BOUNDED, and that is the fix for a share.
-//
-// `navigator.clipboard` is gated by a permission granted per ORIGIN. Loopback
-// is one origin, answered once and remembered; every share is a new origin
-// with no answer on file. What that looks like is not a refusal: the prompt
-// goes up and the promise NEVER SETTLES while it is unanswered, so `await`
-// here waited forever and right click did nothing at all, with no error and
-// nothing said. Measured on a zrok share in both Chrome and Brave, where
-// `clipboard-read` reads `prompt` and neither `read()` nor `readText()`
-// resolves. Loopback in the same browser pastes, because the grant is there.
-//
-// So the wait is bounded and whatever comes back that is not text opens the
-// paste box, which needs no permission at all.
+// The fallback, for a paste that did not arrive as an event. On an origin with no permission the browser asks, and its
+// prompt is the only ask: the read waits for that answer, however long it takes.
 async function pasteIntoTerm() {
   const mine = ++pasteAttempt;
   const task = termTask;
   // At once, before the clipboard read, which is the slow step on a share.
   pasteWaiting("reading the clipboard", "right click");
   let answered = false;
-  const work = clipboardIntoTerm(mine, () => { answered = true; }, task);
-  // Only an unanswered prompt opens the box: a granted read, or the upload behind one, is slow, not refused.
-  const got = await Promise.race([
-    work,
-    new Promise(r => setTimeout(async () => r(await clipboardGranted() || answered ? work
-      : { why: "the browser has not been told whether this page may read the clipboard" }), pasteWaitMs)),
-  ]);
+  const barWait = setTimeout(async () => {
+    if (await clipboardGranted() || answered || mine !== pasteAttempt || pasteFlight) return;
+    pasteEnd("the browser asking");
+  }, pasteWaitMs);
+  const got = await clipboardIntoTerm(mine, () => { answered = true; }, task);
+  clearTimeout(barWait);
   // A later paste took over: it owns the bar and says its own outcome, and this one says nothing.
   if (mine !== pasteAttempt) return;
   if (got.ok) {
@@ -1852,17 +1431,14 @@ async function pasteIntoTerm() {
     if (!pasteFlight) pasteEnd("nothing to paste");
     return;
   }
-  pasteEnd(answered ? "the clipboard failing" : "the paste box");
-  // A clipboard that answered and then failed is an error to say, never the box: the box is for a read nobody answered.
-  if (answered) toast("could not paste", got.why || "the clipboard gave nothing to paste");
-  else openPasteBox(got.why);
+  pasteEnd(answered ? "the clipboard failing" : "the browser refusing");
+  if (answered) { toast("could not paste", got.why || "the clipboard gave nothing to paste"); return; }
+  toast("press " + (/Mac/.test(navigator.platform) ? "cmd-v" : "ctrl-v") + " to paste", got.why + ". the key needs no permission");
+  // The key pastes into whatever has the focus.
+  if (pasteSameTerm(task) && term) term.focus();
 }
 
-// How long to wait on the clipboard API before offering the box instead.
-//
-// Long enough that a granted origin never sees the box, short enough that an
-// ungranted one is not left looking at a terminal that did nothing. A grant
-// resolves in single-digit milliseconds; an unanswered prompt resolves never.
+// How long the bar shows for a clipboard read with no answer. A granted origin answers in milliseconds.
 const pasteWaitMs = 1200;
 
 async function clipboardGranted() {
@@ -1878,17 +1454,12 @@ function pasteSameTerm(task) {
   return !!(termTask && task && bareId(termTask.id) === bareId(task.id));
 }
 
-// Which paste attempt is current.
-//
-// The bounded wait does not cancel the clipboard read, it only stops waiting
-// on it. If the operator answers the prompt a minute later that read resolves
-// and would paste on its own, on top of whatever went through the box. This
-// is how a late answer is told it lost the race.
+// Which paste attempt is current. A read still waiting on the browser's prompt must not paste on top of a later paste.
 let pasteAttempt = 0;
 
-// The clipboard API attempt, files first and then text, unchanged in what it
-// does with either. Reports whether it got anywhere rather than toasting,
-// because the caller has somewhere better to go than an error.
+// The clipboard API attempt, files first and then text. Reports whether it got anywhere.
+const clipboardRefused = "the browser does not let this page read the clipboard";
+
 async function clipboardIntoTerm(mine, onRead, task) {
   if (!navigator.clipboard) {
     return { why: "this browser will not let a page read the clipboard here" };
@@ -1899,11 +1470,15 @@ async function clipboardIntoTerm(mine, onRead, task) {
   for (let tries = 0; ; tries++) {
     try {
       if (await pasteFilesIntoTerm(undefined, live, task)) return { ok: mine === pasteAttempt };
-    } catch (e) { /* text is still worth trying */ }
+    } catch (e) {
+      // Reading the text after a refusal would raise the browser's prompt a second time.
+      if (e && e.name === "NotAllowedError") return { why: clipboardRefused };
+    }
     try {
       text = await navigator.clipboard.readText();
     } catch (e) {
-      return { why: "the browser refused clipboard access (" + (e && e.name || "error") + ")" };
+      return { why: e && e.name === "NotAllowedError" ? clipboardRefused
+        : "the browser refused clipboard access (" + (e && e.name || "error") + ")" };
     }
     if (onRead) onRead();
     if (text || tries || mine !== pasteAttempt) break;
@@ -1912,129 +1487,25 @@ async function clipboardIntoTerm(mine, onRead, task) {
   lagPasteMark("clipboard");
   if (mine !== pasteAttempt) return { ok: true };
   if (!pasteSameTerm(task)) { pasteEnd("the terminal changed"); return { ok: true }; }
-  // A throw past the read is the board's, not the browser's refusal, so it never opens the box.
+  // A throw past the read is the board's, not the browser's refusal.
   try { if (text) sendPasteText(text); } catch (e) { pasteEnd("an error"); toast("could not paste", String(e && e.message || e || "an unknown error")); }
   return { ok: true };
 }
 
-// THE PASTE BOX: the clipboard arriving by the door that is always open.
-//
-// `navigator.clipboard.readText()` is a page reading the clipboard, and that
-// is a permission. A `paste` event on a focused text box is a PERSON handing
-// the clipboard over, and no browser has ever asked permission for that. Same
-// bytes, same clipboard, and it works on an origin that has answered nothing,
-// which is every share.
-//
-// It carries files too, for the same reason `wireTerminalPaste` does: a
-// screenshot arrives on the event as an item of kind `file`, so pasting one
-// in here uploads it and hands the runner a path, exactly as ctrl-v over the
-// terminal would.
-function openPasteBox(why) {
-  const box = document.getElementById("t-paste");
-  const ta = document.getElementById("t-paste-in");
-  const say = document.getElementById("t-paste-say");
-  if (!box || !ta) {
-    toast("could not paste", why || "the browser refused clipboard access");
-    return;
-  }
-  // Any clipboard read still in flight has lost: the box is the answer now,
-  // and a late one arriving on top of it is a paste nobody asked for twice.
-  pasteAttempt++;
-  wirePasteBox();
-  if (say) say.textContent = why ? why + ", so paste it here" : "paste here";
-  box.hidden = false;
-  ta.value = "";
-  ta.focus();
-}
-
-function closePasteBox() {
-  const box = document.getElementById("t-paste");
-  const ta = document.getElementById("t-paste-in");
-  if (box) box.hidden = true;
-  // CLEARED ON THE WAY OUT. What gets pasted into a terminal is often a
-  // secret, and a hidden box still holds what was put in it.
-  if (ta) ta.value = "";
-  // Back to the terminal, or the next thing typed goes into a box nobody can
-  // see.
-  if (term) term.focus();
-}
-
-function sendPasteBox() {
-  const ta = document.getElementById("t-paste-in");
-  const text = ta ? ta.value : "";
-  closePasteBox();
-  // Through `sendPasteText`, so a multi-line paste from the box is bracketed
-  // and carriage-returned the same as one that came off the terminal. A box
-  // that skipped that would submit the first line and drop the rest.
-  if (text) { pasteVia("paste box"); sendPasteText(text); }
-}
-
-// WIRED ONCE, for the same reason `wireTerminalPaste` is: the box outlives
-// every attach.
-function wirePasteBox() {
-  const box = document.getElementById("t-paste");
-  const ta = document.getElementById("t-paste-in");
-  if (!box || !ta || box.dataset.wired) return;
-  box.dataset.wired = "1";
-  boxOwnsPaste(ta);
-
-  ta.addEventListener("paste", e => {
-    const dt = e.clipboardData;
-    if (!dt) return;
-    const files = [];
-    let sawEmpty = false;
-    for (const item of dt.items || []) {
-      if (item.kind !== "file") continue;
-      const f = item.getAsFile();
-      if (f && f.size > 0) files.push(f);
-      else if (f) sawEmpty = true;
-    }
-    // Text is left alone and lands in the box, where it can be read before it
-    // is sent. Files have nothing to read and no text form worth sending, so
-    // they go straight up.
-    if (!files.length && !sawEmpty) return;
-    // A guest has no file endpoint. Left alone rather than refused: whatever
-    // text form the clipboard also carries lands in the box, which is the same
-    // thing this box does for every paste it cannot upload.
-    if (isGuest()) return;
-    e.preventDefault();
-    closePasteBox();
-    if (!files.length) { pasteFilesIntoTerm(true); return; }
-    uploadIntoTerm(files);
-  });
-
-  // Enter writes a newline, because this is a box for multi-line pastes and
-  // sending on Enter would make a two line paste impossible to hand over.
-  ta.addEventListener("keydown", e => {
-    if (e.key === "Escape") { e.preventDefault(); closePasteBox(); return; }
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendPasteBox(); }
-  });
-}
-
-// Pasting a file, which over an overlay has no workaround at all.
-//
-// Claude Code reads images, and the clipboard is on the machine with the
-// browser, not the machine with the daemon. So the bytes go up, and what comes
-// back is a path the runner can open with its own file tool. There is no
-// image-specific branch and no base64 inlining, which is exactly why one
-// pipeline covers files of any kind.
-//
-// Returns whether it handled the paste.
-//
-// `fromEmpty` says the paste event already held an empty file, so a clipboard
-// that gives nothing either is answered with a toast rather than silence.
+// Pasting a file. The clipboard is on the browser's machine, so the bytes go up and a path the runner can open comes
+// back.
 async function pasteFilesIntoTerm(fromEmpty, onRead, task) {
   task = task || termTask;
   if (!fromEmpty) upT0 = performance.now();
   const emptyToast = () => { if (fromEmpty) { pasteEnd("the pasted image being empty"); toast("the pasted image was empty", "paste it again"); } return fromEmpty === true; };
   if (!task || !navigator.clipboard || !navigator.clipboard.read) return emptyToast();
-  // A guest has no file endpoint, so this hands the paste back and the text
-  // branch behind it takes over. Not handled here means not handled, which is
-  // what the caller already knows how to do something with.
+  // A guest has no file endpoint, so the text branch behind this takes over.
   if (isGuest()) return false;
   let items;
-  try { items = await navigator.clipboard.read(); } catch (e) { return emptyToast(); }
-  // A read that answers after the paste box went up has lost: the box is the paste now, never both.
+  try { items = await navigator.clipboard.read(); } catch (e) {
+    if (!fromEmpty && e && e.name === "NotAllowedError") throw e;
+    return emptyToast();
+  }
   if (onRead && !onRead()) return true;
 
   const files = [];
@@ -2097,10 +1568,7 @@ function uploadTimerEnd(up, task) {
   if (total >= 500) toast(`${up.name} ${pasteSize(up.n)} in ${f(total)}`, big ? `slowest: ${slow} ${f(big)}` : "");
 }
 
-// The one pipeline for paste, drop and picker.
-//
-// Whatever gesture produced the bytes, the bytes go to the same endpoint and
-// what comes back is a path. Charon's lesson, and worth taking whole.
+// The one pipeline for paste, drop and picker: the bytes go to one endpoint, and a path comes back.
 async function uploadIntoTerm(files, task) {
   task = task || termTask;
   if (!task || !files) return;
@@ -2114,9 +1582,7 @@ async function uploadIntoTerm(files, task) {
   const form = new FormData();
   for (const f of files) form.append("file", f, f.name);
 
-  // The paste box rather than a toast, so an upload that is slow to answer wears
-  // the same mark as every other paste. The path that comes back is sent as a
-  // paste, which takes the box over without a gap.
+  // The paste box, so a slow upload looks like any other paste. The path is sent as a paste and takes the box over.
   pasteWaiting("uploading " + (files.length === 1 ? files[0].name : files.length + " files"), "upload");
   lagPasteMark("upload start");
   const up = uploadTimerStart(files);
@@ -2139,14 +1605,7 @@ async function uploadIntoTerm(files, task) {
   // The file is up. What waits from here is the typing of its path, and the bar says so.
   if (pasteFlights.size === 0 && document.getElementById("t-pasting")) showPasting("uploaded, typing the path");
 
-  // Spliced into the stream and NOT submitted.
-  //
-  // handleMessage appends a newline because a message is a complete
-  // instruction being sent. A pasted path is a fragment of an instruction the
-  // human is still writing, and submitting it for them is the difference
-  // between a helpful paste and a runner that starts working on half a
-  // sentence. docs/terminal/supervision-design.md is why this matters: atrium owns a
-  // real terminal that a person may be mid-command in.
+  // Not submitted, because a pasted path is part of an instruction still being written.
   const paths = ((res && res.paths) || []).join(" ");
   // The preamble says what the path is for. A bare path is what a person types
   // when they mean "look at this", and it is not what they say.
@@ -2164,19 +1623,7 @@ async function uploadIntoTerm(files, task) {
   else pasteEnd("no path back");
 }
 
-// Dropping a file onto the terminal is the same gesture with a different hand.
-//
-// A GUEST GETS NO DROP TARGET. `guestHandler` refuses `/v1/tasks/*/files`, so
-// the highlight and the "uploading" toast were an invitation to something that
-// could only end in a refusal.
-//
-// The listeners are still attached, and only the invitation is withdrawn. A
-// page with no `drop` handler lets the browser have the file, which NAVIGATES
-// AWAY from the terminal to display it, so removing them would cost a guest the
-// session over a mis-aimed drag. So the drop is swallowed and answered with the
-// daemon's own sentence.
-// The list marks its own drags with this type beside the `text/plain` Firefox needs, so a reorder let go over the
-// terminal is not mistaken for text to paste.
+// Dropping a file onto the terminal. A guest gets no drop target, because `guestHandler` refuses the upload.
 function boardOwnDrag(dt) {
   return !!dt && Array.from(dt.types || []).includes("application/x-atrium-card");
 }
@@ -2195,8 +1642,7 @@ function wireTerminalDrops(screen) {
     if (!termTask || boardOwnDrag(e.dataTransfer)) return;
     const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
     if (!files.length) {
-      // A DROPPED BLOCK OF TEXT IS A PASTE. Left to the browser it went
-      // nowhere: xterm has no drop handler, so the text was never sent.
+      // A dropped block of text is a paste, because xterm has no drop handler.
       const text = e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
       if (!text) return;
       e.preventDefault();
@@ -2219,12 +1665,7 @@ async function copyTermName() {
   await copyAliasHandle(document.getElementById("t-copy"), name.replace(/^@/, ""), handle);
 }
 
-// A path, onto the clipboard.
-//
-// Reading a truncated path off a screen to retype it is the worst way to spend
-// a minute, and this list truncates on purpose. The full value is on the
-// element, not the text, so what gets copied is what the card says rather than
-// whatever fitted.
+// A path, onto the clipboard. The full value is on the element, because the text is cut.
 async function copyPath(el) {
   const path = el && el.dataset ? el.dataset.path : "";
   if (!path) return;
@@ -2237,12 +1678,7 @@ async function copyPath(el) {
   toastUnlogged("copied", path);
 }
 
-// Sorting by most recent activity, so whichever agent just asked for something
-// or just finished rises to the top. On by default: with several running, the
-// one that moved is the one you want.
-//
-// A third order, `started`, is newest card first. It is stored under the same key as the word "started", beside
-// "1" for activity and "0" for name, and any other stored value reads as the activity default.
+// Sorting by most recent activity, on by default. A third order, `started`, is newest card first, stored beside it.
 let termSortStarted = localStorage.getItem("atrium.termSort") === "started";
 let sortByActivity = !termSortStarted && localStorage.getItem("atrium.termSort") !== "0";
 

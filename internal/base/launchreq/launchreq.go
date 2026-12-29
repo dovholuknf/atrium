@@ -35,34 +35,16 @@ type LaunchRequest struct {
 	// harness's PromptArgs say to. This is how a card raised from an issue
 	// starts with the issue in front of it rather than at an empty cursor.
 	Prompt string `json:"prompt,omitempty"`
-	// Brief is context to hand the new session, written to BRIEF.md in its
-	// directory before it starts and read first.
-	//
-	// A FILE, NOT A LONGER PROMPT, and that is the whole difference. A prompt is
-	// said once, is the first thing to fall out of a compaction, and cannot be
-	// consulted afterwards. A file in the working directory can be re-read at any
-	// point, survives compaction, and is there when a human takes the card over.
-	// See writeBriefFile. Written on the room's own machine, which is why this
-	// runs here rather than wherever the caller was: the hub has no directory to
-	// write to. Ignored on a resume, which continues a conversation and takes no
-	// first prompt.
+	// Brief is context for the new session, written to BRIEF.md in its directory before it starts. A file and not a
+	// longer prompt, because a file survives a compaction. The room writes it, because the hub has no directory to
+	// write to. Ignored on a resume. See writeBriefFile.
 	Brief string `json:"brief,omitempty"`
-	// Model names the model this session runs on, handed over as the harness's
-	// ModelArgs say to.
-	//
-	// ONE TIME WITH RESPECT TO THE HARNESS, STICKY WITH RESPECT TO THE CARD.
-	// The form's control is unticked every time it opens, so nobody has to
-	// remember to turn it back, and nothing is written to the runner's row.
-	// The card keeps it, and `reopenSaved` replays it, so a session that
-	// started on a model stays on it across a restart.
-	//
-	// Naming one for a harness with no ModelArgs is REFUSED. See runnerArgs.
+	// Model names the model this session runs on, handed over as the harness's ModelArgs say to. The card keeps it and
+	// reopenSaved replays it. The harness row is not changed. A harness with no ModelArgs refuses it. See runnerArgs.
 	Model string `json:"model,omitempty"`
-	// Effort is the thinking effort, handed over as the harness's EffortArgs or
-	// EffortEnv say to. Args and Env are extra argv and environment for the
-	// runner, used as given. All three are sticky with respect to the card, as
-	// Model is, and none is checked against a list. See
-	// docs/runtime/launch-options-design.md.
+	// Effort is the thinking effort, handed over as the harness's EffortArgs or EffortEnv say to. Args and Env are
+	// extra argv and environment for the runner, used as given. The card keeps all three, and none is checked against a
+	// list. See docs/runtime/launch-options-design.md.
 	Effort string            `json:"effort,omitempty"`
 	Args   []string          `json:"args,omitempty"`
 	Env    map[string]string `json:"env,omitempty"`
@@ -71,24 +53,12 @@ type LaunchRequest struct {
 	Source     string `json:"source,omitempty"`
 	ExternalID string `json:"external_id,omitempty"`
 	URL        string `json:"url,omitempty"`
-	// SourceKind and SourceURL are the same two under the names a launcher
-	// resolving a URL calls them.
-	//
-	// TWO NAMES FOR ONE THING, on purpose and only here. `source` and `url`
-	// are what the store and the intake path have always called them, and
-	// renaming those would touch every source ever configured. A caller that
-	// turned `github.com/o/r/pull/9` into a worktree is thinking in the other
-	// vocabulary, and refusing it over a word is a round trip for nothing.
-	// The explicit pair wins when both are sent.
+	// SourceKind and SourceURL are other names for `source` and `url`, for a launcher that resolves a URL. The first
+	// pair wins when both are sent.
 	SourceKind string `json:"source_kind,omitempty"`
 	SourceURL  string `json:"source_url,omitempty"`
-	// What a launcher knows about the work that the directory cannot say.
-	//
-	// ATRIUM IS NOT LEARNING GIT. None of this is derived here and none of it
-	// is checked: whoever resolved the URL and made the worktree already knows
-	// the answers, and a daemon that re-derives them is a second implementation
-	// to disagree with the first. Every one of them is optional, and a session
-	// that joined on its own leaves them all empty.
+	// What a launcher knows about the work that the directory cannot say. Atrium does not derive or check any of it,
+	// and every field is optional.
 	Repo   string `json:"repo,omitempty"`
 	Org    string `json:"org,omitempty"`
 	Host   string `json:"host,omitempty"`
@@ -98,15 +68,9 @@ type LaunchRequest struct {
 	// cardhome.go.
 	Base string `json:"base,omitempty"`
 	Home bool   `json:"home,omitempty"`
-	// Interactive marks a launch somebody pressed, as opposed to one that
-	// happened on its own.
-	//
-	// NOT ON THE WIRE. Set by the board's launch handler and by nothing else,
-	// so a fixture coming up at boot, a source's queued launch and a peer
-	// asking for one are all automated by default. The one thing it decides is
-	// whether the runner version check is allowed to hold the launch up: there
-	// is somebody in front of an interactive launch to read the answer, and
-	// nobody in front of the others. See runnerupdate.go.
+	// Interactive marks a launch somebody pressed. Not on the wire: only the board's launch handler sets it. Only an
+	// interactive launch may be held by the runner version check, because only there is somebody to answer. See
+	// runnerupdate.go.
 	Interactive bool `json:"-"`
 	// Window is which pile this card belongs to, and it is the board's
 	// grouping key. `active-work`, `pull-requests`, `tangent`, `discourse`, a
@@ -120,21 +84,12 @@ type LaunchRequest struct {
 	// Throwaway requests a temporary directory, with directory, card, and
 	// transcript cleanup at exit. Ignore it when a directory or card was supplied.
 	Throwaway bool `json:"throwaway,omitempty"`
-	// IfRunning is what to do when this directory already has a card.
-	//
-	// FOR CALLERS THAT ARE NOT A PERSON. A human pressing start in the launch
-	// dialog is looking at the board and means it. A script is not: `gwt new`
-	// run twice, or run on a worktree that already has a pinned session, would
-	// otherwise put a second runner in a directory that has one, and the two
-	// write to the same files while neither knows about the other.
+	// IfRunning is what to do when this directory already has a card, so that a script run twice does not put two
+	// runners on the same files.
 	//
 	//	""       refuse when a live or parked card holds the directory, naming it
 	//	"skip"   hand back the card that is there and start nothing
 	//	"adopt"  start onto that card, unless something is already running on it
-	//
-	// The same question `startFixture` answers, moved to where every caller
-	// can ask it. It lived in that one caller, which is why the endpoint under
-	// it never asked.
 	IfRunning string `json:"if_running,omitempty"`
 	// SpawnedBy is the handle of the session asking for this launch, sent by
 	// the hub's `atrium_launch` from the caller's own identity header. The
@@ -149,13 +104,11 @@ type LaunchRequest struct {
 	// SpawnedByDir is where that launcher works, read by the hub from its card. Used only to ask git whether it
 	// shares a repository with this launch, so a path that is not on this machine means nothing.
 	SpawnedByDir string `json:"spawned_by_dir,omitempty"`
-	// Lean starts a claude session with only what a worker needs, and MCP names
-	// the servers from the runner's MCP config it keeps beside atrium-control.
-	// Recorded on the card as tags, so a reopen starts it lean again. See lean.go.
+	// Lean starts a claude session with only what a worker needs, and MCP names the servers from the runner's MCP
+	// config it keeps beside atrium-control. Recorded on the card as tags, so a reopen starts it lean again. See
+	// lean.go.
 	//
-	// A pointer, because absent and false differ. Absent leaves it to the card.
-	// False starts a lean card with the full setup and takes the lean tags off
-	// it, so its next reopen is not lean either.
+	// Absent leaves it to the card. False starts a lean card with the full setup and takes the lean tags off it.
 	Lean *bool    `json:"lean,omitempty"`
 	MCP  []string `json:"mcp,omitempty"`
 	// Superlean starts a lean worker with a smaller tool list, no mercurius and a one paragraph prompt. A pointer like
@@ -171,22 +124,18 @@ type LaunchRequest struct {
 	// Chat starts a superlean claude session with no tools at all and only atrium_need from atrium-control, and a
 	// tool is added by atrium_need. Implies superlean. Recorded as the tag atrium:chat. See chat.go.
 	Chat bool `json:"chat,omitempty"`
-	// LeanAgents keeps the Agent tool on a lean launch and makes just these
-	// agents (the operator's ~/.claude/agents/<name>.md) available to it, and
-	// LeanSkills the Skill tool and these skills (~/.claude/skills/<name>/). A
-	// name with no file refuses the launch. Claude only, and either starts lean.
-	// Recorded on the card as `atrium:agent:` and `atrium:skill:` tags. See
+	// LeanAgents keeps the Agent tool on a lean launch with just these agents (~/.claude/agents/<name>.md), and
+	// LeanSkills the Skill tool with these skills (~/.claude/skills/<name>/). A name with no file refuses the launch.
+	// Claude only, and either starts lean. Recorded on the card as `atrium:agent:` and `atrium:skill:` tags. See
 	// lean_agents.go.
 	LeanAgents []string `json:"lean_agents,omitempty"`
 	LeanSkills []string `json:"lean_skills,omitempty"`
-	// ReportTo is who this card's reports go to: a handle, alias or card id on
-	// this room, resolved as `atrium_say` resolves one. The card's launcher is
-	// set to that card, and the name is kept as given and resolved again at each
-	// delivery. An unknown name refuses the launch. See reportto.go.
+	// ReportTo is who this card's reports go to: a handle, alias or card id on this room, resolved as `atrium_say`
+	// resolves one. The card's launcher is set to that card, and the name is resolved again at each delivery. An
+	// unknown name refuses the launch. See reportto.go.
 	//
-	// THE BOARD AND THE CLI ONLY. A launch carrying the agent marker is refused
-	// for sending it, so no session can point another card's reports at a third
-	// party. It sets the launcher and nothing else: no tag, room or permission.
+	// The board and the CLI only. A launch carrying the agent marker is refused for sending it, so no session can point
+	// another card's reports at a third party.
 	ReportTo string `json:"report_to,omitempty"`
 
 	// OutsideCode says this card runs code that is not the room's own (a PR's tests, `prove`, an outside target). It

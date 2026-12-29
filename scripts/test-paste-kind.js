@@ -1,4 +1,4 @@
-// The kind of a dropped or pasted batch picks the preamble, run rather than read.
+// The kind of a dropped or pasted batch picks the preamble.
 //
 // pasteKindOf and preambleForFiles are lifted out of js/notes-files.js by name and run in node.
 const fs = require("fs");

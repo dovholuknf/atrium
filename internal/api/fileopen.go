@@ -15,31 +15,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// Opening a file in an editor, on the machine the session runs on.
-//
-// The obvious reading of this over an overlay is the wrong one, so it is worth
-// saying plainly: the DAEMON runs the command, so the window appears wherever
-// the daemon is. That is the same machine the agent is editing on, which is the
-// point. A board open on a laptop cannot open a file on the laptop, and should
-// not try to: the file is not there.
-//
-// This is the one thing in atrium that starts a process nobody asked for by
-// name, so it is fenced on three sides:
-//
-//  1. **Off until configured.** There is no default editor. Guessing one means
-//     atrium picks a program to run on your machine, and the guess being wrong
-//     is a process you did not want with a path you did not choose.
-//  2. **The operator writes the command, and it is never a shell.** The
-//     configured string is split into a program and its arguments and handed to
-//     `exec.Command`, so nothing in a FILENAME can become another command. A
-//     file called `x; shutdown` is one argument called `x; shutdown`.
-//  3. **The path is resolved through `internal/safepath` first**, against the
-//     card's own worktree, exactly like download. Everything outside a card is
-//     `403` whether or not it exists.
-//
-// `{path}` in the command is where the file goes. A command without it gets the
-// path appended, because that is what every editor on the list does anyway and
-// requiring the placeholder would fail for the obvious spelling.
+// Opening a file in an editor, on the machine the daemon runs on. Off until configured, never through a shell, so
+// nothing in a filename becomes a command, and the path is contained to the card. `{path}` in the command is where the
+// file goes, else it is appended.
 
 // SettingEditor names the command that opens a file. Empty means this endpoint
 // is off, which is the default and is the state that requires no trust.
@@ -83,9 +61,7 @@ func (s *Server) openFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Same containment as download, and the same silence about what is outside:
-	// one answer for "not yours" and "not there", so this cannot be used to
-	// find out what is on the machine.
+	// One answer for "not yours" and "not there", so this is no oracle for what is on the machine.
 	full, err := safepath.Contained(filepath.FromSlash(task.Worktree), body.Path)
 	if err != nil {
 		writeErr(w, http.StatusForbidden, safepath.ErrOutside)
@@ -111,14 +87,10 @@ func (s *Server) openFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	oslog.Started(cmd, "file open")
-	// Not waited on. An editor outlives this request by design, and holding the
-	// handler open until somebody closes their editor is the opposite of what
-	// was asked for. The process is released rather than left as a zombie.
+	// Not waited on: the editor outlives this request. Wait only reaps it.
 	go func() { _ = cmd.Wait() }()
 
-	// Recorded, and a failure to record is not a failure to open: the editor is
-	// already up, and answering with an error would say the opposite of what
-	// happened.
+	// A failure to record is not a failure to open: the editor is already up.
 	if err := s.st.AppendEvent(task.ID, store.EventNotified, map[string]any{
 		"what": "opened a file in the editor", "path": body.Path, "with": name,
 	}); err != nil {
@@ -127,12 +99,8 @@ func (s *Server) openFile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "opened": body.Path})
 }
 
-// editorCommand splits the configured string and puts the path in it.
-//
-// Deliberately not a shell. Handing this to `cmd /c` or `sh -c` would make
-// every character in a FILENAME live, and a filename is the part of this that
-// atrium does not control. Splitting on spaces, with quoted runs kept whole so
-// a program in `C:\Program Files` still works, is the whole grammar.
+// editorCommand splits the configured string and puts the path in it. Not a shell, which would make every character in
+// a filename live.
 func editorCommand(tmpl, path string) (string, []string) {
 	parts := splitArgs(tmpl)
 	if len(parts) == 0 || strings.Contains(parts[0], "{path}") {
@@ -154,12 +122,8 @@ func editorCommand(tmpl, path string) (string, []string) {
 	return name, args
 }
 
-// splitArgs breaks a command line on spaces, keeping quoted runs whole.
-//
-// Enough for `"C:\Program Files\Microsoft VS Code\code.exe" -g {path}` and no
-// more. It is not a shell and must never grow into one: no globbing, no
-// variables, no operators, because every one of those would be a way for a
-// filename to stop being data.
+// splitArgs breaks a command line on spaces, keeping quoted runs whole. No globbing, variables or operators, so a
+// filename stays data.
 func splitArgs(s string) []string {
 	var out []string
 	var cur strings.Builder

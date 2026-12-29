@@ -13,9 +13,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium restart`, `atrium deploy`, and `atrium restart-pty-host` from a session: what restart_atrium, atrium_deploy
-// and restart_pty_host did, asked of the hub through this room's link, which names the caller. A restart is only of
-// this room. See internal/link/toolask.go.
+// `atrium restart`, `atrium deploy` and `atrium restart-pty-host`, asked of the hub through this room's link, which
+// names the caller. A restart is only of this room. See internal/link/toolask.go.
 
 // hubTool is one POST to the hub through this room's link.
 func hubTool(path string, body, out any) error {

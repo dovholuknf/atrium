@@ -10,21 +10,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Finding the runner this hook is a descendant of.
-//
-// Atrium wants the runner's own process id, so liveness later is a question for
-// the operating system rather than for the agent. A hook runs as a grandchild
-// of that process, so the answer is up the tree.
-//
-// One snapshot of every process, walked in memory. The PowerShell this replaces
-// asked WMI per process id, which cost about a second each and up to six and a
-// half seconds per session start on this machine. CreateToolhelp32Snapshot is
-// the same information for a few milliseconds.
+// shellNames are the shells a window-mode launch starts in its terminal window.
+var shellNames = map[string]bool{"cmd": true, "powershell": true, "pwsh": true, "bash": true}
 
-// runnerPID walks up from this process and returns the first ancestor that
-// looks like a runner, or 0 when none is found.
-//
-// This process is skipped: atrium is not the runner, whatever it is called.
+// Finding the runner this hook descends from, so liveness is a question for the operating system. One snapshot of every
+// process, walked in memory.
+
+// runnerPID walks up from this process's parent and returns the first ancestor that looks like a runner, or 0.
 func runnerPID() int {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {

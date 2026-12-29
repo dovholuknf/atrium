@@ -23,7 +23,7 @@ func previewBlockPort(t *testing.T, skip ...string) string {
 			continue
 		}
 		if ln, err := net.Listen("tcp", addr); err == nil {
-			ln.Close()
+			_ = ln.Close()
 			return addr
 		}
 	}
@@ -48,7 +48,7 @@ func TestPreviewNeverForwardsToTheRoomsOwnListeners(t *testing.T) {
 		o.AgentAddr = previewBlockPort(t)
 		o.HumanAddr = previewBlockPort(t, o.AgentAddr)
 	})
-	defer func() { cancel(); <-errCh }()
+	defer func() { cancel(); noteEnd(t, <-errCh) }()
 	for name, addr := range map[string]string{"agent": d.opts.AgentAddr, "board": d.opts.HumanAddr} {
 		if err := d.PreviewPort(portOf(t, addr)); err == nil {
 			t.Errorf("the hub may forward a browser to this room's own %s listener on %s", name, addr)

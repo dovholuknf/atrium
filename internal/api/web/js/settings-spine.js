@@ -1,33 +1,12 @@
-// ── the settings spine ──────────────────────────────────
-//
-// The dialog is written as ONE flow of fields with `h3.s-section` headings,
-// and that is how it stays: it reads top to bottom in the file, which is what
-// makes it editable. The nav is built from those headings when the dialog
-// opens rather than by wrapping every group in markup by hand, so adding a
-// section is still one heading and its fields, in order, with nothing else to
-// keep in step.
-//
-// The line this nav has to hold, because the nav is what will be used to place
-// the next setting: **everything in here is a setting for the MACHINE.** A
-// card's theme, its bell and its notes are settings for one piece of work, and
-// they live on the card. Nothing that is per-card belongs in this dialog, and
-// nothing board-wide belongs on a card.
+// The settings spine. The dialog is one flow of fields under `h3.s-section` headings, and the nav is built from those
+// when it opens.
 
 // Which pane was last looked at, so opening the gear again lands where you
 // were rather than at the top. Per browser, since it is about this screen.
 const SETTINGS_PANE = "atrium.settingsPane";
 
-// SPLITTING A LONG SCROLL INTO PANES. Two callers: the settings dialog and the
-// runners page.
-//
-// The property both depend on: the markup stays ONE FLOW of headings and their
-// content, top to bottom, which is what makes it editable. The nav is built
-// from the headings, so adding a section is a heading and its fields with
-// nothing else to keep in step.
-//
-// `data-pane` on a heading is the nav label when the heading itself is not one.
-// The runners page needs it because its headings carry a help bubble, and
-// `textContent` would put the whole tooltip in the button.
+// Splits a long scroll into panes, for the settings dialog and the runners page. The nav is built from the headings, so
+// adding a section is a heading and its fields. `data-pane` on a heading gives the pane a shorter name.
 function splitIntoPanes(host, headingClass, key, opts) {
   opts = opts || {};
   if (!host || host.dataset.split) return;
@@ -82,8 +61,7 @@ function showPane(host, name, key, opts) {
   opts = opts || {};
   if (name === "accessing atrium") name = "atrium connections";
   const panes = Array.from(host.querySelectorAll(".pane"));
-  // A remembered name that no longer exists falls back to the first, so
-  // renaming a section does not open an empty screen.
+  // A remembered name that no longer exists falls back to the first.
   if (!panes.some(p => p.dataset.name === name)) {
     name = panes.length ? panes[0].dataset.name : "";
   }
@@ -101,9 +79,8 @@ function showPane(host, name, key, opts) {
 function settingsBody() { return document.querySelector("#settings .dlg-body"); }
 function buildSettingsNav() {
   splitIntoPanes(settingsBody(), "s-section", SETTINGS_PANE);
-  // The gear is the board's. A pop-out keeps the pane in the page, because
-  // `paintSettings` fills its fields by id, but renames it so nothing can
-  // select it and drops its nav button.
+  // The gear is the board's. A pop-out keeps the pane, because `paintSettings` fills its fields by id, but nothing can
+  // select it.
   if (!termOnly()) return;
   const pane = Array.from(document.querySelectorAll("#settings .pane")).find(p => p.dataset.name === "notifications");
   if (!pane) return;
@@ -181,41 +158,24 @@ function paintSettings() {
   if (typeof paintTermGear === "function") paintTermGear();
   paintSettingsPrefs();
 
-  // The two housekeeping timers. Held by the daemon rather than the browser,
-  // because they are about the machine's data and not about this screen, so
-  // they are read here rather than assumed.
+  // The two housekeeping timers, held by the daemon because they are about the machine's data.
   loadHousekeeping();
   groupViewPick = "";
   paintGrouping();
   paintSwitchKey();
   paintSkipped();
-  // Fetched when the gear opens rather than on every poll: a share's state
-  // only changes when something in here changes it, and the event stream
-  // carries the ones that happen elsewhere.
+  // Fetched when the gear opens and not on every poll. The event stream carries changes made elsewhere.
   loadOverlays();
   accessRefresh();
   const state = document.getElementById("s-notify-state");
   const hint = document.getElementById("s-notify-hint");
   const ask = document.getElementById("s-notify-ask");
   const perm = ("Notification" in window) ? Notification.permission : "unsupported";
-  // Once granted, an enable button can do nothing, and a page cannot revoke
-  // its own permission. What atrium can control is whether it sends any, so
-  // that is what the button becomes.
+  // A page cannot revoke its own permission, so once granted the button becomes whether atrium sends any.
   const toggle = document.getElementById("s-notify-toggle");
   const on = alerting.get().desktop !== false;
 
-  // THE CHIP REPORTS WHAT WILL HAPPEN, NOT WHAT THE BROWSER ALLOWS.
-  //
-  // Those are two facts and the chip only has room for one. Reading the
-  // browser's permission out loud meant it said `granted`, in the positive
-  // colour, beside a button offering to `turn on` and a note explaining that
-  // nothing was being sent. The status said fine and the two controls beside
-  // it said otherwise.
-  //
-  // Permission is a precondition. Whether atrium sends any is the answer, so
-  // the answer is what shows, and the precondition is still readable in the
-  // buttons: `enable` appears when it has not been asked for, and the toggle
-  // only appears once it has been granted.
+  // The chip reports what will happen, not what the browser allows: granted but turned off reads `off`.
   const said = (perm === "granted" && !on) ? "off"
     : perm === "default" ? "not asked yet"
     : perm;
@@ -314,23 +274,8 @@ function testNotify() {
     "Windows is blocking notifications for your browser. check Settings, System, Notifications.");
 }
 
-// Whether the test notification actually appeared, MEASURED rather than
-// assumed.
-//
-// With a service worker there is no object to hold and no `onerror` to hang
-// anything on: the notification is posted to the worker and the call returns
-// nothing whether Windows drew it or swallowed it. So pressing a button
-// labelled test said nothing at all, and it said nothing in precisely the case
-// the button exists for, which is notifications being suppressed somewhere
-// outside the browser. Silence reads as working.
-//
-// The registration knows. `getNotifications` lists what is on screen for this
-// origin, so the test asks a moment later and reports what it found. Same
-// shape as `closeThisWindow`: there is no event for refused, so the outcome is
-// looked at rather than listened for.
-//
-// The shortest expiry the settings offer is ten seconds, so a notification
-// that was shown is still up when this looks.
+// Whether the test notification actually appeared, measured. The service worker returns nothing either way, so ask it
+// which notifications are showing.
 const testShownAfter = 600;
 async function confirmTestShown(tag) {
   if (!swReg || !swReg.getNotifications) return;
@@ -362,10 +307,8 @@ function badge(id, n) {
   el.classList.toggle("zero", !n);
 }
 
-// `id` is the key the card is drawn under, which for a request from a room is
-// the room's name and the request's own id together. The card carries the two
-// halves, because the decision has to be addressed to the machine that holds
-// the blocked channel and named in the terms that machine uses.
+// `id` is the key the card is drawn under, which for a request from a room is the room's name and the request's id. The
+// card carries the two halves.
 async function decide(id, decision, forever) {
   const onCard = document.querySelector(`#perms-list .perm[data-id="${id}"]`);
   // Answered from the Terminals tab's held strip, the perms card may not be drawn, and a room's request is in the queue.
@@ -383,9 +326,7 @@ async function decide(id, decision, forever) {
     if (reason === null) return;
   }
   if (forever) {
-    // The scope lives on the card, set by the buttons underneath it. A `.value`
-    // read here threw, because a <code> element has no value, and the click
-    // silently did nothing.
+    // The scope lives on the card, set by the buttons underneath it.
     const card = onCard;
     const view = document.getElementById("pat-" + id);
     prefix = (card && card.dataset.pattern) || (view && view.textContent) || "";
@@ -397,10 +338,8 @@ async function decide(id, decision, forever) {
   const cmdEl = document.getElementById("cmd-" + id);
   const command = cmdEl && cmdEl.value.trim() !== cmdEl.defaultValue.trim() ? cmdEl.value.trim() : "";
 
-  // Editing the command to something with a wildcard is almost always someone
-  // aiming at the rule scope and hitting the wrong field. The command box runs
-  // what is in it, so a star there becomes a shell glob and the tool fails on
-  // a path that does not exist.
+  // A wildcard typed into the command is almost always meant for the rule scope. The command box runs what is in it, so
+  // a star becomes a shell glob.
   if (command && /[*?]/.test(command) && !/[*?]/.test(cmdEl.defaultValue)) {
     const asRule = await askUser({
       title: "that wildcard is in the command box",
@@ -427,13 +366,8 @@ async function decide(id, decision, forever) {
       return decide(id, decision, forever);
     }
   }
-  // A request from a room goes to the room, and the daemon here only queues it.
-  // It cannot answer on that machine's behalf: the channel the agent is blocked
-  // on is held in that machine's process and does not move.
-  //
-  // On a hub the room goes in `X-Atrium-Room` and the path is the plain one: a permission path names no card, so the
-  // header is all the hub has to route by, and in the all-rooms view the board's own fetch wrapper sets none. The
-  // `/v1/rooms/` path is for a daemon that holds the room itself.
+  // A request from a room goes to the room, because the channel the agent is blocked on is in that machine's process.
+  // On a hub the room goes in `X-Atrium-Room`, since a permission path names no card.
   const onHub = typeof hubIsHub !== "undefined" && hubIsHub;
   const where = room && !onHub
     ? `/v1/rooms/${encodeURIComponent(room)}/permissions/${encodeURIComponent(perm)}/decide`
@@ -450,14 +384,9 @@ async function decide(id, decision, forever) {
     // nothing to acknowledge.
     toast("too late", e.message);
   }
-  // Acting on a card updates the view even mid-edit. The pause stops a poll
-  // overwriting what you are typing, but this card is finished with, and left
-  // on screen the click looks like it did nothing. That turns one approval
-  // into four.
+  // Acting on a card updates the view even mid-edit, or the click looks like it did nothing.
   forgetEdits(id);
-  // Out of the held queue too, so the repaint below does not draw it again
-  // from a list read before it was answered. The `permission` event the
-  // answer raises reads the queue again.
+  // Out of the held queue too, or the repaint below draws it again from a list read before it was answered.
   roomsRead.at = 0; // the cached room list still holds the answered request
   permsLocal = permsLocal.filter(p => p.id !== id);
   remoteLocal = remoteLocal.filter(p => p.id !== id);
@@ -465,8 +394,7 @@ async function decide(id, decision, forever) {
   applyHeld();
 }
 
-// Drops the edit state for a card that has been answered, so it no longer
-// counts as an edit in progress and no longer holds the view paused.
+// Drops the edit state for a card that has been answered, so it no longer holds the view paused.
 function forgetEdits(id) {
   const card = document.querySelector(`#perms-list .perm[data-id="${id}"]`);
   if (!card) return;
@@ -497,21 +425,15 @@ async function openTask(id) {
   current = await api(`/v1/tasks/${id}`);
   if (typeof loadHomes === "function") await loadHomes();
   paintDetailHead(current);
-  // The session's own account, when there is one. Editable, because deciding
-  // an account was wrong is the operator's call, and read-only text somebody
-  // disagrees with is worse than no text.
-  // Offered only where there is a directory to look in. Folded shut each time
-  // the dialog opens, since a panel that remembered being open would fetch a
-  // listing every time you glanced at a card.
+  // The session's own account, when there is one. Editable. Folded shut each time the dialog opens, because open it
+  // fetches a listing.
   const filesField = document.getElementById("d-files-field");
   filesField.hidden = !current.worktree;
   document.getElementById("d-files").hidden = true;
   document.getElementById("d-files-toggle").classList.remove("open");
   // Token use on record, folded the same way. See js/usage.js.
   paintUsageField();
-  // The question, when there is one, named the way the row names it: a card
-  // stopped on another SESSION reads differently from one stopped on you, and
-  // that difference is the whole reason `ask_peer` exists.
+  // The question, named the way the row names it, because one asked of another session is not yours to answer.
   const askField = document.getElementById("d-ask-field");
   askField.hidden = !current.ask;
   document.getElementById("d-ask").value = current.ask || "";
@@ -548,10 +470,8 @@ async function openTask(id) {
   detail.showModal();
 }
 
-// THE HEAD IS THE CARD, NOT A FORM ABOUT IT (u-096). A dormant card opened from the switcher showed a plain dialog: no
-// name to copy, nothing saying it was asleep, none of its colours. So the dialog wears the card's palette, the head is
-// its switcher row with the dormant or paused chip, the `@alias` pill and the path chip carry the copy glyph the
-// terminal bar carries, and the runner panel says what resume will do.
+// The head is the card: it wears the card's palette, its state chip, the `@alias` pill and the path chip with their
+// copy glyphs.
 function paintDetailHead(t) {
   const asleep = dormantOn(t);
   const paused = !asleep && cardPaused(t);
@@ -584,9 +504,7 @@ function paintDetailHead(t) {
     : paused ? "Paused. Nothing is running: no cpu, no memory. Resume starts it again on the same conversation." : "";
 }
 
-// Reads its arguments off `current` rather than carrying a worktree path
-// through an inline handler, where a directory named `it's mine` would break
-// out of the string literal.
+// Reads its arguments off `current`, because a quote in a path would break out of an inline handler's string.
 function resumeCurrent() {
   if (!current) return;
   const t = current;
@@ -650,41 +568,23 @@ async function attachTask(id) {
   newCardClear(id);
   // And whatever folds hide its row in the lists are opened, so it can be found there. See js/reveal.js.
   if (typeof revealCard === "function") revealCard(id);
-  // Already in a window of its own. Raise that rather than attaching here.
-  //
-  // Two views onto one terminal both taking input is the situation
-  // `docs/terminal/supervision-design.md` says nothing arbitrates, and popping out
-  // detaches the board's pane for exactly that reason. Attaching again from
-  // the switcher would put it straight back, quietly.
+  // Already in a window of its own, so raise that. Two views must not both take input on one terminal
+  // (docs/terminal/supervision-design.md).
   if (poppedOut(id)) {
     const what = await popOutTask(id);
-    // Said from what happened rather than from what was believed. A claim can
-    // be a heartbeat stale, so "it is already open" is a guess until the
-    // window has actually been found.
-    //
-    // The raised case says nothing. The window coming to the front is the
-    // answer, and a toast in it saying so was one more thing to dismiss. With
-    // no channel the board cannot know a raise landed, so it says where the
-    // terminal is from here, which is behind you but better than nowhere.
+    // Said from what happened, because a claim can be a heartbeat stale. A raised window says nothing more.
     if (what === "raised") {
       if (!soloBus) toast("it is in its own window", "raised it for you");
     } else if (what === "opened") {
       toast("it was not there any more", "opened it again");
     }
-    // `unreachable` and `blocked` have both already said so, and both say
-    // something this window is the right place for: they are the two answers
-    // where you are not going anywhere.
+    // `unreachable` and `blocked` have both already said so.
     return;
   }
-  // Recorded from what happened, not from what was asked. The popped-out path
-  // above returns before this, and `popOutTask` records its own side, so each
-  // destination is written where it is actually reached. See `rememberPlace`:
-  // resume reads this instead of asking where to open.
+  // Recorded where it is actually reached. The popped-out path above records its own side. See `rememberPlace`.
   rememberPlace(id, "here");
-  // THE CARD IS ALREADY HERE. The board's own list holds it, and it has the same fields the single read answers with,
-  // so a terminal it can attach opens at once and the read (a prewarm if one is under way) only refreshes it. Waiting
-  // on the read first cost a full round trip to the owner room on a hub, which is what the click paid before the
-  // socket could even be asked for. Anything not in the list, or not attachable, takes the read first as it always did.
+  // The card is already in the board's list, with the fields the single read answers with, so its terminal opens at
+  // once and the read only refreshes it.
   const listed = typeof lastTasks !== "undefined" && lastTasks.find(t => t.id === id);
   // `supervised` is the whole test: atrium holds the runner, so there is something to attach to. (A card with no
   // runner is never supervised, so `termCold` would add nothing here.)
@@ -708,11 +608,8 @@ async function attachTask(id) {
   catch (e) { toast("could not attach", e.message); }
 }
 
-// The answer to the read that `attachTask` left running after it opened the pane from the list. Applied to the card
-// the pane is showing if it differs in what the pane draws, and thrown away if the pane has moved on (another card,
-// or none): `shown` is the very object `openTerm` set as `termTask`, so identity is the whole test. The terminal, its
-// scroll and its fit are not touched, only the name and chips. A failed read does nothing: the socket is the truth,
-// and it says so itself if the session is not there.
+// The answer to the read `attachTask` left running. Applied only if the pane still shows that card: `shown` is the
+// object `openTerm` set as `termTask`, so identity is the test.
 const REFRESH_FIELDS = ["display_title", "title", "pid", "status", "runner", "worktree", "parked_at"];
 async function refreshAttachedCard(shown, read) {
   let fresh;
@@ -731,11 +628,8 @@ async function refreshAttachedCard(shown, read) {
   renderTermList();
 }
 
-// Whether this card is showing in a window of its own.
-//
-// Two sources, because neither is complete on its own: a handle this page
-// opened, and a claim broadcast by a window it did not. The second covers
-// every window that outlived a reload of this one.
+// Whether this card is showing in a window of its own. Two sources: a handle this page opened, and a claim from a
+// window that outlived a reload of this one.
 function poppedOut(id) {
   const held = popOuts.get(id);
   if (held && !held.closed) return true;
@@ -793,9 +687,7 @@ document.getElementById("d-tags").addEventListener("keydown", e => {
   if (v) addTag(v);
 });
 
-// Every tag already in use, so the second card gets the same spelling as the
-// first. Free text with no memory is how "discourse" and "discource" both end
-// up being groups.
+// Every tag already in use, so the second card gets the same spelling as the first.
 function knownTags() {
   const seen = new Set();
   (allStack || []).forEach(t => (t.tags || []).forEach(x => { if (isPickableGroup(x)) seen.add(x); }));
@@ -832,38 +724,14 @@ async function saveChanges() {
   paintSave();
 }
 
-// Holding the repaint while you type is TURNED OFF.
-//
-// It existed because a poll landing mid-edit could wipe a command you were
-// changing, and it cost a pill on screen saying the board was out of date. In
-// practice the edit survives, and the pill was confusing enough to be worse
-// than the problem.
-//
-// Left in place rather than deleted, because the failure it guarded against is
-// real and may come back with a longer poll or a slower machine. Set this to
-// true to bring it back.
+// Holding the repaint while you type is turned off, because the edit survives a repaint.
 const HOLD_WHILE_TYPING = false;
 
 let heldUpdate = false;
 
-// Stops the board rewriting itself, on purpose, until you say otherwise.
-//
-// The five second poll replaces the card markup, because every card carries an
-// age and every age has changed. That is right for a board you are watching
-// and impossible for a board you are INSPECTING: the node selected in devtools
-// is detached a moment later, the styles pane empties, and an edit typed into
-// it is gone before it can be read. Working out why anything looks wrong was
-// the one thing the board actively prevented.
-//
-// Shift-P, and it says so in the header, because a board that has silently
-// stopped updating is worse than one that never did. The poll keeps running:
-// counts, sounds and notifications are unaffected, since those are what tell
-// you something arrived. Only the repaint is held, which is the same machinery
-// `isEditing` already uses to avoid rewriting a form under your hands.
+// Stops the board rewriting itself until you say otherwise, for inspecting a node in devtools.
 let paintPaused = false;
-// The banner's own words, kept so unpausing puts them back. It is shared with
-// the hold-while-typing case, which says something different and is the one
-// that appears on its own.
+// The banner's own words, kept so unpausing puts them back. The hold-while-typing case shares the banner.
 const HELD_TYPING = "&#8635;&nbsp; paused while you type, click to catch up";
 function togglePaintPause(on) {
   paintPaused = (on === undefined) ? !paintPaused : !!on;
@@ -898,38 +766,14 @@ function isEditing() {
     .some(f => f.dataset.touched === "1" || (f.defaultValue !== undefined && f.value !== f.defaultValue));
 }
 
-// IS SOMETHING SELECTED RIGHT NOW.
-//
-// Every list on this board is drawn by assigning `innerHTML`, which throws
-// away the nodes a selection is anchored in, so the selection goes with them.
-// Repainting on a timer therefore means dragging across a card title and
-// watching the highlight vanish under the cursor before it can be copied. The
-// poll caused it and the event stream causes it too, so raising the interval
-// only makes it rarer, which is worse: a bug that fires once a minute is one
-// nobody can reproduce on purpose.
-//
-// Held SILENTLY, with no banner, unlike an edit in progress. A half-finished
-// permission rule is state worth announcing that the board is sitting on. A
-// selection lasts as long as it takes to press ctrl-c, and a banner appearing
-// every time somebody drags across a word would be the more irritating of the
-// two problems.
-//
-// Nothing can wedge here: a selection is cleared by the next click anywhere,
-// and `keepUpWithSelection` repaints the moment it collapses rather than
-// leaving the board a poll behind.
+// Is something selected right now. A repaint can throw away the nodes a selection is anchored in, so one waits.
 function isSelecting() {
   const sel = typeof getSelection === "function" ? getSelection() : null;
   if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
   return String(sel).length > 0;
 }
 
-// Catch up as soon as the selection goes away.
-//
-// Without this the board stays as stale as whatever withheld the repaint,
-// which is up to a full poll after a copy that took a second. `selectionchange`
-// fires on the document for every change including the collapse, and the guard
-// on `heldUpdate` means it costs nothing on the ordinary case where no repaint
-// was ever withheld.
+// Catch up as soon as the selection goes away, and not at the next poll.
 function keepUpWithSelection() {
   document.addEventListener("selectionchange", () => {
     if (heldUpdate && !isSelecting() && !isEditing()) paintSoon();
@@ -941,21 +785,15 @@ function showHeld(show) {
 }
 
 function applyHeld() {
-  // The banner is one button for two reasons to be paused, so pressing it has
-  // to answer both. Freezing for inspection and then finding the only way out
-  // was a keystroke nothing on screen mentioned would be its own small trap.
+  // The banner is one button for two reasons to be paused, so pressing it answers both.
   if (paintPaused) { togglePaintPause(false); return; }
   heldUpdate = false;
   showHeld(false);
   repaintLists();
 }
 
-// `fromStore` is a pass that re-read nothing the lists draw from: a task event
-// that carried its whole row, a permission answered, a held repaint let go. The
-// board, the stack, the terminals and the perms queue paint from what is held,
-// so they repaint. The runners page and the history fetch their own and are not
-// drawn from the cards, so a pass like that leaves them alone rather than
-// turning every task event into a round of their requests.
+// `fromStore` is a pass that re-read nothing the lists draw from. The views that paint from held cards repaint, and the
+// runners page and the history, which fetch their own, do not.
 function repaintLists(signal, fromStore) {
   const view = document.querySelector(".tab.on").dataset.view;
   if (fromStore && (view === "runners" || view === "history")) return;
@@ -965,15 +803,8 @@ function repaintLists(signal, fromStore) {
     // The chat view's list is the terminals' list. The conversation beside it is the phone page, live by its own stream.
     chat: () => renderTermList(),
     queue: () => Promise.resolve(renderTermList()).then(() => yqPaint()),
-    // HISTORY IS A VIEW LIKE THE REST and was missing from this table, so any
-    // event arriving while it was open threw "render is not a function" and
-    // took the repaint with it: the list stopped updating and the only sign was
-    // in the console. A tab added without a line here fails exactly this way,
-    // which is why the fallback below exists as well.
     history: () => renderHistory(false, true),
-    // The audit pane is live by its own `audit` delta (see `onAuditEvent`), so a
-    // board event has nothing to repaint there. Without a line it logged "no
-    // renderer" on every refresh pass while the pane was open.
+    // The audit pane is live by its own `audit` delta (`onAuditEvent`), so there is nothing to repaint.
     audit: () => Promise.resolve(),
     // Not live at all: read on open and on `more`, so a board event repaints nothing. See js/chatter.js.
     chatter: () => Promise.resolve(),
@@ -992,39 +823,17 @@ function repaintLists(signal, fromStore) {
     // Read on open, on an `item` event and on its own timer. See js/items.js.
     items: () => Promise.resolve()
   }[view];
-  // A VIEW NOBODY WIRED UP MUST NOT STOP THE REPAINT. Every other list on the
-  // page is behind this call, and one unknown tab name would silently freeze
-  // all of them.
+  // A view nobody wired up must not stop the repaint, because every other list is behind this call.
   if (typeof render !== "function") {
     console.error("no renderer for the " + view + " view");
     return;
   }
-  // Returned so a refresh pass can await the paint's own fetches, and passed the
-  // pass's abort signal so the watchdog can actually cancel a hung list fetch,
-  // not just stop waiting on it. The single-flight guard counts a pass done only
-  // when everything it started has settled.
+  // Returned so a refresh pass can await the paint's own fetches, and given the pass's abort signal so the watchdog can
+  // cancel them.
   return render(signal).catch(e => console.error(e));
 }
 
-// One refresh for a burst of events.
-//
-// The stream publishes a task event on every change to a card, and a working
-// agent changes one constantly: a tool starts, a tool ends, the activity badge
-// moves. Bound straight to `refresh`, each of those cost three fetches and a
-// rebuild of every card's markup, and with one busy session the board tab sat
-// at a fifth of a CPU doing it. A popped-out terminal next to it, drawing on
-// the GPU, was at one percent.
-//
-// Trailing rather than leading: the events arrive in clumps, and the state
-// worth drawing is the one at the end of the clump. A quarter second is below
-// what anybody notices on a board and far above the gap between two events
-// from the same tool call.
-// A trailing debounce, so a clump of events draws once at the end of the clump.
-// The window is reset on every event, which is what collapses ten flaps in three
-// seconds into one refresh instead of ten. A room that never stops flapping would
-// reset the window forever and the board would never repaint, so the wait is
-// capped: past REFRESH_MAXWAIT since the first held event, the pass runs anyway
-// and a fresh window begins.
+// One refresh for a burst of events. A working agent changes its card constantly.
 const REFRESH_DEBOUNCE = 300;
 const REFRESH_MAXWAIT = 1500;
 let refreshTimer = 0;
@@ -1042,17 +851,8 @@ function passSoon() {
   }, wait);
 }
 
-// WHAT THE NEXT PASS HAS TO RE-READ.
-//
-// A pass used to fetch everything, and it ran on every clump of events, so a
-// board with three hundred cards pulled half a megabyte of cards every two or
-// three seconds to learn that one of them had moved. Now each thing the pass
-// reads is fetched only when something said it changed, and a pass with nothing
-// marked repaints from what is held (see js/cards.js) without a request.
-//
-// A flag is taken as its fetch starts and put back if the fetch fails or is
-// aborted, so an event that lands mid-fetch marks it again and the pass that
-// follows reads it again, and a fetch that never finished is retried.
+// What the next pass has to re-read. Each thing is fetched only when something said it changed, and a pass with nothing
+// marked repaints from what is held.
 const want = { tasks: true, perms: true, shares: true, health: true };
 function wantAll() { want.tasks = want.perms = want.shares = want.health = true; }
 
@@ -1084,12 +884,8 @@ function onHealthEvent(e) {
   applyHealth(h);
 }
 
-// A TASK EVENT THAT IS NOT A WHOLE ROW, which is every task event until the
-// daemon sends `row: 1`. It says a card changed and not what to, so the list
-// is read again, but no more than once every TASKS_EVERY. Trailing, so the
-// state read is the one after the burst, and single: one timer, and a pass
-// that read the list in the meantime pushes it back rather than being followed
-// by a second read. See `cardRowComplete`.
+// A task event that is not a whole row says a card changed and not what to, so the list is read again, at most once
+// every TASKS_EVERY. Trailing, so the read comes after the burst.
 const TASKS_EVERY = 5000;
 let tasksTimer = 0;
 function tasksSoon() {
@@ -1106,9 +902,8 @@ function tasksSoon() {
   tasksTimer = setTimeout(fire, Math.max(0, cardsReadAt + TASKS_EVERY - Date.now()));
 }
 
-// `task`: a whole row goes into the map and repaints with no request. Anything
-// less is a reason to re-read, throttled. A popped-out window only cares about
-// its own card. See `soloTaskEvent`.
+// `task`: a whole row goes into the map and repaints with no request. A popped-out window only cares about its own
+// card. See `soloTaskEvent`.
 function onTaskEvent(e) {
   let d = null;
   try { d = JSON.parse(e.data); } catch (err) {}
@@ -1122,9 +917,8 @@ function onTaskEvent(e) {
     if (wentDone) runPass(); else paintSoon();
     return;
   }
-  // A CARD THE BOARD HAS NEVER HEARD OF is read for now, not at the next throttle slot: the alert and the terminals
-  // row both come from the list, so waiting out TASKS_EVERY is the gap between the two and the card. Once per id,
-  // so an id that never lists (another room's) cannot turn every event into a read.
+  // A card the board has never heard of is read for now, so its alert does not wait for TASKS_EVERY. Once per id,
+  // because an id that never lists would make every event a read.
   if (d && d.id && !cardRows.has(d.id) && !askedFor.has(d.id)) {
     askedFor.add(d.id);
     want.tasks = true;
@@ -1136,9 +930,8 @@ function onTaskEvent(e) {
 // Ids a task event named before the list held them, so each is read for once. See `onTaskEvent`.
 const askedFor = new Set();
 
-// A card doing something, told to the ready alert so it can wait for quiet.
-// Whole rows count only when the live activity changed (its clocks tick and
-// would never be quiet), and a row without one counts because it cannot say.
+// A card doing something, told to the ready alert so it can wait for quiet. A whole row counts only when its live
+// activity changed, because its clocks always tick.
 function hearActivity(d) {
   if (!d || !d.id || typeof alerting === "undefined") return;
   if (!cardRowComplete(d)) { alerting.activity(d.id); return; }
@@ -1159,20 +952,14 @@ function onTaskRemovedEvent(e) {
   passSoon();
 }
 
-// THE SAFETY RESYNC, the only poll left on the page. Everything else arrives on
-// the event stream. This is for what the stream cannot say: a connection that
-// dropped without closing, a counter that only ticks with the clock. Only while
-// somebody can see the page: a hidden tab reads everything again the moment it
-// is shown instead, which is the first moment it could matter.
-// Overridable only so a headless test can prove the hidden-tab rule without
-// waiting minutes. A plain board never sets it.
+// The safety resync, the only poll left on the page, for a stream that dropped without closing. Only while the page is
+// visible: a hidden tab reads everything when it is shown.
 const RESYNC_MS = (typeof window !== "undefined" && window.__atriumResyncMs) || 60000;
 function startResync() {
   setInterval(() => {
     if (document.visibilityState !== "visible") return;
     runRefresh();
-    // The room chip too, which used to poll on its own every ten seconds. See
-    // `startRooms`.
+    // The room chip too. See `startRooms`.
     if (typeof hubIsHub !== "undefined" && hubIsHub) loadHubRooms();
     if (typeof dockResync === "function") dockResync();
   }, RESYNC_MS);
@@ -1181,32 +968,8 @@ function startResync() {
   });
 }
 
-// SINGLE-FLIGHT. One full pass runs at a time. A trigger that lands while a pass
-// is in flight marks the board dirty and runs EXACTLY ONE more pass when the
-// current one settles, rather than starting a second overlapping fan-out. This
-// is what bounds the storm: whatever the event rate, at most one pass worth of
-// fetches (and the cap in `api()` bounds those in turn) is ever on the wire.
-//
-// SUPERSEDE. Each pass runs under an AbortController. Starting the next pass
-// aborts the last one's controller, so any fetch still holding a socket from a
-// pass that has been overtaken is dropped rather than left to occupy the pool.
-//
-// BACK OFF. When the wire is down, `api()` counts the failures. A dirty pass
-// then waits before it runs, growing the wait with the failure streak, so a tab
-// that cannot reach the hub does not turn a flap into hundreds of queued fetches.
-//
-// WATCHDOG. A pass counts done when its fan-out settles, which is the whole
-// point of the await inside `refresh`. But a fetch can hang and never resolve or
-// reject: a proxy that holds the socket open, a hub wedged mid-answer, a request
-// caught behind an exhausted pool with no timeout of its own. If that happened
-// the in-flight flag would never clear and the board would stop refreshing for
-// good, blank on whatever it last drew. So the pass also races a deadline: past
-// RUN_TIMEOUT it is treated as finished, its fetches aborted so they stop
-// holding sockets, and the loop is free to run the next pass. The hung fetch is
-// abandoned rather than waited on.
-// Thirty seconds, past any answer a healthy hub gives and well short of a person
-// giving up on a frozen board. Overridable only so a headless test can prove the
-// unwedge without waiting the full timeout; a plain board never sets it.
+// Single-flight: one full pass at a time. A trigger during a pass marks the board dirty and runs exactly one more, so a
+// burst of events cannot pile up fetches. A pass that hangs past RUN_TIMEOUT is aborted.
 const RUN_TIMEOUT =
   (typeof window !== "undefined" && window.__atriumRunTimeout) || 30000;
 let refreshInFlight = false;
@@ -1229,9 +992,7 @@ function runPass() {
   let watchdog = 0;
   const guard = new Promise(done => {
     watchdog = setTimeout(() => {
-      // Abort the stale pass so its sockets are released, and mark the board
-      // dirty so the pass that replaces it actually repaints rather than
-      // assuming the hung one will.
+      // Abort the stale pass to release its sockets, and mark the board dirty so the next one repaints.
       if (ctrl) ctrl.abort();
       refreshDirty = true;
       done();
@@ -1254,53 +1015,25 @@ function runPass() {
   });
 }
 
-// Called straight from the page after an action that changed a card, so the
-// cards are read again and the result shows now rather than when the event
-// that follows it is let through. A control that only changes how the lists
-// are drawn calls `repaintLists` instead, which reads nothing.
+// Called after an action that changed a card, so the result shows now. A control that only changes how the lists are
+// drawn calls `repaintLists`.
 function refresh() {
   want.tasks = true;
   return pass();
 }
 
 async function pass(signal) {
-  // A popped-out window polls for ONE card. Falling through here meant it ran
-  // the board's whole alerting pass, so a window opened onto one session put
-  // up desktop notifications for every other one, from a document with no
-  // board to click through to.
+  // A popped-out window polls for one card, or it would alert for every other one.
   if (termOnly()) return soloRefresh();
 
-  // THE ROLL CALL, ON EVERY BOARD POLL, NOT JUST AT BOOT.
-  //
-  // `boot.js` asks `solo-who` once at load so a board starting after a window was
-  // already popped out learns of it. That was the ONLY time it ever asked, and
-  // that was the bug: a solo window re-claims on its own poll, but if that poll
-  // stalls past `soloClaimFor` (15s) - which a reconnect/backoff through a hub
-  // restart can cause - the board's claim expires and nothing ever refreshes it,
-  // so `poppedOut` reads false and the pane takes the terminal back into a second
-  // view. Asking again here makes it self-healing: any window still open answers
-  // and re-stamps its claim every cycle, so a live card stays claimed. A window
-  // that truly went away stops answering, so its claim still expires and its card
-  // is still freed - the 15s heartbeat semantics are unchanged, only re-heard in
-  // time. Passes are no longer on a ten second clock (see `want`), so the claim
-  // between them is kept by the window's own `soloClaimBeat`, every 5s, and this
-  // is the extra ask. It is a BroadcastChannel round trip between documents in
-  // one browser, well under a frame (see the note in `boot.js`), with no request.
+  // The roll call, on every board poll. A solo window's claim can expire while the window is still open, as through a
+  // hub restart, and this gets it back.
   if (soloBus) soloBus.postMessage({ type: "solo-who" });
 
-  // A deadline that is running is re-read from the daemon rather than counted
-  // down here. It costs one small request while a switch is temporary and
-  // nothing at all the rest of the time, and it means the label cannot drift
-  // away from the thing that actually decides. A read that failed is retried
-  // here too, so the header does not sit on "unknown" until a reload. On a full
-  // pass only (a resync, the stream reopening): a pass that repaints from a
-  // task event is several a second on a busy board. A switch that changes is
-  // said on the `settings` event anyway.
+  // A running deadline is re-read from the daemon, so the label cannot drift. A read that failed is retried here too.
   if (want.health && (globalAutoStale || (globalAuto && globalAutoLeft > 0))) loadGlobalAuto();
 
-  // A pass is done only when everything it started has settled. The jobs are
-  // collected and awaited at the end so the single-flight guard cannot call a
-  // pass finished while its fetches are still holding sockets.
+  // A pass is done only when everything it started has settled, so the jobs are awaited at the end.
   const jobs = [];
 
   // Taken now, put back if the read fails. See `want`.
@@ -1318,9 +1051,7 @@ async function pass(signal) {
       ]).then(([, remote]) => { remoteLocal = remote; })
     : Promise.resolve();
 
-  // The alerts below read `lastTasks`, which the view sets as it paints, so
-  // they wait for the paint. Without it a card that arrived was announced a
-  // pass late, whenever the next one ran.
+  // The alerts below read `lastTasks`, which the view sets as it paints, so they wait for the paint.
   let painted = Promise.resolve();
   if (isEditing()) {
     // Hold the repaint, but keep the counters, sounds and toasts live: those
@@ -1341,74 +1072,39 @@ async function pass(signal) {
   // Read at load, on a resync, and after this page starts or stops a share.
   if (take.shares) jobs.push(loadShares());
 
-  // Waiting and permissions are worked out whichever view is open, because the
-  // badges, the title, and the alert all have to work while you are looking at
-  // something else. Waiting comes from the cards (see `cardsWaiting`), and the
-  // permission queue is read only when a `permission` event or a resync said to.
-  // THE NAG COVERS EVERY MACHINE, which is the whole point of the room list
-  // being on this board at all. An agent frozen on a cloud instance is frozen
-  // for the same reason and costs the same hour, and the alerting loop is what
-  // makes a request impossible to miss. Left out, a remote request would sit
-  // in the perms tab silently and only be found by somebody who went looking.
-  //
-  // Merged into `perms` rather than alerted on separately, so the badge, the
-  // window title and the widening nag all count one queue and none of them can
-  // learn about rooms later.
+  // Waiting and permissions are worked out whichever view is open, for the badges, the title and the alert. The nag
+  // covers every machine.
   jobs.push(Promise.all([cards, permsJob, painted]).then(() => {
     const waiting = cardsLoaded ? cardsWaiting() : null;
     const ready = cardsLoaded ? cardsReady() : null;
     const local = permsLoaded ? permsLocal : null;
     const remote = remoteLocal;
-    // A local queue never read stays null, so the badge and the title keep
-    // saying what they said rather than dropping to zero. Remote requests are
-    // added to it only when there was something to add them to.
+    // A local queue never read stays null, so the badge keeps what it said and does not drop to zero.
     const perms = local ? local.concat(remote) : (remote.length ? remote : null);
     if (waiting) {
-      // Avoid a stack badge that duplicates the permissions count. Keep the count
-      // for titles and alerts, but let the permission handler notify about blocked
-      // tools so each event produces one alert. Newly started sessions stay visible
-      // without ringing; fixtures-started reports startup failures separately.
-      // A card waiting on its own running children is not waiting on you, so it is left out until the last one ends.
+      // The count is for the title and the alerts. A blocked tool is left to the permission alert, a new session does
+      // not ring, and a card waiting on its own children is not waiting on you.
       const every = cardList();
       alerting.check("waiting", ready.filter(t =>
         t.status !== "needs-permission" && !justStarted(t) && !hasRunningChild(t, every)), t => ({
         title: wasAsked(t)
           ? `${t.display_title} asked you something`
-          // Named for what it is. A card stopped on another session still
-          // rings, because it has stopped and a peer that never answers is a
-          // session nobody is coming back to. Calling it "asked you" would
-          // send you looking for a question that is not yours.
+          // Named for what it is. A card stopped on another session still rings, because that peer may never answer.
           : askedAPeer(t)
           ? `${t.display_title} is waiting on ${t.ask_peer}`
           : `${t.display_title} is ${statusLabel(t.status)}`,
         body: readyBecause(t)
       }));
     }
-    // A CARD THAT WAS NOT THERE BEFORE, whoever made it.
-    //
-    // `atrium launch` from a shell, a script, an intake source or another
-    // agent all put a card on the board with nothing on screen saying so, and
-    // the board is usually behind something else when they do. The waiting
-    // alert above cannot cover this: it filters `justStarted` out on purpose,
-    // because a session coming up is not a session wanting you.
-    //
-    // NO SPECIAL CASE FOR ONES YOU STARTED YOURSELF, and none is needed. A
-    // desktop notification is already suppressed while the board is in front,
-    // so pressing launch on the board gets a toast and a card appearing while
-    // you are in another window gets the notification. The distinction the
-    // code would have had to guess at is one the browser already knows.
-    //
-    // From `lastTasks` rather than its own request: every view paints from the
-    // card map (js/cards.js) and leaves its copy there.
+    // A card that was not there before, whoever made it. The waiting alert leaves `justStarted` cards out, so this is
+    // the one that says it.
     if (lastTasks && lastTasks.length) {
       alerting.check("arrived", lastTasks.filter(t => !over(t)), t => ({
         title: `${t.display_title} is on the board`,
         body: t.why || t.worktree || "a new card"
       }));
-      // A RUNNING CARD WHOSE SCREEN SAYS IT FINISHED: the room saw its pty go
-      // quiet on an idle prompt and no turn-end arrive. Worded as a guess. Keyed
-      // on when it was flagged, so a card that wakes and stalls again rings
-      // again. The room takes the flag down itself. See looksidle.go.
+      // A running card whose screen says it finished, with no turn-end. Worded as a guess, and keyed on when it was
+      // flagged so a later stall rings again. See looksidle.go.
       alerting.check("looksidle", lastTasks
         .filter(t => t.activity && t.activity.looks_idle && !over(t) && !isWaiting(t) && !hasRunningChild(t, lastTasks))
         .map(t => Object.assign({}, t, {
@@ -1417,14 +1113,9 @@ async function pass(signal) {
         title: `${t.display_title} looks idle`,
         body: "looks idle (no turn-end received)"
       }));
-      // AN AGENT-LAUNCHED CARD THAT IS STUCK: it stopped without reporting, or
-      // one tool call has run too long. The room works out when, on the
-      // operator's backoff (1m, 2m, 5m, 10m, 30m, 1h ... 24h), and steps
-      // `escalation.count` each time. Keyed on the count, so each step rings
-      // once and a card that moves starts over. See internal/daemon/a2a.go.
-      //
-      // Only when the gear's setting says to ring. "mark" leaves the card's
-      // own mark (see `stuckMark`) as the whole signal.
+      // An agent-launched card that is stuck: it stopped without reporting, or one tool call has run too long. The room
+      // steps `escalation.count` on its backoff (internal/daemon/a2a.go), and each step rings once. Only when the
+      // gear's setting says alert.
       if (alerting.get().stuck === "alert") {
         alerting.check("stuck", lastTasks
           .filter(t => isStuck(t) && !isBlocker(t))
@@ -1435,9 +1126,8 @@ async function pass(signal) {
           body: t.spawned_by ? `launched by ${t.spawned_by}` : (t.why || t.worktree || "")
         }));
       }
-      // A BLOCKER RINGS WHATEVER THE SETTING SAYS, on the same rhythm: it is a
-      // card that never got going, held at a prompt like a permission. Keyed on
-      // the count, so each step of the backoff rings once.
+      // A blocker rings whatever the setting says: a card that never got going, held at a prompt. Each step of the
+      // backoff rings once.
       alerting.check("blocker", lastTasks
         .filter(t => isBlocker(t))
         .map(t => Object.assign({}, t, {
@@ -1450,10 +1140,8 @@ async function pass(signal) {
     }
     if (perms) {
       badge("c-perm", perms.length);
-      // Named too. "permission needed" told you something needed answering and
-      // not which of eight agents was frozen, which is the one fact that
-      // decides whether it can wait.
-      // Not while board-wide auto is about to answer it. See `permsToAnnounce`.
+      // Named too, because which agent is frozen decides whether it can wait. Not while board-wide auto is about to
+      // answer it. See `permsToAnnounce`.
       alerting.check("permission", permsToAnnounce(perms), p => ({
         title: `${p.agent || "an agent"} needs permission`,
         body: permLine(p)
@@ -1465,41 +1153,32 @@ async function pass(signal) {
       reapToasts(new Set([...waiting.map(t => t.id), ...ready.map(t => t.id), ...perms.map(p => p.id),
         ...lastTasks.filter(isBlocker).map(t => `${t.id}#${t.escalation.source}#${t.escalation.count}`)]));
     }
-    // Cards that are ready, plus requests waiting to be answered. The waiting
-    // list holds both kinds, so counting it whole alongside the requests
-    // reported a blocked agent twice.
+    // Cards that are ready, plus requests waiting to be answered. The waiting list holds both, so the blocked ones are
+    // left out here or they count twice.
     retitle(waiting && waiting.filter(t => t.status !== "needs-permission").length,
       perms && perms.length);
   }));
 
-  // Health at load, on a resync (which the stream reopening is), and on a
-  // `halted` event. A new build only arrives with a restart, which reopens the
-  // stream, so nothing here needs a clock.
+  // Health at load, on a resync and on a `halted` event. A new build only arrives with a restart, which reopens the
+  // stream.
   if (take.health) jobs.push(api("/v1/health", { signal }).then(h => {
     checkBuild(h.build);
     applyHealth(h);
   }).catch(() => { want.health = true; }));
 
-  // Wait for the whole fan-out. The catches above keep a single failed fetch
-  // from rejecting the pass, so this settles once every socket this pass opened
-  // has been returned, which is the moment the single-flight guard may run the
-  // next one.
+  // Wait for the whole fan-out, so the single-flight guard runs the next pass only when every socket is back.
   await Promise.allSettled(jobs);
 }
 
 function connect() {
-  // `/v1/events` on a plain daemon, and one of the hub's two spellings when a
-  // hub is serving this. An EventSource sets no headers, so the room this
-  // board is scoped to can only be said in the URL. See `js/rooms.js`.
+  // `/v1/events` on a plain daemon, and one of the hub's two spellings on a hub. An EventSource sets no headers, so the
+  // room goes in the URL. See `js/rooms.js`.
   const es = new EventSource(
     typeof eventsURL === "function" ? eventsURL() : "/v1/events");
   const conn = document.getElementById("conn");
   const label = document.getElementById("conn-t");
-  // A reconnect means the daemon went and came back, and everything held in
-  // this tab was decided by a daemon that is no longer running. Settings are
-  // re-read rather than kept: the header badge claiming to be approving
-  // everything while the daemon asks is the worst possible way to be wrong,
-  // because the operator stops watching the queue.
+  // A reconnect means the daemon went and came back, so settings are re-read. A stale "approving everything" badge
+  // would stop the operator watching the queue.
   es.onopen = () => {
     conn.classList.add("live");
     conn.classList.remove("down");
@@ -1512,28 +1191,14 @@ function connect() {
     if (typeof loadHubProfile === "function") loadHubProfile();
     if (typeof loadHubPack === "function") loadHubPack();
     if (typeof loadHubTransports === "function") loadHubTransports();
-    // Assume the daemon is coming up until it says otherwise.
-    //
-    // The tasks and the health poll are two requests that do not arrive in a
-    // fixed order, so the first list of cards after a restart can be read
-    // before the flag that explains it. This stream opening is the earliest
-    // thing that happens when a daemon comes back, so the assumption is made
-    // here and the next health poll either confirms it or clears it a few
-    // seconds later.
+    // Assume the daemon is coming up until it says otherwise, because the first list of cards can be read before the
+    // health flag that explains it.
     alerting.settling(true);
     // The growlers the reopened stream says first were open before it dropped, so they seed rather than ring.
     if (typeof growlReseed === "function") growlReseed();
-    // AND PULL THE CARDS NOW, not at the next poll. The stream reopening is the
-    // first sign the daemon is back, and without this the board sat on whatever
-    // it held when the hub went, for up to a poll interval, while the badge
-    // already said live. A restart is exactly when the held state is most
-    // likely stale, so this is where the wait was most visible. `refreshSoon`
-    // is debounced and single-flight, so an event that also fires coalesces
-    // with it rather than firing a second fetch.
+    // And pull the cards now, because after a restart the held state is stale. `refreshSoon` is debounced.
     refreshSoon();
-    // The audit pane heals on reconnect the same way the lists do: a stream that
-    // dropped may have missed an `audit` delta, so re-fetch the feed now. Guarded
-    // to an open pane by `onAuditEvent`, so a closed one pays nothing. See
+    // A stream that dropped may have missed an `audit` delta. `onAuditEvent` does nothing while the pane is closed. See
     // js/audit.js.
     if (typeof onAuditEvent === "function") onAuditEvent();
     // Rows written while the stream was down were never announced, so an open
@@ -1547,6 +1212,7 @@ function connect() {
     if (typeof onBoardStreamUp === "function") onBoardStreamUp();
   };
   es.onerror = () => {
+    boardOnStream = false;
     conn.classList.remove("live");
     conn.classList.add("down");
     label.textContent = "reconnecting";
@@ -1565,38 +1231,14 @@ function connect() {
   es.addEventListener("permission", permsSoon);
   es.addEventListener("halted", healthSoon);
   es.addEventListener("health", onHealthEvent);
-  // A card that has gone takes its remembered placement with it. See
-  // `rememberPlace`.
-  //
-  // Only the single-card removal carries an id. The sweep broadcasts this with
-  // no payload, so placements for swept cards linger: each is one short string
-  // under a key nothing will ask for again, which is worth less than a second
-  // mechanism to chase them.
+  // A card that has gone takes its remembered placement with it. See `rememberPlace`. The sweep carries no id, so
+  // placements for swept cards linger, which is harmless.
   es.addEventListener("task-removed", e => {
     try {
       const d = JSON.parse(e.data) || {};
       if (d.id) forgetPlace(d.id);
     } catch (err) {}
   });
-  // settings.json changed under us, which is `atrium hook install` run in a
-  // terminal. Without this the count only moves on the next poll, and only
-  // while the runners tab happens to be open.
-  // A share is one thing for the machine, so two tabs must not disagree about
-  // whether it is up.
-  // THE DAEMON SAYS IT IS GOING DOWN, before it takes anything down.
-  //
-  // This is the only reliable way a window learns the difference between a
-  // session that ended and a restart. Both are a socket closing, `/v1/health`
-  // answers yes during the wind-down because the listener outlives the
-  // runners, and waiting-and-hoping is what stranded a popped-out window on a
-  // dead terminal until F5.
-  //
-  // So the daemon announces it and every window arms itself. What arrives
-  // after this is the restart. What arrives without it is the session ending.
-  // The operational feed got a new line. Only re-fetched while the audit pane
-  // is open, so a closed pane pays nothing. The pane also re-fetches on this
-  // stream reopening via `refreshSoon`'s siblings and on being switched to. See
-  // js/audit.js.
   // A review row changed: the whole row, which replaces the one held. See js/pulls.js.
   es.addEventListener("pr", e => {
     if (typeof onPrEvent === "function") onPrEvent(e);
@@ -1621,18 +1263,12 @@ function connect() {
   es.addEventListener("audit", () => {
     if (typeof onAuditEvent === "function") onAuditEvent();
   });
-  // The cache keep-alive stopped a card or suspended the room, or refreshed one.
-  // The card's chip is redrawn from the next list, and a stop carries a toast.
-  // See js/keepalive.js.
-  // A usage row was written: one turn's spend. Added to the newest bucket of the
-  // usage tab without a refetch, and only ever drawn when that tab is open. No
-  // refreshSoon: a row moves no card. See js/usage-charts.js.
+  // A usage row was written: one turn's spend, added to the newest bucket of the usage tab when it is open. A row moves
+  // no card, so no refresh. See js/usage-charts.js.
   es.addEventListener("usage", e => {
     if (typeof onUsageEvent === "function") onUsageEvent(e);
   });
-  // A room's numbers for the rooms dashboard: one snapshot, drawn into its tile
-  // in the open room menu. No refresh, since it moves no card. Nothing sends it
-  // yet, and a guest stream never will. See js/rooms-dash.js.
+  // A room's numbers for the rooms dashboard, drawn into its tile in the open room menu. See js/rooms-dash.js.
   es.addEventListener("room-stats", e => {
     let d;
     try { d = JSON.parse(e.data); } catch (err) { return; }
@@ -1664,8 +1300,7 @@ function connect() {
     try { why = (JSON.parse(e.data) || {}).why || ""; } catch (err) {}
     armRestart(why);
   });
-  // THE HUB IS ABOUT TO RESTART, or has been asked to and is waiting. The
-  // countdown, the pause and the cover. See js/hubrestart.js.
+  // The hub is about to restart, or is waiting to. See js/hubrestart.js.
   es.addEventListener("hub-restart", e => {
     let d = {};
     try { d = JSON.parse(e.data) || {}; } catch (err) { return; }
@@ -1675,18 +1310,10 @@ function connect() {
   es.addEventListener("growls", e => { if (typeof onGrowlsEvent === "function") onGrowlsEvent(e); });
   // A change request was opened or moved (data {id, state, repo, title, source, target, owner}). See js/changereq.js.
   es.addEventListener("change-request", () => { if (typeof crOnEvent === "function") crOnEvent(); });
-  // An item moved: handed to a room, started there, or refused. The queue is
-  // only drawn on the runners pane, and `renderDispatch` is a single fetch, so
-  // this redraws rather than trying to patch a row.
+  // An item moved: handed to a room, started there, or refused. `renderDispatch` is a single fetch, so redraw.
   es.addEventListener("dispatch", () => { renderDispatch(); });
-  // A ROOM CAME OR WENT. Only the merged stream carries this, because a board
-  // scoped to one room is talking to that room and not to the hub. The counter
-  // in the header is the thing that has to move, and a poll would make a room
-  // attaching take up to ten seconds to show.
-  //
-  // The event says WHICH rooms, and `loadHubRooms` is asked anyway rather than
-  // trusting it: the chip draws a host and an uptime the event does not carry,
-  // and one source of truth is worth one request.
+  // A room came or went. Only the merged stream carries this. `loadHubRooms` is asked anyway, because the event does
+  // not carry the host and the uptime the chip draws.
   es.addEventListener("rooms", e => {
     let d = null;
     try { d = JSON.parse(e.data); } catch (err) {}
@@ -1713,9 +1340,8 @@ function connect() {
   es.addEventListener("share-progress", e => {
     let d;
     try { d = JSON.parse(e.data) || {}; } catch (err) { return; }
-    // A share finished coming up, from this tab or another: the list of what
-    // is lent is read again. Stopping one has no event yet, so that one is
-    // left to the resync unless this tab stopped it.
+    // A share finished coming up, so read the list again. Stopping one has no event, so that waits for the resync
+    // unless this tab stopped it.
     if (d.step === "done") { want.shares = true; passSoon(); }
     if (shareEnded || !shareFor || d.task_id !== shareFor) return;
     // `done` is ignored on purpose. The POST carries the object the dialog
@@ -1739,9 +1365,8 @@ function connect() {
     } catch (err) { return; }
     paintGlobalAuto();
   });
-  // A forge CLI this room needs is missing, logged out or short of a scope. The daemon says it once per change and
-  // its message says what to run on which room. Raised through the same path as any alert: a toast, the bell, a
-  // desktop notification. `cleared` ends it quietly.
+  // A forge CLI this room needs is missing, logged out or short of a scope. The daemon says it once per change, with
+  // what to run and where. `cleared` ends it.
   es.addEventListener("forge-access", e => {
     let d;
     try { d = JSON.parse(e.data) || {}; } catch (err) { return; }
@@ -1752,17 +1377,8 @@ function connect() {
     alerting.notify(title, d.message, "runners", "", "forge:" + d.key, "", "");
     if (!held) toast(title, d.message, "runners");
   });
-  // The fixtures that came up with the daemon, said once.
-  //
-  // Each of them produces a ready card, and a ready card is normally announced,
-  // so booting used to be one notification per terminal for an event with no
-  // content. Those are suppressed at the source now: a card ready BECAUSE IT
-  // JUST STARTED never rings. What is left is the half the board cannot work
-  // out for itself, since the absence of a card is not an event, and it is the
-  // half worth hearing: the ones that were supposed to open and did not.
-  //
-  // Silent when everything worked. A summary that fires on success is the same
-  // interruption in one message rather than six.
+  // The fixtures that came up with the daemon. Only the ones that were meant to open and did not are said, because the
+  // absence of a card is not an event.
   es.addEventListener("fixtures-started", e => {
     let d;
     try { d = JSON.parse(e.data) || {}; } catch (err) { return; }
@@ -1776,20 +1392,15 @@ function connect() {
       (bad.length <= 3
         ? bad.map(f => f.label).join(", ")
         : bad.slice(0, 3).map(f => f.label).join(", ") + ` and ${bad.length - 3} more`);
-    // Held with the rest while notifications are off (item 79). `play` exempts a
-    // permission kind and the toast skips `notify`, so both are gated here, and
-    // the `notify` between them records the one drawer entry.
+    // Held with the rest while notifications are off. `play` exempts a permission kind and the toast skips `notify`, so
+    // both are gated here.
     const held = notifyHeld("runners");
     if (!held) alerting.play("permission", "", "system");
     alerting.notify(title, body, "runners", "", "fixtures", "", "");
     if (!held) toast(title, body + ". the rooms tab says why", "runners");
   });
-  // Atrium is asking a registry whether a newer runner is published, and a
-  // launch is waiting on the answer.
-  //
-  // The only place atrium holds up something you pressed on a request that
-  // leaves the machine. Bounded at a few seconds, but a button that does
-  // nothing for three of them reads as a hang, so it says so instead.
+  // Atrium is asking a registry whether a newer runner is published, and a launch is waiting on the answer. Said,
+  // because a button that does nothing for seconds looks hung.
   es.addEventListener("runner-check", e => {
     let d;
     try { d = JSON.parse(e.data) || {}; } catch (err) { return; }
@@ -1803,10 +1414,7 @@ function connect() {
     el.textContent = el.dataset.was || "live";
     delete el.dataset.was;
   });
-  // A theme was brought, edited or deleted. Every window reloads the table and
-  // repaints its own terminal, because a palette is shared: two boards open on
-  // one machine must not disagree about what `my-dracula` looks like, and a
-  // popped-out terminal is a whole second document with its own copy.
+  // A theme was brought, edited or deleted. Every window reloads the table and repaints its own terminal.
   es.addEventListener("themes", async () => {
     await loadThemes();
     if (termTask) previewTheme(termTask.theme || "");

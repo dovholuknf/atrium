@@ -11,9 +11,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/link"
 )
 
-// atrium_backlog on the stdio server. THE TOOL IS THE HUB'S (link.AddRoomBacklogTools): this file
-// only says how this server reaches the hub's rows, which is this room's daemon, which asks the hub over its link
-// (POST /v1/hub/ask, internal/daemon/hubask.go). The hub stamps who asked from the link.
+// atrium_backlog on the stdio server. The tool is link.AddRoomBacklogTools. This only reaches the hub's rows through
+// this room's daemon (internal/daemon/hubask.go).
 
 // hubAskWait bounds one call: this room, the link, the hub's board and back.
 const hubAskWait = 60 * time.Second

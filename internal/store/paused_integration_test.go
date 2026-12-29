@@ -38,7 +38,9 @@ func TestPausedMigrationRenamesRowsAndWidensTheCheck(t *testing.T) {
 	if _, err := s.db.Exec(`PRAGMA writable_schema = OFF`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s, err = Open(path) // reopen so the schema is read afresh
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +54,9 @@ func TestPausedMigrationRenamesRowsAndWidensTheCheck(t *testing.T) {
 	if _, err := s.db.Exec(`DELETE FROM schema_migration WHERE name = '0101_status_paused'`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	for round := 1; round <= 2; round++ { // the second is a migration finding its work already done
 		s, err = Open(path)
@@ -69,11 +73,15 @@ func TestPausedMigrationRenamesRowsAndWidensTheCheck(t *testing.T) {
 		if err := s.SetStatus(live, StatusPaused); err != nil {
 			t.Fatalf("round %d: the widened CHECK should take paused: %v", round, err)
 		}
-		s.SetStatus(live, StatusRunning)
+		if err := s.SetStatus(live, StatusRunning); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := s.db.Exec(`DELETE FROM schema_migration WHERE name = '0101_status_paused'`); err != nil {
 			t.Fatal(err)
 		}
-		s.Close()
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

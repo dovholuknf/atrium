@@ -10,11 +10,8 @@ import (
 	"testing"
 )
 
-// A comment written inside a template literal is not a comment to the
-// JavaScript parser. A backtick in one ends the string.
-//
-// This has no dependencies and always runs, which is the point: it catches the
-// exact mistake that has now been made three times in one file.
+// A backtick in a comment inside a template literal ends the string. This needs no JavaScript engine, so it always
+// runs.
 func TestNoBacktickInMarkupComments(t *testing.T) {
 	t.Parallel()
 	for _, f := range scriptFiles(t) {
@@ -168,7 +165,7 @@ func pageScripts(t *testing.T, page, other string) []scriptFile {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A preview page's scripts are loaded by readview.js, and the frame's helper is put in by page.go.
+	// A preview page's scripts are loaded by readview.js, the frame's helper by page.go and the verdict bar by pagepreview.go.
 	previewLoads, err := os.ReadFile(filepath.Join("web", "readview.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +174,12 @@ func pageScripts(t *testing.T, page, other string) []scriptFile {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	barLoads, err := os.ReadFile("pagepreview.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	frameLoads = append(frameLoads, barLoads...)
 
 	ondisk, err := os.ReadDir(filepath.Join("web", "js"))
 	if err != nil {
@@ -193,18 +196,8 @@ func pageScripts(t *testing.T, page, other string) []scriptFile {
 	return out
 }
 
-// styleFiles returns the board's stylesheets IN THE ORDER THE PAGE LINKS THEM.
-//
-// Same reasoning as `scriptFiles` and a sharper version of it. The stylesheet
-// used to be one file, and splitting it means the cascade is now spelled by the
-// order of the `<link>` tags: two rules of equal specificity are resolved by
-// which came last, so a file moved up the list changes what the board looks
-// like and nothing fails. Read off the page for that reason. A directory
-// listing is alphabetical, which is a different order that happens to parse.
-//
-// A file on disk and not in the page is also a failure here, for the reason
-// that applies to a stylesheet rather than a script: it styles nothing, and the
-// selectors in it look live to anybody reading them.
+// styleFiles returns the stylesheets in the order the page links them, since the cascade depends on it. A file the page
+// does not link is a failure.
 func styleFiles(t *testing.T) []scriptFile {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("web", "index.html"))

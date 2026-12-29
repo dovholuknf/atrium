@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 )
 
 // The names the hub answers besides its own, as a setting in the gear.
@@ -70,8 +71,7 @@ func storedHosts(st HubSettings) []string {
 // serveHosts answers GET and PUT /_hub/hosts.
 func (p *Proxy) serveHosts(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, msg string) {
-		w.WriteHeader(code)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		jsonio.Fail(w, code, msg)
 	}
 	p.mu.Lock()
 	st := p.capStore

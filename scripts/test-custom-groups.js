@@ -1,7 +1,5 @@
-// Custom groups on the board: a group with no cards is still drawn, and a card
-// tagged for two groups is drawn under both. Runs the real `cardsHTML` with its
-// neighbours stubbed, so it says what the board draws rather than what a copy
-// of it would.
+// Custom groups on the board: a group with no cards is still drawn, and a card tagged for two groups is drawn under
+// both. Runs the real `cardsHTML` with its neighbours stubbed.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -73,7 +71,7 @@ const active = section("active");
 if (!active) fail("the empty group `active` was not drawn at all");
 else if (!active.includes("Nothing has the 'active' tag")) fail("the empty group `active` has no hint naming its tag: " + active);
 
-// AN EMPTY GROUP STARTS SHUT and a group with cards does not. The opening tag is what carries `open`.
+// An empty group starts shut and a group with cards does not. The opening tag is what carries `open`.
 const opening = name => {
   const i = html.indexOf(`data-fold="proj:col|${name}"`);
   return html.slice(html.lastIndexOf("<details", i), html.indexOf(">", i));
@@ -92,8 +90,7 @@ if (!untagged || !untagged.includes("<card loose>")) fail("a card in no group is
 const order = groups.concat("untagged").map(n => html.indexOf(`data-fold="proj:col|${n}"`));
 if (order.some((v, i) => i && v < order[i - 1])) fail("the groups are not in the order the list names them: " + order);
 
-// THE SORT DOES NOT REACH A GROUP YOU MADE. The cards arrive in the sort's
-// order, which here is the reverse of their ranks, and come out by rank.
+// The sort does not reach a group you made. The cards arrive in the reverse of their ranks, and come out by rank.
 const ranked = cardsHTML([
   { id: "r3", tags: ["one"], rank: 3 },
   { id: "r1", tags: ["one"], rank: 1 },
@@ -108,7 +105,7 @@ if (!(pos("r1") < pos("r2") && pos("r2") < pos("r3"))) {
 // The cards in none of your groups are the board's own heap and keep the sort.
 if (!(pos("u2") < pos("u1"))) fail("untagged cards were reordered by rank, not left to the sort");
 
-// A GROUP MATCHES ITS ALIASES. A PR card tagged `atrium:pr` by one launch path lands in `prs` with one tagged `prs`.
+// A group matches its aliases: a card tagged `atrium:pr` lands in `prs` with one tagged `prs`.
 const { groupMatches } = new Function(lift("function groupMatches(", "\n}") + "\nreturn { groupMatches };")();
 const aliased = { groups: ["prs"], aliases: { prs: ["atrium:pr", "pull-request"] } };
 for (const tags of [["prs"], ["atrium:pr"], ["x", "pull-request"]]) {

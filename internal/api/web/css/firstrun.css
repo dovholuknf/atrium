@@ -130,3 +130,12 @@ dialog .dlg-foot .grow { flex: 1; }
 #fr-ctx .fr-num input[aria-invalid] { border-color: var(--warn); }
 #fr-ctx .fr-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-3); }
 #fr-ctx .field + .field { margin-top: var(--sp-4); }
+
+#fr-folder .field, #fr-adopt .field { margin-top: var(--sp-4); }
+#fr-harden .field + .field { margin-top: var(--sp-4); }
+.fr-opt.covered { opacity: .55; }
+.fr-rrow .chip { margin-left: auto; }
+/* A whole-pixel line height puts the 16px ? circle on a whole pixel, so its border and its glyph agree on the centre. */
+.fr-opt .fr-ot, .fr-t { line-height: 20px; }
+/* Centre the cap height of the ?, not the font's ascent and descent, which sit it low in some fonts. */
+.help { text-box: trim-both cap alphabetic; }

@@ -78,7 +78,7 @@ func TestReopeningADatabaseIsQuiet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first open: %v", err)
 	}
-	first.Close()
+	_ = first.Close()
 
 	logs := &safeBuf{}
 	old := log.Writer()
@@ -90,11 +90,11 @@ func TestReopeningADatabaseIsQuiet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	t.Cleanup(func() { second.Close() })
+	t.Cleanup(func() { _ = second.Close() })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go second.Run(ctx)
+	go func() { _ = second.Run(ctx) }()
 	logs.waitFor(t, "ready. ctrl-c to stop")
 
 	if strings.Contains(logs.String(), "THIS IS A NEW DATABASE") {

@@ -356,7 +356,9 @@ func TestPackRules(t *testing.T) {
 	}
 
 	// the link goes; a clean install, then someone edits an agent, then the pack is updated
-	m.RemoveAll("C:/Users/localai/.claude/skills")
+	if err := m.RemoveAll("C:/Users/localai/.claude/skills"); err != nil {
+		t.Fatal(err)
+	}
 	lk = Apply(spec, a, host)
 	wantStatus(t, lk, "agent-pack", StatusDone)
 	m.Put("C:/Users/localai/.claude/agents/c-systems-reviewer.md", "edited by hand")

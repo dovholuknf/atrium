@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
 	"github.com/dovholuknf/atrium/internal/link/wire"
@@ -29,6 +30,11 @@ func (s *Server) setupCheck(w http.ResponseWriter, r *http.Request) {
 		if text := claudeMDIssue(home, os.Getenv); text != "" {
 			issues = append(issues, checkIssue{ID: "claudemd", Text: text})
 		}
+		if s.ClaudeSettingsIssues != nil {
+			for _, text := range s.ClaudeSettingsIssues(home) {
+				issues = append(issues, checkIssue{ID: "claudesettings", Text: text})
+			}
+		}
 		if exe, err := atriumExe(); err == nil {
 			for _, text := range claudeconf.StatusLineIssues(home, exe) {
 				issues = append(issues, checkIssue{ID: "statusline", Text: text, Fix: true})
@@ -38,6 +44,13 @@ func (s *Server) setupCheck(w http.ResponseWriter, r *http.Request) {
 	if s.PackSyncFailed != nil {
 		if text := s.PackSyncFailed(); text != "" {
 			issues = append(issues, checkIssue{ID: "packsync", Text: text})
+		}
+	}
+	if s.ToolchainMissing != nil {
+		if tc := s.ToolchainMissing(); tc != nil {
+			tools, _ := tc["tools"].([]string)
+			issues = append(issues, checkIssue{ID: "toolchain", Text: "agents launched here without " + strings.Join(tools, " and ") +
+				" on their PATH, and this work needs it. install it, or put it on the PATH the room starts with"})
 		}
 	}
 	if _, err := exec.LookPath("git"); err != nil {

@@ -1,19 +1,6 @@
-// Change requests, as the "Requests" view of the repos area (next to Shelf, Ledger and Feed). docs/fabric/hub-forge-design.md
-// section 6. A request asks for a branch the hub holds to go into a target; atrium's stage 5 is MANUAL, so a request into
-// `main` waits for the orchestrator or the operator to merge on the hub's side, and the board only ever RECORDS that it happened.
-//
-//   a "needs the orchestrator or you" strip on top, one card per open request into main
-//   a ledger below it: open | closed, grouped by target on the left, the selected request's page on the right
-//   a page: source -> target, the Pushed line (the hub's push log), why, the change record, the request's history, and the
-//           operator's actions (withdraw, close with a note, record the sha it was merged at)
-//
-// THE DATA IS THE HUB'S, through js/changereq-core.js (which answers from js/changereq-mock.js only when asked). Title and
-// why are DATA: every one goes through esc() into text, and the why keeps its line breaks with CSS, never as markup.
-// READ ON ENTRY and on the refresh button, and again after every write this page makes. The hub also says `change-request`
-// on its event stream, which re-reads the list when it has been read (see crOnEvent at the bottom).
-//
-// THE BOARD NEVER MERGES. There is no merge button. The one action that touches a merge is "record that it was merged", a
-// sha field the operator fills after doing it, checked as 7 to 40 hex characters here and by the hub's 409 there.
+// Change requests, the "Requests" view of the repos area. See docs/fabric/hub-forge-design.md section 6. A request asks
+// for a branch the hub holds to go into a target. The board only records the merge. A strip on top holds the open
+// requests into main, with a ledger below it.
 
 const cr = { reqs: [], loaded: false, offline: false, note: "", tab: "open", sel: "", detail: {}, form: null, act: "", draft: { sha: "", note: "" }, err: "", busy: false, inflight: false, again: false, run: null, pending: "", missing: "" };
 
@@ -356,9 +343,8 @@ document.addEventListener("DOMContentLoaded", () => {
   list.addEventListener("input", e => { if (e.target.dataset && e.target.dataset.crf) crInput(e.target); });
 });
 
-// The hub says `change-request` on /v1/events (data {id,state,repo,title,source,target,owner}) on create and every state
-// change, and settings-spine.js passes it here. Read again once the view has been read at all, never before: a board nobody
-// opened the requests on does not fetch them for an event.
+// The hub says `change-request` on /v1/events on create and every state change, and settings-spine.js passes it here.
+// Never before the view has been read once.
 let crEventTimer = 0;
 function crOnEvent() {
   if (!cr.loaded) return;

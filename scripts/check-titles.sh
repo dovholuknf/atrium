@@ -1,20 +1,12 @@
 #!/usr/bin/env bash
-# No native `title` tooltips on the board.
+# No native `title` tooltips on the board, because the browser draws them in its own box whatever the skin. The board
+# has one styled tooltip, `#tip`, and anything carrying a `data-tip` gets it (js/tooltips.js). This fails on a `title=`
+# attribute, a `.title =` assignment, or a setAttribute("title") under internal/api/web, unless the line is allowlisted.
 #
-# A `title` draws the browser's own box: white, in the system font, whatever
-# skin the board is wearing. The board has one styled tooltip instead, `#tip`,
-# and anything carrying a `data-tip` gets it (js/tooltips.js). This fails on a
-# `title=` attribute, a `.title =` assignment, or a setAttribute("title") under
-# internal/api/web, unless the line is on the allowlist.
+# An icon-only control still needs a name a screen reader can read: give it an `aria-label` next to the `data-tip`.
 #
-# An icon-only control still needs a name a screen reader can read, which a
-# title used to give it for free. Give it an `aria-label` next to the
-# `data-tip`, not a title.
-#
-# The allowlist is scripts/title-allowlist.txt, one `file:pattern` per line,
-# where file is relative to internal/api/web and pattern is an extended regex
-# matched against the offending line. Say why after a `#`: an entry nobody can
-# explain is an entry nobody can remove.
+# The allowlist is scripts/title-allowlist.txt, one `file:pattern` per line, where file is relative to internal/api/web
+# and pattern is an extended regex matched against the offending line. Say why after a `#`.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

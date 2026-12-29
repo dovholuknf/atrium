@@ -1,11 +1,7 @@
-// YOUR QUEUE (docs/design/your-queue.md): every ask waiting on the operator, one row each, stuck first, newest first. The
-// Queue tab draws it, and the header badge counts it on every tab. With the "attention" flag on, the terminals tab's
-// `N for you` pill beside the filter box swaps the session list for it instead, and the ask picked sits as a strip over
-// its card's terminal.
-//
-// An ask is { key, verb, stuck, title, since, why, card, item, merge }. Its verb is one of answer, approve, try, sign,
-// unblock. Asks come from the hub's items, its merge queue, and the card list, and a card an item already covers is
-// not asked twice.
+// Your queue (docs/design/your-queue.md): every ask waiting on the operator, one row each, stuck first, newest first.
+// The Queue tab draws it, and the header badge counts it. An ask is { key, verb, stuck, title, since, why, card, item,
+// merge }, its verb one of answer, approve, try, sign, unblock. Asks come from the hub's items, its merge queue and the
+// card list, and a card an item already covers is not asked twice.
 const YQ_VERBS = ["ANSWER", "APPROVE", "TRY", "SIGN", "UNBLOCK"];
 const YQ_HUB_MS = 60000;
 const yqHub = { items: null, merges: null, at: 0, busy: false };

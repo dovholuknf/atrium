@@ -1,22 +1,21 @@
-# Deploy a new atrium build to BOTH the hub and the room, in one detached pass.
+# Deploy a new atrium build to both the hub and the room, in one detached pass.
 #
-# Run it DETACHED, because stopping the room ends every supervised terminal, the orchestrator's included:
+# Run it detached, because stopping the room ends every supervised terminal:
 #   Start-Process pwsh -ArgumentList '-NoProfile','-File','C:\Users\claude\.atrium2\scripts\deploy-batch.ps1' `
 #     -WindowStyle Hidden
 # On restart the room's reopenSaved resumes every card. Everything is logged to deploy-batch.log.
 #
 # -WhatIf prints every process it would stop and every file it would copy or rename, and changes nothing.
 #
-# The room is restarted by this script, not by atrium restart, so it does not depend on the restarter inside the
-# room that is being replaced. Input-lag logging is on for both unless -NoLagLog is passed.
+# Input-lag logging is on for both unless -NoLagLog is passed.
 #
 # The room is stopped gracefully: each working card is asked to wrap up and is woken after. -Immediate skips that.
 #
-# A deploy hold is set on the room first and waited out, so the room that comes back wakes every card that was
-# working. -NoHold skips it, and so does a room that keeps its runners (Test-RunnersSurvive). Do not send the "commit and wait" say as well: a card told to wait by a say is idle at
-# the hold and is correctly not woken.
+# A deploy hold is set on the room first and waited out, so the room that comes back wakes every card that was working.
+# -NoHold skips it, and so does a room that keeps its runners (Test-RunnersSurvive). Do not also send a "commit and
+# wait" say: a card that waits on a say is idle at the hold and is not woken.
 # -KillRunners lets a room whose pty host would die with it be stopped anyway, ending every runner and any typed text.
-# Without it that refusal stops the deploy. -RoomOnly leaves the hub running: only the room stops and starts, the hub keeps its process and the image it loaded.
+# Without it that refusal stops the deploy. -RoomOnly leaves the hub running.
 #
 # The hub is started through the task scheduler, outside any job, and waited on for minutes: a hub merging or repacking
 # answers late. The script never ends with the hub stopped. Its result is written to deploy-result.txt beside the log,
@@ -75,11 +74,10 @@ if (-not $WhatIf) {
   if (-not (Wait-NewContextsDone)) { Say 'a new context is still under way, nothing changed'; exit 0 }
 } else { Say 'WHATIF: wait for every new context under way to finish' }
 
-# Hold the room, so a card working now is told to continue after the restart and one waiting for a human is left
-# alone. The hold's own wake replaces the "commit and wait" say. -NoHold skips it. The restart then wakes only a card
-# that is mid-turn at the wind-down, and a card that ended its turn on a say is not woken.
-# A room whose runners survive the stop (pty_host on, host out of the task's job, nothing in the room's own process)
-# has no turn to protect: the restart ends no agent, so the hold is skipped and nothing is woken.
+# Hold the room, so a card working now is told to continue after the restart and one waiting for a human is left alone.
+# With
+# -NoHold the restart wakes only a card that is mid-turn at the wind-down. A room whose runners survive the stop ends no
+# agent, so the hold is skipped.
 if (-not $NoHold -and -not $WhatIf -and (Test-RunnersSurvive)) {
   Say 'no deploy hold: this room keeps its runners across the restart (pty_host on, host outside the task job)'
 } elseif ($NoHold) {
@@ -150,9 +148,10 @@ if (-not $WhatIf) {
   }
 }
 
-# 6. The room is healthy only when it answers from its store, now and again after the startup sweep and the reopen.
-#    Reattached is not enough: the link attaches before the sweep, and a frozen store still answers /v1/health.
-#    And serving is not enough either: /v1/settings is the room's own answer, given whether or not the hub has it.
+# 6. The room is healthy only when it answers from its store, now and again after the startup sweep and the reopen, and
+# is
+#    attached. The link attaches before the sweep, a frozen store still answers /v1/health, and /v1/settings is the
+#    room's own answer whether or not the hub has it.
 if (-not $WhatIf) {
   $serves = Test-RoomServes
   Say "room serves ${RoomServes}: $serves"
@@ -175,9 +174,8 @@ if (-not $WhatIf) {
     Finish 1 "reverted. room serves ${RoomServes}: $(Test-RoomServes), $RoomName attached and held: $back"
   }
   if ($hubFailed) { Finish 1 'BATCH DEPLOY FAILED: the new hub never came healthy. the previous binary is running on hub and room' }
-  # SERVING BUT NOT ATTACHED IS A FAILURE, NOT A REVERT. The room works for its own agents and its own board at
-  # $RoomServes, and a revert would restart every card a second time for what may be the hub refusing it. Said loudly,
-  # with its own exit code, so nobody reads the board going quiet as a finished deploy.
+  # Serving but not attached is a failure and not a revert. The room works for its own agents and board, and a revert
+  # would restart every card again for what may be the hub refusing it.
   if (-not $attached) {
     Finish 2 "BATCH DEPLOY FAILED: $RoomName serves locally but is not on the hub. nothing reverted"
   }

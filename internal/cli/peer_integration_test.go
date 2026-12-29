@@ -29,9 +29,6 @@ func TestTheFourStatesArePrintedUnderDifferentHeadings(t *testing.T) {
 			t.Fatalf("no heading for %q:\n%s", want, out)
 		}
 	}
-	// The question and the recap are the reason to look. Ranking a card to the
-	// top and then not saying what it wants sends somebody to a terminal to
-	// find out, which is the thing this exists to save them from.
 	for _, want := range []string{"which schema", "stub postgres?", "wired the reaper", "no word for 52m"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the words are missing: %q\n%s", want, out)
@@ -39,9 +36,7 @@ func TestTheFourStatesArePrintedUnderDifferentHeadings(t *testing.T) {
 	}
 }
 
-// The order on screen is the daemon's order, not this printer's. A bucket that
-// wants a human is above one that does not, and a dispatcher reads the top and
-// stops.
+// The order is the daemon's.
 func TestBlockedIsPrintedAboveWorking(t *testing.T) {
 	out := render([]peerRow{
 		{Handle: "busy", Want: "working", Note: "running Bash"},
@@ -52,10 +47,6 @@ func TestBlockedIsPrintedAboveWorking(t *testing.T) {
 	}
 }
 
-// A bucket this binary has never heard of still prints.
-//
-// An older CLI against a newer daemon would otherwise drop a whole group in
-// silence, which is the worst way for a list of what wants you to be wrong.
 func TestAnUnknownBucketStillPrints(t *testing.T) {
 	out := render([]peerRow{{Handle: "odd", Want: "invented", Note: "something new"}})
 	if !strings.Contains(out, "odd") || !strings.Contains(out, "something new") {

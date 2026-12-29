@@ -9,13 +9,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// roomHubCmd is `atrium room hub [addr]`, the address this room dials its hub at.
-//
-// It exists because the hub moves: a DHCP lease changes and the address in room.json, which
-// the join string put there, is wrong for good. Editing the file by hand is what this
-// replaces. It writes room.json and nothing else, so it works on a stopped room and on one that
-// cannot reach its hub, which is when it is needed. A running room that cannot reach its hub reads it
-// again before its next attempt, and an attached one at its next start.
+// roomHubCmd is `atrium room hub [addr]`, the address this room dials its hub at. It writes only room.json, so it works
+// on a stopped room and on one that cannot reach its hub.
 func roomHubCmd() *cobra.Command {
 	var dir string
 	c := &cobra.Command{

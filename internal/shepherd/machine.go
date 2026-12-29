@@ -1,14 +1,11 @@
 // Package shepherd is `atrium shepherd run <item>`: a program, not a model session, that takes one backlog item from
 // launch to a held packet.
 //
-//   - A PHASE IS A STEP BEHIND AN INTERFACE. The machine knows the order and nothing about what a phase does, so a test
-//     drives it with a fake Runner, Hub, Store and Files and no repository.
-//   - THE ROW IS WRITTEN BEFORE A PHASE RUNS. A killed shepherd loads it and resumes at the phase it was in, so every
-//     phase finds its own work already done and does not do it twice. The one window is a launch that started a card and
-//     died before saving it, which the launch step says at length.
-//   - A PHASE THAT FAILS LEAVES THE ROW WHERE IT WAS, with the error on it. Running the shepherd again is the retry.
-//   - A SHEPHERD STOPS ON A PHASE THAT NEEDS A PERSON: held, held-blocked, exception, failed. None of them lands
-//     anything. Accept, land and close belong to rnd-shepherd-accept-land and are not here.
+//   - A phase is a step behind an interface, so a test drives the machine with fakes.
+//   - The row is written before a phase runs. A killed shepherd resumes at that phase, so every phase must find its own
+//     work already done and not do it twice. launchStep has the one exception.
+//   - A phase that fails leaves the row where it was, with the error on it. Running the shepherd again is the retry.
+//   - A shepherd stops on a phase that needs a person: held, held-blocked, exception, failed. It never lands anything.
 package shepherd
 
 import (

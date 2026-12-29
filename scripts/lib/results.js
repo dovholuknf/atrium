@@ -1,9 +1,8 @@
 // What a headless run has found so far: how many things failed, which unit is running, and what each unit said. Every
-// bucket file under scripts/board-tests/ and the harness itself report through fail(), so the count lives here and not in
-// the harness.
+// bucket file under scripts/board-tests/ and the harness itself report through fail().
 //
 // `bad` is also a global, read-only, because a section ends with `if (!bad) console.log("name ok")` and a `let` in one
-// module cannot be seen from another. A section that declares its own `bad` shadows it, as before.
+// module cannot be seen from another. A section that declares its own `bad` shadows it.
 
 const results = {
   bad: 0,

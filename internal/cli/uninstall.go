@@ -71,7 +71,7 @@ func liveUninstallDeps(stateDir string) uninstallDeps {
 			if err != nil {
 				return 0
 			}
-			defer cl.Close()
+			defer func() { _ = cl.Close() }()
 			p, err := cl.Probe()
 			if err != nil {
 				return 0
@@ -124,7 +124,12 @@ func runUninstall(out io.Writer, o uninstallOpts, d uninstallDeps) error {
 		}
 	}
 
-	step("stop the hub and room", "stopping the hub and room", func() error { return d.stop(o.force && held > 0) })
+	stopFailed := false
+	step("stop the hub and room", "stopping the hub and room", func() error {
+		err := d.stop(o.force && held > 0)
+		stopFailed = err != nil
+		return err
+	})
 	if d.hasHooks() {
 		step("remove atrium's hooks from claude's settings", "removing atrium's hooks from claude's settings", d.removeHooks)
 	}
@@ -135,6 +140,10 @@ func runUninstall(out io.Writer, o uninstallOpts, d uninstallDeps) error {
 	kept, err := dirtyWorktrees(o.stateDir)
 	if err != nil {
 		return err
+	}
+	if o.purge && stopFailed {
+		fmt.Fprintf(out, "the hub and room did not stop, so %s was not deleted. stop them, then run this again.\n", o.stateDir)
+		return errAlreadySaid
 	}
 	if o.purge {
 		if o.exe != "" {

@@ -14,9 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// A deploy puts a new build over the exe a live session's `atrium control` came from. The next request reaches a
-// child of the new build, which serves its own tools, and the client is told the list changed, on both handshakes:
-// the stateless one, where the notice rides the moved subscriptions/listen stream, and initialize.
+// Both handshakes: the stateless one, where the notice rides the subscriptions/listen stream, and initialize.
 func TestControlSuperviseServesTheNewBuildAfterADeploy(t *testing.T) {
 	for _, v := range []string{"", "2025-11-25"} {
 		t.Run("protocol="+v, func(t *testing.T) { superviseDeploy(t, v) })
@@ -82,7 +80,8 @@ func superviseDeploy(t *testing.T, version string) {
 
 	_ = cs.Close()
 	select {
-	case <-ran:
+	case err := <-ran:
+		t.Log("the supervisor ended:", err)
 	case <-ctx.Done():
 		t.Fatal("the supervisor did not end when the client left")
 	}

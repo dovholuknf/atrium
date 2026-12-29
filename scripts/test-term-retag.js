@@ -1,23 +1,11 @@
 // A room-set change must re-resolve the attached card, not loop on a stale tag.
 //
-// THE BUG. The aggregate view tags a card `room~id` while more than one room is
-// attached and serves it bare with one (the hub's tagFor/splitTag, mirrored by
-// `bareId`). When a second room joins or leaves, `/v1/tasks` flips every id at
-// once, but the attached `termTask` still holds the id from before the flip.
+// The aggregate view tags a card `room~id` while more than one room is attached and serves it bare with one (the hub's
+// tagFor/splitTag, mirrored by `bareId`). When a second room joins or leaves, `/v1/tasks` flips every id at once, and
+// the attached `termTask` still holds the old one.
 //
-// `renderTermList` used to test the attached card against the list by RAW id, so
-// after the flip the attached card read as gone. It tore the pane down; the
-// single-card endpoint still resolved the stale tagged id, so the watchdog
-// re-attached; the next poll tore it down again. An infinite teardown/reattach
-// loop that ate keystrokes and exhausted WebGL contexts, and it kept spinning
-// after the second room had already left, because the browser still held the
-// tagged id it remembered while there were two.
-//
-// THE FIX, exercised here against the real code. `reconcileAttached` matches the
-// attached card by its BARE id, re-points `termTask.id` (and the reload slot) to
-// the form the hub serves now, and tears the pane down ONLY when no supervised
-// row shares the bare id. The functions are searched for by name, so a
-// paragraph of comment added above one does not break this test.
+// `reconcileAttached` matches the attached card by its bare id, re-points `termTask.id` (and the reload slot) to the
+// form the hub serves now, and tears the pane down only when no supervised row shares the bare id.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -48,9 +36,8 @@ const helpersSrc = lift("let attachInFlight = \"\";",
 const reconcileSrc = lift("function reconcileAttached(tasks) {", "\n}");
 const retagSrc = lift("function retagTermId(id) {", "\n}");
 
-// The real reconcile/retag/in-flight code, wired to stubs for everything it
-// leans on. `store` is a localStorage double; `tornDown` counts pane teardowns;
-// `termTask` and `termKindFor` are mutable the way the board's globals are.
+// The real reconcile/retag/in-flight code, wired to stubs. `store` is a localStorage double, and `tornDown` counts pane
+// teardowns.
 const harness = new Function(`
   ${bareIdSrc}
   ${helpersSrc}
@@ -97,7 +84,7 @@ harness.setTask({ id: "claude-room-e~01a0", supervised: true });
 harness.store["atrium.term"] = "claude-room-e~01a0";
 harness.setKindFor("claude-room-e~01a0");
 
-// The single room now serves the card bare. This is the poll that used to loop.
+// The single room now serves the card bare.
 let tore = harness.reconcile([sup("01a0"), sup("02b1")]);
 if (tore) {
   fail("a room-set change tore the attached pane down instead of re-resolving " +
@@ -116,9 +103,8 @@ if (harness.getKindFor() !== "01a0") {
   fail("termKindFor kept the stale tagged id, so the next open of this card reads " +
     "as a different one and resets its runner/shell choice.");
 }
-// THE FLIP ASKS FOR A CURSOR RESYNC. The re-fit a room-set change triggers is
-// what left the cursor misplaced, and re-resolving the id in place replays
-// nothing, so the flip has to re-attach once to restore the cursor.
+// The flip asks for a cursor resync, because the re-fit it triggers misplaces the cursor and re-resolving the id in
+// place replays nothing.
 if (harness.resynced() !== 1) {
   fail("a room-set change re-resolved the id but did not schedule a cursor resync, " +
     "so the input garble that returns on a room attach/detach is not fixed. " +
@@ -131,9 +117,7 @@ if (tore || harness.getTask().id !== "01a0") {
   fail("the reconciled pane did not settle: a steady-state poll tore it down or " +
     "re-tagged it again.");
 }
-// A STEADY POLL DOES NOT RESYNC. The resync is a one-shot per flip, or a room
-// that never changes would re-attach the pane on every poll and reset the
-// terminal under whoever is typing.
+// A steady poll does not resync, or it would reset the terminal under whoever is typing.
 if (harness.resynced() !== 1) {
   fail("a steady-state poll scheduled another cursor resync, so a quiet board " +
     "would re-attach the pane on every poll. resync count is " + harness.resynced() + ".");
@@ -166,17 +150,15 @@ if (!tore) {
   fail("an attached card with no supervised match by bare id was NOT torn down. " +
     "The fix must not blind the poll to a card that really left.");
 }
-// A CARD THAT LEFT DOES NOT RESYNC. There is nothing to re-attach to, and the
-// resync is only for a card that is still here under a re-resolved id.
+// A card that left does not resync. There is nothing to re-attach to.
 if (harness.resynced() !== 2) {
   fail("a torn-down card scheduled a cursor resync, which would re-attach a pane " +
     "whose card is gone. resync count is " + harness.resynced() + ".");
 }
 
 // ── a torn card while an attach is in flight is left alone ───────────────────
-// The cached list drops `supervised` a beat before the single-card poll does.
-// Tearing the pane down on that lag is the OTHER way this loop was spun, and the
-// in-flight guard must survive the bare-id change.
+// The cached list drops `supervised` a beat before the single-card poll does, and the in-flight guard must hold through
+// that lag.
 harness.setTask({ id: "claude-room-e~03c2", supervised: true });
 harness.setInFlight("claude-room-e~03c2");
 // The list lags: the card is present bare but not yet supervised. Even so, an

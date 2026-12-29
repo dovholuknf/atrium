@@ -48,7 +48,7 @@ func openStore(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -170,7 +170,9 @@ func TestMachineAbsentThenPresentWithAllFields(t *testing.T) {
 	clk.set(t0.Add(10 * time.Second))
 	sm.Tick()
 	var got map[string]any
-	json.Unmarshal(sm.Bytes(), &got)
+	if err := json.Unmarshal(sm.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
 	m := got["machine"].(map[string]any)
 	for _, k := range []string{"cpu_pct", "cpu_series_pct", "mem_used_bytes", "mem_total_bytes", "mem_series_pct"} {
 		if _, ok := m[k]; !ok {
@@ -213,7 +215,9 @@ func TestMachineSeriesFollowsTheMinuteGrid(t *testing.T) {
 		sm.Tick()
 	}
 	var snap Snapshot
-	json.Unmarshal(sm.Bytes(), &snap)
+	if err := json.Unmarshal(sm.Bytes(), &snap); err != nil {
+		t.Fatal(err)
+	}
 	if snap.Tokens.SeriesEnd != "2026-09-29T19:07:00Z" {
 		t.Fatalf("series_end %s", snap.Tokens.SeriesEnd)
 	}
@@ -255,7 +259,9 @@ func TestMachineFailureKeepsValuesAndMarksStale(t *testing.T) {
 	clk.set(t0.Add(30 * time.Second))
 	sm.Tick()
 	var snap Snapshot
-	json.Unmarshal(sm.Bytes(), &snap)
+	if err := json.Unmarshal(sm.Bytes(), &snap); err != nil {
+		t.Fatal(err)
+	}
 	m := snap.Machine
 	if m == nil || m.CPUPct == nil || *m.CPUPct != 75 || m.MemTotal != 16<<30 {
 		t.Fatalf("machine lost its last good values: %+v", m)
@@ -267,7 +273,9 @@ func TestMachineFailureKeepsValuesAndMarksStale(t *testing.T) {
 	clk.set(t0.Add(40 * time.Second))
 	sm.Tick()
 	snap = Snapshot{}
-	json.Unmarshal(sm.Bytes(), &snap)
+	if err := json.Unmarshal(sm.Bytes(), &snap); err != nil {
+		t.Fatal(err)
+	}
 	if snap.Machine.StaleSince != "" {
 		t.Error("a good sample clears the stale mark")
 	}
@@ -279,7 +287,9 @@ func TestMachineNeverSampledIsAbsent(t *testing.T) {
 	sm := New(src)
 	sm.Tick()
 	var got map[string]any
-	json.Unmarshal(sm.Bytes(), &got)
+	if err := json.Unmarshal(sm.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := got["machine"]; ok {
 		t.Errorf("machine must be absent, got %v", got["machine"])
 	}
@@ -292,7 +302,9 @@ func TestMachineWithoutCPUKeepsMemory(t *testing.T) {
 	sm.Tick()
 	sm.Tick()
 	var got map[string]any
-	json.Unmarshal(sm.Bytes(), &got)
+	if err := json.Unmarshal(sm.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
 	m := got["machine"].(map[string]any)
 	if _, ok := m["cpu_pct"]; ok {
 		t.Error("cpu_pct must be absent where the platform has none")
@@ -506,7 +518,9 @@ func TestFailingSamplerKeepsLastGoodValuesAndMarksStale(t *testing.T) {
 	sm.Tick()
 
 	var snap Snapshot
-	json.Unmarshal(sm.Bytes(), &snap)
+	if err := json.Unmarshal(sm.Bytes(), &snap); err != nil {
+		t.Fatal(err)
+	}
 	if snap.Process == nil || snap.Process.RSSBytes != 777 {
 		t.Fatalf("process lost its last good values: %+v", snap.Process)
 	}
@@ -527,7 +541,9 @@ func TestFailingSamplerKeepsLastGoodValuesAndMarksStale(t *testing.T) {
 	clk.set(t0.Add(30 * time.Second))
 	sm.Tick()
 	snap = Snapshot{}
-	json.Unmarshal(sm.Bytes(), &snap)
+	if err := json.Unmarshal(sm.Bytes(), &snap); err != nil {
+		t.Fatal(err)
+	}
 	if snap.Process.StaleSince != "" {
 		t.Error("a good sample clears the stale mark")
 	}
@@ -540,7 +556,9 @@ func TestASectionNeverSampledIsAbsentNotZero(t *testing.T) {
 	sm.SampleDisk()
 	sm.Tick()
 	var got map[string]any
-	json.Unmarshal(sm.Bytes(), &got)
+	if err := json.Unmarshal(sm.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := got["disk"]; ok {
 		t.Errorf("disk must be absent, got %v", got["disk"])
 	}
@@ -549,11 +567,19 @@ func TestASectionNeverSampledIsAbsentNotZero(t *testing.T) {
 func TestWorktreesCountsKnownExistingCardWorktreesOnly(t *testing.T) {
 	root := t.TempDir()
 	a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
-	os.Mkdir(a, 0o755)
-	os.Mkdir(b, 0o755)
-	os.Mkdir(filepath.Join(root, "unknown"), 0o755) // on disk, no card knows it
+	if err := os.Mkdir(a, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "unknown"), 0o755); err != nil { // on disk, no card knows it
+		t.Fatal(err)
+	}
 	file := filepath.Join(root, "file")
-	os.WriteFile(file, nil, 0o644)
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	got := CountWorktrees([]string{a, a, b, filepath.Join(root, "gone"), file, ""})
 	if got != 2 {
 		t.Errorf("worktrees %d, want 2", got)

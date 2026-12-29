@@ -1,81 +1,73 @@
-# The toolchain for a room, run from THIS side over ssh: go, node, and on Windows a real git and pwsh 7.
+# The toolchain for a room, run from this side over ssh: go, node, and on Windows a real git and pwsh 7.
 #
 #   pwsh -File scripts\room-toolchain.ps1 m1mini -Check
 #   pwsh -File scripts\room-toolchain.ps1 user@host
 #   pwsh -File scripts\room-toolchain.ps1 user@host -Tools go,node -Prefix ~/tools
 #   pwsh -File scripts\room-toolchain.ps1 local -Check          # this machine, no ssh
-#   pwsh -File scripts\room-toolchain.ps1 user@host -Profile c -Check   # also the C toolchain, see C PROFILE below
+#   pwsh -File scripts\room-toolchain.ps1 user@host -Profile c -Check   # also the C toolchain, see C profile below
 #
-# A worker on a room needs go and node to build atrium and run go test, and on Windows a real Git for Windows and pwsh
-# 7 (the daemon tests run git and pwsh). This installs them into the REMOTE USER'S HOME. No admin, no sudo, no package
-# manager. Run it again and it changes only what is not already right.
+# This installs what a worker needs to build atrium and run its tests into the remote user's home. No admin, no sudo, no
+# package manager. Run it again and it changes only what is not already right.
 #
-# WHAT IT DOES, per tool
-#   1. Looks for a good-enough version THE WAY THE ROOM WILL SEE IT (see PATH below). If there is one the step is `ok`
+# What it does, per tool:
+#   1. Looks for a good-enough version the way the room will see it (see PATH below). If there is one the step is `ok`
 #      and nothing is installed or overwritten.
 #   2. Otherwise fetches the official archive on the remote, checks its sha256 against the publisher's own list, and
-#      unpacks it under -Prefix. The lists are read on THIS side, and the remote computes the hash it downloaded:
+#      unpacks it under -Prefix. The lists are read on this side, and the remote computes the hash it downloaded:
 #        go     https://go.dev/dl/?mode=json               (sha256 per file)
 #        node   https://nodejs.org/dist/<v>/SHASUMS256.txt
 #        git    the git-for-windows GitHub release: PortableGit-<v>-64-bit.7z.exe, its asset digest
 #        pwsh   the PowerShell GitHub release: PowerShell-<v>-win-<arch>.zip, its asset digest or hashes.sha256
 #   3. Records the directories to put in front of PATH, and puts that record where the room's start reads it.
 #
-# WHAT IS GOOD ENOUGH
+# What is good enough:
 #   go    >= what go.mod needs (read from the checkout this script is in), or -GoVersion when there is no go.mod
 #   node  the same major as -NodeVersion or newer
-#   git   Windows only: Git FOR WINDOWS (`git --version` says .windows.), 2.39 or newer. A Cygwin or MSYS git is not
-#         one, and breaks the daemon tests, so it counts as missing
+#   git   Windows only: Git for Windows (`git --version` says .windows.), 2.39 or newer. A Cygwin or MSYS git breaks the
+#         daemon tests, so it counts as missing
 #   pwsh  Windows only: the same major as -PwshVersion or newer
 #
-# WHERE THINGS GO. -Prefix, default ~/.local/share/atrium-tools, holds <prefix>/go, node, git (Windows), pwsh
-# (Windows). Versions are parameters, -GoVersion (default: what go.mod says, else 1.26.2), -NodeVersion v24.21.0,
-# -GitVersion 2.56.0, -PwshVersion 7.6.6. A directory that is already at the destination and is NOT a working install
-# is never replaced unless -Force is given.
+# -Prefix, default ~/.local/share/atrium-tools, holds <prefix>/go, node, git (Windows), pwsh (Windows). Versions are
+# parameters, -GoVersion (default: what go.mod says, else 1.26.2), -NodeVersion v24.21.0, -GitVersion 2.56.0,
+# -PwshVersion 7.6.6. A directory that is already at the destination and is not a working install is never replaced
+# unless -Force is given.
 #
-# PLAYWRIGHT. With node in -Tools, a last step puts @playwright/test (-PlaywrightVersion, default what package.json pins)
-# in <prefix>/playwright with npm, and its chromium in the user's ms-playwright cache, so the headless board units run on
-# every room instead of skipping. A rerun finds both and changes nothing. On Linux, chromium's missing OS libraries are
-# installed with install-deps when the user is root or has passwordless sudo, else a `playwright-deps warn` gives the
-# command. scripts/test-touched.sh finds <prefix>/playwright/node_modules itself. -NoPlaywright leaves the step out.
+# With node in -Tools, a last step puts @playwright/test (-PlaywrightVersion, default what package.json pins) in
+# <prefix>/playwright with npm, and its chromium in the user's ms-playwright cache. On Linux, chromium's missing OS
+# libraries are installed with install-deps when the user is root or has passwordless sudo, else a `playwright-deps
+# warn` gives the command. scripts/test-touched.sh finds <prefix>/playwright/node_modules itself.
+# -NoPlaywright leaves the step out.
 #
-# PATH. The room reads its PATH once, when it starts, so what this records only reaches a room that is STARTED after.
-# The record is ~/.atrium/toolchain/path.txt, one directory per line, and this script only ever ADDS to it. What the
+# PATH. The room reads its PATH once, when it starts, so what this records only reaches a room that is started after.
+# The record is ~/.atrium/toolchain/path.txt, one directory per line, and this script only ever adds to it. What the
 # room's start reads it through:
-#   macOS, Linux  ~/.atrium/toolchain/path.sh is written from the record, and ONE line is added to the login profile
+#   macOS, Linux  ~/.atrium/toolchain/path.sh is written from the record, and one line is added to the login profile
 #                 the room's login shell reads (zsh .zprofile, bash .bash_profile or .profile):
 #                     [ -r "$HOME/.atrium/toolchain/path.sh" ] && . "$HOME/.atrium/toolchain/path.sh" # added by atrium room-toolchain
-#                 The line is added once and never rewritten, path.sh carries the changes. A systemd USER unit reads
-#                 no profile. It gets the login shell's PATH from scripts/atrium-service.sh at INSTALL time, so run
-#                 this before `provision-room.ps1 -Autostart`, or rerun scripts/atrium-service.sh install afterwards.
-#   Windows       a user Path entry can never win: the machine Path comes first, and a machine Path with Cygwin on it
-#                 has a git and bash that break tests. So the user and machine Path are NOT touched. The room has to
-#                 be STARTED with the record in front, through ~\.atrium\toolchain\room-env.ps1, which this writes:
+#                 A systemd user unit reads no profile. It gets the login shell's PATH from scripts/atrium-service.sh at
+#                 install time, so run this before `provision-room.ps1 -Autostart`, or rerun scripts/atrium-service.sh
+#                 install afterwards.
+#   Windows       a user Path entry can never win, because the machine Path comes first. So the user and machine Path
+#                 are not touched, and the room has to be started with the record in front, through
+#                 ~\.atrium\toolchain\room-env.ps1, which this writes:
 #                     . (Join-Path $HOME '.atrium\toolchain\room-env.ps1')     # prepends the record to $env:Path
 #                     & $Bin room --detach
-#                 scripts/atrium-autostart.ps1 does that for its logon task when room-env.ps1 exists. The one-line
-#                 hook for provision-room.ps1's start step is in docs/changes/fabric-1-toolchain.md.
-#                 A SESSION'S Bash tool is a login bash (Cygwin's, on a room that has it), and that profile puts
-#                 Cygwin's git ahead of the record, which cannot read a C:/ worktree path, and sets TMP to Cygwin's own
-#                 /tmp. So a block in ~/.bash_profile, between `# >>> atrium toolchain` and `# <<< atrium toolchain <<<`,
-#                 puts the record first again and points TMP at the user's own Temp. A login bash reads only the first of
-#                 .bash_profile, .bash_login and .profile, so the block goes in whichever of them exists first, and a new
-#                 .bash_profile is made only when none does (a new one would hide an existing .profile). It is replaced
-#                 in place when this script changes it, and a session reads it at its start, so no room restart. The
-#                 block also sets TMP and TEMP to the user's Temp: Cygwin points them at its own /tmp, where a Windows
-#                 git cannot make a directory, and go test lives in TMP.
-# A room that is running already has the old PATH. This never restarts it. When the room answers on 7781 after a
-# change, a `restart warn` line says so.
+#                 scripts/atrium-autostart.ps1 does that for its logon task when room-env.ps1 exists.
+#                 A session's Bash tool is a login bash (Cygwin's, on a room that has it), whose profile puts Cygwin's
+#                 git ahead of the record and points TMP at its own /tmp, where a Windows git cannot make a directory.
+#                 So a block in ~/.bash_profile, between `# >>> atrium toolchain` and `# <<< atrium toolchain <<<`, puts
+#                 the record first again and points TMP and TEMP at the user's own Temp. A login bash reads only the
+#                 first of .bash_profile, .bash_login and .profile, so the block goes in whichever of them exists first.
+# This never restarts a running room. When the room answers on 7781 after a change, a `restart warn` line says so.
 #
-# -CHECK reports every step and writes nothing on the remote. It still asks the publishers, so a missing archive shows.
-# `local` as the target runs the SAME remote payloads on this machine, through a local `powershell -EncodedCommand` on
+# -Check reports every step and writes nothing on the remote. It still asks the publishers, so a missing archive shows.
+# `local` as the target runs the same remote payloads on this machine, through a local `powershell -EncodedCommand` on
 # Windows or `sh -s` elsewhere, instead of ssh.
 #
-# THE REMOTE runs plain `sh -s` on Unix (no pwsh needed) and Windows PowerShell 5.1 with -EncodedCommand on Windows,
-# gzipped inside it so the payload stays under the 7800 characters cmd.exe allows, the way provision-room.ps1 and
-# room-git.ps1 do.
+# The remote runs plain `sh -s` on Unix (no pwsh needed) and Windows PowerShell 5.1 with -EncodedCommand on Windows,
+# gzipped inside it so the payload stays under the 7800 characters cmd.exe allows.
 #
-# ONE LINE PER STEP, the same shape as provision-room.ps1, prefixed room-toolchain:
+# One line per step, prefixed room-toolchain:
 #
 #   room-toolchain <step> <status> <detail>
 #
@@ -84,72 +76,63 @@
 #
 # EXIT CODES
 #   0  done, or -Check finished (a tool that would be installed is a warn, not a failure)
-#   1  a local problem: bad arguments, or a publisher's list or asset could not be read
+#   1  a local problem: bad arguments, or a publisher's list or asset could not be read, or -RequireDedicatedAccount
+#      refused
 #   2  ssh could not reach the target, or its OS or arch is not one this covers
 #   3  an install step failed on the remote: download, unpack, or the result does not answer
 #   4  the sha256 of a download did not match the publisher's. Nothing was unpacked
 #   5  installed, but the PATH record could not be written, or the tool is still not reachable the way the room sees it
-#   6  the run finished and nothing failed, but a person has to do something (-Profile c only, see C PROFILE)
-# (-RequireDedicatedAccount, below, refuses with exit 1: this script has no class of its own for a refusal)
+#   6  the run finished and nothing failed, but a person has to do something (-Profile c only, see C profile). -Check
+#      never ends with 6
 #
-# C PROFILE. `-Profile c` (default none: with none every call behaves as it did before) adds what a room needs to build
-# openziti/ziti-sdk-c with MSYS2 mingw, vcpkg and CMake, all in the install and nothing by hand. The code is in
-# scripts/room-toolchain-c.ps1. It is opt-in per room, and the tools above are still installed as they were (git and pwsh
-# stay: git is Git for Windows, which the C steps need, so -Tools is widened to hold it). A room that only builds C
-# can say `-Tools git,pwsh` to leave go and node out. Steps, in the order they run (Windows):
+# C profile. `-Profile c` (default none) adds what a room needs to build openziti/ziti-sdk-c with MSYS2 mingw, vcpkg and
+# CMake. The code is in scripts/room-toolchain-c.ps1. The C steps need Git for Windows, so -Tools is widened to hold it.
+# A room that only builds C can say `-Tools git,pwsh` to leave go and node out. Steps, in the order they run (Windows):
 #   msys2          MSYS2 is looked for at -Msys2Dir (when given, that is the only place), then C:\msys64, <Prefix>\msys64 and
 #                  the directory above any mingw64\bin on the PATH record. One that is there is used as is and only its gaps
 #                  are filled. Otherwise the official base archive msys2-base-x86_64-<newest>.sfx.exe is fetched from
-#                  repo.msys2.org, checked against the sha256 the msys2/msys2-installer release of that date publishes (a
-#                  mismatch is exit 4 and nothing is unpacked) and unpacked to -Msys2Dir, default <Prefix>\msys64. A fresh
-#                  one gets the first start and `pacman -Syuu` twice. -Msys2Version 20260927 pins the date.
+#                  repo.msys2.org, checked against the sha256 the msys2/msys2-installer release of that date publishes
+#                  and unpacked to -Msys2Dir, default <Prefix>\msys64. A fresh one gets the first start and `pacman
+#                  -Syuu` twice. -Msys2Version 20260927 pins the date.
 #   gcc cmake ninja pkgconf openssl   mingw-w64-x86_64-toolchain, -cmake, -ninja, -openssl and -pkgconf, added with
-#                  `pacman -S --needed` when any of the five is missing. pkgconf is the package with mingw64\bin\pkg-config.exe
-#                  and openssl the one with libssl.a and include/openssl/ssl.h, which the preset below points at.
+#                  `pacman -S --needed` when any of the five is missing.
 #   msys2-acl      -RunnerAccounts (default claude, plus localai when that local user exists) get RX on the MSYS2 directory
-#                  when they cannot read it already. The user running pacman gets Modify ONLY while pacman runs and only when
-#                  it cannot write, and it is taken back after, to what it was. Never Everyone or Users. When icacls is
-#                  refused the step is NEEDS-HUMAN and prints the command for an admin.
-#   path           mingw64\bin is added to the PATH record, after Git for Windows. NOT usr\bin: MSYS2's own git and bash must
-#                  not shadow Git for Windows. The record is per user, so for another runner account run this as that user
-#                  too (the step says so). The user and machine Path are not touched.
+#                  when they cannot read it already. The user running pacman gets Modify only while pacman runs and only
+#                  when it cannot write. Never Everyone or Users. When icacls is refused the step is needs-human and
+#                  prints the command for an admin.
+#   path           mingw64\bin is added to the PATH record, after Git for Windows. Not usr\bin: MSYS2's own git and bash
+#                  must not shadow Git for Windows. The record is per user, so for another runner account run this as
+#                  that user too.
 #   git-identity   user.name and user.email come only from -GitUserName and -GitUserEmail, never invented and never copied.
-#                  A given one that differs from the global config is set (-Check says would set), and a set that does not take is
-#                  NEEDS-HUMAN, never ok. Ones not given and already in the config are left alone. Missing and not given is NEEDS-HUMAN with the commands.
-#   git-credential Git Credential Manager (it ships in the PortableGit this installs) is the helper NAME, set with
-#                  `credential.helper manager` when no config has it. This script never takes, stores or prints a token. It
-#                  checks access with `git ls-remote` (no prompt, 45 s) on https://github.com/openziti/ziti-sdk-c.git and, when
-#                  -CheckRepo owner/repo or an https URL is given, on that too. When access is missing it is NEEDS-HUMAN with
-#                  the one command a person runs once, in an interactive session as the room's user (not ssh).
-#                  -GitHubOwners (default dovholuknf,openziti) are the accounts -CheckRepo may name.
+#                  A given one that differs from the global config is set. Missing and not given is needs-human with the
+#                  commands.
+#   git-credential Git Credential Manager is set with `credential.helper manager` when no config has a helper. This
+#                  script never takes, stores or prints a token. It checks access with `git ls-remote` (no prompt, 45 s)
+#                  on https://github.com/openziti/ziti-sdk-c.git and, when -CheckRepo owner/repo or an https URL is
+#                  given, on that too. When access is missing it is needs-human with the one command a person runs once,
+#                  in an interactive session as the room's user (not ssh). -GitHubOwners (default dovholuknf,openziti)
+#                  are the accounts -CheckRepo may name.
 #   vcpkg          `git clone https://github.com/microsoft/vcpkg` to -VcpkgDir (default <home>\vcpkg), then
 #                  `bootstrap-vcpkg.bat -disableMetrics`, then `vcpkg version` and the x64-mingw-static triplet file are checked.
 #   triplet        triplets\community\x64-mingw-static.cmake is there
 #   sdk-checkout   -SdkDir (default <home>\git\github\openziti\ziti-sdk-c) is cloned from github.com/openziti/ziti-sdk-c when
 #                  absent. A git checkout there is left alone (branch and clean or dirty are reported). A directory that is
-#                  not a git checkout is never replaced: the step fails with the path. Submodules are initialised if it has any.
-#   cmake-preset   CMakeUserPresets.json in the checkout root with the hidden `mingw-vcpkg-base` (inherits ci-windows-x64-mingw,
-#                  host and target triplet x64-mingw-static, VCPKG_ROOT, the MSYS2 openssl and pkg-config, mingw64\bin first on
-#                  PATH, Debug), `cwdming` (binaryDir build/cwdming) and `cwdming-with-tests`. Presets already in the file are
-#                  never changed, missing ones are added and the rest of the file is kept. A file that is not valid JSON is left
-#                  alone and is NEEDS-HUMAN. -VcpkgBinaryCache dir (default none) sets VCPKG_BINARY_SOURCES.
+#                  not a git checkout fails the step. Submodules are initialised if it has any.
+#   cmake-preset   CMakeUserPresets.json in the checkout root with `mingw-vcpkg-base`, `cwdming` and
+#                  `cwdming-with-tests` (Get-CwdmingPresets). Presets already in the file are never changed, and missing
+#                  ones are added. A file that is not valid JSON is left alone and is needs-human. -VcpkgBinaryCache dir
+#                  (default none) sets VCPKG_BINARY_SOURCES.
 # -Check with the profile prints one line per step above with the path and version, or MISSING and what a run would do, and
-# writes nothing (the git credential check still asks github.com). On macOS and Linux the profile only reports cc, gcc, clang,
-# cmake, ninja, git, the vcpkg directory and the checkout, and a run installs nothing for it.
+# writes nothing. On macOS and Linux the profile only reports what is there, and a run installs nothing for it.
 # A step that needs a person is `needs-human`, and the run ends with a block, one command per line:
 #   room-toolchain needs-human <command>
-# EXIT CODE 6 is that: the run finished and nothing failed, but an admin, an interactive login or a git identity is needed. It
-# is used only when none of 1..5 applies. -Check never ends with 6.
 #
-# THE ACCOUNT. Right after the ssh step, `account` says who the room will run as (the ssh login) when that is an
-# administrator (Windows: an elevated token, Administrators, Domain Admins. macOS and Linux: root, admin, sudo or wheel,
-# or passwordless sudo) or the operator's own everyday account (best effort: -OperatorAccount, or the login that runs
-# this script on this same machine). It is a `warn` that names the reason and docs/room-accounts.md, and the run goes
-# on. -IAcceptRunningAsMe turns the warn into an `ok accepted by the operator` that still names the reason.
-# -RequireDedicatedAccount makes it a `fail` and exit 1, and so does a probe that cannot tell. Read only, so -Check is
-# the same. The code is in scripts/room-account.ps1.
+# The account. Right after the ssh step, `account` says who the room will run as (the ssh login) when that is an
+# administrator or the operator's own everyday account. It is a `warn` that names the reason and docs/room-accounts.md.
+# -IAcceptRunningAsMe turns it into an `ok accepted by the operator`. -RequireDedicatedAccount makes it a `fail` and
+# exit 1, and so does a probe that cannot tell. The code is in scripts/room-account.ps1.
 #
-# SCOPE. Windows x64 and arm64, macOS arm64 and x86_64, Linux x86_64 and aarch64.
+# Covers Windows x64 and arm64, macOS arm64 and x86_64, Linux x86_64 and aarch64.
 
 param(
     # The ssh destination, or `local` for this machine.
@@ -190,7 +173,7 @@ param(
     [string] $VcpkgBinaryCache,
     # A test hook: print the encoded size of every Windows payload and exit.
     [switch] $PayloadSizes,
-    # THE ACCOUNT, see above. Accounts that are the operator's own, name or DOMAIN\name or name@host.
+    # Accounts that are the operator's own, name or DOMAIN\name or name@host.
     [string[]] $OperatorAccount = @(),
     [switch] $IAcceptRunningAsMe,
     [switch] $RequireDedicatedAccount
@@ -300,8 +283,8 @@ function Invoke-Remote {
 
 # ── the payloads ────────────────────────────────────────────────────────────
 #
-# One script per OS, and an $Act that says which part runs. Every result is a key=value line. What is good enough is
-# decided on THIS side, so the payloads only report what they find.
+# One script per OS, and an $Act that says which part runs. Every result is a key=value line, and this side decides what
+# is good enough.
 
 # Windows. The room's view of PATH is the record, then the machine Path, then the user Path: what the room's start
 # builds. Version probes run with that PATH too, because git finds its children on it.
@@ -506,7 +489,7 @@ function Get-Payload {
     if ($script:remoteOS -eq 'windows') {
         $head = ($vars.Keys | Sort-Object | ForEach-Object { "`$$_ = $(Quote-Ps "$($vars[$_])")" }) -join "`n"
         $head = $head -replace '\$Force = ''1''', '$Force = $true' -replace '\$Force = ''0''', '$Force = $false'
-        # ONLY THE SECTION FOR THIS ACT, to keep the payload short. Sections start at a #@name line.
+        # Only the section for this act, to keep the payload short. Sections start at a #@name line.
         $parts = [regex]::Split($winPayload, '(?m)^#@(\w+)\r?\n')
         $common = $parts[0]; $sec = ''
         for ($i = 1; $i -lt $parts.Count; $i += 2) { if ($parts[$i] -eq $act) { $sec = $parts[$i + 1] } }
@@ -529,7 +512,7 @@ if ($PayloadSizes) {
     exit 0
 }
 
-# ── the account the room runs as, see THE ACCOUNT ───────────────────────────
+# ── the account the room runs as ────────────────────────────────────────────
 
 function Invoke-AccountStep {
     $r = Invoke-AccountProbe $script:remoteOS $Ssh $sshBase $Target $isLocal

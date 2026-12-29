@@ -1,12 +1,7 @@
-// Package testguard keeps a test from reaching a live atrium. Called from a
-// package's TestMain, before any test runs.
+// Package testguard keeps a test from reaching a live atrium. Called from a package's TestMain, before any test runs.
 //
-// A test process inherits the shell it was started from, and on a machine
-// running atrium that shell is usually inside a room: ATRIUM_LOCATION,
-// ATRIUM_TASK_ID, ATRIUM_AGENT_NAME and the rest point at the live daemon. A
-// test that spawned anything, or asked where atrium is, found the live room and
-// wrote to it. On 2026-09-30 that put a test's cards on the live board.
-// Per-test care failed twice. This does it once, for the whole process.
+// A test inherits its shell's environment. Inside a room that holds ATRIUM_LOCATION and others that point at the live
+// daemon, and a test would write to it.
 package testguard
 
 import (
@@ -20,11 +15,9 @@ import (
 	"sync"
 )
 
-// Scrub removes every ATRIUM_* variable from this process's environment and
-// points ATRIUM_LOCATION at a file that does not exist, so nothing asks the
-// machine's shared address file where atrium is. A test that needs a variable
-// sets it itself with t.Setenv. It returns the directory it made, for the
-// caller to remove when the tests are done.
+// Scrub removes every ATRIUM_* variable from this process's environment and points ATRIUM_LOCATION at a file that does
+// not exist. A test that needs a variable sets it itself with t.Setenv. It returns the directory it made, for the
+// caller to remove.
 func Scrub() string {
 	if parent := os.Getenv(marker); parent != "" {
 		if WholeRun(os.Args[1:]) {
@@ -139,15 +132,13 @@ func Home(dir string) {
 	}
 }
 
-// Git makes every git a test runs ignore the operator's git setup: their global and system config, and with it a
-// core.hooksPath whose hooks read /dev/tty or refuse unsigned commits, a gpgsign they have turned on, and an
-// identity they have or have not set. Called from a package's TestMain, before any test runs. Scrub calls it, so a
-// package that scrubs has it. It works under under, or in a directory of its own when that is empty, and returns
-// the directory it made, for the caller to remove.
+// Git makes every git a test runs ignore the operator's config, hooks, signing and identity. Called from a package's
+// TestMain, before any test runs. Scrub calls it. It works under under, or in a directory of its own when that is
+// empty, and returns the directory it made, for the caller to remove.
 //
 // The config is reached two ways. GIT_CONFIG_GLOBAL and GIT_CONFIG_NOSYSTEM cover a git started with os.Environ().
-// gitsync.CleanEnv drops every GIT_* variable, so a git started through it finds the same config as the HOME,
-// USERPROFILE and XDG_CONFIG_HOME this points at a home holding it as .gitconfig.
+// gitsync.CleanEnv drops every GIT_* variable, so a git started through it finds the same config through HOME,
+// USERPROFILE and XDG_CONFIG_HOME.
 func Git(under string) string {
 	// A CHILD OF A GUARDED TEST inherits all of this already.
 	if os.Getenv(gitMarker) == "1" {

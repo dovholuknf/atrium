@@ -205,6 +205,11 @@ func BackTo(v string) string {
 	if !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || strings.HasPrefix(v, "/\\") {
 		return "/"
 	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < 0x20 || v[i] == 0x7f {
+			return "/"
+		}
+	}
 	return v
 }
 
@@ -238,7 +243,11 @@ func RedirectFor(cfg AuthConfig, r *http.Request) string {
 // provider up leaves the board exactly as it was rather than locking it.
 func (d *Guard) AuthGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cfg := d.AuthConfig()
+		cfg, err := d.readAuthConfig()
+		if err != nil {
+			http.Error(w, "this board cannot read its sign-in setting", http.StatusServiceUnavailable)
+			return
+		}
 		if !cfg.Enabled {
 			next.ServeHTTP(w, r)
 			return
@@ -473,11 +482,15 @@ func (d *Guard) ClaimsOf(ctx context.Context, disc *Discovery, cfg AuthConfig, r
 			return nil, fmt.Errorf("the token was signed with a key the provider does not publish")
 		}
 		return k, nil
-	}, jwt.WithIssuer(strings.TrimRight(cfg.Issuer, "/")),
+	},
 		jwt.WithAudience(cfg.ClientID),
 		jwt.WithExpirationRequired())
 	if err != nil {
 		return "", "", fmt.Errorf("that sign-in could not be verified: %w", err)
+	}
+	iss, _ := claims["iss"].(string)
+	if strings.TrimSuffix(iss, "/") != strings.TrimSuffix(cfg.Issuer, "/") {
+		return "", "", fmt.Errorf("that sign-in could not be verified: %w", jwt.ErrTokenInvalidIssuer)
 	}
 	sub, _ := claims["sub"].(string)
 	mail, _ := claims["email"].(string)

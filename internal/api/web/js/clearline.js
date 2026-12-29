@@ -1,20 +1,6 @@
-// ── a cleared context leaves a line ──────────────────────────────────────────
-//
-// The room writes OSC 7777;atrium-clear into the stream when `/clear` is typed (see `clearMarkOSC`, internal/daemon/
-// screen.go), and the OSC handler in openTerm pushes the visible page into scrollback. This draws "context cleared" and
-// the local time at that seam, between the kept page and the new screen.
-//
-// NOTHING IS WRITTEN INTO THE BUFFER. Like the new-since divider (js/lastread.js) it is an xterm marker with a
-// decoration over it, so the live view and a replay hold the same rows, the cursor rows the runner relies on do not
-// move, and copy and select return the same text around it. The marker follows its line through scrolling and
-// resizes, and is disposed when scrollback trimming takes the line.
-//
-// ONE PER CLEAR. A reattach resets the terminal and replays the same bytes, so the handler draws them again: reset
-// disposes what is there first, and a second mark at a row that already has one is ignored.
-//
-// THE TIME is the moment the mark was parsed, but only for a mark that arrived live. A replay's marks are old and the
-// bytes do not carry when, so a mark parsed while a replay is landing says "context cleared" and nothing else. A
-// terminal counts as live once its writes have been quiet for CL_QUIET after it was built or reset.
+// A cleared context leaves a line. The room writes OSC 7777;atrium-clear into the stream when `/clear` is typed (see
+// `clearMarkOSC`, internal/daemon/screen.go). The OSC handler in openTerm pushes the visible page into scrollback, and
+// this draws "context cleared" there.
 
 const CL_QUIET = 300;
 

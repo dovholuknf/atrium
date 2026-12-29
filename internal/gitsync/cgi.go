@@ -187,7 +187,7 @@ func (h *cgiHandler) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	if hook := h.started; hook != nil {
 		hook(cmd)
 	}
-	defer cmd.Wait()
+	defer func() { _ = cmd.Wait() }()
 	defer stdout.Close()
 
 	body := bufio.NewReaderSize(stdout, 1024)
@@ -263,6 +263,6 @@ func (h *cgiHandler) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	if _, err := io.Copy(rw, body); err != nil {
 		log.Printf("cgi: copy error: %v", err)
 		// The client went away, or the child died. Either way the deferred Wait must not hang on it.
-		cmd.Process.Kill()
+		_ = cmd.Process.Kill()
 	}
 }

@@ -8,12 +8,8 @@ import (
 	"strings"
 )
 
-// Picking a directory to launch a runner in.
-//
-// A server side browse rather than the browser's own picker, because they
-// browse different machines. `showDirectoryPicker` reads the filesystem of
-// whatever runs the browser, so a board open on a phone would offer the phone's
-// folders. The daemon is what has to open the directory, so it lists them.
+// Picking a directory to launch a runner in. The daemon lists it, because the browser's own picker reads the browser's
+// machine.
 
 // browseEntry is one directory.
 type browseEntry struct {
@@ -45,15 +41,10 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// CONTAINED, not cleaned. `filepath.Clean` collapses `..` as text and knows
-	// nothing about symlinks, so it was never a containment check and
-	// `internal/safepath` exists because nothing here answered the question.
-	// See browseroots.go for why the picker is bounded at all.
+	// Contained, not only cleaned: `filepath.Clean` knows nothing about symlinks.
 	dir, ok := insideARoot(roots, filepath.Clean(raw))
 	if !ok {
-		// The same answer for outside, missing and unreadable. Distinguishing
-		// them makes this an oracle for what is on the machine, which is most
-		// of what an unbounded lister was giving away in the first place.
+		// The same answer for outside, missing and unreadable, so this is no oracle for what is on the machine.
 		refuse(errOutsideRoots)
 		return
 	}
@@ -64,9 +55,7 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !info.IsDir() {
-		// The parent of a file is checked again rather than assumed: a root
-		// can BE a file's directory, and stepping up from a root's own child
-		// must not step outside it.
+		// Checked again: stepping up from a root's own child must not step outside it.
 		up, ok := insideARoot(roots, filepath.Dir(dir))
 		if !ok {
 			refuse(errOutsideRoots)
@@ -106,9 +95,7 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 		return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
 	})
 
-	// Up, as far as the roots allow. At the top of a root, `up` is the root
-	// list rather than the filesystem's parent, which is the directory the
-	// picker is not allowed to see.
+	// At the top of a root, `up` is the root list, not the filesystem's parent.
 	parent := ""
 	if p := filepath.Dir(dir); !eqPath(p, dir) {
 		if real, ok := insideARoot(roots, p); ok {

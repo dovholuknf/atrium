@@ -1,13 +1,11 @@
-# MinGit for a Windows room that has no git, dot-sourced by room-git.ps1 and scripts/test-room-mingit.ps1. It holds
+# PortableGit for a Windows room that has no git, dot-sourced by room-git.ps1 and scripts/test-room-mingit.ps1. It holds
 # functions and runs nothing when it is dot-sourced.
 #
-# WHY PORTABLEGIT, NOT MINGIT. A bare Windows room has no winget and no admin over ssh, so `winget install Git.Git`
-# cannot run. Git for Windows publishes PortableGit for this: a self-extracting archive that unpacks into the user's home,
-# and its cmd folder goes on the USER Path. MinGit is smaller but leaves out `git http-backend`, which the room's git route
-# runs, so a room on MinGit cannot serve a collect. (The functions below keep their MinGit names.) Nothing is pinned silently: the latest release is asked for, or the one `-GitVersion` names, and the zip is
-# checked against the SHA256 the release itself publishes (the table in its body, else the asset's own digest). A zip
-# that does not match is never unpacked. macOS and Linux are not here: they need sudo or xcode-select, so room-git.ps1
-# prints the command for those.
+# A bare Windows room has no winget and no admin over ssh. PortableGit is a self-extracting archive that unpacks into
+# the user's home, and its cmd folder goes on the user Path. Not MinGit, whatever the function names say, because it
+# leaves out `git http-backend`, which the room's git route runs. The release is the latest, or the one `-GitVersion`
+# names, and an archive that does not match the SHA256 the release publishes is never unpacked. macOS and Linux need
+# sudo or xcode-select, so room-git.ps1 prints the command for those.
 
 # Where on the remote it goes, relative to the home: ~\.local\git, with ~\.local\git\cmd on the user Path.
 $script:MinGitHome = '.local\git'
@@ -79,10 +77,10 @@ function Get-MinGitRelease {
     [pscustomobject]@{ Tag = $rel.tag_name; Version = $full; Name = $asset.name; Url = $asset.browser_download_url; Sha256 = $sha; Source = $source }
 }
 
-# Get-MinGitInstallScript is the Windows PowerShell that runs ON THE REMOTE once the zip is there. It checks the archive's
-# SHA256 again (so one damaged in the copy is caught), unpacks it beside the final folder and moves it into place, and
-# puts its cmd folder first on the USER Path. Ends with `git=<git --version>`, or `err=<why>` and a nonzero exit. A rerun
-# with the folder already there unpacks nothing and only makes sure the Path is right.
+# Get-MinGitInstallScript is the Windows PowerShell that runs on the remote once the zip is there. It checks the
+# archive's SHA256 again, unpacks it beside the final folder and moves it into place, and puts its cmd folder first on
+# the user Path. Ends with `git=<git --version>`, or `err=<why>` and a nonzero exit. A rerun with the folder already
+# there only makes sure the Path is right.
 function Get-MinGitInstallScript {
     param([string] $zipRel, [string] $sha256, [string] $homeRel = $script:MinGitHome)
     $q = { param($s) "'" + ($s -replace "'", "''") + "'" }

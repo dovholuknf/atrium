@@ -11,10 +11,9 @@ const { fail } = require("../lib/results.js");
 const { attachRetry, landContext } = require("../lib/helpers.js");
 
 // ── the pulls view ───────────────────────────────────────
-// /v1/prs is mocked in the page (nothing real behind it), the event stream is the harness's real one.
-// One card's menu, read or pressed: the `...` opens #cardmenu, whose rows are sentences.
-// Scrolled into view and settled first: a scroll after the press closes the menu, as it should. Toasts are cleared before
-// each press because one over the button swallows the click.
+// /v1/prs is mocked in the page, and the event stream is the harness's real one.
+// pullMenuOpen reads or presses one card's menu. The row is scrolled into view and settled first, because a scroll
+// after the press closes the menu. Toasts are cleared, because one over the button swallows the click.
 const pullMenuOpen = async (p, id) => {
   const sel = '#pulls-list .pull[data-id="' + id + '"] button[data-act="menu"]';
   await p.evaluate(s => { const b = document.querySelector(s); if (b) b.scrollIntoView({ block: "center" }); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, sel);
@@ -450,9 +449,8 @@ async function pullsPanelStageSection(browser, base) {
 }
 
 // ── the pulls page: verdict, groups, one primary, phone ───────────────
-// The pulls redesign over rows shaped like the live /v1/prs. The walker's card is stood in for by
-// replacing pullCard in the page, so a task poll cannot move it. PGSHOT=/dir writes the pictures
-// (loaded, empty, loading and menu, at 1280 and 390).
+// Rows shaped like the live /v1/prs. pullCard is replaced in the page to stand in for the walker's card, so a task poll
+// cannot move it. PGSHOT=/dir writes the pictures (loaded, empty, loading and menu, at 1280 and 390).
 async function pullsPageSection(browser, base) {
   const errors = [];
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -865,7 +863,7 @@ async function pullsDrawerSection(browser, base) {
   const entry = { name: "01-med-b.go-L7.txt", dir: false, mtime: "2026-10-01T09:00:00Z", size: 10 };
   await ctx.route(/\/v1\/tasks\/land-pw4\/files\/list/, route => json(route, 200, { entries: [entry] }));
   await ctx.route(/\/v1\/tasks\/land-pw4\/files\/text/, route => json(route, 200, { text: st.f.pr_x[0].text, hash: "h", eol: "\n" }));
-  // The walk reads the head tree's copy of a finding's file under src/ for its context lines (u-008), so only other reads count.
+  // The walk reads the head tree's copy of a finding's file under src/ for its context lines, so only other reads count.
   await ctx.route(/\/v1\/tasks\/land-pw5\/diff/, route => json(route, 200, { branch: "feat", base: "origin/main", mode: "branch", modes: { branch: 1 },
     diff: "diff --git a/x.go b/x.go\n--- a/x.go\n+++ b/x.go\n@@ -1,1 +1,2 @@\n a\n+b\n" }));
   await ctx.route(/\/v1\/tasks\/land-pw[12]\/files\//, async route => { if (!/[?&]path=src%2F/.test(route.request().url())) st.files++; return json(route, 404, { error: "no files here" }); });
@@ -1186,9 +1184,9 @@ async function pullsPasteOpeningSection(browser, base) {
 }
 
 // ── a live run says what it is doing ─────────────────────
-// A fetching or running row carries the tail of run.log, and the board draws the last lines with the seconds of the one the
-// run is on. An event moves them without a read, and a run that ends takes them away. PLSHOT=/dir writes the picture and
-// PLBEFORE=1 draws the rows without the steps, as the board did before them.
+// A fetching or running row carries the tail of run.log, and the board draws the last lines with the seconds of the
+// current one. An event moves them without a read, and a run that ends takes them away. PLSHOT=/dir writes the picture
+// and PLBEFORE=1 draws the rows without the steps.
 async function pullsLiveStepsSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const errors = [];

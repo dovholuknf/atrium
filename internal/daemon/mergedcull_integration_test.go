@@ -526,7 +526,7 @@ func TestAWorkCardIsExitedWhenItsBranchMergesWithTheGraceOff(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	r := newCullRepo(t, true)
 	task := launchedMerged(t, d, r, store.LifetimeWork)
@@ -559,7 +559,7 @@ func TestAKeptCardIsNotExitedWhenItsBranchMerges(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	r := newCullRepo(t, true)
 	task := launchedMerged(t, d, r, "")
@@ -588,7 +588,7 @@ func TestAWorkCardWhoseBranchIsNotMergedKeepsRunning(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	r := newCullRepo(t, false)
 	task := launchedMerged(t, d, r, store.LifetimeWork)

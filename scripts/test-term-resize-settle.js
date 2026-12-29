@@ -1,13 +1,8 @@
-// A window drag must send the runner ONE resize, at the size it settled on.
+// A window drag must send the runner one resize, at the size it settled on, because Claude Code redraws its whole
+// conversation into the scrollback on every resize.
 //
-// THE BUG. Claude Code redraws its whole conversation on every resize and never
-// clears the scrollback first. A drag fires a fit per step, and each one sent a
-// resize, so one drag left one full transcript copy in the scrollback per step.
-// The operator's terminal held one message 87 times after a single drag.
-//
-// THE FIX, exercised here against the real code. `sendResizeSettled` waits for
-// the size to hold still before `sendResize` sends the frame, and the attach's
-// own immediate `sendResize` cancels anything pending.
+// `sendResizeSettled` waits for the size to hold still before `sendResize` sends the frame, and the attach's own
+// immediate `sendResize` cancels anything pending.
 const { boardScript } = require("./board-source.js");
 
 let bad = 0;
@@ -109,9 +104,8 @@ if (harness.sent.length !== 0) {
 
 // ── a window narrower than the pty draws the pty's width and scrolls ────────
 //
-// The pty follows the widest viewer. This window can show 80 columns, the pty
-// is 150, so xterm draws 150, the pane scrolls sideways, and the resize this
-// window sends still says 80, or the pty could never narrow again.
+// The pty follows the widest viewer. This window can show 80 columns and the pty is 150, so xterm draws 150, the pane
+// scrolls sideways, and the resize this window sends still says 80, or the pty could never narrow again.
 const wideSrc = lift("function fitTerm(", "\n}") + "\n" +
   lift("function ptyRowsFor(", "\n}") + "\n" +
   lift("function rowsInPane(", "\n}") + "\n" +
@@ -184,9 +178,8 @@ if (wide.term.cols !== 200 || wide.wide() || wide.xtermEl.style.width !== "") {
 
 // ── a pane under the width floor sends the floor and scrolls sideways ───────
 //
-// A runner's terminal never goes under the floor. A pane that fits 80 columns
-// under a 120 floor draws 120, scrolls sideways, tells the room 120, and raises
-// the first-time notice.
+// A pane that fits 80 columns under a 120 floor draws 120, scrolls sideways, tells the room 120, and raises the
+// first-time notice.
 wide.sent.length = 0;
 wide.setPty(0);
 wide.setFloor(120);
@@ -214,12 +207,9 @@ if (wide.term.cols !== 80 || wide.wide() || wide.sent[0].cols !== 80) {
 
 // ── a window taller than the pty draws the pty's rows ───────────────────────
 //
-// Rows follow the shortest viewer. ConPTY places every row absolutely and
-// scrolls with a newline on the pty's last row, so a grid one row taller misses
-// that scroll and every later row lands one above: the typed text is drawn on
-// the rule over claude's input box. This window fits 31 rows, the pty is 30, so
-// xterm draws 30, and the resize it sends still says 31, or the pty could never
-// grow back when the short viewer leaves.
+// ConPTY scrolls with a newline on the pty's last row, so a grid one row taller misses that scroll and every later row
+// lands one above. This window fits 31 rows and the pty is 30, so xterm draws 30, and the resize it sends still says
+// 31, or the pty could never grow back.
 wide.sent.length = 0;
 wide.setPty(0);
 wide.propose(120, 31);
@@ -248,7 +238,7 @@ wide.applyPtySize();
 if (wide.term.rows !== 31) {
   fail("a pty that grew back did not give the window its rows back. rows " + wide.term.rows + ".");
 }
-// A window shorter than the pty draws the pty's rows and clips them (t-003c): rows follow the TALLEST viewer.
+// A window shorter than the pty draws the pty's rows and clips them: rows follow the TALLEST viewer.
 wide.setPtyRows(40);
 wide.propose(120, 25);
 wide.fitTerm();
@@ -270,8 +260,7 @@ if (wide.tall() || wide.term.rows !== 20) fail("a pty shorter than the window sw
 
 // ── a row of only spaces is not content to the clip ─────────────────────────
 //
-// Claude pads rows with literal spaces, which xterm keeps as cells. A 60 row grid whose last row is spaces scrolled the
-// clip to the bottom and left the frame mid-pane over a blank band.
+// Claude pads rows with literal spaces, which xterm keeps as cells. They must not scroll the clip to the bottom.
 const clip = new Function(`
   const classes = new Set(["tall"]);
   const host = { scrollTop: 0, clientHeight: 400, classList: { contains: c => classes.has(c) } };

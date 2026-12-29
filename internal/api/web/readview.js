@@ -1,9 +1,8 @@
 // The read views' text size and width, shared by read.html, share.html and a card's .md page, under the same keys. Share
 // publicly is read.html's and every page a card's /files/ link draws.
 
-// TEXT SIZE, for the document only. Browser zoom is per origin, so zooming this page zooms the board too. This
-// sets a CSS variable instead and keeps the number under a key of its own, which every read tab shares and the
-// board never reads.
+// Text size, for the document only, because browser zoom is per origin and would zoom the board too. A CSS variable,
+// kept under a key that only the read tabs share.
 const READ_FONT_KEY = "atrium.readfont";
 const READ_FONT_DEFAULT = 15;
 const READ_FONT_MIN = 9;
@@ -354,7 +353,7 @@ if (document.body && document.body.dataset.source === "page" && document.getElem
 
 // A link clicked inside a preview frame reaches the server with no marker, so the wrapper it draws re-asks for the bare page.
 // A page that cannot be bare, a markdown file, keeps its wrapper and hides the header instead of asking again.
-if (document.body && document.body.dataset.source === "page" && document.getElementById("share-grp") && window.self !== window.top) {
+if (document.body && document.body.dataset.source === "page" && window.self !== window.top) {
   const u = new URL(location.href);
   if (u.searchParams.get("__frame") === "1") {
     const h = document.querySelector("body > header");

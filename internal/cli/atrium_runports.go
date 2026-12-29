@@ -29,9 +29,8 @@ type portProbes struct {
 	atrium func(port int) bool
 }
 
-// pickRunBlock is the block to bind, the recorded one first so a joined room's link still matches. running is true
-// when the recorded board is this hub already up. roomUp leaves the room's ports out, since that room keeps its own.
-// note is the one line for a move, "" when the first block is free.
+// pickRunBlock is the block to bind, the recorded one first so a joined room's link still matches. running is true when
+// that is this hub already up. roomUp leaves the room's ports out. note is the one line for a move.
 func pickRunBlock(recorded runBlock, roomUp bool, p portProbes) (blk runBlock, running bool, note string, err error) {
 	if recorded.board > 0 && !p.free(recorded.board) && p.atrium(recorded.board) {
 		return recorded, true, "", nil
@@ -113,7 +112,7 @@ func loopbackFree(port int) bool {
 	if err != nil {
 		return false
 	}
-	ln.Close()
+	_ = ln.Close()
 	return true
 }
 

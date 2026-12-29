@@ -9,36 +9,17 @@ import (
 	"strings"
 )
 
-// A picture on a card, for the desktop notification it sends.
-//
-// A glyph covers most of it and is still the default: one character is drawn
-// to a canvas, needs no storage, and cannot be anything but a picture. This is
-// the other half, for a project that has a logo.
-//
-// **Stored beside the database rather than in it.** A card is a row somebody
-// reads in a terminal, and a base64 image in a text column makes every query
-// that touches it worse for one feature. The file is the truth; the card holds
-// only the name.
-//
-// SVG is accepted and served with a policy that neutralises it. An SVG is a
-// document, not an image: it can carry script, and served same-origin from the
-// board's own port a navigation to it would run in the board's context. The
-// headers below are the documented answer, and they are why this is not just
-// `http.ServeFile`.
+// A picture on a card, for its desktop notification. Stored beside the database, and the card holds only the name. An
+// SVG can carry script, so it is served with headers that neutralise it.
 
 // maxIconBytes is what will be stored. Generous for a logo and far under what
 // a notification will do anything useful with.
 const maxIconBytes = 512 << 10
 
-// IconDir is where card icons live. Set by the daemon, which knows where the
-// rest of atrium's state is. Empty disables upload entirely rather than
-// guessing at a directory.
+// IconDir is where card icons live. Set by the daemon. Empty disables upload.
 var IconDir string
 
-// iconTypes maps what a file starts with to what it is.
-//
-// Sniffed rather than trusted. The filename and the multipart content type
-// both come from the browser, and neither is evidence.
+// iconTypes maps what a file starts with to what it is. The filename and content type from the browser are no evidence.
 var iconTypes = []struct {
 	magic []byte
 	ext   string
@@ -57,9 +38,7 @@ func sniffIcon(b []byte) (string, string, bool) {
 			return t.ext, t.mime, true
 		}
 	}
-	// SVG has no magic number. A leading `<` plus the word somewhere near the
-	// front is as much as anybody gets, and it is enough: the serving side
-	// treats it as hostile regardless.
+	// SVG has no magic number. A loose match is enough: the serving side treats it as hostile regardless.
 	head := strings.ToLower(string(b[:min(len(b), 1024)]))
 	if strings.Contains(head, "<svg") {
 		return ".svg", "image/svg+xml", true
@@ -83,7 +62,7 @@ func (s *Server) putIcon(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("no file"))
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	// One byte over the limit is read on purpose, so the difference between
 	// "exactly at the cap" and "too large" is knowable.
@@ -108,18 +87,14 @@ func (s *Server) putIcon(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	// Named by the card, so there is exactly one per card and replacing it
-	// needs no cleanup. The old extension is removed first, or changing from a
-	// png to an svg would leave both and the wrong one could win.
+	// The old extension goes first, or a png and an svg would both be there and the wrong one could win.
 	dropIconFiles(task.ID)
 	name := task.ID + ext
 	if err := os.WriteFile(filepath.Join(IconDir, name), raw, 0o600); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	// The card records that it has one, and which. `img:` rather than a second
-	// column: the field already means "the mark this card wears", and a glyph
-	// and a filename are two spellings of that.
+	// `img:` marks a filename in the field that otherwise holds a glyph.
 	if err := s.st.SetIcon(task.ID, "img:"+name); err != nil {
 		s.fail(w, err)
 		return
@@ -139,9 +114,7 @@ func (s *Server) getIcon(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// The name came from this server and is the card id plus a known
-	// extension, but it made a round trip through a database, so it is checked
-	// rather than trusted.
+	// Checked, not trusted: the name came back from the database.
 	if filepath.Base(name) != name {
 		http.NotFound(w, r)
 		return
@@ -157,10 +130,8 @@ func (s *Server) getIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// An uploaded SVG is a document that can carry script, and this is served
-	// from the board's own origin. The sandbox and the empty default policy
-	// mean a navigation to it renders a picture and runs nothing. `nosniff`
-	// stops the browser deciding it is something else entirely.
+	// An SVG can carry script and this is the board's origin, so the sandbox and empty policy make it render and run
+	// nothing.
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
@@ -194,12 +165,8 @@ func dropIconFiles(taskID string) {
 	_ = os.Remove(filepath.Join(IconDir, taskID+".svg"))
 }
 
-// publishCard re-reads a card and pushes it, so every open board repaints
-// without waiting for the poll.
-//
-// A failure to re-read is dropped rather than returned: the write it follows
-// already succeeded, and reporting an error for the notification about it
-// would say the wrong thing happened.
+// publishCard re-reads a card and pushes it to every board. A failed re-read is dropped: the write it follows
+// succeeded.
 func (s *Server) publishCard(id string) {
 	t, err := s.st.Get(id)
 	if err != nil {

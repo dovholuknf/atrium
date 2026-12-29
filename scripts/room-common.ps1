@@ -60,7 +60,7 @@ function Invoke-RemoteScript {
             $out = & $Ssh @sshBase $Target "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc" 2>&1
         }
     } else {
-        # A COMMENT LAST, because PowerShell ends what it pipes to a native command with CRLF, and `fi` followed by a
+        # A comment last, because PowerShell ends what it pipes to a native command with CRLF, and `fi` followed by a
         # carriage return is not `fi`.
         $full = ($UnixPrefix.TrimEnd("`n") + "`n" + $Script) -replace "`r", ''
         $full += "`n#"

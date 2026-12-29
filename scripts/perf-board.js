@@ -1,17 +1,17 @@
 // Board performance measurements, one entry point. Reruns give a table that diffs.
 //
 //   node scripts/perf-board.js [--label NAME] [--out FILE.json] [--cards 120] [--live 12] [--terms 4]
-//        [--reps 3] [--idle-secs 20] [--mem-mins 20] [--only load,idle,burst,attach,anims,mem,lag] [--lag-secs 30] [--lag-trace FILE] [--dir WORKTREE] [--inject EXPERIMENT.css]
+//        [--reps 3] [--idle-secs 20] [--mem-mins 20] [--only load,idle,burst,attach,anims,mem,lag] [--lag-secs 30]
+//        [--lag-trace FILE] [--dir WORKTREE] [--inject EXPERIMENT.css]
 //   node scripts/perf-board.js --diff A.json B.json
 //
-// README: starts its own `atrium preview` (own db, ports and address file, never the machine's atrium) on a copy of
-// the board served from --dir (default this worktree, so a branch measures its own files), seeds --cards cards
-// (--live of them working, the rest idle, every card a real pty), then measures in headed-headless Chromium on the
-// real GPU: load (cold and service worker warm), idle CPU and GPU with --terms terminals attached, an SSE burst,
-// attach to first byte painted (WebGL against the DOM renderer), and heap and node counts over --mem-mins (the item
-// asked for hours, 20 minutes plus a growth rate per hour is the shortened form). Prints a markdown table, writes
-// the numbers to --out. --diff prints two runs side by side with the change. Needs playwright or playwright-core
-// resolvable (NODE_PATH) and a built atrium: ATRIUM_BIN, default build.claude/atrium. macOS only for GPU numbers.
+// Starts its own `atrium preview` (own db, ports and address file, never the machine's atrium) on a copy of the board
+// served from --dir (default this worktree), seeds --cards cards (--live of them working, the rest idle, every card a
+// real pty), then measures in Chromium on the real GPU: load (cold and service worker warm), idle CPU and GPU with
+// --terms terminals attached, an SSE burst, attach to first byte painted (WebGL against the DOM renderer), and heap and
+// node counts over --mem-mins with a growth rate per hour. Prints a markdown table and writes the numbers to --out.
+// Needs playwright or playwright-core resolvable (NODE_PATH) and a built atrium: ATRIUM_BIN, default
+// build.claude/atrium. macOS only for GPU numbers.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -250,8 +250,8 @@ async function mBurst() {
     const cs = await page.context().newCDPSession(page); await cs.send("Performance.enable");
     const m0 = await metricsOf(cs); const t0 = Date.now();
     // 200 card changes in about 1 s across 50 cards, each one a `task` event carrying the whole row (a `why` edit, the
-    // cheapest write that always publishes) with an activity hook beside it, which is what sixteen live agents send.
-    // Activity alone is not enough: the hub publishes a card only when something on its row changed.
+    // cheapest write that always publishes) with an activity hook beside it. Activity alone publishes nothing unless
+    // something on the card's row changed.
     const tools = ["Bash", "Edit", "Read", "Grep"];
     for (let k = 0; k < 4; k++) {
       const ps = [];
@@ -347,7 +347,7 @@ async function mMem() {
 
 // Typing while --terms terminals stream and the live cards chatter: long tasks per minute, the worst animation frame,
 // the GPU process, and every layout script forced, by who forced it and whether it was inside an animation frame.
-// --lag-secs (default 30) long, --lag-trace FILE keeps the trace. The repro for the "rAF handler took 147ms" report.
+// --lag-secs (default 30) long, --lag-trace FILE keeps the trace.
 async function mLag() {
   const secs = +opt("lag-secs", 30);
   const { b, ctx, page } = await launch(); const bs = await b.newBrowserCDPSession();

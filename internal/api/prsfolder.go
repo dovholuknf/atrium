@@ -33,12 +33,7 @@ type PRWalkCounts struct {
 	Open     int `json:"open"`
 }
 
-// findingName splits NN-<sev>-<rest>.txt. `medium` is accepted for `med` because
-// the files a person wrote by hand before the daemon rendered them use it.
-//
-// `blocking` is the renderer's own word for a finding that blocks the merge (rule 10
-// lists it beside HIGH). It is counted and reported as `high`, and the finding says
-// it was blocking in its own `blocking` field.
+// findingName splits NN-<sev>-<rest>.txt. `medium` is accepted for `med`, and `blocking` counts as `high`.
 var findingName = regexp.MustCompile(`^(\d+)-(high|blocking|medium|med|low|nit)-.+\.txt$`)
 
 // findingSev returns the position and normalised severity a file name carries.
@@ -72,7 +67,7 @@ func hasLeakLine(file string) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for sc.Scan() {
@@ -92,7 +87,7 @@ func readWalk(dir string) map[string]walkLine {
 	if err != nil {
 		return out
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for sc.Scan() {
@@ -111,9 +106,7 @@ type walkLine struct {
 	URL   string
 }
 
-// parseWalkLine reads one line through the renderer's parser, so the daemon and
-// the renderer cannot disagree about where a file name ends. A name can hold a
-// space.
+// parseWalkLine reads one line through the renderer's parser, so the two agree where a file name with a space ends.
 func parseWalkLine(s string) (walkLine, bool) {
 	name, state, rest, ok := render.WalkLine(s)
 	if !ok {
@@ -181,9 +174,8 @@ func readPRCounts(dir string) (PRFindingCounts, PRWalkCounts) {
 	return fc, wc
 }
 
-// tailLog returns the last max bytes of run.log, cut at a line start. dir has to
-// be inside root and run.log inside dir, both through safepath, since a symlinked
-// run.log is the one way a log request could read some other file.
+// tailLog returns the last max bytes of run.log, cut at a line start. Contained through safepath, since run.log could
+// be a symlink.
 func tailLog(root, dir string, max int64) string {
 	if dir == "" || root == "" {
 		return ""
@@ -200,7 +192,7 @@ func tailLog(root, dir string, max int64) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	fi, err := f.Stat()
 	if err != nil {
 		return ""

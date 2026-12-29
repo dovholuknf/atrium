@@ -275,7 +275,7 @@ func roomSpecDo(ctx context.Context, d Dialer, room, method, path string, body [
 	if err != nil {
 		return nil, nil, fmt.Errorf("the hub is not answering: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	br := bufio.NewReader(conn)
 	if _, err := sayHello(conn, br, hello{Kind: roomSpecKind, Room: room}); err != nil {
 		return nil, nil, err

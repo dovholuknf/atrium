@@ -17,7 +17,7 @@ func TestSSHWizardRouteSelfTestIsOffUnlessAsked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	srv := New(st)
 	var got string
 	srv.SSHWizard = func(r *http.Request) any {

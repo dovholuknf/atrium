@@ -151,12 +151,16 @@ type CIRun struct {
 }
 
 // CIRunAdd records a run. A repeat of (repo, run id, attempt) is dup and nothing is written.
-func (s *Store) CIRunAdd(r CIRun) (CIRun, bool, error) {
+func (s *Store) CIRunAdd(r CIRun) (CIRun, bool, error) { return s.CIRunAddWith(r, nil) }
+
+// CIRunAddWith records a run and the deliveries `deliveries` names for it in one transaction, so a failure leaves
+// neither. It is not called for a dup.
+func (s *Store) CIRunAddWith(r CIRun, deliveries func(CIRun) []CIDelivery) (CIRun, bool, error) {
 	r.ID = newID()
 	r.ReceivedAt = s.now()
 	var dup bool
-	err := s.guard(func() error {
-		res, err := s.db.Exec(
+	err := s.tx(func(tx *sql.Tx) error {
+		res, err := tx.Exec(
 			`INSERT INTO ci_run (id, repo, workflow, branch, sha, run_id, attempt, conclusion, url, auth, received_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (repo, run_id, attempt) DO NOTHING`,
@@ -166,6 +170,18 @@ func (s *Store) CIRunAdd(r CIRun) (CIRun, bool, error) {
 		}
 		n, _ := res.RowsAffected()
 		dup = n == 0
+		if dup || deliveries == nil {
+			return nil
+		}
+		for _, d := range deliveries(r) {
+			now := ts(s.now())
+			if _, err := tx.Exec(
+				`INSERT INTO ci_delivery (id, run_ref, target, kind, wake, text, state, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+				newID(), r.ID, d.Target, d.Kind, b2i(d.Wake), d.Text, now, now); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	return r, dup, err

@@ -1,21 +1,6 @@
-// ── has the operator seen this turn ─────────────────────
-//
-// Two marks on a card, and the one thing only a browser can tell the room.
-// See docs/runtime/seen-design.md.
-//
-// THE MARKS. A card whose latest turn nobody has seen wears a dot. A card whose
-// turn ended on Open Questions nobody has answered wears `? 3`. Both are chips,
-// not columns: they say something about the card and never move it.
-//
-// THE REPORT. The room sees a keystroke, a prompt, a message. It cannot see
-// whether a window is in front of somebody, so this watches for it: the
-// runner's terminal for that card, in a visible and focused window, attached,
-// scrolled to the bottom, held for `SEEN_DWELL_MS`. Then it says so once, naming
-// the turn it was showing, and the room marks that turn seen and no newer one.
-//
-// The same rule on a phone and in a popped-out window. Each is its own
-// document with its own visibility and focus, so a popped-out window behind
-// the board does not count, which is the case that most needs to be right.
+// Whether the operator has seen this turn. See docs/runtime/seen-design.md. A card whose latest turn nobody has seen
+// wears a dot, and one with unanswered Open Questions wears `? 3`. This also tells the room what was seen, which only a
+// browser knows.
 
 const SEEN_DWELL_MS = 3000;
 const SEEN_TICK_MS = 500;
@@ -40,9 +25,8 @@ function seenChips(t, noDot, noQs) {
     const tip = qs.length
       ? "its last turn asked you:\n" + qs.map((q, i) => (i + 1) + ". " + q).join("\n") + "\n\n" + clears
       : "its last turn asked you questions atrium could not read. " + clears;
-    // Takes its own click so the row underneath is never selected and the card
-    // never opens. The set it was drawn from rides along, so a stale render
-    // cannot dismiss newer questions.
+    // Takes its own click, so the row underneath is not selected. The set it was drawn from goes along, so a stale
+    // render cannot dismiss newer questions.
     out += `<span class="chip warn questions" role="button" tabindex="0" data-tip="${esc(tip)}"
       data-id="${esc(t.id)}" data-qat="${esc(s.questions_at || "")}"
       onclick="event.stopPropagation();dismissQuestionsChip(this)"

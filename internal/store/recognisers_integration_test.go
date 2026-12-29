@@ -42,7 +42,7 @@ func TestSaveRecogniserRefusesAPatternThatDoesNotCompile(t *testing.T) {
 	}
 }
 
-// THE DEFAULT REPO is saved, read back and filled through unchanged, and only a host/org/repo is taken.
+// The default repo is saved, read back and filled through unchanged, and only a host/org/repo is taken.
 func TestTheDefaultRepoIsSavedAndCheckedAndFilled(t *testing.T) {
 	t.Parallel()
 	s := open(t)

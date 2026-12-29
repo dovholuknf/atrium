@@ -76,9 +76,8 @@
     border: 1px solid var(--stroke, #2a4860); border-radius: var(--r-sm, 6px); cursor: pointer; font: inherit;
   }
 
-  /* On a phone: a flex item of the body between the header and `main`, so it is under the header, takes its
-     height out of `main`, and cannot lie over the terminal's key bar or the composer. One line closed, at most
-     half the window open. */
+  /* On a phone: between the header and `main`, so it takes its height out of `main` and never lies over the key bar
+     or the composer. */
   #growl-phone {
     flex: none; max-height: var(--gr-max, 50vh); padding: 0 8px;
     background: linear-gradient(180deg, var(--card-0, #12293f), var(--card-1, #0a1a2b));

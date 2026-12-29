@@ -15,9 +15,7 @@ import (
 func browseServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	srv, st, work := fileServer(t)
-	// One card, so the default root set is this directory and nothing else.
-	// The home directory is deliberately NOT in play here: a test that passes
-	// because the temp dir happens to be under it proves nothing.
+	// One card, so the default root set is this directory and the home directory cannot make the test pass.
 	cardIn(t, st, work)
 	if err := st.SetSetting(SettingBrowseRoots, filepath.ToSlash(work)); err != nil {
 		t.Fatal(err)
@@ -91,7 +89,7 @@ func TestBrowseRefusesASiblingWithTheRootAsAPrefix(t *testing.T) {
 	if err := os.MkdirAll(evil, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(evil) })
+	t.Cleanup(func() { _ = os.RemoveAll(evil) })
 
 	rec := browseAt(t, srv, filepath.ToSlash(evil))
 	if rec.Code != http.StatusForbidden {
@@ -100,9 +98,7 @@ func TestBrowseRefusesASiblingWithTheRootAsAPrefix(t *testing.T) {
 	}
 }
 
-// THE ONE THAT MATTERS. A symlink inside a root pointing out of it passes every
-// lexical test there is, which is the whole reason safepath touches the
-// filesystem.
+// A symlink out of a root passes every lexical test.
 func TestBrowseRefusesASymlinkOutOfTheRoot(t *testing.T) {
 	t.Parallel()
 	srv, work := browseServer(t)

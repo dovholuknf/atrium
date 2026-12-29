@@ -21,9 +21,6 @@ func TestAGroupingExpressionCannotBeStoredOnTheDaemon(t *testing.T) {
 				"changing this: the expression runs in whichever browser loads the board",
 				field, rec.Code)
 		}
-		// The refusal has to carry the reason. Somebody who just added the
-		// field is going to read this message and nothing else, and "400" on
-		// its own reads as a bug in the endpoint rather than as a decision.
 		body := rec.Body.String()
 		if !strings.Contains(body, "browser") {
 			t.Errorf("the refusal for %s does not say why: %s", field, body)
@@ -34,9 +31,7 @@ func TestAGroupingExpressionCannotBeStoredOnTheDaemon(t *testing.T) {
 	}
 }
 
-// The guard reads the raw body, so it has to keep working beside the fields
-// that ARE settings. A request carrying both is refused whole rather than
-// half-applied.
+// A request carrying both is refused whole, not half-applied.
 func TestAGoodSettingBesideAGroupingExpressionIsStillRefused(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := fileServer(t)

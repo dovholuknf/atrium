@@ -29,7 +29,7 @@ func TestUsageContextNowFollowsTheStartedSession(t *testing.T) {
 	// The old conversation ended big, the new one is small.
 	f.lineTo(old, "claude-opus-5-5", f.base, "m1", 0, 0, 700000, 10, false)
 	f.lineTo(fresh, "claude-opus-5-5", f.base.Add(1), "m2", 0, 0, 100000, 10, false)
-	t.Cleanup(func() { os.Remove(old); os.Remove(fresh) })
+	t.Cleanup(func() { _ = os.Remove(old); _ = os.Remove(fresh) })
 
 	d := &Daemon{hk: *testHooks(), st: f.st, usage: f.u, ctx: newContextSizes()}
 

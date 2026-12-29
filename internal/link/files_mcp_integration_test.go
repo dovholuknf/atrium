@@ -46,7 +46,7 @@ func newFilesHarness(t *testing.T) *filesHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	ph := &publishHarness{t: t, st: st, work: work}
 	h := &filesHarness{publishHarness: ph, older: map[string]bool{}}
 	board := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -385,7 +385,7 @@ func TestFilesToolExportStoresOneFilePerRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := io.ReadAll(f)
-	f.Close()
+	_ = f.Close()
 	if !strings.Contains(string(b), `"room":"room-e"`) || !strings.Contains(string(b), "2026-10-01T00:00:00Z") {
 		t.Fatalf("bytes %q", b)
 	}
@@ -561,7 +561,7 @@ func TestAWorkerOnAnotherRoomReadsTheBoardLinksItsLauncherHanded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	c := &controlMCP{board: front.URL, client: front.Client(), docs: func() *hubstore.Store { return st },
 		audit: func(string, string, string) {}}
 

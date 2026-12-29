@@ -4,11 +4,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/guard"
 )
 
-// `atrium hook --event subagents`: the guard's only-atrium-subagents rule alone, whatever ATRIUM_GUARD says.
-//
-// It rides PreToolUse on Agent and Task in the `--settings` of every claude card atrium launches
-// (internal/daemon/guardhook.go), so a room whose user has no settings.json still refuses plain Claude
-// subagents. It fails closed as the guard does, and like the guard it never exits non-zero.
+// `atrium hook --event subagents`: the guard's only-atrium-subagents rule alone, whatever ATRIUM_GUARD says, for every
+// claude card atrium launches (internal/daemon/guardhook.go). It fails closed.
 
 // subagentsEvent is the --event value that selects this hook.
 const subagentsEvent = "subagents"

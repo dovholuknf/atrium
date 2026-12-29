@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,7 +46,7 @@ func (fs *fileWatches) subscribe(real string) (<-chan string, func(), error) {
 		}
 		dir := filepath.Dir(real)
 		if err := w.Add(dir); err != nil {
-			w.Close()
+			_ = w.Close()
 			return nil, nil, err
 		}
 		fw = &fileWatch{w: w, subs: map[chan string]struct{}{}, done: make(chan struct{})}
@@ -65,7 +66,7 @@ func (fs *fileWatches) subscribe(real string) (<-chan string, func(), error) {
 		if len(fw.subs) == 0 {
 			delete(fs.by, real)
 			close(fw.done)
-			fw.w.Close()
+			_ = fw.w.Close()
 		}
 	}, nil
 }
@@ -100,7 +101,10 @@ func (fs *fileWatches) run(real, dir string, fw *fileWatch) {
 			} else {
 				timer.Reset(75 * time.Millisecond)
 			}
-		case <-fw.w.Errors:
+		case err := <-fw.w.Errors:
+			if err != nil {
+				log.Printf("[api] watching %s: %v", real, err)
+			}
 		case <-fire:
 			sig := fileSig(real)
 			fs.mu.Lock()

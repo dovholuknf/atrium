@@ -451,7 +451,7 @@ func TestTheToolReturnsTheEndpointsJSONAndALine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 
 	call := func(args map[string]any) map[string]any {
 		res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_git_url", Arguments: args})
@@ -548,7 +548,7 @@ func (x *urlRig) toolAs(t *testing.T, agent, room string) func(args map[string]a
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return func(args map[string]any) (gitsync.URLAnswer, string) {
 		t.Helper()
 		res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "atrium_git_url", Arguments: args})

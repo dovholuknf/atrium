@@ -217,6 +217,20 @@ func TestARoomThatRefusesATaskLaunchFailsTheTaskWithItsSentence(t *testing.T) {
 	}
 }
 
+func TestARoomPausedAtAUsageLimitLeavesTheTaskPendingWithItsReason(t *testing.T) {
+	x := newTaskRig(t)
+	x.answer = func(w http.ResponseWriter) bool {
+		w.WriteHeader(http.StatusLocked)
+		_, _ = w.Write([]byte(`{"error":"not launched, agents are paused: claude weekly usage 92% >= limit 90%"}`))
+		return true
+	}
+	x.add(t, "first")
+	x.p.taskSchedule(context.Background())
+	if got := x.state(t, "t1"); got.State != hubstore.TaskPending || !strings.Contains(got.Reason, "weekly usage 92%") {
+		t.Fatalf("t1: %+v", got)
+	}
+}
+
 func (x *taskRig) do(t *testing.T, body map[string]any) (int, string) {
 	t.Helper()
 	return x.send("POST", "/_hub/items/f-x/tasks", js(body), loopAddr)
@@ -224,7 +238,7 @@ func (x *taskRig) do(t *testing.T, body map[string]any) (int, string) {
 
 func TestTheTaskRouteAddsForTheBoardAndRefusesWhatT1DoesNotRun(t *testing.T) {
 	x := newItemRig(t)
-	x.st.PutItem(hubstore.Item{ID: "it-b", Room: "room-e", Card: "c1", Generation: 1, State: "running", Revision: 1,
+	_, _, _ = x.st.PutItem(hubstore.Item{ID: "it-b", Room: "room-e", Card: "c1", Generation: 1, State: "running", Revision: 1,
 		OwnerKind: hubstore.OwnerSession, Owner: "orch@room-e", WorkID: "f-x"})
 	tr := &taskRig{itemRig: x}
 	for name, c := range map[string]struct {

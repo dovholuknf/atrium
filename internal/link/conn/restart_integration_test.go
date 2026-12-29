@@ -18,7 +18,7 @@ func TestAskRestartReachesTheRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: time.Second, Warm: 1})
 	ctx, stop := context.WithCancel(context.Background())
@@ -68,7 +68,7 @@ func TestDuplicateRestartAsksRunOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	hub := NewHub(Timings{Beat: 200 * time.Millisecond, Silence: time.Second, Warm: 1})
 	ctx, stop := context.WithCancel(context.Background())

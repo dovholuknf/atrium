@@ -101,7 +101,7 @@ func (c *MCP) readBoardRef(ctx context.Context, st *hubstore.Store, ref BoardRef
 		if err != nil {
 			return nil, "", publishError(err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		data, err := io.ReadAll(f)
 		if err != nil {
 			return nil, "", fmt.Errorf("reading the document from the hub: %w", err)
@@ -116,7 +116,7 @@ func (c *MCP) readBoardRef(ctx context.Context, st *hubstore.Store, ref BoardRef
 		if err != nil {
 			return nil, "", publishError(err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		data, err := io.ReadAll(f)
 		if err != nil {
 			return nil, "", fmt.Errorf("reading the file from the drop: %w", err)

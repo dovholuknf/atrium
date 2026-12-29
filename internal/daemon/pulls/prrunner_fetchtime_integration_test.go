@@ -82,7 +82,7 @@ func TestPRFetchSourceTimedAgainstALocalRemote(t *testing.T) {
 	}
 	git(remote, "init", "-q", "-b", "claude/main")
 	for i := 0; i < 5; i++ {
-		os.WriteFile(filepath.Join(remote, "f"+string(rune('a'+i%26))+".txt"), []byte(strings.Repeat("line\n", 500+i)), 0o644)
+		_ = os.WriteFile(filepath.Join(remote, "f"+string(rune('a'+i%26))+".txt"), []byte(strings.Repeat("line\n", 500+i)), 0o644)
 		git(remote, "add", ".")
 		git(remote, "commit", "-q", "-m", "c")
 	}

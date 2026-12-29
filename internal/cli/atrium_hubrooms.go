@@ -8,14 +8,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
 
-// hubRooms answers whether a room may attach to this hub.
-//
-// A HALTED STORE IS NOT A ROOM THAT WAS NEVER MADE. f-001: the store halted, and the heartbeat asks this of every
-// attached room, so the halt came back as "this hub has no room called X" and every room was let go and turned
-// away when it tried to come back. The rooms hold the work and the hub holds none, so a hub whose store has halted
-// keeps routing for the rooms it already knew. It remembers each name the store confirmed, and answers from that
-// memory only while the store cannot answer. A room it never knew is still refused, because nothing that could
-// mint or confirm one is working.
+// hubRooms answers whether a room may attach to this hub. With the store halted it goes by the rooms it knew, since a
+// halt is not "no such room" and would let every room go.
 type hubRooms struct {
 	store *hubstore.Store
 

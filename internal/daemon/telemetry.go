@@ -203,6 +203,8 @@ func (d *Daemon) onTelemetry(in TelemetryEvent) string {
 	}
 	t.FiveHour = toLimit(in.FiveHour)
 	t.Weekly = toLimit(in.Weekly)
+	d.raiseToWindowHigh(store.LimitFiveHour, t.FiveHour)
+	d.raiseToWindowHigh(store.LimitWeekly, t.Weekly)
 
 	// A post with nothing in it is not a figure. A statusline that could not
 	// work out any of this should send nothing, and if it sends an empty one
@@ -226,6 +228,26 @@ func (d *Daemon) onTelemetry(in TelemetryEvent) string {
 	return taskID
 }
 
+// raiseToWindowHigh lifts a limit's percent to the highest this room has seen for the same kind and reset time. A
+// limit only climbs inside its window, but a session that is idle keeps posting the figure it last got from the API,
+// stamped with the time of the post, so without this an idle card reads low and looks newer than the busy one.
+func (d *Daemon) raiseToWindowHigh(kind string, l *Limit) {
+	if l == nil || l.ResetsAt.IsZero() {
+		return
+	}
+	key := fmt.Sprintf("%s/%d", kind, l.ResetsAt.Unix()/60)
+	d.limitMu.Lock()
+	defer d.limitMu.Unlock()
+	if d.limitHigh == nil {
+		d.limitHigh = map[string]int{}
+	}
+	if hi := d.limitHigh[key]; hi > l.Pct {
+		l.Pct = hi
+	} else {
+		d.limitHigh[key] = l.Pct
+	}
+}
+
 // keepLimitReadings writes a card's usage-limit figures to the room's record
 // when one differs from the last kept for that card and kind. The last figure
 // is remembered here so an unchanged statusline costs a map read, not a query.
@@ -244,6 +266,7 @@ func (d *Daemon) keepLimitReadings(taskID string, t Telemetry) {
 		d.limitMu.Lock()
 		same := d.limitLast[key] == sig
 		d.limitMu.Unlock()
+		d.noteUsage(taskID, l.kind, l.lim, !same)
 		if same {
 			continue
 		}

@@ -4,8 +4,10 @@ package gitsync
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -404,4 +406,90 @@ func TestNothingTheMirrorLacksIsAskedAgainUntilARefMoves(t *testing.T) {
 		known, err := st.commitKnown(bg, dir, late)
 		return err == nil && known
 	})
+}
+
+// A PASS OVER ITEMS NOTHING MOVED FOR SPAWNS NO GIT, HOWEVER MANY THERE ARE. The hub's lifecycle pass reads every open item's
+// landing, evidence and builds each 30 s. It spawned five to eight gits per item before the answers were kept per tip, and
+// an idle hub's file ops were that. This counts the spawns of a second pass over 2 and over 8 items of each kind, and a
+// moved ref must still be read.
+func TestAPassOverUnchangedItemsSpawnsNoGitWhateverTheCount(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: git subprocesses and a real smart-HTTP rig")
+	}
+	for _, n := range []int{2, 8} {
+		x := newRecv(t)
+		x.seedMain(hubRepo)
+		st := x.h.Store()
+		run := x.h.runner()
+		var picked, open []string
+		work := map[string]string{}
+		var specs []string
+		for i := range n {
+			for _, kind := range []string{"pick", "open"} {
+				name := fmt.Sprintf("fix/%s%d", kind, i)
+				work[name] = x.branch(name, fmt.Sprintf("%s%d.go", kind, i))
+				specs = append(specs, name+":refs/heads/"+name)
+				if kind == "pick" {
+					picked = append(picked, name)
+				} else {
+					open = append(open, name)
+				}
+			}
+		}
+		x.must(x.push(roomCard("room-e", "C1"), hubRepo, specs...))
+		git(t, x.work, "switch", "-q", "-C", "cm", "main")
+		for _, name := range picked {
+			git(t, x.work, "cherry-pick", work[name])
+		}
+		x.must(x.push(operator, hubRepo, "cm:refs/heads/claude/main"))
+		build := git(t, x.work, "rev-parse", "cm")
+		quiet := func() {
+			last, still := run.Spawned.Load()-1, 0
+			testwait.Eventually(t, 10*time.Second, "the push's own git work to end", func() bool {
+				if c := run.Spawned.Load(); c != last {
+					last, still = c, 0
+				} else {
+					still++
+				}
+				return still >= 5
+			})
+		}
+		quiet()
+		// The timer's pass does not force the forge: its last answer stands for five minutes.
+		timer := func() ForgeMain { return st.ForgeMainTip(bg, hubRepo, false) }
+		pass := func() {
+			for _, name := range append(slices.Clone(picked), open...) {
+				if _, err := st.LandFacts(bg, hubRepo, name, "", "f-"+name, timer); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if _, err := st.ItemEvidence(bg, hubRepo, name, []string{work[name]}); err != nil {
+					t.Fatalf("%s evidence: %v", name, err)
+				}
+			}
+			// A room's build, and the hub's own, against the landed sha.
+			if _, _, err := st.Contains(bg, hubRepo, build, work[picked[0]]); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := st.Contains(bg, hubRepo, strings40('a'), work[picked[0]]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		first := run.Spawned.Load()
+		pass()
+		t.Logf("%d items of each kind: the first pass spawned %d git commands", n, run.Spawned.Load()-first)
+		before := run.Spawned.Load()
+		pass()
+		if c := run.Spawned.Load() - before; c != 0 {
+			t.Fatalf("%d items: a pass where no ref moved spawned %d git commands, want 0", 2*n, c)
+		}
+
+		// A moved ref is read again: one more branch lands and its item changes, the others cost nothing.
+		late := work[open[0]]
+		git(t, x.work, "switch", "-q", "cm")
+		git(t, x.work, "cherry-pick", late)
+		x.must(x.push(operator, hubRepo, "cm:refs/heads/claude/main"))
+		if f, err := st.LandFacts(bg, hubRepo, open[0], "", "f-"+open[0], forgeAsk(st)); err != nil || !f.Landed {
+			t.Fatalf("a branch that landed was not read again: %+v %v", f, err)
+		}
+	}
 }

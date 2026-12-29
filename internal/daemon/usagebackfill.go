@@ -85,7 +85,7 @@ func backfillCard(st *store.Store, t *store.Task, path string, since time.Time, 
 	if err != nil {
 		return 0, 0, nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	byID := map[string]*cycle.MainReply{}
 	var order []string
 	if _, err := cycle.ScanMainReplies(f, func(r *cycle.MainReply) {

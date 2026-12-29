@@ -6,7 +6,7 @@ must not import each other are wired together. Defaults (ports, directories) are
 
 ## The hooks: a hook must never fail a session
 
-`hook.go`, `session.go`, `turn.go`, `hook_permission.go`, `hook_nopoll.go`, `hook_leanagents.go`, and `merged.go`
+`hook.go`, `session.go`, `turn.go`, `hook_permission.go`, `hook_nopoll.go`, and `merged.go`
 for git. The rules are `docs/runtime/hooks.md`, "rules every atrium hook follows", and `hook.go` enforces them: exit 0
 whatever happens, one attempt, a bound on everything (`hookBudget`, so a session never waits 2s on atrium),
 silence on success, and a `systemMessage` naming the hook, the address and the fix when atrium cannot be reached.
@@ -41,7 +41,7 @@ silence on success, and a `systemMessage` naming the hook, the address and the f
   opened themselves survives a restart untouched.
 - **A room restarting for its hub passes ALL of `roomLaunch` on** (`roomrestart.go`). Leaving one out starts a
   different room: without `--dir` it reads the default key directory, which may hold another room's name and hub.
-- **Detaching lives in `internal/detach`.** Read its comment before changing the flags.
+- **Detaching lives in `internal/base/detach`.** Read its comment before changing the flags.
 - **A binary swap is a rename-aside within the same directory** (`upgrade.go`, `control.go`). Windows will not delete
   an open executable but permits that rename.
 

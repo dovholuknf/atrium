@@ -3,19 +3,18 @@
 #
 #   bash scripts/test.sh                        unit tests, every package
 #   bash scripts/test.sh unit ./internal/store/ unit tests, one package
-#   bash scripts/test.sh all                    unit AND integration tests. CI runs this, and only CI
+#   bash scripts/test.sh all                    unit and integration tests. CI runs this, and only CI
 #   bash scripts/test.sh tags integration,git   unit tests and the tests behind those build tags
 #
 # Anything after the mode goes to `go test` as given: packages, -run, -v, -json, -p, -timeout.
 #
-# UNIT AND INTEGRATION ARE SPLIT BY A BUILD TAG. A unit test runs in under 10ms, uses no external dependency (no
+# Unit and integration are split by a build tag. A unit test runs in under 10ms, uses no external dependency (no
 # database, no files on disk, no sockets, no processes) and never sleeps or waits on a timer. Every other test is
 # an integration test and lives in a file named `*_integration_test.go` whose first line is
 #
 #   //go:build integration
 #
-# Without `-tags integration` Go does not compile those files at all, so `go test ./...` and `unit` cannot run one
-# by accident. CI runs every test on every push, and CI is the only place integration tests run. Run one by hand
+# CI runs every test on every push, and CI is the only place integration tests run. Run one by hand
 # only when CI fails on it, or when you add or change one.
 
 set -uo pipefail
@@ -24,8 +23,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
 # a room started by WMI or restart-into may lack the PATH record, so go is looked for where room-toolchain.ps1 puts it
 command -v go >/dev/null 2>&1 || PATH="$HOME/.local/share/atrium-tools/go/bin:$PATH"
-# KILLED, IT TAKES ITS TREE: go test, its linkers and every process a test started. On m1mini a killed run left 222
-# linkers running. Each long step runs under `wait`, since bash holds a trap until a foreground child exits.
+# Killed, it takes its tree: go test, its linkers and every process a test started. Each long step runs under `wait`,
+# since bash holds a trap until a foreground child exits.
 killtree() {
   kill -STOP "$1" 2>/dev/null
   local c
@@ -65,16 +64,16 @@ done
 
 # -count=1 because a cached pass is not a pass.
 #
-# A UNIT RUN HAS A BUDGET: scripts/unit-budget.go reads the -json stream, prints each test over 10ms, and fails the
+# A unit run has a budget: scripts/unit-budget.go reads the -json stream, prints each test over 10ms, and fails the
 # run when one took over 20ms, and over 20ms again when run alone. An integration run has no budget.
 #
-# EVERY RUN IS KEPT, so the time of a test is never a reason to run the suite again. Under build.claude/test-runs/:
+# Every run is kept, so the time of a test is never a reason to run the suite again. Under build.claude/test-runs/:
 #
 #   <stamp>-<mode>.jsonl   the raw `go test -json` stream
 #   <stamp>-<mode>.tsv     each top-level test: ms, result, package, test, slowest first
 #   latest-<mode>.tsv      a copy of the newest table
 #
-# -json given by hand still keeps the stream, but prints it raw and writes no table, since the stream is then yours.
+# -json given by hand keeps the stream, but prints it raw and writes no table.
 runs="build.claude/test-runs"
 mkdir -p "$runs"
 # The pid too: ci.sh runs two of these side by side, and one second is not a unique name.
@@ -86,7 +85,7 @@ wrap=1; vflag=(); timeout=(-timeout 40m)
 for a in "$@"; do
   case "$a" in -json|-test.json) wrap=0 ;; -v|-test.v) vflag=(-v) ;; -timeout*|-test.timeout*) timeout=() ;; esac
 done
-# go test's own default is 10m PER PACKAGE, and gitsync alone takes longer than that.
+# go test's own default is 10m per package, and gitsync alone takes longer than that.
 set -- ${timeout[@]+"${timeout[@]}"} "$@"
 budget=true
 [ "$mode" != unit ] && budget=false

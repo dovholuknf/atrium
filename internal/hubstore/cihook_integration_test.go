@@ -90,8 +90,8 @@ func TestCILastConclusionIsPerRepoWorkflowAndBranch(t *testing.T) {
 	if _, ok, _ := s.CILastConclusion("o/r", "CI", "main"); ok {
 		t.Fatal("an empty table had a last conclusion")
 	}
-	s.CIRunAdd(CIRun{Repo: "o/r", Workflow: "CI", Branch: "main", RunID: 1, Attempt: 1, Conclusion: "success"})
-	s.CIRunAdd(CIRun{Repo: "o/r", Workflow: "CI", Branch: "other", RunID: 2, Attempt: 1, Conclusion: "failure"})
+	_, _, _ = s.CIRunAdd(CIRun{Repo: "o/r", Workflow: "CI", Branch: "main", RunID: 1, Attempt: 1, Conclusion: "success"})
+	_, _, _ = s.CIRunAdd(CIRun{Repo: "o/r", Workflow: "CI", Branch: "other", RunID: 2, Attempt: 1, Conclusion: "failure"})
 	if c, ok, _ := s.CILastConclusion("o/r", "CI", "main"); !ok || c != "success" {
 		t.Fatalf("got %q %v", c, ok)
 	}

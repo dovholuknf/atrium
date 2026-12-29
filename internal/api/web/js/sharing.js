@@ -1,16 +1,4 @@
-// ── lending one session ─────────────────────────────────────────────────────
-//
-// The board over an overlay hands over EVERYTHING: every card, every
-// directory, the settings, the file browser. That is right for reaching your
-// own board from your own phone and wrong for giving somebody a link.
-//
-// This is the other shape, and it is a different endpoint rather than an
-// option on the same one, because the two are one slip apart. The daemon
-// serves a restricted handler on its own share: that card, its terminal, the
-// page itself, and 403 for everything else.
-//
-// Kept as a Map so a menu drawn on a click knows what is already lent without
-// asking first. Refreshed on the poll like everything else.
+// Lending one session. A board over an overlay hands over every card, and a share hands over one terminal.
 let sharedCards = new Map();
 
 async function loadShares() {
@@ -23,17 +11,8 @@ async function loadShares() {
   paintSharing();
 }
 
-// WHAT IS PUBLISHED RIGHT NOW, in the header, whenever anything is.
-//
-// A share is the one piece of atrium's state that is visible from outside this
-// machine, and it was the one with no indicator: the only way to find out what
-// was published was to right-click each card in turn and read what the menu
-// offered. Two shares and one `stop sharing` leaves a live address with nothing
-// on screen pointing at it.
-//
-// In the header rather than the gear, and only when there is something to say,
-// for the reason the auto-mode switch is: nothing else tells you, and it is
-// true on every tab.
+// What is published right now, in the header, whenever anything is, because a share is visible from outside this
+// machine.
 function paintSharing() {
   const el = document.getElementById("sharing");
   if (!el) return;
@@ -44,16 +23,7 @@ function paintSharing() {
   el.dataset.tip = "click to see what is published, and stop it";
 }
 
-// The list, and a way to stop each one.
-//
-// Every entry can be stopped from here, because the failure this exists for is
-// a share whose card you can no longer find: pruned, renamed, or on a tab you
-// are not looking at. The token is shown because it is what releases a share by
-// hand if one is ever left on the account.
-//
-// EVERY PATH OUT OF HERE IS AWAITED, and a failure gets said out loud. The pill
-// is one click with one job, so a dialog that refuses to open has to leave
-// something on screen. It used to leave a rejected promise nobody was holding.
+// The list, and a way to stop each one, including a share whose card is gone.
 async function openSharing() {
   try {
     await paintShareList();
@@ -69,17 +39,10 @@ async function paintShareList() {
     return;
   }
   const rows = [...sharedCards.values()].map(s => {
-    // `lastTasks`, which is what the board actually keeps. This read `cards`,
-    // a name nothing defines, so opening the share list threw `cards is not
-    // defined` and the dialog never appeared. A global that does not exist
-    // fails at the moment it is read rather than when it is written, which is
-    // why this survived: the line only runs when something is shared.
     const t = (lastTasks || []).find(c => c.id === s.task_id);
     const name = t ? (t.display_title || t.id) : s.task_id;
-    // An address that is recorded but not currently served. The card has no
-    // terminal, so the link somebody holds reaches nothing until a runner
-    // starts there. Said plainly rather than hidden: it is still an address
-    // they have, and it is going to start working again on its own.
+    // An address that is recorded but not served now, because the card has no terminal. It works again when a runner
+    // starts there.
     const waiting = s.live === false
       ? `<span class="hintline warn">waiting for a terminal on this card. the address
            is still yours and comes back when one starts.</span>`
@@ -90,8 +53,8 @@ async function paintShareList() {
         <span class="hintline">${esc(s.mode || "")}${s.token ? " &middot; " + esc(s.token) : ""}</span>
         <div class="copyrow">
           <input readonly value="${esc(s.address || "")}" onclick="this.select()">
-          <button onclick="copyText(this, ${
-            JSON.stringify(s.address || "").replace(/'/g, "&#39;")})">copy</button>
+          <button onclick='copyText(this, ${
+            JSON.stringify(s.address || "").replace(/'/g, "&#39;")})'>copy</button>
         </div>
         ${waiting}
       </div>
@@ -105,12 +68,8 @@ async function paintShareList() {
     "thing that gives the address up, and it cannot be got back." + rows);
 }
 
-// Stopping by id rather than by card, so a share outlives finding its card.
-//
-// The list is what this is clicked from, and the row it was clicked on is about
-// to be a lie either way, so the list goes first and the toast lands on the
-// board where it can be read.
-// One at a time: see oneAtATime in js/core.js.
+// Stops by id and not by card, so a share outlives finding its card. The list closes first, so the toast lands on the
+// board.
 function stopSharingById(id) { return oneAtATime("share:" + id, () => stopSharingByIdNow(id)); }
 
 async function stopSharingByIdNow(id) {
@@ -127,13 +86,7 @@ async function stopSharingByIdNow(id) {
   refresh();
 }
 
-// The `shared` chip's own way out.
-//
-// The chip has told people to right click it to stop for as long as it has
-// existed, and the right click reached the card menu, where the stop was hidden
-// behind the overlay being ready. The menu is honest now, and the chip does
-// what it says on the chip: straight to the same confirmation, one step instead
-// of three. Left clicking it still opens the card menu like the rest of a card.
+// The `shared` chip's own way out, on a right click.
 function stopSharingChip(e, id) {
   e.preventDefault();
   e.stopPropagation();
@@ -142,54 +95,22 @@ function stopSharingChip(e, id) {
   stopSharing(t || { id });
 }
 
-// What the menu offers for one card: share it, or stop.
-// Sharing, as a flyout of the ways out this machine actually has.
-//
-// One section per overlay, and THE WAYS TO START A SHARE ONLY APPEAR WHEN THAT
-// OVERLAY IS READY, which is the same condition the gear uses to decide whether
-// sharing is possible at all. Offering a zrok link on a machine with no zrok
-// account is offering a button whose only outcome is a paragraph about
-// accounts, arriving after a confirmation and a wait.
-//
-// READINESS GATES STARTING AND NOTHING ELSE. A share that exists can always be
-// stopped, whatever the overlay is doing at this instant. The two used to share
-// one gate, so an overlay that went away took the only control that revokes a
-// public address with it, on a card that was still published.
-//
-// The mode is chosen HERE rather than in the dialog. Public and private are
-// two different things to hand somebody, not two settings of one thing, and a
-// select inside a confirmation made them look like a detail of a decision
-// already taken.
-//
-// OpenZiti gets a section and no options in it. Lending one session over ziti
-// is not the same shape as a zrok share: there is no link to send, a guest
-// needs an identity, and issuing one is the line `docs/fabric/overlays.md` says
-// atrium does not cross. It is named rather than omitted, because a machine
-// with ziti up and a menu that only mentions zrok is a machine whose operator
-// has no idea whether they missed a setting.
+// What the menu offers for one card: share it, or stop, as a flyout with one section per overlay. The ways to start a
+// share only appear when that overlay is ready.
 function shareItem(t) {
   if (!t || !t.supervised) return null;
   const live = sharedCards.get(t.id);
   const ready = k => (overlays || []).some(o => o.kind === k && o.ready);
   const sub = [];
 
-  // Stopping comes first and stands outside the readiness test, because this
-  // card is published right now and the address is out there either way.
-  //
-  // Every share is a zrok share today, so it is listed under zrok. A share will
-  // have to say which overlay made it before there is a second kind for this
-  // row to be wrong about.
+  // Stopping comes first and does not need the overlay to be ready, because the card is published either way. Every
+  // share is a zrok share today.
   if (live) {
     sub.push({ head: "with zrok" });
-    // The wording is a warning. Stopping is the only thing that gives the
-    // address up, and it does not come back, so the row should not read like
-    // the reversible half of a toggle. A flyout row cannot carry a help bubble,
-    // so the explanation is in the confirmation instead.
+    // The wording is a warning, because stopping gives the address up for good.
     sub.push({ label: "stop sharing, for good", act: () => stopSharing(t) });
-    // Said only when the overlay is down, because it changes what stopping
-    // achieves. The card stops being published and the daemon forgets the
-    // share, which is the part the operator came for. Handing the reserved name
-    // back needs zrok, so that part waits.
+    // Only when the overlay is down. The daemon forgets the share now, and handing the reserved name back waits for
+    // zrok.
     if (!ready("zrok")) {
       sub.push({ quiet: "zrok is not reachable right now" });
       sub.push({ quiet: "stopping still unpublishes this card" });
@@ -203,8 +124,7 @@ function shareItem(t) {
     sub.push({ head: "with openziti" });
     sub.push({ quiet: "lending one session is not built yet" });
   }
-  // Only reachable when nothing is published and nothing is ready, so it can
-  // say there is no overlay. It used to be able to say that over a live share.
+  // Only reachable when nothing is published and nothing is ready.
   if (!sub.length) {
     sub.push({ quiet: "no overlay is set up yet" });
     sub.push({ quiet: "see the gear, atrium connections" });
@@ -220,11 +140,7 @@ function shareItem(t) {
   };
 }
 
-// The warning, once the way out has been picked.
-//
-// Still a stop, because what it says is the part people get wrong: the address
-// is the whole credential and there is no watch-only. What it no longer does
-// is ask a question that has already been answered.
+// The warning, once the way out has been picked. The address is the whole credential, and there is no watch-only.
 async function confirmShare(t, mode) {
   const ok = await askUser({
     title: "share " + (t.display_title || "this session") + "?",
@@ -250,28 +166,7 @@ async function confirmShare(t, mode) {
   await runShare(t, mode);
 }
 
-// ── sharing, narrated ───────────────────────────────────
-//
-// The POST blocks for however long the zrok instance takes, which is seconds
-// on a good day and longer on a bad one. What the operator saw for all of them
-// was the button they had pressed, unchanged, and then either an address or a
-// paragraph about a 500 from a call they had no idea was being made.
-//
-// So the wait gets a shape. These are the daemon's real steps, in its order,
-// and it broadcasts each one as it reaches it. See `shareStep` in
-// `overlay_guest.go`.
-//
-// THE DIALOG DOES NOT DEPEND ON THE EVENTS. It opens when the request leaves
-// and is finished by the response, so a window that receives none of them
-// still ends up in the right place, just with less to read on the way. The
-// events are what makes a slow step legible, not what makes the flow work.
-// PER MODE, because the two do not do the same work. A public share reserves
-// a name and a private one has none: it asks for its old token back instead,
-// which is not a step, it is a field on the request.
-//
-// One list for both would mean showing a step that never runs, and the paint
-// below ticks everything above the current step, so it would tick a step that
-// never happened.
+// Sharing, narrated. The POST blocks for as long as zrok takes, so the dialog shows each step as the daemon reports it.
 const SHARE_STEPS_BY_MODE = {
   public: [
     ["env", "checking this machine's zrok environment"],
@@ -288,17 +183,12 @@ const SHARE_STEPS_BY_MODE = {
 let SHARE_STEPS = SHARE_STEPS_BY_MODE.public;
 
 const shareDlg = document.getElementById("sharedlg");
-// Which card the open dialog is about, how far it has got, and whether it has
-// finished. The last one exists because an event can arrive after the answer
-// did, and repainting a finished dialog with a spinner would be a lie.
+// Which card the open dialog is about, how far it has got, and whether it has finished. An event can arrive after the
+// answer did, and must not repaint a finished dialog.
 let shareFor = null, shareAt = 0, shareEnded = true;
 
-// Escape does not abandon a share in flight.
-//
-// There is no way to cancel one: the daemon is inside a call to somebody
-// else's API and closing the dialog would not stop it. A share that arrived
-// after the operator had dismissed the window would be live, unlisted on this
-// screen, and news to them.
+// Escape does not abandon a share in flight, because closing the dialog would not stop it and the share would be live
+// unseen.
 shareDlg.addEventListener("cancel", e => { if (!shareEnded) e.preventDefault(); });
 
 function sharePaintSteps(at, bad) {
@@ -355,13 +245,7 @@ async function runShareNow(t, mode) {
   refresh();
 }
 
-// A failure, attached to the step it happened on.
-//
-// The message is the product here. zrok's own errors are the usual cause and
-// the daemon turns each into a sentence, so it is shown whole rather than
-// summarised into "could not share". Which step died is the part that was
-// missing: "the instance answered 500" means something different against
-// asking for the share than against opening the listener.
+// A failure, on the step it happened on, with the daemon's sentence shown whole.
 function shareFailed(t, mode, why) {
   shareEnded = true;
   sharePaintSteps(shareAt, true);
@@ -373,12 +257,7 @@ function shareFailed(t, mode, why) {
   ]);
 }
 
-// The address, big enough to read and one press to copy.
-//
-// It lands in the dialog that has been open since the button was pressed,
-// rather than in a second one. The steps stay above it: they are the answer to
-// "what did that just do", and they are worth a glance in the moment the link
-// appears as much as they are while it is being waited for.
+// The address, in the same dialog, with the steps still above it.
 function showShareLink(t, s) {
   sharePaintSteps(SHARE_STEPS.length, false);
   setHTML(document.getElementById("share-out"),
@@ -386,13 +265,11 @@ function showShareLink(t, s) {
     (s.mode === "public"
       ? "Send them this link. It opens straight into the terminal."
       : "They need zrok. This is the command they run.") +
-    // A copy button, not just a selected field. This is the whole output of
-    // the action and it is going into a message to somebody, and selecting
-    // text in a dialog is one fumbled click away from losing the selection.
+    // A copy button too, because a selection is easy to lose.
     `<div class="copyrow">
        <input readonly id="share-link" value="${esc(s.address)}" onclick="this.select()">
-       <button class="go" onclick="copyText(this, ${
-         JSON.stringify(s.address).replace(/'/g, "&#39;")})">copy</button>
+       <button class="go" onclick='copyText(this, ${
+         JSON.stringify(s.address).replace(/'/g, "&#39;")})'>copy</button>
      </div>` +
     `<br><b>Whoever has this drives the session.</b> ` +
     "It survives a restart and stops only when you say so." +
@@ -407,14 +284,7 @@ function showShareLink(t, s) {
   }, 60);
 }
 
-// Stopping gives the address up, and that is not reversible.
-//
-// Asked for now, because it did not used to be worth asking: every address was
-// single use and a restart took it anyway, so stopping one cost nothing you
-// were not about to lose. A reserved address is the opposite. Somebody is
-// holding this link, it survives restarts, and stopping is the one thing that
-// destroys it.
-// One at a time: see oneAtATime in js/core.js.
+// Asks first, because stopping gives a reserved address up for good.
 function stopSharing(t) { return oneAtATime("share:" + t.id, () => stopSharingNow(t)); }
 
 async function stopSharingNow(t) {
@@ -436,36 +306,13 @@ async function stopSharingNow(t) {
   refresh();
 }
 
-// Deleting a card, and being clear about what that does and does not touch.
-//
-// The confusion worth heading off: a card is atrium's record of a session, and
-// the session's TRANSCRIPT is Claude Code's, in `~/.claude/projects`. Deleting
-// the card leaves that alone, so the conversation is still resumable from the
-// command line and `forget a conversation…` is the entry that removes it.
-// Saying so here is cheaper than the mistake.
-// One at a time per card: see oneAtATime in js/core.js.
+// Deletes a card, and says that the session's transcript stays, because that file is Claude Code's.
 function deleteCard(id, t) { return oneAtATime("forget:" + id, () => deleteNow(id, t)); }
 
 async function deleteNow(id, t) {
   const running = t.supervised || t.pid > 0;
-  // TWO THINGS ARE CALLED THE SESSION, and which one you meant decides what
-  // this does.
-  //
-  //   the CARD          atrium's record: its history, its events, everything
-  //                     it was told, the icon, the pin.
-  //   the CONVERSATION  Claude Code's transcript, a `.jsonl` under
-  //                     `~/.claude/projects`. It is what `--resume` reads and
-  //                     it outlives the card entirely.
-  //
-  // Deleting the card and leaving the transcript is the safe half and is
-  // almost never what somebody means by "delete this session": the thing comes
-  // straight back the next time anything resumes in that directory. So both
-  // are offered, and named, rather than one being assumed.
-  //
-  // What is NOT offered, at any price, is deleting `~/.claude` or the whole
-  // project directory under it. That directory holds every conversation ever
-  // had in that working directory, most of them belonging to other cards, and
-  // one of them is very often the session doing the deleting.
+  // Two things are called the session: the card, which is atrium's record, and the conversation, which is Claude Code's
+  // transcript. Which one was meant decides what this does.
   const conv = String(t.resume_id || "").trim();
   const opts = [{ value: "card", label: "the card only, keeping the conversation" }];
   if (conv) {
@@ -508,9 +355,7 @@ async function deleteNow(id, t) {
     toast("could not delete it", e.message);
     return;
   }
-  // Attached to the one that just went. Nothing to reconnect to, and the
-  // remembered card has to go too or the board would spend ninety seconds
-  // waiting for a card that no longer exists.
+  // Attached to the one that just went, so forget the remembered card too, or the board waits for it.
   if (termTask && termTask.id === id) {
     try { localStorage.removeItem("atrium.term"); } catch (err) {}
     closeTerm();
@@ -519,11 +364,8 @@ async function deleteNow(id, t) {
   refresh();
 }
 
-// Draws a context menu at the pointer. Shared, so the board and the terminal
-// list cannot drift apart in how their menus look or behave.
-//
-// Entries marked `more` sit behind a "more..." row until it is pressed, which redraws the menu with them in place and
-// keeps it open. They are the ones nobody has been seen using.
+// Draws a context menu at the pointer, for the board and the terminal list. Entries marked `more` sit behind a
+// "more..." row that redraws the menu with them in place.
 function showMenu(e, items, opened) {
   const hidden = opened ? [] : items.filter(it => it && it.more);
   if (hidden.length) {
@@ -539,18 +381,7 @@ function showMenu(e, items, opened) {
 
   cardMenuEl.innerHTML = items.map((it, i) => it.sep
     ? `<div class="sep"></div>`
-    // A NUMBER, WITH BOTH WAYS OF CHANGING IT.
-    //
-    // The rest of this menu is rows you press once. This one is a value you
-    // hold down or type into, which is a different shape and cannot be a
-    // `label` and an `act`: a submenu of bigger, smaller and reset closed the
-    // menu on every press, so nudging a font up four points meant opening the
-    // cog four times, and no amount of entries lets you say 22.
-    //
-    // A `div` rather than a `button`, so the row itself is not clickable and
-    // the three controls inside it are. That is also why the handler below
-    // scopes to DIRECT children: a nested button with no `data-i` would index
-    // the item list with a NaN.
+    // A number, with a button each way and a field to type in.
     : it.step
     ? `<div class="stepper" data-i="${i}">
         <span class="steplabel">${esc(it.label)}${
@@ -598,14 +429,10 @@ function showMenu(e, items, opened) {
                 >${s.icon || ""}${esc(s.label)}${s.tag ? `<span class="newtag">${esc(s.tag)}</span>` : ""}${
                 s.help ? `<span class="help" tabindex="0" data-tip="${esc(s.help)}">?</span>` : ""}</span>`).join("")}</span>` : ""}</button>`
   ).join("");
-  // DIRECT CHILDREN ONLY. A stepper row holds two buttons of its own, and
-  // they carry no `data-i`, so reaching them here would look up `items[NaN]`
-  // and take the menu down on a press meant to change a number.
+  // Direct children only. A stepper row holds two buttons with no `data-i`, which would look up `items[NaN]`.
   cardMenuEl.querySelectorAll(":scope > button").forEach(b => b.onclick = ev => {
     ev.stopPropagation();
-    // The question mark explains, it does not do. Clicking it used to run the
-    // entry, which on a destructive one is the worst possible reading of
-    // "tell me more".
+    // The question mark explains and never runs the entry.
     if (ev.target.closest(".help")) return;
     const it = items[Number(b.dataset.i)];
     // A row that only opens a flyout does nothing when pressed. Closing the
@@ -622,13 +449,7 @@ function showMenu(e, items, opened) {
     closeCardMenu();
     items[Number(s.dataset.i)].sub[Number(s.dataset.j)].act();
   });
-  // THE MENU STAYS OPEN. Every other row here closes it, because every other
-  // row is a decision made once. This one is a number being adjusted, and a
-  // control that closes the thing it lives in cannot be pressed twice.
-  //
-  // The field is read back from the item rather than from the input after
-  // every change, since the setter clamps and may refuse: typing 400 has to
-  // show what actually happened rather than what was asked for.
+  // The menu stays open, because a number is adjusted with several presses.
   cardMenuEl.querySelectorAll(".stepper").forEach(row => {
     const it = items[Number(row.dataset.i)];
     const input = row.querySelector(".stepval");
@@ -666,28 +487,16 @@ function showMenu(e, items, opened) {
   });
   wireFlyouts();
 
-  // Placed after it has a size, so a card near an edge does not open a menu
-  // off screen. Its flyouts are fitted the moment each one opens (wireFlyouts),
-  // when there is a real size to measure instead of a guess at the widest.
+  // Placed once it has a size, so a card near an edge does not open a menu off screen. Its flyouts are fitted as each
+  // one opens (wireFlyouts).
   cardMenuEl.style.left = "0px";
   cardMenuEl.style.top = "0px";
   cardMenuEl.classList.add("on");
   popFit(cardMenuEl, { x: e.clientX, y: e.clientY });
 }
 
-// A flyout that forgives a slip.
-//
-// The old rule was `button:hover .sub { display: block }`, which is exact and
-// unusable: the row is thirty pixels tall, the flyout hangs off its right
-// edge, and getting to an entry in it means moving diagonally across a corner.
-// Clipping outside for a single frame closed the menu, and the only way to
-// work was to trace an L with the pointer.
-//
-// So closing is DELAYED and opening is not. A third of a second is long
-// enough to cross a corner and short enough that a flyout does not follow you
-// around the menu. The flyout is drawn INSIDE the row it belongs to, so the
-// pointer moving onto it never leaves the row and never starts the timer at
-// all: the delay is only for the case where you actually left.
+// A flyout that forgives a slip. It stays open for a moment, because reaching it means moving diagonally across other
+// rows.
 const flyoutGrace = 325;
 let flyoutTimer = 0;
 
@@ -717,32 +526,15 @@ function wireFlyouts() {
 
 function closeCardMenu() {
   clearTimeout(flyoutTimer);
-  // FOCUS DOES NOT GO WITH IT INTO THE HIDDEN MENU.
-  //
-  // The menu is hidden rather than removed, so a control inside it that had
-  // the focus keeps it, and every keystroke after that goes to something
-  // nobody can see. Reachable since the stepper: its field and its two buttons
-  // are the first things here anybody focuses on purpose.
-  //
-  // Blurred rather than handed anywhere, because this closes from a click, an
-  // escape and a scroll, in five different views. Whatever the page would have
-  // focused on its own is a better answer than a guess made here.
+  // The menu is hidden and not removed, so a control inside it would keep the focus and take every keystroke.
   if (cardMenuEl.contains(document.activeElement)) document.activeElement.blur();
   cardMenuEl.classList.remove("on");
   cardMenuEl.querySelectorAll("button.subopen").forEach(b => b.classList.remove("subopen"));
 }
 document.addEventListener("click", closeCardMenu);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeCardMenu(); });
-// Scrolling closes it, because the menu is placed at a point on the page and
-// scrolling moves whatever it was placed against.
-//
-// EXCEPT THE TERMINAL, which is the thing on this page that scrolls all by
-// itself. Capture phase catches a scroll on any element, and xterm scrolls its
-// viewport on every line a runner prints, so an agent working underneath the
-// open menu closed it several times a second. Nothing about the menu's anchor
-// moves when the terminal scrolls: it is a box inside the page, not the page.
-//
-// The tooltip below takes the same exemption for the same reason.
+// Scrolling closes it, because it is placed at a point on the page. Except a scroll of the terminal, which scrolls by
+// itself.
 window.addEventListener("scroll", e => {
   if (fromTerminal(e)) return;
   closeCardMenu();
@@ -782,9 +574,8 @@ function killAsk(t) {
     });
 }
 
-// The card leaves its column in the frame of the click, not when the kill answers: the room waits up to five seconds
-// for the process to go, then the list is read again. A failure puts it back and says why, in a toast, because a
-// second dialog after the one just answered is two dialogs for one decision.
+// The card leaves its column on the click, because the room waits up to five seconds for the process to go. A failure
+// puts it back and says why in a toast.
 async function killGo(id, t) {
   const was = cardRows.get(id);
   killHeld.add(id);
@@ -803,20 +594,12 @@ async function killGo(id, t) {
   refresh();
 }
 
-// CLOSING A CARD: the work on its link is over, and what its inventory lists is freed. See internal/api/close.go.
-// One press shows what goes and what is kept, a worktree holding work nowhere else is asked about with no default
-// answer, and a last press closes it.
+// Closing a card frees what its inventory lists. See internal/api/close.go. One press shows what goes and what is kept,
+// and a worktree holding work nowhere else is asked about with no default answer.
 function isLinkCard(t) { return !!t && (t.tags || []).some(g => String(g).startsWith("link:")); }
 
-// "CLEAN UP WHEN DONE", chosen when a link is opened (the launch dialog's tick). The card carries this tag, and when a
-// board sees it reach done the close above is offered: the same one the card's menu has, so the worktree, the clone
-// and the claude/* branches here and on the hub are freed by what already frees them, and a worktree holding work
-// nowhere else is asked about.
-//
-// ONCE PER CARD. The board that sees it first reads the card again, and if the mark is still there swaps it for
-// cleanup:offered and shows the close. A second board finds the mark gone and shows nothing. The operator's own close
-// takes both marks off on the server, before the card reaches done (internal/api/close.go), so a closed card is
-// never offered a close again.
+// "clean up when done", chosen when a link is opened. The card carries this tag, and when a board sees it reach done
+// the close above is offered.
 const CLEANUP_TAG = "cleanup:when-done";
 const CLEANUP_OFFERED_TAG = "cleanup:offered";
 
@@ -827,8 +610,7 @@ function cleanupWhenDone(prev, row) {
 }
 
 // The claim is the server's, one atomic swap (POST /v1/tasks/{id}/cleanup-offer): 200 for the one board that made it,
-// 409 for the rest. The close is shown on a 200 and on nothing else, a failed request included. `api` throws on any
-// non-2xx, and `patchTask` is not used because it swallows its own errors.
+// 409 for the rest. The close is shown on a 200 and on nothing else.
 async function cleanupOffer(row) {
   try {
     await api("/v1/tasks/" + encodeURIComponent(row.id) + "/cleanup-offer", { method: "POST" });
@@ -862,13 +644,8 @@ async function closeCardNow(id, t, via) {
   try { pv = via ? await post({}) : await api(`/v1/tasks/${encodeURIComponent(id)}/close`); }
   catch (e) { toast("could not read what closing it frees", e.message); return; }
   const title = (t && t.display_title) || id;
-  // ONE DIALOG. The summary, each asked worktree as a row with its choice inline (stash when the room can, else keep,
-  // never delete unasked), and one button. Pressed, the dialog stays up and names each step as the server says it
-  // (close-progress, see onCloseProgress), shut by itself when done and left open on a step that failed.
-  //
-  // EVERY CARD CLEANS UP WHEN CLOSED (u-005, decision 4), so this says what goes before it goes: "Closing deletes" and
-  // the list, with work that is on no remote said first. A row's kind is named in words, and a kind not named here
-  // shows as itself, so a new inventory row (the hub's branch, from the hub branch inventory) lists without a change.
+  // One dialog: the summary, each asked worktree with its choice inline, and one button. It stays up and names each
+  // step as the server says it (close-progress).
   const sized = n => (typeof diskLabel === "function" && n ? ` (${esc(diskLabel(n))})` : "");
   const going = (pv.items || []).filter(it => it.action === "free" || it.action === "ask")
     .map(it => `<li>${esc(CLOSE_KIND_WORDS[it.kind] || it.kind)} ${esc(it.ref)}${it.kind === "worktree" ? sized(it.bytes) : ""}</li>`).join("");
@@ -929,8 +706,7 @@ async function closeCardNow(id, t, via) {
     title: `close ${title}?`, body,
     buttons: [{ label: "cancel", value: null }, { label: "close it", value: true, style: "go", hold: run }]
   });
-  // THE DEFAULT IS STASH, or keep when the room cannot stash. Never delete. The focus goes to the chosen answer, so
-  // Enter (which takes "close it") closes with what is already picked.
+  // The default is stash, or keep when the room cannot stash. Never delete.
   const first = document.querySelector("#ask-body .close-wt input:checked");
   if (first) first.focus();
   await asked;
@@ -985,14 +761,8 @@ function setClosing(id, on) {
   }).join("\n");
 }
 
-// TERMINATE AND CLEAN UP, the terminals tab menu's last entry. The same close as `closeCardAsk` (internal/api/close.go:
-// stops the session, then frees its worktree and branch here and on the hub) without its two questions.
-//
-// NO "ARE YOU SURE?". A click is the decision. The one exception is a folder holding changes or commits that exist
-// nowhere else: then it asks, per folder, to stash it to the hub or delete it, with a "never show me this again" tick.
-// Ticked, the next one deletes without asking, which is what the operator wants when it is stuff they do not care about. The
-// tick is only kept on an answer that deletes, so ticking it and choosing stash does not turn into a standing delete.
-// A cancel changes nothing.
+// Terminate and clean up, the terminals tab menu's last entry. The same close as `closeCardAsk`, without its two
+// questions.
 const CLEANUP_ASK_KEY = "cleanup-unsaved";
 
 function cleanUpCard(id, t, asked) { return oneAtATime("close:" + id, () => cleanUpNow(id, t, asked)); }
@@ -1006,7 +776,9 @@ function stopBody(f, t) {
   if (f && f.tangent && !f.why) return `Deletes <b>${esc(f.path)}</b> and everything in it.`;
   if (!f || f.main) return said;
   if (!f.why) {
-    return said + `<div class="field"><label class="check"><input type="checkbox" id="ask-adopt">` +
+    // Only a folder in the room's card root starts ticked: any other worktree may be the operator's own.
+    return (f.in_card_root ? "" : said) +
+      `<div class="field"><label class="check"><input type="checkbox" id="ask-adopt"${f.in_card_root ? " checked" : ""}>` +
       `<span>Also delete worktree <b>${esc(f.path)}</b>` + (f.branch ? ` and branch <b>${esc(f.branch)}</b>` : "") +
       `</span></label></div>`;
   }
@@ -1030,8 +802,8 @@ async function cleanUpTrashNow(id, t, asked) {
   const answers = {};
   let adopt = false;
   if (!asked) {
-    // ONE TICK AT MOST. A folder atrium made offers to skip the trash. His own worktree stays where it is and offers
-    // to go to the trash too. His main checkout and a folder atrium may not remove offer nothing.
+    // One tick at most. A folder atrium made offers to skip the trash. The operator's own worktree offers to go to the
+    // trash too. A main checkout, or a folder atrium may not remove, offers nothing.
     const own = !f || (f.tangent && !f.why);
     const theirs = !own && !f.main && !f.why;
     // A throwaway holds nothing worth a trash. Work only its folder has still asks, with the box ticked.
@@ -1251,8 +1023,7 @@ async function endCardKeepingNow(id, t) {
   refresh();
 }
 
-// The open card, forgotten. Closes the dialog first: leaving it up over a card
-// that no longer exists means every control in it now edits nothing.
+// Forgets the open card. Closes the dialog first, because its controls would edit nothing.
 async function forgetCurrent() {
   if (!current) return;
   const { id, display_title } = current;
@@ -1272,9 +1043,8 @@ async function forgetNow(id, title) {
   refresh();
 }
 
-// Deletes every card in a finished column. Only done and dead offer this; the
-// daemon refuses to sweep a paused card even when asked.
-// One at a time: see oneAtATime in js/core.js.
+// Deletes every card in a finished column, one at a time (see oneAtATime in js/core.js). The daemon refuses to sweep a
+// paused card.
 function pruneColumn(status) { return oneAtATime("prune:" + status, () => pruneColumnNow(status)); }
 
 async function pruneColumnNow(status) {
@@ -1305,11 +1075,8 @@ function foldedColumns() {
   } catch (e) { return []; }
 }
 
-// A board group used to be folded by name across the whole board ("proj:web", "proj:pinned"). It is folded per lane
-// now ("proj:<lane>|web", "pin:<lane>"). An old entry is spread over every lane once, so a group somebody had shut
-// is still shut wherever it appears, and can then be opened lane by lane. The stack's keys ("proj:stack:...") and
-// everything else are left alone. Runs once per stored list: the list is written back migrated, so a later read finds
-// nothing old in it.
+// Spreads an old board-wide fold entry over every lane once, because folds are kept per lane now ("proj:<lane>|web",
+// "pin:<lane>").
 function migrateLaneFolds(list) {
   const old = k => typeof k === "string" && k.startsWith("proj:") && !k.startsWith("proj:stack:") && !k.includes("|");
   if (!list.some(old)) return list;

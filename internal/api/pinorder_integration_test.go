@@ -12,11 +12,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A DRAG ON THE AGGREGATE BOARD SENDS TAGGED IDS, AND THE ORDER STILL HAS TO LAND.
-//
-// The strip posts the ids it drew, which are `room~id` on the hub's board. The
-// hub untags the path and not the body, so the room saw ids its store has no
-// row for, wrote no rank, and the next refresh put the pins back.
+// The hub untags the path, not the body, so tagged ids reach the room.
 func TestPinOrderAcceptsRoomTaggedIDs(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")

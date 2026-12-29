@@ -1,12 +1,5 @@
-// ── the new item button ──────────────────────────────────────────────────
-//
-// A chat bubble on the backlog pane for filing, editing or removing one hub backlog item without the orchestrator,
-// whose start costs far more context than the job needs. The button launches a throwaway superlean card whose whole
-// context is NEWITEM_BRIEF, and the panel is the phone's conversation view of it (`/m/?chat=1#term=<id>`), as the chat
-// tab is. Closing the panel asks the card to exit, and a throwaway card takes its directory and itself with it.
-//
-// HUB ONLY, like the backlog it writes. The card starts on the room the board is scoped to, else the room this board
-// last launched on, else the first room, and its id is tagged with that room so the frame routes to it.
+// The new item button: a chat bubble on the backlog pane that launches a throwaway superlean card to file, edit or
+// remove one hub backlog item, because the orchestrator costs far more context to start.
 
 const NEWITEM_BRIEF = `# New item
 
@@ -45,7 +38,7 @@ async function newItemOpen() {
   if (room) headers["X-Atrium-Room"] = room;
   let task;
   try {
-    task = await api("/v1/launch", {
+    task = await launchConfirmed("/v1/launch", {
       method: "POST", headers,
       body: JSON.stringify({
         harness: "claude", title: "new item", throwaway: true, superlean: true, model: "sonnet",

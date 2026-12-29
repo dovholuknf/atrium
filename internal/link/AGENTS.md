@@ -37,7 +37,7 @@ against and the operator chose on purpose.
 - **A request that names a card goes to the room that holds it** (`cardroute.go`). The card decides, never the board's
   room header. A card no attached room holds is a 404 naming the card and the rooms asked.
 - A handful of writes fan out to every room on purpose (pinned order, prune from ALL, the width floor, context limits,
-  input lag, worker policy). Each answers 200 while at least one room took it and names the rest in `unreached`. A
+  input lag, worker policy, usage pause). Each answers 200 while at least one room took it and names the rest in `unreached`. A
   room that does not answer never stalls the reply.
 - The hub holds ONE upstream event stream per room for as long as anybody watches, and deals events out per client.
 
@@ -99,7 +99,7 @@ against and the operator chose on purpose.
 | `wire/rooms.go` / `fanout.go` / `cardroute.go` | scoped versus aggregate, merging lists, routing by card |
 | `events.go` / `conn/announce.go` / `roomsevent.go` | the event stream fan-in, the room's cache announcements, the `rooms` event |
 | `control_mcp.go` / `ctlclass.go` / `ctlaudit.go` | the control MCP served by the hub, who sees which tools, the audit line |
-| `ctl_end.go` / `control_alias.go` / `*_mcp.go` | individual control tools. `*_door.go` is one code shared with the stdio server |
+| `ctl_end.go` / `*_mcp.go` | individual control tools. `*_door.go` is one code shared with the stdio server |
 | `conn/relay.go` / `control_relay*.go` / `hubask.go` | a room asking the hub to carry a message, a launch or a backlog call |
 | `hand.go` | the `hand` relay: finding the room that holds a hand-started session's conversation, and carrying its hooks there |
 | `address.go` / `resolve.go` | how a name is split and turned into a card |
@@ -113,11 +113,11 @@ against and the operator chose on purpose.
 | `tasks.go` / `tasks_launch.go` | the tasks of an item: the owner's routes, a room's report of one, and the scheduler that starts the next. `docs/runtime/item-tasks-design.md` |
 | `backlog.go` / `changerequest.go` / `deps.go` / `flow*.go` | the hub's backlog, change requests, gates and merge flow |
 | `merge.go` / `merge_mcp.go` | the merge queue and `atrium_merge`: asking, the runner that merges in the store and hands the candidate to the merge room, the verdict, the land, telling. |
-| `docs_api.go` / `files_api.go` | hub documents and the file drop. The hub's own, never proxied |
+| `docs/api.go` / `docs/files_api.go` | hub documents and the file drop. The hub's own, never proxied |
 | `notify.go` / `notifyapi.go` / `push.go` / `pushapi.go` / `webpush.go` | the notify trigger, its command sink, Web Push |
 | `growl.go` | what waits on a human, on every screen |
 | `autoapprove.go` | board-wide auto mode, enforced by answering pending requests over the relay |
-| `deployready.go` / `deployqueue.go` / `deploy_mcp.go` / `newcontexts.go` | deploying, and what a deploy waits for |
+| `deploy/ready.go` / `deploy/queue.go` / `deploy/mcp.go` / `deploy/newcontexts.go` | deploying, and what a deploy waits for |
 | `restartgate.go` | holding a hub restart until nobody is typing |
 | `conn/upgrade.go` | a room taking a newer binary, at its own choice |
 | `setupwatch.go` / `predates.go` | whether rooms are set up alike, and a room too old for a route |

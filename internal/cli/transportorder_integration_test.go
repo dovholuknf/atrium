@@ -39,7 +39,7 @@ func TestRoomsTransportsSetsTheHubOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := store.RoomTransportOrder()
-	store.Close()
+	_ = store.Close()
 	if err != nil || v != "ziti,direct" {
 		t.Fatalf("the store holds %q, %v", v, err)
 	}
@@ -69,9 +69,6 @@ func TestHubPathsFollowTheOrderAndSayNoSecret(t *testing.T) {
 	}
 }
 
-// A room that joined over direct, with a ziti identity configured by hand, gets
-// a ziti rung wrapped in its certificate, so the hub still knows its name. Ziti
-// comes first, the default order.
 func TestRoomLadderWrapsTheZitiFallbackInTheRoomCertificate(t *testing.T) {
 	keys := transport.Keys{Dir: t.TempDir()}
 	writeStrayRoomCert(t, keys)

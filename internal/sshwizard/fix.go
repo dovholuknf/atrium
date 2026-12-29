@@ -11,7 +11,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/remoteaccess"
 )
 
-// THE FIX HALF. Check only reads. Fix does steps 5, 6 and 7 for a step that says todo, and nothing else:
+// The fix half. Check only reads. Fix does steps 5, 6 and 7 for a step that says todo, and nothing else:
 //
 //	5  make an ed25519 key with no passphrase, because an agent cannot type one, or read the public half back out of a
 //	   private key that has lost its .pub
@@ -19,12 +19,10 @@ import (
 //	7  rewrite atrium's block of the login user's authorized keys to the set the hub relays
 //
 // A step that says needs-human or failed is left alone and the report says so. Fix never touches sshd, the ssh config
-// or the room's switch. It saves the login user when --user named one, because that is the room's own say and the
-// hub is told it in step 6.
+// or the room's switch. It saves the login user when --user named one.
 //
-// ATRIUM'S LINES ARE THE ONLY ONES TOUCHED. Step 7 owns the text between `# BEGIN atrium` and `# END atrium` in the
-// authorized keys file, and every other line, a person's own keys included, is written back byte for byte. A block with
-// no END is refused, because there is no telling where it stops.
+// Step 7 owns the text between `# BEGIN atrium` and `# END atrium` in the authorized keys file. Every other line is
+// written back byte for byte. A block with no END is refused.
 
 // Action is one thing Fix did, or tried to.
 type Action struct {
@@ -46,8 +44,8 @@ func Fix(ctx context.Context, m Machine, opt Options) (Report, []Action) {
 // Sync is the part of Fix a room can do on its own, on a timer: it never makes a key and never saves a login user.
 // steps names which of 6 and 7 to do, so a room with its switch off can publish and leave authorized_keys alone.
 //
-// ONLY THOSE STEPS AND WHAT THEY NEED ARE CHECKED. The scan of every address, the self test and the ssh to every other
-// room answer the wizard's reader, and a timer that drops their answer must not run them each minute.
+// Only those steps and what they need are checked, because the address scan, the self test and the ssh to other rooms
+// are too slow to run each minute.
 func Sync(ctx context.Context, m Machine, opt Options, steps ...int) (Report, []Action) {
 	return fix(ctx, m, opt, steps, false, needed(steps))
 }

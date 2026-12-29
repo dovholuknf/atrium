@@ -18,16 +18,8 @@ import (
 	"time"
 )
 
-// `atrium hook --event permission`: atrium's own permission gate, the Go
-// replacement for the dotfiles script atrium-perm-hook.ps1.
-//
-// The wire shape is the contract in the header of internal/daemon/permwait.go.
-//
-// A HOOK MUST NEVER FAIL A SESSION. Every failure below exits 0 with no
-// decision, and Claude Code then runs its own permission flow. A room that
-// cannot be reached within hookBudget is also said in a systemMessage. That is
-// the whole posture: a daemon that is down, frozen or confused lets work
-// through rather than bricking every session.
+// `atrium hook --event permission`: atrium's permission gate. The wire shape is in internal/daemon/permwait.go. Every
+// failure exits 0 with no decision, and the runner then asks in its own way.
 
 // permissionEvent is the --event value that selects this hook.
 const permissionEvent = "permission"
@@ -43,9 +35,7 @@ var permSkipTools = map[string]bool{
 // on the board.
 const permMaxDetails = 6000
 
-// defaultProbeTimeout is how long /gate may take. This probe and
-// permHeaderTimeout are what stop one frozen room holding every gated call on
-// the machine.
+// defaultProbeTimeout is how long /gate may take, so a frozen room does not hold every gated call.
 const defaultProbeTimeout = 2 * time.Second
 
 // defaultPermTimeout bounds the wait on a parked request. Past it the hook gives no answer and the runner asks
@@ -67,10 +57,8 @@ func runPermissionHook(hubURL string, stdin []byte, pid int) []byte {
 	return permissionHook(hubURL, stdin, func() int { return pid })
 }
 
-// permissionHook is runPermissionHook with the runner's pid asked for only when
-// there is something to post. Finding it walks the process table, and this is the
-// hot path: every tool call in every session runs it, and most of them have
-// nothing to do (gate off, no payload, a read-only tool, no gate on the room).
+// permissionHook is runPermissionHook with the runner's pid asked for only when there is something to post, since
+// finding it walks the process table on every tool call.
 func permissionHook(hubURL string, stdin []byte, pidOf func() int) []byte {
 	return permissionHookForRunner(hubURL, stdin, pidOf, "")
 }
@@ -196,10 +184,8 @@ func permissionHookForRunner(hubURL string, stdin []byte, pidOf func() int, runn
 	return b
 }
 
-// permRetryFor and permRetryEvery bound the retry of a permission request that got no decision. A room restart
-// takes a few seconds and the daemon upserts the request row by its dedup key before it waits, so asking again with
-// the same key is answered once by the new daemon. ATRIUM_PERM_RETRY_FOR and ATRIUM_PERM_RETRY_EVERY (durations)
-// shorten them, which is how a test does it without assigning a package variable.
+// permRetryFor and permRetryEvery bound the retry of a request that got no decision, such as across a room restart. The
+// dedup key makes a repeat safe. ATRIUM_PERM_RETRY_FOR and ATRIUM_PERM_RETRY_EVERY shorten them for a test.
 func permRetryFor() time.Duration { return envDuration("ATRIUM_PERM_RETRY_FOR", hookBudget) }
 
 func permRetryEvery() time.Duration { return envDuration("ATRIUM_PERM_RETRY_EVERY", time.Second) }
@@ -238,10 +224,8 @@ type permissionAnswer struct {
 	Command  string `json:"command"`
 }
 
-// postPermission asks the room for a decision. ANY answer that is not one is retried with the same body, so the
-// same dedup key: a refused or reset connection, a timeout, a non-2xx status, or a 2xx with no decision in it, which
-// are what a room on its way down or not yet migrated gives. After permRetryFor it gives up and the caller fails
-// open, recording an allow nowhere. No retry starts after budget, the end of the hook's hookBudget.
+// postPermission asks the room for a decision. Any answer that is not one is retried with the same dedup key. After
+// permRetryFor it gives up and the caller fails open.
 func postPermission(base string, body []byte, budget time.Time) (permissionAnswer, error) {
 	every := permRetryEvery()
 	deadline := time.Now().Add(permRetryFor())
@@ -425,10 +409,8 @@ func permDetails(input map[string]any) string {
 	return d
 }
 
-// editedInput maps the human's edited display string back onto the tool's own
-// input, mirroring permSummary. Every original field is kept: a partial
-// tool_input would drop the other arguments. Nil means there is nothing safe to
-// send.
+// editedInput maps the human's edited display string back onto the tool's own input, mirroring permSummary. Other
+// fields are kept, or the arguments would be lost. Nil means nothing is safe to send.
 func editedInput(input map[string]any, edited string) map[string]any {
 	upd := make(map[string]any, len(input))
 	for k, v := range input {

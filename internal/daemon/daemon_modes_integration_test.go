@@ -18,13 +18,13 @@ func TestFreshRoomStateIsOwnerOnly(t *testing.T) {
 		t.Skip("unix modes")
 	}
 	dir := filepath.Join(t.TempDir(), "room")
-	os.MkdirAll(dir, 0o755)
+	_ = os.MkdirAll(dir, 0o755)
 	db := filepath.Join(dir, "atrium.db")
 	d, err := testNew(Options{DBPath: db})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.st.Close()
+	defer func() { _ = d.st.Close() }()
 	check := func(p string, want os.FileMode) {
 		fi, err := os.Stat(p)
 		if os.IsNotExist(err) {

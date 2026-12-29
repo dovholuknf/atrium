@@ -57,7 +57,8 @@ func (d *Daemon) checkClaudeReady(h *store.Harness) string {
 	}
 	if state == "out" {
 		return "runner " + h.ID + " is not signed in. run `" + exe +
-			" auth login` as the user the room runs as, then launch again"
+			" auth login` as the user the room runs as, or paste a `claude setup-token` token into the room's settings on the board, " +
+			"under Claude sign-in token (or store it in ~/.atrium/room-auth/env), then launch again"
 	}
 	if state == "in" && !d.claudeOnboarded() {
 		return "runner " + h.ID + " has not finished its first-run setup. run `" + exe +
@@ -72,6 +73,9 @@ func (d *Daemon) signedInState(exe string) string {
 		if os.Getenv(n) != "" {
 			return "in"
 		}
+	}
+	if d.roomAuthSignedIn() {
+		return "in"
 	}
 	if p := d.credentialsFile(); p != "" {
 		if _, err := os.Stat(p); err == nil {

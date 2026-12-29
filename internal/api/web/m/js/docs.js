@@ -1,12 +1,6 @@
-// Hub documents, the views (D2). See docs/changes/u-m-docs.md and the contract docs/backlog/fabric/hub-documents-api.md.
-//
-// One module for the phone's /m shell and the desktop board: a list with a title filter, upload, a document with its
-// versions, history and a line diff, and the "published N documents" line of a card. It talks only to `/_hub/docs` with a
-// plain same-origin fetch: no Origin, no header of ours, never no-cors.
-//
-// EVERYTHING FROM THE HUB IS TEXT. Titles, names, handles and error sentences are set with textContent and never as
-// markup. Markdown goes through the thread's safe renderer (md.js), raster images are drawn from a blob typed by their
-// own first bytes, and anything else is a download. HTML and SVG are never rendered.
+// Hub documents: a list with a title filter, upload, and a document with its versions, history and a line diff. See
+// docs/changes/u-m-docs.md. Shared by the phone's /m and the board. It talks only to `/_hub/docs` with a plain
+// same-origin fetch. Everything from the hub is text and never markup.
 (function () {
   "use strict";
 
@@ -632,9 +626,8 @@
     into.appendChild(box);
   }
 
-  // ── compare two versions ─────────────────────────────────────────────────
-  // Lines, with the common start and end trimmed first, then Myers' O((N+M)D). Past MAX_D changes it is refused with the
-  // same sentence as an oversize side: there is no table to fill and nothing that can freeze the page.
+  // Compares two versions by line, with the common start and end trimmed, then Myers' O((N+M)D). Refused past MAX_D
+  // changes, so it cannot freeze the page.
   function myers(a, b, maxD) {
     const N = a.length, M = b.length, max = N + M;
     if (!max) return [];

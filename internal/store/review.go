@@ -5,14 +5,8 @@ import (
 	"strings"
 )
 
-// Reviewing a run after the fact.
-//
-// Auto mode trades interruption for review: nothing stops to ask, and the audit
-// log is read afterwards instead. A flat list of four hundred approvals will
-// not be read. What gets read is the subset that would have interrupted you,
-// which is the set answered by the mode rather than by a person.
-//
-// See docs/runtime/auto-mode.md.
+// Reviewing a run after the fact: the requests that auto mode answered and a person did not. See
+// docs/runtime/auto-mode.md.
 
 // ReviewGroup is one tool's worth of a run, with its commands.
 type ReviewGroup struct {
@@ -59,11 +53,7 @@ type Review struct {
 // time it fires buries the requests nobody considered.
 var unattendedBy = map[string]bool{"auto": true, "global-auto": true}
 
-// ReviewTask gathers every decided request for a task, grouped by tool, with
-// identical commands folded together.
-//
-// A session that ran one test command four hundred times produces four hundred
-// rows that say nothing and hide the one `rm -rf` that also went through.
+// ReviewTask gathers every decided request for a task, grouped by tool, with identical commands folded together.
 func (s *Store) ReviewTask(taskID string) (*Review, error) {
 	out := &Review{TaskID: taskID}
 	err := s.guard(func() error {

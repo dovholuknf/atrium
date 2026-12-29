@@ -4,14 +4,14 @@ import (
 	"database/sql"
 	"strings"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // A say's lifecycle, on record. See docs/runtime/say-lifecycle-design.md.
 //
-// One row per say from a session to a session. The operator's own channel is
-// not recorded: the lifecycle is about one session speaking to another. The
-// row keeps the text, cut at SayTextLen bytes, and a preview of it. `chars` is
-// the length before the cut.
+// One row per say from a session to a session. The operator's own channel is not recorded. The row keeps the text, cut
+// at SayTextLen bytes, and a preview. `chars` is the length before the cut.
 
 // Say states. See the design for what each means.
 const (
@@ -100,12 +100,12 @@ func scanSay(r interface{ Scan(...any) error }) (Say, error) {
 
 // RecordSay writes a row and returns its id. Best effort for the caller: a say
 // is not held back because its own bookkeeping failed.
-func (s *Store) RecordSay(v Say, text string) (string, error) {
+func (s *Store) RecordSay(v Say, body string) (string, error) {
 	v.ID = newID()
-	v.Chars = len([]rune(text))
-	v.Preview = cutRunes(strings.TrimSpace(text), sayPreviewLen)
-	v.Note = cutRunes(v.Note, sayNoteLen)
-	v.Text = cutRunes(text, SayTextLen)
+	v.Chars = len([]rune(body))
+	v.Preview = text.CutBytes(strings.TrimSpace(body), sayPreviewLen)
+	v.Note = text.CutBytes(v.Note, sayNoteLen)
+	v.Text = text.CutBytes(body, SayTextLen)
 	if v.SentAt == "" {
 		v.SentAt = ts(s.now())
 	}
@@ -139,25 +139,6 @@ func (s *Store) RecordSay(v Say, text string) (string, error) {
 		return err
 	})
 	return v.ID, err
-}
-
-// SayQueuedAs moves a row to queued and ties it to its queue row.
-func (s *Store) SayQueuedAs(id, messageID string) error {
-	return s.guard(func() error {
-		_, err := s.db.Exec(`UPDATE say SET state = ?, message_id = ?, queued_at = ? WHERE id = ? AND state != ?`,
-			SayQueued, messageID, ts(s.now()), id, SayDelivered)
-		return err
-	})
-}
-
-// SayDeliveredAs marks a row delivered by a channel, for a say that never had a
-// queue row.
-func (s *Store) SayDeliveredAs(id, channel string) error {
-	return s.guard(func() error {
-		_, err := s.db.Exec(`UPDATE say SET state = ?, channel = ?, delivered_at = ? WHERE id = ?`,
-			SayDelivered, channel, ts(s.now()), id)
-		return err
-	})
 }
 
 // SayTypedRows lists a card's says that were typed into its queued box and are not yet proven read, oldest first.
@@ -218,15 +199,7 @@ func (s *Store) SayProved(id string) error {
 // SayNoted sets a row's note.
 func (s *Store) SayNoted(id, note string) error {
 	return s.guard(func() error {
-		_, err := s.db.Exec(`UPDATE say SET note = ? WHERE id = ?`, cutRunes(note, sayNoteLen), id)
-		return err
-	})
-}
-
-// SayHeldAs ties a row to the relay outbox row that holds it.
-func (s *Store) SayHeldAs(id, relayID string) error {
-	return s.guard(func() error {
-		_, err := s.db.Exec(`UPDATE say SET state = ?, relay_id = ? WHERE id = ?`, SayHeld, relayID, id)
+		_, err := s.db.Exec(`UPDATE say SET note = ? WHERE id = ?`, text.CutBytes(note, sayNoteLen), id)
 		return err
 	})
 }
@@ -235,7 +208,7 @@ func (s *Store) SayHeldAs(id, relayID string) error {
 func (s *Store) SayRelayed(relayID, state, note string) error {
 	return s.guard(func() error {
 		_, err := s.db.Exec(`UPDATE say SET state = ?, note = ? WHERE relay_id = ?`,
-			state, cutRunes(note, sayNoteLen), relayID)
+			state, text.CutBytes(note, sayNoteLen), relayID)
 		return err
 	})
 }
@@ -268,7 +241,7 @@ func (s *Store) markSaysDelivered(db *sql.DB, via string, ids []string) error {
 // message was one. No row is no error: not every message is a say.
 func (s *Store) NoteSayEscalated(messageID, note string) error {
 	return s.guard(func() error {
-		_, err := s.db.Exec(`UPDATE say SET note = ? WHERE message_id = ?`, cutRunes(note, sayNoteLen), messageID)
+		_, err := s.db.Exec(`UPDATE say SET note = ? WHERE message_id = ?`, text.CutBytes(note, sayNoteLen), messageID)
 		return err
 	})
 }

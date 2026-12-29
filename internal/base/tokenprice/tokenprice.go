@@ -1,13 +1,11 @@
 // Package tokenprice prices tokens: one row per model, the per-model matcher, and the arithmetic that keeps a sum of
 // parts equal to the whole.
 //
-// A DOLLAR FIGURE IS NEVER STORED. It is worked out from the real token counts per type (input, cache write 5m, cache
-// write 1h, cache read, output) at the moment someone reads it, so a repricing is a recompute and tokens are never
-// hidden behind dollars. It is an ESTIMATE: list price, which is what the same tokens would cost off a subscription.
+// A dollar figure is never stored. It is worked out from the token counts when someone reads it, so a new price applies
+// to old rows. It is an estimate at list price.
 //
-// THE MONEY IS INTEGER. A price is dollars per million tokens to at most four places, so a row's cost is
-// `tokens * price` in units of 1e-10 dollar with no division at all. Integers add exactly, so the steps of an item
-// plus its coordination equal the sum of its rows to the cent, and a row divided across steps loses nothing.
+// The money is integer. A price is dollars per million tokens to at most four places, so a row's cost is
+// `tokens * price` in units of 1e-10 dollar with no division. So parts add up to the whole exactly.
 package tokenprice
 
 import (
@@ -248,10 +246,9 @@ func Defaults(validFrom string) []Price {
 	}
 }
 
-// Divide cuts a count across parts in proportion to their weights, and LOSES NO TOKEN: each type is divided with the
-// floor of its share, and what the flooring left over goes to the heaviest part (the first of equals), so the parts sum
-// to the whole exactly. Weights are not all zero for a caller that means to divide: when they are, the first part takes
-// everything.
+// Divide cuts a count across parts in proportion to their weights, and loses no token: each part gets the floor of its
+// share, and the remainder goes to the heaviest part (the first of equals). When all weights are zero, the first part
+// takes everything.
 func Divide(t Tokens, weights []int64) []Tokens {
 	out := make([]Tokens, len(weights))
 	if len(weights) == 0 {

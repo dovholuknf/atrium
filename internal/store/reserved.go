@@ -6,11 +6,9 @@ import (
 	"unicode"
 )
 
-// ReservedHandle is the sender atrium itself uses: the line that lists a launcher's owed items
-// after its context clears, the arbiter notices and every other word atrium says in its own voice.
-// No card may be called it, or answer to it as an alias, or a worker could pass itself off as
-// atrium to a launcher that trusts what atrium says. A name a hook DERIVED from a folder called
-// `atrium` (this repository's own) is not refused: it is kept, as ReservedDerived.
+// ReservedHandle is the sender atrium itself uses. No card may be called it or answer to it as an alias, or a worker
+// could pass itself off as atrium. A name a hook derived from a folder called `atrium` is not refused: it is kept, as
+// ReservedDerived.
 const ReservedHandle = "atrium"
 
 // ReservedDerived is what a folder-derived `atrium` becomes. The same every time, so the

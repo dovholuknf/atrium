@@ -1,34 +1,8 @@
-// ── clicking a path in the terminal ─────────────────────
-//
-// A path that scrolled past is a path you retype. The terminal knows where it
-// is and the daemon knows what the card's directory holds, so between them a
-// filename can be a link, and clicking it opens the file.
-//
-// THE HARD PART IS NOT UNDERLINING EVERYTHING. A terminal is full of things
-// shaped like a filename and not one: `v2.1.263`, `zrok.io`, `foo.bar()`,
-// `Opus 5`. Every rule that separates them by looking is wrong somewhere, and
-// wrong here means a page of noise with a line under half the words.
-//
-// So nothing here decides. It finds candidates and asks `files/probe`, which
-// answers which of them exist inside the card, and the rule becomes "it is a
-// link if it is a file". The answer is CACHED PER CARD, hit and miss alike,
-// because the same word turns up on a hundred lines and the point of asking
-// is that it is asked once.
-//
-// Where a click goes is the other half, and it is not `files/open`. That
-// starts an editor ON THE DAEMON'S MACHINE, which over a share is a window on
-// a screen nobody is sitting in front of. These open atrium's own viewer,
-// which opens where the click happened, and that is the whole reason the
-// board is worth using from another machine.
+// Clicking a path in the terminal. The daemon knows what the card's directory holds, so a filename on screen can be a
+// link once it agrees the path is real.
 
-// What the daemon has already answered, for one card. A hit is kept for the
-// card's life, by token. A miss is kept by token AND THE TEXT OF ITS ROW: `the` is
-// not a file and is not asked about again however the pointer moves, and output
-// elsewhere in the terminal (a spinner redrawing one row) touches no other row's
-// answer. A path hovered before the agent wrote it (a summary, an attachment named
-// in a table) becomes a link once its row's text changes, because the row is then a
-// new key and is asked again. No clock: a timer re-asked every row on every sweep,
-// which was the storm.
+// What the daemon has already answered, for one card. A hit is kept by token for the card's life. A miss is kept with
+// the text of its row, so it is asked again only when that row changes.
 const probeCache = new Map();
 
 // How many cards keep their answers. A room with many cards answers a probe in seconds, so a switch back reuses them.
@@ -84,11 +58,8 @@ function useFileLinks(t, task) {
   }
 }
 
-// Every path on one row, once the daemon has agreed they are paths.
-//
-// xterm asks per row and asks on hover, which is what makes a batch the right
-// shape: the answer for the whole row is fetched in one request the first time
-// the pointer crosses it, and never again.
+// Every path on one row, once the daemon has agreed they are paths. xterm asks per row on hover, so the whole row goes
+// in one request.
 async function provideFileLinks(t, id, y, done) {
   // By bare id: a room flip respells the card in place and this provider keeps the old spelling.
   if (!termTask || bareId(termTask.id) !== bareId(id)) { done(undefined); return; }
@@ -125,9 +96,8 @@ async function provideFileLinks(t, id, y, done) {
   let folderLinked = false;
   for (const s of spans) {
     const hit = probeHit(probeKnown(id), s.token);
-    // Only what the room will open is underlined. Anything else stays plain text.
-    // A directory underlines only its own name, as the folders above it do. A file underlines the whole path unless a
-    // folder of it is a link: xterm drops a link overlapping an earlier one, and a sideways move reuses that answer.
+    // Only what the room will open is underlined. A file underlines the whole path unless a folder of it is a link,
+    // because xterm drops a link overlapping an earlier one.
     if (hit) links.push(fileLink(id, (hit.dir || folderLinked) && s.tail || s.range, hit));
     else if (!s.folder && docLinkPath(s.token)) links.push(docLink(s.range, s.token));
     folderLinked = !!s.folder && (folderLinked || !!hit);
@@ -144,12 +114,8 @@ function tellHeld(id, h) {
   console.info("[atrium link]", { path: h.path, cwd: termTask && termTask.worktree, found: h.folder, result: "held: folder is not an open path" });
 }
 
-// Asks the daemon, and remembers both answers.
-//
-// A failure is silent and cached as nothing, so the terminal behaves exactly
-// as it did before any of this existed. A decoration that cannot be drawn is
-// not something to interrupt somebody about.
-// Asks made within PROBE_WAIT_MS of each other for one card go out as one request.
+// Asks the daemon, and remembers both answers. A failure is silent: the word just stays plain text. Asks within
+// PROBE_WAIT_MS of each other for one card go together.
 const PROBE_WAIT_MS = 60;
 const probeQueue = new Map();
 function askProbe(id, paths, row) {
@@ -184,9 +150,7 @@ async function sendProbe(id, items) {
   }
   const hits = new Map(found.map(h => [h.path, h]));
   const known = probeKnown(id);
-  // EVERY path asked about is written down, not just the ones that came back.
-  // Remembering only the hits means every word that is not a file is asked
-  // about again on the next hover, which is most of the words.
+  // Misses are written down too, or every ordinary word is asked about on every hover.
   if (known.size > probeMissCap) known.clear();
   for (const { path, row } of items) {
     if (!asked.has(path)) continue;
@@ -253,13 +217,8 @@ function linkTipShow(ev, key, text) {
   tipSoon(() => placeTip(pointerAnchor(ev), text));
 }
 
-// THE TIP OUTLIVES A REPAINT OF ITS ROW.
-//
-// xterm drops the link under the pointer whenever its row is redrawn, which
-// fires `leave`, and asks for it again, which fires `hover`. Hiding on `leave`
-// and showing after the hover delay made the tip vanish and come back every
-// time output touched the row. So `leave` waits a beat, and a `hover` on the
-// same path inside it cancels the hide. Other tooltips are untouched.
+// The tip outlives a repaint of its row. xterm fires `leave` then `hover` each time output redraws the row, and the tip
+// would blink.
 const linkTipGrace = 150;
 const linkTip = { path: "", text: "", timer: 0 };
 
@@ -290,17 +249,7 @@ function notEditable(rel) { return binaryExt.test(rel || ""); }
 // What a click opens in the viewer without asking: an SVG is text, but it is read as a picture.
 function viewAtOnce(rel) { return notEditable(rel) || /\.svg$/i.test(rel || ""); }
 
-// A clicked file asks where it should open.
-//
-//   open rendered / open in a tab   atrium's viewer, in a new browser tab, streamed from the room that holds the
-//                                   card. First and always offered. Markdown is rendered there. HTML is offered
-//                                   both ways: drawn in a sandboxed frame, and as its source.
-//   in atrium's editor              here, in this browser, in the drawer. Not for a binary.
-//   open in your editor             `files/open`, which runs the operator's `editor_command` on the machine the
-//                                   file is on. Offered ONLY when that is this browser's machine and the room has
-//                                   one set (`fileOpensHere`). There is no default.
-//
-// The room's own setting decides, not the board's: a card on the hub's own room is opened by that room's command.
+// A clicked file asks where it should open: atrium's viewer in a new tab, or the places this page has for it.
 async function fileLinkMenu(ev, id, hit) {
   const at = { clientX: ev && ev.clientX || 0, clientY: ev && ev.clientY || 0 };
   const where = (termTask && termTask.id === id && termTask.room) || "";
@@ -338,25 +287,11 @@ async function fileLinkMenu(ev, id, hit) {
   showMenu(at, items);
 }
 
-// Where a clicked path opens, WHICH IS HERE.
-//
-// `files/open` is deliberately not reachable from this. It runs a command on
-// the daemon's machine, so over a share it opens a window beside the agent
-// and not beside the person who clicked. The text editor in this page and the
-// file browser in this pane are the two things that open where you are.
+// Where a clicked path opens, which is in this page. Not `files/open`, which runs a command on the daemon's machine and
+// not the reader's.
 function openFromTerminal(id, hit) {
   if (!termTask || termTask.id !== id) return;
-  // THE DRAWER FIRST, for a file as well as for a directory.
-  //
-  // The editor is a panel INSIDE the drawer, so opening it while the drawer
-  // was hidden put the file on screen nowhere: it was read, the box was
-  // filled in, and nothing appeared. It stayed invisible until something else
-  // opened the drawer, and then a file clicked minutes earlier turned up. So
-  // the click read as doing nothing and the next click read as opening the
-  // wrong file.
-  // Remember whether the drawer was already up. Closing the editor puts back
-  // what was on screen before the click, which for a drawer this opened means
-  // closing it too. See `closeEditor`.
+  // The drawer first, because the editor is a panel inside it and would open unseen.
   const wasOpen = !document.getElementById("t-files-panel").hidden;
   setTermFiles(true);
   if (hit.dir) {
@@ -364,17 +299,13 @@ function openFromTerminal(id, hit) {
     return;
   }
   termFilesAuto = !wasOpen;
-  // The directory the file is in, drawn behind the editor. Closing the editor
-  // then leaves the drawer somewhere related to what was clicked, rather than
-  // wherever it happened to be last.
+  // The file's own directory, drawn behind the editor, so closing the editor leaves the drawer there.
   const cut = hit.rel.lastIndexOf("/");
   loadFiles(cut > 0 ? hit.rel.slice(0, cut) : "", termFilesCtx());
   openEditor(id, hit.rel);
 }
 
-// placeTip measures whatever it is explaining, and a link has nothing to
-// measure: the terminal is drawn on a canvas, so there is no element under the
-// underline. The pointer stands in for one.
+// A link is drawn on a canvas and has no element to measure, so the pointer stands in for one.
 function pointerAnchor(ev) {
   const x = ev.clientX, y = ev.clientY;
   return {
@@ -384,16 +315,8 @@ function pointerAnchor(ev) {
   };
 }
 
-// One logical line, joined back together across the rows it wrapped onto.
-//
-// A long path is exactly the thing that wraps, and half of one probes as
-// nothing. Rows are recorded with the offset each starts at, so a position in
-// the joined text can be turned back into a cell.
-//
-// `translateToString(false)` is asked for without trimming ON PURPOSE: it pads
-// every row out to the terminal's width, so an offset in the joined text maps
-// to a column by arithmetic, and a token continued on the next row is joined
-// with nothing between it.
+// One logical line, joined across the rows it wrapped onto, because half a path probes as nothing. Each row's offset is
+// kept, so a position in the text turns back into a cell.
 function logicalLine(t, y) {
   const buf = t.buffer.active;
   let top = y;
@@ -425,13 +348,8 @@ function cellAt(line, off) {
   return { x: Math.max(1, last.len), y: last.y };
 }
 
-// Every word on a line that is worth asking the daemon about.
-//
-// Tokens are cut at whitespace and at the brackets and quotes that wrap a path
-// in prose, in a shell line or in a stack trace. What survives is TRIMMED
-// rather than rejected, because the characters around a path are not part of
-// it: `"internal/api/api.go",` is a path with three characters of punctuation
-// stuck to it, and probing it whole finds nothing.
+// Every word on a line worth asking the daemon about. Cut at whitespace, brackets and quotes, then trimmed of the
+// punctuation round a path.
 function fileCandidates(text) {
   const out = [];
   // The curly quotes and the box-drawing bar are cut at too: a reply's prose and a table both wrap a path in them,
@@ -650,13 +568,7 @@ function hardWrapLinks(t, y) {
   return out.length ? out : undefined;
 }
 
-// A URL opens in a new tab, and that is all it does.
-//
-// NOT atrium's file viewer, which is where a clicked PATH goes. A URL is not a
-// file in the card and the daemon has no business being asked about it.
-//
-// It is opened by `openLinkReused`, which reuses one tab per pull request
-// rather than opening a new one per click.
+// A URL opens in a new tab through `openLinkReused`, never in atrium's file viewer.
 function openTermURL(ev, uri) {
   ev.preventDefault();
   if (openAtriumLink(uri)) return;
@@ -677,12 +589,7 @@ function boardLinkHere(url) {
   return new URL(u.pathname + u.search + u.hash, location.origin);
 }
 
-// ── a link to this board stays in the board ──────────────────────────────
-//
-// `http://127.0.0.1:7778/#term=<id>` printed in a terminal is an address of atrium's own, and `window.open` on it
-// lands in an ordinary browser tab beside the installed app window the board runs in. So a URL on this board's
-// origin that names a card is routed through the one handler every alert click already uses, `landOnAlert`, and
-// no window is opened. A popped-out terminal hands it to the main board over the solo channel instead.
+// A link to this board stays in the board: `#term=<id>` printed in a terminal attaches that card here and opens no tab.
 
 // Whether `u` (a URL) is served by the same board: this origin, or the same port on another loopback spelling.
 function sameBoardOrigin(u) {
@@ -736,13 +643,8 @@ function openAtriumLink(url) {
   return true;
 }
 
-// ── a link clicked outside the browser ───────────────────────────────────
-//
-// With the board installed as an app (manifest.webmanifest: `handle_links: preferred`, `launch_handler` focus-existing),
-// a `http://127.0.0.1:7778/#term=<id>` clicked in another program is handed to the running app window instead of a new
-// tab. The browser does not navigate that window, it delivers the URL through `launchQueue`. It goes through
-// `openAtriumLink`, the same route a link printed in a terminal takes, so there is one router. No `launchQueue` (any
-// other browser, or the board in a tab) and nothing here runs.
+// A link clicked outside the browser. With the board installed as an app (manifest.webmanifest), a board address opened
+// elsewhere arrives here through the launch queue.
 function captureLaunchLinks() {
   if (!window.launchQueue || typeof window.launchQueue.setConsumer !== "function") return;
   let first = true;
@@ -758,10 +660,8 @@ function captureLaunchLinks() {
 }
 captureLaunchLinks();
 
-// The name of the window a link opens into. One per pull request for
-// github.com/<org>/<repo>/pull/<n> and anything under it, so a walk that clicks
-// a deep link per finding keeps one tab. Anything else is one per origin plus
-// path, with no query and no hash. "" for a URL that is not http or https.
+// The name of the window a link opens into: one per pull request, with anything under it, else one per origin and path.
+// "" for a URL that is not http or https.
 function linkWindowName(url) {
   let u;
   try { u = new URL(url); } catch (e) { return ""; }
@@ -772,20 +672,8 @@ function linkWindowName(url) {
   return "atrium-link-" + host + u.pathname;
 }
 
-// Opens a link into its named window and brings that window forward. Called by
-// the terminal's links and by the review walk's `o` and `C`.
-//
-// `window.open(url, name)` and not `rel=noopener`: Chrome ignores the name and
-// opens a new tab whenever noopener is set. The opener is cut by hand instead,
-// at once, so the page cannot reach back into the board.
-//
-// The referrer is withheld by the page's `<meta name="referrer">` in
-// index.html and not here. The old `rel=noreferrer` did it, because a published
-// board's address is not something to hand to whatever an agent printed a link
-// to, but `noreferrer` implies `noopener` and so brings the new tab back, and
-// `window.open` has no per-call referrer option that avoids it.
-//
-// A popup blocker makes `window.open` return null. That is not an error here.
+// Opens a link into its named window and brings that window forward. No `rel=noopener`, because Chrome then ignores the
+// name. The opener is cut by hand.
 function openLinkReused(url) {
   const name = linkWindowName(url);
   if (!name) return null;
@@ -797,14 +685,8 @@ function openLinkReused(url) {
   return w;
 }
 
-// ── the "not replayed here" notice's two actions ─────────
-//
-// An attach that held pre-restart history back starts with a grey line whose
-// `open` and `load` are OSC 8 links with an `atrium:` scheme (`carryLinkNotice`
-// in internal/daemon/carryover.go). Each carries a nonce this page made up for
-// the socket and sent as `?link=`. A program can print an `atrium:` link too,
-// but it never sees the nonce, so its link is dropped at parse time and does
-// nothing if clicked.
+// The two actions of the "not replayed here" notice: OSC 8 links with an `atrium:` scheme (`carryLinkNotice` in
+// internal/daemon/carryover.go). Each carries a nonce, so a runner cannot forge one.
 
 // This socket's nonce, or "" when the pane attached to something with no
 // history to offer (a shell).
@@ -831,10 +713,8 @@ function carryAction(uri) {
   return "";
 }
 
-// THE PARSE-TIME HALF. Runs ahead of xterm's own OSC 8 handler and swallows
-// every link that is not http(s) or this socket's own, so a forged one is plain
-// text. `linkHandler` has to allow non-http schemes for ours to be a link at
-// all, and this keeps every other scheme as unclickable as it was before.
+// Runs ahead of xterm's own OSC 8 handler and swallows every link that is not http(s) or this socket's own, so a forged
+// one is plain text.
 function useCarryLinks(t) {
   try {
     t.parser.registerOscHandler(8, data => {
@@ -860,8 +740,7 @@ const termLinkHandler = {
       return;
     }
     if (!/^https?:/i.test(uri)) return;
-    // No confirm: it opened on every PR link an agent printed, and the tab opens with no opener, so the page it
-    // loads cannot reach the board. The operator 2026-10-07: "how do i prevent this popup?"
+    // No confirm: the tab opens with no opener, so the page it loads cannot reach the board.
     const w = open();
     if (!w) return;
     try { w.opener = null; } catch (e) {}
@@ -913,16 +792,8 @@ function carryLoadDone(bytes, done) {
   };
 }
 
-// The colours are the theme's. A hit highlighted in board-blue on a dark green
-// terminal is the same mistake the rest of the chrome just stopped making.
-//
-// `incremental` is what TYPING wants, not what stepping wants, and it was the
-// wrong way round. It means "search again from the start of the current match",
-// which is right while the word is still being typed, because it keeps the
-// first hit from running away as the pattern gets longer. Applied to Enter it
-// does the opposite of stepping: the search restarts at the match you are
-// already on and finds it again, so pressing next repeatedly never leaves the
-// first hit.
+// The theme's colours. `incremental` is for typing only: it searches again from the start of the current match, so
+// stepping with it never leaves the first hit.
 function findOpts(typing) {
   const th = themeFor(termTask);
   return {
@@ -958,31 +829,13 @@ function closeFind() {
   if (bar) bar.hidden = true;
   placeToasts();
   clearFind();
-  // Back to the terminal, or the next thing typed goes into a box nobody can
-  // see. WITHOUT SCROLLING: closing the find bar used to jump to the bottom,
-  // so searching for something above the fold and pressing escape lost the
-  // result you had just found. See `focusTerm`.
+  // Back to the terminal, without scrolling, or closing the bar loses the result just found. See `focusTerm`.
   focusTerm();
 }
 
 function clearFind() {
-  // THE SEARCH HAS TO BE FORGOTTEN, not just undecorated, and this is the
-  // whole of the terminal-jumps-to-the-bottom bug.
-  //
-  // The addon caches the last term and re-runs the search on EVERY chunk of
-  // output: `onWriteParsed` schedules `findPrevious` two hundred milliseconds
-  // later. Re-selecting a match calls the public `scrollLines` to bring it into
-  // view, so a search somebody ran once kept dragging the viewport to the same
-  // place forever, every time a runner printed and on every re-render a focus
-  // or a blur caused.
-  //
-  // It looked like a focus bug for hours. It is not: focus merely re-renders,
-  // and the re-render is what re-selected the stale match. Nothing in atrium
-  // scrolls, and both of xterm's own scroll-on-input paths are off.
-  //
-  // `clearDecorations()` with no argument drops `_cachedSearchTerm`, which is
-  // what stops the rescheduling. The argument means KEEP the term, so do not
-  // pass one here however tempting the name looks.
+  // The search has to be forgotten. The addon re-runs its cached term on every chunk of output and scrolls to the
+  // match. `clearDecorations()` with no argument drops the term. With an argument it keeps it.
   if (termSearch) {
     termSearch.clearDecorations();
     if (termSearch.clearActiveDecoration) termSearch.clearActiveDecoration();
@@ -992,19 +845,13 @@ function clearFind() {
   if (term) term.clearSelection();
 }
 
-// `step` means move to another hit. Typing searches from where you are without
-// moving on, so the first match found while typing does not run away as the
-// word gets longer.
+// `step` means move to another hit. Typing searches from where you are.
 function runFind(step, back) {
   const q = document.getElementById("t-find-q");
   if (!q) return;
   // A find moves the view to its match, so output after a key typed into the terminal must not follow to the bottom.
   stopFollow();
-  // SAID, not returned silently. Without the addon there is no search at all,
-  // and the box still accepts typing and still looks like it is working, which
-  // is indistinguishable from a search that matches nothing. That ambiguity
-  // cost an evening: "it finds nothing" and "it is not searching" look the
-  // same from the outside and have nothing in common as bugs.
+  // Said, because without the addon this looks the same as a search that matches nothing.
   if (!termSearch) {
     paintFindCount(null, "no search addon loaded");
     return;
@@ -1029,19 +876,10 @@ function runFind(step, back) {
     const found = step && back
       ? termSearch.findPrevious(text, findOpts(false))
       : termSearch.findNext(text, findOpts(!step));
-    // The addon answers false for "no match" and reports the count on its own
-    // event. Both are needed: the event does not fire when the search found
-    // nothing at all, so a miss would otherwise leave the previous count on
-    // screen and read as a hit.
+    // The count's event does not fire on a miss, so the old count would stay on screen.
     if (!found) paintFindCount(null, "no matches");
   } catch (e) {
-    // A half-typed regular expression is the ordinary case here, not an error
-    // worth a dialog: `(foo` is what `(foo|bar)` looks like on the way in.
-    //
-    // ANYTHING ELSE IS SAID OUT LOUD. This catch used to swallow every failure
-    // into an empty count, so a search that threw on its first call looked
-    // exactly like a search that matched nothing, forever, with nothing in the
-    // console either.
+    // A half-typed regular expression is ordinary here. Any other failure is said.
     if (findRe) {
       paintFindCount(null, "bad pattern");
       return;
@@ -1126,25 +964,13 @@ function paintFindCount(r, msg) {
   el.textContent = (r.resultIndex >= 0 ? (r.resultIndex + 1) + " of " : "") + r.resultCount;
 }
 
-// Ctrl-SHIFT-F when the terminal does not have focus.
-//
-// xterm's key handler only sees keystrokes aimed at the terminal, and the
-// common case is exactly the other one: you have just clicked a card in the
-// switcher, or scrolled with the mouse, and the focus is anywhere but the
-// grid. Without this, find worked only if you had typed into the terminal
-// first, which is indistinguishable from not working.
-//
-// SHIFT, so ctrl-f stays the browser's. The board is a page as well as a
-// terminal, and taking the browser's own find away from a document full of
-// card names and paths costs more than it buys. Ctrl-shift-f is what an editor
-// binds to "find in everything", which is the closer meaning anyway.
+// Ctrl-Shift-F when the terminal does not have focus, since xterm's key handler only sees keys aimed at it.
 addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.code !== "KeyF") return;
   const terms = document.getElementById("terms");
   if (!term || !terms || terms.hidden) return;
-  // Somebody typing in a real text box wants their browser's find, or wants
-  // nothing. The one exception is the find box itself, where the shortcut
-  // means "select what is in here and start over".
+  // Somebody typing in a real text box wants the browser's find. In the find box itself the shortcut selects what is
+  // there.
   const el = document.activeElement;
   const tag = el ? el.tagName : "";
   if ((tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") && el.id !== "t-find-q") return;
@@ -1152,24 +978,10 @@ addEventListener("keydown", e => {
   openFind();
 });
 
-// Reload when the daemon starts serving a board this page is not.
-//
-// A restart replaces what is served and touches nothing already running, so a
-// window open since before a fix is still executing the old JavaScript. On the
-// board that is a reload away and obvious. On a POPPED-OUT TERMINAL it is
-// neither: those stay open for days, and the symptom is a fix that works in
-// every window opened afterwards and not in the one you are looking at.
-//
-// The build id is a hash of the board the binary carries, so this fires when
-// the page and the daemon genuinely differ and never on an ordinary restart of
-// the same build.
-//
-// Reloading a popped-out terminal costs the scrollback and nothing else: the
-// card id is in the URL, the runner is untouched, and it reattaches on load.
+// Reload when the daemon starts serving a board this page is not, or a window left open runs old code after a restart.
 let boardBuild = loadedBuild();
-// Set once the reload is asked for. The page keeps running until it unloads, and
-// the hub restart cover must not come down in that gap. See js/hubrestart.js,
-// which also puts the cover back up on the reloaded page.
+// Set once the reload is asked for, so the hub restart cover does not come down before the page unloads. See
+// js/hubrestart.js.
 let boardReloading = false;
 let buildTarget = "";
 let buildWait = 0;
@@ -1186,7 +998,7 @@ function loadedBuild() {
 }
 
 function checkBuild(build) {
-  if (!build) return;
+  if (!build || boardOnStream) return;
   if (!boardBuild) { boardBuild = build; return; }
   // The `board` event already dealt with this build: it reloaded, or said so and left the choice to whoever is typing.
   if (boardScriptStale && boardSeen && build === boardSeen.build) return;
@@ -1198,8 +1010,12 @@ function checkBuild(build) {
 // change reloads it only while nothing is in progress, else says so in a toast. Never a reload under a dialog or a key.
 let boardSeen = null;
 let boardScriptStale = false;
+// This stream sends `board`, so it alone says what changed. A health read crosses the event either way round, and its
+// bare build id would reload the page for a stylesheet. Off when the stream drops: the next hub may send none.
+let boardOnStream = false;
 function boardEvent(d) {
   if (!d || !d.build) return;
+  boardOnStream = true;
   const was = boardSeen;
   boardSeen = d;
   if (!boardBuild) { boardBuild = d.build; return; }
@@ -1257,9 +1073,8 @@ function typingNow() {
   return Date.now() - lastTypedAt < BUILD_IDLE_MS;
 }
 
-// AN UNSENT DRAFT OUTLIVES THE RELOAD. Every box typed in is written to this tab's sessionStorage with the card it
-// belongs to, and after the reload it goes back into that box the first time the box is on screen for that card: the
-// card dialog opened on it, or its terminal attached. A box is put back only while empty, so nothing typed since is lost.
+// An unsent draft outlives the reload. Each box is kept in sessionStorage with its card, and put back the first time
+// that box shows for that card.
 const DRAFTS_KEY = "atrium.drafts";
 const typedBoxes = new Set();
 const draftBox = el => el && el.id && !el.classList.contains("xterm-helper-textarea") && (el.tagName === "TEXTAREA" ||
@@ -1308,19 +1123,13 @@ if (draftsPending.length) {
   draftWatch.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["open", "hidden"] });
 }
 
-// Is the daemon there at all.
-//
-// The one question that separates "the runner exited" from "atrium is
-// restarting", and neither the websocket close code nor its reason can answer
-// it: a daemon shutting down and a runner quitting both close normally.
+// Is the daemon there at all: what separates "the runner exited" from "atrium is restarting", since both close the
+// socket normally.
 async function daemonAnswers() {
   try {
     const res = await fetch("/v1/health", { cache: "no-store" });
     if (!res.ok) return false;
-    // The reconnect path is the one that matters most for this: a popped-out
-    // window asks here on every retry, so a daemon that came back on a new
-    // build is noticed at the moment it comes back rather than on the next
-    // five second poll.
+    // A popped-out window asks here on every retry, so it notices a new build as soon as the daemon is back.
     try { checkBuild((await res.clone().json()).build); } catch (e) {}
     return true;
   } catch (e) {
@@ -1328,18 +1137,16 @@ async function daemonAnswers() {
   }
 }
 
-// What the pane says while it is not connected to anything.
-//
-// One function, called from every path that waits, so the message cannot be
-// left up by one of them and cleared by another.
+// What the pane says while it is not connected. One function for every path that waits, so none leaves another's
+// message up.
 function termWait(say) {
   const box = document.getElementById("t-wait");
   const line = document.getElementById("t-wait-say");
   if (!box || !line) return;
   if (!say) { box.hidden = true; return; }
   line.textContent = say;
-  // A resume that gave up turns the spinner into its reason. Decided here and not only where the opening is painted,
-  // because openTerm and the reconnect paths call this too, and each of them used to put the spinner back.
+  // A resume that gave up shows its reason. Decided here, because openTerm and the reconnect paths would put the
+  // spinner back.
   const o = typeof openingState === "function" && termTask ? openingState(termTask.id) : null;
   box.classList.toggle("slow", !!o && o.state === "slow");
   box.hidden = false;
@@ -1351,42 +1158,21 @@ function waitName(t) {
   return (t && (t.alias || t.display_title || shortLabel(t))) || "the session";
 }
 
-// WHICH OF THE ATTACHED CARD'S TWO TERMINALS THE PANE IS SHOWING.
-//
-// `runner` or `shell`. Reset to `runner` whenever the pane attaches to a
-// different card, because a shell belongs to the card it was opened in and
-// carrying the choice across would attach to the wrong thing or to nothing.
+// Which of the attached card's two terminals the pane shows, `runner` or `shell`. Back to `runner` on a new card,
+// because a shell belongs to the card it was opened in.
 let termKind = "runner";
 // Which card `termKind` is an answer about. See `openTerm`.
 let termKindFor = "";
 
 // The toggle, shown only when there is a choice to make.
-//
-// A card with no runner atrium owns has no terminal here at all, so offering
-// `agent` and `shell` on it would be two buttons where one leads nowhere. The
-// pair appears with the runner, which is also the only case where a wedged
-// agent is a thing that can happen.
 function paintTermKind() {
   const wrap = document.getElementById("t-kind");
   if (!wrap) return;
-  // AND NOT WHEN THERE IS NO SHELL TO OFFER.
-  //
-  // Two cases, both of which drew a button that could only fail.
-  //
-  // A CARD WHOSE RUNNER IS ITSELF A SHELL. `agent | shell` there offers to
-  // switch between a shell and a shell, and calls the first one an agent.
-  // Atrium no longer ships a shell runner, but a database from before that
-  // has one and cards that ran under it are still on the board.
-  //
-  // A MACHINE WITH NO SHELL. `shell_command_now` always names something,
-  // because the search behind it ends at `cmd.exe` or `/bin/sh` whether or not
-  // either is installed. `shell_command_ok` is whether that name actually
-  // resolves, which is the question this control is really asking.
+  // Not when there is no shell to offer: the card's runner is itself a shell, or this machine's shell command does not
+  // resolve (`shell_command_ok`).
   const shellCard = !!(termTask && isShellRunner({ id: termTask.runner || "",
     cmd: termTask.runner || "" }));
-  // Absent rather than false while settings are still loading: the daemon has
-  // a shell far more often than not, and hiding the control on every attach
-  // until a poll lands would be a worse wrong answer.
+  // Shown while settings are still loading, because the daemon usually has a shell.
   const canShell = !pastePrefs || pastePrefs.shell_command_ok !== false;
   wrap.hidden = !(termTask && termTask.supervised) || shellCard || !canShell;
   const agent = document.getElementById("t-kind-agent");
@@ -1396,13 +1182,8 @@ function paintTermKind() {
   if (typeof paneChatPaint === "function") paneChatPaint();
 }
 
-// Switch the pane between the runner's terminal and the card's shell.
-//
-// ASKING FOR THE SHELL IS WHAT CREATES IT. The board does not track which
-// cards have one: a shell outlives a reload and is closed by an idle sweep the
-// browser knows nothing about, so anything the page remembered would be wrong
-// within the hour. `POST .../shell` is idempotent, so pressing this twice is
-// the same as pressing it once.
+// Switch the pane between the runner's terminal and the card's shell. Asking for the shell creates it. The board does
+// not track which cards have one, because the daemon sweeps idle shells.
 async function showTerminal(kind) {
   if (!termTask) return;
   if (kind === termKind) return;
@@ -1410,10 +1191,7 @@ async function showTerminal(kind) {
     try {
       await api(`/v1/tasks/${termTask.id}/shell`, { method: "POST" });
     } catch (e) {
-      // The failures here are readable ones: the directory is gone, the
-      // configured shell is not installed. This is the whole reason opening a
-      // shell is a POST rather than something the websocket does on the way
-      // up: a close code cannot say either of those.
+      // Opening a shell is a POST so that these failures can be read. A close code could not say them.
       toast("no shell here", e.message);
       return;
     }
@@ -1422,19 +1200,12 @@ async function showTerminal(kind) {
   termKind = kind;
   termKindFor = task.id;
   paintTermKind();
-  // Tear the socket down and dial the other terminal. Not two sockets: one
-  // pane shows one thing, and both writing into one screen is the situation
-  // popping out exists to avoid.
+  // Tear the socket down and dial the other terminal. One pane shows one thing.
   closeTerm(true);
   openTerm(task);
 }
 
-// A RETRY ONLY FOR THE CARD THE PANE STILL SHOWS.
-//
-// Every reconnect is a timer that closed over the card it was scheduled for, and the pane can move on before it
-// fires. A hub restart makes this the common case: retries are pending for seconds, and clicking another session
-// in that time left the old one's timer to dial its card under the new one's header, so keystrokes went to a
-// different session than the one named above the terminal. The timer asked only whether SOME terminal existed.
+// A retry only for the card the pane still shows, since the pane can move on before a scheduled reconnect fires.
 function redialTerm(taskID) {
   if (!term || !termTask || bareId(termTask.id) !== bareId(taskID)) return;
   connectTerm(taskID);
@@ -1450,21 +1221,9 @@ function connectTerm(taskID) {
   // The same rule for every caller: never dial a card the pane is not showing.
   if (termTask && bareId(termTask.id) !== bareId(taskID)) return;
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  // ONE SOCKET PER PANE, ALWAYS.
-  //
-  // Reconnecting is scheduled from several branches of `onclose`, and there is
-  // nothing stopping this being entered while an earlier socket is still open
-  // or still connecting. The old one is not closed by being replaced: it keeps
-  // receiving, keeps writing into the same terminal, and every byte from the
-  // runner lands twice. It reads as a broken keyboard rather than as two
-  // sockets, because the doubling shows up in what you type.
-  //
-  // Closed rather than trusted to have gone. `close()` on an already-closed
-  // socket does nothing.
+  // One socket per pane. An old one left open keeps writing, and every byte lands twice.
   if (termSock) { try { termSock.close(); } catch (e) {} }
-  // Absent means the runner, which is what the daemon assumes too, so the
-  // parameter is only ever added rather than always sent. That keeps the
-  // ordinary URL identical to what it was before shells existed.
+  // Absent means the runner, as the daemon assumes.
   let kind = "?kind=shell";
   carryNonce = "";
   if (termKind !== "shell") {
@@ -1475,9 +1234,7 @@ function connectTerm(taskID) {
     if (carryAllNext === taskID) kind += "&carry=all";
   }
   carryAllNext = "";
-  // A new socket says what it is attached to for itself. Held over, this would
-  // be the previous session's answer applied to this one, and switching from
-  // an agent to a card's shell would bracket a paste the shell never asked for.
+  // A new socket says what it is attached to. The old answer could bracket a paste a shell never asked for.
   termCaps = {};
   cursorReset();
   // The same for the pty's size. The new socket's `{"t":"size"}` sets it again
@@ -1507,33 +1264,18 @@ function connectTerm(taskID) {
       return;
     }
     attachSince = 0;
-    // Back. The announcement has been spent, so the next close is judged on
-    // its own: leaving it armed would make a session ended half an hour from
-    // now look like the tail of this restart.
+    // Back, so the next close is judged on its own.
     restartAt = 0;
     // Back after a single-session restart too, for the same reason. The card is
     // up, so the expectation has done its job and a later exit is an exit.
     clearSessionRestart(taskID);
     termWait(typeof openingSay === "function" ? openingSay(taskID) : "");
-    // RESET BEFORE THE REPLAY LANDS, on a reconnect only.
-    //
-    // The daemon replays the whole scrollback on every attach. A session switch
-    // builds a new terminal, so its replay fills an empty screen, but a
-    // reconnect keeps this one and the replay would append a second copy of
-    // everything under the old content, with a second history/live boundary.
-    // That was the mess after a hub restart. `termReplayed` is false on a fresh
-    // terminal's first open and true on every open after, so this is a reattach
-    // when it is already set. The replay that follows repaints the current
-    // screen once, and it carries the same scrollback the buffer holds, so
-    // nothing is lost.
+    // Reset before the replay lands, on a reconnect only. The daemon replays the whole scrollback, and this terminal
+    // still holds the old copy.
     const reattach = termReplayed;
     termReplayed = true;
-    traceCtl({ ev: reattach ? "sock-open-reset" : "sock-open" });
     if (reattach && term) {
-      // No "reconnected" line here: the reset wipes it, and the replay's own
-      // "everything above is history … live from here" boundary already marks
-      // the seam. On the first open below there is nothing to reset, so the
-      // line still earns its place after a wait.
+      // No "reconnected" line here, because the reset wipes it.
       lrLeave("reset");
       resetTerm(term);
       term._atriumPushed = "";
@@ -1541,9 +1283,8 @@ function connectTerm(taskID) {
       term.write("\r\n\x1b[38;5;79m[atrium] reconnected\x1b[0m\r\n");
     }
     attachSaidGone = false;
-    // The attach settled, so the pane is no longer in flight and nothing may
-    // spin it. The retry and reattach backoffs go back to their short delay so
-    // the next real outage recovers quickly. See `attachInFlight`.
+    // The attach settled, so nothing may spin the pane, and the backoffs go back to their short delay. See
+    // `attachInFlight`.
     clearAttachInFlight(taskID);
     attachTries = 0;
     resetReattach();
@@ -1553,26 +1294,12 @@ function connectTerm(taskID) {
     focusTerm();
     // The replay is landing: back to where it was left once it has gone quiet. See js/lastread.js.
     if (term) lrAfterOpen(term);
-    // THE BRIDGE, once there is a terminal for it to reach.
-    //
-    // It had three callers, the strip render, a resize and the pane teardown,
-    // and none of them was this. `placeTabBridge` gives up when `term` is
-    // null, and on the restore path the strip renders before the socket
-    // opens, so the one call that fired measured a terminal that did not
-    // exist yet. The row drew itself attached and the span across the gutter
-    // was missing, which the stylesheet's own comment says reads as broken.
-    //
-    // A frame later for the same reason the strip defers it: the pane is
-    // still settling into the layout that was just written.
+    // The bridge, now that there is a terminal. `placeTabBridge` gives up when `term` is null, and on a restore the
+    // strip renders before the socket opens.
     requestAnimationFrame(placeTabBridge);
   };
   const sock = termSock;
-  // GUARDED BY IDENTITY, the same way `onclose` is.
-  //
-  // A socket that has stopped being the current one can still deliver a
-  // message: closing is asynchronous, and anything already in flight arrives
-  // afterwards. Writing it would put a runner's output into a terminal that is
-  // now showing something else, or into the same one twice.
+  // Guarded by identity: a replaced socket can still deliver a message, and it belongs to another terminal.
   termSock.onmessage = e => {
     if (termSock === sock && termTask) openingEnd(termTask.id);   // ends a resume's "opening"
     // A kept terminal's socket while another one is showing: into its own terminal and nothing else.
@@ -1582,13 +1309,8 @@ function connectTerm(taskID) {
       return;
     }
     if (!term) return;
-    // The scroll goes in the WRITE CALLBACK, not after the call. `term.write`
-    // is asynchronous: it queues the bytes and parses them later, so scrolling
-    // on the next line scrolls a buffer that has not grown yet, which is the
-    // same off-by-one-echo mistake `sendInput` was making on its own.
-    noteScrollAct("output");
+    // The scroll goes in the write callback, because `term.write` parses later and the buffer has not grown yet.
     feedReadyQuiet();
-    traceOut(e.data);
     // Output is binary, so text is the daemon. See `takeTermCaps`.
     if (typeof e.data === "string") {
       if (takeTermCaps(e.data) || takeTermSize(e.data) || takePasteDone(e.data, sock) || takeInRefused(e.data)) return;
@@ -1600,53 +1322,30 @@ function connectTerm(taskID) {
     writeRunnerOutput(term, bytes, carryLoadDone(bytes, lagOnOutput(followScroll)));
   };
   termSock.onclose = async ev => {
-    // A kept terminal's socket closing in the background (the runner exited, the room or hub restarted, the link
-    // dropped): nothing to wait on or retry behind the operator's back. It is let go, and showing that card later is
-    // an ordinary attach with its replay.
+    // A kept terminal's socket closing in the background is let go. Showing that card later is an ordinary attach.
     if (termSock !== sock) {
       const slot = keptSlotOf(sock);
       if (slot) keepDispose(slot);
       return;
     }
     if (!term) return;
-    // A close belonging to a socket that is no longer the one attached.
-    //
-    // This is the race behind "I clicked a session and it said nothing
-    // attached, then I clicked again and it was there". Switching sessions
-    // calls `closeTerm(true)`, which closes the old socket and builds the new
-    // one immediately. The OLD socket's close event lands a moment later, and
-    // nothing here distinguished it, so it ran the teardown path and cleared
-    // the terminal that had just been attached.
-    //
-    // Compared by identity rather than by a flag, so it covers every way a
-    // socket stops being the current one, including ways nobody has thought
-    // of yet.
+    // A close belonging to a replaced socket. Closing is asynchronous, so on a session switch it arrives after the new
+    // one is up and would tear that down.
     if (termSock !== sock) return;
     // A paste in flight on this socket is over: a failed write closes it and sends no in-done.
     if (pasteFlight && pasteFlight.sock === sock) pasteEnd("the socket closing");
-    traceCtl({ ev: "sock-close", code: ev ? ev.code : 0, reason: ev ? ev.reason : "" });
     carryLoadEnd();
 
-    // The daemon's own word for what just happened, or an empty string when
-    // the close did not come from it at all: a connection that dropped carries
-    // no reason. See `whyClosed` in internal/daemon/attach.go.
+    // The daemon's own word for why, or empty when the connection just dropped. See `whyClosed` in
+    // internal/daemon/attach.go.
     const why = (ev && ev.reason) || "";
 
-    // THE DAEMON SAID IT IS RESTARTING, on the close frame itself.
-    //
-    // Believed the same way the `going-down` event is, and for the same
-    // reason: it is the daemon saying so rather than this page inferring it
-    // from a socket that went quiet. The two carry the same news by two routes
-    // and either one arriving is enough, so this fills in the announcement
-    // when the event was the one that got lost.
+    // The daemon said it is restarting, on the close frame. The same news as the `going-down` event, and either may
+    // arrive first.
     if (why === "restarting" && !restartComing()) restartAt = Date.now();
 
-    // THIS ONE SESSION was asked to restart from the cog. The daemon exits the
-    // runner and lands the same conversation on the same card a few seconds
-    // later, so `runner exited` here is expected and is not the end of
-    // anything. Ahead of that branch, which would otherwise mark the pane dead
-    // and detach. Scoped to this card and short-lived, so a plain exit after
-    // the window is still an exit. See `armSessionRestart`.
+    // This one session was asked to restart from the cog, so `runner exited` is expected. Ahead of the branch that
+    // would mark the pane dead.
     if (sessionRestartComing(taskID)) {
       attachSaidGone = false;
       if (!attachSince) attachSince = Date.now();
@@ -1657,23 +1356,8 @@ function connectTerm(taskID) {
       }
     }
 
-    // A SHELL CLOSING IS NOT A SESSION GOING AWAY, and every branch below this
-    // one assumes it is.
-    //
-    // Typing `exit` in a shell ends it, the daemon forgets it, and the next
-    // attach with `?kind=shell` has nothing to attach to. Falling through meant
-    // retrying that for five minutes, and in a popped-out window the retry
-    // branch is unconditional, so the window sat saying it was waiting for a
-    // session to come back that had never left. The runner was up the whole
-    // time, one button away.
-    //
-    // So: go back to the runner, say so, and stop. Deliberately NOT reopening
-    // the shell. A shell is opened because somebody pressed a button, and one
-    // that respawns itself when closed is a shell you cannot get rid of.
-    // A RESTART WAS ANNOUNCED, so this close is expected and is not the end of
-    // anything. Ahead of every other branch because it is the one fact here
-    // rather than an inference: the daemon said so before it touched a single
-    // runner. See `armRestart`.
+    // A restart was announced, so this close is expected. Ahead of every other branch, because it is the only fact here
+    // and not an inference. See `armRestart`. A shell that closed goes back to the runner and is not reopened.
     if (restartComing()) {
       if (!attachSince) attachSince = Date.now();
       if (Date.now() - attachSince < attachRetryFor) {
@@ -1683,47 +1367,25 @@ function connectTerm(taskID) {
       }
     }
 
-    // NOT A RESTART, AND THE DAEMON SAID WHY IT CLOSED.
-    //
-    // Everything below this treats a close as something to wait out, which is
-    // right for a dropped connection and wrong for a session that ended
-    // because somebody typed `exit`. The retry then hammers an attach for a
-    // card whose runner is deliberately gone: five minutes of failed
-    // connections in the console and a pane that will not settle.
+    // Not a restart, and the daemon said the runner exited, so retrying would hammer a card that has none.
     if (why === "runner exited") {
       attachSince = 0;
       attachSaidGone = false;
       termWait("");
-      // THE TEARDOWN HAS TO KNOW THIS TOO, and it is several calls away from
-      // here: this branch closes the pane, and the pane's teardown is what
-      // decides whether to spend ninety seconds waiting for the session to
-      // come back. Without the word being written down, it waited on every
-      // exit. See `noteAttachEnded`.
+      // The teardown has to know this too, or it waits for the session to come back. See `noteAttachEnded`.
       noteAttachEnded(taskID, why);
-      // A window that IS this session says so and tears itself down.
-      //
-      // THE `markTermDead` CALL IS THE POINT, and its absence was the bug. This
-      // branch used to write the line below and return, so the entire
-      // teardown, the countdown, and the close were unreachable: `markTermDead`
-      // was defined, was the only caller of `offerSoloClose`, and was called
-      // from nowhere at all. Three separate attempts fixed things downstream of
-      // a function that never ran.
-      //
-      // The scrollback is untouched by it, which is what the operator wants
-      // left: the exit, and for claude the resume id.
+      // A window that is this session says so and tears itself down. `markTermDead` starts the countdown and the close.
       if (termOnly()) {
         term.write("\r\n\x1b[38;5;244m[atrium] this session has ended\x1b[0m\r\n");
         markTermDead();
         return;
       }
       term.write("\r\n\x1b[38;5;244m[atrium] detached\x1b[0m\r\n");
-      setTimeout(() => closeTerm(), 900);
+      setTimeout(() => { if (termSock === sock) closeTerm(); }, 900);
       return;
     }
 
-    // The same answer whether it closed under you or was already gone when a
-    // reload asked for it. Both are "there is no shell", and neither is worth
-    // waiting on: the button makes another one.
+    // Closed under you or already gone: either way there is no shell, and the button makes another.
     if (termKind === "shell") {
       termKind = "runner";
       paintTermKind();
@@ -1737,22 +1399,27 @@ function connectTerm(taskID) {
       return;
     }
 
+    // No reason on the frame. A window that is one terminal asks whether its card was closed before it waits. The
+    // board's own pane learns it from the list.
+    if (termOnly()) {
+      const now = await askCard(taskID).catch(() => null);
+      if (termSock !== sock || !term) return;
+      if (now && termClosedGone(now)) {
+        attachSince = 0;
+        attachSaidGone = false;
+        termWait("");
+        noteAttachEnded(taskID, "runner exited");
+        term.write("\r\n\x1b[38;5;244m[atrium] this session was closed\x1b[0m\r\n");
+        markTermDead();
+        return;
+      }
+    }
+
     if (!attachSince) attachSince = Date.now();
     const within = Date.now() - attachSince < attachRetryFor;
 
-    // Never opened: keep trying until it works or the window runs out.
-    //
-    // Deliberately NOT clever about why. An earlier version asked the daemon
-    // whether it was up, and declared the card dead when it answered while
-    // still refusing the attach. That reasoning breaks the exact case this
-    // exists for: a daemon comes back BEFORE its fixtures do, so there is
-    // always a stretch where `/v1/health` answers and the card has no runner
-    // yet. It would have cleared the pane a second before the terminal
-    // appeared.
-    //
-    // The page is addressed by card id and that id does not change. Waiting
-    // for it to start answering is the whole job, and five minutes of patience
-    // costs nothing next to clearing a window that was about to work.
+    // Never opened: keep trying until it works or the window runs out. Asking whether the daemon is up does not help,
+    // because it comes back before its fixtures do.
     if (!opened && within) {
       // One line, once, and only after long enough that this is not the
       // ordinary launch race. Silence for five minutes reads as broken.
@@ -1761,12 +1428,7 @@ function connectTerm(taskID) {
         term.write("\r\n\x1b[38;5;244m[atrium] waiting for atrium\x1b[0m\r\n");
       }
       if (Date.now() - attachSince > attachRaceFor) {
-        // NOT CALLED A RESTART UNLESS ONE WAS ANNOUNCED. This branch is every
-        // attach that never opened, which is usually a fixture that has not
-        // started yet, and naming it a restart put a sentence on screen that
-        // the operator could see was false. The branch below this one, which
-        // has actually asked whether the daemon is there, is the one entitled
-        // to say it.
+        // Not called a restart unless one was announced. It is usually a fixture that has not started yet.
         termWait(restartComing()
           ? "atrium is restarting. reconnecting to " + waitName(termTask) + "…"
           : "reconnecting to " + waitName(termTask) + "…");
@@ -1789,21 +1451,8 @@ function connectTerm(taskID) {
       return;
     }
 
-    // A WINDOW THAT IS ONE TERMINAL KEEPS TRYING, whatever left.
-    //
-    // The branch above asks the daemon who went away and gets a useful answer
-    // most of the time. It gets the WRONG answer during a restart, because of
-    // the order a wind-down happens in: supervised runners are stopped while
-    // the HTTP listener is still up. So the runner dies, `daemonAnswers()`
-    // says yes, and this reads as "the runner exited" when it is the first
-    // second of a restart. On the board that costs a cleared pane and the
-    // waiter picks it up again. In a popped-out window it took the window's
-    // entire reason for existing, and the only way back was F5.
-    //
-    // There is nothing to weigh here. This window IS that card: if the card
-    // comes back it should reattach, and if it is really gone the scrollback
-    // holds the exit and the resume id, and the window can be closed. So it
-    // retries for the whole window rather than deciding.
+    // A window that is one terminal keeps trying. In a wind-down the runners stop while the daemon still answers, so a
+    // restart can read as an exit, and this window has nothing else to show.
     if (termOnly() && within) {
       if (!attachSaidGone) {
         attachSaidGone = true;
@@ -1822,57 +1471,22 @@ function connectTerm(taskID) {
       term.write("\r\n\x1b[38;5;203m[atrium] gave up waiting for atrium\x1b[0m\r\n");
     }
     term.write("\r\n\x1b[38;5;244m[atrium] detached\x1b[0m\r\n");
-    // The socket also closes when the runner exits, leaving a live-looking
-    // header over a dead terminal, with the session list saying there is
-    // nothing to attach to. Keeping the scrollback around left a dead terminal
-    // on screen next to a list saying there was nothing there, which reads as
-    // stale rather than as history. The resume id lives on the card, so
-    // clearing costs nothing.
-    setTimeout(() => closeTerm(), 900);
+    // The socket also closes when the runner exits, and keeping the scrollback would leave a dead terminal looking
+    // live.
+    setTimeout(() => { if (termSock === sock) closeTerm(); }, 900);
   };
   // Nothing written here. Every failed attempt during a restart fires this,
   // and `onclose` follows immediately with the one message worth reading.
   termSock.onerror = () => {};
 
-  // ONE KEYSTROKE LISTENER PER TERMINAL, NOT PER SOCKET.
-  //
-  // `onData` registers a listener and returns a disposable. This function runs
-  // again on every reconnect, and the terminal object survives a reconnect, so
-  // without disposing the previous one each attempt left another listener
-  // behind and every keypress was sent once per listener. It comes out as
-  // `eexxiitt` in the terminal, which reads like a broken keyboard rather than
-  // like a leak.
-  //
-  // Every reconnect path hits this: the restart retry, the popped-out window's
-  // wait, and falling back to the agent when a shell closes.
+  // One keystroke listener per terminal, not per socket. This runs on every reconnect, and a second listener sends each
+  // key twice.
   if (termData) { try { termData.dispose(); } catch (e) {} }
-  // `sendInput` rather than `send`: it is the one place every kind of input
-  // goes through, and it is what puts the view back at the bottom.
-  // Watched before it is sent, so path completion knows what has been typed.
-  // See `noteTyped`: it tracks atrium's OWN keystrokes and gives up the moment
-  // anything could have moved the cursor.
-  // NOT EVERYTHING ON `onData` IS SOMETHING SOMEBODY TYPED, and believing it
-  // was is what made a scrolled-up terminal jump to the bottom on a click.
-  //
-  // A terminal user interface asks to be told about focus and about the mouse,
-  // and Claude Code asks for both. xterm answers by SENDING ESCAPE SEQUENCES
-  // AS INPUT: `ESC [ I` when the terminal is focused, `ESC [ O` when it is
-  // blurred, and a coordinate report on every click. They arrive here exactly
-  // like a keystroke, because to the application they are the same channel.
-  //
-  // They still have to be SENT, or the runner stops knowing where the pointer
-  // is and whether it has focus. What they must not do is count as the
-  // operator typing, which has two consequences that cost hours:
-  //
-  //   `sendInput` scrolls to the bottom on input, so clicking anywhere in a
-  //   terminal you had scrolled up threw your position away.
-  //
-  //   `noteTyped` abandons its buffer on anything that is not a printable
-  //   character, so every focus change silently switched off path completion.
+  // `sendInput`, because every kind of input goes through it. Focus and mouse reports arrive on `onData` too: they must
+  // be sent, but they are not typing, so they neither scroll to the bottom nor reach `noteTyped`.
   termData = term.onData(d => {
-    // xterm raises this while it parses, which is outside `termSlotRun`, so a hidden terminal's answers (to a device
-    // attributes or cursor position query) arrive here with the globals of whichever terminal is showing. They go
-    // back on the hidden terminal's own socket, and are nothing to the pane: no lag, typed or scroll bookkeeping.
+    // A hidden terminal's answers to a query arrive here with the shown terminal's globals. They go back on its own
+    // socket.
     if (termSock !== sock) {
       if (keptSlotOf(sock) && sock.readyState === WebSocket.OPEN) {
         try { sock.send(JSON.stringify({ t: "in", d })); } catch (e) {}
@@ -1896,8 +1510,8 @@ function send(msg) {
 // A frame already serialised, for a big paste that had to be measured first.
 function sendFrame(s) {
   if (!termSock || termSock.readyState !== WebSocket.OPEN) return;
-  // THE HEADER AND THE SOCKET MUST NAME THE SAME CARD. If they ever do not, nothing is sent: typing into a
-  // session other than the one on screen is worse than a pane that closes. See `redialTerm`.
+  // The header and the socket must name the same card, or nothing is sent. Typing into the wrong session is worse than
+  // a pane that closes. See `redialTerm`.
   const wired = sockCard(termSock);
   if (wired && termTask && bareId(wired) !== bareId(termTask.id)) {
     const shown = termTask.id;
@@ -1906,75 +1520,22 @@ function sendFrame(s) {
     closeTerm(true);
     return;
   }
-  traceIn(s);
   termSock.send(s);
 }
 
-// Input to the runner, whatever produced it: a keystroke, a paste, a path
-// after an upload.
-//
-// ONE FRAME, however big it is. DO NOT CHUNK THIS.
-//
-// Chunking is the obvious answer and it is wrong, and the way it is wrong is
-// worth writing down because it looks like an improvement. A paste that
-// arrived as four hundred 16KB frames was read by Claude Code as four hundred
-// separate pastes: it detects a paste from a burst of input, so every chunk
-// boundary became a new one and a single file came out as
-// `[Pasted text #1 +18 lines][Pasted text #2 +10 lines]` a hundred and
-// forty-six times over. The pty has no framing, so the receiver has nothing to
-// reassemble from except timing, and timing is what splitting destroys.
-//
-// The size limit that started all this belongs on the daemon, and that is
-// where it was fixed: `coder/websocket` reads 32KB per message by default and
-// CLOSES THE CONNECTION when one is bigger, which is why pasting a text file
-// said `detached`. See `internal/daemon/attach.go`.
-// Everything the operator sends to the runner goes through here.
-//
-// ANY INPUT PUTS YOU BACK AT THE BOTTOM. You cannot see what you are sending
-// from three screens up, and the alternative is typing into a terminal that
-// looks like it is ignoring you.
-//
-// HERE rather than in the keystroke handler, and rather than on xterm's own
-// `scrollOnUserInput`. Both of those only cover keys xterm itself handled, and
-// the paths that matter most do not go through xterm at all: a paste is
-// intercepted before xterm sees it so the clipboard's files are reachable, and
-// a dropped file writes its path in the same way. Those were exactly the
-// inputs that left the view where it was.
-// ── completing a path in the terminal ───────────────────
-//
-// Tab belongs to whatever is running in the pty. There is no way to add
-// completion to somebody else's input line by asking nicely, so this works from
-// the outside, and the whole design is about giving up early rather than being
-// clever.
-//
-// WHAT CANNOT BE KNOWN: where the cursor is, or what the line currently holds.
-// The runner redraws, wraps, recalls history and rewrites the line whenever it
-// likes. Anything that inserts text on an assumption about cursor position will
-// eventually corrupt what somebody typed, which is far worse than no
-// completion.
-//
-// WHAT CAN BE KNOWN EXACTLY: what atrium itself has sent. Every keystroke goes
-// through one place. `typed` is a record of what left since the last Enter, not
-// an inference about the screen.
-//
-// So the rule is: track what we sent, ABANDON the moment anything ambiguous
-// happens, and offer nothing while abandoned. Silence beats wrong text.
+// Input to the runner, whatever produced it: a keystroke, a paste, a path after an upload. One frame however big: do
+// not chunk it, because the runner tells one paste from many by timing alone. Any input scrolls to the bottom, here
+// because a paste and a dropped file never go through xterm.
 let typed = "";
 // Whether the tracked buffer is still believable. Anything that could have
 // moved the cursor or rewritten the line sets this false until the next Enter.
 let typedSure = true;
 
-// noteTyped follows the keystrokes atrium sends.
-//
-// The list of things that abandon tracking is the load-bearing part. An arrow
-// key moves the cursor, so the tail of the buffer is no longer the token under
-// it. A control sequence can do anything. Anything multi-character is a paste
-// or an escape sequence rather than a keystroke.
+// noteTyped follows the keystrokes atrium sends. Anything that can move the cursor or change the line another way
+// abandons tracking.
 function noteTyped(d) {
   if (d === "\r" || d === "\n") {
-    // A new line, and a fresh start. This is the only thing that restores
-    // confidence, which is why an abandoned buffer stays abandoned until the
-    // operator submits something.
+    // A new line, and a fresh start.
     typed = "";
     typedSure = true;
     return;
@@ -1984,65 +1545,31 @@ function noteTyped(d) {
     typed = typed.slice(0, -1);
     return;
   }
-  // A TAB WE PASSED THROUGH IS NOT A REASON TO STOP TRACKING, and treating it
-  // as one is what made this feature disable itself.
-  //
-  // Tab arrives here as `\t`, a control character, so the rule below abandoned
-  // on it. Since Tab is the TRIGGER, one press that completed nothing turned
-  // completion off until the next Enter, and every press after that kept it
-  // off. In practice that was almost every abandon.
-  //
-  // It is safe to ignore because a Tab does not move the cursor. If the runner
-  // does something with it the buffer goes stale, and the next completion
-  // finds a directory that does not match and stays silent, which is the same
-  // outcome as not offering.
+  // A Tab passed through is not a reason to stop tracking, or one that completed nothing would turn completion off.
   if (d === "\t") return;
   if (d.length !== 1 || d < " ") {
-    // An escape sequence, a control character, or a paste. Any of them can put
-    // the cursor somewhere this has no way to know about.
-    //
-    // The buffer is CLEARED as well as doubted. Leaving it meant the next
-    // keystrokes appended onto text that no longer describes the line, so the
-    // tracker held a plausible-looking string that was missing whatever
-    // happened during the abandon.
+    // An escape sequence, a control character or a paste can put the cursor anywhere, so the buffer is cleared as well
+    // as doubted.
     typedSure = false;
     typed = "";
     return;
   }
-  // THREE WAYS BACK, not just Enter, because a tracker that can only be
-  // re-armed by submitting a line spends most of its life switched off.
-  //
-  // A SPACE starts a fresh token. A token is bounded by whitespace, so
-  // whatever follows one is a whole token this will have seen every character
-  // of, whatever happened before. The buffer is cleared with it.
+  // A space starts a fresh token, every character of which will be seen, so tracking can start again.
   if (d === " " && !typedSure) {
     typedSure = true;
     typed = "";
     return;
   }
-  // A SEPARATOR re-arms without clearing, which is a weaker claim and a
-  // deliberate one. `/` and `\` are only typed while writing a path, so the
-  // characters before them in this token were typed in sequence and are very
-  // likely what is on the line. That is not a guarantee, which is why the
-  // buffer is kept rather than trusted: a prefix that turns out to be wrong
-  // names a directory that does not exist, the daemon refuses it, and nothing
-  // is offered. Silence is still the failure mode.
-  //
-  // Without this, `cat \worktrees\` could never re-arm mid-path, which is
-  // exactly when somebody wants Tab.
+  // A separator re-arms without clearing: it is only typed inside a path, so the characters before it are very likely
+  // on the line.
   if ((d === "/" || d === "\\") && !typedSure) {
     typedSure = true;
   }
   typed += d;
 }
 
-// pathToken is the token being typed, when it looks like a path.
-//
-// A `/` or a `\` in it is what makes it a path rather than a word, which is the
-// operator's own suggestion and is the right test: on Windows both separators
-// turn up and a token may mix them.
-//
-// Empty when there is nothing to complete or when tracking was abandoned.
+// pathToken is the token being typed, when a `/` or a `\` in it says it is a path. Empty when there is nothing to
+// complete.
 function pathToken() {
   if (!typedSure) return "";
   const tail = typed.split(/[\s"']/).pop() || "";
@@ -2050,11 +1577,8 @@ function pathToken() {
   return tail;
 }
 
-// completePath is Tab, when atrium is confident enough to answer it.
-//
-// Returns true when it handled the key. FALSE MEANS PASS TAB THROUGH, which is
-// what keeps the runner's own completion working everywhere this does not
-// apply, and it is the answer in every uncertain case.
+// completePath is Tab, when atrium is confident enough to answer it. False passes Tab through to the runner's own
+// completion.
 async function completePath() {
   const token = pathToken();
   if (!token) return false;
@@ -2064,9 +1588,7 @@ async function completePath() {
   const cut = Math.max(token.lastIndexOf("/"), token.lastIndexOf("\\"));
   let dir = token.slice(0, cut) || "/";
   const prefix = token.slice(cut + 1);
-  // `d:\wo` cuts to `d:`, which is a drive and not a directory. The daemon
-  // refuses it, so without this every from-scratch Windows path failed at the
-  // first separator and Tab looked dead.
+  // `d:\wo` cuts to `d:`, which is a drive and not a directory, and the daemon refuses it.
   if (/^[a-zA-Z]:$/.test(dir)) dir += "/";
 
   let entries;
@@ -2075,28 +1597,15 @@ async function completePath() {
     entries = (r.entries || []).filter(e =>
       e.name.toLowerCase().startsWith(prefix.toLowerCase()));
   } catch (e) {
-    // OUTSIDE THE BROWSE ROOTS, which is the ordinary case rather than an
-    // error, and it is why this feature looked like it did nothing at all.
-    //
-    // The picker is deliberately bounded to the home directory plus every
-    // directory a card already uses, because unbounded it is a recursive
-    // listing of the whole machine the moment the board is published. Nothing
-    // about completion is worth widening that.
-    //
-    // But a bound on what may be LISTED is not a bound on what may be
-    // OFFERED. The roots themselves are already public to this board, so a
-    // token that resolves to nothing listable falls back to matching the
-    // roots, which is what makes `cd d:\wo` useful from an empty line.
+    // Outside the browse roots, which is ordinary: the picker is bounded to home and the directories cards use. The
+    // roots themselves can still be offered.
     entries = await rootsMatching(token);
     if (!entries.length) return false;
     if (entries.length === 1) {
       sendCompletion(token, entries[0]);
       return true;
     }
-    // Named for what they ARE rather than as generic matches. These are not
-    // the contents of a directory: they are the places this board already
-    // knows about, which is why they can be offered when the directory itself
-    // cannot be listed.
+    // Named for what they are, since they are not the contents of a directory.
     showCompletions(entries, "places atrium knows");
     return true;
   }
@@ -2118,23 +1627,13 @@ async function completePath() {
     sendCompletion(prefix, { name: common, dir: false });
     return true;
   }
-  // Nothing more is unambiguous, so show what is there. Drawn rather than
-  // sent: printing a list into the terminal would be atrium writing into a
-  // runner's screen, which it has no business doing.
+  // Drawn and not sent, because atrium must not write into a runner's screen.
   showCompletions(entries);
   return true;
 }
 
-// rootsMatching offers the browse roots that start with what has been typed.
-//
-// `/v1/browse` with no path answers with the roots, which is how the picker
-// opens. Matched case-insensitively and on either separator, because a Windows
-// path gets typed with backslashes and the daemon reports forward ones.
-//
-// The NAME is the whole remaining path rather than one segment, so completing
-// a root jumps straight to it. That is the right behaviour here: a root is a
-// place the operator already works, and offering it one directory at a time
-// through directories that are not themselves listable would offer nothing.
+// rootsMatching offers the browse roots that start with what has been typed, from `/v1/browse` with no path. Case and
+// separator do not matter.
 async function rootsMatching(token) {
   let roots;
   try {
@@ -2148,11 +1647,8 @@ async function rootsMatching(token) {
     .map(r => ({ name: r.path, dir: true }));
 }
 
-// sendCompletion types only the characters that are MISSING.
-//
-// Never a whole line, never a backspace-and-retype. Both assume the line is
-// what atrium thinks it is, and that assumption is the one thing this design
-// refuses to make.
+// sendCompletion types only the characters that are missing. A retype would assume the line is what atrium thinks it
+// is.
 function sendCompletion(prefix, entry) {
   let add = entry.name.slice(prefix.length);
   if (entry.dir) add += "/";
@@ -2166,18 +1662,7 @@ function sendCompletion(prefix, entry) {
   sendInput(add);
 }
 
-// showCompletions puts the candidates on screen, over the terminal.
-//
-// TWO THINGS MAKE THIS READABLE and the first version had neither.
-//
-// It says what it is. A list appearing over a terminal with no heading is a
-// thing that just happened TO you, and the first reaction is to work out what
-// broke rather than to read it.
-//
-// And it shows what DIFFERS. Twenty three roots under `D:/worktrees/` rendered
-// as twenty three full paths is a wall in which every line begins with the
-// same forty characters, so the eye has nothing to sort on. The shared part is
-// said once, in the heading, and each row carries only its own tail.
+// showCompletions puts the candidates on screen, over the terminal, under a heading that says what they are.
 function showCompletions(entries, what) {
   const host = document.getElementById("term-pane") || document.body;
   let el = document.getElementById("t-complete");
@@ -2205,12 +1690,8 @@ function showCompletions(entries, what) {
   el._t = setTimeout(() => { el.hidden = true; }, 8000);
 }
 
-// sharedPrefix is the longest run every candidate starts with, cut back to a
-// separator so the heading names a DIRECTORY rather than half a word.
-//
-// Without the cut back, `posture-bug` and `posture-check-proof` would share
-// `posture-` and the heading would end mid-name, which reads as a truncation
-// bug rather than as a common parent.
+// sharedPrefix is the longest run every candidate starts with, cut back to a separator so the heading names a
+// directory.
 function sharedPrefix(names) {
   if (names.length < 2) return "";
   let p = names[0];
@@ -2226,36 +1707,14 @@ function hideCompletions() {
   if (el) el.hidden = true;
 }
 
-// followScrollUntil is when to stop dragging the view down with the output.
-//
-// SCROLLING WHEN THE INPUT LEAVES IS NOT ENOUGH, and believing it was is why
-// this read as fixed while still being wrong. The scroll below happens at the
-// moment the bytes are SENT. The runner has not seen them yet. What moves the
-// bottom of the buffer is the echo that comes back and the prompt redrawing
-// around it, and by then the scroll has already been and gone. A twenty line
-// paste lands with the view about twenty lines short, which is worse than not
-// scrolling at all, because it looks like it worked.
-//
-// So the view follows the output afterwards, until the operator scrolls (`stopFollow`). Scrolled up with nothing typed,
-// the view stays. Typed, it goes to the bottom and keeps following (u-016). Not xterm's own follow alone, whose
-// scrolled-up flag a scroll event nobody made can set again after a notch of the wheel.
+// followScrollUntil is when to stop dragging the view down with the output. The scroll on send is not enough, because
+// the echo arrives later and grows the buffer after it.
 let followScrollUntil = 0;
 
 function stopFollow() { followScrollUntil = 0; }
 
-// `quiet` sends the bytes without treating them as something somebody typed.
-//
-// For the reports xterm generates on its own: focus, blur and the mouse. They
-// go to the runner like any other input and they must not move the view. See
-// `isAutoReport`, and the note on the `onData` handler for what this cost.
-//
-// `pasted` says the bytes came from a paste gesture (the paste event, the paste
-// box, right click, a drop or a pasted file's path) and starts the spinner's
-// clock. Typed keys never pass it, whatever their length.
-//
-// Input that arrives while a big paste waits to paint is queued behind it. See
-// `sendBigPaste`.
-// Typed while the pane's socket is down, as through a room restart: sent, in order, once that card's socket opens.
+// `quiet` sends the bytes without treating them as typing: the reports xterm generates itself. They must not move the
+// view. See `isAutoReport`.
 let inputHeld = null;
 
 function holdInput(id, d, pasted) {
@@ -2285,39 +1744,18 @@ function sendInput(text, quiet, pasted) {
   if (!quiet && !pasted && typeof composeNoteTyped === "function") composeNoteTyped(d);
 }
 
-// ── a paste, while it is on its way ─────────────────────
-//
-// A paste is one frame (see above), so the board hands it off in a single call
-// and then has nothing to show until the runner answers. Over a slow link even a
-// short one can be a terminal that looks like it ignored you.
-//
-// LANDED MEANS TWO THINGS, in order. The socket has drained, `bufferedAmount` at
-// zero, so every byte has left this browser. Then the first output after that,
-// which is the runner having read the pty and redrawn. Output before the drain
-// does not count, because the runner cannot have read what has not left yet.
-// Output after it may be something the runner was printing anyway. That is the
-// accepted imprecision: the drain is exact and the echo is a good sign, and there
-// is nothing closer to "the runner has it" that the board can see.
-//
-// Capped, because a runner that prints nothing on a paste would leave it up for
-// good. At the cap it just goes: the bytes left, and waiting longer says nothing.
+// A paste, while it is on its way. A paste is one frame, so over a slow link the board would show nothing until the
+// runner answers.
 
-// Any size. What starts it is where the bytes came from, not how many there are
-// (see `sendInput`). Drawn AT ONCE.
-//
-// WHAT ENDS IT IS THE RUNNER SHOWING THE PASTE. The room answering `in-done` only says the pty write returned,
-// and a runner that is busy shows the paste seconds later, so the bar used to go while nothing had appeared. Now
-// the terminal's own buffer is read each tick for what a runner prints for a paste: Claude Code's
-// `[Pasted text #N +M lines]` or `[Image #N]`, or the pasted text itself when it is short, on the input line: the
-// `pasteEchoRows` rows up to the cursor. One more of those than before the paste ends it at once. The cap is the
-// fallback for a runner that shows nothing.
+// Any size, drawn at once. It ends when the runner shows the paste: its `[Pasted text #N]` or `[Image #N]`, or the text
+// itself when short, in the `pasteEchoRows` rows up to the cursor. `in-done` only says the pty write returned. The cap
+// is for a runner that shows nothing.
 const pasteGiveUpMs = 20000;
 const pasteEchoRows = 30;
 const pasteEchoMarkers = /\[(Pasted text|Image) #\d+/g;
 
-// A PASTE THE RUNNER SHOWS WITH NO MARKER. Claude Code expands a paste of the same text again into the raw text, too
-// long for the needle, so no echo is ever seen. Output after the send that then goes quiet for `pasteSettleMs` is the
-// runner done with it. Claude Code can leave that expanded screen half drawn, so its own redraw key follows.
+// A paste the runner shows with no marker, such as the same text pasted again. Output after the send that then goes
+// quiet for `pasteSettleMs` is the runner done with it.
 const pasteSettleMs = 500;
 let pasteOutAt = 0;
 
@@ -2326,35 +1764,20 @@ function pasteRepaint() {
   sendInput("\x0c", true);
 }
 
-// A BIG PASTE LANDS LONG AFTER IT DRAINS, and nothing above sees that.
-//
-// Over loopback a 1MB frame drains in about 25ms and a 10MB one in about 160ms.
-// The daemon reads the whole frame and only then writes it to the pty, which is
-// where a big paste spends its time, so the first output after the drain is
-// usually the runner redrawing while it is still reading. Ended there, the box
-// was up for a frame or less, and a 1MB paste never painted it at all.
-//
-// And `send` itself holds the main thread, about 7ms per MB, so a box put up on
-// the 20ms timer waits behind the send it is meant to cover.
-//
-// So every paste puts the box up FIRST and the frame leaves once it has painted.
-//
-// A paste frame carries an `id` and the room answers `{"t":"in-done","id":...}` once the pty write returned. That is
-// logged and nothing more: the echo ends the bar.
+// A big paste lands long after the socket drains, so the drain does not end the box. `send` holds the main thread, so
+// the box paints first and the frame leaves after.
 const pasteBigAt = 256 * 1024;
 
-// The daemon's read limit on one attach frame. A bigger one CLOSES THE SOCKET,
-// the paste is lost, and the terminal reconnects. See `SetReadLimit` in
-// internal/daemon/attach.go.
+// The daemon's read limit on one attach frame. A bigger one closes the socket and the paste is lost. See `SetReadLimit`
+// in internal/daemon/attach.go.
 const pasteFrameMax = 4 << 20;
 
 // Input that arrived while a big paste waits for its box to paint, in order, or
 // null when none is waiting.
 let pasteHeld = null;
 
-// EVERY PASTE, at any size: the box goes up before anything is measured or
-// sent, and the frame leaves after it has painted. The synchronous `send` holds
-// the main thread, so a box raised in the same task would wait behind it.
+// The box goes up before anything is sent and the frame leaves after it has painted, because `send` holds the main
+// thread.
 let pasteSeq = 0;
 const pasteSeqBase = Date.now().toString(36);
 
@@ -2380,9 +1803,7 @@ function sendPaste(d) {
       toast("that paste is too big",`${pasteSize(bytes)}, and a terminal takes up to ${pasteSize(pasteFrameMax)} at once`);
       return;
     }
-    // THE TERMINAL CHANGED UNDER IT: a switch to another card or a reconnect.
-    // The paste and whatever was typed behind it belong to the one it was
-    // aimed at, so none of it goes to this one.
+    // The terminal changed under it. The paste, and whatever was typed behind it, belongs to the other one.
     if (termSock !== sock) {
       pasteHeld = null;
       pasteFlightEnd(f);
@@ -2520,9 +1941,7 @@ function takeInRefused(data) {
   return true;
 }
 
-// Reading the clipboard or uploading a file, before there are bytes to send.
-// The box goes up at once, on the gesture, and the paste that follows replaces
-// it without a gap. Capped like a paste, so a clipboard prompt nobody answers
+// Reading the clipboard or uploading a file, before there are bytes to send. Capped, so an unanswered clipboard prompt
 // cannot leave it up.
 let pasteWaitTimer = 0;
 // The upload the bar is waiting on, so the cap and the bar's x can call it back instead of letting it land late.
@@ -2606,18 +2025,8 @@ function pasteEnd(why) {
   placeToasts();
 }
 
-// Did xterm generate this by itself, rather than a person producing it.
-//
-// Three shapes, and all three arrive on the same channel as a keystroke:
-//
-//	ESC [ I            the terminal gained focus
-//	ESC [ O            it lost focus
-//	ESC [ < b ; x ; y M/m   a mouse report, SGR encoding, one per click
-//	ESC [ M b x y      the older X10 mouse encoding
-//
-// Conservative on purpose. Anything not matched here is treated as typing,
-// which is the direction that merely scrolls when it should not have, rather
-// than swallowing a keystroke somebody meant.
+// Did xterm generate this itself: focus gained (ESC [ I), focus lost (ESC [ O), or an SGR mouse report. All arrive on
+// the same channel as a keystroke.
 function isAutoReport(d) {
   if (d === "\x1b[I" || d === "\x1b[O") return true;
   if (/^\x1b\[<\d+;\d+;\d+[Mm]$/.test(d)) return true;
@@ -2625,9 +2034,7 @@ function isAutoReport(d) {
   return false;
 }
 
-// followScroll keeps the view at the bottom while the echo of what was just
-// sent arrives. Called after every write, and a no-op for all the ones that are
-// not answering something the operator did.
+// followScroll keeps the view at the bottom while the echo of what was just sent arrives. Called after every write.
 function followScroll() {
   if (!term || Date.now() > followScrollUntil) return;
   term.scrollToBottom();
@@ -2639,24 +2046,15 @@ function sendResize() {
   clearTimeout(resizeSettleTimer);
   resizeSettleTimer = 0;
   if (!term) return;
-  // A phone view never takes part in the pty's size. See `termPhone`.
-  //
-  // NOT ONE FRAME, not even one equal to the current size. Any sender enters the
-  // daemon's viewers and `agreedViewport` takes the SHORTEST height, so a phone
-  // that sent once would be a permanent voter and pin the pty down later. Both
-  // send sites (the attach and `sendResizeSettled`) come through here.
-  //
-  // A phone that is the first viewer after a restart therefore sends nothing and
-  // the pty stays at its launch size until a desktop attaches. That is intended.
-  // Do not "fix" it by letting the phone set the first size.
+  // A phone view never takes part in the pty's size. Not one frame: whoever sends one becomes a voter in
+  // `agreedViewport`. So a phone that is the first viewer leaves the pty at its launch size, on purpose. See
+  // `termPhone`.
   if (termPhone()) return;
   send({ t: "resize", cols: Math.max(termFitCols || term.cols, termMinCols()), rows: termFitRows || term.rows });
 }
 
-// THIS WINDOW WAS JUST USED. Two board windows can show one terminal and the pty has one size, so the room sizes it
-// for the window that last had focus (or typed, which it sees for itself). Said when this window gains focus and when
-// the attach opens in a focused window. A window that is not the one in front says nothing, and a phone view never
-// votes (see `sendResize`). A room that does not know the frame ignores it.
+// This window was just used. Two windows can show one terminal, and the room sizes the pty for the one that last had
+// focus.
 function sendFocus() {
   if (!term || termPhone()) return;
   if (!document.hasFocus()) return;
@@ -2665,15 +2063,9 @@ function sendFocus() {
 addEventListener("focus", sendFocus);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) sendFocus(); });
 
-// THE WIDTH FLOOR. A runner's terminal never goes under this many columns.
-//
-// Claude reprints its whole conversation at every width it passes through and
-// keeps the old copy in the scrollback, so a narrow width leaves a narrow copy
-// nobody can read. A pane under the floor sends the floor, draws the floor's
-// width, and scrolls sideways. The room enforces the same number, so an old tab
-// cannot get under it either. A shell does not reprint and is exempt. The
-// number is the daemon's (`terminal_min_cols_now`), with its default until the
-// settings have arrived.
+// The width floor. A runner reprints its conversation at every width, and a narrow copy in the scrollback cannot be
+// read. A pane under the floor scrolls sideways. A shell is exempt. The number is the daemon's
+// (`terminal_min_cols_now`).
 function termMinCols() {
   if (termKind === "shell") return 0;
   const n = pastePrefs && Number(pastePrefs.terminal_min_cols_now);
@@ -2720,11 +2112,8 @@ function openFloorSetting() {
   if (box) box.focus();
 }
 
-// fitTerm is `termFit.fit()`, drawing at the pty's size where that differs.
-//
-// The fit addon only knows this window's box. It proposes what fits, and xterm
-// is sized to the larger of that and the pty's width, and the smaller of that
-// and the pty's height. See `termPtyCols` and `termPtyRows`.
+// fitTerm is `termFit.fit()`, drawn at the pty's size where that differs: the larger width and the smaller height. See
+// `termPtyCols` and `termPtyRows`.
 function fitTerm() {
   if (!term || !termFit) return;
   const dims = termFit.proposeDimensions();
@@ -2768,10 +2157,8 @@ function rowsInPane(rows) {
   return Math.max(1, Math.min(rows, Math.floor(room / cell + 0.001)));
 }
 
-// The rows to draw for a fit of `fit` rows: the pty's whenever the daemon has said one (t-003c). Rows follow the
-// TALLEST viewer, so a pane shorter than the pty draws all of it and `markWide` clips it (`tall`). A taller pane
-// keeps the grid at the top of the pane. An old room never makes the pty taller than a viewer, so there the pty's
-// rows are never above the fit and `tall` never switches on.
+// The rows to draw for a fit of `fit` rows: the pty's, once the daemon has said them. A shorter pane draws them all and
+// `markWide` clips it.
 function ptyRowsFor(fit) {
   return termPtyRows > 0 ? termPtyRows : fit;
 }
@@ -2802,12 +2189,8 @@ function applyPtySize() {
   sizeTermHost();
 }
 
-// A GRID WIDER THAN THE PANE SCROLLS SIDEWAYS.
-//
-// `.xterm` is sized to the grid in pixels and `#t-screen` scrolls it, so the
-// narrow window reads the pty's full width with a horizontal scrollbar. The fit
-// addon measures `#t-screen`, not `.xterm`, so the next fit still proposes what
-// the pane can show and this is not a feedback loop.
+// A grid wider than the pane scrolls sideways in `#t-screen`. The fit addon measures `#t-screen`, not `.xterm`, so the
+// next fit is unaffected.
 function markWide() {
   const host = document.getElementById("t-screen");
   // This terminal's own element, not the first `.xterm` in the pane: others may be kept hidden beside it.
@@ -2829,18 +2212,8 @@ function markWide() {
   el.style.width = cell ? Math.ceil(term.cols * cell + 16) + "px" : "";
 }
 
-// A GRID TALLER THAN THE PANE IS CLIPPED, and the clip follows the cursor (t-003c).
-//
-// Rows follow the tallest viewer, so a shorter pane draws the pty's full height. `.xterm` is sized to the grid
-// (`sizeTermHost`) and `#t-screen.tall` clips it with `overflow-y: hidden`, so xterm's own scrollbar stays the only
-// vertical one. The fit addon measures `#t-screen`, so it still proposes what the pane can show: no feedback loop.
-//
-// THE RULE (from @rnd): show the cursor row and every row below it down to the last non-blank one, as much as fits.
-// Claude Code draws 2 to 4 rows under the cursor (the input box border, the status line, the mode line). If that is
-// taller than the pane, the cursor row plus one wins. While xterm's own viewport is scrolled up nothing moves, so
-// the wheel brings the hidden rows into view the way it does everywhere else.
-//
-// The scroll is set in whole rows, so it is exact against the 6px padding above the grid and needs no measuring.
+// A grid taller than the pane is clipped, and the clip follows the cursor: its row and every row below it with text, as
+// many as fit. Nothing moves while xterm is scrolled up. Scrolled in whole rows, so it needs no measuring.
 function tallClip() {
   if (!term) return;
   const host = document.getElementById("t-screen");
@@ -2863,9 +2236,8 @@ function tallClip() {
   if (Math.abs(host.scrollTop - want) > 0.5) host.scrollTop = want;
 }
 
-// On a clipped desktop grid the helper textarea sits at the cursor (terminal.css), which the clip keeps in view, so
-// a focus has nothing to scroll to. xterm moves it only on its next render, so it is moved here on every parsed
-// write, and the clip is re-run at once. Also on a focus, as the last word on where the pane sits (u-017's fight).
+// The helper textarea sits at the cursor, so a focus has nothing to scroll to. xterm moves it only on its next render,
+// so it is moved here on every parsed write and on a focus.
 function tallFollow() {
   if (!term) return;
   const host = document.getElementById("t-screen");
@@ -2874,19 +2246,8 @@ function tallFollow() {
   tallClip();
 }
 
-// A DRAG IS ONE RESIZE, not one per step.
-//
-// Claude Code redraws its whole conversation every time it is told a new size,
-// and never clears the scrollback first. A window drag fires a fit per pixel
-// step (170, 171, 172, 173, 174 columns in a recorded trace), and each one sent
-// its own resize, so one drag left one full copy of the transcript in the
-// scrollback per step. The operator's terminal held one message 87 times after a
-// single drag.
-//
-// xterm still fits live, so the pane follows the mouse. Only the frame to the
-// daemon waits until the size has held still for `resizeSettleMs`, and then it
-// sends whatever the size is by then. The attach sends at once through
-// `sendResize`, which also cancels a pending one.
+// A drag is one resize. A runner reprints its whole conversation at each size, so the frame to the daemon waits until
+// the size has held still for `resizeSettleMs`. xterm still fits live.
 const resizeSettleMs = 250;
 let resizeSettleTimer = 0;
 
@@ -2901,65 +2262,8 @@ function sendResizeSettled() {
   }, resizeSettleMs);
 }
 
-// A FIT MUST NOT MOVE YOU. Scrolling up and then changing window focus used to
-// put you back at the bottom.
-//
-// Nothing here scrolled on purpose. `fit()` works out rows and columns and
-// hands them to xterm's `resize()`, and xterm clamps the viewport to the bottom
-// whenever the row count changes. Anything producing a layout event runs this,
-// and a focus change is one of them: a scrollbar appearing, the window manager,
-// the board's own chrome settling. So a position the operator set by hand was
-// thrown away by an update nobody asked for, which is the same complaint as the
-// board repainting and losing the scroll, on the other surface.
-//
-// Two guards, and the first one covers most of it. A fit that changes nothing
-// is not a resize: focus moving does not usually change the size at all, so the
-// cheapest fix is to stop telling xterm about a size it already has.
-//
-// When the size DID change, where you were is restored, measured as DISTANCE
-// FROM THE BOTTOM rather than as an absolute line. A width change reflows the
-// buffer, so the line you were reading has a different index afterwards and
-// there is no exact answer. The rows between you and the end are few and the
-// rows above are many, so anchoring to the end is the approximation that lands
-// closest to where you were looking.
-//
-// Being at the bottom already is left alone, because following new output is
-// what anybody wants from there. `sendInput` handles the other deliberate
-// exception: after you TYPE, `followScroll` keeps the view down for a moment.
-// The rule the operator gave is exactly that, said from this side: stay put
-// until I type.
-// HOW BIG THE TEXT IN THE TERMINAL IS, and nothing else on the page.
-//
-// Browser zoom was the only tool and it scales the tabs, the card strip, the
-// bar and every chip with it. The operator's words: "scale the font IN the
-// terminal separate from the browser so that it doesn't scale the ui elements
-// with the text".
-//
-// PER CARD, AND REMEMBERED IN THIS BROWSER. It is not on the daemon.
-//
-// The first version of this died with the pane, on the reasoning that it
-// answers "I cannot read this right now" rather than "this is how I like
-// terminals". That reasoning was fine and the implementation of it was not:
-// `openTerm` builds a terminal every time you SWITCH to another session, so
-// clicking a second card and coming back put the size straight back to
-// fourteen. The operator's words: "changing terminals shouldn't clear it".
-//
-// So it is stored the way a popped-out window's size already is, keyed by
-// card, in `localStorage`. Per card rather than one number for the board,
-// because the original ask was per terminal and it is a real difference: one
-// agent drawing wide tables and another printing a log want different answers.
-//
-// NOT ON THE DAEMON, which is the line that is still worth holding. This is a
-// property of the screen somebody is reading, not of the work, so it has no
-// business travelling to another machine or being served to a guest holding a
-// share of one session.
-//
-// AND NOT ONE SIZE ACROSS A DESKTOP AND A PHONE. The size is the screen's, and
-// a phone is a different screen: a font read comfortably on a wide monitor drew
-// the runner's output about half again too big on a phone, because the two were
-// sharing one stored number. `termDeviceKey` puts the phone's answer under its
-// own key, so each screen keeps the size it was last read at and neither writes
-// over the other.
+// A fit must not move you. xterm's `resize()` clamps the viewport to the bottom, so a fit that changes nothing is
+// skipped, and after a real one the position is restored as a distance from the bottom.
 const TERM_FONT_DEFAULT = 14;
 const TERM_FONT_MIN = 8;
 const TERM_FONT_MAX = 32;
@@ -2967,11 +2271,8 @@ let termFontSize = TERM_FONT_DEFAULT;
 
 const termFontKey = (id) => termDeviceKey("atrium.termfont." + id);
 
-// What this card's terminal was last read at, or the default.
-//
-// Guarded like `readSize` is, because a stored zero or a NaN left by an older
-// shape would open a terminal at a size with no glyphs in it, which looks
-// exactly like a terminal that failed to attach.
+// What this card's terminal was last read at, or the default. Guarded, because a stored zero opens a terminal with no
+// glyphs.
 function readTermFont(id) {
   try {
     const v = Number(localStorage.getItem(termFontKey(id)));
@@ -2980,35 +2281,18 @@ function readTermFont(id) {
   return TERM_FONT_DEFAULT;
 }
 
-// A FONT CHANGE IS A RESIZE, which is the part that makes this more than a
-// setting. xterm measures in CELLS, so changing the size changes how many rows
-// and columns fit, and that number goes to the runner.
-//
-// So it goes through `onTermResize` rather than fitting on its own. That
-// function already does the two things this path needs and both took a while
-// to get right: it ignores a fit that changed nothing, since reaching xterm's
-// `resize` with the same numbers snaps a scrolled-up terminal to the bottom,
-// and it restores the viewport afterwards and HOLDS it while the runner
-// repaints. `check-terminal.js` rules 9 through 12 exist because of those.
-// Reimplementing the fit here would be a second copy of that to get wrong.
-//
-// It does resize the pty for every other viewer, since `setViewport` agrees on
-// the smallest attached viewport. Left that way deliberately: a terminal has
-// one size, an exemption would mean the agent drawing into a width nobody is
-// looking at, and the second-view refusal means it is one viewer nearly always.
+// A font change is a resize, because it changes how many cells fit. It goes through `onTermResize`, which skips a no-op
+// fit and holds the scroll position. It also resizes the pty for every other viewer.
 function setTermFont(px) {
   if (!term) return;
   const size = Math.max(TERM_FONT_MIN, Math.min(TERM_FONT_MAX, Math.round(px || 0)));
   if (size === termFontSize) return;
   termFontSize = size;
   term.options.fontSize = size;
-  // A font change resizes the grid at the SAME pixel box: more or fewer cells
-  // fit. Clear the box mark `paneBoxUnchanged` keeps, or the re-fit below would
-  // be skipped as a no-op and the font change would not take.
+  // A font change resizes the grid at the same pixel box, so clear the mark `paneBoxUnchanged` keeps, or the re-fit is
+  // skipped.
   term._atriumBox = null;
-  // Written against the card rather than against the pane, so switching to
-  // another session and back finds it again. See the note above `readTermFont`
-  // for why that is not the same as making it a preference.
+  // Written against the card, so switching away and back finds it again.
   if (termTask && termTask.id) {
     try { localStorage.setItem(termFontKey(termTask.id), String(size)); } catch (e) {}
   }
@@ -3023,7 +2307,7 @@ prefLive("atrium.termfont.*", key => {
 
 // THE TERMINAL'S FONT. A face is taste, where the size answers the screen: one default per browser, and a repo or a
 // card may wear another. The card wins over its repo, the repo over the default.
-const TERM_FONT_DEFAULT_STACK = "'Cascadia Mono', 'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, " +
+const TERM_FONT_DEFAULT_STACK = "'Cascadia Mono', 'Cascadia Code', 'JetBrains Mono Bundled', 'Fira Code', Consolas, " +
   "ui-monospace, monospace";
 const TERM_FONT_FAMILY_KEY = "atrium.termfontfamily";
 const TERM_FONT_REPOS_KEY = "atrium.termfontfamily.repos";
@@ -3122,19 +2406,19 @@ async function applyTermFontFamily() {
 }
 prefLive([TERM_FONT_FAMILY_KEY, TERM_FONT_REPOS_KEY, TERM_FONT_CARDS_KEY], () => applyTermFontFamily());
 
-// SIZE THE GRID TO ITS ROWS. xterm draws whole rows, so the grid is
-// `rows * cellHeight` and rarely the exact height of `#t-screen`: the leftover
-// is up to one line, and a pty shorter than the pane adds whole rows to it.
-//
-// `.xterm` is sized to the grid exactly and `#t-screen`'s
-// `justify-content: flex-start` parks it under the bar, so the leftover falls
-// below the last row. It used to be `flex-end`, which moved the whole leftover
-// above the first row: the empty band at the top of a terminal. `fit()` measures
-// `#t-screen`, not `.xterm`, so writing this height back is not a feedback loop:
-// the next fit proposes the same rows.
-//
-// Called after every fit, since both the row count (a resize) and the cell
-// height (a font change) move the grid.
+// Where Cascadia is not installed the default is the bundled face. A terminal opened before it loaded measured its cell
+// on the fallback, and xterm measures again only when the family changes.
+async function loadDefaultTermFont() {
+  if (["Cascadia Mono", "Cascadia Code"].some(name => termFontInstalled({ name }))) return;
+  try { await document.fonts.load("14px 'JetBrains Mono Bundled'"); } catch (e) { return; }
+  if (!term) return;
+  term.options.fontFamily = "monospace";
+  await applyTermFontFamily();
+}
+loadDefaultTermFont();
+
+// Size `.xterm` to its rows, so the leftover height falls below the last one. `fit()` measures `#t-screen`, so this is
+// not a feedback loop. Called after every fit.
 function sizeTermHost() {
   if (!term) return;
   const host = document.getElementById("t-screen");
@@ -3147,9 +2431,8 @@ function sizeTermHost() {
   if (!cell) { el.style.height = ""; return; }
   const b = term.buffer.active, atBottom = b.viewportY >= b.baseY, was = el.style.height;
   el.style.height = Math.round(term.rows * cell) + "px";
-  // A taller grid clamps xterm's scrollTop before xterm grows its scroll area, and xterm reads the clamp's scroll
-  // event as the operator scrolling up, so output stops following (u-016). The read clamps now, and the scroll event
-  // runs before the frame's callbacks, so the bottom is put back after xterm has taken it.
+  // A taller grid clamps xterm's scrollTop, and xterm reads that as the operator scrolling up and stops following. Read
+  // now, and the bottom is put back after xterm has taken the event.
   if (atBottom && el.style.height !== was) {
     void el.offsetHeight;
     const t = term;
@@ -3158,23 +2441,9 @@ function sizeTermHost() {
   tallClip();
 }
 
-// A RE-FIT COSTS NOTHING WHEN THE PANE'S PIXELS DID NOT MOVE, so do not pay it.
-//
-// A room-set change re-renders the strip and moves the header, and both fire
-// `onTermResize` through the ResizeObserver even when the terminal's own box did
-// not change. `fit()` then hands xterm a `resize` to the size it already has,
-// which reflows the buffer and snaps a scrolled-up pane to the bottom, and on a
-// room flip it is that reflow that leaves the cursor misplaced. So skip the fit
-// when the element is the size it was at the last one.
-//
-// The box is the one the fit addon measures, the parent of `.xterm`. `.xterm`'s
-// own height is pinned to rows * cell by `sizeTermHost`, so measuring it never
-// sees the pane grow or shrink in height and the last row ends up under the
-// hint bar.
-//
-// The mark is kept ON THE TERM INSTANCE, so a freshly opened terminal (which has
-// no mark yet) always fits once, and a terminal switch does not inherit the old
-// one's box. Returns true when there is nothing to do.
+// Skip a re-fit when the pane's pixels did not move, because it would reflow the buffer and snap a scrolled-up pane to
+// the bottom. The box is `.xterm`'s parent, since `.xterm`'s own height is pinned. The mark is on the term instance, so
+// a new terminal always fits once.
 function paneBoxUnchanged() {
   if (!term || !term.element) return false;
   const pane = term.element.parentElement || term.element;
@@ -3185,9 +2454,7 @@ function paneBoxUnchanged() {
 }
 
 function onTermResize() {
-  // The bridge is placed either way. It spans the gap between the list and
-  // the pane, and that gap moves whenever anything else does, attached
-  // terminal or not.
+  // The bridge is placed either way, because the gap it spans moves with everything else.
   placeTabBridge();
   if (!termFit || !term) return;
   // Skip a re-fit when the pane's pixels did not move. See `paneBoxUnchanged`.
@@ -3205,16 +2472,6 @@ function onTermResize() {
   phoneKeepSoon();
 
   const changed = term.cols !== wasCols || term.rows !== wasRows;
-  noteScrollAct(changed ? "fit(changed)" : "fit(same)");
-  // TEMPORARY, and paired with `watchScroll`. See the note there: the point is
-  // to say WHO moved the viewport rather than to keep narrowing the field.
-  if (scrollDebugOn()) {
-    console.debug("[atrium] fit:", {
-      changed, wasCols, wasRows, cols: term.cols, rows: term.rows,
-      wasAtBottom, fromBottom,
-      viewportY: before.viewportY, baseY: before.baseY
-    });
-  }
   // A resize even when the pty's size kept the grid still. See `termFitCols`.
   if (termFitCols !== wasFit || termFitRows !== wasFitRows) sendResizeSettled();
   if (!changed) return;
@@ -3222,34 +2479,13 @@ function onTermResize() {
   holdScrollAt(fromBottom);
 }
 
-// HOLDING A POSITION AGAINST THE RUNNER, not just against the renderer.
-//
-// A single restore after the fit was not enough and the reason is not in the
-// browser. Telling the runner its new size makes it REPAINT: a terminal user
-// interface redraws on being told its size, and it draws with absolute cursor
-// moves that put the view at the end. That output arrives over the websocket
-// milliseconds later, after any `requestAnimationFrame`, and drags the viewport
-// back down.
-//
-// So the position is re-asserted for as long as that repaint takes, rather
-// than once. `followScroll` is the same idea pointing the other way: after you
-// type, the view is pinned to the bottom for a moment because output is coming.
-// This pins it where you left it for a moment, because output is coming.
-//
-// It stops at the first sign the operator moved, so it cannot fight a scroll,
-// and it ends on its own so it can never hold a terminal that has been
-// legitimately scrolled by something else.
+// Hold the scroll position against the runner's repaint, which arrives over the socket after the fit. It ends on its
+// own, and at the first sign the operator moved.
 const holdScrollFor = 600;
 let holdUntil = 0, holdFrom = 0, holdTimer = 0;
 
 
-// Focus the terminal WITHOUT the browser scrolling to it.
-//
-// `term.focus()` focuses xterm's hidden textarea, which sits at the cursor, and
-// a browser scrolls a focused element into view. `preventScroll` is the whole
-// answer for the focuses atrium performs itself, and closing the find bar is
-// the one that surprised the operator: search for something above the fold,
-// press escape, and the result you were reading is gone.
+// Focus the terminal without the browser scrolling to xterm's textarea at the cursor.
 function focusTerm() {
   if (!term) return;
   const ta = term.textarea;
@@ -3262,28 +2498,9 @@ function focusTerm() {
 
 
 
-// ── the phone view (t-003b) ──────────────────────────────────────────────────
-//
-// A PHONE IS A VIEWER THAT NEVER TAKES PART IN THE PTY'S SIZE. A pty has one
-// size and every height change on Windows ConPTY ends in a repaint that can
-// lose or duplicate lines in the desktop's terminal. A phone attaching, rotating
-// or opening its keyboard is a height change each time, so on a phone the
-// board sends no `resize` at all (`sendResize`). The daemon only counts a viewer
-// once it sends one, so the pty never moves for a phone, and the `{"t":"size"}`
-// frame still arrives at attach and whenever another window moves it.
-//
-// The grid is then exactly the pty's (`fitTerm`, `applyPtySize`), wider than the
-// screen, and the pane scrolls it. It opens with the grid's width fitted to the
-// screen; a pinch changes xterm's font size, and `#t-screen` scrolls the result.
-// `fontSize` rather than a CSS transform, because a transform breaks xterm's
-// mouse, selection and link coordinates and `markWide` already sizes `.xterm` to
-// the grid in pixels.
-//
-// WHAT COUNTS AS A PHONE, first answer wins: the per-card override
-// (`termViewMode`), then `localStorage["atrium.termphone"]` ("1" on, "0" off,
-// for testing), then `termAutoPhone`: a primary pointer that is coarse AND a
-// window whose shorter side is at most 700px. Not `termNarrow()`, because a
-// narrow DESKTOP window must still size the pty, and never the user agent.
+// The phone view. A phone never takes part in the pty's size, because each height change can lose or repeat lines on a
+// desktop viewing the same terminal. The grid is the pty's, fitted to the screen's width by the font size. Not a CSS
+// transform, which breaks xterm's mouse and selection.
 const TERM_PHONE_KEY = "atrium.termphone";
 const termViewKey = (id) => "atrium.termview." + id;
 
@@ -3313,10 +2530,8 @@ function termPhone() {
   return termAutoPhone();
 }
 
-// The one button that changes the mode. "Fit this screen" sends resizes and joins
-// the size vote, which is what brings item 74 back while another window is
-// watching. THE BOARD CANNOT TELL whether another viewer is attached (the attach
-// carries no viewer count), so the warning is always shown and never greyed.
+// The one button that changes the mode. "Fit this screen" joins the size vote. The board cannot tell whether another
+// viewer is attached, so the warning is always shown.
 function toggleTermView() {
   if (!termTask) return;
   const to = termPhone() ? "fit" : "desktop";
@@ -3393,9 +2608,7 @@ function phoneZoomFit() {
   if (!term || !termPhone() || phonePinch) return;
   const zoom = readPhoneZoom();
   if (zoom) { phoneSetFont(zoom); return; }
-  // The cell width is not linear in the font (letter spacing is fixed pixels),
-  // and is only known after a layout at that font, so it converges in a few
-  // passes.
+  // The cell width is not linear in the font and is only known after a layout, so it converges in a few passes.
   let all = 0;
   for (let i = 0; i < 6; i++) {
     const f = phoneFitFont();
@@ -3406,22 +2619,27 @@ function phoneZoomFit() {
   }
   // Fitted to the width. Portrait then opens larger, at about 60 columns across.
   const want = phoneDefaultFont(all);
-  if (want > all + 0.02) phoneSetFont(want);
+  if (want > all + 0.02) {
+    phoneSetFont(want);
+    // `all` was measured at a font so small that the cell width rounds to whole px, so `want` can land far off 60 columns.
+    const host = document.getElementById("t-screen");
+    for (let i = 0; i < 3 && host; i++) {
+      const cell = phoneCellWidth();
+      if (!cell) break;
+      const f = term.options.fontSize * (host.clientWidth - 16) / (60 * cell);
+      if (Math.abs(f - term.options.fontSize) < 0.02) break;
+      phoneSetFont(f);
+    }
+  }
 }
 
-// KEEP THE CURSOR ROW, plus one, INSIDE THE VISUAL VIEWPORT. Standalone: it takes
-// the pan container and the terminal and reads nothing else of the board.
-//
-// The on-screen keyboard shrinks `visualViewport` and not the layout, and nothing
-// may resize (a resize moves the pty), so the rows under the keyboard are reached
-// by scrolling the pan container. It gets bottom padding for the part of it the
-// keyboard covers, or the last rows could never scroll clear of it.
-// Where this code last left the pane, so its own scroll event is recognised and is not read as the reader.
+// Keep the cursor row, plus one, inside the visual viewport. The keyboard shrinks that and not the layout, so the pan
+// container gets bottom padding for the part covered. `phoneOwn` is where this code last left the pane, so its own
+// scroll event is not read as the reader's.
 let phoneOwn = { l: 0, t: 0 };
 
-// Where the grid's first row is on screen, in viewport px. The grid is bottom anchored on a phone (u-023, margin-top
-// auto in phone.css), so a pane taller than the grid leaves the spare height ABOVE it and the offset is not the pane's
-// padding. It is read from the grid element itself, which already includes the pan.
+// Where the grid's first row is on screen, in viewport px. Read from the grid, because a taller pane leaves the spare
+// height above it.
 function phoneGridTop(host, hostBox) {
   const x = host.querySelector(".xterm");
   if (x) return x.getBoundingClientRect().top;
@@ -3458,15 +2676,8 @@ function keepCursorInView(host, t, noPan) {
   phoneOwn = { l: host.scrollLeft, t: host.scrollTop };
 }
 
-// WHY THE PHONE BOUNCED (u-017). Focusing a terminal scrolls its helper textarea into view, and
-// terminal.css parked that textarea at the grid's top-left. Panned to the cursor, that corner is off
-// screen, so the browser scrolled `#t-screen` (and the page) back to the top, then this keep scrolled to
-// the cursor again, and the visualViewport resize/scroll those caused re-ran it, every frame. Three
-// rules stop it: the textarea sits AT the cursor on a phone (terminal.css), so there is nothing to
-// scroll to; the keep acts only when the cursor row or the visible box CHANGED (`phoneKeepKey`), so it
-// never answers its own scroll; and the page itself is held at 0 (`phonePageHold`).
-// xterm moves its helper textarea to the cursor only when it next renders, a frame after the write. A focus
-// in that gap would scroll to a stale row, so it is moved here, synchronously, on every parsed write.
+// Keeps the helper textarea at the cursor, so a focus has nothing to scroll to and the phone does not bounce. xterm
+// only moves it on its next render, so it is moved here on every parsed write.
 function phoneSyncTextarea(tall) {
   if (!term || !term.textarea || (!tall && !termPhone())) return;
   try {
@@ -3478,9 +2689,8 @@ function phoneSyncTextarea(tall) {
   } catch (e) {}
 }
 
-// MANUAL PAN STATE (u-017b). `phoneTouching`: a finger is on the pane. `phoneManual`: the reader scrolled it
-// by hand, so the cursor follow is off until `phoneFollow`: typing, the key bar, a paste, a tap on the round
-// down button (#t-follow), or panning back to within about one row of the cursor (u-023, the chat-app pattern).
+// Manual pan state. `phoneTouching`: a finger is on the pane. `phoneManual`: the reader scrolled by hand, so the cursor
+// follow is off until `phoneFollow` or until they pan back near the cursor.
 let phoneTouching = false, phoneManual = false, phoneManualPos = null;
 // The absolute cursor line when the reader panned away, so the button can count the lines that arrived since.
 let phoneAwayAt = -1;
@@ -3614,9 +2824,7 @@ function phoneKeepCursor(force) {
     vv ? Math.round(vv.offsetTop) + "," + Math.round(vv.height) : ""].join("|");
   if (!force && key === phoneKeepKey) return;
   phoneKeepKey = key;
-  // A MANUAL PAN WINS (u-017b). While a finger is down, and after the reader has panned by hand, the pane
-  // is never moved (only its bottom padding is kept). It follows the cursor again only on the reader's input
-  // (`phoneFollow`), never on output.
+  // A manual pan wins. Output never moves the pane then, only the reader's own input does (`phoneFollow`).
   keepCursorInView(host, term, phoneTouching || phoneManual);
   if (phoneManual) phoneFollowUpdate();
 }
@@ -3634,9 +2842,8 @@ function phoneKeepSoon(force) {
   });
 }
 
-// The page never scrolls in the terminal view: only `#t-screen` does. A browser's scroll to a focused
-// element can still move the overflow:hidden page, which on iOS shows as the top of the board with the
-// terminal gone. Undo it, writing only when it is off zero so it cannot loop.
+// The page never scrolls in the terminal view. A focus can still move it on iOS, so undo that, writing only when it is
+// off zero so it cannot loop.
 function phonePageHold() {
   if (!termPhone()) return;
   const t = document.getElementById("terms");
@@ -3646,23 +2853,9 @@ function phonePageHold() {
   if (document.body.scrollTop || document.body.scrollLeft) { document.body.scrollTop = 0; document.body.scrollLeft = 0; }
 }
 
-// TAP TO POSITION THE CURSOR (u-017c). A tap on a cell of the input moves the cursor there by sending arrow
-// keys, the way xterm's altClickMovesCursor does, in ONE `sendInput` so the runner sees a single frame.
-//
-// WHERE THE INPUT IS: Claude Code draws it between two horizontal rules (rows of ─), its first row starting
-// with a prompt marker ("> ") and every wrapped row indented by the same width. From the cursor row, walk up to
-// the rule above and down to the rule below; the input is the rows between them. No rule found on either side,
-// or no marker on the first row: the answer is "not an input" and a tap does nothing. Output above the rule is
-// never touched, so there a tap stays a pan or a select.
-//
-// WHERE THE TEXT ENDS on a row: xterm's own trimmed row text (trailing blanks are not text), never less than
-// the prompt width and never less than the cursor on the cursor's row. A tap past it lands on its end. The
-// arrow count is in CHARACTERS: a wide glyph fills two cells and is one arrow.
-//
-// ROWS: only the cursor's own row. A tap on another row sends NOTHING, not Up/Down and not Left/Right either
-// (they would be counted from the wrong row). The daemon's line tracker (typedLine) cannot know what Up/Down do
-// (history recall), so it marks the line "unsure", and an unsure line HOLDS every queued say until it is
-// cleared. A stray tap must not hold every message to the session.
+// Tap to position the cursor, by sending arrow keys in one frame. The input is the rows between the two horizontal
+// rules round the cursor, with a prompt marker on the first. Without those a tap does nothing. The arrow count is in
+// characters, and a wide glyph is one arrow.
 const PHONE_TAP_MOVE = 10, PHONE_TAP_MS = 400;
 const phoneRuleRow = (t) => { const x = t.replace(/\s+/g, ""); return x.length >= 8 && (x.match(/─/g) || []).length >= x.length * 0.8; };
 
@@ -3729,9 +2922,7 @@ function wirePhoneTap() {
   }, { passive: true });
 }
 
-// Pinch: two fingers change the font by the ratio of their distance, and the
-// point between them stays under the fingers. One finger is left to the browser,
-// which scrolls the nearest scroller (xterm's history, then `#t-screen`).
+// Pinch: two fingers change the font, and the point between them stays put. One finger is left to the browser.
 let phonePinch = null;
 function wirePhonePinch() {
   const host = document.getElementById("t-screen");
@@ -3765,9 +2956,8 @@ function wirePhonePinch() {
   host.addEventListener("touchcancel", end, { passive: true });
 }
 
-// The key bar. A phone keyboard has no Esc or arrows, and Claude Code's menus
-// (a question with choices, plan approval, /resume, interrupt) need them. Keys go
-// through `sendInput`, the path a typed key takes; ctrl-c is the signal frame.
+// The key bar, because a phone keyboard has no Esc or arrows and a runner's menus need them. Keys go through
+// `sendInput`. ctrl-c is the signal frame.
 function phoneKey(name) {
   if (!term) return;
   const app = !!(term.modes && term.modes.applicationCursorKeysMode);
@@ -3788,12 +2978,8 @@ function wirePhoneKeys() {
   const hold = (e) => e.preventDefault();
   bar.addEventListener("pointerdown", hold);
   bar.addEventListener("mousedown", hold);
-  // EVERY key is one pointer press with capture, so the press stays ours if the finger drifts off the key, and
-  // it is cancelled by a drag past 10px or by the browser taking the touch. Held PHONE_LABEL_MS (400) it shows
-  // the key's name in words (its aria-label) in a bubble above it, and that press is a question, not a key: the
-  // click that follows the release is swallowed. A short tap sends the key as before. ctrl-c interrupts a turn,
-  // so a stray tap must not: it fires once at PHONE_INT_HOLD_MS (600, after its label is up) and never again
-  // however long it is held, and a short tap does nothing (the click handler skips `int`).
+  // Every key is one captured pointer press, cancelled by a drag past 10px or by the browser taking the touch. Held for
+  // PHONE_LABEL_MS it shows the key's name and sends nothing.
   let pressTimer = 0, intTimer = 0, pressId = -1, pressX = 0, pressY = 0, pressBtn = null, swallow = false;
   const pressEnd = () => {
     clearTimeout(pressTimer); clearTimeout(intTimer); pressTimer = intTimer = 0; pressId = -1;
@@ -3856,10 +3042,8 @@ function phoneKeyLabel(btn) {
   popFit(el, btn, { prefer: "above", align: "center", gap: 8 });
 }
 
-// THE KEYBOARD SIZES THE LAYOUT (u-019). `--vvh` and `--vvt` are the visual viewport's height and offset, and the
-// phone layout (`body.term-phone`, `body.term-full`, phone.css) is that tall, so the key bar stays just above the
-// keyboard. Set on a visualViewport RESIZE only, once per frame, and never on its scroll: a scroll is the page
-// being panned under the keyboard, not a new height, and answering it would refit for nothing.
+// The keyboard sizes the layout: `--vvh` and `--vvt` are the visual viewport's height and offset. Set on a resize only,
+// because a scroll is the page being panned.
 let phoneVVQueued = false, phoneVVLast = "";
 function phoneVVSoon() {
   if (phoneVVQueued) return;

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
@@ -95,7 +96,7 @@ func deriveSpiked(in DeriveIn) hubstore.WorkStepRow {
 		row.StartedAt = notes[0].At
 	}
 	dec := note.Note("decision")
-	at := short(note.AtSHA)
+	at := text.ShortSHA(note.AtSHA)
 	var prior hubstore.WorkFact
 	priorOK := false
 	for _, n := range notes[:len(notes)-1] {
@@ -121,7 +122,7 @@ func deriveSpiked(in DeriveIn) hubstore.WorkStepRow {
 		row.Reason = "sent back at " + at + ", waiting for the spiker's next note"
 	case priorOK:
 		row.State, row.Party = hubstore.StepStale, hubstore.PartyHuman
-		row.Reason = "accepted at " + short(prior.AtSHA) + ", and the note has changed since, at " + at + ": " + dec
+		row.Reason = "accepted at " + text.ShortSHA(prior.AtSHA) + ", and the note has changed since, at " + at + ": " + dec
 	default:
 		row.State, row.Party = hubstore.StepActive, hubstore.PartyHuman
 		row.Reason = "waiting on you: " + dec + ". accept, send back with a note, or drop"
@@ -224,7 +225,7 @@ func (p *Proxy) spikeAction(w http.ResponseWriter, r *http.Request, st *hubstore
 	}
 	note := notes[len(notes)-1]
 	if sha := strings.ToLower(strings.TrimSpace(in.SHA)); sha != "" && sha != note.AtSHA {
-		crFail(w, http.StatusConflict, "the note is now at "+short(note.AtSHA)+", not "+short(sha)+". read it again")
+		crFail(w, http.StatusConflict, "the note is now at "+text.ShortSHA(note.AtSHA)+", not "+text.ShortSHA(sha)+". read it again")
 		return false
 	}
 	switch do {

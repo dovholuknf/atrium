@@ -1,41 +1,10 @@
-// The phone page's composer: one real textarea for one card, mounted into #m-compose.
-//
-// A REAL TEXTAREA, so autocorrect, dictation, swipe typing, paste, tap-to-cursor and the magnifier are the
-// phone's own. Nothing here rewrites what the person types while they type it.
-//
-// SEND is the button, and Enter too where there is a hardware keyboard: Enter sends and Shift+Enter is a newline.
-// On a touch-only device Enter inserts a newline, because a phone keyboard has no shift to say "this one is a
-// newline". The message goes through `POST /v1/tasks/{id}/message`, the same call the board's say box makes
-// (the answer box in js/yourqueue.js), and the answer is reported as the daemon gave it:
-//
-//   terminal            typed into the session's terminal already. Says "sent".
-//   queued              the typing gate was shut (someone typing at the desk, a dialog open, a turn the runner
-//                       will not take input in, a turn in progress). Says when the agent reads it: at its next
-//                       step, or when its turn ends (`when` is "done"). Never "sent".
-//   queued-unconfirmed  queued, and nothing is known to be able to drain it. Queued, plus the daemon's warning.
-//   parked, undeliverable
-//                       nothing was queued. The text stays in the box and the reason is shown.
-//
-// LINE BREAKS. The daemon types a message as one bracketed paste followed by Enter when the runner's
-// harness has `bracketed_paste` (`typeLabelledGuarded` in internal/daemon/messages.go). Without it a raw
-// newline is an Enter and submits the message early. So for a runner that cannot take a paste, or one whose
-// harness this page could not read, the composer JOINS the lines with a space and says so under the box while
-// the person is typing. It does not refuse: a dictated paragraph with a stray break should still go.
-//
-// A DRAFT per card lives in localStorage and is cleared only by a send the daemon accepted. Every storage
-// access is wrapped, because a private window throws.
-//
-// ATTACHED FILES (u-028). `attach(files)` uploads a batch in ONE request and shows one chip per file above the box: a
-// thumbnail for an image (an object URL of the local File, revoked when the chip goes), a glyph and the name for
-// anything else. The chip says "uploading" while the request is in flight and shows the reason when it fails. The
-// compact bar puts the returned paths in its box at the caret, and the chip's X removes the exact span of text its path
-// was inserted as, tracked through later edits. Everywhere else the path stays on the chip and is appended to the
-// message when it is sent, so the box shows the thumbnail and no path, and the X only drops the chip. A paste that
-// carries an image and no text goes through the same `attach`. Upload computes its own destination server side
-// and takes no path, so nothing here can aim it anywhere.
-//
-// No timers that fetch. The only requests are the send, one read of `/v1/harnesses`, made the first time a
-// card's capability is needed, and an upload when a file is attached.
+// The phone page's composer: one textarea for one card, mounted into #m-compose. Enter sends where there is a hardware
+// keyboard, and inserts a newline on a touch-only device. The message goes through `POST /v1/tasks/{id}/message`, and
+// the note says what the daemon answered, so a queued message is never called sent. For a runner that cannot take a
+// bracketed paste the lines are joined with a space, because a raw newline would submit early, and the composer says
+// so. A draft per card lives in localStorage and is cleared only by a send the daemon accepted. `attach(files)` uploads
+// a batch in one request and shows a chip per file. The compact bar puts the paths in its box, and elsewhere they are
+// appended on send.
 (function () {
   "use strict";
 
@@ -51,10 +20,8 @@
     guard(() => text ? localStorage.setItem(DRAFT + id, text) : localStorage.removeItem(DRAFT + id));
   }
 
-  // Which runners take a bracketed paste, read once per room. On a hub with two rooms the plain list is the merged
-  // one and a runner id alone names whichever room answered last, so the read goes to the card's own room. A failed
-  // read answers an empty map, so every runner is treated as one that cannot, which is the safe reading. It is
-  // retried on the next mount.
+  // Which runners take a bracketed paste, read once per room from the card's own room, because on a hub the plain list
+  // is merged. A failed read answers null, and is tried again on the next ask.
   function pasteMap(room) {
     room = room || "";
     if (!harnesses.has(room)) {
@@ -68,13 +35,27 @@
           for (const h of (j && j.harnesses) || []) m[h.id] = !!h.bracketed_paste;
           return m;
         })
-        .catch(() => { harnesses.delete(room); return {}; }));
+        .catch(() => { harnesses.delete(room); return null; }));
     }
     return harnesses.get(room);
   }
 
   function cardOf(id) {
     return guard(() => window.mStore && window.mStore.card(id)) || null;
+  }
+
+  // Whether the card's runner takes a bracketed paste: true, false, or null when it could not be learned. A card opened
+  // before the list has come is not in the store, so it is read alone.
+  async function pasteFor(id) {
+    const net = window.mNet;
+    let card = cardOf(id);
+    if (!card && net && net.api) {
+      try { card = await net.api("/v1/tasks/" + encodeURIComponent(id)); } catch (e) {}
+      card = cardOf(id) || card;
+    }
+    if (!card) return null;
+    const map = await pasteMap(net ? net.roomOf(id) || card.room || "" : "");
+    return map && !!map[card.runner];
   }
 
   function el(tag, cls, text) {
@@ -84,9 +65,8 @@
     return n;
   }
 
-  // The page follows the visual viewport. Where the layout viewport shrinks with the keyboard
-  // (interactive-widget=resizes-content) the gap is zero and this does nothing. Where it does not (iOS), the
-  // gap is what the keyboard covers, and the composer is lifted by it.
+  // The page follows the visual viewport. On iOS the layout viewport does not shrink with the keyboard, so the composer
+  // is lifted by the gap.
   function followKeyboard(root) {
     const vv = window.visualViewport;
     if (!vv) return () => {};
@@ -135,7 +115,7 @@
     // queued, queued-unconfirmed, or anything a newer daemon adds. Anything that is not a terminal write is
     // not "sent".
     const when = res && res.when === "done" ? "when its turn ends" : "at its next step";
-    return { kind: "queued", text: "queued, the agent reads it " + when + "." + warn };
+    return { kind: "queued", text: "queued, the agent reads it " + when + "." + warn, id: res && res.id };
   }
 
   // HOLD TO TALK, shared by the composer and the phone's answer box. o is { id, say(kind, text), add(text), live() }.
@@ -327,10 +307,15 @@
         state.noteTimer = setTimeout(() => say("", ""), opts.noteMs);
       }
     };
-    const refresh = () => {
+    // The card's picked answers (m/js/answers.js), which leave with this box's Send. The terminal's bar has none.
+    const answers = () => (!opts.compact && window.mAnswers && window.mAnswers.take ? window.mAnswers.take(cardId) : null);
+    const canSend = () => {
       // Not while a file is still going up: the message would leave without its path.
       // The terminal's bar waits for its files. The phone page lets the message go and waits for them itself.
-      send.disabled = opts.compact ? !ta.value.trim() || state.uploading > 0 : !ta.value.trim() && !state.atts.some(a => a.status === "up" || (state.hide && a.status === "ok")) && !state.cmts.length;
+      send.disabled = opts.compact ? !ta.value.trim() || state.uploading > 0 : !ta.value.trim() && !state.atts.some(a => a.status === "up" || (state.hide && a.status === "ok")) && !state.cmts.length && !answers();
+    };
+    const refresh = () => {
+      canSend();
       writeDraft(cardId, ta.value);
       grow(ta, maxLines);
     };
@@ -347,11 +332,8 @@
     // The runner's paste capability, for the line-break note and for the send.
     const capabilityRead = async () => {
       if (opts.canPaste) { state.pasteOK = !!opts.canPaste(); return state.pasteOK; }
-      const card = cardOf(cardId);
-      const net = window.mNet;
-      const room = card && net ? net.roomOf(card.id) || card.room || "" : "";
-      const map = await pasteMap(room);
-      state.pasteOK = !!(card && map[card.runner]);
+      // Null is not kept as an answer, so the send asks again.
+      state.pasteOK = await pasteFor(cardId);
       return state.pasteOK;
     };
     // A send never waits on the runner list for more than a moment: a read that has not answered is read as "cannot".
@@ -421,25 +403,26 @@
       }
     }
 
-    // A SEND FREES THE BOX AT ONCE. The text leaves the box, the draft and the chips as soon as it is sent, the box
-    // takes the next message while this one is in flight, and the answer only decides what the note says. A send
-    // that fails puts its text back in front of whatever has been typed since. `m-send` tells card.js, which
-    // draws the message in the thread as pending and then as delivered, queued or not sent.
+    // A send frees the box at once, and the answer only decides what the note says. A send that fails puts its text
+    // back in front of what has been typed since. `m-send` tells card.js, which draws the message as pending and then
+    // as delivered, queued or not sent.
     let sendSeq = 0;
     const tell = (name, detail) => { try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch (e) {} };
-    async function submit() {
+    async function submit(quickReply) {
       let text = ta.value.trim();
+      const qa = quickReply ? null : answers();
       // Files still going up leave with the message: it waits for them, with its pending row, and the box is free.
       const held = state.atts.filter(a => a.status === "up");
       // Review comments (the file viewer's tapped lines) are chips that go in this one message, each as a header, the quoted
       // diff line and then what was typed.
       const cm = state.cmts.slice();
       const all = state.atts.slice();
-      if (!text && !held.length && !cm.length && !(state.hide && all.some(a => a.status === "ok"))) return;
+      if (!text && !held.length && !cm.length && !(state.hide && all.some(a => a.status === "ok")) && !qa) return;
       const key = cardId + ":" + (++sendSeq);
       const typed = text;
       state.cmts = [];
       cm.forEach(c => c.el.remove());
+      if (qa) qa.start();
       state.files.classList.toggle("on", state.atts.length > 0);
       held.forEach(a => { a.held = true; });
       // The settled chips leave with the message and come back with its text if it fails.
@@ -454,7 +437,7 @@
       refresh();
       ta.focus({ preventScroll: true });
       const names = (state.hide ? all.filter(a => a.status !== "err") : held).map(a => a.name).join(" ");
-      tell("m-send", { id: cardId, key, text: typed || (cm.length ? cm.length + " review comment" + (cm.length > 1 ? "s" : "") : names), state: "pending" });
+      tell("m-send", { id: cardId, key, text: (qa ? qa.text + (typed ? "\n" + typed : "") : typed) || (cm.length ? cm.length + " review comment" + (cm.length > 1 ? "s" : "") : names), state: "pending" });
       let ok = false, why = "";
       const tSend = performance.now(), marks = [];
       const mark = n => marks.push(n + " " + Math.round(performance.now() - tSend));
@@ -468,6 +451,7 @@
           text = (typed + " " + add.join(" ")).trim();
         }
         if (cm.length) text = quoteAll(cm) + (text ? "\n" + text : "");
+        if (qa) text = qa.text + (text ? "\n" + text : "");
         // An unknown capability is read as "cannot", so a send never guesses a paste into a runner that
         // submits on a raw newline.
         mark("uploaded");
@@ -492,14 +476,15 @@
         if (!o || !o.kind) o = { kind: "sent", text: "sent" };
         ok = o.kind !== "refused";
         say(o.kind, o.text + (ok && joined ? " (line breaks joined)" : ""));
-        if (ok) tell("m-sent", { id: cardId, text, kind: o.kind });
+        if (ok) tell("m-sent", { id: cardId, text, kind: o.kind, msg: o.id });
         tell("m-send", { id: cardId, key, text, state: ok ? o.kind : "failed" });
       } catch (e) {
         mark("failed");
         say("refused", "not sent: " + (e && e.message ? e.message : e));
-        tell("m-send", { id: cardId, key, text: typed || held.map(a => a.name).join(" "), state: "failed" });
+        tell("m-send", { id: cardId, key, text: typed || held.map(a => a.name).join(" ") || (qa ? qa.text : ""), state: "failed" });
       } finally {
         console.info("[atrium send] " + cardId + " " + Math.round(performance.now() - tSend) + "ms: " + marks.join(", "));
+        if (qa) qa.end(ok ? "" : note.textContent || "not sent");
         // The comments are not lost with a message that did not go: their chips come back.
         if (!ok) cm.slice().reverse().forEach(c => { state.cmts.unshift(c); state.files.insertBefore(c.el, state.files.firstChild); });
         state.files.classList.toggle("on", state.atts.length > 0 || state.cmts.length > 0);
@@ -536,7 +521,7 @@
       if (!b || b.disabled || !state.el.isConnected) return;
       const draft = ta.value;
       ta.value = b.dataset.choice;
-      submit();
+      submit(true);
       ta.value = draft;
       state.last = draft;
       writeDraft(cardId, draft);
@@ -560,7 +545,11 @@
       }
     };
     drawQuick();
-    if (window.mStore && window.mStore.on && !opts.card) offs.push(window.mStore.on("cards", drawQuick));
+    if (window.mStore && window.mStore.on && !opts.card) offs.push(window.mStore.on("cards", () => { drawQuick(); canSend(); }));
+    if (!opts.compact) {
+      window.addEventListener("m-answers", canSend);
+      offs.push(() => window.removeEventListener("m-answers", canSend));
+    }
     state.drawQuick = drawQuick;
 
     if (opts.follow !== false) offs.push(followKeyboard(root));
@@ -584,8 +573,8 @@
     return { p, oldEnd: ea, newEnd: eb };
   }
 
-  // The box changed from state.last to `now`: move every tracked span with it. A span the edit reached into is
-  // no longer known by position and is found by its text when it is removed.
+  // The box changed from state.last to `now`: moves every tracked span with it. A span the edit reached into is found
+  // by its text when it is removed.
   function follow(state, now) {
     const old = state.last;
     state.last = now;
@@ -630,15 +619,13 @@
     for (const a of landed) { a.start = at; a.end = at + a.path.length; at = a.end + 1; }
   }
 
-  // ── review comments ──────────────────────────────────────────────────────
-  // One comment is a line of a diff: { path, line, kind: "+" | "-" | " ", text, where, head }. `where` says which view it
-  // was read in ("turn 21:14", "uncommitted", "since base") and `head` is the short sha the diff was against. The message
-  // always names the repo-relative path, never the basename, so it can be acted on without knowing which card.
+  // One review comment is a line of a diff: { path, line, kind: "+" | "-" | " ", text, where, head }. `where` is the
+  // view it was read in, and `head` the short sha the diff was against. The message names the repo-relative path, so it
+  // can be acted on without knowing the card.
   const baseOf = p => String(p).split("/").pop();
 
-  // The quote goes into the agent's terminal, and a file's name or a line of it can carry bytes that act there: an ESC that ends
-  // the paste early (ESC [ 2 0 1 ~), a ^C, a newline that starts another message. So every C0 and C1 control but tab, and the
-  // Unicode line separators, are put in as a visible form that shows what is in the file without doing it.
+  // The quote goes into the agent's terminal, and a file can carry bytes that act there, such as an ESC that ends the
+  // paste or a ^C. So every C0 and C1 control but tab, and the Unicode line separators, are put in as a visible form.
   function visible(s) {
     return String(s).replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/g, ch => {
       const n = ch.charCodeAt(0);
@@ -874,19 +861,16 @@
     cur = null;
   }
 
-  // Text put into the box at the caret, where the person left it, with the words either side kept. A space is
-  // added before it when it would run into a word and after it, so the next thing typed is a new word. The box
-  // is then focused, so the keyboard comes up. Returns false when nothing is mounted. Used for the paths of
-  // uploaded files.
+  // Puts text into the box at the caret, with a space where it would run into a word, and focuses it. Returns false
+  // when nothing is mounted. Used for the paths of uploaded files.
   function insert(text) {
     if (!cur || !text) return false;
     place(cur, text);
     return true;
   }
 
-  // A reply to a bubble: its text as a markdown quote, "> " on every line, cut to QUOTE_MAX characters with an ellipsis, then
-  // a blank line and the caret after it. A draft already in the box is kept above the quote, so the caret lands at the end
-  // and the reply is typed under what is quoted. Returns false for no text or nothing mounted.
+  // A reply to a bubble: its text as a markdown quote, cut to QUOTE_MAX characters, then the caret. A draft already in
+  // the box is kept above it. Returns false for no text or nothing mounted.
   const QUOTE_MAX = 300;
   function quote(text) {
     if (!cur) return false;
@@ -919,9 +903,7 @@
     const key = cardId + ":t" + (++textSeq);
     tell("m-send", { id: cardId, key, text, state: "pending" });
     try {
-      const card = cardOf(cardId), net = window.mNet;
-      const map = await pasteMap(card && net ? net.roomOf(card.id) || card.room || "" : "");
-      const out = card && map[card.runner] ? text : text.split(/\s*\n\s*/).filter(Boolean).join(" ");
+      const out = await pasteFor(cardId) ? text : text.split(/\s*\n\s*/).filter(Boolean).join(" ");
       const r = await fetch("/v1/tasks/" + encodeURIComponent(cardId) + "/message", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: out, when: "immediate" })
       });
@@ -930,7 +912,7 @@
       if (!r.ok) throw new Error((body && body.error) || raw.trim() || r.statusText || "failed");
       const o = outcome(body);
       const ok = o.kind !== "refused";
-      if (ok) tell("m-sent", { id: cardId, text, kind: o.kind });
+      if (ok) tell("m-sent", { id: cardId, text, kind: o.kind, msg: o.id });
       tell("m-send", { id: cardId, key, text, state: ok ? o.kind : "failed" });
       return { ok, note: o.text };
     } catch (e) {
@@ -938,7 +920,7 @@
       return { ok: false, note: "not sent: " + (e && e.message ? e.message : e) };
     }
   }
-  // A queued note goes once card.js sees the message in the session.
+  // A queued note goes once card.js learns the message was delivered.
   window.addEventListener("m-delivered", e => {
     const id = e.detail && e.detail.id, n = cur && cur.el.querySelector(".mc-note"), bare = x => window.mNet ? window.mNet.bareId(x) : String(x);
     if (cur && id && bare(id) === bare(cur.id) && n && n.dataset.kind === "queued") cur.say("", "");

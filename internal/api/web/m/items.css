@@ -1,6 +1,5 @@
-/* Items on the phone: the list and one item's page, in a sheet like the change requests'. The board's tokens only and no colour written here,
-   so a skin repaints it. One column. The one orange, --wait, is for a thing waiting on the operator and nothing else. Teal is progress and
-   done, blue to teal is "here". Text follows --m-fs (the pinch size), tap targets are at least 44px. See m/js/items.js. */
+/* Items on the phone (m/js/items.js): the list and one item's page. No colour is written here. --wait is only for a
+   thing waiting on the operator. Tap targets are at least 44px. */
 .imsheet { --m-fs: 14px; --im-in: var(--blue); --im-cw: var(--path); --im-cr: color-mix(in srgb, var(--stroke) 85%, var(--label)); --im-out: var(--teal);
   --im-ask-text: color-mix(in srgb, var(--wait) 22%, var(--head));
   position: fixed; inset: 0; z-index: 27; display: flex; flex-direction: column; background: var(--bg-1); color: var(--body); font-size: var(--m-fs); touch-action: pan-y; }

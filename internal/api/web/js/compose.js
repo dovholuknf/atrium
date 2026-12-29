@@ -1,12 +1,5 @@
-// ── the new context panel ───────────────────────────────
-//
-// For the whole of a new context the room drops what the board types into the card's terminal. One panel over the
-// terminal shows the step and takes a message: Enter queues it on the card, which types it, submitted once, when the
-// cycle ends. Pasting an image into it uploads the file and puts its path in the text.
-//
-// THE WAY OUT IS ALWAYS HERE: the x, Escape and "let me type" stop the cycle (DELETE /v1/tasks/{id}/new-context),
-// which sends what was queued and gives the terminal back at once, whatever step it is on. A key typed into the
-// terminal does the same and goes through. See internal/daemon/newcontext.go.
+// The new context panel. For the whole of a new context the room drops what the board types into the card's terminal,
+// so one panel over it shows the step and takes a message, which the card types when the cycle ends.
 
 // The last printable thing typed and when, so the key the room refused can seed the box.
 let composeLast = { d: "", at: 0 };
@@ -172,11 +165,8 @@ function composeBar(task) {
   bar.hidden = false;
 }
 
-// THE BAR AND THE BOX FOLLOW THE CARD'S OWN TASK EVENT, not the next list paint. The bar was redrawn only by the
-// terminals list pass, which a popped-out or card-URL window never runs and which a text selection withholds, so a
-// cycle that ran to its end left "1/3: waiting for atrium ready" and "let me type" on screen. Called with every whole
-// row the stream or a read brings. A box left open by a cycle that has ended closes, and its text goes to the
-// terminal's input line unsubmitted, the same as composeFree after its DELETE.
+// The bar and the box follow the card's own task event and not the list paint, which a popped-out window never runs and
+// a text selection withholds.
 function composeFollow(row) {
   if (!row || !row.id || typeof termTask === "undefined" || !termTask || !sameCard(row.id, termTask.id)) return;
   composeSeenAt.set(row.id, Date.now());

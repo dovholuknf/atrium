@@ -6,13 +6,9 @@ import (
 	"time"
 )
 
-// Owed answers: a worker stopped owing its launcher one, and the open item that keeps it.
-// and internal/daemon/owed.go.
-//
-// KEPT AS SETTINGS, one per worker, so a restart keeps every item and no event kind widens the
-// event table's CHECK. The same posture as the held-notice read marker (heldnotices.go). The
-// item's words are also held on the launcher's card as a notice, which is what
-// `atrium task --notices` reads. Reading that notice closes nothing.
+// Owed answers: a worker stopped owing its launcher one, and the open item that keeps it. See internal/daemon/owed.go.
+// Kept as settings, one per worker, so a restart keeps every item. Reading the notice on the launcher's card closes
+// nothing.
 
 // OwedItem is one worker that owes an answer, and where it is kept.
 type OwedItem struct {

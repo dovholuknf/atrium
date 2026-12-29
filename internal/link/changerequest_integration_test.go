@@ -85,7 +85,7 @@ func newCRRig(t *testing.T) *crRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	for _, r := range []string{"room-e", "room-a"} {
 		if _, err := st.Add(r, hubstore.TransportDirect); err != nil {
 			t.Fatal(err)
@@ -427,7 +427,7 @@ func TestAChangeRequestIsRefusedWhenItIsNotAsked(t *testing.T) {
 		{"a control character in the title", js(with(func(m map[string]any) { m["title"] = "a\x07b" })), 400},
 		{"a newline in the title", js(with(func(m map[string]any) { m["title"] = "a\nb" })), 400},
 		{"a control character in the why", js(with(func(m map[string]any) { m["why"] = "a\x1bb" })), 400},
-		{"a bidi override in the title", js(with(func(m map[string]any) { m["title"] = "a‮b" })), 400},
+		{"a bidi override in the title", js(with(func(m map[string]any) { m["title"] = "a\u202eb" })), 400},
 		{"a source branch that is an option", js(with(func(m map[string]any) { m["source"] = map[string]any{"branch": "--x"} })), 400},
 		{"a target branch with a dotdot", js(with(func(m map[string]any) { m["target"] = map[string]any{"branch": "a/../b"} })), 400},
 		{"a room that is not a name", js(roomReq("a b", "claude/x", "release")), 400},

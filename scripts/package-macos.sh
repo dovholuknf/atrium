@@ -4,27 +4,11 @@
 #   scripts/release.sh v0.4.1        # first: the binaries and the archives
 #   scripts/package-macos.sh v0.4.1  # then: the .pkg installers
 #
-# Separate from release.sh for the same reason package-linux.sh is: release.sh
-# needs nothing but a Go toolchain and is the thing you run to check a build
-# compiles everywhere, and this needs tools that only exist on macOS.
+# It runs only on a Mac, because `pkgbuild` and `productbuild` ship with Apple's developer tools. On any other platform
+# it says so and exits.
 #
-# THIS ONE ONLY RUNS ON A MAC, and that is a real limit rather than an oversight.
-# `pkgbuild` and `productbuild` are Apple's, ship with the developer tools, and
-# have no cross-platform equivalent, so unlike nfpm this cannot build a macOS
-# artefact from Windows. On any other platform it says so and exits, and CI parses
-# it without running it. docs/release/packaging.md records that no .pkg has been built on
-# this machine because there is not a Mac here to build it on.
-#
-# ALL THE LOGIC IS HERE and the workflow only checks out and calls it, per the
-# convention every script in this directory follows.
-#
-# WHAT IT DOES NOT DO: sign or notarize. An unsigned .pkg installs after a
-# right-click-open or a one-time Gatekeeper approval, and a signed one needs a
-# Developer ID Installer certificate and an Apple account to notarize against,
-# both of which belong to a person and not to a repository. Set
-# ATRIUM_INSTALLER_IDENTITY to a "Developer ID Installer: ..." identity to sign;
-# leave it empty for the unsigned artefact. Notarization is a separate step and
-# is listed at the end.
+# It does not notarize, and signs only when ATRIUM_INSTALLER_IDENTITY names a "Developer ID Installer: ..." identity. An
+# unsigned .pkg installs after a right-click-open or a one-time Gatekeeper approval. Notarization is listed at the end.
 
 set -euo pipefail
 
@@ -36,11 +20,8 @@ if [ -z "$version" ]; then
   version="$(bash scripts/version.sh)"
 fi
 
-# THE LEADING v COMES OFF, matching package-linux.sh. macOS does not reject a
-# leading letter the way dpkg does, but `installer` compares versions to decide
-# whether one package supersedes another, and a version that sorts differently on
-# three platforms is a version that will confuse one of them. The git tag keeps
-# its v; the package version does not.
+# The leading v comes off, matching package-linux.sh. `installer` compares versions to decide whether one package
+# supersedes another.
 pkgversion="${version#v}"
 
 out="build.claude/release/$version"
@@ -74,20 +55,16 @@ else
 fi
 echo
 
-# ANY .pkg ALREADY HERE IS SWEPT AWAY FIRST, for the reason package-linux.sh
-# spells out: a run that fails halfway leaves a partial file behind, and the next
-# run hashes whatever it finds and puts that into the release.
+# Any .pkg already here is swept away first, because a run that failed halfway leaves a partial file that would be
+# hashed.
 rm -f "$out"/*.pkg
 
-# The Xcode tools sometimes strip the execute bit when the payload is unpacked
-# from an archive on a case-insensitive volume, so it is set explicitly rather
-# than trusted from the checkout.
+# The execute bit can be lost when the payload is unpacked on a case-insensitive volume, so it is set here.
 chmod +x packaging/macos/scripts/postinstall
 
 for arch in arm64 amd64; do
-  # GOARCH is amd64 and arm64; macOS and its installer call the Intel one
-  # x86_64. The archive directory is named with the GOARCH form, the installer
-  # metadata with the Apple form.
+  # macOS and its installer call GOARCH amd64 x86_64. The archive directory uses the GOARCH form, the installer metadata
+  # Apple's.
   case "$arch" in
     amd64) macarch="x86_64" ;;
     arm64) macarch="arm64" ;;
@@ -101,14 +78,8 @@ for arch in arm64 amd64; do
 
   printf '  %-6s ' "$arch"
 
-  # THE PAYLOAD ROOT, mirroring an installed system. Everything under it lands at
-  # the same path on the target, so /usr/local/bin/atrium here is
-  # /usr/local/bin/atrium there.
-  #
-  # /usr/local rather than /usr/bin: /usr on macOS is on the read-only system
-  # volume and owned by the OS, and a package that writes there needs to defeat
-  # System Integrity Protection. /usr/local is the documented home for
-  # third-party command line tools and is what Homebrew, among others, uses.
+  # The payload root, mirroring an installed system. /usr/local and not /usr/bin, because /usr is on the read-only
+  # system volume.
   root="build.claude/macos/$arch/root"
   rm -rf "$root"
   mkdir -p "$root/usr/local/bin" \
@@ -118,10 +89,8 @@ for arch in arm64 amd64; do
   cp "$binary" "$root/usr/local/bin/atrium"
   chmod 0755 "$root/usr/local/bin/atrium"
 
-  # THE PLIST TEMPLATE TRAVELS WITH THE PACKAGE, so the postinstall can render it
-  # for whoever is at the console. It is the same template scripts/atrium-service.sh
-  # renders by hand, which is what keeps the loaded LaunchAgent identical however
-  # atrium was installed.
+  # The plist template travels with the package, so the postinstall can render it for whoever is at the console, as
+  # scripts/atrium-service.sh does.
   cp packaging/atrium.plist "$root/usr/local/share/atrium/atrium.plist"
   cp README.md "$root/usr/local/share/doc/atrium/README.md"
   cp docs/release/packaging.md "$root/usr/local/share/doc/atrium/packaging.md"
@@ -135,9 +104,8 @@ for arch in arm64 amd64; do
     --scripts packaging/macos/scripts \
     "$component" >/dev/null
 
-  # THE DISTRIBUTION WRAPS THE COMPONENT so the installer refuses the wrong
-  # architecture. The template carries @PLACEHOLDERS@ because a distribution
-  # cannot expand a variable, so they are substituted here, once per arch.
+  # The distribution wraps the component so the installer refuses the wrong architecture. A distribution cannot expand a
+  # variable, so the @PLACEHOLDERS@ are substituted here.
   dist="build.claude/macos/$arch/distribution.xml"
   sed -e "s#@VERSION@#$pkgversion#g" \
       -e "s#@ARCH@#$macarch#g" \
@@ -160,16 +128,10 @@ done
 rm -rf build.claude/macos
 
 echo
-# ONE CHECKSUM FILE, REWRITTEN FROM WHAT IS ACTUALLY PRESENT, and it covers every
-# artefact type so running this after package-linux.sh does not drop the deb and
-# the rpm from the file every manifest points at. The reasoning is in
-# package-linux.sh at length.
+# One checksum file, rewritten from what is present, and it covers every artefact type. See package-linux.sh.
 (
   cd "$out"
-  # COLLECTED rather than globbed straight into sha256sum: a glob that matches
-  # nothing is passed through literally, and under `pipefail` sha256sum fails on
-  # the literal `./*.rpm` and takes the whole script down, even though every real
-  # artefact was already written. release.sh spells the trap out at length.
+  # Collected and not globbed into sha256sum. See package-linux.sh.
   artefacts=""
   for f in ./*.zip ./*.tar.gz ./*.deb ./*.rpm ./*.pkg ./*.msi; do
     [ -e "$f" ] && artefacts="$artefacts $f"

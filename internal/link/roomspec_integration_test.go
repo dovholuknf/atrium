@@ -47,7 +47,7 @@ func newSpecHub(t *testing.T, rooms ...string) *specHub {
 	p := NewProxy(hub, nil, "", nil)
 	p.SetRoomSpecs(st)
 	front := httptest.NewServer(p)
-	t.Cleanup(func() { front.Close(); stop(); ln.Close(); st.Close() })
+	t.Cleanup(func() { front.Close(); stop(); _ = ln.Close(); _ = st.Close() })
 	return &specHub{addr: ln.Addr().String(), st: st, front: front}
 }
 
@@ -121,12 +121,12 @@ func TestRoomCannotReachAnotherRoomsSpecOrLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	br := bufio.NewReader(conn)
 	if _, err := sayHello(conn, br, hello{Kind: roomSpecKind, Room: "room-e"}); err != nil {
 		t.Fatal(err)
 	}
-	io.WriteString(conn, "GET /_room/spec?room=room-d HTTP/1.1\r\nHost: hub\r\n"+RoomSpecRoomHeader+": room-d\r\n\r\n")
+	_, _ = io.WriteString(conn, "GET /_room/spec?room=room-d HTTP/1.1\r\nHost: hub\r\n"+RoomSpecRoomHeader+": room-d\r\n\r\n")
 	res, err := http.ReadResponse(br, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestRoomCannotReachAnotherRoomsSpecOrLock(t *testing.T) {
 	if string(body) != specRoomE {
 		t.Fatalf("a spoofed header read %q", body)
 	}
-	io.WriteString(conn, "POST /_room/lock?room=room-d HTTP/1.1\r\nHost: hub\r\n"+RoomSpecRoomHeader+
+	_, _ = io.WriteString(conn, "POST /_room/lock?room=room-d HTTP/1.1\r\nHost: hub\r\n"+RoomSpecRoomHeader+
 		": room-d\r\nContent-Length: 38\r\n\r\n"+`{"version":1,"os":"forged","steps":[]}`)
 	res2, err := http.ReadResponse(br, nil)
 	if err != nil {
@@ -149,7 +149,7 @@ func TestRoomCannotReachAnotherRoomsSpecOrLock(t *testing.T) {
 		t.Fatalf("the forged lock should have landed on room-e itself: %s", lk.Lock)
 	}
 	// A path with a room in it is nothing.
-	io.WriteString(conn, "GET /_room/room-d/spec HTTP/1.1\r\nHost: hub\r\n\r\n")
+	_, _ = io.WriteString(conn, "GET /_room/room-d/spec HTTP/1.1\r\nHost: hub\r\n\r\n")
 	res3, err := http.ReadResponse(br, nil)
 	if err != nil || res3.StatusCode != http.StatusNotFound {
 		t.Fatalf("a path naming a room = %v %v", res3, err)
@@ -194,7 +194,7 @@ func TestBoardReadsSpecAndLockReadOnly(t *testing.T) {
 		}
 	}
 	// AN UNKNOWN ROOM AND A ROOM WITH NO SPEC SAY THE SAME WORDS.
-	h.st.Add("bare", hubstore.TransportDirect)
+	_, _ = h.st.Add("bare", hubstore.TransportDirect)
 	c1, b1 := get("GET", "/_hub/rooms/nobody/spec")
 	c2, b2 := get("GET", "/_hub/rooms/bare/spec")
 	if c1 != 404 || c2 != 404 || b1 != b2 {
@@ -237,7 +237,7 @@ func TestLegacyConnectionCannotNameARoomForItsSpec(t *testing.T) {
 	p.SetRoomSpecs(st)
 	ctx, stop := context.WithCancel(context.Background())
 	go func() { _ = hub.Serve(ctx, legacyListener{ln}) }()
-	t.Cleanup(func() { stop(); ln.Close(); st.Close() })
+	t.Cleanup(func() { stop(); _ = ln.Close(); _ = st.Close() })
 
 	for _, claim := range []string{"room-d", "never"} {
 		if _, _, err := FetchRoomSpec(ctx, plain{ln.Addr().String()}, claim); err == nil {

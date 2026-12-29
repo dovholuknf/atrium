@@ -16,10 +16,21 @@ import (
 // runs its own handlers, so the permission chain is its own and unchanged. `from` comes from the link, so a room cannot
 // ask as another.
 
+// drainingPath is not a hook: a room asks whether it is draining before it makes a card for a session started by hand.
+const drainingPath = "/draining"
+
 // handHookPath is the room's board route that takes a carried hook.
 const handHookPath = "/v1/hand/hook"
 
 func (c *controlMCP) handAcross(ctx context.Context, from string, req wire.RelayRequest) RelayAnswer {
+	if req.Path == drainingPath {
+		yes := false
+		if c.drained != nil {
+			_, yes = c.drained(from)
+		}
+		data, _ := json.Marshal(map[string]bool{"draining": yes})
+		return RelayAnswer{OK: true, Data: data}
+	}
 	if req.Path == "" || len(req.Body) == 0 {
 		return RelayAnswer{Code: http.StatusBadRequest, Error: "a hand relay carries a hook path and its body"}
 	}

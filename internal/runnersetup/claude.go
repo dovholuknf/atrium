@@ -8,12 +8,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
 )
 
-// Claude Code. Two checks, both over things atrium already reads, so the
-// framework runs on two runners rather than one.
-//
-// Claude's folder trust (`hasTrustDialogAccepted` in `~/.claude.json`) is not
-// checked from the board, and is written at launch for the launch folder only,
-// under claude's own lock on that file. See claudetrust.go.
+// Claude Code. Its folder trust (`hasTrustDialogAccepted` in `~/.claude.json`) is not checked from the board. It is
+// written at launch for the launch folder only. See claudetrust.go.
 var Claude = &Adapter{
 	ID: "claude", Label: "claude code", Cmds: []string{"claude"}, Package: "@anthropic-ai/claude-code",
 	Checks: []Check{

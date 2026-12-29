@@ -95,7 +95,7 @@ func TestHelperProcess(t *testing.T) {
 	for i := 1; i <= 200000; i++ {
 		fmt.Fprintf(w, "row %d\n", i)
 	}
-	w.Flush()
+	_ = w.Flush()
 	os.Exit(0)
 }
 
@@ -155,7 +155,7 @@ func TestCIArtifactsListedAndDownloadedWithinTheCap(t *testing.T) {
 	}
 }
 
-// THE CAP HOLDS WHILE THE ZIP IS UNPACKED: a zip bomb of small headers and large content stops at the cap, and leaves
+// The cap holds while the zip is unpacked: a zip bomb of small headers and large content stops at the cap, and leaves
 // nothing behind.
 func TestCIDownloadStopsAZipBombWhileWriting(t *testing.T) {
 	f := &fakeGH{zipBytes: zipOf(map[string]string{"a.bin": strings.Repeat("\x00", 5<<20), "b.bin": strings.Repeat("\x00", 5<<20)})}
@@ -245,8 +245,7 @@ func TestCIConcurrentDownloadsOfOneArtifactDoNotRace(t *testing.T) {
 	}
 }
 
-// A DOWNLOAD IN USE IS NEVER PRUNED: another download's prune, with a cap that would take it, leaves it alone, and takes
-// it once it is released.
+// A download in use is never pruned: another download's prune leaves it alone, and takes it once it is released.
 func TestPruneNeverTakesADownloadInUse(t *testing.T) {
 	f := &fakeGH{dl: map[string]string{"summary.txt": "some bytes\n"}}
 	g := newGitHub("", f.run)

@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"runtime"
 	"sort"
@@ -733,20 +735,24 @@ func leanEnv(atrium map[string]string) {
 	atrium["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
 }
 
-// readUserSettings is the operator's settings.json, or nothing. A variable so
-// a test can say what it wants.
-var readUserSettings = func() []byte {
+// readUserSettings is the operator's settings.json, or nothing when there is none. A file that exists and cannot be
+// read is an error, since a lean launch built from nothing would drop the deny rules and the guard. A variable so a
+// test can say what it wants.
+var readUserSettings = func() ([]byte, error) {
 	p, err := claudeconf.UserSettingsPath()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	b, _ := os.ReadFile(p)
-	return b
+	b, err := os.ReadFile(p)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("lean launch could not read the user settings %s: %w", p, err)
+	}
+	return b, nil
 }
 
 // leanHooks are the seams of lean cards.
 type leanHooks struct {
-	readUserSettings func() []byte
+	readUserSettings func() ([]byte, error)
 	userAgentsDir    func() string
 	userSkillsDir    func() string
 	// leanPluginRoot is where the plugin directories are written: in atrium's own state, set from the database's

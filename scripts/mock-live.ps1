@@ -1,22 +1,21 @@
-# A throwaway but LIVE hub and room on this machine, built from any branch, with a seeded board to click around.
+# A throwaway but live hub and room on this machine, built from any branch, with a seeded board to click around.
 #
 #     pwsh -File scripts/mock-live.ps1 -Branch claude/main
 #     pwsh -File scripts/mock-live.ps1 -Branch claude/pr-1102-batch -Port 7960
 #     pwsh -File scripts/mock-live.ps1 -Port 7960 -Stop
 #
-# It touches nothing of the running atrium, the same way scripts/walkthrough/hubroom.spec.js does: its own ports
-# (board -Port, link +1, room board +2, room agents +3), its own data dir under .uncommitted/mock/<port>, and the
-# room is --isolated with its own ATRIUM_LOCATION, so no hook on this machine is aimed at it. The branch is checked out
-# as a worktree under .uncommitted/mock-src/ and built there with `make build` into its build.claude/.
+# It touches nothing of the running atrium: its own ports (board -Port, link +1, room board +2, room agents +3), its own
+# data dir under .uncommitted/mock/<port>, and the room is --isolated with its own ATRIUM_LOCATION. The branch is
+# checked out as a worktree under .uncommitted/mock-src/ and built there with `make build` into its build.claude/.
 #
 # The seed cards run pwsh scripts under the mock's own `mock` harness, never claude, so they cost no tokens. They say
 # needs-input, needs-permission and done through the room's agent port, as a real session's hooks would.
 #
-# The room has pty_host on, so the cards run under the mock's own pty host as real cards do, not as its children.
+# The room has pty_host on, so the cards run under the mock's own pty host as real cards do.
 #
-# -Stop asks the room to shut down with its runners (a kill is not a stop), ends the hub by pid, then ends whatever is
-# still running from the data dir (the pty host, a card), and deletes the data dir. An error or a Ctrl+C before the
-# seed is done runs the same stop.
+# -Stop asks the room to shut down with its runners, ends the hub by pid, then ends whatever is still running from the
+# data dir (the pty host, a card), and deletes the data dir. An error or a Ctrl+C before the seed is done runs the same
+# stop.
 param(
   [string]$Branch = 'claude/main',
   [int]$Port = 7950,

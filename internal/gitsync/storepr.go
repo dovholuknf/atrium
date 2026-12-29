@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // A pull request's head in the hub's store, for rooms.
@@ -95,7 +96,7 @@ func (s *Store) FetchPR(ctx context.Context, name, remote, refspec, dst, base, h
 	if err != nil {
 		return "", &FetchError{Msg: "the fetch finished and " + dst + " is not there"}
 	}
-	s.h.audit("", "git-store-pr", fmt.Sprintf("%s %s=%s", ref.Name(), dst, short(strings.TrimSpace(out))))
+	s.h.audit("", "git-store-pr", fmt.Sprintf("%s %s=%s", ref.Name(), dst, text.Shorten(strings.TrimSpace(out), 12)))
 	return strings.TrimSpace(out), nil
 }
 

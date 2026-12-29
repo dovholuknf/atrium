@@ -131,7 +131,7 @@ try {
   Check 'a start with no working directory is refused before anything starts' ($threw -and $calls.Count -eq 0)
   $script:taskFails = $true
 
-  # f-038: the previous start's cmd.exe still runs its launch script when the next start writes one.
+  # The previous start's cmd.exe still runs its launch script when the next start writes one.
   Get-ChildItem -LiteralPath $Base -Filter 'launch-*.cmd' | Remove-Item -Force
   $old = Join-Path $Base 'launch-control.cmd'
   $ready = Join-Path $Base 'ready'; $stop = Join-Path $Base 'stop'; $hit = Join-Path $Base 'hit.txt'

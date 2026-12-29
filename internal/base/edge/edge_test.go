@@ -19,9 +19,7 @@ func status(h http.Handler, method, host string, headers map[string]string) int 
 	return rec.Code
 }
 
-// THE AUDIT'S BROWSER PROBES: a cross-site write, a rebound Host and a foreign
-// websocket are 403, and the same requests the way a hook or curl sends them
-// answer as before.
+// A cross-site write, a rebound Host and a foreign websocket are 403. The same requests from a hook or curl pass.
 func TestTheBrowserEdge(t *testing.T) {
 	h := Loopback(ok)
 	cases := []struct {
@@ -66,8 +64,7 @@ func TestTheBrowserEdge(t *testing.T) {
 	}
 }
 
-// A SHARE ANSWERS ITS OWN NAME AND NO OTHER. A rebound page is same origin, its
-// Origin and Host both the attacker's, so only the Host check stops it.
+// A share answers its own name only. A rebound page is same origin, so only the Host check stops it.
 func TestASharedListenerAnswersOnlyItsNames(t *testing.T) {
 	h := Named(ok, "https://board.share.zrok.io")
 	if got := status(h, http.MethodPost, "board.share.zrok.io", map[string]string{
@@ -98,8 +95,7 @@ func TestEnvHostsAddsNames(t *testing.T) {
 	}
 }
 
-// A WILDCARD ANSWERS EVERY NAME UNDER A DOMAIN, for a share frontend that
-// hands out a random name per share, and never the domain alone or a lookalike.
+// A wildcard answers every name under a domain, and never the domain alone or a lookalike.
 func TestEnvHostsWildcard(t *testing.T) {
 	t.Setenv(EnvHosts, "*.shares.zrok.io, *.com")
 	h := Named(ok)
@@ -118,9 +114,7 @@ func TestEnvHostsWildcard(t *testing.T) {
 	}
 }
 
-// A WILDCARD OVER A PUBLIC SUFFIX IS IGNORED, because anybody can own a name
-// under one and point it anywhere: a dynamic DNS domain, a second-level country
-// domain, a pages host. Listed exactly, a name under one still works.
+// A wildcard over a public suffix is ignored, because anybody can own a name under one. A name listed exactly works.
 func TestAWildcardOverAPublicSuffixIsIgnored(t *testing.T) {
 	t.Setenv(EnvHosts, "*.duckdns.org, *.co.uk, *.github.io, me.duckdns.org")
 	h := Named(ok)
@@ -158,7 +152,7 @@ func TestSetExtraReachesEveryNamedListener(t *testing.T) {
 	}
 }
 
-// UNNAMED CHECKS ORIGINS, NOT HOSTS, for a ziti service nobody named.
+// Unnamed checks origins, not hosts.
 func TestUnnamedChecksOriginsOnly(t *testing.T) {
 	h := Unnamed(ok)
 	if got := status(h, http.MethodGet, "board.ziti", nil); got != 200 {
@@ -170,7 +164,7 @@ func TestUnnamedChecksOriginsOnly(t *testing.T) {
 	}
 }
 
-// ViaLink IS SET BY THE LINK'S WRAPPER AND NOTHING ELSE.
+// ViaLink is set by the link's wrapper only.
 func TestViaLink(t *testing.T) {
 	var seen bool
 	h := MarkLink(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = ViaLink(r) }))

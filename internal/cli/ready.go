@@ -14,15 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Saying the handoff is written, in a context cycle.
-//
-// Atrium types the limit prompt when a card passes its context limit. The agent
-// wraps up, writes its handoff to the path the prompt names, and runs this. Only
-// then does atrium type /clear and the wake line. Nothing is cleared without it.
-//
-// A command for the same reason as `finish`: every runner can run one. Unlike the
-// hooks it is not silent, and a refusal exits non-zero, since an agent that thinks
-// the ack landed when it did not would wait on a clear that never comes.
+// `atrium ready` says the handoff is written, in a context cycle. Atrium types /clear only after it.
 
 func newReady() *cobra.Command {
 	var name, hubURL string

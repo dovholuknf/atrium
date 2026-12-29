@@ -143,7 +143,7 @@ func TestConcurrentRestartsKeepOneRunner(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	taskID := launchSlow(t, d)
@@ -181,7 +181,7 @@ func TestRestartRunnerLandsOnTheSameCard(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	taskID := launchSlow(t, d)
@@ -206,7 +206,7 @@ func TestARestartSendsAFirstPromptTheAgentNeverTookAgain(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	taskID := launchSlow(t, d)

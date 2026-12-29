@@ -8,10 +8,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// Actions on a card, written by the operator.
-//
-// Configuration only. Running one belongs to the daemon, which owns the
-// terminals and the message queue.
+// Actions on a card, written by the operator. Configuration only: running one belongs to the daemon.
 
 func (s *Server) listActions(w http.ResponseWriter, r *http.Request) {
 	actions, err := s.st.CardActions()

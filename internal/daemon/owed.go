@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dovholuknf/atrium/internal/base/address"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
@@ -144,7 +145,11 @@ func (d *Daemon) openOwed(t *store.Task, reason, text string, since time.Time) {
 func firstWords(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) > 200 {
-		s = s[:200]
+		n := 200
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		s = s[:n]
 	}
 	return s
 }

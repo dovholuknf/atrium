@@ -6,27 +6,25 @@
 #   bash scripts/test-touched.sh --plan          print the plan and stop
 #   bash scripts/test-touched.sh --budget MS     headless unit time to allow, from board-suite-weights.json (150000)
 #
-# THE DIFF is everything between the merge base and the working tree: commits, staged, unstaged, and untracked files.
-# THE PLAN comes from scripts/test-touched-plan.js, which says WHY it picked each item:
-#   - DECLARED FIRST: scripts/test-buckets.json says which bucket owns a changed file. The plan names the bucket, and a
-#     board bucket's units and node tests are the candidates. A file in no bucket falls back to the inference below
+# The diff is everything between the merge base and the working tree: commits, staged, unstaged, and untracked files.
+# The plan comes from scripts/test-touched-plan.js, which says why it picked each item:
+#   - scripts/test-buckets.json says which bucket owns a changed file, and a
+#     board bucket's units and node tests are the candidates. A file in no bucket falls back to inference
 #   - go test on each changed Go package, through scripts/test.sh, with every build tag the package's test files carry
 #     (integration, git, ...). A check fails the run when a test file in one of them needs a tag the run does not pass
 #   - the headless board units read off the code for each changed internal/api/web file, plus bootClean, run through
 #     scripts/test-board-sharded.js --local --units (which sets HEADLESS_UNITS per shard). A web file that maps to no
 #     unit gets bootClean only, and a warning
-#   - THE FLAKY SUITE FIRST: a changed package or unit that scripts/flaky-suite.json lists runs ahead of the rest, once
-#     and with no retry, and the later run skips it. The answer from the bad tests comes before the long run
+#   - a changed package or unit that scripts/flaky-suite.json lists runs ahead of the rest, once
+#     and with no retry, and the later run skips it
+#   - staticcheck and errcheck over those packages, (scripts/lint.sh)
 #   - gofmt -l over the changed .go files, failing and naming any it lists
 #   - the node scripts/test-*.js whose subject changed, a syntax check of changed scripts
 #   - the scripts/live/test-*.ps1 that name a changed scripts/live file, through pwsh on Windows only. Elsewhere, or
 #     for a test that needs arguments, each is said as SKIPPED
-#   - THE TREE IS AS IT WAS, last, as ci.sh's clean-tree step: a run that changed a tracked file or left a new one
-#     fails. A test once dumped its whole environment, card token and all, into internal/daemon/env.txt, and it was
-#     committed because no local run said so
+#   - last, as ci.sh's clean-tree step: a run that changed a tracked file or left a new one fails
 #
-# THE WHOLE SUITE IS NOT THIS SCRIPT'S JOB. It runs after landing, by whoever lands, with FULL_SUITE=1. A red there is
-# a follow-up, not a reason to run it all before handing back.
+# The whole suite runs after landing, by whoever lands, with FULL_SUITE=1.
 #
 # Exits non-zero when anything it ran failed. A headless run that skipped itself (no playwright) is said loudly and
 # does not fail the run.
@@ -50,8 +48,8 @@ done
 if ! command -v node >/dev/null 2>&1; then echo "test-touched: node is not on PATH, and the plan is made by node" >&2; exit 2; fi
 # a room started by WMI or restart-into may lack the PATH record, so go is looked for where room-toolchain.ps1 puts it
 command -v go >/dev/null 2>&1 || PATH="$HOME/.local/share/atrium-tools/go/bin:$PATH"
-# KILLED, IT TAKES ITS TREE: go test, its linkers and every process a test started. On m1mini a killed run left 222
-# linkers running. Each long step runs under `wait`, since bash holds a trap until a foreground child exits.
+# Killed, it takes its tree: go test, its linkers and every process a test started. Each long step runs under `wait`,
+# since bash holds a trap until a foreground child exits.
 killtree() {
   kill -STOP "$1" 2>/dev/null
   local c
@@ -170,6 +168,7 @@ fi
 [ "$gobuild" = 1 ] && step "go build ./..." go build -o /dev/null $(go list -m -f '{{.Path}}/...')
 for g in ${gofiles[@]+"${gofiles[@]}"}; do step "go test $g" go test -count=1 $g; done
 for g in ${govet[@]+"${govet[@]}"}; do step "go vet $g" go vet "$g"; done
+[ ${#gopkgs[@]} -gt 0 ] && step "lint (staticcheck, errcheck) ${gopkgs[*]}" bash scripts/lint.sh "${gopkgs[@]}"
 # a test file whose tag the run leaves out does not compile, so it would be skipped with nothing said
 tags_cover() {
   local plat bad="" d f t

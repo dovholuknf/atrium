@@ -80,22 +80,7 @@ func installedFrom(self string) string {
 	return self
 }
 
-// RoleFile is the path the copy for role has beside exe.
-func RoleFile(role, exe string) string {
-	name, ok := roleNames[role]
-	if !ok {
-		return exe
-	}
-	return filepath.Join(filepath.Dir(exe), name+filepath.Ext(exe))
-}
-
-// Ensure returns the role file, current, or Installed when anything fails.
-func Ensure(role string) string {
-	exe := Installed()
-	return EnsureIn(role, exe, filepath.Dir(exe))
-}
-
-// EnsureIn is Ensure for a given installed binary and a given directory for the copy.
+// EnsureIn returns the role copy of exe in dir, current, or exe when anything fails.
 func EnsureIn(role, exe, dir string) string {
 	return ensureWith(role, exe, dir, os.Rename)
 }
@@ -192,7 +177,7 @@ func hash(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return nil, err
@@ -205,7 +190,7 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o700)
 	if err != nil {
 		return err

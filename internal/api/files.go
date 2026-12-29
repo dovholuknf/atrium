@@ -16,22 +16,12 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/safepath"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// Moving files to and from a card's working directory.
-//
-// Designed in docs/runtime/file-transfer-design.md, which is worth reading before
-// changing any of this. The short version of why it is shaped this way:
-//
-// UPLOAD takes no destination. The caller says which card and nothing else,
-// and atrium computes where the bytes land. That is the whole security
-// argument for the first version: a caller-supplied destination needs
-// containment to be right, and a computed one is correct even if containment
-// is wrong, because there is no caller input in the path at all.
-//
-// DOWNLOAD does take a path, and is therefore the first thing in atrium that
-// actually needs safepath.Contained.
+// Moving files to and from a card's working directory. Upload takes no destination: atrium computes it. Download takes
+// a path, so it needs safepath.Contained. See docs/runtime/file-transfer-design.md.
 
 const (
 	// maxUploadFile is one file. A screenshot is under a megabyte and a heap
@@ -40,67 +30,32 @@ const (
 	// maxUploadRequest is the whole request. Enforced by MaxBytesReader, so
 	// the limit is hit while reading rather than after.
 	maxUploadRequest = 64 << 20
-	// incomingDir is where uploads land, relative to the card's directory.
-	//
-	// Not the directory root, for three reasons that each stand alone: a
-	// repository does not want a screenshot in its root turning up in
-	// `git status`, a folder of uploads is something a person can clear out
-	// without guessing which files were theirs, and one `.gitignore` line
-	// covers it forever.
+	// incomingDir is where uploads land, relative to the card's directory. Not its root, so they stay out of `git
+	// status` with one ignore line.
 	incomingDir = ".atrium/incoming"
 )
 
-// SettingPasteKeep decides whether a pasted file is kept.
-//
-// Two honest answers and no third one:
-//
-//	keep   the card's own `.atrium/incoming`, where it stays. You have the
-//	       screenshot tomorrow, and you also have every screenshot you ever
-//	       pasted.
-//	scrap  a directory beside atrium's own state, emptied on every daemon
-//	       start. The path still reaches the agent, the file still works for
-//	       as long as the conversation does, and your repository does not
-//	       accumulate a folder of pictures you looked at once.
-//
-// There is no option that hands the bytes straight to the model. A pseudo
-// terminal carries input characters, and an image is not one. Claude Code gets
-// a pasted image by reading the clipboard ITSELF, on its own machine, which is
-// exactly what a browser two machines away cannot do.
+// SettingPasteKeep decides whether a pasted file is kept: `keep` puts it in the card's `.atrium/incoming`, `scrap` in a
+// directory emptied on every daemon start.
 const SettingPasteKeep = "paste_keep"
 
-// SettingPastePreamble is what gets typed in front of the path.
-//
-// A bare path is what a person types when they mean "look at this", and it is
-// not what they say. Nothing is submitted either way: the text and the path
-// are spliced into the line being written, and pressing enter stays yours.
+// SettingPastePreamble is typed in front of the path. Nothing is submitted.
 const SettingPastePreamble = "paste_preamble"
 
 // DefaultPastePreamble reads as an instruction rather than as a fragment.
 const DefaultPastePreamble = "check out the image here: "
 
-// PastePreambleNone is how "no preamble at all" is stored.
-//
-// A word rather than an empty string, because an empty string is what a
-// setting that has never been written reads as, and "never chose" and "chose
-// nothing" have to be two different answers or the default can never be turned
-// off. Nobody types this: the board writes it when the box is unticked.
+// PastePreambleNone is how "no preamble" is stored, since an empty string reads as never set.
 const PastePreambleNone = "none"
 
 // ScrapDir is where uploads go when they are not being kept. Set by the daemon
 // beside the rest of its state, and emptied at every start.
 var ScrapDir string
 
-// uploadTarget resolves a card to the directory its files belong in, making it
-// if it is not there.
-//
-// Returns the directory and the root every written path has to stay inside.
-// The two differ by mode, and the check downstream is against the root rather
-// than against the card, or the scrap directory would be refused for being
-// exactly where it was asked to be.
+// uploadTarget returns the directory a card's uploads belong in, made if missing, and the root every written path must
+// stay inside. The root is not the card in scrap mode.
 func (s *Server) uploadTarget(t *store.Task) (string, string, error) {
-	// Not kept, so not in the repository. The path has no caller input in it,
-	// the filename is sanitised where it is written, and the root below is this
-	// directory, so a filename that tried to climb out is still refused.
+	// Not kept, so not in the repository.
 	if scrap := s.scrapRoot(); s.pasteIsScrap() && strings.TrimSpace(scrap) != "" {
 		if err := os.MkdirAll(scrap, 0o700); err != nil {
 			return "", "", err
@@ -140,15 +95,8 @@ func uploadTargetIn(t *store.Task) (string, error) {
 	}
 	dir := filepath.Join(root, filepath.FromSlash(incomingDir))
 
-	// Checked BEFORE it is created, not after.
-	//
-	// The path is computed and has no caller input in it, which is what makes
-	// the rest of this safe, and that is not enough on its own: if `.atrium`
-	// already exists as a symlink or a junction pointing somewhere else, then
-	// creating `incoming` under it makes a directory outside the card before
-	// anything has refused anything. Resolving first and creating second is
-	// the whole difference, and getting it backwards would undercut the
-	// containment primitive on the first endpoint built around it.
+	// Checked before it is created: if `.atrium` is a symlink, making `incoming` under it would make a directory
+	// outside the card.
 	if _, err := safepath.Contained(root, dir); err != nil {
 		return "", fmt.Errorf("%s does not resolve inside this card's directory, "+
 			"so nothing will be written there: %w", incomingDir, err)
@@ -231,9 +179,7 @@ func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
 		}
 		dest := filepath.Join(dir, leaf)
 
-		// Checked anyway. Nothing caller-supplied is in this path, so this can
-		// only fail if the directory has moved under a symlink, and that is
-		// worth refusing rather than assuming.
+		// One status inside a column that holds several. Collapsible. `data-status` is only the reconciler's key.
 		if _, err := safepath.Contained(root, dest); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
@@ -261,10 +207,7 @@ func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	rememberUpload(task.ID, r.Header.Get("X-Atrium-Upload"), written)
 	logUpload(w, r, headers, t0, tLookup, tRead, tWrite)
-	// The daemon's own forward-slash form, which is what every path in atrium
-	// looks like and what gets spliced into a prompt. Both pwsh and claude
-	// accept it on Windows, so there is one path convention rather than one
-	// for the API and another for the terminal.
+	// Forward slashes, as every path in atrium. pwsh and claude both take them on Windows.
 	writeJSON(w, http.StatusOK, map[string]any{"paths": written})
 }
 
@@ -315,9 +258,7 @@ func logUpload(w http.ResponseWriter, r *http.Request, headers []*multipart.File
 		}
 		return -1
 	}, r.Header.Get("X-Atrium-Upload"))
-	if len(id) > 24 {
-		id = id[:24]
-	}
+	id = text.Shorten(id, 24)
 	ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 	log.Printf("[atrium upload] id=%s bytes=%d lookup=%.0fms read=%.0fms write=%.0fms event=%.0fms total=%.0fms",
 		id, n, ms(lookup), ms(read-lookup), ms(write-read), ms(event), ms(time.Since(t0)))
@@ -331,7 +272,7 @@ func saveUpload(h *multipart.FileHeader, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 
 	// Exclusive create, so an upload never silently overwrites something.
 	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -339,7 +280,7 @@ func saveUpload(h *multipart.FileHeader, dest string) error {
 		return err
 	}
 	if _, err := io.Copy(out, io.LimitReader(src, maxUploadFile)); err != nil {
-		out.Close()
+		_ = out.Close()
 		_ = os.Remove(dest)
 		return err
 	}
@@ -406,7 +347,7 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, errors.New("cannot read that"))
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	// ALWAYS an attachment, and always octet-stream. Serving an HTML file from
 	// a working directory inline would be serving attacker-authored script on

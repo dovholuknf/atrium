@@ -1,22 +1,12 @@
-# Restart the HUB ONLY, detached, so it serves the board over a zrok share.
-#
-# Goal A activation. The hub holds nothing and is safe to restart. The ROOM
-# (claude-sg4) holds the store, terminals and agents and is NOT touched here.
-# The board blips for a few seconds while the hub comes back, and the room
+# Restart only the hub, detached, so it serves the board over a zrok share. The room (claude-sg4) is not touched and
 # reconnects on its own.
 #
-# DETACHED ON PURPOSE. Start-Process forks the new hub so it does not die with
-# the shell that ran this script. Run this from a shell atrium does not
-# supervise.
+# Run it from a shell atrium does not supervise.
 #
-# The hub is `atrium.exe run --no-room`, and atrium.exe is also the file every
-# hook runs, so the process is matched by path plus subcommand and the new
-# binary goes in by two renames, never a copy over the live name.
+# atrium.exe is also the file every hook runs, so the process is matched by path plus subcommand and the new binary goes
+# in by two renames.
 #
-# Blocked today: the zrok account returns 500 on any share create. When that is
-# fixed (free reserved-name capacity, or the hosted instance recovers), this
-# brings the share up. If the share still cannot be created the hub logs it and
-# serves loopback anyway, so running this is never worse than the plain hub.
+# If the share cannot be created the hub logs it and serves loopback anyway.
 #
 #     pwsh -File scripts\sgg\restart-hub-with-board-share.ps1 -ShareMode private
 

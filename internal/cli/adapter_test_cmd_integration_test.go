@@ -32,8 +32,7 @@ func TestTodaysClaudeHooksPassTheKit(t *testing.T) {
 }
 
 // TestAdapterHelper is the adapter the kit tests run, re-executed from the test binary. ADAPTER_HELPER says how it
-// behaves: "good" fails open on everything, "strict" exits 1 when the room is not answering, "liar" claims a feature
-// it never uses and "badbody" sends a session start the schema refuses.
+// behaves.
 func TestAdapterHelper(t *testing.T) {
 	mode := os.Getenv("ADAPTER_HELPER")
 	if mode == "" {

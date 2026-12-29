@@ -22,9 +22,8 @@ func (s *Server) scratchOf(t *store.Task) string {
 	return scratch.Dir(root, t.DisplayTitle(), t.WireName, t.ID)
 }
 
-// fileRoot is the folder a file request resolves against: the card's own directory, or with `?root=scratch` the scratch
-// folder atrium made for that card. Only a ledger row names it, never the request, so it stays one folder and every path
-// is still checked against it by safepath.
+// fileRoot is the folder a file request resolves against: the card's own, or with `?root=scratch` the one the ledger
+// names. Never named by the request.
 func (s *Server) fileRoot(r *http.Request, t *store.Task) (root string, scratchRoot, ok bool) {
 	if r.URL.Query().Get("root") == "scratch" {
 		row, found, err := s.st.CardScratchOf(t.ID)

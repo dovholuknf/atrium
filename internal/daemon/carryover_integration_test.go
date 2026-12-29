@@ -41,7 +41,7 @@ func TestCarryoverIsKeptOnDiskAndNotReplayedIntoTheTerminal(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	before := carryRunner("card1", 4096, 100)
-	before.buf.Write([]byte("what I was doing before the restart\r\n"))
+	_, _ = before.buf.Write([]byte("what I was doing before the restart\r\n"))
 
 	if err := writeCarry(dir, "card1", before.carryFrom(4096)); err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestCarryoverIsKeptOnDiskAndNotReplayedIntoTheTerminal(t *testing.T) {
 	if after.carried == nil {
 		t.Fatal("nothing came back off disk, so the next save has nothing to fold in")
 	}
-	after.buf.Write([]byte("and what the new process says\r\n"))
+	_, _ = after.buf.Write([]byte("and what the new process says\r\n"))
 
 	backlog, _, _, _, ch := after.subscribe()
 	after.unsubscribe(ch)
@@ -88,7 +88,7 @@ func TestTheOlderScrollbackIsServedWithoutEscapes(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
 	r := carryRunner("card1", 4096, 100)
-	r.buf.Write([]byte("\x1b[38;5;244mcoloured output\x1b[0m\r\n\x1b[Hand a redraw over it\r\n"))
+	_, _ = r.buf.Write([]byte("\x1b[38;5;244mcoloured output\x1b[0m\r\n\x1b[Hand a redraw over it\r\n"))
 	if err := writeCarry(d.carryDir(), "card1", r.carryFrom(4096)); err != nil {
 		t.Fatal(err)
 	}
@@ -144,9 +144,9 @@ func TestCarryoverIsSavedWhateverWidthItWasDrawnAt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	before := carryRunner("card1", 4096, 80)
-	before.buf.Write([]byte("eighty column output\r\n"))
+	_, _ = before.buf.Write([]byte("eighty column output\r\n"))
 	before.buf.SetWidth(200)
-	before.buf.Write([]byte("two hundred column output\r\n"))
+	_, _ = before.buf.Write([]byte("two hundred column output\r\n"))
 
 	c := before.carryFrom(4096)
 	if c == nil {
@@ -175,7 +175,7 @@ func TestCarryoverIsSavedWhateverWidthItWasDrawnAt(t *testing.T) {
 func TestCarryoverAfterAResizeStillSavesEverything(t *testing.T) {
 	t.Parallel()
 	r := carryRunner("card1", 4096, 80)
-	r.buf.Write([]byte("eighty column output\r\n"))
+	_, _ = r.buf.Write([]byte("eighty column output\r\n"))
 	r.buf.SetWidth(200)
 
 	c := r.carryFrom(4096)
@@ -254,7 +254,7 @@ func TestCarryoverFromACorruptFileIsDiscarded(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	good := carryRunner("card1", 4096, 100)
-	good.buf.Write([]byte("real output\r\n"))
+	_, _ = good.buf.Write([]byte("real output\r\n"))
 	if err := writeCarry(dir, "card1", good.carryFrom(4096)); err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestCarryoverIsBounded(t *testing.T) {
 	dir := t.TempDir()
 	r := carryRunner("card1", 4096, 100)
 	for i := 0; i < 500; i++ {
-		r.buf.Write([]byte(strings.Repeat("x", 60) + "\r\n"))
+		_, _ = r.buf.Write([]byte(strings.Repeat("x", 60) + "\r\n"))
 	}
 	c := r.carryFrom(1024)
 	if c == nil {
@@ -334,7 +334,7 @@ func TestSavingCarryoverIsBoundedInTime(t *testing.T) {
 	var live []*runner
 	for i := 0; i < 40; i++ {
 		r := carryRunner("card"+string(rune('a'+i%26))+string(rune('a'+i/26)), 1<<20, 100)
-		r.buf.Write([]byte(strings.Repeat("x", 1<<19) + "\r\n"))
+		_, _ = r.buf.Write([]byte(strings.Repeat("x", 1<<19) + "\r\n"))
 		live = append(live, r)
 	}
 	start := time.Now()
@@ -359,7 +359,7 @@ func TestCarryoverIsOfferedOncePerCard(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
 	before := carryRunner("card1", 4096, 100)
-	before.buf.Write([]byte("earlier output\r\n"))
+	_, _ = before.buf.Write([]byte("earlier output\r\n"))
 	if err := writeCarry(d.carryDir(), "card1", before.carryFrom(4096)); err != nil {
 		t.Fatal(err)
 	}
@@ -388,12 +388,12 @@ func TestSweepDropsCarryoverForCardsThatAreGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := carryRunner(task.ID, 4096, 100)
-	r.buf.Write([]byte("output\r\n"))
+	_, _ = r.buf.Write([]byte("output\r\n"))
 	if err := writeCarry(d.carryDir(), task.ID, r.carryFrom(4096)); err != nil {
 		t.Fatal(err)
 	}
 	gone := carryRunner("cardthatisgone", 4096, 100)
-	gone.buf.Write([]byte("output\r\n"))
+	_, _ = gone.buf.Write([]byte("output\r\n"))
 	if err := writeCarry(d.carryDir(), "cardthatisgone", gone.carryFrom(4096)); err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestAParkedCardsScrollbackIsServedByTheTextEndpoint(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
 	r := carryRunner("card1", 4096, 100)
-	r.buf.Write([]byte("left behind by the last process\r\n"))
+	_, _ = r.buf.Write([]byte("left behind by the last process\r\n"))
 	if err := writeCarry(d.carryDir(), "card1", r.carryFrom(4096)); err != nil {
 		t.Fatal(err)
 	}

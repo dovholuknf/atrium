@@ -26,7 +26,7 @@ func TestAnUnwrittenSessionDoesNotClobberAGoodResumeID(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	// A conversation that happened.
@@ -71,7 +71,7 @@ func TestAWrittenSessionDoesUpdateTheResumeID(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	if err := d.onSession(SessionEvent{
@@ -101,7 +101,7 @@ func TestAHookThatSaysNothingIsTrusted(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	if err := d.onSession(SessionEvent{
@@ -131,7 +131,7 @@ func TestAStartingSessionKeepsTheCardsResumeID(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	if err := d.onSession(SessionEvent{
@@ -180,7 +180,7 @@ func TestAFirstStartStillRecordsItsResumeID(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	if err := d.onSession(SessionEvent{
@@ -215,7 +215,7 @@ func TestASecondRunnerCannotResumeALiveConversation(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	if err := d.resumeIsFree("busy-conversation"); err != nil {

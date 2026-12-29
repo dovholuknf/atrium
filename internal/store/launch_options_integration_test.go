@@ -87,7 +87,7 @@ func TestLaunchOptionsMigrationBackfillsOnlyEmptyRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("0065 did not tolerate its columns already being there: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	claude, err := s.Harness("claude")
 	if err != nil {
 		t.Fatal(err)

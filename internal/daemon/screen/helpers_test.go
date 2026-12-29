@@ -5,18 +5,6 @@ import (
 	"strings"
 )
 
-func render(in string, cols int) string {
-	return string(RenderHistory([]byte(in), cols))
-}
-
-func lines(out string) []string {
-	out = strings.TrimSuffix(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
-	if out == "" {
-		return nil
-	}
-	return strings.Split(out, "\n")
-}
-
 func plain(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {

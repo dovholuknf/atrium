@@ -1,24 +1,11 @@
-// Package webasset serves the board's files: gzipped when the browser takes it,
-// with an ETag so a reload revalidates to a 304 instead of downloading again.
+// Package webasset serves the board's files for the room (internal/api) and the hub (internal/link): gzipped when the
+// browser takes it, with an ETag so a reload revalidates to a 304.
 //
-// The board is some eighty files. Over a share to a phone every one of them is a
-// round trip, and uncompressed they came to 2.7 MB, which is seconds on a phone.
-// The room (internal/api) and the hub (internal/link) both serve the board, so
-// both use this, and the two cannot drift.
+// The cache header is `no-cache` and not `no-store`, so a rebuilt board is picked up at once and an unchanged file has
+// no body. /vendor/ never changes, so it keeps a day's max-age.
 //
-// ── caching ──────────────────────────────────────────────
-//
-// `no-cache`, not `no-store`. A rebuilt board has to be picked up at once, since a
-// cached copy after a rebuild looks exactly like a fix that did not work. no-cache
-// still asks every time, and the ETag makes the answer a 304 with no body when
-// nothing changed. /vendor/ never changes, so it keeps a day's max-age.
-//
-// ── compression ──────────────────────────────────────────
-//
-// Each file is read, hashed and gzipped once, the first time it is served, and
-// kept. Not all at start: a test builds a server per case, and most never ask for
-// a file. A board served from disk is re-read when its size or modification time
-// changes, so an edit shows on the next reload without a restart.
+// Each file is read, hashed and gzipped the first time it is served, and kept. A board served from disk is re-read when
+// its size or modification time changes.
 package webasset
 
 import (
@@ -103,7 +90,7 @@ func (s *Server) get(name string) (*asset, bool) {
 	if err != nil {
 		return nil, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() {
 		return nil, false

@@ -83,9 +83,6 @@ func TestWindowsTerminalPurpleLandsInMagenta(t *testing.T) {
 	}
 }
 
-// A REAL settings.json HAS COMMENTS IN IT, because Windows Terminal writes them.
-// Refusing the file the format's own editor produces would leave the import
-// working only on a file somebody had cleaned up by hand first.
 func TestAWholeSettingsFileWithCommentsIsRead(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := fileServer(t)
@@ -145,9 +142,6 @@ func TestASchemeNameBecomesAThemeName(t *testing.T) {
 	}
 }
 
-// ONE BAD SCHEME DOES NOT LOSE THE OTHER FIFTY. A settings.json is somebody's
-// whole collection, and a colour atrium will not take in one of them is not a
-// reason to import none of them.
 func TestOneUnusableSchemeDoesNotStopTheRest(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := fileServer(t)

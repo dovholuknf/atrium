@@ -4,43 +4,37 @@
 //   node measure-term-switch.js [boardURL] [--per-host N] [--rounds N] [--ids a,b,c] [--hover]
 //   node measure-term-switch.js [boardURL] --pool [--pool-room HOST] [--pool-k K] [--hover]
 //
-// boardURL defaults to http://127.0.0.1:7781 (the room-a room). On room-e the hub's board is
-// http://127.0.0.1:7778. Cards are grouped by their hostname field (a hub lists every room's cards) and the first
-// --per-host (default 2) live cards of each group are used, so one run covers the hub-local room and the remote
-// rooms. --ids picks the cards by id instead.
+// boardURL defaults to http://127.0.0.1:7781. A hub's board is http://127.0.0.1:7778. Cards are grouped by their
+// hostname field and the first --per-host (default 2) live cards of each group are used. --ids picks the cards by id
+// instead.
 //
-// --hover switches the way a mouse does: the pointer rests 150 ms on the card's row in the terminals list, then the
-// row is clicked (the click goes through the row's own onclick, so what is timed is a real row click, not a call to
-// attachTask). The row is found by CARD ID: `#term-list .card.tab[data-id="<id>"]`, the id as the list shows it
-// (a hub's `room~uuid` when it has more than one room). A card with no such row (cold, hidden, filtered out) is
-// reported as "no row" and skipped. Without --hover, attachTask is called directly: no rest, so no prefetch, the way
-// the keyboard and the switcher switch. The table is labelled with the mode.
+// --hover switches the way a mouse does: the pointer rests 150 ms on the card's row in the terminals list, then the row
+// is clicked. The row is found by card id: `#term-list .card.tab[data-id="<id>"]`. A card with no such row is reported
+// as "no row" and skipped. Without --hover, attachTask is called directly: no rest, so no prefetch, the way the
+// keyboard and the switcher switch.
 //
-// --pool measures what keeping many terminals on ONE remote room does to the next attach. The hub holds 4 warm idle
-// connections per room, and every kept terminal's ws takes one for as long as it is kept, so past 4 the room has to
-// dial a fresh one (the hub waits up to 10 s for it). --pool-room HOST picks the room by the hostname its cards carry
-// (default: the first host that is not the first host listed, so on a hub the first REMOTE room; with one host, that
-// one). --pool-k K (default 8) cards of it are attached one after another, the board's "terminals kept alive" setting
-// raised to hold them (the gear's own setting, at most the ceiling of 12), then a (K+1)th card of the room is timed.
-// Printed: ctor, c>o (where the hub's dial for a connection sits), first, for every attach; the (K+1)th is compared with
-// the median of attaches 2 to 4 (attach 1 pays the page's cold start; the median needs K of at least 2, and uses only attaches before the timed one), the number of ws this tab holds open, and a verdict line. Only supervised, not parked cards count (a joined or parked card opens no ws). A room with fewer than K+1 of them is said
-// so and nothing is timed. The hub's idle pool count is not exposed to the board, so it is not printed.
+// --pool measures what keeping many terminals on one remote room does to the next attach. The hub holds 4 warm idle
+// connections per room, and every kept terminal's ws takes one, so past 4 the room has to dial a fresh one. --pool-room
+// HOST picks the room (default: the first host that is not the first host listed). --pool-k K (default 8) cards of it
+// are attached one after another, with the board's "terminals kept alive" setting raised to hold them, then a (K+1)th
+// card of the room is timed. The (K+1)th is compared with the median of attaches 2 to 4, because attach 1 pays the
+// page's cold start. Only supervised, not parked cards count. A room with fewer than K+1 of them is said so and nothing
+// is timed.
 //
-// Per card: FIRST switch to it, a switch to a different card, then REPEAT switch to the first (a hub caches the card
-// lookup for two minutes, so the repeat skips it). Then a RAPID run: every picked card, --rounds times (default 3),
-// no pause between switches. Timers are ms from the call that starts the switch (attachTask):
+// Per card: first switch to it, a switch to a different card, then repeat switch to the first (a hub caches the card
+// lookup for two minutes, so the repeat skips it). Then a rapid run: every picked card, --rounds times (default 3), no
+// pause between switches. Timers are ms from the call that starts the switch (attachTask):
 //   ctor    the ws is created (the fetch of the card before it)
 //   open    ws open, from ctor ("c>o": the gap the hub proxy and its connection pool sit in)
 //   first   first byte of the replay, from the click
 //   last    last byte of the replay, from the click
 //   parsed  xterm finished parsing the last of it, from the click
 //   KB      replay size
-//   keep    a switch BACK to a kept (hidden, still attached) terminal opens no ws, so ctor, c>o, first, last and parsed
-//           show "-" for it, and the row is timed instead by "keep" (ms from the call to the board's keep-end mark,
-//           the show itself) and "2fr" (ms to two animation frames after the call: what the eye sees). The path table
-//           says "kept" for these. A board that predates keep-alive prints "no ws" for a switch back, as before.
-//   ms are rounded. One table is printed at the end. "last" and "parsed" include live output, so a card that is working
-//   right now (it streams all the time) shows seconds there: read first, c>o and the idle cards for the switch itself.
+//   keep    a switch back to a kept terminal opens no ws, so the other columns show "-" for it, and the row is timed by
+//           "keep" (ms from the call to the board's keep-end mark) and "2fr" (ms to two animation frames after the
+//           call).
+// "last" and "parsed" include live output, so a card that is working right now shows seconds there: read first, c>o and
+// the idle cards for the switch itself.
 let pw;
 try { pw = require("playwright"); } catch (e) { pw = require("playwright-core"); }
 
@@ -201,10 +195,10 @@ const perHost = +opt("--per-host", 2), rounds = +opt("--rounds", 3), idsArg = op
     console.log(pad(r.kind, 7) + pad(r.card, 30) + [n(r.ctor), n(r.co), n(r.first), n(r.last), n(r.parsed), n(r.kb), n(r.keep), n(r.frames)]
       .map((v, i) => pad(v, [6, 6, 6, 6, 7, 6, 6, 5][i])).join(""));
   }
-  // WHERE THE ctor TIME GOES, from the board's own marks (`swMark`, null on a board that predates them): ms from the
-  // click to each point, and the PATH the switch took: list (the card was in the board's list), list+prewarm (and a
-  // hover's fetch was taken), prewarm / get (the card was not listed, so the read was waited for), kept (a hidden
-  // terminal was shown).
+  // Where the ctor time goes, from the board's own marks (`swMark`, null on a board without them): ms from the click to
+  // each point, and the path the switch took: list (the card was in the board's list), list+prewarm (and a hover's
+  // fetch was taken), prewarm / get (the card was not listed, so the read was waited for), kept (a hidden terminal was
+  // shown).
   const ms = (m, name) => { const x = (m || []).find(e => e[0] === name || e[0].startsWith(name + ":")); return x ? x[1] : -1; };
   const pathOf = m => { const c = (m || []).find(e => e[0].startsWith("card:")); return (m || []).some(e => e[0] === "keep-show") ? "kept" : c ? c[0].slice(5) : "-"; };
   console.log("");

@@ -1,10 +1,7 @@
 //go:build ignore
 
-// check-test-globals lists every assignment in a _test.go file to an
-// identifier declared with var at package level in the same package. A test
-// that does this changes state every other test in the package shares, so a
-// timer or a goroutine left by one test can fire into the next. Hooks, delays,
-// limits and clocks belong on the struct that uses them.
+// check-test-globals lists every assignment in a _test.go file to an identifier declared with var at package level in
+// the same package. That state is shared by every test in the package, so it belongs on the struct that uses it.
 //
 // Usage: go run scripts/check-test-globals.go [-summary] [root]
 // Exit 1 when any is found.

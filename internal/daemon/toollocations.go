@@ -95,6 +95,21 @@ func gitForWindowsDirs(path string) []string {
 			return []string{dir, bin}
 		}
 	}
+	return knownGitDirs()
+}
+
+// knownGitDirs is gitForWindowsDirs for a Git that is installed but not on path, so bash still beats System32's WSL stub.
+func knownGitDirs() []string {
+	home, _ := os.UserHomeDir()
+	roots := []string{filepath.Join(os.Getenv("ProgramFiles"), "Git"), `C:\Program Files\Git`,
+		filepath.Join(home, ".local", "share", "atrium-tools", "git"),
+		filepath.Join(os.Getenv("LOCALAPPDATA"), "atrium-tools", "git")}
+	for _, root := range roots {
+		cmd, bin := filepath.Join(root, "cmd"), filepath.Join(root, "bin")
+		if filepath.IsAbs(root) && findTool("bash", bin) != "" {
+			return []string{cmd, bin}
+		}
+	}
 	return nil
 }
 

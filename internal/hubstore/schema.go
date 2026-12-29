@@ -1341,6 +1341,88 @@ var migrations = []struct {
 			`ALTER TABLE room ADD COLUMN expected_offline_by TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		name: "0046_room_draining",
+		stmts: []string{
+			`ALTER TABLE room ADD COLUMN draining_at TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE room ADD COLUMN draining_by TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		name: "0047_reminder_repeat",
+		stmts: []string{
+			`ALTER TABLE reminder ADD COLUMN every_seconds INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE reminder ADD COLUMN cron TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		// A GROWLER THAT HAS TO BE ACKNOWLEDGED, and the first reason that uses one: the idle clock parked a card. The reason
+		// CHECK gains 'auto-park', rebuilt as 0038 did.
+		name: "0048_growl_must_ack",
+		stmts: []string{
+			`DROP TABLE IF EXISTS growl_rebuilt`,
+			`CREATE TABLE growl_rebuilt (
+				id          TEXT PRIMARY KEY,
+				room_id     TEXT NOT NULL,
+				card_id     TEXT NOT NULL DEFAULT '',
+				reason      TEXT NOT NULL CHECK (reason IN ('permission','halt','blocked','question','deploy-hold','ci',
+				                                            'room-cpu','runner-missing','runner-login','reminder','auto-park')),
+				title       TEXT NOT NULL,
+				body        TEXT NOT NULL DEFAULT '',
+				subject     TEXT NOT NULL DEFAULT '',
+				raised_at   TEXT NOT NULL,
+				state       TEXT NOT NULL CHECK (state IN ('open','snoozed','dismissed','acted','resolved')),
+				until       TEXT NOT NULL DEFAULT '',
+				reminders   INTEGER NOT NULL DEFAULT 0,
+				changed_at  TEXT NOT NULL,
+				changed_via TEXT NOT NULL DEFAULT '',
+				changed_tab TEXT NOT NULL DEFAULT '',
+				ended_at    TEXT NOT NULL DEFAULT '',
+				must_ack    INTEGER NOT NULL DEFAULT 0
+			)`,
+			`INSERT INTO growl_rebuilt (id, room_id, card_id, reason, title, body, subject, raised_at, state, until, reminders,
+					changed_at, changed_via, changed_tab, ended_at)
+				SELECT id, room_id, card_id, reason, title, body, subject, raised_at, state, until, reminders,
+					changed_at, changed_via, changed_tab, ended_at
+				FROM growl`,
+			`DROP TABLE growl`,
+			`ALTER TABLE growl_rebuilt RENAME TO growl`,
+			`CREATE INDEX IF NOT EXISTS growl_room ON growl (room_id, reason, ended_at)`,
+			`CREATE INDEX IF NOT EXISTS growl_state ON growl (state)`,
+		},
+	},
+	{
+		name: "0049_journal",
+		stmts: []string{
+			`CREATE TABLE IF NOT EXISTS journal_card (
+				room       TEXT NOT NULL,
+				card       TEXT NOT NULL,
+				state      TEXT NOT NULL,
+				status     TEXT NOT NULL DEFAULT '',
+				title      TEXT NOT NULL DEFAULT '',
+				org        TEXT NOT NULL DEFAULT '',
+				repo       TEXT NOT NULL DEFAULT '',
+				recap      TEXT NOT NULL DEFAULT '',
+				questions  INTEGER NOT NULL DEFAULT 0,
+				state_at   TEXT NOT NULL,
+				active_at  TEXT NOT NULL DEFAULT '',
+				created_at TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (room, card)
+			)`,
+			`CREATE TABLE IF NOT EXISTS journal_entry (
+				id    TEXT PRIMARY KEY,
+				at    TEXT NOT NULL,
+				room  TEXT NOT NULL,
+				card  TEXT NOT NULL,
+				kind  TEXT NOT NULL,
+				title TEXT NOT NULL DEFAULT '',
+				org   TEXT NOT NULL DEFAULT '',
+				repo  TEXT NOT NULL DEFAULT '',
+				text  TEXT NOT NULL DEFAULT ''
+			)`,
+			`CREATE INDEX IF NOT EXISTS journal_entry_at ON journal_entry (at)`,
+		},
+	},
 }
 
 func (s *Store) migrate() error {

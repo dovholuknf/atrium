@@ -1,7 +1,5 @@
-// ── attach from a phone, and the full screen terminal ────────────────────────
-//
-// Both act on the terminal bar and the key bar, so they live together. Nothing here polls: every step is a
-// click, a key or a browser event, and the re-fit is the existing ResizeObserver on `#t-screen`.
+// Attaching from a phone, and the full screen terminal. Both act on the terminal bar and the key bar. The re-fit is the
+// ResizeObserver on `#t-screen`.
 
 // THE PICKER. A phone has no drag and drop and rarely a usable image paste, so the terminal had no way to
 // upload. The chosen files go through `uploadIntoTerm`, which is the one pipeline for paste, drop and picker.
@@ -33,9 +31,8 @@ function syncTermAttach() {
   }
 }
 
-// FULL SCREEN. One class on body (`term-full`) hides the board's chrome in CSS; the pane then grows and the
-// ResizeObserver on `#t-screen` re-fits xterm. In memory only: not saved anywhere, and detaching or switching
-// cards leaves it (`clearTermPane`).
+// Full screen: the class `term-full` on body hides the board's chrome, and the ResizeObserver on `#t-screen` fits xterm
+// again. In memory only, and detaching or switching cards leaves it (`clearTermPane`).
 let termFullApi = false;   // the browser's own fullscreen was asked for, so leaving it must leave the mode
 
 function termFullOn() { return document.body.classList.contains("term-full"); }
@@ -81,14 +78,8 @@ function onFullscreenChange() {
 document.addEventListener("fullscreenchange", onFullscreenChange);
 document.addEventListener("webkitfullscreenchange", onFullscreenChange);
 
-// ESC. Esc is also the key claude uses to interrupt, so it must never be swallowed while the runner should
-// get it. The rule:
-//  - Desktop: Esc leaves full screen only when the terminal does NOT have focus (for example straight after
-//    clicking the full screen button, which takes focus). With focus in the terminal Esc goes to the runner
-//    untouched, and the button leaves.
-//  - Phone: the key bar's Esc always reaches the runner, and a SECOND Esc within 500ms leaves full screen
-//    instead of being sent. The double press is the price of not stealing a lone Esc. It is a timestamp
-//    compare, not a timer.
+// Esc must reach the runner. On a desktop Esc leaves full screen only when the terminal does not have focus. On a phone
+// the key bar's Esc always reaches the runner, and a second one within 500ms leaves full screen and is not sent.
 let termFullEscAt = 0;
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !termFullOn()) return;
@@ -119,14 +110,13 @@ document.addEventListener("click", e => {
   if (b && termFullPhoneEsc()) { e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
 
-// DETACH LEAVES FULL SCREEN. Wrapped rather than edited in, since clearTermPane is another file's.
+// Detaching leaves full screen. Wrapped, because clearTermPane is another file's.
 (function () {
   const inner = clearTermPane;
   clearTermPane = function (switching) { setTermFull(false); return inner.apply(this, arguments); };
 })();
 
-// THE PHONE BOARD HEADER, slim or open (u-021, #hdr-toggle). ONE saved choice per device: "1" open, anything else
-// (or nothing saved) slim. A class on body and the chevron's aria state only, so nothing polls.
+// The phone board header, slim or open (#hdr-toggle). One saved choice per device: "1" open, anything else slim.
 const PHONE_HDR_KEY = "atrium.phone.headerOpen";
 function phoneHeaderOpenApply() {
   let v = null;
@@ -155,11 +145,9 @@ window.addEventListener("storage", e => { if (!e.key || e.key === PHONE_HDR_KEY)
   phoneHeaderOpenApply();
 })();
 
-// THE PHONE TERMINAL TRAY (u-023). The terminal bar is fully hidden on a phone, zero height. It slides down OVER the
-// terminal, never pushing it, so the grid never changes size when it opens or closes. Opens from the handle at the
-// pane's top edge (a tap, or a pull down), closes on a swipe up, a tap outside, or any action in it. Its own saved
-// choice per device, in the board and the pop-out alike: "1" open, anything else hidden. Separate from
-// atrium.phone.headerOpen, which keeps driving only the board header. A class on body, so nothing polls.
+// The phone terminal tray. The terminal bar is hidden on a phone and slides down over the terminal, so the grid never
+// changes size. Opens from the handle at the pane's top edge, and closes on a swipe up, a tap outside or any action in
+// it. Its own saved choice per device: "1" open, anything else hidden.
 const PHONE_TRAY_KEY = "atrium.phone.trayOpen";
 function phoneTrayOpen() { return document.body.classList.contains("tray-open"); }
 function phoneTrayPlace() {

@@ -133,10 +133,8 @@ func render(in []byte, home string, now time.Time, spawn func(url string, body [
 	seg(&b, " 5h ", p.RateLimits.FiveHour.UsedPercentage, suffix)
 	seg(&b, " wk ", p.RateLimits.SevenDay.UsedPercentage, "")
 
-	// Context: raw tokens over the limit the session is cleared at, with a zone that gets louder as it fills: under
-	// 75% sweet, 75-95% getting full, over 95% LAND THE PLANE. The limit is autoCompactWindow. The model window
-	// counts only when no settings file sets it: on a 1M model that read 18% while the session was nearly due to
-	// compact.
+	// Context: raw tokens over the limit the session is cleared at, with a zone that gets louder as it fills. The limit
+	// is autoCompactWindow, and the model window only when no settings file sets it.
 	u, uok := trunc(p.ContextWindow.TotalInputTokens)
 	z := ctxLimit
 	if z <= 0 {
@@ -286,9 +284,9 @@ func logUsage(home, key string, p *payload, fh, wk string, now time.Time) {
 		return
 	}
 	_, err = f.Write(buf.Bytes())
-	f.Close()
+	_ = f.Close()
 	if err == nil {
-		os.WriteFile(filepath.Join(dir, key), fmt.Appendf(nil, "%s %s %d\n", fh, wk, now.Unix()), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, key), fmt.Appendf(nil, "%s %s %d\n", fh, wk, now.Unix()), 0o644)
 	}
 }
 
@@ -328,7 +326,7 @@ func readCtxLimit(home, key, cwd string, now time.Time) int64 {
 		}
 	}
 	if os.MkdirAll(dir, 0o755) == nil {
-		os.WriteFile(filepath.Join(dir, key), fmt.Appendf(nil, "%d %d\n", val, now.Unix()), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, key), fmt.Appendf(nil, "%d %d\n", val, now.Unix()), 0o644)
 	}
 	return val
 }
@@ -457,14 +455,13 @@ func (e *entry) isPrompt() bool {
 	return false
 }
 
-// turnTokens appends the tokens since the last prompt: context re-read, output, cache written. The figure grows
-// while the turn runs and resets on the next prompt. "<key>.turn" holds the byte offset already read plus the running
-// totals, so a render reads only the new transcript lines. Streamed replies repeat one message id across entries, so
-// the open id is kept apart and merged by max. A first look at a big transcript starts 4 MB from the end.
+// turnTokens appends the tokens since the last prompt: context re-read, output, cache written. "<key>.turn" holds the
+// byte offset already read plus the running totals, so a render reads only the new transcript lines. Streamed replies
+// repeat one message id across entries, so the open id is kept apart and merged by max. A first look at a big
+// transcript starts 4 MB from the end.
 //
-// Cache misses: Claude Code caches the whole prefix, so uncached input stays at a few tokens and a miss shows up as a
-// call that writes more cache than it reads (the context is re-written after the TTL lapses or the model changes). m
-// counts those calls. Any miss turns the written figure red and appends "<m> miss".
+// A cache miss shows as a call that writes more cache than it reads. m counts those calls. Any miss turns the written
+// figure red and appends "<m> miss".
 func turnTokens(b *strings.Builder, home, key, tpath string, size int64) {
 	dir := filepath.Join(home, ".claude", "usage-log.state")
 	stPath := filepath.Join(dir, key+".turn")
@@ -516,7 +513,7 @@ func turnTokens(b *strings.Builder, home, key, tpath string, size int64) {
 		}
 		off += int64(len(data) - len(lines[len(lines)-1]))
 		if os.MkdirAll(dir, 0o755) == nil {
-			os.WriteFile(stPath, fmt.Appendf(nil, "%d %d %d %d %s %d %d %d %d\n", off, r, w, o, cid, cr, cw, co, m), 0o644)
+			_ = os.WriteFile(stPath, fmt.Appendf(nil, "%d %d %d %d %s %d %d %d %d\n", off, r, w, o, cid, cr, cw, co, m), 0o644)
 		}
 	}
 	if cw > cr {
@@ -535,7 +532,7 @@ func readFrom(path string, off int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if _, err := f.Seek(off, io.SeekStart); err != nil {
 		return nil, err
 	}

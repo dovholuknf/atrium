@@ -53,7 +53,7 @@ func GitSigner(cfg func(key string) string) (Signer, error) {
 			if err != nil {
 				return "", err
 			}
-			defer os.RemoveAll(dir)
+			defer func() { _ = os.RemoveAll(dir) }()
 			file := filepath.Join(dir, "body")
 			if err := os.WriteFile(file, body, 0o600); err != nil {
 				return "", err

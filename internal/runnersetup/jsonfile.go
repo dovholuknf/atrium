@@ -9,15 +9,12 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/atomicfile"
 )
 
-// Reading and writing a runner's own JSON config.
+// Reading and writing a runner's own JSON config. The rules are those of `claudeconf.InstallOnlyTarget`: refuse what
+// cannot be parsed, keep every key that was there, write through a symlink.
 //
-// The file belongs to the runner and to the operator, so the rules are the ones
-// `claudeconf.InstallOnlyTarget` keeps: refuse what cannot be parsed, keep every
-// key that was there, write through a symlink rather than over it. Two differ.
-// The write is atomic, because a runner reading a half-written trust file stops
-// with a fatal error. And the backups are two named files, not one per write,
-// because launch-time trust writes once per new worktree and a timestamped copy
-// each time would bury the runner's directory. See docs/runtime/runner-setup-design.md.
+// Two differ. The write is atomic, because a runner that reads a half-written trust file stops with a fatal error. The
+// backups are two named files, because launch-time trust writes once per new worktree. See
+// docs/runtime/runner-setup-design.md.
 
 // readJSONObject reads a file holding one JSON object. A missing file is an
 // empty object and existed is false.
@@ -43,11 +40,8 @@ const (
 	backupLast     = ".atrium-last.bak"
 )
 
-// writeJSONFile replaces the file with obj, keeping both backups of what was
-// there. raw is the previous content, nil when there was no file.
-//
-// The backups are written before the file is touched, and a failure to write
-// them leaves the file alone.
+// writeJSONFile replaces the file with obj, keeping both backups of what was there. raw is the previous content, nil
+// when there was no file. The backups are written first, and a failure to write them leaves the file alone.
 func writeJSONFile(path string, obj map[string]json.RawMessage, raw []byte) (Applied, error) {
 	out, err := json.MarshalIndent(obj, "", "  ")
 	if err != nil {

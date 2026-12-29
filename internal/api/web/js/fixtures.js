@@ -1,8 +1,4 @@
-// ── fixtures ────────────────────────────────────────────
-//
-// Terminals that come up with the daemon. Rows in a table, like runners,
-// because that is what they are: a definition of what to start, edited one at
-// a time and ordered.
+// Fixtures: terminals that come up with the daemon, as ordered rows.
 
 let allFixtures = [];
 
@@ -18,10 +14,7 @@ async function renderFixtures() {
     return;
   }
 
-  // `i` and `mine` are the position WITHIN THE MACHINE, not within the merged
-  // list. A fixture's number is the order it starts in on its own machine, and
-  // the move buttons reorder it there, so counting across three rooms would
-  // number them 1 to 12 and grey out the wrong arrows.
+  // `i` and `mine` are the position within the machine, because a fixture's number is its start order there.
   setHTML(host, roomGroups(allFixtures, (f, i, mine) => `
     <div class="row line${f.last_error ? " broke" : ""}">
       ${switchChip("fixture", f.id, f.room, f.enabled)}
@@ -41,12 +34,7 @@ async function renderFixtures() {
         data-tip="start it now, without restarting atrium">start</button>
       <button onclick="editFixture('${esc(f.id)}','${esc(f.room || "")}')">edit</button>
     </div>` +
-    // Why the last start failed, under the row rather than in a tooltip. This
-    // is the page the notification sends you to, so the reason has to be the
-    // thing you see on arriving, not something else to go looking for.
-    //
-    // It stays up until a start works, so a fixture that has been broken since
-    // Tuesday still says so on Friday, and says when it last tried.
+    // Why the last start failed, under the row, because the notification sends you here. It stays until a start works.
     (f.last_error ? `<div class="row line why-broke">
       <span class="chip warn">did not start</span>
       <code class="grow ell" data-tip="${esc(f.last_error)}">${esc(f.last_error)}</code>
@@ -54,22 +42,8 @@ async function renderFixtures() {
     </div>` : "")));
 }
 
-// ── the on/off switch ───────────────────────────────────
-//
-// One control for every configuration row that is either on or off: the pill
-// that says which IS the switch, and clicking it flips the row. A separate
-// `enable` button beside an `on` chip was two controls for one bit, and the
-// button's word was the opposite of the chip's, so the row read as arguing
-// with itself.
-//
-// A real button, so tab reaches it and space and enter press it, with
-// role=switch and aria-checked so a screen reader says which way it is. The
-// row it belongs to rides in `data-` attributes and comes back through the
-// DOM, for the reason `renderRecognisers` gives: an id is typed text, and an
-// inline handler built out of it breaks on an apostrophe.
-//
-// `kind` names an entry in SWITCHES, which knows where the rows are, how to
-// write one, and what to repaint after.
+// The on/off switch, one control for every configuration row that has one. The pill that says which it is, is the
+// switch.
 function switchChip(kind, id, room, on, disabled) {
   const sw = SWITCHES[kind];
   return `<button type="button" class="chip toggle${on ? " accent" : ""}" role="switch"
@@ -93,9 +67,7 @@ function paintSwitch(btn, on) {
   btn.dataset.tip = sw.title(on);
 }
 
-// A row PUT back whole with `enabled` changed. Every one of these saves is an
-// upsert that leaves the daemon-owned columns (last_error, last_run_at and the
-// like) alone, so the row as the list read it is a safe body.
+// A row put back whole with `enabled` changed. Every one of these saves leaves the daemon-owned columns alone.
 function putEnabled(path) {
   return (row, on) => api(path(row), {
     method: "PUT", headers: { "Content-Type": "application/json" },
@@ -106,10 +78,7 @@ function putEnabled(path) {
 // `pick` says the row belongs to one machine, so a merged hub view asks which
 // before writing, the way every editor does. `find` defaults to id and room.
 const SWITCHES = {
-  // Off keeps the definition and only stops the auto-start. Turning one on does
-  // NOT start it now: that is the `start` button's job, and pairing the two
-  // would mean the pill both saved a setting and spawned a terminal, which is
-  // two decisions on one click.
+  // Off keeps the definition and only stops the auto-start. Turning one on does not start it now.
   fixture: {
     rows: () => allFixtures, pick: "fixture",
     title: on => on ? "on. click to stop it starting with atrium" : "off. click to start it with atrium",
@@ -121,9 +90,7 @@ const SWITCHES = {
     save: putEnabled(h => `/v1/harnesses/${encodeURIComponent(h.id)}`),
     after: () => { renderRunners(); refresh(); }
   },
-  // Turning a source back on also clears its failure count: the daemon reads
-  // that as the operator saying they fixed it, which is what the dialog's
-  // checkbox has always meant too.
+  // Turning a source back on also clears its failure count.
   source: {
     rows: () => allSources, pick: "source", title: switchTitle("source"),
     save: putEnabled(s => "/v1/sources/" + encodeURIComponent(s.id)),
@@ -147,9 +114,7 @@ const SWITCHES = {
   }
 };
 
-// Flip a switch. The pill changes at once, because a click that does nothing
-// for a round trip reads as a click that missed. A refusal puts it back and
-// says why, the same way every other write on this page does.
+// Flip a switch. The pill changes at once, and a refusal puts it back and says why.
 async function flipSwitch(btn) {
   const sw = SWITCHES[btn.dataset.switch];
   if (!sw || btn.disabled || btn.dataset.busy) return;
@@ -179,16 +144,9 @@ document.addEventListener("click", e => {
   flipSwitch(btn);
 });
 
-// Reordering by swapping sort values with the neighbor.
-//
-// The list is short and hand written, so this is two writes rather than a
-// fractional rank scheme. Midpoint insertion earns its keep on a board with
-// hundreds of cards, not on a list of five.
+// Reordering by swapping sort values with the neighbor, because the list is short.
 async function moveFixture(id, room, delta) {
-  // WITHIN ITS OWN MACHINE. The order a fixture starts in is an order on that
-  // machine, so the neighbour it swaps with has to be one of its own. Across a
-  // merged list it would trade sort values with a row on another machine and
-  // neither would move.
+  // Within its own machine, or it would swap sort values with a row on another machine and neither would move.
   const mine = (allFixtures || []).filter(f => (f.room || "") === (room || ""));
   const i = mine.findIndex(f => f.id === id);
   const j = i + delta;
@@ -216,9 +174,7 @@ async function moveFixture(id, room, delta) {
 
 // Opens the form. A null id is a new one.
 async function editFixture(id, room) {
-  // WHICH MACHINE THIS IS FOR, settled before anything is typed. An existing
-  // row knows; a new one with several rooms attached asks once. See
-  // `chooseWriteRoom` in js/rooms.js.
+  // Which machine this is for, settled before anything is typed. See `chooseWriteRoom` in js/rooms.js.
   if (!await chooseWriteRoom(rowOf(allFixtures, id, room), "fixture")) return;
   const f = rowOf(allFixtures, id, room) || {
     id: "", label: "", harness: "", cwd: "", theme: "",
@@ -235,9 +191,7 @@ async function editFixture(id, room) {
   document.getElementById("f-harness").innerHTML = enabled.map(h =>
     `<option value="${esc(h.id)}"${h.id === f.harness ? " selected" : ""}>${esc(h.label)}</option>`
   ).join("");
-  // Every theme, with an explicit entry for "let the project decide". A blank
-  // first option rather than an empty select: the default is a real choice and
-  // has to be selectable, not just what you get by not choosing.
+  // Every theme, with an explicit entry for "let the project decide".
   document.getElementById("f-theme").innerHTML = themeOptionsHTML(f.theme || "");
 
   document.getElementById("f-label").value = f.label || "";
@@ -291,14 +245,8 @@ async function saveFixture() {
   dlg.close();
   renderFixtures();
 
-  // A fixture is a terminal that comes up with the daemon, which means a new
-  // one does nothing until the next restart. Nobody sets one up in order to
-  // wait for that: they set it up because they want the terminal. So it offers
-  // to start it, once, at the moment it was asked for.
-  //
-  // Only on create, and only when enabled. Editing an existing fixture is
-  // usually changing a detail on something already running, and asking then
-  // would be offering a second copy.
+  // Offers to start a new fixture now, because otherwise it does nothing until the next restart. Only on create, and
+  // only when enabled.
   if (id || !body.enabled) return;
   const newID = (saved && saved.id) || "";
   if (!newID) return;
@@ -339,9 +287,8 @@ async function startFixtureNowNow(id, room) {
   refresh();
 }
 
-// Which runner's hooks file a row belongs to, or "" when atrium has none for
-// it. Matched on the command rather than the row id, since the id is whatever
-// you typed when you made the row.
+// Which runner's hooks file a row belongs to, or "" when atrium has none for it. Matched on the command, because the id
+// is free text.
 function hookTargetFor(h) {
   const cmd = (h.cmd || "").toLowerCase().replace(/\\/g, "/");
   const leaf = cmd.split("/").pop().replace(/\.(exe|cmd|bat|ps1)$/, "");
@@ -350,37 +297,21 @@ function hookTargetFor(h) {
   return "";
 }
 
-// What a runner with no hooks of its own can tell atrium, which is nothing.
-//
-// Written on the row rather than left blank. The table offers four runners as
-// equals and two of them cannot report a thing: no activity, no session
-// starting or ending, no resume id. A blank space there reads as "wired" to
-// anyone who has not read the notes field, and a card that never leaves
-// `running` reads as atrium being broken rather than as the runner having
-// nothing to say.
+// What a runner with no hooks can tell atrium, which is nothing. Said on the row, because a blank reads as wired.
 const REPORTS_NOTHING =
   "this runner has no hook system, so atrium learns nothing from it: no activity, " +
   "no session starting or ending, and no id to resume from. its card shows the " +
   "terminal, the permission gate and whatever you typed on the card itself.";
 
-// Not wiring the hooks is a legitimate choice, so the reminder can be turned
-// off. It goes through the same store as every other "do not ask me again", so
-// the gear lists it and the one button there brings all of them back.
+// The missing-hooks reminder can be turned off, in the same store as every other "do not ask me again".
 const HOOK_NAG = "hooks-nag";
 
-// The way in, on the row it belongs with. Counts rather than a bare link,
-// because "3 hooks missing" is the whole reason to open it.
-//
-// Turned off, the button stays and only the count and the color go. Removing
-// it would take away the way back to the dialog that turns the reminder on
-// again.
+// The way in, on the row it belongs with. With the reminder off the button stays and only the count and the colour go.
 function hooksChip(h) {
   const target = hookTargetFor(h);
   if (!target) return `<span class="by missing" data-tip="${esc(REPORTS_NOTHING)}">n/a</span>`;
   const rep = target === "codex" ? codexHooks : hookReport;
-  // A row atrium could wire and has not looked at yet. The button still opens
-  // the dialog, which is where the answer is; a count nobody fetched would be
-  // a number made up on the row.
+  // A row atrium could wire and has not looked at yet, so no count.
   if (!rep) return `<button onclick="openHooks()" data-tip="${esc(target)} hooks">hooks</button>`;
   if (rep.refused) {
     return `<button onclick="openHooks()"
@@ -392,12 +323,8 @@ function hooksChip(h) {
     >hooks${n ? `: ${n} missing` : ""}</button>`;
 }
 
-// ── runner setup ────────────────────────────────────────
-//
-// What stops a runner working in the folders atrium launches it in: a folder
-// it does not trust, a sign-in never done, hooks never wired. The daemon runs
-// the checks and sends them on each row as `setup`. A row with no adapter has
-// no setup and shows nothing here. See docs/runtime/runner-setup-design.md.
+// Runner setup: what stops a runner working in the folders atrium launches it in, such as an untrusted folder or a
+// missing sign-in. The daemon runs the checks.
 function setupChip(h) {
   const s = h.setup;
   if (!s) return "";
@@ -500,34 +427,18 @@ async function openHooks() {
   renderHooks();
 }
 
-// Which hooks are wired, and the offer to wire them.
-//
-// A feature nobody installs is a feature that does not exist. Activity,
-// subagent counts and reaching an idle session are all built and all inert
-// until these land in settings.json, and the only place that was written down
-// was a documentation page.
-// Fetched separately from painting, because the claude row's chip needs the
-// count and that row is drawn first.
+// Which hooks are wired, and the offer to wire them. Activity, subagent counts and reaching an idle session need them.
 async function loadHooks() {
   const before = hookReport ? hookReport.missing : null;
   try { hookReport = await api("/v1/hooks"); } catch (e) { return; }
 
-  // Codex keeps its hooks in its own file, in the same format. Loaded
-  // separately and only when codex is a runner this machine uses: asking about
-  // a tool that is not installed would report a whole section missing and
-  // offer to fix something nobody asked for.
+  // Codex keeps its hooks in its own file. Loaded only when codex is a runner this machine uses.
   codexHooks = null;
   if ((allHarnesses || []).some(h => h.id === "codex" && h.enabled)) {
     try { codexHooks = await api("/v1/hooks?runner=codex"); } catch (e) { codexHooks = null; }
   }
 
-  // Nothing left to do means the dialog has nothing left to say. Only on the
-  // way to zero: opening it when everything is already wired is somebody
-  // checking, and closing it under them would be answering a question they
-  // did not ask.
-  // The steps dialog drops what has been done and closes when it empties, so
-  // opening it for one hook and running that command puts you straight back on
-  // the list with the row now reading wired.
+  // Nothing left to do closes the dialog, but only on the way to zero and not when it was opened with everything wired.
   paintHookSteps();
 
   if (before !== null && before > 0 && hookReport.missing === 0) {
@@ -537,17 +448,10 @@ async function loadHooks() {
   }
 }
 
-// One hook, as a row. Shared by both runners because the format is shared and
-// so is every rule about what a row means: wired, pointing elsewhere, off on
-// purpose.
-//
-// `runner` is empty for claude, which keeps the manual-steps dialog pointed at
-// the one report it knows how to read.
+// One hook, as a row, for both runners. `runner` is empty for claude.
 function hookRow(h, runner) {
   const done = h.installed && !h.stale;
-  // BOTH PATHS, in the tooltip. `points elsewhere` names neither the entry's
-  // path nor the daemon's, which leaves opening settings.json and comparing by
-  // eye as the only way to act on it.
+  // Both paths in the tooltip, so `points elsewhere` can be acted on.
   const drift = h.stale
     ? `this entry runs:\n${h.found || "(nothing)"}\n\natrium is running:\n${h.want || ""}`
     : (h.found || "");
@@ -556,9 +460,7 @@ function hookRow(h, runner) {
     : done
       ? `<span class="by found" data-tip="${esc(h.found || "")}">wired</span>`
       : `<span class="by missing">not wired</span>`;
-  // Each row decides for itself. Wanting the tool events and not the subagent
-  // count is a reasonable thing to want, and one button for all of them made
-  // that impossible to say.
+  // Each row decides for itself, so somebody can want one event and not another.
   const arg = runner ? `,'${esc(runner)}'` : "";
   const act = done ? "" : `
     <button class="go" onclick="installHooks(['${esc(h.event)}']${arg})"
@@ -568,10 +470,8 @@ function hookRow(h, runner) {
     (runner ? "" : `
     <button onclick="showHookSteps('${esc(h.event)}')"
       data-tip="the command to run yourself">manually</button>`);
-  // An optional hook is off on purpose rather than missing, so it does not
-  // read as something to fix. What it does is said next to it in full: this is
-  // the one hook whose answer changes what a session does, and nobody should
-  // turn that on from a one-line summary.
+  // An optional hook is off on purpose and not missing. What it does is said in full, because it changes what a session
+  // does.
   const state2 = h.optional && !h.installed
     ? `<span class="by" data-tip="offered, not installed by default">off</span>`
     : state;
@@ -593,9 +493,7 @@ function renderHooks() {
 
   const rows = (rep.hooks || []).map(h => hookRow(h, "")).join("");
 
-  // The file itself is worth showing. Atrium picks the one in the home
-  // directory, and being told which file was changed is the difference
-  // between trusting the button and going to look.
+  // Which file was changed.
   const where = `<div class="row line copypath">
       <code>${esc(rep.path)}</code>
       <button onclick='copyText(this, ${JSON.stringify(rep.path).replace(/'/g, "&#39;")})'
@@ -631,15 +529,7 @@ function renderHooks() {
     codexPanel());
 }
 
-// Codex's hooks, in codex's own file.
-//
-// Its own panel rather than mixed in, because they are two files and wiring
-// one says nothing about the other. Drawn only when codex is a runner this
-// machine uses: a section reporting eight missing hooks for a tool that is not
-// installed is a problem invented by the board.
-//
-// The rows reuse hookRow, since the format is shared and so is every rule
-// about what a row means.
+// Codex's hooks, in codex's own file, so in a panel of their own. Drawn only when codex is a runner this machine uses.
 function codexPanel() {
   const rep = codexHooks;
   if (!rep) return "";
@@ -655,10 +545,8 @@ function codexPanel() {
   const trust = rep.trust
     ? `<div class="row line"><span class="hintline warn">${esc(rep.trust)}</span></div>`
     : "";
-  // A runner atrium cannot point at this binary at all. Said here, with the
-  // reason, instead of leaving a button that fails the moment it is pressed.
-  // Codex reads the first word of a hook command as the program and strips no
-  // quotes, so a path with a space in it has no spelling that works.
+  // A runner atrium cannot point at this binary, with the reason. Codex strips no quotes from a hook command, so a path
+  // with a space in it cannot work.
   const action = rep.refused
     ? `<span class="by missing" data-tip="${esc(rep.refused)}">cannot be wired here</span>`
     : rep.missing === 0
@@ -694,9 +582,8 @@ function installedCommandFor(event, rep) {
   return h ? h.want : "";
 }
 
-// Writing it. Confirmed first, and never skippable: this edits a file atrium
-// does not own, and a settings.json that comes back wrong breaks every claude
-// session on the machine.
+// Always confirmed: this edits a file atrium does not own, and a broken settings.json breaks every claude session on
+// the machine.
 async function installHooks(events, runner) {
   // Which report this is about. Codex keeps its own, in its own file.
   const rep = runner === "codex" ? codexHooks : hookReport;
@@ -743,12 +630,8 @@ async function installHooks(events, runner) {
   renderRunners();
 }
 
-// The manual route: `hook install` commands to run, NOT the hook command that
-// belongs inside settings.json. In a block with a copy button, the two look
-// alike, and running the wrong one posts a single activity event and changes
-// nothing.
-//
-// One event named shows only that step, for a row's own "manually".
+// The manual route: `hook install` commands to run, not the hook command that belongs inside settings.json. One event
+// named shows only that step.
 function showHookSteps(only) {
   stepsFilter = only || "";
   document.getElementById("steps").showModal();
@@ -759,12 +642,7 @@ function showHookSteps(only) {
 // the dialog can be redrawn when settings.json changes underneath it.
 let stepsFilter = "";
 
-// Redraws the steps, dropping the ones already done.
-//
-// A command you have run is not a step any more. Leaving it on the list means
-// working out for yourself which of five you still owe, which is the job the
-// list was supposed to be doing. When the last one goes the dialog has nothing
-// left to say, so it closes.
+// Redraws the steps without the ones already done, and closes when none are left.
 function paintHookSteps() {
   const dlg = document.getElementById("steps");
   const rep = hookReport;
@@ -817,12 +695,8 @@ function renderHookSteps(rep, wanted) {
   setHTML(document.getElementById("steps-list"), all + steps);
 }
 
-// The command that installs one hook, or all of them when event is empty.
-//
-// Built from the same absolute path the entries themselves carry, which is the
-// binary this daemon is running. Typing `atrium` would depend on a PATH atrium
-// has no say over, and the whole point of the path being absolute is that it
-// works wherever it is pasted.
+// The command that installs one hook, or all of them when event is empty. By absolute path, because `atrium` may not be
+// on the PATH.
 function installCommand(rep, event) {
   const h = (rep.hooks || [])[0];
   // `want` is `<exe> hook --event x`, so everything before " hook " is the
@@ -843,18 +717,14 @@ async function copyText(btn, text) {
   setTimeout(() => { btn.textContent = "copy"; }, 1400);
 }
 
-// Opens the runner form pre-filled from what was found. The command and the
-// path are known; anything that was not is left empty with the reason shown,
-// since a guessed flag produces a runner that fails on first use.
+// Opens the runner form filled in from what was found. Anything unknown is left empty with the reason, because a
+// guessed flag fails on first use.
 function linesToList(v) {
   return (v || "").split("\n").map(s => s.trim()).filter(Boolean);
 }
 
 async function editHarness(id, room, seed) {
-  // `seed` is a row to fill the form FROM while still adding a new one, which
-  // is what duplicate is. Everything below keys off `id` for whether this is an
-  // edit, so a seeded form with no id is a new runner that starts out looking
-  // like an existing one.
+  // `seed` is a row to fill the form from while still adding a new one. `id` alone says whether this is an edit.
   const src = seed || rowOf(allHarnesses, id, room);
   if (!await chooseWriteRoom(src, "runner")) return;
   const h = src || {
@@ -970,16 +840,6 @@ async function deleteHarness() {
 }
 
 // A copy of a runner, to change one thing about.
-//
-// THE REASON THIS EXISTS is that a runner is a command line with eight fields
-// around it, and the common case is wanting the same one with a different
-// model, a different flag or a different working directory. Retyping all eight
-// to change one is how somebody ends up editing the original instead and
-// losing the setup that worked.
-//
-// It comes up SWITCHED OFF and with a suggested id, because a duplicate that
-// arrived enabled would start appearing in the launch dialog before anybody had
-// changed the thing they made it to change.
 function copyHarness(id, room) {
   const src = rowOf(allHarnesses, id, room);
   if (!src) return;
@@ -1006,17 +866,8 @@ function nextCopyID(id, room) {
   return base;
 }
 
-// Called with an id from the runners tab, or with nothing from the header's
-// new agent button, in which case you pick the runner here.
-// `ontoTask` starts onto a card that already exists, which is what resuming a
-// finished card means. Without it the runner would come back as a second card
-// and the history would be split across two.
-// Start an offered card: the launch dialog with everything the source already
-// knew filled in.
-//
-// The card is the target rather than a template, so pressing start does not
-// make a second card. The item keeps its identifier, its link and its history,
-// and the session that runs attaches to the card that says what it is for.
+// Launch, for a named runner or with a picker. `ontoTask` starts onto a card that already exists, so a resume keeps its
+// history on one card.
 async function startOffered(id) {
   const t = (lastTasks || []).find(x => x.id === id);
   if (!t) return;
@@ -1025,29 +876,17 @@ async function startOffered(id) {
     why: t.why || "",
     prompt: t.prompt || "",
     tags: t.tags || [],
-    // The link the source raised it with, put in the box ready to recognise.
-    // An intake item usually has no directory, and the recogniser is what
-    // turns its url into one.
+    // The link the source raised it with, for the recogniser to turn into a directory.
     url: t.url || ""
   });
 }
 
-// `where` is the destination for whatever this starts: "here" for the
-// terminals tab, "window" for its own window. Held on the dialog rather than
-// passed to the submit, because the decision is made in the menu that opened
-// the form and answered by the code that closes it.
+// `where` is the destination for whatever this starts: "here" for the terminals tab, "window" for its own window. Held
+// on the dialog, because the menu decides it and `doLaunch` reads it.
 let launchWhere = "here";
 
-// What the last recognised url worked out, held for `doLaunch`.
-//
-// The fields in it are the ones the dialog has no box for: the repo, the org,
-// the host, the branch, the window and the theme. They are not hidden inputs
-// because they are not things to type. They are what a launcher knew, and
-// atrium derives none of them.
-//
-// CLEARED EVERY TIME THE DIALOG OPENS. Left over, a stale resolution would put
-// the previous card's repo and branch onto this one, and there is no field on
-// screen where that would be visible enough to correct.
+// What the last recognised url worked out, held for `doLaunch`: the fields the dialog has no box for, such as the repo,
+// the branch and the window.
 let launchResolved = null;
 
 function clearResolved(url) {
@@ -1064,14 +903,8 @@ function clearResolved(url) {
   if (field) field.hidden = !url;
 }
 
-// Paste a link, fill the form in.
-//
-// IT STARTS NOTHING. What comes back is text in boxes, which is the whole
-// separation the design rests on: recognising is not deciding, and the button
-// that decides is the one that was already there.
-//
-// `known` is what the paste box already read the same link as, so Enter does not ask again: the answer is a second
-// of the critical path and it was asked a moment before.
+// Paste a link, fill the form in. It starts nothing. `known` is what the paste box already read the link as, so it is
+// not asked twice.
 async function recogniseLink(known) {
   const url = document.getElementById("l-url").value.trim();
   const note = document.getElementById("l-link-note");
@@ -1096,10 +929,7 @@ async function recogniseLink(known) {
   }
   launchResolved = got;
 
-  // Only over what the recogniser had something to say about. A directory or a
-  // title already typed is not overwritten by an empty template, because
-  // clearing what somebody just typed is the one thing that makes a form feel
-  // hostile.
+  // An empty answer never clears what somebody typed.
   const put = (id, v) => { if (v) document.getElementById(id).value = v; };
   put("l-cwd", got.cwd);
   put("l-title", got.title);
@@ -1127,10 +957,8 @@ async function recogniseLink(known) {
   return got;
 }
 
-// WHICH ROOM A LAUNCH GOES TO WHEN NOBODY SAID (u-005, decision 3). A board scoped to a room launches there and is
-// never asked. On the hub's ALL view the room box starts on the room that already holds the link's repo, a clone or a
-// worktree of it, else on the room this board last launched on. Never "least busy": a choice nobody made, which put a
-// pull request on a machine with no clone of it while the one with the clone sat there.
+// Which room a launch goes to when nobody said. A scoped board launches in its room. On the hub's ALL view it is the
+// room that holds the link's repo, else the one last launched on.
 const LAUNCH_ROOM_STORE = "atrium.launch.room";
 
 function lastLaunchRoom() {
@@ -1180,9 +1008,7 @@ async function linkRoomDefault(got) {
   if (typeof sel.onchange === "function") sel.onchange();
 }
 
-// WHO HOLDS THE LINK, said in the dialog before go. Asked of the hub for the link and the room chosen: when another room
-// holds it, the note says so, and says go brings its card up when that room has one live. Hub only: elsewhere the ask is
-// a 404 and nothing is said. A newer ask wins, so a slow answer never writes over the room just picked.
+// Who holds the link, said in the dialog before go. Hub only. A newer ask wins, so a slow answer never writes over it.
 let holderAsk = 0;
 
 async function noteHolder() {
@@ -1218,10 +1044,8 @@ async function linkRoomFor(got) {
   return rooms.some(r => r.name === last) ? last : "";
 }
 
-// A LINK PASTED ON THE BOARD, outside any box, OPENS AT ONCE (u-005, decision 1): clone if needed, worktree, card, and
-// the card is on the board from the paste on (js/link-opening.js). No bar and no form. Shift-Enter in the switcher is
-// the way to the launch dialog first. A link nothing recognises comes back to the bar with the reason. Pasting into a
-// box, a terminal or while a dialog is open is the page's own business.
+// A link pasted on the board, outside any box, opens at once (js/link-opening.js). One nothing recognises comes back to
+// the bar with the reason.
 document.addEventListener("paste", async e => {
   if (!flagOn("paste")) return;
   const t = e.target;
@@ -1233,9 +1057,8 @@ document.addEventListener("paste", async e => {
   await quickPasteGo(text, false);
 });
 
-// WHAT AN OPEN IS DOING, on the card it is becoming (js/link-opening.js) and never in a line over the board. The server
-// says each step of a pasted link (reading the pull request, finding the clone, fetching the head, making the worktree)
-// as an `open-progress` event carrying the id this open sent, so a slow step is named while it runs.
+// What an open is doing, on the card it is becoming (js/link-opening.js). The server sends each step as an
+// `open-progress` event with this id.
 let openProgressId = "";
 
 function onOpenProgress(e) {
@@ -1245,9 +1068,8 @@ function onOpenProgress(e) {
   linkOpeningStep(d.id, d.step);
 }
 
-// setLaunchModel clears the field when the dialog opens or the runner changes.
-// The card remembers the model for restarts, but each launch starts with an
-// empty field. Hide the control for runners without model_args, such as shells.
+// Clears the model when the dialog opens or the runner changes, and hides the control for a runner without model_args,
+// such as a shell.
 function setLaunchModel(h) {
   // The setup select resets and hides the same way: it is a claude runner's, and each launch starts on full setup.
   const setupField = document.getElementById("l-setup-field");
@@ -1275,11 +1097,7 @@ function setLaunchModel(h) {
   const list = document.getElementById("l-model-seen");
   if (list) list.innerHTML = modelsSeen.map(m => `<option value="${esc(m)}">`).join("");
 
-  // The operator's own picker, as buttons. One click instead of typing an id
-  // from memory, which is the whole difference between comparing two models
-  // and meaning to. `default` is the empty box, said out loud, because
-  // "whatever the runner does on its own" is a choice worth being able to
-  // return to without knowing that clearing the field is how.
+  // The operator's own picker, as buttons. `default` is the empty box.
   const pick = document.getElementById("l-model-pick");
   if (!pick) return;
   pick.hidden = !modelPicker.length;
@@ -1293,9 +1111,7 @@ function setLaunchModel(h) {
   paintModelPick();
 }
 
-// Which button is the box currently showing. Painted rather than tracked, so
-// typing an id by hand lights the matching button and typing something else
-// lights none, which is the truth either way.
+// Which button the box is currently showing, so typing an id by hand lights its button.
 function paintModelPick() {
   const box = document.getElementById("l-model");
   const pick = document.getElementById("l-model-pick");
@@ -1344,16 +1160,8 @@ document.getElementById("l-throwaway-on").addEventListener("change", e => {
 // lights none.
 document.getElementById("l-model").addEventListener("input", paintModelPick);
 
-// loadHarnesses fills the runner list once, and answers with it.
-//
-// Once because the list is a configuration rather than a state: a runner is
-// turned on in the runners tab and stays on, so re-reading it on every menu
-// would be a round trip for an answer that has not changed. The runners tab
-// replaces it outright when somebody edits one there.
-//
-// TWO CALLERS WANT IT AT DIFFERENT MOMENTS. The launch dialog reads it as it
-// opens, and the card menu reads it as it draws, which is a click with nothing
-// to look at yet, so neither can assume the other has been anywhere first.
+// loadHarnesses fills the runner list once and answers with it, because it is configuration. The runners tab replaces
+// it when something changes, and `fresh` asks again.
 async function loadHarnesses(fresh) {
   if (allHarnesses.length && !fresh) return allHarnesses;
   try {
@@ -1369,31 +1177,11 @@ async function loadHarnesses(fresh) {
   return allHarnesses;
 }
 
-// launchRunnerHere starts a runner in a directory WITH NO DIALOG.
-//
-// The whole form is skipped, and every field it would have asked for is left
-// empty on purpose rather than guessed at. A title, a reason, tags and a first
-// instruction are all things a human writes when a human has something to say,
-// and none of them is needed to put an agent in a directory. The daemon fills
-// in what it can see for itself, which is what it already does for a launch
-// from the command line.
-//
-// `ontoTask` is the difference between joining a card and making one, and it is
-// decided by the caller because only the caller knows whether the card it came
-// from has a session on it already. Empty means a new card in the same place.
-//
-// Lands in the terminals tab, the same destination `doLaunch` uses for "here".
-// Its own window is deliberately not offered: a second flyout under a flyout is
-// a level this menu does not draw, and a terminal already open pops out from
-// the attach entry two rows above.
-// One at a time: see oneAtATime in js/core.js.
+// launchRunnerHere starts a runner in a directory with no dialog. The other fields are left empty and not guessed at.
 function launchRunnerHere(harnessID, cwd, ontoTask, room) { return oneAtATime("launch:" + (ontoTask ? bareId(ontoTask) : harnessID + "@" + cwd), () => launchRunnerHereNow(harnessID, cwd, ontoTask, room)); }
 
 async function launchRunnerHereNow(harnessID, cwd, ontoTask, room) {
-  // ON THE CARD'S OWN MACHINE. The directory is that machine's, so the launch
-  // has to land there whichever room the board happens to be looking at. Empty
-  // on a plain daemon and on a scoped board, where the request is already
-  // going to the only place it could.
+  // On the card's own machine, because the directory is that machine's. Empty on a plain daemon and on a scoped board.
   const headers = { "Content-Type": "application/json" };
   if (room) headers["X-Atrium-Room"] = room;
   let task;
@@ -1416,22 +1204,15 @@ async function launchRunnerHereNow(harnessID, cwd, ontoTask, room) {
   switchView("board");
 }
 
-// launchRoomNow is the room a launch will start in, as the dialog currently has
-// it. Empty when the room field is not shown, which is a scoped board, a single
-// room, or no hub, and in every one of those the runner list is already one
-// machine's and carries no room tag to match on.
+// launchRoomNow is the room a launch will start in, as the dialog has it. Empty when the room field is not shown.
 function launchRoomNow() {
   const field = document.getElementById("l-room-field");
   if (!field || field.hidden) return "";
   return document.getElementById("l-room").value || "";
 }
 
-// launchableHarnesses is the runners a card can actually START on the given
-// room: turned on AND with their command resolvable there. `found` is what the
-// room reported from the same PATH lookup launching does, so a runner offered
-// here is one that will run rather than one that fails at exec. An empty room
-// means the one machine's list, which carries no room to match on. See
-// docs/fabric/runner-scoping-design.md.
+// launchableHarnesses is the runners a card can start on the given room: turned on, and with their command found there
+// (`found`). An empty room means the one machine there is.
 function launchableHarnesses(room) {
   return allHarnesses.filter(h =>
     h.enabled && h.found && (!room || (h.room || "") === room));
@@ -1443,13 +1224,8 @@ function defaultHarness(usable) {
   return usable.find(h => h.id === "claude") || usable[0] || null;
 }
 
-// refreshLaunchRunners fills the runner picker from the selected room and keeps
-// the current choice when it survives the change. Answers the selected runner
-// row, or null when the room has none to offer, which it draws as a dead end
-// rather than a launch that would fail later.
-//
-// Does nothing when the picker is hidden, which is a resume or a specific
-// runner: that row is named and must not be swapped out by a room change.
+// refreshLaunchRunners fills the runner picker from the selected room and keeps the current choice when it can. Answers
+// the selected row, or null when the room has none. Does nothing when the picker is hidden.
 function refreshLaunchRunners(preferId) {
   if (document.getElementById("l-pick-field").hidden) return null;
   const picker = document.getElementById("l-harness");
@@ -1523,26 +1299,19 @@ async function openLaunch(id, resume, cwd, ontoTask, prefill, where) {
   document.getElementById("l-nw-name").value = "";
   document.getElementById("l-nw-from").value = "";
 
-  // The room the card starts on is settled before the runner list is drawn,
-  // because in aggregate mode the runners a fresh pick can offer are the
-  // selected room's, not every room's. `fillLaunchRoom` binds the room control
-  // to `refreshLaunchRunners`, so switching machine re-draws the list.
+  // The room is settled before the runner list is drawn, because the runners offered are that room's.
   document.getElementById("l-pick-field").hidden = !picking;
   fillLaunchRoom(ontoTask);
 
   const picker = document.getElementById("l-harness");
-  // Changing the runner re-asks the model question, because the answer is per
-  // runner: a shell cannot be given one and the control has to go away rather
-  // than sit there producing a refusal. It also keeps launchTarget pointing at
-  // what is selected.
+  // Changing the runner re-asks the model question, because the answer is per runner.
   picker.onchange = () => {
     launchTarget.harness = picker.value;
     setLaunchModel(launchableHarnesses(launchRoomNow()).find(x => x.id === picker.value));
   };
 
-  // A resume or a specific runner names its row; a fresh pick draws from
-  // whatever the selected room can start. launchTarget is set first so the
-  // room and runner controls, both of which read it, have it to point at.
+  // A resume or a specific runner names its row, and a fresh pick draws from the selected room. launchTarget is set
+  // first because the room and runner controls read it.
   const fallback = allHarnesses.find(x => x.id === id) ||
     allHarnesses.find(x => x.enabled) || allHarnesses[0];
   launchTarget = { harness: (fallback && fallback.id) || id || "", resume: resume || "", task_id: ontoTask || "" };
@@ -1568,17 +1337,10 @@ async function openLaunch(id, resume, cwd, ontoTask, prefill, where) {
   fillLaunchPresets();
   document.getElementById("l-tags").value = (pre.tags || []).join(", ");
 
-  // Every dialog starts with nothing recognised. Left over from the last one,
-  // a stale resolution would put the previous card's repo, branch and window
-  // onto this one, and none of those are fields you can see to correct.
+  // Every dialog starts with nothing recognised, or the previous link's repo and branch would go onto this card unseen.
   clearResolved(pre.url || "");
-  // Resuming is the one case with nothing to recognise: that conversation
-  // already knows what it is for, and the directory it is in is not a choice.
-  //
-  // An offered card is the OPPOSITE case and the third place the design names
-  // a url gets pasted. An intake item arrives carrying a link and usually no
-  // directory, so its url is held already, and one press turns "here is a thing"
-  // into "here is a card ready to start".
+  // Resuming has nothing to recognise. An offered card usually carries a link and no directory, so its url is put in
+  // the box.
   if (resume) document.getElementById("l-link-field").hidden = true;
 
   // A resumed conversation already has its instruction, and the daemon refuses
@@ -1599,9 +1361,7 @@ async function openLaunch(id, resume, cwd, ontoTask, prefill, where) {
   // Off every time, like the model: deleting what a link made is asked for each time it is wanted.
   document.getElementById("l-cleanup-on").checked = false;
 
-  // Resuming is opt-out. Where there is a conversation to pick up, continuing
-  // it is nearly always the intent, and starting fresh by accident discards
-  // everything the session worked out.
+  // Resuming is opt-out, because starting fresh by accident discards the conversation.
   const rf = document.getElementById("l-resume-field");
   rf.hidden = !resume;
   if (resume) {
@@ -1610,20 +1370,13 @@ async function openLaunch(id, resume, cwd, ontoTask, prefill, where) {
       "unchecked, this starts a fresh conversation in the same directory.";
   }
 
-  // THE MODEL CONTROL RESETS EVERY TIME, and that is the whole of "one time
-  // only". Unticked, the box emptied and hidden, whatever was chosen last.
-  // A choice that survived the dialog would be a setting somebody has to
-  // remember to turn back, which is what this is not.
+  // The model control resets every time, because it is for one launch only.
   setLaunchModel(h);
   // A resume keeps the setup its card was started with (the tag is on the card), so it is not asked again.
   if (resume) document.getElementById("l-setup-field").hidden = true;
 
-  // The card-actions footer: terminate and remove, wired only when the dialog
-  // is aimed at an existing card. Closes the dialog BEFORE running the action,
-  // matching the pattern in `doLaunch` when its own launch fails: an error or a
-  // confirmation is not a modal stacked on the modal that raised it. The card
-  // is fetched fresh, because `deleteCard` reads the runner state and the
-  // resume id, and the caller only handed us an id.
+  // Terminate and remove, only when the dialog is aimed at an existing card. The dialog closes first, so a confirmation
+  // is not stacked on it.
   const termBtn = document.getElementById("l-terminate");
   const forgetBtn = document.getElementById("l-forget");
   if (termBtn && forgetBtn) {
@@ -1657,10 +1410,8 @@ async function openLaunch(id, resume, cwd, ontoTask, prefill, where) {
   return true;
 }
 
-// THE TERMINAL BEHIND THE DIALOG STOPS BEING DRAWN BY THE GPU WHILE IT IS OPEN. A visible WebGL terminal keeps every frame
-// costly, so a press on ROOM or RUNNER was answered 35 to 60ms late and the dialog took 400ms to show (see
-// docs/backlog/ui/launch-dialog-notes.md). The pane is covered by the modal, its output is still written, and it takes its
-// GPU context again when the dialog closes.
+// The terminal behind the dialog stops using the GPU while it is open, because a visible WebGL terminal makes every
+// press slow. See docs/backlog/ui/launch-dialog-notes.md.
 function launchRestTerminal() {
   const dlg = document.getElementById("launch");
   const t = typeof term !== "undefined" ? term : null;
@@ -1671,12 +1422,8 @@ function launchRestTerminal() {
   }, { once: true });
 }
 
-// Which machine this card starts on, asked only when it is a question.
-//
-// NOT ASKED WHEN THERE IS ONE ANSWER, and the operator was explicit about
-// that: one room, or a board already scoped to a room, or no hub at all, and
-// the field never appears. A card already on the board is not asked either,
-// because it is already somewhere and its tagged id says where.
+// Which machine this card starts on, asked only when there is more than one answer. A card already on the board is not
+// asked, because it is already somewhere.
 function fillLaunchRoom(ontoTask) {
   const field = document.getElementById("l-room-field");
   if (!field) return;
@@ -1700,9 +1447,7 @@ function fillLaunchRoom(ontoTask) {
   field.hidden = false;
 }
 
-// What the dialog shows of a link: the line naming it, shown only when there is one. The fold that held title, tags,
-// why and a second paste box is gone (u-005, decision 5): those are derived, and the first instruction is in plain
-// sight. Called on every open and after a recognise, as it was.
+// What the dialog shows of a link: the line naming it, when there is one.
 function syncMore() {
   const link = String((document.getElementById("l-url") || {}).value || "").trim() !== "";
   const field = document.getElementById("l-link-field");
@@ -1714,29 +1459,7 @@ function syncMore() {
   if (cleanup) cleanup.hidden = !link || !!(away && away.checked);
 }
 
-// `renderRecentDirs` stood here and drew six buttons under the directory field,
-// one per directory that currently has a card, most recently active first.
-//
-// IT READ AS A RECOMMENDATION AND IT WAS A REPORT. A directory was on that list
-// because something was already running in it, which is a weak argument for
-// starting a second agent there and is the exact case that produces two cards
-// on one directory. This board has two such duplicates, made 67 minutes apart.
-//
-// Its best case moved to the card's own context menu. `new agent here` knows
-// the directory exactly and cannot pick the wrong one, which is the whole
-// difference between a list you match by eye and a card you right click.
-//
-// If something belongs here later it is directories recently LAUNCHED INTO and
-// no longer running, which is a different query against the same data and is a
-// genuine "again, where I was" rather than a list of occupied rooms.
-
-// A pasted pull request is a worktree to make before it is a card to start.
-//
-// The recogniser only names where the worktree would be. Pressing launch on a pull request row asks the room for it
-// through `pr-worktree`, which reads the PR from the forge, picks the branch and clones through the hub when the room
-// has no checkout. On the hub with no room named, the hub places the request on the room that holds the PR or else
-// the least busy one, and says which in a header so the launch lands on the same room. Nothing is made when the
-// directory was typed over, or when no provider covers the host: the launch then goes as it always did.
+// A pasted pull request needs a worktree before it is a card. The room makes it through `pr-worktree`.
 function pastedPR() {
   const r = launchResolved;
   const v = (r && r.vars) || {};
@@ -1745,10 +1468,8 @@ function pastedPR() {
   return { host: r.host || v.host || "", org: v.org, repo: v.repo, number: Number(v.num) };
 }
 
-// What the open verb would make of the recognised link: "pr", "issue", "branch", "support", or "" for a link it takes
-// no card for. The board's copy of `classify` in internal/api/openkinds.go, read off the captures and never the text.
-// The server decides in the end: a link this calls openable and it does not is a not_openable refusal, and the launch
-// goes the old way.
+// What the open verb would make of the recognised link: "pr", "issue", "branch", "support", or "". The board's copy of
+// `classify` in internal/api/openkinds.go. The server decides in the end.
 function pastedOpenKind(resolved) {
   const r = resolved || launchResolved;
   if (!r) return "";
@@ -1911,21 +1632,15 @@ async function launchNow(opening) {
   // Every recognised link goes to the open verb unless the directory was typed over, which names a place to start in.
   const opening_ = !throwaway && !homeOn && !!launchResolved &&
     document.getElementById("l-cwd").value.trim() === (launchResolved.shownCwd || "");
-  // WHICH MACHINE IT STARTS ON: the room box when it is shown, else what the caller worked out (linkRoomFor), else the
-  // hub decides, which keeps a link a room already claimed on that room.
+  // Which machine it starts on: the room box, else linkRoomFor's answer, else the hub decides.
   const headers = { "Content-Type": "application/json" };
   const roomField = document.getElementById("l-room-field");
   let room = "";
   if (roomField && !roomField.hidden) room = document.getElementById("l-room").value;
   else if (opening && opening.room) room = opening.room;
   if (room) headers["X-Atrium-Room"] = room;
-  // A PASTED LINK IS ONE CALL: the worktree (or a scratch folder), the card, and for a pull request the review row and
-  // the walker, made on the room and undone there if a step fails. What the dialog let somebody change first goes with
-  // it. A link that names no piece of work is refused as not_openable and launches the old way below. See
-  // internal/api/open.go and openkinds.go.
-  //
-  // THE CARD IS ON THE BOARD FROM HERE (js/link-opening.js): the dialog shuts at once and the steps are said on the
-  // card. A failure stays on that card with the reason, and its `edit` brings this dialog back.
+  // A pasted link is one call: the worktree, the card and a pull request's review row, undone on the room if a step
+  // fails. One that names no piece of work is refused as not_openable and launches the old way.
   let out = null;
   if (opening_) {
     const url = launchResolved.url || document.getElementById("l-url").value.trim();
@@ -2000,10 +1715,7 @@ async function launchNow(opening) {
   }
   const body = Object.assign({}, launchTarget, {
     harness: document.getElementById("l-pick-field").hidden ? launchTarget.harness : picker.value,
-    // AS HELD, `room~id` and all. The room's store keys by the plain id, and
-    // the hub is what strips the tag, on the way in, after routing by it. The
-    // header alone could name the wrong room (backlog-2 item 63). See
-    // docs/fabric/card-room-routing.md.
+    // As held, `room~id` and all. The hub routes by the tag and strips it. See docs/fabric/card-room-routing.md.
     task_id: launchTarget.task_id || "",
     // No resume id means no resume arguments, so the daemon starts fresh.
     resume: resumeOff ? "" : launchTarget.resume,
@@ -2032,10 +1744,7 @@ async function launchNow(opening) {
     if (setup === "lean") body.lean = true;
     else if (setup === "superlean") body.superlean = true;
   }
-  // WHAT THE RECOGNISER KNEW, sent only when there was one. The daemon never
-  // overwrites a card field with an empty value, so a plain launch says
-  // nothing about the repo rather than blanking one a session reported for
-  // itself.
+  // What the recogniser knew, sent only when there was something.
   if (launchResolved) {
     Object.assign(body, {
       repo: launchResolved.repo || "",
@@ -2077,14 +1786,10 @@ async function launchNow(opening) {
   // `cardLaunched` in js/cards.js.
   cardLaunched(task);
 
-  // Straight to the terminal you just started. Landing on the board instead
-  // means finding the new card and clicking attach, which is two steps to get
-  // where you were already going.
+  // Straight to the terminal you just started.
   if (task && task.supervised) {
     if (launchWhere === "window") {
-      // Its own window, which is where you said to put it. The board does not
-      // attach first: it would open the pane, then detach it a moment later,
-      // and the flicker reads as something going wrong.
+      // Its own window. The board does not attach first, because the pane would flicker.
       popOutTask(task.id);
       return;
     }
@@ -2095,10 +1800,7 @@ async function launchNow(opening) {
   switchView("board");
 }
 
-// The page is a flex column that fills the window, so nothing measures the
-// header any more. What is left is telling the terminal to re-fit, since
-// xterm.js sizes itself in characters and only finds out its box changed if
-// something says so.
+// xterm sizes itself in characters and has to be told that its box changed.
 addEventListener("resize", onTermResize);
 // The header changes height when a badge appears or the nav wraps, neither of
 // which fires a window resize, and both of which change the terminal's box.

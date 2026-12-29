@@ -1,22 +1,5 @@
-// u-026: ON A PHONE A TOAST IS A NUDGE OF THE BELL, NOT A BOX.
-//
-// A toast drew over a large part of the terminal, and on a phone the terminal is the screen. So on a phone the
-// toast is never drawn: `toast` (wrapped in toast-log.js) records the entry as it always did, and this file
-// shakes the bell once. The count on the bell goes up because the entry is in the log, and tapping the bell
-// opens that log, where each entry still lands where the toast's click would have.
-//
-// The same goes for the held message notice (heldline.js): a phone shows the envelope and its count instead of
-// a box in the pane.
-//
-// Two bells exist and only one is ever on screen. The header's own bell is the one while the header is showing.
-// `#phone-bell` is a small fixed badge in the top right corner that takes over whenever the header's bell has no
-// box (the full screen terminal hides the whole header), so the alerts are never out of reach. Nothing here
-// polls: it repaints when the log's badge does, when a held count arrives, and when the body's class or the
-// window's size changes.
-//
-// NOT NUDGED, ON PURPOSE: the hub restart gate's two toasts (js/hubrestart.js). They are built there, not by
-// `toast`, and they carry the pause and resume buttons, which are the only way to act on the restart. They stay
-// as toasts on a phone as well.
+// On a phone a toast is a shake of the bell and not a box, because a box covers the terminal. `toast` (wrapped in
+// toast-log.js) still records the entry, so the bell's count goes up and tapping it opens the log.
 
 // The query is inline because a toast can fire from an earlier script, before a const here has been initialised.
 function phoneToasts() {

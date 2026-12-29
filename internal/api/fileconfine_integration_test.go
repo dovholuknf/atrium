@@ -90,7 +90,6 @@ func (w *confineWorld) confined(t *testing.T, label, raw string, strict bool) {
 
 func esc(p string) string { return url.QueryEscape(p) }
 
-// A REQUEST ON CARD A REACHES NOTHING OF CARD B, B's CHECKOUT, THE CARD ROOT OR A FOLDER NO CARD HOLDS, spelled any way.
 func TestACardReachesNothingOfAnotherCardsByAnySpelling(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with a database")
@@ -132,7 +131,6 @@ func TestACardReachesNothingOfAnotherCardsByAnySpelling(t *testing.T) {
 	}
 }
 
-// A SYMLINK OR A JUNCTION IN THE CARD THAT POINTS AT ANOTHER CARD READS NOTHING THROUGH IT.
 func TestALinkOutOfTheCardReadsNothing(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with a database")
@@ -161,7 +159,6 @@ func TestALinkOutOfTheCardReadsNothing(t *testing.T) {
 	}
 }
 
-// THE CARD'S OWN FILES STILL OPEN, in every spelling that names them.
 func TestACardStillReachesItsOwnFiles(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with a database")
@@ -188,7 +185,6 @@ func TestACardStillReachesItsOwnFiles(t *testing.T) {
 	}
 }
 
-// AN open_paths FOLDER IS OPEN TO EVERY CARD, and only that folder: its sibling and its parent are not.
 func TestOnlyTheOpenPathsFolderOpensBesideTheCard(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with a database")
@@ -209,7 +205,6 @@ func TestOnlyTheOpenPathsFolderOpensBesideTheCard(t *testing.T) {
 	}
 }
 
-// B's OWN CARD STILL READS B's FILES, which is how a link into another card is made.
 func TestAnotherCardsFilesOpenThroughThatCardsOwnId(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with a database")

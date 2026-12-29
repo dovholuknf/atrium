@@ -45,7 +45,7 @@ func (r *hotRig) tickFor(d time.Duration) {
 	}
 }
 
-// HOT WITH NOBODY THERE for ten minutes raises the alert with the process list, read once a minute and no more.
+// Hot with nobody there for ten minutes raises the alert with the process list, read once a minute and no more.
 func TestHotAlertAfterTenMinutesWithNoAgents(t *testing.T) {
 	r := newHotRig(t)
 	r.tickFor(HotFor - 2*Interval)
@@ -63,7 +63,7 @@ func TestHotAlertAfterTenMinutesWithNoAgents(t *testing.T) {
 	}
 }
 
-// AN AGENT MID-TURN is a reason to be hot, and a cool tick clears the alert and starts the window again.
+// An agent mid-turn is a reason to be hot, and a cool tick clears the alert and starts the window again.
 func TestHotAlertNeedsNoAgentsAndRearms(t *testing.T) {
 	r := newHotRig(t)
 	r.agents = 1
@@ -88,7 +88,7 @@ func TestHotAlertNeedsNoAgentsAndRearms(t *testing.T) {
 	}
 }
 
-// AN ENABLED RUNNER THAT DOES NOT RESOLVE is an alert at once. A disabled one is not.
+// An enabled runner that does not resolve is an alert at once. A disabled one is not.
 func TestRunnerMissingAlert(t *testing.T) {
 	clk := &stepClock{now: time.Now()}
 	runners := []Runner{{Kind: "claude", Resolves: true, Enabled: true}, {Kind: "codex", Enabled: true}, {Kind: "pi"}}

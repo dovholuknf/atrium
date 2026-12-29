@@ -36,9 +36,8 @@ func manyCards(t *testing.T, n int) (*Server, []*store.Task) {
 	return New(st), tasks
 }
 
-// A row holding one absolute path sends the path and one token per folder above its file. It took 250 ms on a room
-// with 35 cards, where every token resolved every open root again. The work is counted rather than timed, so a loaded
-// merge room cannot fail it: one ask for the open roots a probe, each root resolved once, none again while fresh.
+// Counts the work rather than timing it, so a loaded merge room cannot fail it: open roots are asked for once a probe
+// and each is resolved once.
 func TestAProbeIsFastOnARoomWithManyCards(t *testing.T) {
 	s, tasks := manyCards(t, 40)
 	p := tasks[5].Worktree + "/internal/api/x.go"

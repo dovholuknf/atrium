@@ -10,12 +10,19 @@ let bad = 0;
 const fail = m => { console.error("FAIL: " + m); bad++; };
 const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(what + ": got " + JSON.stringify(got) + ", want " + JSON.stringify(want)); };
 
+// The clock stands at noon today: before 06:00 a card 30 hours old was last active two days ago, not yesterday.
+const noon = new Date().setHours(12, 0, 0, 0);
+class NoonDate extends Date {
+  constructor(...a) { if (a.length) super(...a); else super(noon); }
+  static now() { return noon; }
+}
+
 const store = {};
-const ctx = vm.createContext({ localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, Date, Map, Set, Array, Object, JSON, Math, isNaN, String, Number, RegExp, parseFloat });
+const ctx = vm.createContext({ localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, Date: NoonDate, Map, Set, Array, Object, JSON, Math, isNaN, String, Number, RegExp, parseFloat });
 vm.runInContext(fs.readFileSync(path.join(WEB, "js", "cardrules.js"), "utf8") + "\nthis.R = { cardListOrder, cardListSections, cardSortMode, cardSortStore, cardGroupingPrefs, cardWriteGrouping, cardGroupModeOf };", ctx);
 const R = ctx.R;
 
-const iso = minsAgo => new Date(Date.now() - minsAgo * 60000).toISOString();
+const iso = minsAgo => new Date(noon - minsAgo * 60000).toISOString();
 const card = (id, over) => Object.assign({ id, display_title: id, status: "needs-input", created_at: iso(500), last_activity_at: iso(100), tags: [],
   worktree: "/home/u/git/github/openziti/" + id, runner: "claude", supervised: true }, over || {});
 const cards = () => [
@@ -55,7 +62,7 @@ R.cardWriteGrouping({ on: false }, "terms");
 same("off is one flat list", R.cardListSections(cards(), R.cardGroupingPrefs("terms")), null);
 same("off reads as off", R.cardGroupModeOf(R.cardGroupingPrefs("terms")), "off");
 
-// ONE IMPLEMENTATION: the desktop strip and the phone both go through the shared functions, and the phone keeps no sort
+// One implementation: the desktop strip and the phone both go through the shared functions, and the phone keeps no sort
 // or grouping of its own.
 const term = fs.readFileSync(path.join(WEB, "js", "terminal-list.js"), "utf8");
 const home = fs.readFileSync(path.join(WEB, "m", "js", "home.js"), "utf8");

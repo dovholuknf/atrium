@@ -1,9 +1,6 @@
-// CARD HOMES ON THE BOARD: the folder a card works in, how big it is, the room's card root, and the Disk panel in room
-// settings. See docs/runtime/card-home-design.md section 7.
-//
-// THE BOARD ONLY SHOWS WHAT THE HUMAN ACTS ON. The rows come from GET /v1/homes on the room the board is looking at, keyed
-// by the card, and are read again no more than once in HOMES_EVERY. The size is the room's last walk, so it carries its
-// age, shown only once it is over an hour old.
+// Card homes: the folder a card works in, how big it is, the room's card root, and the Disk panel in room settings. See
+// docs/runtime/card-home-design.md section 7. The rows come from GET /v1/homes, read at most once in HOMES_EVERY. The
+// size is the room's last walk.
 
 const HOMES_EVERY = 30000;
 const HOME_AGE_SHOWN = 3600;

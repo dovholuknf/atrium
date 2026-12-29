@@ -21,8 +21,8 @@ import (
 
 func TestTheGitKindIsKnown(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	go func() { _ = writeJSON(a, hello{V: Version, Kind: gitKind, Room: "x"}) }()
 	if _, err := hearHello(b, bufio.NewReader(b)); err != nil {
 		t.Fatalf("hearHello refused the git kind: %v", err)
@@ -32,8 +32,8 @@ func TestTheGitKindIsKnown(t *testing.T) {
 // A new hub's refusal of a kind it does not know names git among the ones it does.
 func TestANewHubsRefusalNamesGit(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	go func() { _ = writeJSON(a, hello{V: Version, Kind: "teleport", Room: "x"}) }()
 	var w welcome
 	done := make(chan struct{})
@@ -94,7 +94,7 @@ func newGitFixture(t *testing.T, hubSaysGit, roomSaysGit bool, roomHandler http.
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() { cancel(); hubLn.Close() })
+	t.Cleanup(func() { cancel(); _ = hubLn.Close() })
 	go func() { _ = hub.Serve(ctx, hubLn) }()
 	if roomHandler == nil {
 		roomHandler = http.NotFoundHandler()
@@ -157,7 +157,7 @@ func TestAGitConnectionWithAStaleSessionIsRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		return sayHello(conn, bufio.NewReader(conn), hello{Kind: gitKind, Room: "room-d", Session: session})
 	}
 	for _, s := range []string{"", "not-the-session"} {
@@ -264,7 +264,7 @@ func TestOneConnServeReturnsWhenTheConnectionCloses(t *testing.T) {
 	}}
 	done := make(chan struct{})
 	go func() { _ = srv.Serve(one); close(done) }()
-	a.Close()
+	_ = a.Close()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

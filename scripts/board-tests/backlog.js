@@ -1,8 +1,8 @@
 // backlog: the backlog page, the hub's items and the reports directors left (js/backlog.js).
 //
 // Units: backlogAbsent, backlogRows, backlogSort, backlogPrios, backlogPriority, backlogBar, backlogSearch, backlogShow, backlogGroup, backlogNewItem, backlogKind, backlogScroll, backlogOpen, backlogResult.
-// Until stage B2 only bootClean covered this page. These read it through the hub routes the page calls, answered here
-// from the page's own context so each unit shapes the items it needs, and none reads what another left on the mock.
+// They read it through the hub routes the page calls, answered from the page's own context so each unit shapes its
+// items.
 // `units` is what the harness runs, in suite order. Alone: `node scripts/board-tests/backlog.js`.
 const { slow } = require("../lib/browser.js");
 const { mock } = require("../lib/mock.js");

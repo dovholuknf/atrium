@@ -317,7 +317,7 @@ func newRoomPush(t *testing.T, roomName string) *roomPush {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() { cancel(); hubLn.Close() })
+	t.Cleanup(func() { cancel(); _ = hubLn.Close() })
 	go func() { _ = x.hub.Serve(ctx, hubLn) }()
 	room := &Room{Name: roomName, Dial: plain{addr: hubLn.Addr().String()}, Git: true,
 		T: Timings{Beat: 200 * time.Millisecond, Warm: 1, Backoff: 50 * time.Millisecond}}
@@ -425,10 +425,10 @@ func TestTheOwnersCardIsAskedThroughTheRelay(t *testing.T) {
 	x.proxy.mu.Unlock()
 
 	st, err := x.proxy.GitCards(ctx, "room-e", "s1")
-	if err != nil || st.Status != "needs-input" {
+	if err != nil || st.Status != "needs-input" || st.Closed {
 		t.Fatalf("s1: %+v %v", st, err)
 	}
-	if st, err := x.proxy.GitCards(ctx, "room-e", "s2"); err != nil || st.Status != "done" {
+	if st, err := x.proxy.GitCards(ctx, "room-e", "s2"); err != nil || st.Status != "done" || !st.Closed {
 		t.Fatalf("s2: %+v %v", st, err)
 	}
 	if _, err := x.proxy.GitCards(ctx, "room-e", "culled"); !errors.Is(err, gitsync.ErrCardGone) {

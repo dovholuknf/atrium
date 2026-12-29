@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/land"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
@@ -164,7 +165,7 @@ func (p *Service) mergeLandRoute(w http.ResponseWriter, r *http.Request, st *hub
 		return
 	}
 	p.RecordAudit("", "merge-land", fmt.Sprintf("land %d of %s: main %s..%s, %d requests", n, repo,
-		shortHex(cut.MainBefore), shortHex(cut.Commit), len(ns)))
+		text.ShortSHA(cut.MainBefore), text.ShortSHA(cut.Commit), len(ns)))
 	p.BacklogEvent("merge", map[string]string{"land": strconv.FormatInt(n, 10), "repo": repo})
 	crJSON(w, http.StatusCreated, MergeLandOut{MergeLand: l, OnMain: true})
 }

@@ -29,10 +29,9 @@ func channelAddress(_ string, hash string) string { return `\\.\pipe\atrium-ptyh
 // default would grant SYSTEM and the built-in administrators and is never used (design G2, G6).
 func PipeSDDL() string { return fmt.Sprintf("D:P(A;;GA;;;%s)", userIdentity()) }
 
-// listenChannel makes the pipe. go-winio creates it with FILE_FLAG_FIRST_PIPE_INSTANCE, so nothing can already be
-// squatting the name, with PIPE_REJECT_REMOTE_CLIENTS, and it keeps one instance waiting at all times, so a
-// reconnect never finds none. Overlapped I/O is what makes a full duplex pipe work: a handle without it serialises
-// a blocked ReadFile against a WriteFile (the spike's finding).
+// listenChannel makes the pipe. go-winio creates it with FILE_FLAG_FIRST_PIPE_INSTANCE, so nothing can already hold the
+// name, and PIPE_REJECT_REMOTE_CLIENTS, and keeps one instance waiting for a reconnect. Its overlapped I/O is what lets
+// a read and a write run at the same time.
 func listenChannel(addr string) (net.Listener, error) {
 	return winio.ListenPipe(addr, &winio.PipeConfig{
 		SecurityDescriptor: PipeSDDL(),

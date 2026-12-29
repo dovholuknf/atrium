@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A NEW LAUNCH WITH NO --item GOES ON TO THE POST. The board address is one nothing listens on, so the post is what fails.
+// Nothing listens on the board address, so the post is what fails.
 func TestAtriumLaunchWithNoItemIsPosted(t *testing.T) {
 	err := launchAgent(launchOpts{boardURL: "http://127.0.0.1:1", cwd: t.TempDir()})
 	if err == nil || !strings.Contains(err.Error(), "no daemon answered") {
@@ -22,7 +22,7 @@ func TestAtriumLaunchWithNoItemSaysNothingAboutItems(t *testing.T) {
 	os.Stdout = w
 	_ = launchAgent(launchOpts{boardURL: "http://127.0.0.1:1", cwd: t.TempDir()})
 	os.Stdout = old
-	w.Close()
+	_ = w.Close()
 	out, _ := io.ReadAll(r)
 	if strings.Contains(string(out), "backlog item") {
 		t.Fatalf("out = %q", out)

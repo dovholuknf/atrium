@@ -91,3 +91,56 @@ func TestARoomThatAttachesLaterIsSentTheWorkerPolicy(t *testing.T) {
 		t.Fatalf("off was sent as %v", got)
 	}
 }
+
+func sentView(room *lagRoom) int {
+	n := 0
+	for _, w := range room.writes() {
+		if strings.Contains(w, `"list_view"`) {
+			n++
+		}
+	}
+	return n
+}
+
+// The list's sort and grouping are the hub's: a write from the ALL view (the phone) reaches every room, a write in one
+// room's view reaches the others, a room that attaches later is sent it, and an expression is stored nowhere.
+func TestTheListViewIsOneValueFromTheHubToEveryRoom(t *testing.T) {
+	a, b := &lagRoom{name: "alpha"}, &lagRoom{name: "beta"}
+	front, _, done := two(t, a, b)
+	defer done()
+	p := front.Config.Handler.(*Proxy)
+	st := withLimitsStock(t, p)
+
+	if code := postLimits(t, front.URL, "", `{"list_view":{"atrium.termSort":"started"}}`); code != http.StatusOK {
+		t.Fatalf("the ALL view answered %d", code)
+	}
+	if got := st.m[hubListView]; got != `{"atrium.termSort":"started"}` {
+		t.Fatalf("the hub stored %q", got)
+	}
+	for _, room := range []*lagRoom{a, b} {
+		if got := room.writes(); len(got) != 1 || !strings.Contains(got[0], `"started"`) {
+			t.Errorf("room %s was sent %v", room.name, got)
+		}
+	}
+	// An expression is refused whole and reaches nobody.
+	if code := postLimits(t, front.URL, "", `{"list_view":{"atrium.grouping.terms":{"by":"t => t.id"}}}`); code != http.StatusBadRequest {
+		t.Fatalf("an expression answered %d", code)
+	}
+	if sentView(a) != 1 || st.m[hubListView] != `{"atrium.termSort":"started"}` {
+		t.Fatal("an expression was passed on or stored")
+	}
+	// A write in one room's view (a desktop on that room) goes to that room and the hub passes it to the other.
+	if code := postLimits(t, front.URL, "alpha", `{"list_view":{"atrium.termSort":"0"}}`); code != http.StatusOK {
+		t.Fatalf("answered %d", code)
+	}
+	waitFor(t, 5*time.Second, func() bool { return sentView(b) == 2 })
+	if sentView(a) != 2 || st.m[hubListView] != `{"atrium.termSort":"0"}` {
+		t.Fatalf("the named room got %v and the hub holds %q", a.writes(), st.m[hubListView])
+	}
+	// A room that attaches later is sent what the hub holds.
+	before := sentView(a)
+	p.PushListView("alpha")
+	if sentView(a) != before+1 {
+		t.Fatal("the attaching room was not sent the list view")
+	}
+}

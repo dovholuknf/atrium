@@ -6,17 +6,16 @@ import (
 	"strings"
 )
 
-// A DAILY LIMIT ON WHAT ONE KIND OF ATRIUM TEXT CAUSES. A delivery kind (delivery.go) that costs more than this many
-// turns or tokens in one UTC day is a finding on the Terminals tab. The judgment lives here and in api/turnlimits.go,
-// and never in the usage tab's report, which only says what happened.
+// A daily limit on what one kind of atrium text causes. A delivery kind (delivery.go) that costs more than this many
+// turns or tokens in one UTC day is a finding on the Terminals tab. See api/turnlimits.go.
 
 // SettingTurnCauseLimits is the daemon-wide limit, as JSON:
 //
 //	{"turns": 100, "tokens": 5000000, "kinds": {"say": {"turns": 40}}}
 //
 // turns and tokens apply to every kind. kinds overrides one kind, and an override that leaves a field out keeps the
-// general one. A field of 0 is no limit on that axis. Empty means the default, and `off` means no limit at all.
-// The operator's own typing is never counted: it is not a cause atrium can remove.
+// general one. A field of 0 is no limit on that axis. Empty means the default, and `off` means no limit at all. The
+// operator's own typing is never counted.
 const SettingTurnCauseLimits = "turn_cause_limits"
 
 // The defaults, picked from GET /v1/usage/turns on a live room: over three days its busiest atrium cause (not the

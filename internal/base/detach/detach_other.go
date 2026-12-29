@@ -4,7 +4,6 @@
 package detach
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"syscall"
@@ -19,7 +18,7 @@ func Start(exe string, args []string, log string) (*os.Process, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		cmd.Stdout, cmd.Stderr = f, f
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -27,11 +26,6 @@ func Start(exe string, args []string, log string) (*os.Process, error) {
 		return nil, err
 	}
 	return cmd.Process, nil
-}
-
-// There are no job objects off Windows, so there is nothing to start outside of.
-func StartOutsideJob(string, []string, string) (*os.Process, error) {
-	return nil, errors.New("job objects exist only on Windows")
 }
 
 func InJob(int) (bool, error) { return false, nil }

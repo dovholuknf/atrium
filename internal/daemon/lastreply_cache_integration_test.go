@@ -35,7 +35,7 @@ func TestLastReplyAppendedReplyIncrementalMatchesWhole(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "a.jsonl")
 	now := time.Now()
 	appendTo(t, p, replyLine("1", 10, now), now)
-	replies.ReadLastReply(p)
+	_, _ = replies.ReadLastReply(p)
 	appendTo(t, p, replyLine("2", 20, now)+`{"type":"user"}`+"\n", now.Add(time.Second))
 	got, err := replies.ReadLastReply(p)
 	if err != nil || got.Context != 20 {
@@ -53,8 +53,8 @@ func TestLastReplyShrunkFileReadWhole(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "a.jsonl")
 	now := time.Now()
 	appendTo(t, p, replyLine("1", 10, now)+replyLine("2", 20, now), now)
-	replies.ReadLastReply(p)
-	os.Remove(p)
+	_, _ = replies.ReadLastReply(p)
+	_ = os.Remove(p)
 	appendTo(t, p, replyLine("3", 7, now), now.Add(time.Second))
 	before := replies.Scans.Load()
 	got, err := replies.ReadLastReply(p)
@@ -85,7 +85,7 @@ func TestLastReplyCacheBounded(t *testing.T) {
 	for i := range cycle.LastReplyCap + 20 {
 		p := filepath.Join(dir, fmt.Sprintf("%d.jsonl", i))
 		appendTo(t, p, replyLine("1", 1, now), now)
-		replies.ReadLastReply(p)
+		_, _ = replies.ReadLastReply(p)
 	}
 	replies.Mu.Lock()
 	n := len(replies.M)

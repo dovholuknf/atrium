@@ -1,8 +1,8 @@
-// The turn-end notification rules, RUN against stubs for the board globals.
+// The turn-end notification rules, run against stubs for the board globals.
 //
 // (1) A card's turn that is fully over, with the agent idle, is a ready alert for a card the operator is not on. That
-//     includes an agent-launched card that ended its turn with no question (issue-20674@claude-room-e, 2026-10-13: the tray
-//     stayed empty because `waitingRow` drops those). A card with a child still running is not over.
+//     includes an agent-launched card that ended its turn with no question. A card with a child still running is not
+//     over.
 // (2) A card the operator is typing in or watching never alerts, even in the instant its pane is rebuilt under them.
 const fs = require("fs");
 const path = require("path");

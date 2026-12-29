@@ -1,11 +1,10 @@
-// What the headless browser on this machine looks like, for reading a board unit that passes on one machine and fails on
-// another. Prints the browser, the screen facts a layout or contrast check depends on, and the font Chromium actually
-// uses for each of the board's font stacks (asked of Chromium itself through the DevTools protocol, not guessed from
-// the names). Run by scripts/ci.sh before the board and kept in the run's artifacts as board-env.txt.
+// What the headless browser on this machine looks like, for a board unit that passes on one machine and fails on
+// another. Prints the browser, the screen facts a layout or contrast check depends on, and the font Chromium uses for
+// each of the board's font stacks. scripts/ci.sh runs it and keeps the output as board-env.txt.
 //
 //   node scripts/board-env-probe.js
 //
-// Never fails: a probe that cannot run says so and exits 0, because it must not be the reason a run is red.
+// A probe that cannot run says so and exits 0, so it is never the reason a run is red.
 
 const fs = require("fs");
 const path = require("path");

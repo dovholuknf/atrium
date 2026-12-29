@@ -10,68 +10,21 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Where the directory picker may look.
-//
-// A BOUND EXISTS BECAUSE THE BOARD CAN BE PUBLISHED. A share terminates on this
-// machine, so every request over one presents as `127.0.0.1` and nothing can be
-// decided by source address. Unbounded, `GET /v1/browse` over a share is an
-// unauthenticated recursive directory listing of the whole machine. It
-// enumerates rather than discloses, since nothing reads file contents through
-// it, which is why this is a bound rather than an incident.
-//
-// Everything outside the root set is refused the same way whether or not it
-// exists. The default keeps the picker useful without being the machine:
-//
-//   - the home directory
-//   - every directory a card, fixture, source or harness already names, which
-//     are directories atrium has already been pointed at
-//
-// `SettingBrowseRoots` widens it for anyone whose work is somewhere else. It
-// is a setting rather than a flag because it is a fact about one machine's
-// layout, and it is a list rather than a boolean because "off" would mean the
-// old behaviour and there is no good reason to keep that reachable.
+// Where the directory picker may look. Bounded because a published board's requests all arrive from 127.0.0.1. The
+// default is the home directory and every directory atrium was pointed at. `SettingBrowseRoots` widens it.
 const SettingBrowseRoots = "browse_roots"
 
-// SettingSharedLocation is a second file the daemon writes its address to, for
-// callers running as another account.
-//
-// The per-user location file is unreadable to anybody but the account the
-// daemon runs as, so a script running as the human cannot find the board and
-// ends up with somebody's profile path hardcoded in it. Naming a directory
-// both accounts can reach fixes that. `%WORKTREE_ROOT%\atrium\daemon.json` is
-// the obvious one, since a caller launching against a worktree already has it.
-//
-// Empty means only the per-user file is written, which is right for a machine
-// where the daemon and its callers are the same person.
-//
-// It lives in this package rather than beside `whereami.go` because the
-// settings endpoint is here and the daemon already imports this. See
-// `daemon.sharedLocation`, which reads it.
+// SettingSharedLocation is a second file the daemon writes its address to, for callers running as another account.
+// Empty means only the per-user file. See `daemon.sharedLocation`.
 const SettingSharedLocation = "shared_location"
 
-// SettingShellCommand names the shell a pane opens, and empty means the one
-// `internal/shellpick` finds.
-//
-// HERE FOR THE SAME REASON `SettingSharedLocation` is: the settings endpoint
-// is in this package and the daemon already imports it. It lived in
-// `daemon/shell.go` beside the code that reads it, which is the tidier place
-// and is why it never reached the settings surface. It was documented,
-// carried by the config export, and settable only by editing the database.
-//
-// That mattered more than an ordinary gap, because this setting was the
-// WORKAROUND for a shell that always came up as cmd. The escape hatch was
-// unreachable by exactly the person who needed it.
+// SettingShellCommand names the shell a pane opens. Empty means the one `internal/shellpick` finds.
 const SettingShellCommand = "shell_command"
 
 // SettingLoginCommand is stored on the room it logs in, and empty means the board's default ssh line.
 const SettingLoginCommand = "login_command"
 
-// browseRootsFor is the allowed set, resolved.
-//
-// Resolved rather than compared as text, because the whole point of the check
-// below is that a symlink is not a string. A root that cannot be resolved is
-// dropped: a configured path that does not exist is not a permission to
-// anything.
+// browseRootsFor is the allowed set, resolved through symlinks. A root that cannot be resolved is dropped.
 func (s *Server) browseRootsFor() []string {
 	return resolveRoots(s.browseRootsRaw())
 }
@@ -86,15 +39,8 @@ type rootsShown struct {
 // How long the settings answer may show a resolved set before resolving again.
 const rootsShownFor = 30 * time.Second
 
-// browseRootsShown is the resolved set for DISPLAY, in the settings answer.
-//
-// Resolving is one `EvalSymlinks` per root, and by default there is a root per
-// worktree, so a machine with 160 of them spent over 100ms of every settings
-// read on a list only the settings dialog shows. The unresolved list is cheap,
-// so it is built each time and is the key: a new card, fixture or saved root
-// shows at once. Only a symlink moved under an existing root waits out the
-// window. `/v1/browse` never reads this and resolves fresh, because there the
-// set is a permission.
+// browseRootsShown is the resolved set for display. Cached by the unresolved list, since resolving 160 worktrees took
+// 100ms. `/v1/browse` resolves fresh, because there the set is a permission.
 func (s *Server) browseRootsShown() []string {
 	raw := s.browseRootsRaw()
 	key := strings.Join(raw, "\n")
@@ -125,15 +71,8 @@ func (s *Server) browseRootsRaw() []string {
 		if home, err := os.UserHomeDir(); err == nil {
 			raw = append(raw, home)
 		}
-		// EVERY DIRECTORY ATRIUM HAS ALREADY BEEN POINTED AT, and that is four
-		// kinds of row rather than one.
-		//
-		// The picker is opened from four fields: the launch form, a source, a
-		// fixture and a harness. Taking only task worktrees looked right and
-		// broke three of the four: a fixture whose directory is outside home
-		// could not browse to its own directory, and the board's `browseTo`
-		// catches the refusal and silently drops back to the root list, so it
-		// reads as the picker forgetting where it was.
+		// Every directory atrium was pointed at. The picker is opened from the launch form, a source, a fixture and a
+		// harness.
 		if tasks, err := s.st.List(); err == nil {
 			for _, t := range tasks {
 				raw = append(raw, filepath.FromSlash(t.Worktree))
@@ -199,12 +138,8 @@ func eqPath(a, b string) bool {
 	return safepath.Same(a, b)
 }
 
-// insideARoot reports whether a path is inside any allowed root, and returns
-// the resolved path when it is.
-//
-// One answer for outside, missing and unreadable, which is the same posture
-// every other path endpoint here takes: a refusal that distinguishes them is an
-// oracle for what is on the machine.
+// insideARoot reports whether a path is inside any allowed root, and its resolved path. One answer for outside, missing
+// and unreadable.
 func insideARoot(roots []string, path string) (string, bool) {
 	for _, root := range roots {
 		if real, err := safepath.Contained(root, path); err == nil {
@@ -214,11 +149,7 @@ func insideARoot(roots []string, path string) (string, bool) {
 	return "", false
 }
 
-// browseRootEntries is what the picker shows when nothing is open yet.
-//
-// The allowed roots themselves, rather than the machine's drives. On a machine
-// where the roots are the home directory and three worktrees, that is a better
-// starting list than `C: D:` anyway: it is where the work is.
+// browseRootEntries is what the picker shows when nothing is open yet: the allowed roots.
 func browseRootEntries(roots []string) []browseEntry {
 	out := make([]browseEntry, 0, len(roots))
 	for _, r := range roots {

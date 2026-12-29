@@ -40,6 +40,13 @@ func TestRedKnownPassesOnlyAKnownFailure(t *testing.T) {
 	if RedKnown("--- FAIL: TestRealSessionsKeepTheirText (2s)\n--- FAIL: TestOther (0s)\n", known) {
 		t.Fatal("an unknown failure beside a known one passed")
 	}
+	red := "--- FAIL: TestRealSessionsKeepTheirText (2s)\nFAIL\n"
+	if !RedKnown(red+"FAILED go test (tags integration) ./internal/daemon\n", known) {
+		t.Fatal("the go test step of a known failure is red")
+	}
+	if RedKnown(red+"panic: test timed out after 10m0s\nFAILED go test ./internal/daemon\n", known) {
+		t.Fatal("a test timeout beside a known failure passed")
+	}
 	if RedKnown("FAILED node scripts/x.js\n", known) {
 		t.Fatal("a red with no test named passed")
 	}

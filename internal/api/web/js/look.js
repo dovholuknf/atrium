@@ -1,10 +1,5 @@
-// ── the look page ───────────────────────────────────────
-//
-// One settings page for how a card looks, the one place for themes and colours. Nothing here is a draft: a choice is applied as it is made, and the
-// preview at the top shows whatever is being edited.
-//
-// Where each choice lives: a theme override for a repo is the daemon's card colours, for a card it is the card's own
-// theme, and the default is the card colours default. A FONT is taste and stays in this browser (js/terminal-links.js).
+// The look page: one settings page for how a card looks. A choice is applied as it is made, and the preview at the top
+// shows what is being edited.
 
 let lookFocus = { kind: "default", key: "" };
 let lookTry = "";

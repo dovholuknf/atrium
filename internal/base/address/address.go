@@ -7,10 +7,8 @@ import (
 
 // How a session names a card on another room. See docs/fabric/cross-room-say-design.md.
 //
-// `name` and `@name` stay in the sender's own room. `name@room` and
-// `@name@room` reach `name` on `room`, split on the LAST `@` so a handle that
-// holds one still parses when the room is given. `room~id` is the aggregate
-// board's tagged id and means `id@room`.
+// `name` and `@name` stay in the sender's own room. `name@room` and `@name@room` reach `name` on `room`, split on the
+// last `@` so a handle that holds one still parses. `room~id` is the aggregate board's tagged id and means `id@room`.
 
 // SplitAddress pulls a room off an address. An empty room is the sender's own.
 // It refuses an address with an empty name or an empty room part, because a

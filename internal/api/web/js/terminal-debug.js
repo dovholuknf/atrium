@@ -1,145 +1,3 @@
-// ── temporary: who moved the viewport ───────────────────
-//
-// TEMPORARY AND MEANT TO BE DELETED. Three fixes have been aimed at a terminal
-// that jumps to the bottom and the operator has watched all three fail, which
-// means the mechanism is not the one being guessed at.
-//
-// Guessing stops here. xterm fires an event every time the viewport moves, so
-// what is recorded is WHAT ATRIUM DID MOST RECENTLY, and the two are printed
-// together. That turns "it jumped" into "it jumped 4ms after output arrived",
-// which names the cause instead of narrowing the field.
-//
-// Quiet unless asked for, because this fires on every line of output from
-// every runner:
-//
-//     localStorage.atriumScroll = "1"   in the console, then reload
-let lastScrollAct = "none", lastScrollActAt = 0;
-function noteScrollAct(what) {
-  lastScrollAct = what;
-  lastScrollActAt = Date.now();
-}
-function scrollDebugOn() {
-  try { return localStorage.getItem("atriumScroll") === "1"; } catch (e) { return false; }
-}
-function watchScroll(t) {
-  if (!scrollDebugOn() || !t || !t.onScroll) return;
-  // TEN FRAMES IS CHROME'S DEFAULT and it cut the stack one frame short of the
-  // answer, twice. The chain into a scroll is public API, then core, then
-  // BufferService, then three emitters, so the caller is always further down
-  // than the default allows.
-  try { Error.stackTraceLimit = 60; } catch (e) {}
-  // THE BUFFER moving, which happens BEFORE the element follows. The frames
-  // here are the ones that matter: they name whatever inside xterm decided to
-  // scroll, which the element's own setter cannot say because by then the
-  // decision has already been made.
-  t.onScroll(y => {
-    const b = t.buffer.active;
-    console.debug("[atrium] viewport ->", y,
-      "| baseY", b.baseY, "| fromBottom", b.baseY - y,
-      "| after", lastScrollAct, (Date.now() - lastScrollActAt) + "ms",
-      "\n  " + callerFrames(14));
-  });
-  watchViewportElement();
-}
-
-// TELLING JAVASCRIPT APART FROM THE BROWSER.
-//
-// Every probe so far watched JavaScript, and every one came back empty:
-// nothing calls a scroll function, and both of xterm's `scrollToBottom` paths
-// are gated on `scrollOnUserInput`, which is off. That leaves the possibility
-// no JS instrument can see, which is the browser moving `scrollTop` itself
-// when an element is focused.
-//
-// So the element's own `scrollTop` setter is wrapped. A write through
-// JavaScript goes through it and gets a stack. A write by the browser does
-// NOT, and shows up only as a scroll event with no preceding setter call. Those
-// two need completely different fixes, and this is the only way to tell them
-// apart from inside the page.
-// The call stack as one line, minus this file's own frames.
-//
-// `console.trace` writes a collapsed group, and a collapsed group is not in the
-// text somebody copies out of a console, which is why four rounds of asking for
-// a stack produced none.
-function callerFrames(n) {
-  const raw = (new Error().stack || "").split("\n").slice(2);
-  return raw
-    .filter(l => !/callerFrames|watchViewportElement/.test(l))
-    // The emitter plumbing is noise and it is DEEP: xterm forwards a scroll
-    // through three nested emitters, so the frames that name the cause sit
-    // below all of them and a short stack shows only the forwarding.
-    .filter(l => !/EventEmitter\.fire/.test(l))
-    .slice(0, n)
-    .map(l => l.trim())
-    .join("\n  ");
-}
-
-function watchViewportElement() {
-  const vp = term && term.element && term.element.querySelector(".xterm-viewport");
-  if (!vp) {
-    console.debug("[atrium] no .xterm-viewport to watch");
-    return;
-  }
-  const proto = Object.getPrototypeOf(vp);
-  const desc = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop") ||
-    Object.getOwnPropertyDescriptor(proto, "scrollTop");
-  if (!desc || !desc.set) {
-    console.debug("[atrium] cannot wrap scrollTop on this browser");
-    return;
-  }
-  let lastSetAt = 0;
-  Object.defineProperty(vp, "scrollTop", {
-    configurable: true,
-    get() { return desc.get.call(this); },
-    set(v) {
-      lastSetAt = Date.now();
-      // The frames INLINE rather than through `console.trace`, which files them
-      // in a collapsed group that never survives being copied out of a console.
-      console.debug("[atrium] JS set scrollTop ->", v, "| was", desc.get.call(this),
-        "\n  " + callerFrames(4));
-      desc.set.call(this, v);
-    }
-  });
-
-  vp.addEventListener("scroll", () => {
-    const sinceSet = Date.now() - lastSetAt;
-    const max = vp.scrollHeight - vp.clientHeight;
-    const top = desc.get.call(vp);
-    console.debug("[atrium] scrolled to", top, "of", max,
-      "| bottom?", max - top <= 4,
-      "| by", sinceSet < 50 ? "JAVASCRIPT" : "THE BROWSER",
-      "| after", lastScrollAct, (Date.now() - lastScrollActAt) + "ms");
-  }, true);
-
-  // The textarea, because the pin is meant to stop it being somewhere that
-  // needs scrolling to. If this reports anything other than the top left, the
-  // pin did not take and that is the whole answer.
-  const ta = term.element.querySelector(".xterm-helper-textarea");
-  if (ta) {
-    const cs = getComputedStyle(ta);
-    console.debug("[atrium] helper textarea at", cs.top, cs.left,
-      "| inline", ta.style.top, ta.style.left);
-    ta.addEventListener("focus", () => {
-      const cs2 = getComputedStyle(ta);
-      console.debug("[atrium] TEXTAREA FOCUSED | at", cs2.top, cs2.left,
-        "| scrollTop", desc.get.call(vp), "of", vp.scrollHeight - vp.clientHeight);
-    }, true);
-    ta.addEventListener("blur", () => {
-      console.debug("[atrium] TEXTAREA BLURRED | scrollTop", desc.get.call(vp));
-    }, true);
-  } else {
-    console.debug("[atrium] no helper textarea found");
-  }
-
-  // Anything else in the pane that takes focus. `document` rather than the
-  // pane, so a focus landing outside it is visible too: that is what happens
-  // when the find box or the console takes it.
-  document.addEventListener("focusin", e => {
-    const t = e.target;
-    console.debug("[atrium] focusin ->", t && (t.className || t.nodeName),
-      "| scrollTop", desc.get.call(vp));
-  }, true);
-}
-
 function holdScrollAt(fromBottom) {
   holdFrom = fromBottom;
   holdUntil = Date.now() + holdScrollFor;
@@ -160,18 +18,12 @@ function holdScrollAt(fromBottom) {
   tick();
 }
 
-// A deliberate scroll ends the hold. Whatever the operator does with the wheel
-// or the scrollbar wins immediately over a position atrium is preserving on
-// their behalf.
+// A deliberate scroll ends the hold.
 function releaseScrollHold() { holdUntil = 0; }
 
 function sendSignal(s) { send({ t: "signal", s }); }
 
-// Asks the attached runner to quit.
-//
-// The keystrokes are the runner's own, set on its harness, because there is no
-// common answer: a shell takes `exit`, claude takes control-d twice, ollama and
-// codex take it once. Sending the wrong one leaves it running.
+// Asks the attached runner to quit, with the keystrokes set on its harness, because runners do not agree on them.
 async function exitTermNow(t) {
   if (!await confirmUser(`ask ${t.display_title} to exit?`,
     "Sends whatever this runner is configured to quit on, then waits. " +
@@ -183,19 +35,10 @@ async function exitTermNow(t) {
   toast("asked to exit", t.display_title);
 }
 
-// Restarts THIS session in place: the runner exits and the same conversation
-// starts again on the same card. It is exit-then-relaunch, done by the daemon
-// as one move so the card, its history and its resume id never move. See
-// RestartRunner in internal/daemon/restart_session.go.
-//
-// The expectation is armed BEFORE the POST, because the socket closes partway
-// through the daemon's stop-then-start and its `runner exited` reason would
-// otherwise read as a plain exit and tear the pane down. With the arm set,
-// `onclose` waits the card out and reattaches when it comes back. See
-// `sessionRestartComing`. The POST resolves only after the relaunch, so a
-// refusal is cleared here rather than left to expire on its own.
-// `full` takes a lean card's lean tags off before the restart, so it comes back
-// with the operator's whole setup. See isLeanCard in js/card-menu.js.
+// Restarts this session in place, by the daemon. See RestartRunner in internal/daemon/restart_session.go. The
+// expectation is armed before the POST, because the socket closes partway through and would read as a plain exit. See
+// `sessionRestartComing`. The POST answers after the relaunch, so a refusal is cleared here. `full` takes a lean card's
+// lean tags off first. See isLeanCard in js/card-menu.js.
 function restartTerm(full) {
   if (!termTask) return;
   return oneAtATime("launch:" + bareId(termTask.id), () => restartTermNow(termTask, full));
@@ -241,6 +84,13 @@ async function restartTermNow(t, full) {
   if (typeof refresh === "function") refresh();
 }
 
+// Nothing attached: the header's card controls (copy name, agent / shell, review, files, full screen and the rest) have no
+// card to act on, so css/terminal.css hides them under `.nothing`. `paintTermTitle` clears it when a card attaches.
+function termNothing(on) {
+  const pane = document.getElementById("term-pane");
+  if (pane) pane.classList.toggle("nothing", !!on);
+}
+
 // The runner is gone. Keeps the scrollback, drops every claim that it is live.
 function markTermDead() {
   const pane = document.getElementById("term-pane");
@@ -257,11 +107,8 @@ function markTermDead() {
          >${copyIcon()}</button>${esc(bareId(termTask.id))}</span>` : "");
   document.getElementById("term-perm").hidden = true;
 
-  // Asking a dead terminal to exit, or detaching from it, are both nonsense.
-  // Replaced with the one thing left to do: clear it away. Kept rather than
-  // cleared automatically, because the scrollback holds the exit and the
-  // resume id, and taking that off screen the instant it appears is worse than
-  // a pane you have to dismiss.
+  // A dead terminal can only be cleared away. Not cleared by itself, because the scrollback holds the exit and the
+  // resume id.
   const bar = document.querySelector(".term-bar");
   if (bar) {
     bar.querySelectorAll("button").forEach(b => {
@@ -275,34 +122,20 @@ function markTermDead() {
       close.dataset.tip = termOnly()
         ? "close this window. its card and history stay on the board"
         : "clear this away. its card and history stay on the board";
-      // Through the same two routes as the countdown. A user gesture does not
-      // rescue `window.close()`: what the browser checks is whether a script
-      // opened this window, not whether somebody clicked.
+      // Through the same two routes as the countdown, because a click does not let a script close a window it did not
+      // open.
       close.onclick = () => termOnly() ? closeThisWindow(close) : forgetTerm();
       bar.appendChild(close);
     }
   }
-  // A popped-out window has nothing else in it, so an exited runner leaves a
-  // window showing one dead terminal and no way to anything. It closes itself.
-  //
-  // Not instantly. The scrollback holds the exit and, for claude, the resume
-  // id, which is the one thing worth reading off a session that has ended, and
-  // a window that vanishes the moment a runner quits takes that with it. Long
-  // enough to see it and to press cancel by moving the pointer there.
-  //
-  // `window.close` works because the board opened this window. A tab the
-  // operator opened by hand is not script-closable, which is why this offers
-  // rather than assumes: the countdown is a button that says what it is about
-  // to do, so nothing is silently relying on it.
+  // A popped-out window closes itself after its runner exits. Not at once, because the scrollback holds the exit and
+  // the resume id. The countdown is a button, because the browser may refuse to close a tab the operator opened.
   if (termOnly()) offerSoloClose();
   // Its card is dead now, so the board and the session list have to agree.
   refresh();
 }
 
 // The seconds before a popped-out window closes itself after its runner exits.
-//
-// Short. The window is empty and you are looking straight at it, so the wait
-// is the cost and the button is the escape hatch, not the countdown.
 const soloCloseAfter = 2;
 function offerSoloClose() {
   const bar = document.querySelector(".term-bar");
@@ -326,21 +159,8 @@ function offerSoloClose() {
   };
 }
 
-// Closes a popped-out window, by whichever of the two routes works.
-//
-// BOTH ARE TRIED because neither is reliable alone, and the failure mode of
-// each is silence. `window.close()` is refused unless the browser agrees this
-// script opened this window, and a window opened from a pasted URL never
-// qualifies. The board closing it through the handle `window.open` returned
-// always qualifies, and needs a board to be open.
-//
-// The broadcast goes FIRST, because it is the one that works in the case that
-// was failing, and a successful close makes everything after it moot.
-//
-// If both miss, the countdown is replaced by a button that says so. A window
-// that announced it was closing and then sat there is worse than one that
-// never offered, because it reads as the whole feature being broken rather
-// than as this browser refusing this one call.
+// Closes a popped-out window. `window.close()` is refused unless a script opened the window, and the board's own handle
+// needs a board open, so both are tried, the board first. If both miss, a button says so.
 function closeThisWindow(btn) {
   if (soloBus && soloID) soloBus.postMessage({ type: "solo-close", task: soloID });
   try { window.close(); } catch (e) {}
@@ -397,6 +217,7 @@ function clearTermPane(switching) {
   }
   paintPaneBg(null);
   document.getElementById("t-title").textContent = "nothing attached";
+  termNothing(true);
   document.getElementById("t-title").classList.remove("as-alias", "can-alias");
   document.getElementById("t-chips").innerHTML = "";  clearTermScreen(document.getElementById("t-screen"));
   document.getElementById("term-perm").hidden = true;
@@ -430,9 +251,7 @@ async function renderTermPerm() {
   host.style.cssText = wear ? wear.style : "";
   host.classList.toggle("worn", !!wear);
   if (!termTask) { renderHeldTiles(host); return; }
-  // The queue the refresh pass holds (js/cards.js), read again on every
-  // `permission` event. It used to be fetched here a moment after the pass
-  // fetched the same list.
+  // The queue the refresh pass holds (js/cards.js), read again on every `permission` event.
   const mine = permsLocal.filter(p => p.task_id === termTask.id);
   if (!mine.length) { host.hidden = true; host.innerHTML = ""; return; }
   const p = mine[0];
@@ -456,7 +275,8 @@ function renderHeldTiles(host) {
   const cards = termOnly() ? [] : cardList();
   const held = permsLocal.map(p => ({ p, t: cards.find(c => c.id === p.task_id) })).filter(h => h.t && termJoined(h.t));
   const title = document.getElementById("t-title");
-  if (!held.length) { host.hidden = true; host.innerHTML = ""; if (title) title.textContent = "nothing attached"; return; }
+  if (!held.length) { host.hidden = true; host.innerHTML = ""; if (title) title.textContent = "nothing attached"; termNothing(true); return; }
+  termNothing(false);
   if (title) title.textContent = held[0].t.display_title || held[0].t.id;
   host.classList.add("tiles");
   host.hidden = false;
@@ -479,9 +299,8 @@ function renderHeldTiles(host) {
     </div></div>`).join("");
 }
 
-// EVERY CARD HELD ON A PERMISSION, over the Terminals tab, on any room and whether or not atrium holds its terminal.
-// A request already drawn in the pane (the attached card's banner, or a held tile) is left out. The panel is in flow so
-// it never covers the terminal bar, and a request not seen before opens it again.
+// Every card held on a permission, over the Terminals tab, on any room. A request already drawn in the pane is left
+// out. The panel is in flow, so it never covers the terminal bar, and a new request opens it again.
 const HELD_SHUT_KEY = "atrium.heldShut";
 const heldSeen = new Set();
 const heldOpen = new Set();

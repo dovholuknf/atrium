@@ -106,8 +106,7 @@ type Config struct {
 }
 
 func NewPRRunner(st *store.Store, publish func(string), c Config) *PRRunner {
-	var r *PRRunner
-	r = &PRRunner{
+	r := &PRRunner{
 		st: st, publish: publish, fork: c.Fork, now: func() time.Time { return time.Now().UTC() },
 		baseEnv:      os.Environ,
 		userSettings: c.UserSettings,
@@ -502,7 +501,7 @@ func (pr *prRun) logf(format string, a ...any) {
 		return
 	}
 	_, werr := f.WriteString(line)
-	f.Close()
+	_ = f.Close()
 	if werr == nil {
 		pr.r.publish(pr.id)
 	}
@@ -522,7 +521,9 @@ func (pr *prRun) saveReview() {
 	if _, err := os.Stat(pr.dir); err != nil {
 		return
 	}
-	os.WriteFile(filepath.Join(pr.dir, "review.json"), b, 0o600)
+	if err := os.WriteFile(filepath.Join(pr.dir, "review.json"), b, 0o600); err != nil {
+		pr.logf("review.json not saved: %v", err)
+	}
 }
 
 // write puts a file in the run folder, unless the run was stopped, so a late
@@ -754,7 +755,7 @@ func (pr *prRun) rename(head string) error {
 	// An abort between the rename and the row update deleted the old name, which
 	// was already gone. The folder it meant is this one.
 	if pr.ctx.Err() != nil {
-		os.RemoveAll(to)
+		_ = os.RemoveAll(to)
 		return errStopped
 	}
 	return nil
@@ -975,7 +976,9 @@ func (pr *prRun) call(step, label, dir string, args []string, prompt string) (*R
 		if json.Unmarshal(t, &x) == nil {
 			rec = &x
 		}
-		pr.write(rel+"/out.json", t)
+		if err := pr.write(rel+"/out.json", t); err != nil {
+			pr.logf("%s not saved: %v", rel+"/out.json", err)
+		}
 	}
 	fr := prForkRec{Label: label}
 	var cost float64

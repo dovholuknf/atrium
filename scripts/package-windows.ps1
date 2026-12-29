@@ -3,21 +3,10 @@
 #   bash scripts/release.sh v0.4.1              # first: the binaries and archives
 #   pwsh scripts/package-windows.ps1 v0.4.1     # then: the .msi
 #
-# Separate from release.sh for the same reason package-linux.sh and
-# package-macos.sh are: release.sh needs only a Go toolchain and is what you run
-# to check a build compiles everywhere, and this needs the WiX toolset, which is
-# a .NET tool. Unlike the .pkg this CAN be built anywhere .NET runs, so it is not
-# gated to Windows, but it is written and tested on Windows because that is where
-# the MSI is installed.
+# It needs the WiX toolset, a .NET tool, and builds anywhere .NET runs.
 #
-# ALL THE LOGIC IS HERE and the workflow only checks out and calls it, per the
-# convention every script in this directory follows.
-#
-# WHAT IT DOES NOT DO: sign. An unsigned MSI installs with a SmartScreen warning
-# and Chocolatey will not accept it. Signing needs a code signing certificate,
-# which belongs to a person and not to a repository. Set ATRIUM_SIGN_THUMBPRINT
-# to a certificate in the machine store to sign, and leave it empty for the
-# unsigned artefact. What signing needs is listed at the end.
+# It signs only when ATRIUM_SIGN_THUMBPRINT names a certificate in the machine store. An unsigned MSI installs with a
+# SmartScreen warning, and Chocolatey will not accept it. What signing needs is listed at the end.
 
 param(
     [string] $Version
@@ -31,14 +20,8 @@ if (-not $Version) {
     $Version = (& "$PSScriptRoot/version.ps1")
 }
 
-# THE NUMERIC MSI VERSION, and why it is not the tag. Windows Installer stores
-# ProductVersion as up to four integers and compares them numerically, so it
-# rejects a leading v and ignores anything after a prerelease dash. `v0.4.1`
-# becomes `0.4.1` and `v0.5.0-rc1` becomes `0.5.0`. The tag keeps its v because
-# that is what the release URL contains; the MSI carries the number it can sort.
-#
-# `dev` has no number, so a dev build is stamped 0.0.0. It is not a version
-# anybody upgrades between, which is exactly what that says.
+# The numeric MSI version. Windows Installer stores ProductVersion as up to four integers, so `v0.4.1` becomes `0.4.1`
+# and `v0.5.0-rc1` becomes `0.5.0`. A dev build is stamped 0.0.0.
 $msiVersion = $Version -replace '^v', ''
 $msiVersion = ($msiVersion -split '-')[0]
 if ($msiVersion -notmatch '^[0-9]+(\.[0-9]+){1,3}$') {
@@ -62,12 +45,7 @@ if (-not (Test-Path -LiteralPath $binary)) {
     throw "no windows/amd64 binary at $binary. run scripts/release.sh $Version first."
 }
 
-# FINDING WiX, in the order that respects what is already on the machine, the same
-# order package-linux.sh uses for nfpm. A copy on PATH is somebody's choice. Then
-# a copy under build.claude/bin, which is where this repository's tools go and is
-# gitignored. Otherwise it is installed there with `dotnet tool`, pinned rather
-# than @latest: a packaging tool that changes under you between two releases
-# produces two differently-shaped installers from one source.
+# WiX from PATH, then from build.claude/bin, else installed there with `dotnet tool` at a pinned version.
 $wixVersion = '5.0.2'
 $toolPath = Join-Path $here 'build.claude/bin'
 $wix = (Get-Command wix -CommandType Application -ErrorAction SilentlyContinue |
@@ -99,16 +77,13 @@ if ($thumbprint) {
 }
 Write-Host ""
 
-# ANY .msi ALREADY HERE IS SWEPT AWAY FIRST, for the reason the other packagers
-# spell out: a run that fails halfway leaves a partial file behind, and the next
-# run hashes whatever it finds and puts that into the release.
+# Any .msi already here is swept away first, because a run that failed halfway leaves a partial file that would be
+# hashed.
 Remove-Item -LiteralPath (Join-Path $out '*.msi') -Force -ErrorAction SilentlyContinue
 
 $msi = Join-Path $out "atrium_${Version}_windows_amd64.msi"
 
-# WiX reads $(Version), $(BinDir), $(ScriptsDir) and $(DocDir) from these -d
-# definitions. BinDir and ScriptsDir are absolute so the build does not depend on
-# where it was invoked from.
+# BinDir and ScriptsDir are absolute so the build does not depend on where it was invoked from.
 & $wix build 'packaging/windows/atrium.wxs' `
     -arch x64 `
     -d "Version=$msiVersion" `
@@ -119,9 +94,7 @@ $msi = Join-Path $out "atrium_${Version}_windows_amd64.msi"
 if ($LASTEXITCODE -ne 0) { throw "wix build failed." }
 
 if ($thumbprint) {
-    # signtool is in the Windows SDK. Resolved from PATH, and its absence is a
-    # clear failure rather than a silently unsigned MSI, because asking to sign
-    # and getting an unsigned file is the worst of both.
+    # signtool is in the Windows SDK, resolved from PATH. Its absence is a failure and not an unsigned MSI.
     $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source
     if (-not $signtool) {
         throw "ATRIUM_SIGN_THUMBPRINT is set but signtool.exe is not on PATH (install the Windows SDK)."
@@ -134,12 +107,8 @@ if ($thumbprint) {
 Write-Host "  $(Split-Path -Leaf $msi)"
 Write-Host ""
 
-# ONE CHECKSUM FILE, REWRITTEN FROM WHAT IS ACTUALLY PRESENT, and it covers every
-# artefact type so this can run in any order alongside the Linux and macOS
-# packagers without dropping their .deb, .rpm or .pkg. The format is the lowercase
-# `hash  name` that GNU sha256sum writes and that publish-release.sh reads back
-# with `sha256sum -c`, so the file this writes on Windows verifies the same as the
-# one the bash scripts write elsewhere.
+# One checksum file, rewritten from what is present, and it covers every artefact type. The format is the lowercase
+# `hash  name` that publish-release.sh reads back with `sha256sum -c`.
 $lines =
     Get-ChildItem -LiteralPath $out -File |
     Where-Object { $_.Extension -in '.zip', '.gz', '.deb', '.rpm', '.pkg', '.msi' } |
@@ -148,11 +117,7 @@ $lines =
         $h = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower()
         "$h  $($_.Name)"
     }
-# LF LINE ENDINGS, NOT CRLF, and this is not cosmetic. `sha256sum -c` reads each
-# line whole, so a trailing carriage return from a Windows-style newline becomes
-# part of the filename and every check fails with "FAILED open or read". WriteAllText
-# with an explicit \n join and a BOM-free UTF-8 keeps the file the exact shape the
-# bash scripts produce.
+# LF line endings, because `sha256sum -c` takes a trailing carriage return as part of the filename.
 [System.IO.File]::WriteAllText(
     (Join-Path (Resolve-Path $out).Path 'checksums.txt'),
     (($lines -join "`n") + "`n"),

@@ -1,19 +1,18 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"time"
 )
 
-// roomLimits is the limit readings the room kept between two times, for the usage
-// tab's first paint and its past pages. New readings arrive on the telemetry the
-// board already gets.
+// roomLimits is the limit readings the room kept between two times, for the usage tab.
 func (s *Server) roomLimits(w http.ResponseWriter, r *http.Request) {
 	since := time.Now().UTC().Add(-8 * time.Hour)
 	if v := r.URL.Query().Get("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, `{"error":"since is not an RFC 3339 time"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("since is not an RFC 3339 time"))
 			return
 		}
 		since = t
@@ -22,7 +21,7 @@ func (s *Server) roomLimits(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("until"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, `{"error":"until is not an RFC 3339 time"}`, http.StatusBadRequest)
+			writeErr(w, http.StatusBadRequest, errors.New("until is not an RFC 3339 time"))
 			return
 		}
 		until = t

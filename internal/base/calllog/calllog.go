@@ -91,7 +91,7 @@ func (l *Log) Close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.f != nil {
-		l.f.Close()
+		_ = l.f.Close()
 		l.f = nil
 	}
 }
@@ -114,13 +114,13 @@ func (l *Log) write(v Line) {
 		}
 		fi, err := f.Stat()
 		if err != nil {
-			f.Close()
+			_ = f.Close()
 			return
 		}
 		l.f, l.size = f, fi.Size()
 	}
 	if l.size >= l.max {
-		l.f.Close()
+		_ = l.f.Close()
 		l.f = nil
 		_ = os.Remove(l.path + ".1")
 		_ = os.Rename(l.path, l.path+".1")
@@ -134,7 +134,7 @@ func (l *Log) write(v Line) {
 	n, err := l.f.Write(b)
 	l.size += int64(n)
 	if err != nil {
-		l.f.Close()
+		_ = l.f.Close()
 		l.f = nil
 	}
 }

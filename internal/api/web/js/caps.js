@@ -1,8 +1,5 @@
-// The capabilities view: a room-by-capability matrix, drawn from the hub's `/_hub/capabilities`. Hub only.
-//
-// The hub keeps the newest result of every probe and this file decides nothing. A cell is pass, fail, unknown or
-// running. A failure on a capability marked optional, or not expected on that room, is shown neutral ("n/a") and counts
-// as green for its group, so a group of only pass and n/a starts collapsed to one summary row. Any other group starts open.
+// The capabilities view: a room-by-capability matrix from the hub's `/_hub/capabilities`. Hub only. A failure on an
+// optional capability, or one not expected on that room, is "n/a" and counts as green for its group.
 
 const caps = { data: null, loading: false, open: {}, kind: "", result: "", find: "", picked: null, timer: 0, rerunNote: "" };
 

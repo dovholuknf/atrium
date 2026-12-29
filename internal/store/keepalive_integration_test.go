@@ -14,7 +14,7 @@ func TestKeepaliveTokensSinceCountsOnlyTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	mid := time.Date(2026, 9, 29, 0, 0, 0, 0, time.Local)
 	add := func(at time.Time, cost float64) {
 		if err := st.AddKeepaliveRefresh(&KeepaliveRefresh{TaskID: "x", At: at, Outcome: "warmed",

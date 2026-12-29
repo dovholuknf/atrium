@@ -184,7 +184,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get(pageWatchParam) {
 	case "js":
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-		io.WriteString(w, pageWatchScript)
+		_, _ = io.WriteString(w, pageWatchScript)
 		return
 	case "sse":
 		s.serveFileWatch(w, r, filepath.Clean(real))
@@ -199,7 +199,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, errors.New("cannot read that"))
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	ext := strings.ToLower(filepath.Ext(real))
 	if ct := mime.TypeByExtension(ext); ct != "" {
 		w.Header().Set("Content-Type", ct)
@@ -213,7 +213,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		pageMarkdown(w, b, prefix, filepath.Base(real), task.ID, filepath.ToSlash(want), s.previewLive(r), s.previewsOn(r), s.markupOn(r))
 		return
 	}
-	if kind := PageKind(ext); prefix != "" && kind != "" && kind != "md" && s.previewsOn(r) && pageWantsBar(r) {
+	if kind := PageKind(ext); prefix != "" && kind != "" && kind != "md" && (kind == "html" || s.previewsOn(r)) && pageWantsBar(r) {
 		var text []byte
 		if kind == "text" {
 			if text, err = io.ReadAll(io.LimitReader(f, pageTextCap+1)); err != nil {
@@ -225,7 +225,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		if folder {
 			rel = path.Join(strings.TrimSuffix(rel, "/"), filepath.Base(real))
 		}
-		pagePreview(w, r, kind, text, prefix, filepath.Base(real), task.ID, rel, folder, s.previewLive(r), s.markupOn(r))
+		pagePreview(w, r, kind, text, prefix, filepath.Base(real), task.ID, rel, folder, s.previewLive(r), s.previewsOn(r), s.markupOn(r))
 		return
 	}
 	if prefix != "" && (ext == ".html" || ext == ".htm" || ext == ".css") && fi.Size() <= 16<<20 {

@@ -47,7 +47,7 @@ func newPreviewRig(t *testing.T) *previewRig {
 		if err != nil {
 			return
 		}
-		defer c.CloseNow()
+		defer func() { _ = c.CloseNow() }()
 		typ, b, err := c.Read(r.Context())
 		if err != nil {
 			return
@@ -159,7 +159,7 @@ func TestPreviewCarriesAWebsocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	if err := c.Write(ctx, websocket.MessageText, []byte("hi")); err != nil {
 		t.Fatal(err)
 	}

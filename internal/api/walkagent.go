@@ -99,10 +99,8 @@ func walkStr(m map[string]any, k string) string {
 	return strings.TrimSpace(v)
 }
 
-// walkMerge folds the agent's lines into a saved walk and reports how many comments and replies were new. A line
-// is a new comment ({file, line, text, scope?, summary?}) or a reply ({reply: <comment id>, text, who?: "reviewer"}).
-// The nth {reply: "whole", text} answers the nth question of the whole-walk thread. An id is a hash of the line's
-// content, so reading the file again adds nothing, and an id in `gone` is a comment the walker deleted.
+// walkMerge folds the agent's lines into a saved walk and reports how many comments and replies were new. An id is a
+// hash of the line, so reading the file again adds nothing, and one in `gone` stays deleted.
 func walkMerge(state map[string]any, lines [][]byte, head string) int {
 	comments, _ := state["comments"].([]any)
 	gone, _ := state["gone"].([]any)
@@ -221,7 +219,7 @@ func (s *Server) walkAgentSync(w http.ResponseWriter, r *http.Request) {
 	var lines [][]byte
 	if task.Worktree != "" {
 		if f, err := os.Open(filepath.Join(filepath.FromSlash(task.Worktree), filepath.FromSlash(walkAgentFile))); err == nil {
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			sc := bufio.NewScanner(http.MaxBytesReader(w, f, maxWalkStateBytes))
 			sc.Buffer(nil, 1<<16)
 			for sc.Scan() {

@@ -8,11 +8,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// findProviderCheckout is where host/org/repo lives under a provider root, with the case as written tried first and
-// then each of org and repo matched case-insensitively against what is on disk. A forge compares names without case,
-// so a pasted link's O/R is the checkout at o/r, and on a case-sensitive disk the path has to be the folder's own
-// spelling, not the link's and not a lowered one. It returns "" when nothing there is a checkout. An exact spelling
-// wins, and when two folders differ only by case the first in name order wins, so the answer is stable.
+// findProviderCheckout is where host/org/repo lives under a provider root, or "". The exact spelling wins, then a
+// case-insensitive match in name order, since a forge ignores case and a disk may not.
 func findProviderCheckout(root, org, repo string) string {
 	return findProviderCheckoutIn(root, org, repo, os.ReadDir, isCheckout)
 }

@@ -1,12 +1,6 @@
-// Push-to-talk: record while held, then the card's room turns the clip into text with its own whisper-server.
-//
-// LOCAL ONLY. The clip goes to `POST /v1/tasks/{id}/dictate` on the card's room and nowhere else: no browser speech
-// engine, no hosted API. The room answers 503 when it has no whisper-server set.
-//
-// WAV, not webm. MediaRecorder gives webm or mp4, which whisper-server cannot read without ffmpeg, so the browser
-// decodes the recording and sends 16 kHz mono 16-bit PCM, which is what whisper wants anyway.
-//
-// Shared by the board (js/dictate.js, the desk key and mic) and the composer (m/js/compose.js, the phone mic).
+// Push-to-talk: record while held, then the card's room turns the clip into text with its own whisper-server. The clip
+// goes to `POST /v1/tasks/{id}/dictate` and nowhere else. 503 when the room has none set. WAV and not webm, because
+// whisper-server cannot read webm without ffmpeg.
 (function () {
   "use strict";
 

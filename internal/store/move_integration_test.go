@@ -44,9 +44,13 @@ func TestAnAckDropsOneQueuedMessageAndARepeatIsHarmless(t *testing.T) {
 	t.Parallel()
 	s := openTestStore(t)
 	c := mustRegister(t, s, "old")
-	s.Freeze(c.ID, "m1", time.Hour)
+	if _, err := s.Freeze(c.ID, "m1", time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	a, _ := s.QueueMessage(c.ID, "one")
-	s.QueueMessage(c.ID, "two")
+	if _, err := s.QueueMessage(c.ID, "two"); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 2; i++ {
 		if err := s.AckFrozen(c.ID, a.ID); err != nil {
 			t.Fatal(err)
@@ -77,8 +81,12 @@ func TestAnExpiredLeaseUndoesTheFreezeAndRefusesMovedTo(t *testing.T) {
 	t.Parallel()
 	s := openTestStore(t)
 	c := mustRegister(t, s, "old")
-	s.Freeze(c.ID, "m1", time.Millisecond)
-	s.QueueMessage(c.ID, "held")
+	if _, err := s.Freeze(c.ID, "m1", time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.QueueMessage(c.ID, "held"); err != nil {
+		t.Fatal(err)
+	}
 	moveOn(t, s, time.Minute)
 	if err := s.SetMovedTo(c.ID, "m1", "b~new"); !errors.Is(err, ErrLeaseExpired) {
 		t.Fatalf("moved_to after the lease: %v", err)
@@ -96,7 +104,9 @@ func TestMovedToRefusesTheSelfUndoAndTheReplay(t *testing.T) {
 	t.Parallel()
 	s := openTestStore(t)
 	c := mustRegister(t, s, "old")
-	s.Freeze(c.ID, "m1", time.Hour)
+	if _, err := s.Freeze(c.ID, "m1", time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.SetMovedTo(c.ID, "m1", "b~new"); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +116,9 @@ func TestMovedToRefusesTheSelfUndoAndTheReplay(t *testing.T) {
 	if err := s.SetMovedTo(c.ID, "m1", "b~other"); !errors.Is(err, ErrMoved) {
 		t.Fatalf("a different target: %v", err)
 	}
-	s.RenewFreeze(c.ID, "m1", time.Nanosecond)
+	if err := s.RenewFreeze(c.ID, "m1", time.Nanosecond); err != nil {
+		t.Fatal(err)
+	}
 	if undone, _ := s.ExpireFreeze(c.ID, time.Now().Add(time.Minute)); undone {
 		t.Fatal("a card that moved undid itself")
 	}
@@ -139,9 +151,15 @@ func TestAMovedCardKeepsItsHandle(t *testing.T) {
 	t.Parallel()
 	s := openTestStore(t)
 	c := mustRegister(t, s, "keeper")
-	s.Freeze(c.ID, "m1", time.Hour)
-	s.SetMovedTo(c.ID, "m1", "b~new")
-	s.Unfreeze(c.ID, "m1", false)
+	if _, err := s.Freeze(c.ID, "m1", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMovedTo(c.ID, "m1", "b~new"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Unfreeze(c.ID, "m1", false); err != nil {
+		t.Fatal(err)
+	}
 	if !s.MovedHandleHeld(c.WireName) {
 		t.Fatal("the handle is not held")
 	}

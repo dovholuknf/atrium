@@ -19,22 +19,22 @@ func TestRingBufferKeepsTheTail(t *testing.T) {
 	t.Parallel()
 	r := newRing(16, testCols)
 
-	r.Write([]byte("hello"))
+	_, _ = r.Write([]byte("hello"))
 	if got := string(r.Snapshot()); got != "hello" {
 		t.Fatalf("short write: %q", got)
 	}
 
 	// Wrapping keeps the most recent bytes, in order, from the first line
 	// boundary it can safely start at.
-	r.Write([]byte("0123\n456789abcdef"))
+	_, _ = r.Write([]byte("0123\n456789abcdef"))
 	if got := string(r.Snapshot()); got != "456789abcdef" {
 		t.Fatalf("after wrap: %q", got)
 	}
 
 	r2 := newRing(8, testCols)
-	r2.Write([]byte("aaaa"))
-	r2.Write([]byte("bb\nbb"))
-	r2.Write([]byte("cc"))
+	_, _ = r2.Write([]byte("aaaa"))
+	_, _ = r2.Write([]byte("bb\nbb"))
+	_, _ = r2.Write([]byte("cc"))
 	// Eight bytes are held, `abb\nbbcc`, and the safe place to start reading
 	// them is after the line ending.
 	if got := string(r2.Snapshot()); got != "bbcc" {
@@ -47,8 +47,8 @@ func TestRingBufferKeepsTheTail(t *testing.T) {
 func TestRingBufferHandlesOversizedWrite(t *testing.T) {
 	t.Parallel()
 	r := newRing(8, testCols)
-	r.Write(bytes.Repeat([]byte("x"), 20))
-	r.Write([]byte("\nEND"))
+	_, _ = r.Write(bytes.Repeat([]byte("x"), 20))
+	_, _ = r.Write([]byte("\nEND"))
 	got := string(r.Snapshot())
 	if !strings.HasSuffix(got, "END") {
 		t.Fatalf("lost the end of the stream: %q", got)
@@ -67,9 +67,9 @@ func TestRingBufferHandlesOversizedWrite(t *testing.T) {
 func TestASnapshotNeverStartsInsideAnEscapeSequence(t *testing.T) {
 	t.Parallel()
 	r := newRing(16, testCols)
-	r.Write([]byte("first line\n"))
+	_, _ = r.Write([]byte("first line\n"))
 	// Lands so that the retained bytes begin part way through the escape.
-	r.Write([]byte("\x1b[2;34Hdone\n"))
+	_, _ = r.Write([]byte("\x1b[2;34Hdone\n"))
 	got := r.Snapshot()
 	if bytes.ContainsAny(got, "\x1b") {
 		// Only reachable if a whole sequence survived, which is fine.
@@ -86,8 +86,8 @@ func TestASnapshotNeverStartsInsideAnEscapeSequence(t *testing.T) {
 func TestASnapshotNeverStartsInsideARune(t *testing.T) {
 	t.Parallel()
 	r := newRing(24, testCols)
-	r.Write([]byte("one\n"))
-	r.Write([]byte("héllo wörld ünicode\n"))
+	_, _ = r.Write([]byte("one\n"))
+	_, _ = r.Write([]byte("héllo wörld ünicode\n"))
 	got := r.Snapshot()
 	if !utf8.Valid(got) {
 		t.Fatalf("snapshot is not valid utf-8, so it starts inside a rune: %q", got)
@@ -100,7 +100,7 @@ func TestASnapshotNeverStartsInsideARune(t *testing.T) {
 func TestOutputWithNoLineBoundaryIsNotShippedHalfway(t *testing.T) {
 	t.Parallel()
 	r := newRing(8, testCols)
-	r.Write([]byte("\x1b[1;1Hprogress bar with no newline anywhere"))
+	_, _ = r.Write([]byte("\x1b[1;1Hprogress bar with no newline anywhere"))
 	if got := r.Snapshot(); len(got) != 0 {
 		t.Fatalf("shipped a fragment with no safe start: %q", got)
 	}
@@ -110,7 +110,7 @@ func TestTailReturnsTheEndOfAWrappedRing(t *testing.T) {
 	t.Parallel()
 	r := newRing(64, testCols)
 	for i := 0; i < 40; i++ {
-		r.Write([]byte("line of output\n"))
+		_, _ = r.Write([]byte("line of output\n"))
 	}
 	got := r.Tail(20)
 	if len(got) > 20 {
@@ -130,8 +130,8 @@ func TestTailReturnsTheEndOfAWrappedRing(t *testing.T) {
 func TestTailNeverReachesPastWhatIsRetained(t *testing.T) {
 	t.Parallel()
 	r := newRing(32, testCols)
-	r.Write([]byte("this line is overwritten by what follows it\n"))
-	r.Write([]byte("the newest output\n"))
+	_, _ = r.Write([]byte("this line is overwritten by what follows it\n"))
+	_, _ = r.Write([]byte("the newest output\n"))
 
 	got := r.Tail(1 << 20)
 	if len(got) > 32 {
@@ -152,7 +152,7 @@ func TestTailNeverReachesPastWhatIsRetained(t *testing.T) {
 func TestTailOfALightlyUsedRingReturnsEverything(t *testing.T) {
 	t.Parallel()
 	r := newRing(1<<20, testCols)
-	r.Write([]byte("only a little output\n"))
+	_, _ = r.Write([]byte("only a little output\n"))
 	if got := string(r.Tail(64 << 10)); got != "only a little output\n" {
 		t.Fatalf("got %q", got)
 	}
@@ -181,7 +181,7 @@ func TestReadingTheTailDoesNotCopyTheWholeRing(t *testing.T) {
 	// The case in the report is a runner that lived all day.
 	big := newRing(8<<20, testCols)
 	for big.retained() < big.max {
-		big.Write([]byte(content))
+		_, _ = big.Write([]byte(content))
 	}
 
 	// What the fix removed: the old call, measured, so the number below means
@@ -229,7 +229,7 @@ func TestReadingTheTailDoesNotCopyTheWholeRing(t *testing.T) {
 func TestOutputComposedAtAnotherWidthComesBackLabelled(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 80)
-	r.Write([]byte("an hour of narrow output\n"))
+	_, _ = r.Write([]byte("an hour of narrow output\n"))
 
 	got, widths, _ := r.Replay()
 	if string(got) != "an hour of narrow output\n" {
@@ -249,7 +249,7 @@ func TestOutputComposedAtAnotherWidthComesBackLabelled(t *testing.T) {
 func TestAResizeWithNoOutputAfterItStillReplaysWhatCameBefore(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 80)
-	r.Write([]byte("an hour of narrow output\n"))
+	_, _ = r.Write([]byte("an hour of narrow output\n"))
 	r.SetWidth(200)
 
 	got, widths, _ := r.Replay()
@@ -266,7 +266,7 @@ func TestAResizeWithNoOutputAfterItStillReplaysWhatCameBefore(t *testing.T) {
 func TestOutputComposedAtThisWidthIsReplayedWhole(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 80)
-	r.Write([]byte("an hour of narrow output\n"))
+	_, _ = r.Write([]byte("an hour of narrow output\n"))
 
 	got, widths, _ := r.Replay()
 	if string(got) != "an hour of narrow output\n" {
@@ -288,9 +288,9 @@ func TestOutputComposedAtThisWidthIsReplayedWhole(t *testing.T) {
 func TestBothSidesOfAResizeComeBack(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 80)
-	r.Write([]byte("narrow, drawn before the drag\n"))
+	_, _ = r.Write([]byte("narrow, drawn before the drag\n"))
 	r.SetWidth(200)
-	r.Write([]byte("wide, drawn after it\n"))
+	_, _ = r.Write([]byte("wide, drawn after it\n"))
 
 	got, widths, _ := r.Replay()
 	if !strings.Contains(string(got), "narrow, drawn before the drag") {
@@ -315,11 +315,11 @@ func TestBothSidesOfAResizeComeBack(t *testing.T) {
 func TestAWidthComingBackKeepsEveryStretch(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 80)
-	r.Write([]byte("first narrow stretch\n"))
+	_, _ = r.Write([]byte("first narrow stretch\n"))
 	r.SetWidth(200)
-	r.Write([]byte("a wide stretch nobody can read at eighty\n"))
+	_, _ = r.Write([]byte("a wide stretch nobody can read at eighty\n"))
 	r.SetWidth(80)
-	r.Write([]byte("second narrow stretch\n"))
+	_, _ = r.Write([]byte("second narrow stretch\n"))
 
 	got, widths, _ := r.Replay()
 	for _, want := range []string{"first narrow stretch", "a wide stretch", "second narrow stretch"} {
@@ -338,9 +338,9 @@ func TestAWidthComingBackKeepsEveryStretch(t *testing.T) {
 func TestAgreeingOnTheSizeAgainDoesNotSplitTheRun(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 80)
-	r.Write([]byte("before\n"))
+	_, _ = r.Write([]byte("before\n"))
 	r.SetWidth(80)
-	r.Write([]byte("after\n"))
+	_, _ = r.Write([]byte("after\n"))
 
 	got, widths, _ := r.Replay()
 	if string(got) != "before\nafter\n" {
@@ -361,7 +361,7 @@ func TestAgreeingOnTheSizeAgainDoesNotSplitTheRun(t *testing.T) {
 func TestAWidthNothingWasWrittenAtIsNotAMark(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 200)
-	r.Write([]byte("an hour of two hundred column output\n"))
+	_, _ = r.Write([]byte("an hour of two hundred column output\n"))
 	// A narrow window opens and closes without the runner saying anything.
 	r.SetWidth(80)
 	r.SetWidth(200)
@@ -380,7 +380,7 @@ func TestAWidthNothingWasWrittenAtIsNotAMark(t *testing.T) {
 func TestRepeatedEmptyWidthChangesKeepTheRun(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 200)
-	r.Write([]byte("kept\n"))
+	_, _ = r.Write([]byte("kept\n"))
 	for i := 0; i < 5; i++ {
 		r.SetWidth(80)
 		r.SetWidth(120)
@@ -401,9 +401,9 @@ func TestRepeatedEmptyWidthChangesKeepTheRun(t *testing.T) {
 func TestAWidthThatWasWrittenAtIsStillAMark(t *testing.T) {
 	t.Parallel()
 	r := newRing(1024, 200)
-	r.Write([]byte("wide\n"))
+	_, _ = r.Write([]byte("wide\n"))
 	r.SetWidth(80)
-	r.Write([]byte("narrow\n"))
+	_, _ = r.Write([]byte("narrow\n"))
 	r.SetWidth(200)
 
 	got, widths, _ := r.Replay()
@@ -422,7 +422,7 @@ func TestWidthMarksDoNotGrowWithTheSession(t *testing.T) {
 	r := newRing(32, 80)
 	for i := 0; i < 500; i++ {
 		r.SetWidth(80 + i%7)
-		r.Write([]byte("some output for this width\n"))
+		_, _ = r.Write([]byte("some output for this width\n"))
 	}
 	r.mu.Lock()
 	marks := len(r.marks)
@@ -441,7 +441,7 @@ func TestTheWidthOfTheOldestRetainedByteIsKept(t *testing.T) {
 	r.SetWidth(200)
 	// Enough to wrap several times over, all of it at two hundred columns.
 	for i := 0; i < 10; i++ {
-		r.Write([]byte("wide output\n"))
+		_, _ = r.Write([]byte("wide output\n"))
 	}
 	if got := r.CurrentWidth(); got != 200 {
 		t.Fatalf("current width is %d, not the one in force", got)
@@ -465,7 +465,7 @@ func TestGrowingTheBufferKeepsEverythingInIt(t *testing.T) {
 	r := newRing(64, 80)
 	// Past its size, so it has wrapped and the oldest byte is mid-slice.
 	for i := 0; i < 20; i++ {
-		r.Write([]byte("some output\n"))
+		_, _ = r.Write([]byte("some output\n"))
 	}
 	before, _, wrappedBefore := r.Replay()
 	if !wrappedBefore {
@@ -480,7 +480,7 @@ func TestGrowingTheBufferKeepsEverythingInIt(t *testing.T) {
 	}
 	// And it goes on holding more than it used to.
 	for i := 0; i < 20; i++ {
-		r.Write([]byte("more output\n"))
+		_, _ = r.Write([]byte("more output\n"))
 	}
 	grown, _, wrappedAfter := r.Replay()
 	if len(grown) <= len(before) {
@@ -500,7 +500,7 @@ func TestGrowingTheBufferKeepsEverythingInIt(t *testing.T) {
 func TestShrinkingTheBufferIsRefused(t *testing.T) {
 	t.Parallel()
 	r := newRing(4096, 80)
-	r.Write([]byte("output that must not be dropped by a settings change\n"))
+	_, _ = r.Write([]byte("output that must not be dropped by a settings change\n"))
 	r.Grow(16)
 	got, _, _ := r.Replay()
 	if !strings.Contains(string(got), "must not be dropped") {
@@ -518,7 +518,7 @@ func TestSubscribeAfterExitClosesImmediately(t *testing.T) {
 		watchers: map[chan []byte]struct{}{},
 		done:     make(chan struct{}),
 	}
-	r.buf.Write([]byte("some earlier output"))
+	_, _ = r.buf.Write([]byte("some earlier output"))
 	close(r.done)
 
 	backlog, _, _, _, ch := r.subscribe()
@@ -580,11 +580,11 @@ func TestWriteGivesUpOnAWriterThatMakesNoProgress(t *testing.T) {
 func TestAnInPlaceRunReplaysAsItsLastFrameOnly(t *testing.T) {
 	t.Parallel()
 	r := newRing(4096, 80)
-	r.Write([]byte("the work before it\n"))
+	_, _ = r.Write([]byte("the work before it\n"))
 	for i := 0; i < 50; i++ {
 		fmt.Fprintf(r, "\r\x1b[2KForging… %ds ctx %d", i, 1000+i)
 	}
-	r.Write([]byte("\ndone\n"))
+	_, _ = r.Write([]byte("\ndone\n"))
 
 	// THROUGH THE COLLAPSE, NOT THROUGH `Replay`. The ring hands back what the
 	// runner wrote and collapsing is the flattener's pre-filter, applied where
@@ -642,7 +642,7 @@ func TestCompletedLinesAreNeverCollapsed(t *testing.T) {
 func TestASingleRedrawIsLeftAlone(t *testing.T) {
 	t.Parallel()
 	r := newRing(4096, 80)
-	r.Write([]byte("password: \rpassword: ****\n"))
+	_, _ = r.Write([]byte("password: \rpassword: ****\n"))
 
 	got, _, _ := r.Replay()
 	if string(got) != "password: \rpassword: ****\n" {

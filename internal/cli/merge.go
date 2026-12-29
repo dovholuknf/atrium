@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/hubstore"
 )
@@ -81,15 +82,8 @@ func mergeAsk(w io.Writer, board, repo, branch string) error {
 		fmt.Fprintf(w, "request %d already merges %s, and is %s\n", m.N, m.Branch, m.State)
 		return nil
 	}
-	fmt.Fprintf(w, "queued %s at %s as request %d. atrium merge show %d\n", m.Branch, shortSHA(m.SHA), m.N, m.N)
+	fmt.Fprintf(w, "queued %s at %s as request %d. atrium merge show %d\n", m.Branch, text.ShortSHA(m.SHA), m.N, m.N)
 	return nil
-}
-
-func shortSHA(s string) string {
-	if len(s) > 7 {
-		return s[:7]
-	}
-	return s
 }
 
 // mergeHere is the repository, branch and sha of the worktree at dir. The repository is the one its hub remote names,
@@ -173,7 +167,7 @@ func mergeRow(m hubstore.MergeRequest) string {
 	what := ""
 	switch m.State {
 	case hubstore.MergeLanded:
-		what = shortSHA(m.Landed)
+		what = text.ShortSHA(m.Landed)
 	case hubstore.MergeRed:
 		what = strings.Join(m.Failing, ", ")
 	case hubstore.MergeTesting:
@@ -204,7 +198,7 @@ func mergeShowCmd(board *string) *cobra.Command {
 				return err
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "#%d %s  %s at %s  [%s]\n", m.N, m.Repo, m.Branch, shortSHA(m.SHA), m.State)
+			fmt.Fprintf(w, "#%d %s  %s at %s  [%s]\n", m.N, m.Repo, m.Branch, text.ShortSHA(m.SHA), m.State)
 			fmt.Fprintf(w, "asked by %s@%s", orDefault(m.Requester, "?"), orDefault(m.RequesterRoom, "?"))
 			if m.Launcher != "" {
 				fmt.Fprintf(w, ", launched by %s@%s", m.Launcher, m.LauncherRoom)
@@ -324,14 +318,14 @@ func mergeLandCmd(board *string) *cobra.Command {
 					fmt.Fprintln(w, "nothing has landed since the last land")
 				}
 				for _, m := range info.Unlanded {
-					fmt.Fprintf(w, "#%d %s %s\n", m.N, m.Branch, shortSHA(m.Landed))
+					fmt.Fprintf(w, "#%d %s %s\n", m.N, m.Branch, text.ShortSHA(m.Landed))
 				}
 				for _, l := range info.Lands {
 					where := "on main"
 					if !l.OnMain {
 						where = "no longer on main"
 					}
-					fmt.Fprintf(w, "land %d %s, %d requests, %s\n", l.N, shortSHA(l.Commit), len(l.Requests), where)
+					fmt.Fprintf(w, "land %d %s, %d requests, %s\n", l.N, text.ShortSHA(l.Commit), len(l.Requests), where)
 				}
 				return nil
 			}
@@ -340,7 +334,7 @@ func mergeLandCmd(board *string) *cobra.Command {
 				return err
 			}
 			fmt.Fprintf(w, "land %d: the hub's main is %s now, %d requests. claude/main is where it was\n", l.N,
-				shortSHA(l.Commit), len(l.Requests))
+				text.ShortSHA(l.Commit), len(l.Requests))
 			return nil
 		},
 	}

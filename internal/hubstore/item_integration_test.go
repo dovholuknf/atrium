@@ -40,7 +40,7 @@ func TestPutItemReplayOfTheSameRevisionAndStateIsANoOp(t *testing.T) {
 // A STALE PUSH NEVER MOVES AN ITEM BACK. Pushes can arrive out of order after an outage.
 func TestPutItemKeepsTheHighestRevision(t *testing.T) {
 	s := open(t)
-	s.PutItem(anItem(3, ItemStateFinished))
+	_, _, _ = s.PutItem(anItem(3, ItemStateFinished))
 	got, applied, err := s.PutItem(anItem(2, ItemStateBlocked))
 	if err != nil || applied {
 		t.Fatalf("stale: applied=%v err=%v", applied, err)
@@ -71,8 +71,8 @@ func TestItemsFilterByOwnerAndState(t *testing.T) {
 	a := anItem(1, ItemStateBlocked)
 	b := anItem(1, ItemStateFinished)
 	b.ID, b.OwnerKind, b.Owner = "it-2", OwnerHuman, ""
-	s.PutItem(a)
-	s.PutItem(b)
+	_, _, _ = s.PutItem(a)
+	_, _, _ = s.PutItem(b)
 	if got, _ := s.Items(ItemQuery{OwnerKind: OwnerHuman}); len(got) != 1 || got[0].ID != "it-2" {
 		t.Fatalf("human: %+v", got)
 	}
@@ -121,12 +121,12 @@ func TestItemHolderResolvesARoleAtTheTime(t *testing.T) {
 	if _, _, ok, _ := s.ItemHolder(it); ok {
 		t.Fatal("nobody holds director yet")
 	}
-	s.RoleSet(RoleDirector, "room-e", "c7", "operator")
+	_, _, _ = s.RoleSet(RoleDirector, "room-e", "c7", "operator")
 	room, card, ok, err := s.ItemHolder(it)
 	if err != nil || !ok || room != "room-e" || card != "c7" {
 		t.Fatalf("holder: %q %q %v %v", room, card, ok, err)
 	}
-	s.RoleSet(RoleDirector, "room-d", "c8", "operator")
+	_, _, _ = s.RoleSet(RoleDirector, "room-d", "c8", "operator")
 	if room, card, _, _ = s.ItemHolder(it); room != "room-d" || card != "c8" {
 		t.Fatalf("the holder changed: %q %q", room, card)
 	}
@@ -134,12 +134,12 @@ func TestItemHolderResolvesARoleAtTheTime(t *testing.T) {
 
 // THE MIGRATION IS A NEW ONE AT THE END, and reopening a store with it recorded changes nothing.
 func TestItemMigrationIsLastAndIdempotent(t *testing.T) {
-	last := migrations[len(migrations)-24]
-	if last.name != "0022_work_backfill" || migrations[len(migrations)-27].name != "0019_room_ssh" {
+	last := migrations[len(migrations)-28]
+	if last.name != "0022_work_backfill" || migrations[len(migrations)-31].name != "0019_room_ssh" {
 		t.Fatalf("the item migration is not where it was: %q", last.name)
 	}
 	s := open(t)
-	s.PutItem(anItem(1, ItemStateRunning))
+	_, _, _ = s.PutItem(anItem(1, ItemStateRunning))
 	if err := s.migrate(); err != nil {
 		t.Fatal(err)
 	}

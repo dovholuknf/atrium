@@ -6,18 +6,12 @@
   font-family: 'JetBrains Mono Bundled'; font-weight: 700; font-style: normal; font-display: swap;
   src: url("/vendor/fonts/JetBrainsMono-Bold.woff2") format("woff2");
 }
-  /* Terminal: the layout, the session list with its mini and off modes, the rail, the grip, the tabs, the
-     bar, the pane, `#t-screen`, the find bar, the paste box, and the permission banner that appears while a
-     session is attached.
-
-     Load order is tokens, chrome, cards, sharing, notify, files, rows, terminal, dialogs, phone, themes, and
-     this file's position in it is load bearing. Several rules here override `.card` rules from cards.css at
-     the same specificity and win only by coming later, so this file has to stay after cards.css. */
+  /* The terminal view: the layout, the session list and its modes, the rail, the grip, the bar, the pane,
+     `#t-screen`, the find bar, the paste box and the permission banner. Load order is tokens, chrome, cards,
+     sharing, notify, files, rows, terminal, dialogs, phone, themes. */
   /* The terminal wants room. A cramped terminal is worse than no terminal, because output reflows and stops
      matching what the runner drew. */
-  /* `min-width: 0` on both is load bearing. A flex item defaults to min-content width and xterm sizes its own
-     element, so without it the terminal pushes the pane wider than the window and the toolbar falls off the
-     right edge. */
+  /* `min-width: 0` on both, or xterm's own width pushes the pane wider than the window. */
   /* Fills whatever is left below the header. `--shell` is set from the real header height on load and on
      resize, so the terminal reaches the bottom of the window at any zoom or bar wrap. */
   .term-layout {
@@ -27,22 +21,14 @@
        overlap that keeps coming back. */
     overflow: hidden;
   }
-  /* The width is dragged rather than given. 260px is right for `atrium:main` and wrong for a worktree three
-     orgs deep, and the person who knows which is on screen is the one looking at it.
-     Kept in localStorage rather than on the daemon, because it is a fact about this screen and a width synced
-     from a 32in monitor is wrong on a laptop. */
-  /* No `gap`. It spaced every child of the strip equally, which is the wrong unit: the distance between a
-     heading and its own first row is not the distance between two unrelated repos. `.tnest` carries a
-     `padding-bottom` instead, so the space falls where a group ends. */
+  /* The width is dragged. Kept in localStorage, because it is a fact about this screen. */
+  /* No `gap`: `.tnest` carries a `padding-bottom`, so the space falls where a group ends. */
   /* A column of two boxes: the controls tray on top, in flow, and `.termscroll` under it, which is the one
      that scrolls. The list itself does not scroll, so nothing can pass under the tray. */
   .term-list {
     flex: 0 0 var(--termw, 260px); display: flex; flex-direction: column;
     min-height: 0; overflow: hidden; padding-top: 8px;
-    /* Its own surface, so the page's grid does not show through. `body::before` lays a 60px grid over the
-       whole page at a third opacity, which is texture behind the board and a defect behind a list: it draws
-       bands across the strip that line up with nothing in it. Wall to wall cards hid it. Group headings leave
-       gaps, and gaps are where it came through. */
+    /* Its own surface, so the page's grid does not show through between the rows. */
     background: var(--shell-0); border-radius: var(--r-md);
   }
   /* Over the list's top rather than in it: `renderTermList` rewrites the list, and the search box would lose focus. */
@@ -87,18 +73,13 @@
      dashed, rather than wrapping in after them as a seventh pill. */
   .seg.trayseg .groupplus { grid-column: 1 / -1; border-style: dashed; }
 
-  /* The phone switcher and its wrapper. On a desktop neither exists as far as
-     the layout is concerned: the trigger is hidden, and `.termbody` is
-     `display: contents`, so the head and the cards it wraps sit in the list
-     exactly as they did before the wrapper was added. The phone stylesheet
-     turns both on. */
+  /* The phone switcher and its wrapper. On a desktop `.termbody` is `display: contents`, so the layout does not see
+     it. */
   .termdrop { display: none; }
   .termbody { display: contents; }
 
   /* The drag handle. A handle you can see is not a handle you can hit, and a 2px target is one you miss. */
-  /* Six pixels of track. The line inside it is 2px and the rest was dead space either side that read as a gap
-     between the list and the terminal rather than as something to grab. The `::before` below widens the hit
-     area instead, so it is easy to catch without looking wide. */
+  /* Six pixels of track with a 2px line. The `::before` below widens the hit area. */
   .term-grip {
     flex: 0 0 6px; align-self: stretch; position: relative; cursor: col-resize;
     background: none; border: 0; padding: 0; border-radius: 0;
@@ -107,12 +88,8 @@
   .term-grip::before {
     content: ""; position: absolute; inset: 0 -4px; z-index: 1;
   }
-  /* In the attached terminal's colours, since it sits against that terminal. `--term-line` and
-     `--term-thumb-hi` are set on the layout by `paintPaneBg` and fall back to the board's own when nothing is
+  /* In the attached terminal's colours, set on the layout by `paintPaneBg`, or the board's own when nothing is
      attached. */
-  /* No transition: the colour changes on hover at once. Cutting the fade did not fix the flicker on hovering
-     this handle, which is how the search moved to the compositor and ended at `will-change` on `#t-screen`.
-     It stays cut because a 140ms fade on a 2px line is decoration nobody asked for. */
   .term-grip::after {
     content: ""; position: absolute; inset: 8px 2px;
     background: var(--term-line, var(--stroke-dim)); border-radius: 2px;
@@ -127,26 +104,14 @@
   /* Collapsed: the mark, eight characters, and the colour of the left edge. The edge is what carries "this
      one wants you", so the mode that drops everything else keeps it. */
   .tl-mini .term-list { flex-basis: 104px; }
-  /* No grip in mini. The width is fixed here, so the grip took the pointer, showed a resize cursor, lit up on
-     hover and then did nothing, which reads as broken rather than as unavailable. It is hidden in `off` for
-     the same reason. */
+  /* No grip in mini or `off`, where the width is fixed. */
   .tl-mini .term-grip { display: none; }
-  /* One row. Stacking the star, the mark and the name gave each of them a line, so a collapsed entry was
-     taller than the full one it replaced.
-     The star goes entirely. Pinning is a decision, and a decision does not belong on the control you shrank
-     to get it out of the way. It is on the card in `full`, and in the right-click menu in both. */
+  /* One row, with no star. Pinning is on the card in `full` and in the right-click menu. */
   .tl-mini .term-list .card { padding: 6px 4px; }
   .tl-mini .term-list .card .chips, .tl-mini .term-list .card .title .pin { display: none; }
-  /* The headings survive `mini` where the star above does not, which looks inconsistent and is not. A heading
-     is the shape of the list rather than a control, and with no stars here it is the only thing left saying
-     the order was chosen and is not a sort you do not recognize.
-     Tightened to fit 104px: the padding comes in, the letter-spacing comes off, the indent goes, and the name
-     is cut rather than wrapped, since a heading reading `dovholuknf` over `atrium` is worse than one that is
-     visibly abbreviated. */
+  /* The headings stay in `mini`, because only they show that the order was chosen. Tightened to fit 104px. */
   .tl-mini .tgroup { padding: 2px 3px 2px 1px; letter-spacing: 0; gap: 1px; }
-  /* The name goes and the caret and the count stay. At 104px a heading spends its whole width on `openziti`
-     and leaves nothing for the rows, while the indent and the guide already carry the shape of the list. The
-     title attribute still names it on hover, and the count is what a folded group needs to say. */
+  /* The name goes, and the caret and the count stay. The title attribute still names it. */
   .tl-mini .tgroup .tgname { display: none; }
   .tl-mini .tnest { margin-left: 5px; padding-left: 5px; }
   .tl-mini .term-list .card .title {
@@ -161,9 +126,7 @@
     letter-spacing: -.2px; white-space: nowrap;
   }
 
-  /* Hidden, and it slides over the terminal rather than pushing it aside. Nothing reflows, so a pointer
-     crossing the left edge never re-fits xterm, which measures itself in characters and repaints the whole
-     grid to do it. */
+  /* It slides over the terminal, so a pointer crossing the edge never re-fits xterm. */
   .term-layout.tl-off { position: relative; }
   /* Starts after the rail. The rail is the 18px strip on the left that holds this open, and a flyout anchored
      at `left: 0` laid its cards over it, putting the first column of every entry under a lit control. */
@@ -192,24 +155,10 @@
      so the only way back was a bare strip nobody could tell was a control. */
   .tl-off .term-rail::before { content: "\00BB"; padding-top: 10px; }
   .tl-off .term-rail:hover { background: var(--blue); color: var(--head); }
-  /* An entry is a board card: same element, same class, same rules from cards.css, so the density setting,
-     the hover, the group hue and the waiting edge all arrive here and cannot drift from the board. What the
-     list adds is below: no bottom margin, since the column has a gap, the attached one marked, and the two
-     names that swap when the list collapses. These rules only win over cards.css by coming after it. */
-  /* No lift. A board card rises 2px under the pointer, which is fine for a card in a column. Here it is a tab
-     joined to the terminal beside it, and lifting it slides that join two pixels out of true: the edge, the
-     bridge and the pane stop lining up and it reads as broken rather than as hovered. The border already says
-     which one you are on. */
-  /* The row spacing lives HERE now, not on the list.
-     It was a flex `gap` on `.term-list`, which is the wrong unit: a gap is paid between every pair of
-     children, so a heading was pushed 9px off its own first row by the same rule that separated two unrelated
-     repos. On the card it is paid after a ROW, which is the thing that repeats.
-     The distance between a group and whatever follows it is unchanged: it was 9px of gap plus the heading's
-     5px top margin, and it is now 9px here plus `.tnest`'s 5px `padding-bottom`. What changed is that a
-     heading now sits directly on top of the rows it names. */
-  /* Tighter than a board card. This list is a switcher read top to bottom, not a
-     card you dwell on, so it wants the rows close: less air inside each and a
-     smaller gap between them than the board's own cards carry. */
+  /* An entry is a board card, with the rules from cards.css. Below is only what the list adds. */
+  /* No lift: this card is a tab joined to the terminal, and lifting it breaks the join. */
+  /* The row spacing is here and not a `gap` on the list, which would push a heading off its own first row. */
+  /* Tighter than a board card, because this list is a switcher. */
   .term-list .card {
     margin-bottom: var(--sp-2);
     padding-top: var(--row-y-xs);
@@ -218,21 +167,15 @@
     padding-bottom: max(var(--row-y-xs), 5px);
   }
   .term-list .card:hover { transform: none; box-shadow: var(--shadow-card); }
-  /* No fade on the frame. `placeTabBridge` hands the row's computed border to the bridge and the pane, and a row
-     fading from its old colour to its theme's gave them a colour from partway through the fade: the default on the
-     first frame, the theme a beat later. The row, the bridge and the pane are one outline and change at once. */
+  /* No fade on the frame: `placeTabBridge` reads the row's computed border, and mid-fade it is the wrong colour. */
   .term-list .card { transition: transform .16s ease; }
 
-  /* A tab, in its own terminal's colours. `--tabc` and `--tabbg` come off the session's theme, set inline
-     where the entry is rendered, so the green session has a green edge and the one you are attached to is
-     filled with the background you are looking at. The list reads as a row of tabs onto the panes behind it
-     rather than a column of names. */
+  /* A tab, in its own terminal's colours. `--tabc` and `--tabbg` are set inline from the session's theme. */
   .term-list .card.tab::before {
     opacity: 1; width: 4px; background: var(--tabc, var(--blue));
   }
-  /* Square on the side facing the terminal and rounded on the side facing away, which is what makes it read
-     as attached to the pane. The gutter between them stays, because the list scrolls and a card that reached
-     across it would be clipped by its own scroll container. */
+  /* Square on the side facing the terminal, so it reads as attached. The gutter stays, because the list clips a card
+     that reaches across. */
   .term-list .card.on {
     background: var(--tabbg, var(--shell-0));
     border-color: var(--tabc, var(--stroke));
@@ -247,11 +190,7 @@
   /* Hovering says which one, in that session's colour rather than one blue for all of them. */
   .term-list .card.tab { --hover: var(--tabc, var(--blue)); }
 
-  /* The piece that crosses the gutter. The attached card cannot reach the pane itself: the list scrolls, so
-     it clips its own children horizontally and a negative margin is cut off. The span between them is drawn
-     as a separate element, a sibling of both, positioned over the gap and the drag handle.
-     It sits above the handle. The colour running over the divider is what says these two are one surface, and
-     a 2px line through the middle of it says they are two. */
+  /* The piece that crosses the gutter. A separate element, because the list scrolls and clips its own children. */
   .tabbridge {
     position: absolute; z-index: 45; pointer-events: none;
     background: var(--tabbg, var(--shell-0));
@@ -263,15 +202,7 @@
   /* A shut group's bridge draws its own flared outline, see `placeOneBridge`. */
   .tabbridge.funnel { background: none; border: 0; }
   .tabbridge.funnel svg { display: block; }
-  /* One line, cut at the front. This column is a few hundred pixels, so cutting at the end gave
-     `github/dovholuknf/dotfil…`: every entry truncated inside the org name they all share, throwing away the
-     leaf that tells them apart. Wrapping to two lines said it and cost the row height. Cutting at the front
-     says it in one, `…holuknf/dotfiles`, and the last characters are the answer to which session this is.
-
-     `direction: rtl` is how that is done. `text-overflow` clips at the end of the line, and in an rtl box the
-     end is the left, so the ellipsis lands there and the tail survives. It is on `.tname` alone rather than
-     on the title, because on the title it would send the star and the runner mark to the right of the
-     name. */
+  /* One line, cut at the front, because the leaf is what tells two entries apart. */
   /* Basis 0, not auto: an auto basis is the whole long name, and shrinking in proportion to it crushed the chips under the text. */
   .term-list .card .title {
     display: flex; align-items: center; gap: 4px; line-height: 1.3;
@@ -308,10 +239,7 @@
   }
   .tl-mini .term-list .card .theld { display: none; }
   .term-list .card .tleft-i { font-size: 1.35em; line-height: 1; }
-  /* The pop-out mark is never squeezed. It says this session is showing in a window of its own, and it is
-     the one thing on the entry that changes what a click does. Narrowing the list shrank it to nothing, so
-     the click that would have raised that window landed on the card and did something else. The name gives
-     way instead, which it can afford to, since it is already truncating. */
+  /* The pop-out mark is never squeezed, because it changes what a click does. The name gives way. */
   /* The chips take at most 60% of the row and clip inside it; the name keeps 40px and the title ellipsizes before them. */
   .term-list .card .card-line > .chips { flex: 0 1 auto; max-width: 60%; min-width: 0; overflow: hidden; flex-wrap: nowrap; }
   /* The room chip never shrinks, it tells two rooms apart. The title gives way first, then the cycle chip. */
@@ -330,9 +258,7 @@
   /* The chips and the fold sit on the name's line, not centred across the name and the path. */
   :not(.tl-mini) > .term-list .card .card-line { align-items: flex-start; }
   .term-list .card .card-line > .chips .chip.cycle { flex: 0 1 auto; min-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
-  /* ONE LINE, running or parked. The board's card line wraps (be49b743) so a busy card grows a line, which here put
-     the chips under a long path and made a parked row, with its resume chip, taller than a running one. The title
-     already truncates, so it gives way and the chips stay beside it. */
+  /* One line, running or parked. The board's card line wraps, and here the title gives way instead. */
   .term-list .card .card-line { flex-wrap: nowrap; }
   .term-list .card { container-type: inline-size; }
   /* Narrow, the queued count goes before the cycle chip loses its label. */
@@ -357,10 +283,8 @@
     /* Under the chips, so its column takes nothing from the name's line. */
     :not(.tl-mini) > .term-list .card.wyou .card-line > .tkidfold { grid-column: 4 / -1; justify-self: end; }
   }
-  /* Mini. These come after the single-line rules above so those do not undo them.
-     The entry is an icon and a short name, so both are centred in the column rather than left-aligned against
-     an edge a few pixels away. `.tname` stops being rtl here: a short name is not truncated, and an rtl box
-     left-aligns it in a way that looks like a rendering fault next to a centred icon. */
+  /* Mini. After the single-line rules above, so those do not undo it. `.tname` is not rtl here, because a short name
+     is not cut. */
   .tl-mini .term-list .card .card-line { justify-content: center; }
   .tl-mini .term-list .card .title {
     flex: 0 1 auto; justify-content: center; gap: 3px;
@@ -372,9 +296,7 @@
     background: transparent; border-color: var(--stroke-dim); color: var(--dimmest);
   }
   button.termsort:hover { color: var(--head); border-color: var(--blue); }
-  /* The pair sits together, so they read as one control with two directions rather than two adjacent
-     buttons. `align-self: center` undoes the `flex-start` above: the sort button beside them is a pill of
-     text and these are single glyphs, so anchoring all three to the top left the chevrons riding high. */
+  /* The pair reads as one control. `align-self: center`, because single glyphs ride high beside the pill. */
   button.tlcycle {
     align-self: center; padding: 4px 8px; line-height: 1;
     display: inline-flex; align-items: center; justify-content: center;
@@ -398,26 +320,18 @@
   .tlcorner button.tlcycle:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
   .tlcorner button.tlcycle svg { display: block; }
 
-  /* The pane behind the terminal, in the terminal's own color once one is attached. The margin around
-     `#t-screen` and the pane's rounded corners both show through, and in the board's blue they framed a red
-     session in a color it had nothing to do with. */
+  /* The pane behind the terminal, in the terminal's colour, because it shows round `#t-screen` and in the corners. */
   .term-pane {
     flex: 1; min-width: 0; display: flex; flex-direction: column;
     background: var(--term-bg,
       linear-gradient(180deg, rgba(var(--shell0-rgb),.7), rgba(var(--shell1-rgb),.7)));
-    /* The same edge the tab wears, so the card, the bridge and the pane read as one outline in one colour
-       rather than three things next to each other. A worn attached row is framed thicker and in its title
-       colour, and `placeTabBridge` hands that frame to the pane as `--framew` and `--framec`, or the outline
-       steps down where the bridge runs into it. */
+    /* The same edge the tab wears. `placeTabBridge` hands over the row's frame as `--framew` and `--framec`, so the
+       outline does not step. */
     border: var(--framew, 1px) solid var(--framec, var(--term-edge, var(--stroke-dim)));
     border-radius: var(--r-lg); overflow: hidden;
   }
-  /* The bar keeps the board's colors whatever the terminal is themed. It is atrium's chrome: the name, the
-     buttons and the cog belong to the board, and a bar that turned dark red with the terminal read as part of
-     the session. The pane below it takes the theme, so the line between them says which is which. */
-  /* One height for both headers, so the list's controls sit on the same line as the terminal's rather than a
-     few pixels above them. Declared once and used by both, because two paddings that agree today will not
-     always. */
+  /* The bar keeps the board's colours whatever the terminal is themed. */
+  /* One height for both headers, so the list's controls line up with the terminal's. */
   .term-layout { --barh: 44px; }
   .term-bar {
     display: flex; align-items: center; gap: var(--sp-2); padding: 6px 10px;
@@ -428,14 +342,17 @@
     flex: 0 0 auto;
     background: linear-gradient(180deg, rgba(var(--shell0-rgb),.92), rgba(var(--shell1-rgb),.92));
   }
-  /* The mark and the name, always together and always on one line. It shrinks by truncating the name rather
-     than wrapping, because a bar that grows a second row changes the terminal's height under a grid xterm has
-     already measured in characters. */
+  /* Always on one line. A bar that grows a row changes the terminal's height under a grid xterm has already
+     measured. */
   .term-who {
     display: flex; align-items: center; gap: var(--sp-3);
     min-width: 0; flex: 0 1 auto;
   }
   #t-copy { flex: none; }
+  /* Nothing attached: no card, so none of its controls (set by `termNothing` in js/terminal-debug.js). The bell and the
+     mic stay, since they are not about a card. */
+  .term-pane.nothing :is(#t-copy, #t-kind, #t-paneview, #t-walk-pr, #t-ctrlc, #t-full, #t-popout, #t-walk, #t-arts,
+    #t-files, #t-cog) { display: none !important; }
   /* The name and its copy glyph, one pill when the card has an alias, and always in a popped-out window. */
   .term-bar .tname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .term-bar .tname:has(> .as-alias), body.solo .term-bar .tname {
@@ -459,12 +376,7 @@
   .term-pane.dead .term-bar strong { color: var(--dim); }
   /* nowrap: a squeezed bar broke `ctrl-c` after its hyphen onto two lines. */
   .term-bar button { padding: 3px 9px; font-size: var(--fs-sm); line-height: 1.3; white-space: nowrap; }
-  /* A glyph does not want the padding a word does. The rule above is tuned for `ctrl-c` and `exit` and is
-     roughly twice as wide as it should be around a single character, so the folder and the cog sat in buttons
-     with more air than content. Squared off here: tighter side padding, sized from the glyph.
-     The global `button.icon` (dialogs.css) loads after this file and wins the ties, so without the lines below
-     the folder and the cog took its 23px glyph and its transparent box and stood taller and boxless beside the
-     worded buttons. Font size, line height and the chip box are pinned here so they match `ctrl-c` and `exit`. */
+  /* A glyph does not want the padding a word does. */
   .term-bar button.icon {
     display: inline-grid; place-items: center; padding: 4px 6px; min-width: 28px; line-height: 1;
     font-size: var(--fs-base); color: var(--body);
@@ -488,14 +400,8 @@
   @media (hover: hover) { .term-bar button.icon:hover { color: var(--head); border-color: var(--blue); background: var(--btn-hover); } }
   /* No height of its own. The bar and the help line take what they need and this takes the rest, so nothing
      has to guess how tall they are. */
-  /* The horizontal gap has to be a margin rather than padding. Do not put padding back.
-     xterm fits to this element's content box and draws its viewport, with its scrollbar, across the full
-     width of it. Horizontal padding sits inside that box, so the scrollbar landed on top of the last column
-     of text and the right-hand characters read as running underneath it. A margin is outside the box: xterm
-     gets a narrower element, fits to it exactly, and the gap is still there.
-     The vertical gap is gone. Nothing measures height in characters the way width is measured in columns, and
-     20px of padding plus 20px of margin was 40px of the terminal's own background between the last line and
-     the help text, which reads as the session having stopped saying anything. */
+  /* The horizontal gap has to be margin and not padding. xterm draws its scrollbar inside the content box, so
+     padding puts it over the last column of text. */
   /* Waiting for the daemon, or for a session to come back. Centred over the terminal, in the terminal's own
      colours. */
   .termwait {
@@ -503,21 +409,8 @@
     transform: translate(-50%, -50%);
     display: flex; align-items: center; gap: var(--sp-3);
     padding: 12px 18px; border-radius: var(--r-lg);
-    /* The foreground and the background come from one system, and so does the fallback. Missing that second
-       half is why this banner has been wrong twice.
-
-       Taking the background from the board and the text from the terminal gave pale text on a white pill
-       under a light skin with a light theme. Writing the fix as `var(--term-x, --board-x)` per property
-       brought it back: two `var()` fallbacks resolve independently, so with nothing attached whichever
-       variable was left over from a previous attach paired with the other one's board fallback.
-
-       So the pair is chosen once rather than per property. There is no fallback here, and the whole pair
-       comes from the board in one rule below when there is no theme. `paintPaneBg` owns the `themed` class
-       and clears every theme variable together, so those are the only two states.
-
-       A terminal theme's foreground and background are designed to be legible together, so taking both from
-       one theme is right for every theme including ones nobody has written yet. Detecting "is this light"
-       would be a guess to revisit per theme. */
+    /* The text, the background and both fallbacks come from the terminal's theme. Mixing in the board's gives pale
+       text on a pale pill under some skins. */
     background: var(--term-bg);
     border: 1px solid var(--term-edge);
     color: var(--term-fg); font: var(--fs-base)/1.4 var(--mono);
@@ -610,9 +503,7 @@
     font: var(--fs-xs)/1.2 var(--mono); color: var(--term-fg, var(--dimmest));
     opacity: .7; min-width: 54px; text-align: right;
   }
-  /* The paste box sits in the middle rather than in a corner, because it is asking for something and the find
-     bar is not. It has to be what you are looking at, since the point is that the next ctrl-v goes here
-     instead of into the terminal. */
+  /* In the middle, because the next ctrl-v goes here and not into the terminal. */
   .pastebox {
     position: absolute; z-index: 40; left: 50%; top: 18%;
     transform: translateX(-50%);
@@ -661,18 +552,10 @@
     /* Its own layer, or hovering the grip rebuilds the WebGL canvas and the terminal flickers. Not on the pane:
        promoted at a half-pixel left edge, the pane lost its 1px right border. */
     will-change: transform;
-    /* The attached session's own background, so the strip xterm does not reach is the terminal's color rather
-       than the board's. Falls back to nothing when there is no terminal, which is when the pane should look
-       like the rest of the board. */
+    /* The attached session's own background, for the strip xterm does not reach. */
     background: var(--term-bg, transparent);
-    /* Sit the terminal under the bar, first row at the top. xterm draws WHOLE ROWS, so the grid is
-       `rows * cellHeight` and almost never the exact pixel height of this box: the leftover is
-       `(height - 6) mod cellHeight`, up to one line, and a pty shorter than the pane (rows follow the pty, see
-       `ptyRowsFor`) leaves whole rows on top of that. `sizeTermHost` sizes `.xterm` to the grid exactly. It was
-       parked at the bottom with `flex-end`, which put all of that leftover ABOVE the first row: a band of this
-       element's background between the bar and the first line, two rows tall when another window held the pty
-       two rows short. `flex-start` puts it below the last row instead, which is where every terminal has it and
-       where nobody reads for text. A test holds the first row to the top (`terminalTopGap`). */
+    /* The terminal sits under the bar, first row at the top. xterm draws whole rows, so the leftover height goes
+       below the grid. */
     display: flex; flex-direction: column; justify-content: flex-start;
   }
   /* Height is set by `sizeTermHost` to the fitted grid so there is no sub-row remainder inside this box; the
@@ -716,18 +599,9 @@
     box-shadow: 0 2px 10px rgba(0,0,0,.35); pointer-events: none; text-align: center;
   }
   #t-keylabel.on { display: block; }
-  /* Why a terminal jumped to the bottom whenever it was focused. xterm parks a 20x20 textarea at the cursor
-     to receive keystrokes, so an input method draws its candidates in the right place, and the cursor is at
-     the bottom. A browser scrolls a focused element into view, so every path that focused that textarea took
-     the viewport with it: clicking the terminal, returning to the window, closing the find bar.
-     Nothing calls a scroll function, which is why patching every scroll API found nothing and why preserving
-     the position afterwards was a fight. The browser will not stop scrolling to a focused element, so the
-     answer is to stop the element being somewhere that needs scrolling.
-     Pinned to the top-left of the terminal, which is always in view. The cost is that an input method
-     composes at the corner instead of at the cursor, which is all the original position bought. */
-  /* u-017: not on a phone (`body.term-phone`). There the grid is panned to the cursor, so its top-left corner
-     is off screen and a focus scroll dragged the pane back to the top: the bounce. xterm's own inline top/left
-     park the textarea at the cursor, which is in view, so a focus has nothing to scroll to. */
+  /* xterm parks a textarea at the cursor, and a browser scrolls a focused element into view, so every focus would
+     jump to the bottom. Pinned to the top left instead. */
+  /* Not on a phone, where the grid is panned to the cursor and a focus would scroll back to the top. */
   body:not(.term-phone) #t-screen:not(.tall) .xterm-helper-textarea { top: 0 !important; left: 0 !important; }
   /* t-003c: a grid taller than the pane is clipped to the cursor (`tallClip`). The corner is off screen there, so
      the textarea stays at the cursor (`tallFollow`) and a focus has nothing to scroll to. */
@@ -749,19 +623,8 @@
   #t-follow .n[hidden] { display: none; }
   .term-list .card .chip { white-space: nowrap; }
 
-  /* Never set a width here. Color only. The fit addon works out how many columns fit by measuring the
-     viewport's scrollbar, and a declared width changes that measurement out from under it, so xterm draws
-     rows a couple of characters too wide and the text runs underneath the bar. It is not a `fit()` timing
-     problem, which is the theory this was once overridden on. Leave the geometry to the browser.
-
-     `scrollbar-width` is the same mistake in Firefox's spelling, so it is gone too. `scrollbar-color` only
-     paints, so that one stays.
-
-     The other half of this rule is the scrollbar block in chrome.css, and both halves have to hold. The board
-     paints every scrollbar on the page from one rule, and that rule excludes `#t-screen *` as a subtree.
-     Excluding `.xterm-viewport` alone is not enough and was tried: xterm renders five elements, and one of
-     the other four answered the universal rule with a second scrollbar down the right of the terminal beside
-     xterm's own. If a terminal ever grows a bar it should not have, that exclusion is where to look. */
+  /* Colour only, never a width. The fit addon measures this scrollbar to count columns, and a declared width makes
+     rows run under the bar. */
   #t-screen .xterm-viewport {
     background: transparent !important;
     scrollbar-color: var(--term-thumb, var(--stroke-dim)) var(--term-bg, var(--bg-2));
@@ -775,9 +638,7 @@
   #t-screen .xterm-viewport::-webkit-scrollbar-thumb:hover {
     background: var(--term-thumb-hi, var(--stroke));
   }
-  /* Sits on the terminal's background, so it takes the terminal's colours. The board's dim grey over a dark
-     green pane was the one piece of chrome that had not been told which surface it was on. `--term-fg` is the
-     theme's foreground, faded, since this is a footnote and not output. */
+  /* On the terminal's background, so in the terminal's faded foreground. */
   .term-help {
     display: flex; align-items: center; gap: var(--sp-3);
     padding: 5px 8px 5px 14px; border-top: 1px solid var(--term-line, var(--stroke-dim));
@@ -790,9 +651,8 @@
     flex: 1 1 auto; min-width: 0; opacity: .55;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  /* The strip and the drawer that slides up off it. The drawer lies OVER the bottom of the terminal rather
-     than pushing it up: a pane that changed height would resize the pty, and a runner reprints at every size
-     it passes through. */
+  /* The strip and the drawer that slides up off it. The drawer lies over the terminal, because a pane that changed
+     height would resize the pty. */
   .term-foot { position: relative; flex: 0 0 auto; }
   .term-expando {
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
@@ -802,10 +662,8 @@
   }
   .term-expando svg { transition: transform .22s cubic-bezier(.2,.8,.2,1); }
   .term-help:hover .term-expando, .term-expando:focus-visible { opacity: 1; border-color: currentColor; }
-  /* The board's `button:hover` paints a button in the board's text and hover fill. This pill sits on the card's own
-     surface, which a theme can make any colour, so on hover it takes the terminal's text colour, or the board's
-     head colour on a card nobody themed, and no fill. Before, the label took the board's text colour whatever the
-     card was and could go missing against a card of the other lightness. */
+  /* The board's `button:hover` colours can vanish on a themed card, so hover takes the terminal's text colour and no
+     fill. */
   .term-help .term-expando:hover { color: var(--term-fg, var(--head)); transform: none; }
   .term-help .term-expando:hover:not([aria-expanded="true"]) { background: transparent; }
   .term-expando[aria-expanded="true"] { opacity: 1; background: rgba(var(--teal-rgb),.12); }
@@ -820,9 +678,8 @@
     opacity: 1; visibility: visible; transform: none;
     transition: opacity .2s ease, transform .26s cubic-bezier(.2,.8,.2,1), visibility 0s;
   }
-  /* Too tall to stack above the strip: the card panel and DEBUG sit side by side, the card panel on the left, growing
-     leftward from the button. `termDrawerFit` in js/peek.js decides, and sets --drawer-room to the height above the
-     strip. Each panel scrolls inside itself when it is still taller than that. */
+  /* Too tall to stack above the strip: the card panel and DEBUG sit side by side. `termDrawerFit` in js/peek.js
+     decides, and sets --drawer-room. */
   .term-drawer.wide {
     display: flex; flex-direction: row; align-items: flex-end; gap: 8px;
     width: min(688px, calc(100% - 20px));
@@ -965,21 +822,13 @@
     border-color: var(--danger-text); box-shadow: inset 0 0 0 1px var(--danger-text);
   }
 
-  /* ── cards in their terminal's colours ──────────────────
-     The board setting "cards wear their terminal colours". `cardWear` in js/themes.js puts `.worn` on a card
-     and rewrites the skin's palette on it inline: `--card-0` is the terminal's background, `--head` its
-     accent, `--body` its foreground, and warn, live, path and danger come off its ANSI colours. So the chips,
-     the star, the wait timer and the waiting edge follow with no rule here. What is here is the few places
-     that paint a surface of their own instead of reading the palette.
-     Here rather than in cards.css because it has to beat rules in rows.css and in this file, which load
-     after cards.css. */
+  /* Cards in their terminal's colours. `cardWear` in js/themes.js puts `.worn` on a card and rewrites the skin's
+     palette on it inline, so every rule that reads the palette follows. */
   .card.worn, .cardgroup.project .card.worn {
     background: var(--card-0); border-color: var(--stroke);
   }
   .stackrow.worn { background: var(--card-0); }
-  /* The room chip mixes a hue per room into its text and its wash, and on a terminal's background the text fell
-     to 1.5:1 on the light themes and the wash alone cost up to half a point on the rest. Worn, the text is the
-     card's title colour on the card itself, and the room's hue moves to a border strong enough to carry it. */
+  /* The room hue is unreadable as text on some terminal backgrounds, so when worn it moves to the border. */
   .worn .chip.room {
     color: var(--head); background: transparent;
     border-color: color-mix(in srgb, var(--room-ink) 75%, transparent);
@@ -990,11 +839,10 @@
   /* The `owed` chip, the same way: --wait is the one orange and a terminal's background can be any lightness, so it
      fell under 4.5:1 on the light themes. Worn, the text is the title colour and the orange is the border. */
   .worn .chip.owed { color: var(--head); background: transparent; border-color: var(--wait); }
-  /* The attached card. Off, it is the one card in its terminal's colours. On, every card is, so the colour
-     stops saying which one you are on. A frame says it instead: two pixels in the card's title colour, open on
-     the side facing the pane like the tab it is. Every other card keeps a hairline.
-     The frame is the card's 1px border with an inset line inside it, 3px in all. `--framew` says so to
-     `placeOneBridge`, whose bridge edge has to match it or the frame steps down where it crosses the divider. */
+  /* The resting `ctx` chip used the divider tint, which is a light grey on a dark card. Worn, it is the chip fill. */
+  .worn .chip.ctx:not(.warm):not(.hot) { background: var(--chip); }
+  /* When every card wears its colours, a frame says which one is attached: two pixels in its title colour, open on
+     the side facing the pane. */
   .term-list .card.worn.on, .term-list .card.worn.on:hover {
     --framew: 3px;
     border-color: var(--head); border-right-color: transparent;
@@ -1043,9 +891,7 @@
   .term-list .card.carries.bare, .term-list .card.carries.plain { --fbg: var(--shell-0); }
   .term-list .card.carries .title, .term-list .card.carries .title .tname { color: var(--fc); }
 
-  /* ── the terminals list's own three switches ────────────
-     `termWear` in js/themes.js. `.bare` is the attached row with its theme switched off: the skin's card, with
-     the skin's accent as the frame that says which one, still open toward the pane. */
+  /* The terminals list's own switches (`termWear` in js/themes.js). `.bare` is the attached row with its theme off. */
   .term-list .card.on.bare, .term-list .card.on.bare:hover {
     background: linear-gradient(180deg, var(--card-0), var(--card-1));
     border-color: var(--head); border-right-color: transparent;
@@ -1062,9 +908,8 @@
   /* An exited row that keeps its theme needs no rule of its own: `.cold`'s fade in notify.css, over the worn
      row, is the pale, still-tinted look. A wash of `--shell-0` laid over it instead darkened it on a light skin. */
 
-  /* The "clear the line" notice. Top-right of the grid, away from the prompt at the bottom-left, and out of flow so
-     it never changes the grid or triggers a fit. It takes no pointer events, so it cannot take a click or focus
-     from the terminal. On a phone `.term-body` ends above the key bar, so it is above it by construction. */
+  /* The "clear the line" notice. Out of flow, so it never triggers a fit, and with no pointer events, so it cannot
+     take a click or focus. */
   .term-body { position: relative; }
   .heldline {
     position: absolute; top: 6px; right: 14px; z-index: 5; max-width: calc(100% - 28px);
@@ -1107,10 +952,8 @@
 #t-newpill[hidden] { display: none; }
 #t-newpill:hover { filter: brightness(1.1); }
 
-/* Push-to-talk, js/dictate.js: the one mic, in the header beside the bell, wearing the header icons' size and colour.
-   Its state is a pill that pops out under it, right-aligned, so it never covers the title bar. While a clip
-   transcribes the mic stays a circle and a ring spins round the icon. Not on a phone, where the composer has its own
-   mic. */
+/* Push-to-talk (js/dictate.js): the one mic, beside the bell. Its state is a pill under it. Not on a phone, where
+   the composer has its own. */
 .dict-dock { flex: 0 0 auto; display: flex; align-items: center; position: relative; }
 body.term-phone .dict-dock { display: none; }
 .dict-pill { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
@@ -1119,6 +962,7 @@ body.term-phone .dict-dock { display: none; }
 .dict-mic { width: 38px; height: 38px; margin: 0; border-radius: 50%; display: grid; place-items: center;
   padding: 0; color: var(--teal); background: transparent;
   border: 1px solid transparent; cursor: pointer; touch-action: none; user-select: none; }
+.dict-mic[hidden] { display: none; }
 .dict-mic:hover { border-color: var(--stroke-dim); }
 .term-bar .dict-mic { width: 28px; height: 28px; }
 .term-bar .dict-mic svg { width: 17px; height: 17px; }

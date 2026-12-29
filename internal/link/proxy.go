@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/dovholuknf/atrium/internal/base/seenhost"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/daemon/dictate"
 	"io"
 	"io/fs"
@@ -30,6 +31,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/hubstore"
 	"github.com/dovholuknf/atrium/internal/link/deploy"
 	"github.com/dovholuknf/atrium/internal/link/docs"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 	"github.com/dovholuknf/atrium/internal/link/notify"
 	"github.com/dovholuknf/atrium/internal/link/settings"
 	"github.com/dovholuknf/atrium/internal/link/wire"
@@ -213,6 +215,13 @@ func NewProxy(hub *Hub, board fs.FS, boardID string, room func() string) *Proxy 
 			}
 		}
 	}
+	if hub.OnRunaway == nil {
+		hub.OnRunaway = func(room, proc string) {
+			if n := p.notifier(); n != nil {
+				n.Remind(Notice{Name: "room " + room + " " + proc, Reason: ReasonRunaway, Room: room})
+			}
+		}
+	}
 	everyOf(hub).mu.Lock()
 	everyOf(hub).onChange = p.feeds.everywhereChanged
 	everyOf(hub).mu.Unlock()
@@ -258,6 +267,10 @@ func NewProxy(hub *Hub, board fs.FS, boardID string, room func() string) *Proxy 
 			// So is an open's, and a placed paste's, which a room too old to read the hub's rows may refuse. See
 			// retagOpen and retryDeaf.
 			if pp, _ := r.Out.Context().Value(placedKey{}).(*placedPaste); r.Out.URL.Path == "/v1/open" || pp != nil {
+				r.Out.Header.Del("Accept-Encoding")
+			}
+			// So is an answer to a page, which the item's record is added to. See recordVerdict.
+			if verdictPath(r.Out.URL.Path) {
 				r.Out.Header.Del("Accept-Encoding")
 			}
 			// The browser's Host is forwarded, so anything building a link
@@ -757,6 +770,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	limits, limitsNamed, limitsErr := p.settingsService().NoteContextLimits(r)
 	// The default worker model and budget, the hub's too. See workerpolicy.go.
 	policy, policyNamed, policyErr := p.settingsService().NoteWorkerPolicy(r)
+	// The terminal list's sort and grouping, the hub's the same way. See settings/listview.go.
+	view, viewNamed, viewErr := p.settingsService().NoteListView(r)
+	// The usage pause's switch and limits, the hub's so one number stops every room. See settings/usagepause.go.
+	usage, usageNamed, usageErr := p.settingsService().NoteUsagePause(r)
 
 	// The strip's order goes to every room, named or not. See pinorder.go.
 	if ids, ok := pinOrderIn(r); ok {
@@ -779,6 +796,22 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			p.settingsService().AnswerContextLimits(w, r, limits)
+			return
+		}
+		if usageNamed {
+			if usageErr != nil {
+				writeErrBody(w, http.StatusBadRequest, usageErr.Error())
+				return
+			}
+			p.settingsService().AnswerUsagePause(w, r, usage)
+			return
+		}
+		if viewNamed {
+			if viewErr != nil {
+				writeErrBody(w, http.StatusBadRequest, viewErr.Error())
+				return
+			}
+			p.settingsService().AnswerListView(w, r, view)
 			return
 		}
 		if policyNamed {
@@ -832,6 +865,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if p.aggregate(w, r, r.URL.Path) {
 			return
 		}
+		if room == "" && p.themesMerged(w, r) {
+			return
+		}
 		// A READ THE BOARD CANNOT DRAW WITHOUT goes to the first room rather
 		// than being refused.
 		//
@@ -879,7 +915,6 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx = context.WithValue(ctx, headerWaitKey{}, wait)
 	}
 	r = r.WithContext(ctx)
-	_ = named
 	if isUpload(r) {
 		var done func(string)
 		w, r, done = timeUpload(w, r, t0)
@@ -891,6 +926,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if policyNamed && policyErr == nil {
 		go p.fanWorkerPolicy(context.Background(), policy, room)
+	}
+	if usageNamed && usageErr == nil {
+		go p.settingsService().FanUsagePause(context.Background(), usage, room)
+	}
+	if viewNamed && viewErr == nil {
+		go p.settingsService().FanListView(context.Background(), view, room)
 	}
 	p.proxy.ServeHTTP(w, r)
 }
@@ -943,7 +984,7 @@ func (p *Proxy) asset(ctx context.Context, urlPath string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	st, err := f.Stat()
 	if err != nil {
 		return "", false
@@ -952,7 +993,7 @@ func (p *Proxy) asset(ctx context.Context, urlPath string) (string, bool) {
 		// A directory answers with its index page, as the room's file server does (/m/ is the phone page).
 		idx := name + "/index.html"
 		if g, err := board.Open(idx); err == nil {
-			g.Close()
+			_ = g.Close()
 			return idx, true
 		}
 		return "", false
@@ -974,23 +1015,6 @@ func (p *Proxy) serveAsset(w http.ResponseWriter, r *http.Request, name string) 
 	}
 }
 
-// rewriteHealth replaces the room's board hash with the hub's.
-//
-// THE MOST IMPORTANT TWENTY LINES IN THIS FILE, because without them the board
-// reload-loops and it looks like the whole idea does not work.
-//
-// `/v1/health` carries a `build` field: a hash of the board tree. The page
-// remembers what it saw first and calls `location.reload()` when the answer
-// changes, which is how a popped-out terminal left open for a day notices that
-// atrium has been rebuilt under it.
-//
-// Split in two, the room answers `/v1/health` and hashes ITS OWN copy of the
-// board, which is not the copy the browser is running. Every poll would then
-// report a different build from the one the page loaded, every tab would
-// reload, and every reload would do it again.
-//
-// So the hub answers for the board, because the hub IS the board. Everything
-// else in the health payload is the room's and passes through untouched.
 // rewrite is everything the hub changes on the way back out.
 func (p *Proxy) rewrite(res *http.Response) error {
 	// Stopped on the way out, not on arrival: a retag below reads the whole body before the board gets a header.
@@ -1023,6 +1047,9 @@ func (p *Proxy) rewrite(res *http.Response) error {
 			room = placed
 		}
 		return p.retagOpen(res, room)
+	}
+	if err := p.recordVerdict(res); err != nil {
+		return err
 	}
 	return p.retagCard(res)
 }
@@ -1061,15 +1088,19 @@ func (p *Proxy) retagCard(res *http.Response) error {
 		// design promises not to.
 		return nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
-	res.Body.Close()
+	orig := res.Body
+	raw, err := io.ReadAll(io.LimitReader(orig, 8<<20))
 	if err != nil {
+		orig.Close()
 		return err
 	}
 	var obj map[string]any
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		// Not an object we understand. Passed through rather than failed.
-		res.Body = io.NopCloser(bytes.NewReader(raw))
+		res.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(raw), orig), orig}
 		return nil
 	}
 	// The same fields the list and the event stream tag, for the same reason:
@@ -1082,15 +1113,19 @@ func (p *Proxy) retagCard(res *http.Response) error {
 	}
 	out, err := json.Marshal(obj)
 	if err != nil {
+		orig.Close()
 		res.Body = io.NopCloser(bytes.NewReader(raw))
 		return nil
 	}
+	orig.Close()
 	res.Body = io.NopCloser(bytes.NewReader(out))
 	res.ContentLength = int64(len(out))
 	res.Header.Set("Content-Length", fmt.Sprint(len(out)))
 	return nil
 }
 
+// rewriteHealth answers /v1/health's `build` field with the hub's board hash. A room hashes its own copy of the board,
+// so passing it through would make every poll report a new build and reload every tab.
 func (p *Proxy) rewriteHealth(res *http.Response) error {
 	if p.boardID == "" || res.Request == nil || res.Request.URL.Path != "/v1/health" {
 		return nil
@@ -1098,9 +1133,10 @@ func (p *Proxy) rewriteHealth(res *http.Response) error {
 	if res.StatusCode != http.StatusOK {
 		return nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	res.Body.Close()
+	orig := res.Body
+	raw, err := io.ReadAll(io.LimitReader(orig, 1<<20))
 	if err != nil {
+		orig.Close()
 		return err
 	}
 	var body map[string]any
@@ -1108,7 +1144,10 @@ func (p *Proxy) rewriteHealth(res *http.Response) error {
 		// Not JSON we understand. Passed through rather than failed: health is
 		// how the board decides atrium is up, and breaking it here would be
 		// worse than a build id that is briefly wrong.
-		res.Body = io.NopCloser(bytes.NewReader(raw))
+		res.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(raw), orig), orig}
 		return nil
 	}
 	// Kept under its own name, so the room's build is still visible to anybody
@@ -1129,9 +1168,11 @@ func (p *Proxy) rewriteHealth(res *http.Response) error {
 	}
 	out, err := json.Marshal(body)
 	if err != nil {
+		orig.Close()
 		res.Body = io.NopCloser(bytes.NewReader(raw))
 		return nil
 	}
+	orig.Close()
 	res.Body = io.NopCloser(bytes.NewReader(out))
 	res.ContentLength = int64(len(out))
 	res.Header.Set("Content-Length", fmt.Sprint(len(out)))
@@ -1197,11 +1238,9 @@ func (p *Proxy) oops(w http.ResponseWriter, r *http.Request, err error) {
 	// reconnects by design, and logging every one buries the failures worth
 	// reading.
 	if !isStream(r) {
-		log.Printf("[hub] %s %s: %v", r.Method, logLine(r.URL.Path), err)
+		log.Printf("[hub] %s %s: %v", r.Method, text.LogLine(r.URL.Path), err)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	fmt.Fprintf(w, `{"error":%q}`, msg)
+	jsonio.Fail(w, code, msg)
 }
 
 func isStream(r *http.Request) bool {
@@ -1209,7 +1248,7 @@ func isStream(r *http.Request) bool {
 		strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 }
 
-// â”€â”€ the inventory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── the inventory ──
 
 // Known is one room as the rooms tab sees it: what the hub has written down
 // about it, and whether it is answering right now.
@@ -1255,8 +1294,15 @@ type Known struct {
 	// ExpectedOfflineBy and ExpectedOfflineAt say who marked the room away and when.
 	ExpectedOfflineBy string     `json:"expected_offline_by,omitempty"`
 	ExpectedOfflineAt *time.Time `json:"expected_offline_at,omitempty"`
-	Host              string     `json:"host,omitempty"`
-	Version           string     `json:"version,omitempty"`
+	// Draining is an operator's word that this room takes no new cards without approval. The cards on it run on. An
+	// attach does not clear it.
+	Draining   bool       `json:"draining,omitempty"`
+	DrainingBy string     `json:"draining_by,omitempty"`
+	DrainingAt *time.Time `json:"draining_at,omitempty"`
+	// CardsLeft is the cards a draining room still holds that are not finished, from the cache.
+	CardsLeft int    `json:"cards_left,omitempty"`
+	Host      string `json:"host,omitempty"`
+	Version   string `json:"version,omitempty"`
 	// Cards is how many this room was last holding, from the cache. Only worth
 	// showing when the room is not attached, and worth saying is a memory.
 	Cards int `json:"cards"`
@@ -1282,7 +1328,7 @@ type Known struct {
 // means a database, and this package holds none and must not learn to. Whoever
 // builds the hub implements it, and a hub without one answers the inventory
 // with what is attached, which is what a hub with no store can honestly say.
-// â”€â”€ WHAT THE BOARD MAY DO TO A ROOM, AND WHAT IT MAY NOT â”€
+// ── what the board may do to a room ──
 //
 // It may read the list, and it may mark a room for deletion or take that mark
 // back off. Marking destroys nothing and is one click to undo, which is the
@@ -1304,6 +1350,8 @@ type Inventory interface {
 	MarkRoom(name string, marked bool) error
 	// ExpectOffline marks a room as offline on purpose, with an optional note, or takes the mark off.
 	ExpectOffline(name string, on bool, note string) error
+	// DrainRoom puts a room into drain, or takes it out. See Known.Draining.
+	DrainRoom(name string, on bool) error
 	// ForgetRoom drops a room's durable record, so it disappears from the
 	// picker and the rooms tab.
 	//
@@ -1443,12 +1491,18 @@ func (p *Proxy) startsNothing(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	for _, k := range known {
+		if wire.EqualFold(k.Name, room) && k.Draining && k.State != "marked-for-deletion" {
+			if drainApproved(r) || ontoCard(r) {
+				return false
+			}
+			jsonio.Fail(w, http.StatusConflict, "the room "+k.Name+" is draining, so it takes no new cards without "+
+				"approval. what is already on it carries on as normal. "+DrainApprovedHeader+": yes approves one")
+			return true
+		}
 		if !wire.EqualFold(k.Name, room) || k.State != "marked-for-deletion" {
 			continue
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-		fmt.Fprintf(w, `{"error":%q}`, "the room "+k.Name+" is marked for deletion, so it "+
+		jsonio.Fail(w, http.StatusConflict, "the room "+k.Name+" is marked for deletion, so it "+
 			"starts no new work. what is already running on it carries on as normal. "+
 			"take the mark off if you want to use it again")
 		return true
@@ -1467,136 +1521,104 @@ func (p *Proxy) serveInventory(w http.ResponseWriter, _ *http.Request) {
 	// its connection list is an inventory. The board draws the difference.
 	rooms, durable, err := p.inventoryView()
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(w, `{"error":%q}`, err.Error())
+		jsonio.Fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"durable": durable, "rooms": rooms})
 }
 
-// changeInventory marks a room for deletion, or takes the mark back off.
-//
-// THE REFUSAL IS THE IMPLEMENTATION'S, and this only carries it back. Its whole
-// job is to turn an error into a sentence the board can show.
-func (p *Proxy) changeInventory(w http.ResponseWriter, r *http.Request) {
+// inventoryPost opens a POST route that edits the room record. It answers the refusal itself, and reports whether
+// the handler goes on with the store and the decoded body.
+func (p *Proxy) inventoryPost(w http.ResponseWriter, r *http.Request, nothingTo string, body any) (Inventory, bool) {
 	stock := p.inventory()
 	if stock == nil {
-		w.WriteHeader(http.StatusNotImplemented)
-		fmt.Fprintf(w, `{"error":%q}`, "this hub keeps no record of its rooms, "+
-			"so there is nothing to mark")
-		return
+		jsonio.Fail(w, http.StatusNotImplemented, "this hub keeps no record of its rooms, so there is nothing to "+nothingTo)
+		return nil, false
 	}
 	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		fmt.Fprintf(w, `{"error":%q}`, "that has to be a POST")
-		return
+		jsonio.Fail(w, http.StatusMethodNotAllowed, "that has to be a POST")
+		return nil, false
 	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(body); err != nil {
+		jsonio.Fail(w, http.StatusBadRequest, "could not read that: "+err.Error())
+		return nil, false
+	}
+	return stock, true
+}
+
+// changeInventory marks a room for deletion, or takes the mark back off. A room that is not there is a 409, so the
+// board shows the sentence.
+func (p *Proxy) changeInventory(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name   string `json:"name"`
 		Marked bool   `json:"marked"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprintf(w, `{"error":%q}`, "could not read that: "+err.Error())
+	stock, ok := p.inventoryPost(w, r, "mark", &body)
+	if !ok {
 		return
 	}
 	if err := stock.MarkRoom(body.Name, body.Marked); err != nil {
-		// A ROOM THAT IS NOT THERE IS AN ANSWER, not a failure, and it is the
-		// most likely thing to go wrong here. 409 rather than 500, so the board
-		// shows the sentence instead of an apology.
-		w.WriteHeader(http.StatusConflict)
-		fmt.Fprintf(w, `{"error":%q}`, err.Error())
+		jsonio.Fail(w, http.StatusConflict, err.Error())
 		return
 	}
-	// The rooms tab draws the mark, and a board scoped to one room hears this
-	// too. See `feeds.roomsChanged`.
 	p.feeds.roomsChanged()
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 }
 
 // expectOffline marks a room as offline on purpose, or takes the mark off.
 func (p *Proxy) expectOffline(w http.ResponseWriter, r *http.Request) {
-	stock := p.inventory()
-	if stock == nil {
-		w.WriteHeader(http.StatusNotImplemented)
-		fmt.Fprintf(w, `{"error":%q}`, "this hub keeps no record of its rooms, so there is nothing to mark")
-		return
-	}
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		fmt.Fprintf(w, `{"error":%q}`, "that has to be a POST")
-		return
-	}
 	var body struct {
 		Name string `json:"name"`
 		On   bool   `json:"on"`
 		Note string `json:"note"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprintf(w, `{"error":%q}`, "could not read that: "+err.Error())
+	stock, ok := p.inventoryPost(w, r, "mark", &body)
+	if !ok {
 		return
 	}
 	if err := stock.ExpectOffline(body.Name, body.On, body.Note); err != nil {
-		w.WriteHeader(http.StatusConflict)
-		fmt.Fprintf(w, `{"error":%q}`, err.Error())
+		jsonio.Fail(w, http.StatusConflict, err.Error())
 		return
 	}
 	p.feeds.roomsChanged()
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 }
 
-// forgetInventory drops a room's durable record so it leaves the picker.
-//
-// REFUSE-IF-ATTACHED IS THE SAFER DEFAULT, and it is chosen here rather than in
-// the store because attachment is a live socket in this process and the store
-// cannot see one. A room answering right now is not stale: forgetting it would
-// pull a live machine off the board mid-conversation, and it would reappear on
-// its next beat anyway, so the record would flap rather than go. So an attached
-// room is refused by name with "detach it first", and only a room that is not
-// answering can be forgotten. This is the same division startsNothing and
-// changeInventory already draw: the live check is the hub's, the record change
-// is the store's.
-//
-// FORGET, NOT BAN. The record goes and nothing takes its place, so a machine
-// still running `atrium2 join` writes itself back down and returns. There is no
-// block-list variant: a durable record of a refusal would be the second source
-// of truth rooms exist to not keep. Culling a machine that has genuinely gone is
-// what this is for.
+// drainRoom puts a room into drain, or takes it out.
+func (p *Proxy) drainRoom(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+		On   bool   `json:"on"`
+	}
+	stock, ok := p.inventoryPost(w, r, "drain", &body)
+	if !ok {
+		return
+	}
+	if err := stock.DrainRoom(body.Name, body.On); err != nil {
+		jsonio.Fail(w, http.StatusConflict, err.Error())
+		return
+	}
+	p.feeds.roomsChanged()
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+}
+
+// forgetInventory drops a room's durable record so it leaves the picker. An attached room is refused, because the
+// hub sees the live socket and the store cannot, and the record would come back on its next beat.
 func (p *Proxy) forgetInventory(w http.ResponseWriter, r *http.Request) {
-	stock := p.inventory()
-	if stock == nil {
-		w.WriteHeader(http.StatusNotImplemented)
-		fmt.Fprintf(w, `{"error":%q}`, "this hub keeps no record of its rooms, "+
-			"so there is nothing to forget")
-		return
-	}
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		fmt.Fprintf(w, `{"error":%q}`, "that has to be a POST")
-		return
-	}
 	var body struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprintf(w, `{"error":%q}`, "could not read that: "+err.Error())
+	stock, ok := p.inventoryPost(w, r, "forget", &body)
+	if !ok {
 		return
 	}
-	// A ROOM ANSWERING RIGHT NOW IS NOT STALE. Refused by name, and the sentence
-	// says what to do instead, because the board shows it to whoever clicked.
 	if p.hub.Has(body.Name) {
-		w.WriteHeader(http.StatusConflict)
-		fmt.Fprintf(w, `{"error":%q}`, "the room "+body.Name+" is attached right now, so it "+
+		jsonio.Fail(w, http.StatusConflict, "the room "+body.Name+" is attached right now, so it "+
 			"is not stale. detach it first (stop atrium on that machine), then forget it")
 		return
 	}
 	if err := stock.ForgetRoom(body.Name); err != nil {
-		// The most likely thing to go wrong is a name that is not there, which is
-		// an answer rather than a failure. 409 so the board shows the sentence.
-		w.WriteHeader(http.StatusConflict)
-		fmt.Fprintf(w, `{"error":%q}`, err.Error())
+		jsonio.Fail(w, http.StatusConflict, err.Error())
 		return
 	}
 	everyOf(p.hub).drop(body.Name)
@@ -1604,20 +1626,17 @@ func (p *Proxy) forgetInventory(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 }
 
-// SetControl mounts the hub-side control MCP server at /_hub/mcp.
-//
-// `boardAddr` is this hub's own board listen address, e.g. `:7778`. The control
-// tools reach the hub's API over loopback derived from it, so they inherit the
-// proxy's scoping and offline-room behaviour rather than reimplementing it.
-// Optional: a hub that never calls this answers /_hub/mcp with 404.
 // SetStop lets a loopback `POST /v1/shutdown` end this hub. The rooms behind it are never stopped through it.
 func (p *Proxy) SetStop(stop func()) { p.stopHub = stop }
 
+// SetControl mounts the hub-side control MCP server at /_hub/mcp. boardAddr is this hub's own board listen address,
+// which the control tools reach over loopback. A hub that never calls it answers /_hub/mcp with 404.
 func (p *Proxy) SetControl(boardAddr string) {
 	c := newControl(loopbackBase(boardAddr), p.hub, p.RecordAudit)
 	// Read at each launch rather than copied, so a PUT to /_hub/launch-caps
 	// takes effect on the next launch, and SetLaunchCaps may come later.
 	c.away = p.awayWords
+	c.drained = p.drainWords
 	c.capFor = func(room string) int { return p.launchCaps().For(room) }
 	c.spread, c.leaving = p.spreadLight, p.leavingOut
 	// Read at each launch too, so SetDeps may come later. See deps.go.
@@ -1662,9 +1681,7 @@ func (p *Proxy) serveControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !edge.LocalOperator(r) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprintf(w, `{"error":%q}`, "the control server is reachable only from the machine the "+
+		jsonio.Fail(w, http.StatusForbidden, "the control server is reachable only from the machine the "+
 			"hub runs on. it is not exposed over an overlay"+edge.ProxyNote(r))
 		return
 	}
@@ -1682,13 +1699,11 @@ func (p *Proxy) serveControl(w http.ResponseWriter, r *http.Request) {
 // reconnecting fetches the lists.
 func (p *Proxy) serveNudge(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		fmt.Fprintf(w, `{"error":%q}`, "that has to be a POST")
+		jsonio.Fail(w, http.StatusMethodNotAllowed, "that has to be a POST")
 		return
 	}
 	if !edge.LocalOperator(r) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprintf(w, `{"error":%q}`, "only the machine the hub runs on can tell it its store changed"+edge.ProxyNote(r))
+		jsonio.Fail(w, http.StatusForbidden, "only the machine the hub runs on can tell it its store changed"+edge.ProxyNote(r))
 		return
 	}
 	p.feeds.roomsChanged()
@@ -1757,6 +1772,10 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if sub == "backlog" || strings.HasPrefix(sub, "backlog/") || sub == "reports" || strings.HasPrefix(sub, "reports/") {
 		p.hubRoutes().Backlog(w, r, sub)
+		return
+	}
+	if sub == "journal" {
+		p.serveJournal(w, r)
 		return
 	}
 	if sub == "doc-debt" {
@@ -1843,6 +1862,8 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 		p.changeInventory(w, r)
 	case "inventory/expect-offline":
 		p.expectOffline(w, r)
+	case "inventory/drain":
+		p.drainRoom(w, r)
 	case "inventory/forget":
 		p.forgetInventory(w, r)
 	case "notify", "notify/test":
@@ -1886,6 +1907,25 @@ func (p *Proxy) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// drainWords is the sentence for a launch on a draining room, and whether the room is draining.
+func (p *Proxy) drainWords(name string) (string, bool) {
+	stock := p.inventory()
+	if stock == nil {
+		return "", false
+	}
+	known, err := stock.Known()
+	if err != nil {
+		return "", false
+	}
+	for _, k := range known {
+		if wire.EqualFold(k.Name, name) && k.Draining {
+			return "the room " + k.Name + " is draining, so it takes no new cards without the human's approval. " +
+				"what is already on it carries on as normal", true
+		}
+	}
+	return "", false
 }
 
 // awayRoom is the known room of that name when it is marked away.

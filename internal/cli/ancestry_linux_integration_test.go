@@ -13,11 +13,8 @@ import (
 	"testing"
 )
 
-// THE NATIVE CLAUDE INSTALL IS A FILE NAMED FOR ITS VERSION, so the kernel's
-// name for the process is `2.1.285` and only argv[0] says `claude`. This test
-// binary plays all three parts: copied to a file named like a version and run
-// with argv[0] `claude`, it is the runner, and the child it starts is the hook
-// asking who its runner is.
+// The test binary, copied to a file named like a version and run with argv[0] `claude`, is the runner, and its child is
+// the hook.
 func TestRunnerPIDFindsAClaudeNamedForItsVersion(t *testing.T) {
 	const role = "ATRIUM_TEST_ANCESTRY"
 	self := "-test.run=^TestRunnerPIDFindsAClaudeNamedForItsVersion$"
@@ -48,7 +45,7 @@ func TestRunnerPIDFindsAClaudeNamedForItsVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	dst, err := os.OpenFile(named, os.O_CREATE|os.O_WRONLY, 0o755)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +53,7 @@ func TestRunnerPIDFindsAClaudeNamedForItsVersion(t *testing.T) {
 	if _, err := io.Copy(dst, src); err != nil {
 		t.Fatal(err)
 	}
-	dst.Close()
+	_ = dst.Close()
 
 	runner := exec.Command(named, self)
 	runner.Args[0] = "claude"

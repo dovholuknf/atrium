@@ -36,10 +36,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The hub: serve the board, hold nothing, hand everything else to a room.
-//
-// `atrium run --no-room` is this, and `atrium run` is this plus a room for the
-// machine it runs on.
+// The hub: serve the board, hold nothing, hand everything else to a room. `atrium run --no-room` is only this.
 
 // atriumFlags is everything the central process takes on its command line.
 type atriumFlags struct {
@@ -59,10 +56,8 @@ type atriumFlags struct {
 	// views are the roots board views are served from. See link/views.go.
 	views []string
 
-	// Reaching the board from off this machine. Empty binds loopback only,
-	// which is the default and the safe one. "zrok" serves the same board
-	// over a zrok share; "ziti" binds it to an OpenZiti service. See
-	// atrium_share.go and link.Ziti.
+	// Reaching the board from off this machine: empty for loopback only, "zrok" or "ziti". See atrium_share.go and
+	// link.Ziti.
 	boardTransport string
 	boardShareMode string
 	boardService   string
@@ -70,18 +65,14 @@ type atriumFlags struct {
 	// ciHookService is the ziti service the hub binds to hear CI, empty for off. See link/cihook_bind.go.
 	ciHookService string
 
-	// Binaries to offer rooms, one per platform. Empty means this hub can
-	// only offer what it is running, which is no use to a room on another
-	// kind of machine. See `atrium_builds.go`.
+	// Binaries to offer rooms, one per platform. Empty offers only the running one. See atrium_builds.go.
 	buildDir string
 
 	// firstRun is the room launch the board's first-run panel starts this machine's room with. Nil for a hub that cannot.
 	firstRun *roomLaunch
 }
 
-// bind declares the flags. `prefix` goes on the four a room also has, `dir`,
-// `db`, `identity` and `service`: `atrium-` for `atrium run`, which takes the
-// room's flags as well.
+// bind declares the flags. `prefix` goes on `dir`, `db`, `identity` and `service`, which a room also has.
 func (f *atriumFlags) bind(c *cobra.Command, prefix string) {
 	c.Flags().StringVar(&f.board, "addr", defaultBoardAddr(),
 		"where the browser reaches the board (loopback only, no login)")
@@ -130,9 +121,8 @@ const hubLong = "Serves the board on a port your browser opens, and listens on a
 	"prints a join string for a room, and `atrium room join` on the machine your\n" +
 	"agents are on takes it."
 
-// atriumUp is called once the atrium is listening on both ports, before it
-// starts serving the board. `atrium run` uses it to make sure this machine has
-// a room. The store is open and stays open for as long as the atrium runs.
+// atriumUp is called once both ports are listening and before the board is served. The store stays open while the hub
+// runs.
 type atriumUp func(store *hubstore.Store, keys linktransport.Keys, side *hubSide) error
 
 // serveAtrium runs the central process until it is stopped.
@@ -142,9 +132,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	boardTransport, boardShareMode, boardService, buildDir :=
 		f.boardTransport, f.boardShareMode, f.boardService, f.buildDir
 	zitiIdentity = f.identity
-	// THE BOARD STAYS ON LOOPBACK, checked before anything else opens, so
-	// a wide --addr is refused rather than half-started. A wide room link
-	// is the operator's choice and is not touched here.
+	// Checked before anything opens, so a wide --addr is refused and not half-started.
 	board, err := loopbackBoard(board)
 	if err != nil {
 		return err
@@ -161,28 +149,15 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	hubAPI := apilog.New("hub", keys.Dir, "hub-api.log", 0, nil)
 	defer hubAPI.Close()
 
-	// THE HUB'S OWN STORE, and opening it is the first thing that can
-	// refuse to start.
-	//
-	// It holds no work: no sessions, no terminals, no agent processes.
-	// It holds which rooms exist, what they are called, their join
-	// secrets, which are on their way out, and a cache of what each one
-	// last said. Nobody else can answer any of that, because the
-	// question is whether a room exists at all.
-	//
-	// A failure here is tier one. A hub that keeps serving while it
-	// cannot remember which rooms exist will mint a second room under a
-	// name it has forgotten. That the work is safe on the rooms is not
-	// a reason to stay up: it is the reason the halt costs little.
+	// The hub's store: rooms, their secrets and a cache of what each last said. The hub cannot run without it, so a
+	// failure here stops the start.
 	store, err := hubstore.Open(orDefault(db, filepath.Join(keys.Dir, "hub.db")))
 	if err != nil {
 		return fmt.Errorf("the hub's store: %w", err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	if store.Fresh() {
-		// SAID LOUDLY, because a hub pointed at the wrong directory
-		// looks exactly like every room having vanished, and the rooms
-		// themselves would still be dialling in and being refused.
+		// Said loudly, because a hub pointed at the wrong directory looks like every room having vanished.
 		log.Printf("[hub] made a new store at %s. no rooms are on it yet",
 			orDefault(db, filepath.Join(keys.Dir, "hub.db")))
 	}
@@ -194,9 +169,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		log.Printf("[hub] dropped %d room(s) from when the hub could be its own room", n)
 	}
 
-	// The proxy is built after the two closures below that change what the
-	// `rooms` event carries (a join string spent, a room's cards cleared),
-	// so they reach it through this and skip the nudge until it exists.
+	// Built after the two closures below, so they skip the nudge until it exists.
 	var proxy *link.Proxy
 	roomsChanged := func() {
 		if proxy != nil {
@@ -204,23 +177,17 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		}
 	}
 
-	// SPENDING A SECRET IS WHAT SAYS WHICH ROOM THIS IS, and the store
-	// is the only thing that can answer it. Handed to the transport
-	// rather than reached for, so `internal/link` never learns the hub
-	// has a database.
-	//
-	// EVERY TRANSPORT `--transport` NAMES, AT ONCE, so a room that cannot reach
-	// this hub on one comes in on the next. The first is the primary: join
-	// strings are minted for it.
-	set, err := openHubs(transport, keys, port, advertise, service,
-		func(secret string) (string, error) {
-			r, err := store.Spend(secret)
-			if err != nil {
-				return "", err
-			}
-			roomsChanged()
-			return r.Name, nil
-		})
+	spendRoom := func(secret string) (string, error) {
+		r, err := store.Spend(secret)
+		if err != nil {
+			return "", err
+		}
+		roomsChanged()
+		return r.Name, nil
+	}
+
+	// Every transport at once, so a room that cannot use one comes in on the next. Join strings are minted for the first.
+	set, err := openHubs(transport, keys, port, advertise, service, spendRoom)
 	if err != nil {
 		return err
 	}
@@ -246,14 +213,6 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 			zrokSide = s
 		}
 	}
-	spendRoom := func(secret string) (string, error) {
-		r, err := store.Spend(secret)
-		if err != nil {
-			return "", err
-		}
-		roomsChanged()
-		return r.Name, nil
-	}
 	if zrokSide == nil {
 		if s, err := newZrokHub(keys, spendRoom, nil); err == nil {
 			zrokSide = s
@@ -276,11 +235,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 			log.Printf("[hub] the room link cannot be offered over ziti: %v", err)
 		}
 	}
-	// A LATER TRANSPORT THAT CANNOT LISTEN IS LEFT OUT, NOT FATAL. The first is
-	// what join strings are minted for and still refuses to start without. A
-	// ziti controller that is down when the hub restarts must not keep the hub
-	// down for the rooms that reach it directly. A side left out is not told to
-	// rooms either, since nothing answers on it.
+	// A later transport that cannot listen is left out, and rooms are not told of it. Only the first is fatal: join
+	// strings are minted for it.
 	var lns []net.Listener
 	var lnVia []string
 	var sideStates []conn.ListenerState
@@ -304,7 +260,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 			s.enabled = func() bool { return false }
 			continue
 		}
-		defer ln.Close()
+		defer func() { _ = ln.Close() }()
 		log.Printf("[hub] listening for rooms over %s: %s", s.kind, s.says)
 		sideStates = append(sideStates, conn.ListenerState{Kind: s.kind, Up: true})
 		lns = append(lns, ln)
@@ -314,15 +270,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		z := zitiSide
 		ht.Add(link.TransportItem{
 			Name: link.TransportRoomZiti, Label: "Room link over ziti", Kind: "ziti", DefaultService: service,
-			Listen: roomZitiListen(keys, func(secret string) (string, error) {
-				r, err := store.Spend(secret)
-				if err != nil {
-					return "", err
-				}
-				roomsChanged()
-				return r.Name, nil
-			}),
-			Serve: func(ctx context.Context, ln net.Listener) error { return h.ServeVia(ctx, ln, "ziti") },
+			Listen: roomZitiListen(keys, spendRoom),
+			Serve:  func(ctx context.Context, ln net.Listener) error { return h.ServeVia(ctx, ln, "ziti") },
 			Refuse: func() string {
 				if rooms := h.OnlyVia("ziti"); len(rooms) > 0 {
 					return "refused: " + strings.Join(rooms, ", ") + " reaches this hub only over ziti"
@@ -351,16 +300,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	side := set.primary()
 	side.says = set.says()
 
-	// WHAT A HALT DOES. The store refuses every call from then on, and the
-	// board stays up to say what broke.
-	//
-	// THE ROOM LISTENER STAYS OPEN. It used to close, on the room's
-	// posture, but the hub is not the room: it holds no work, and every
-	// session's control tools reach the hub through its room's link. Closing
-	// it cut every session off from atrium at once (f-001). The rooms the
-	// hub knew keep attaching and keep being routed to, from memory, and
-	// nothing the halted store would have to write is attempted. See
-	// `hubRooms`.
+	// On a halt the store refuses every call and the board stays up to say what broke. The room listener stays open,
+	// because every session's control tools reach the hub through its room's link.
 	store.OnHalt = func(cause error) {
 		log.Printf("[hub] THE STORE HAS HALTED: %v", cause)
 		log.Printf("[hub] nothing more is written. rooms this hub already knew stay attached and may reattach, " +
@@ -376,21 +317,14 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		}
 		h.SetListener(s.Kind, s.Up, why)
 	}
-	// WHAT THIS HUB CAN HAND OUT, so a room that asked to be told can
-	// be told. Hashed once here rather than per attach: these are tens
-	// of megabytes each and they cannot change under a running hub.
-	//
-	// One per platform, because a room is on another machine and a hub
-	// that can only offer its own binary is no use to a fleet that is
-	// not all the same. See `builds.go`.
+	// Hashed once, not per attach: these are tens of megabytes. See atrium_builds.go.
 	builds := hubBuilds(buildDir, Version)
 	h.Offers(builds...)
 	if what := saysWhatItHas(builds); what != "" {
 		log.Printf("[hub] builds on offer, for rooms that asked: %s", what)
 	}
-	// THE HUB'S REPOSITORIES, mirrored from the operator's checkouts into bare copies under
-	// the hub's directory and served to rooms on the `git` link kind and nowhere else. Set
-	// here so the welcome says Git. See internal/gitsync and docs/fabric/git-sync-design.md.
+	// Mirrored from the operator's checkouts and served to rooms on the `git` link kind only. Set here so the welcome
+	// says Git. See docs/fabric/git-sync-design.md.
 	gitHub := &gitsync.Hub{Dir: keys.Dir, Repos: store.GitRepos, Rooms: h.GitRooms(), SelfHost: hostname()}
 	// The hub's own store (git.store), read on every use, so a change needs no restart.
 	gitHub.StoreRoot = func() string {
@@ -398,9 +332,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		return p
 	}
 	h.Git = gitHub.Backend()
-	// THE HUB'S OWN STORE, taken from rooms on the same kind (as that room) and from the operator on the board.
-	// The push log is the hub database's git_push table (migration 0008). gitHub.Cards is set when the proxy
-	// exists. A push is refused when there is no log, so the log is set before the handler is.
+	// The hub's own store refuses a push when there is no log, so the log is set before the handler. gitHub.Cards is
+	// set once the proxy exists.
 	gitHub.PushLog = store
 	gitHub.OperatorPush = store.CheckOperatorPush
 	gitHub.CreateOnPush = func() bool {
@@ -431,31 +364,13 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	h.Enrol = side.enrol
 	// Every room proves who it is with a certificate this hub signed.
 	h.Authenticated = func(c net.Conn) bool { return set.auth()(c) }
-	// WHAT ROOMS ARE TOLD, in the order the store holds, read at every attach so
-	// `atrium rooms transports` needs no restart.
+	// Read at every attach, so `atrium rooms transports` needs no restart.
 	h.Paths = func() []wire.Path { return set.paths(hubOrder(store.RoomTransportOrder)) }
-	// A ROOM THIS HUB HAS NO RECORD OF DOES NOT ATTACH, even holding a
-	// certificate this hub signed, because a certificate is not a
-	// record: a room that was forced out still has its papers. The
-	// same call writes down the observed half of what it says about
-	// itself, which is the only moment the hub hears it.
-	// WHAT THIS TRANSPORT ACTUALLY PROVES, said out loud at startup.
-	//
-	// Direct mTLS spends a secret bound to one room and hands back a
-	// certificate carrying that name, so a room is what the hub signed.
-	// An overlay proves somebody may connect and says nothing about
-	// which room they are, so the name is asserted by the room and
-	// checked only against the list. Nobody should have to read
-	// `certs.go` to find that out.
-	//
-	// Over an overlay a room with a certificate is named by it, like a direct
-	// one. A room that joined before that still attaches, on the overlay's
-	// word alone, for as long as `overlay_legacy` allows it. The warning
-	// stays while that is true, and goes when the operator refuses it.
+	// Direct mTLS proves which room dialled. An overlay proves only that somebody may connect, and the room asserts its
+	// name, so the operator can refuse overlay rooms without a certificate. See roomLegacyCmd.
 	h.LegacyRefused = func() bool {
 		refused, err := store.OverlayLegacyRefused()
-		// A STORE THAT CANNOT ANSWER ALLOWS. A read error must not be the thing
-		// that turns every overlay room away.
+		// A read error must not turn every overlay room away.
 		return err == nil && refused
 	}
 	if set.overlay() && !h.LegacyRefused() {
@@ -475,10 +390,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	notifier := link.NewNotifier(notifyStore{store})
 	// THE PERSISTENT GROWLERS, derived from the same announcements. See growl.go.
 	growler := link.NewGrowler(growlStore{notifyStore{store}})
-	// WHAT A ROOM SAYS IT IS HOLDING, TAKEN WHOLE. Anything the hub
-	// was keeping for that room and is not in this is discarded,
-	// because it is no longer there, and the discard is written down
-	// rather than being silent. See `Announce` in internal/hubstore.
+	// What a room says it holds replaces what the hub kept for it, and each discard is logged. See `Announce` in
+	// internal/hubstore.
 	h.Cached = func(name string, cards []conn.CardState) error {
 		r, err := store.ByName(name)
 		if errors.Is(err, hubstore.ErrHalted) {
@@ -502,10 +415,12 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		}
 		if err == nil {
 			roomsChanged()
-			// AFTER THE CACHE IS WRITTEN AND NEVER WAITING ON THE SINK: the
-			// notifier stores identities and hands the changes to its own queue.
+			// After the cache is written, and never waiting: the notifier has its own queue.
 			notifier.Announced(name, cards)
 			growler.Announced(name, cards)
+			if err := store.JournalObserve(name, out); err != nil {
+				log.Printf("[hub] journal could not record %q: %v", name, err)
+			}
 		}
 		return err
 	}
@@ -543,7 +458,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	if err := store.ForgetShareLogin(); err != nil {
 		return fmt.Errorf("forgetting the old share login: %w", err)
 	}
-	// ONE BOARD VIEW PER WORKER WORKTREE, at <name>.localhost. See link/views.go.
+	// One board view per worker worktree, at <name>.localhost. See link/views.go.
 	if len(f.views) > 0 {
 		for _, bad := range proxy.SetBoardViews(f.views, api.BoardID) {
 			log.Printf("[hub] --board-views %s is not a directory, so no views are served from it", bad)
@@ -569,14 +484,11 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	proxy.SetDictateInstall(filepath.Join(daemon.StateDir(), "dictate"))
 	// Input-lag logging as the gear last left it. The variable still wins.
 	proxy.ApplyInputLag()
-	// THE OPERATIONAL AUDIT LOG, over the hub's own store. Wired before
-	// SetControl and the attach/detach callbacks below, all of which
-	// record through the proxy so the line is persisted AND nudges any
-	// watching board. See docs/fabric/audit-design.md.
+	// Before SetControl and the attach callbacks below, which record through the proxy. See
+	// docs/fabric/audit-design.md.
 	proxy.SetAuditLog(auditLog{store: store})
-	// THE CONTROL MCP SERVER, mounted at /_hub/mcp so sessions open a
-	// connection instead of each spawning an atrium-control child. It
-	// reaches this hub's own board over loopback derived from `board`.
+	// The control MCP server, at /_hub/mcp, so a session needs no atrium-control child. It reaches this hub's board
+	// over loopback.
 	proxy.SetResourcesDir(daemon.StateDir())
 	proxy.SetControl(board)
 	proxy.SetGit(gitHub)
@@ -596,34 +508,31 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		}
 		return false
 	}
-	// THE LAUNCH CAP PER ROOM, kept in the hub's settings. See launchcaps.go.
+	// See launchcaps.go.
 	proxy.SetLaunchCaps(store)
 	// THE HUB'S DOCUMENTS, rows in the store and bytes beside it. See link/docs_api.go.
 	proxy.SetDocs(store)
-	// CHANGE REQUESTS BETWEEN ROOMS, rows in the store. See link/changerequest.go.
+	// See link/changerequest.go.
 	proxy.SetChangeRequests(store)
-	// THE BACKLOG AND DIRECTOR REPORTS EVERY ROOM SHARES, rows in the store. See link/backlog.go.
+	// See link/backlog.go.
 	proxy.SetBacklog(store)
-	// ITEMS, WHICH THE HUB OWNS. See link/items.go.
+	// See link/items.go.
 	proxy.SetItems(store)
-	// THE REPOSITORY THE MERGE FLOW READS an item's stage from: the hub setting flow.repo, as `github.com/o/r`. Unset,
-	// the stage is what was reported. See link/flow_git.go.
+	// The hub setting flow.repo names the repository an item's stage is read from. Unset, the stage is what was
+	// reported. See link/flow_git.go.
 	proxy.SetFlowGit(flowGit{store: store, hub: gitHub})
-	// WHICH ROOM RUNS A PR, AND ONE ROW PER PR. See link/prclaim.go.
+	// See link/prclaim.go.
 	proxy.SetPRClaims(store)
-	// EACH ROOM'S DESIRED SPEC AND OBSERVED LOCK, served to the room itself. See link/roomspec.go.
+	// See link/roomspec.go.
 	proxy.SetRoomSpecs(store)
-	// THE HUB RUNS THE FORGE FOR ITS ROOMS, which never run gh or bb. See link/forgeroute.go.
+	// The hub runs the forge for its rooms, which never run gh or bb. See link/forgeroute.go.
 	proxy.SetForge(store, nil)
 	proxy.SetCIDir(filepath.Join(keys.Dir, "ci-artifacts"))
 	// A forge branch a card asks for is fetched into the store with the same login a PR head fetch uses.
 	gitHub.ForgeHelper = proxy.ForgeHelper
-	// THE NAMES THE HUB ANSWERS, beside $ATRIUM_HOSTS, from the same store. Before
-	// any listener is up. See hosts.go.
+	// Before any listener is up. See hosts.go.
 	link.LoadExtraHosts(store)
-	// ATTACH AND DETACH AS OPERATIONAL LINES, recorded once each. Set
-	// after the proxy exists because they record through it. Best effort:
-	// the store's Log is fail-open and never blocks the link.
+	// After the proxy exists, because these record through it. Best effort: never blocks the link.
 	h.OnAttach = func(name, host, ver string) {
 		proxy.RecordAudit(name, "room-attached", host+" running "+ver)
 		rooms.attached(name)
@@ -632,12 +541,11 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		go proxy.PushInputLag(name)
 		go proxy.PushContextLimits(name)
 		go proxy.PushWorkerPolicy(name)
+		go proxy.PushListView(name)
+		go proxy.PushUsagePause(name)
 		go proxy.MergePruneRoom(name)
 	}
-	// A ROOM ON THE OLD PATH, said once per attach. This is how the operator
-	// finds who must re-join before flipping the switch: the audit line names
-	// the overlay and the step, and the rooms list marks the room `proven:
-	// false` for as long as it is attached.
+	// A room on the old path, so the operator can see who must re-join before flipping the switch.
 	h.OnUnproven = func(name, over string) {
 		unproven := 0
 		for _, a := range h.Rooms() {
@@ -651,20 +559,16 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 			" without a certificate. re-join it with a new join string from `"+
 			atriumCmd("rooms token")+" "+name+"`")
 	}
-	// A PROVEN NAME CLAIMED ON THE OLD PATH, which is either somebody else or a
-	// room dialling with a join string older than its certificate. The same
-	// `room-unproven` kind, so `rooms log` shows it beside the attaches. See f-026.
+	// A proven name claimed on the old path: somebody else, or a room with a join string older than its certificate.
 	h.OnUnprovenRefused = func(name, over, why string) {
 		proxy.RecordAudit(name, "room-unproven", "refused over "+over+" without a certificate: "+why+
 			". if this is that room, check it dials with the certificate `"+atriumCmd("room join")+"` left it")
 	}
-	// A ROOM THE HUB DOES NOT KNOW, arriving over an overlay, is parked for the operator rather than turned away.
+	// An unknown room arriving over an overlay is parked for the operator, not turned away.
 	h.OnOverlayRoom = parkOverlayRoom(store)
 	h.Enrolled = func(name string) bool {
 		enrolled, err := store.Enrolled(name)
-		// A STORE THAT CANNOT ANSWER REFUSES the old path for this one name, unlike
-		// `LegacyRefused`, which turns everyone away. A store that errors halts, and
-		// the listener closes behind it in any case.
+		// A store that cannot answer refuses the old path for this one name.
 		return err != nil || enrolled
 	}
 	h.Proved = func(name string) {
@@ -692,6 +596,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	reminders := proxy.NewReminders(store)
 	proxy.SetReminders(reminders)
 	go reminders.Run(ctx)
+	go journalAskLoop(ctx, store, growler)
 	go proxy.WarmDictation(ctx)
 	startCIHook(ctx, f.ciHookService, store, ht, proxy)
 	ht.Add(link.TransportItem{
@@ -752,8 +657,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		attachedBefore(name, host, ver)
 		gitHub.Attached(ctx, name)
 	}
-	// WHAT GIT AND THE BUILDS SAY of an item, read again whenever a mirror pass moved, a collect ran or a room attached,
-	// and on a timer for the rest. See link/lifecycle_git.go.
+	// Read again whenever a mirror pass moved, a collect ran or a room attached, and on a timer. See
+	// link/lifecycle_git.go.
 	gitHub.Store().Checker = func(g gitsync.CheckerGit, dir, branch string) gitsync.EvidenceChecker {
 		return evidenceChecker{&deployready.Checker{Git: g, Dir: dir, Branch: branch}}
 	}
@@ -775,13 +680,12 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 	go proxy.RunWorkUsage(ctx)
 	gitHub.Start(ctx, 10*time.Second)
 
-	// WORK THAT WAITS ON OTHER WORK, checked against the integration branch and this
-	// hub's own build commit. See internal/link/deps.go.
+	// Checked against the integration branch and this hub's build commit. See internal/link/deps.go.
 	proxy.SetDeps(store, Commit)
 	proxy.SetCapabilities(store)
-	// WHETHER THE INSTALLED BUILD CAN BE REPLACED, and the one click that does it. Nothing deploys on its own.
+	// Nothing deploys on its own.
 	proxy.SetDeployReady()
-	// WHAT THIS HUB RUNS, for the deploy queue to compare with the branch and with each room's own commit.
+	// For the deploy queue to compare with the branch and with each room's commit.
 	proxy.SetRunningCommit(runningCommit())
 	go proxy.RunDeps(ctx)
 	// EACH ROOM'S SETUP, read on attach and every few minutes, for the rooms pill. See internal/link/setupwatch.go.
@@ -806,15 +710,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		}(ln, lnVia[i])
 	}
 
-	// SNAPSHOTS OF ITS OWN STORE, because a halt on a corrupt database
-	// is only tolerable if there is something to go back to. Without
-	// this, "it halts" means "it is gone".
-	//
-	// Tiered rather than counted: everything from the last hour, one an
-	// hour for a day, one a day for a week, one a week for a month. The
-	// two questions people ask are "put it back to twenty minutes ago"
-	// and "what did this look like last week", and a flat list of the
-	// most recent fifty answers only the first.
+	// Snapshots of its own store, so a corrupt database has something to go back to.
 	go store.BackUp(ctx, backupsIn(keys.Dir, db))
 
 	// THE ADDRESS A DIRECT ROOM DIALS, checked against this machine's own. See advertisecheck.go.
@@ -824,14 +720,10 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		}
 	}
 
-	// THE ADDRESSES ROOMS ARE TOLD, recomputed on a timer. A change is pushed to every attached room, so one
-	// standing on another rung learns a hub that moved. See advertiseset.go.
+	// Recomputed on a timer and pushed to every attached room when it changes. See advertiseset.go.
 	go watchPaths(ctx, pathsEvery, func() []wire.Path { return set.paths(hubOrder(store.RoomTransportOrder)) }, h.PushPaths)
 
-	// HANDING FREED PAGES BACK TO DISK, a bounded batch at a time while
-	// the hub stays live. The room cache is rewritten wholesale on every
-	// announce, so its file grows and never shrinks on its own. A no-op
-	// on an older store not in incremental mode. See internal/hubstore.
+	// The room cache is rewritten on every announce, so its file never shrinks on its own. Bounded batches.
 	go store.VacuumLoop(ctx)
 	go store.FileSweepLoop(ctx)
 
@@ -839,9 +731,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		Addr: board,
 		// The browser edge. See internal/edge.
 		Handler: edge.For(board, proxy),
-		// NO WRITE TIMEOUT. The event stream and the terminal are both
-		// meant to stay open for hours, and a write deadline would cut
-		// them with nothing to show for it.
+		// No write timeout: the event stream and the terminal stay open for hours.
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	boardLn, err := net.Listen("tcp", board)
@@ -857,17 +747,8 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 		go func() { _ = srv.Serve(v6) }()
 	}
 
-	// REACHING THE BOARD FROM ELSEWHERE, when asked. Loopback above
-	// stays exactly as it was: this adds a SECOND listener over an overlay
-	// and serves the SAME handler on it, so nothing is proxied and the
-	// local board is untouched. The listener is released when the hub
-	// stops.
-	//
-	// NON-FATAL, ON PURPOSE. The board share is additive: the loopback
-	// board is the hub's real job and must come up even when the overlay
-	// is slow, down, or unauthorised. Every failure here logs the reason
-	// and the hub serves loopback anyway, rather than a transient outage
-	// taking the board with it.
+	// A second listener over an overlay serves the same handler. Not fatal: the loopback board must come up even when
+	// the overlay is down.
 	if bt := strings.TrimSpace(boardTransport); bt != "" && bt != "none" {
 		switch bt {
 		case "zrok":
@@ -918,7 +799,7 @@ func serveAtrium(f atriumFlags, up atriumUp) error {
 
 	go func() {
 		<-ctx.Done()
-		log.Printf("[hub] stopping. rooms will reconnect when it comes back")
+		log.Printf("[hub] stopping... rooms will reconnect when it comes back")
 		_ = srv.Close()
 	}()
 	if err := srv.Serve(boardLn); err != nil && ctx.Err() == nil {
@@ -932,13 +813,7 @@ func hubBoardHandler(board string, proxy http.Handler, ln net.Listener) http.Han
 	return roomconf.WithProfiling(edge.For(board, proxy), ln)
 }
 
-// serveBoardOn serves the hub board on a second listener, an overlay's, so the
-// board is reachable off this machine without touching the loopback one.
-//
-// What is the same for every board transport lives here: an http.Server with the
-// same read-header timeout as the loopback board, closed when the hub stops. How
-// the listener is obtained differs per overlay and stays at the call site, which
-// is the one thing that is not shared. `what` is only for the log line.
+// serveBoardOn serves the hub board on a second listener, closed when the hub stops.
 func serveBoardOn(ctx context.Context, ln net.Listener, h http.Handler, what string) {
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -952,18 +827,8 @@ func serveBoardOn(ctx context.Context, ln net.Listener, h http.Handler, what str
 	}()
 }
 
-// greet is the first thing anybody sees, and it is the whole setup experience.
-//
-// WRITTEN AS THE NEXT THING TO DO, not as a status dump. Somebody running this
-// for the first time has one question, "now what", and the answer is one line
-// they can type.
-//
-// IT NO LONGER PRINTS A JOIN STRING, and that is the visible half of the hub
-// naming its rooms. There is nobody to mint one for until a room has been added
-// and given a name, and a string that would enrol anything under any name is
-// exactly what went away. An empty hub says what it is and how to give it a
-// room, which is a board that explains itself rather than one that quietly
-// became something else.
+// greet prints the next thing to do for somebody running this for the first time. No join string: that needs a named
+// room.
 func greet(store *hubstore.Store, side *hubSide, boardAddr, id string, withRoom bool) {
 	fmt.Println()
 	fmt.Println("  the board is at   http://127.0.0.1" + portOf(boardAddr))
@@ -1038,12 +903,8 @@ func sinceHeard(r hubstore.Room) string {
 	}
 }
 
-// boardFrom picks the board this hub serves and hashes it.
-//
-// The hash matters more than it looks: the board compares it against what
-// `/v1/health` reports and reloads itself when they differ. The hub answers
-// that field on the room's behalf, because the hub is the thing serving the
-// files. See `rewriteHealth` in internal/link.
+// boardFrom picks the board this hub serves and hashes it. The page reloads itself when the hash differs from
+// `/v1/health`. See `rewriteHealth` in internal/link.
 func boardFrom(dir string) (fs.FS, string, error) {
 	if strings.TrimSpace(dir) == "" {
 		return api.EmbeddedBoard(), api.BuildID, nil
@@ -1067,22 +928,8 @@ func orDefault(v, def string) string {
 	return v
 }
 
-// advertiseFor decides what a join string carries for the room link.
-//
-// A wide bind is not dialable, so a token minted from it would carry an address
-// no room can reach. The rules:
-//
-//   - An explicit --link-advertise always wins, whatever the bind is.
-//   - A loopback bind (127.0.0.1, ::1) keeps 127.0.0.1, which is the default and
-//     the two-accounts-on-one-box case.
-//   - An explicit wide bind (0.0.0.0, ::) with no advertise is REFUSED rather
-//     than coerced to loopback. Coercing it mints a loopback token that looks
-//     right and fails for every remote room, which is the silent failure this
-//     exists to stop. The operator hands the reachable address on
-//     --link-advertise.
-//   - An empty host (":PORT") keeps today's loopback default: it is the shape
-//     the default flag ships with and the historical two-accounts case relies
-//     on it.
+// advertiseFor decides the address a join string carries for the room link: --link-advertise, else a dialable bind. A
+// wide bind with no --link-advertise is refused, since no room could dial it.
 func advertiseFor(bind, override string) (string, error) {
 	// A comma list is a set of addresses. The join string carries the first.
 	if o, _, _ := strings.Cut(override, ","); strings.TrimSpace(o) != "" {
@@ -1104,17 +951,8 @@ func advertiseFor(bind, override string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// loopbackBoard checks the board's bind address and pins it to loopback.
-//
-// THE BOARD HAS NO LOGIN. That is the invariant in the root CLAUDE.md and in
-// docs/fabric/overlays.md: loopback and no login stays true, and reaching the board
-// from elsewhere is an overlay's job, not a wide bind on a port with no auth.
-// This makes the invariant enforced rather than assumed.
-//
-// An empty host (`:7800`) binds every interface, so it is coerced to 127.0.0.1
-// rather than refused: the default must stay usable and must also stay safe. An
-// explicit non-loopback host is the operator asking for the one thing this
-// refuses, so it is refused with the reason and the alternative.
+// loopbackBoard checks the board's bind address and pins it to loopback, because the board has no login. An empty host
+// binds every interface, so it is refused. See docs/fabric/overlays.md.
 func loopbackBoard(addr string) (string, error) {
 	return loopbackListen("--addr", "the board", addr,
 		"to reach the board from elsewhere use an overlay (--board-transport zrok); to let a "+
@@ -1146,12 +984,8 @@ func loopbackListen(flag, what, addr, elsewhere string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// isLoopbackHost is true for an address that names only this machine.
-//
-// A loopback IP or the name localhost. A different hostname is refused rather
-// than resolved: a name that happens to point at loopback today can point
-// elsewhere tomorrow, and the board's safety must not depend on what a resolver
-// says at start.
+// isLoopbackHost is true for a loopback IP or localhost. Another name is refused, not resolved, since what it points at
+// can change.
 func isLoopbackHost(host string) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true
@@ -1170,9 +1004,8 @@ func portOf(addr string) string {
 	return ":" + port
 }
 
-// zitiBoardEdge is the hub board's browser edge on a ziti service. See zitiEdge
-// in internal/daemon: the intercept address is the network's, so $ATRIUM_HOSTS
-// names it, and with none the service answers any Host, said once.
+// zitiBoardEdge is the hub board's browser edge on a ziti service. $ATRIUM_HOSTS names the intercept address. With none
+// the service answers any Host. See zitiEdge in internal/daemon.
 func zitiBoardEdge(h http.Handler, service string) http.Handler {
 	if len(edge.EnvNames()) == 0 {
 		log.Printf("[hub] the ziti service %q answers any Host. set %s to its intercept address "+

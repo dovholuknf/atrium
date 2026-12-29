@@ -53,9 +53,6 @@ type handoffMark struct {
 	written    bool
 	timedOut   bool
 	timeoutWhy string
-	// prev is the mark an automatic new context found when it took this one, put
-	// back if the cycle fails.
-	prev *handoffMark
 }
 
 // idleParks is the tick's memory, in memory on purpose: it describes an idle
@@ -224,6 +221,7 @@ func (d *Daemon) parkIdle(now time.Time) {
 	}
 	for _, t := range eligible {
 		id := t.ID
+		after := idleParkAfter(t, after)
 		if m := d.idle.get(id); m != nil && m.capturing {
 			continue
 		}
@@ -239,6 +237,39 @@ func (d *Daemon) parkIdle(now time.Time) {
 		}
 		d.idlePark(t, idle, m)
 	}
+	d.parkIdlePaused(now, after)
+}
+
+// parkIdlePaused marks paused cards parked. They have no runner, so the mark is the whole park, as it is for the
+// operator's own (handlePark), and the status stays paused.
+func (d *Daemon) parkIdlePaused(now time.Time, setting time.Duration) {
+	paused, err := d.st.List(store.StatusPaused)
+	if err != nil {
+		return
+	}
+	for _, t := range paused {
+		if small.IsParked(t) || t.MovedTo != "" || d.sup.get(t.ID) != nil || d.FrozenForMove(t.ID) || !d.mayIdlePark(t) {
+			continue
+		}
+		// The pause itself is activity: a card idle for weeks and paused today was looked at today.
+		since := d.rawIdleSince(t)
+		if t.LastActivityAt.After(since) {
+			since = t.LastActivityAt
+		}
+		idle := now.Sub(since)
+		if idle < idleParkAfter(t, setting) {
+			continue
+		}
+		log.Printf("[atrium] %s has been paused and idle %s, parking it", t.DisplayTitle(), idle.Round(time.Minute))
+		if err := d.parkCard(t.ID, "", idleParkExtra(idle)); err != nil {
+			log.Printf("[atrium] could not park %s: %v", t.ID, err)
+		}
+	}
+}
+
+// idleParkExtra is what the idle clock records with a park. Store.Park keeps the idle time on the card.
+func idleParkExtra(idle time.Duration) map[string]any {
+	return map[string]any{"by": "idle", "idle_for": int64(idle / time.Second)}
 }
 
 // startIdleHandoff asks a card to write its handoff, on its own goroutine.
@@ -290,7 +321,7 @@ func (d *Daemon) startIdleHandoff(t *store.Task, idle time.Duration) {
 // because the wind-down files a card `dead`, and that is the one thing a park
 // must not leave behind. Off the tick, since the wind-down takes seconds.
 func (d *Daemon) idlePark(t *store.Task, idle time.Duration, m *handoffMark) {
-	extra := map[string]any{"by": "idle", "idle_for": int64(idle / time.Second)}
+	extra := idleParkExtra(idle)
 	log.Printf("[atrium] %s has been idle %s, parking it", t.DisplayTitle(), idle.Round(time.Minute))
 	d.windDownPark(t, extra, m, store.CauseIdlePark)
 }

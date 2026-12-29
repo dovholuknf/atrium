@@ -76,8 +76,8 @@ func TestHubWtGitIsBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	defer w.Close()
+	defer func() { _ = r.Close() }()
+	defer func() { _ = w.Close() }()
 	start := time.Now()
 	// hash-object --stdin reads until EOF, and the pipe is never closed: a git that would wait forever.
 	if _, err := hubWtGitRun(t.TempDir(), time.Second, r, "hash-object", "--stdin"); err == nil {
@@ -234,6 +234,37 @@ func TestScopeHubRemoteWorktreeAddedAfterTheMove(t *testing.T) {
 		if got := hubWtGit(t, dir, "config", "--get-all", "remote.hub.url"); got != want {
 			t.Fatalf("%s urls = %q, want %q", dir, got, want)
 		}
+	}
+}
+
+func TestScopeHubRemoteSkipsWalkWhenSharedConfigHasNoUrl(t *testing.T) {
+	watchHang(t, 2*time.Minute)
+	main := t.TempDir()
+	hubWtGit(t, main, "init", "-q", "-b", "main")
+	hubWtGit(t, main, "commit", "-q", "--allow-empty", "-m", "x")
+	a := "http://127.0.0.1:7787/git/hub/github/o/r.git"
+	b := "http://127.0.0.1:7777/git/hub/github/o/r.git"
+	hubWtGit(t, main, "remote", "add", "hub", a)
+	first := filepath.Join(t.TempDir(), "first")
+	hubWtGit(t, main, "worktree", "add", "-q", "-b", "f", first)
+	d := &Daemon{}
+	d.initServices()
+	d.HubGit.Agent = "127.0.0.1:7777"
+	d.scopeHubRemote(first) // the move: .git/config loses the url
+
+	other := filepath.Join(t.TempDir(), "other")
+	hubWtGit(t, main, "worktree", "add", "-q", "-b", "o", other)
+	late := filepath.Join(t.TempDir(), "late")
+	hubWtGit(t, main, "worktree", "add", "-q", "-b", "l", late)
+	hubWtGit(t, other, "config", "--worktree", "--unset-all", "remote.hub.url")
+	hubWtGit(t, late, "config", "--worktree", "--unset-all", "remote.hub.url")
+	d.scopeHubRemote(late)
+
+	if got := hubWtGit(t, late, "config", "--get-all", "remote.hub.url"); got != b {
+		t.Fatalf("late urls = %q, want %q", got, b)
+	}
+	if got, _ := hubWtGitRun(other, hubWtGitBound, nil, "config", "--worktree", "--get-all", "remote.hub.url"); got != "" {
+		t.Fatalf("other worktree was walked and got %q", got)
 	}
 }
 

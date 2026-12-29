@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/safepath"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // panelItem is one finding of merged.md.
@@ -78,9 +79,7 @@ func panelText(it panelItem, url string) string {
 		ev = "Group: panel\nPre-existing: yes\n"
 	}
 	first, _, _ := strings.Cut(it.Text, "\n")
-	if len(first) > 120 {
-		first = first[:120]
-	}
+	first = text.CutBytes(first, 120)
 	return fmt.Sprintf("%s\n%s %s line %d: %s\n\n%s\n\nEvidence\nId: %s\n%s",
 		url, strings.ToUpper(it.Sev), it.Path, it.Line, first, it.Text, id, ev)
 }

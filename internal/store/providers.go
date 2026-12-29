@@ -7,27 +7,11 @@ import (
 	"time"
 )
 
-// WHERE A REPOSITORY LIVES ON THIS MACHINE.
-//
-// A provider is the operator saying "under D:/git/github, directories are
-// org/repo". Atrium reads that instead of walking the disk guessing at a
-// convention, which is what the mechanism this replaces did.
-//
-// ATRIUM LEARNS NOTHING ABOUT ANY FORGE, and that is the rule a recogniser and
-// a source already keep. A provider is a root and a layout. It does no URL
-// parsing, no cloning, no network call, and holds no credential. It answers one
-// question, "where does org/repo live", out of what somebody typed.
-//
-// The word `scm` is deliberately not used. `docs/runtime/scm-design.md` already owns it
-// for two other features, both built, and three things under one noun is how a
-// package grows a file nobody can describe. See `docs/runtime/providers-design.md`.
+// Where a repository lives on this machine. A provider is the operator saying "under D:/git/github, directories are
+// org/repo". It does no URL parsing, no cloning and no network call, and holds no credential. See
+// `docs/runtime/providers-design.md`.
 
-// ProviderKinds is every type a provider may be.
-//
-// A SLICE IN GO RATHER THAN A CHECK IN SQL. The requirement says the type is a
-// field and not an assumption, and a CHECK constraint would make the second
-// type a table-rebuild migration, because SQLite cannot alter one in place.
-// Here it is one line.
+// ProviderKinds is every type a provider may be. Checked here and not by a SQL constraint, which SQLite cannot alter.
 var ProviderKinds = []string{"git"}
 
 // ProviderForges is every forge a provider's host may speak. Empty is also valid
@@ -82,25 +66,8 @@ type Provider struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ProviderRepo is one repository under a provider.
-//
-// THE ROW IS DURABLE AND THE PRESENCE IS DERIVED, which is the whole answer to
-// "stored or computed". The backlog states it as either/or and names the cost
-// of each side: storing means a repository deleted from disk lingers, deriving
-// means the org and repo somebody typed are not authoritative. Neither cost has
-// to be paid, because they attach to different fields.
-//
-// So the row survives, including for a repository nobody has cloned yet, and
-// `Path` and `Present` are worked out on every read. A repository deleted from
-// disk does not linger as a lie. It lingers as a row that says "not on disk",
-// which is a different and more useful thing.
-//
-// The case this protects: a root on a drive that is not plugged in. If presence
-// were stored, one discovery run against the dead drive would mark everything
-// absent and a tidy-up would delete it. If rows were derived, the list would be
-// empty and every typed entry gone. As written, the list is every repository
-// ever adopted, each drawn as missing, and plugging the drive back in restores
-// the picture with no action at all.
+// ProviderRepo is one repository under a provider. The row is durable, and `Path` and `Present` are worked out on every
+// read. So a repository on a drive that is not plugged in is drawn as missing, and nothing typed is lost.
 type ProviderRepo struct {
 	Provider string `json:"provider"`
 	Org      string `json:"org"`
@@ -119,12 +86,7 @@ type ProviderRepo struct {
 // providerKey folds a name so `GitHub` and `github` are one provider.
 func providerKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// ProviderPath is where a repository lives, and it is the one place that
-// decides.
-//
-// `root/org/repo`, with an empty org meaning `root/repo`. A repository sitting
-// directly under the root with no org above it is a real arrangement on a real
-// machine, so the three-part rule is a default rather than a law.
+// ProviderPath is where a repository lives: `root/org/repo`, or `root/repo` with an empty org.
 func ProviderPath(root, org, repo string) string {
 	root = slashed(root)
 	org = strings.Trim(strings.TrimSpace(org), "/")
@@ -215,16 +177,8 @@ func (st *Store) Provider(name string) (*Provider, error) {
 	return p, err
 }
 
-// SaveProvider creates or replaces a row.
-//
-// THE OBSERVED FIELDS ARE NOT WRITABLE. `last_error`, `last_scan` and
-// `last_scan_at` are what atrium saw, so a save leaves whatever is there rather
-// than taking it from the body. Same posture a source and a recogniser keep.
-//
-// What is refused here is what is true of the row on its own. Whether a root
-// overlaps another provider's, and whether a worktree directory is empty, are
-// questions about the FILESYSTEM, and they are answered in internal/api, which
-// is where atrium reads disks.
+// SaveProvider creates or replaces a row. `last_error`, `last_scan` and `last_scan_at` are observed, so a save leaves
+// them alone. Checks that need the filesystem, such as overlapping roots, are in internal/api.
 func (st *Store) SaveProvider(p Provider) (*Provider, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {
@@ -247,9 +201,6 @@ func (st *Store) SaveProvider(p Provider) (*Provider, error) {
 		return nil, errors.New(
 			"a provider needs a root folder: the directory its repositories live under")
 	}
-	// A TOGGLE THAT IS ON NEEDS SOMEWHERE TO PUT THEM. Refused here rather than
-	// discovered when somebody presses make, which is well past the point where
-	// anything can be done about it.
 	if p.Worktrees && p.WorktreeRoot == "" {
 		return nil, errors.New("worktree support needs a folder to put worktrees in")
 	}
@@ -283,12 +234,8 @@ func (st *Store) SaveProvider(p Provider) (*Provider, error) {
 		if p.Enabled {
 			enabled = 1
 		}
-		// CONFLICT ON `name_key`, NOT ON `name`, and the difference is the
-		// whole point of having the folded column. Saving `GitHub` over an
-		// existing `github` has to be an update of that provider, and a
-		// conflict target of `name` would miss it and fail on the unique index
-		// instead. `name` is left alone by the update for the same reason: the
-		// first spelling is the key everything else already refers to.
+		// The conflict is on the folded `name_key`, so saving `GitHub` over `github` is an update. The first spelling
+		// of `name` is kept, because everything else refers to it.
 		_, err := st.db.Exec(`INSERT INTO provider
 			(name, name_key, kind, root, worktrees, worktree_root, host, enabled,
 			 exclude, max_repos, forge, forge_cmd, last_error, last_scan, last_scan_at, created_at, updated_at)
@@ -309,18 +256,11 @@ func (st *Store) SaveProvider(p Provider) (*Provider, error) {
 	return st.Provider(p.Name)
 }
 
-// DeleteProvider removes a provider and its repository rows.
-//
-// AND TOUCHES NO CARD. A card's directory is a string a human typed, and it
-// outlives every configuration row that happens to describe it. See CLAUDE.md:
-// a card outlives the process it describes.
+// DeleteProvider removes a provider and its repository rows. It touches no card.
 func (st *Store) DeleteProvider(name string) error {
 	return st.guard(func() error {
 		key := providerKey(name)
-		// Written out rather than left to ON DELETE CASCADE. SQLite enforces a
-		// foreign key only while the `foreign_keys` pragma is on, and a feature
-		// that quietly depends on a pragma is one that leaks rows the day
-		// somebody opens the database with a different tool.
+		// Not left to ON DELETE CASCADE, which works only while the `foreign_keys` pragma is on.
 		if _, err := st.db.Exec(`DELETE FROM provider_repo
 			WHERE provider IN (SELECT name FROM provider WHERE name_key = ?)`, key); err != nil {
 			return err
@@ -330,11 +270,7 @@ func (st *Store) DeleteProvider(name string) error {
 	})
 }
 
-// RecordProviderScan writes what a discovery run saw.
-//
-// Separate from `SaveProvider` deliberately: this is the observed half, and
-// keeping it on its own call is what stops a form post from being able to claim
-// a scan that never happened.
+// RecordProviderScan writes what a discovery run saw. It is apart from SaveProvider so a form post cannot claim a scan.
 func (st *Store) RecordProviderScan(name, summary, failed string) error {
 	return st.guard(func() error {
 		_, err := st.db.Exec(
@@ -364,11 +300,8 @@ func scanProviderRepo(sc interface{ Scan(...any) error }) (*ProviderRepo, error)
 	return &r, nil
 }
 
-// ProviderRepos lists what is known under one provider.
-//
-// `Path` is filled in and `Present` is NOT. Whether a directory is there is a
-// filesystem question and this package answers none of those. See
-// `fillPresence` in internal/api.
+// ProviderRepos lists what is known under one provider. `Path` is filled in and `Present` is not: see `fillPresence` in
+// internal/api.
 func (st *Store) ProviderRepos(name string) ([]*ProviderRepo, error) {
 	p, err := st.Provider(name)
 	if err != nil {
@@ -396,13 +329,7 @@ func (st *Store) ProviderRepos(name string) ([]*ProviderRepo, error) {
 	return out, err
 }
 
-// SaveProviderRepo creates or updates one repository row.
-//
-// An org and a repo that name no row are allowed, and typing them is how a
-// repository is added. That is what "a git provider expects an org and a repo"
-// means: adding one is typing two fields rather than browsing to a directory.
-// Atrium does not clone, so a row for a directory that is not there yet is a
-// legitimate thing to hold.
+// SaveProviderRepo creates or updates one repository row. The directory need not exist yet.
 func (st *Store) SaveProviderRepo(r ProviderRepo) (*ProviderRepo, error) {
 	p, err := st.Provider(r.Provider)
 	if err != nil {
@@ -418,7 +345,7 @@ func (st *Store) SaveProviderRepo(r ProviderRepo) (*ProviderRepo, error) {
 		return nil, errors.New("an org and a repo are one path segment each, with no slashes")
 	}
 	if r.Repo == "." || r.Repo == ".." || r.Org == "." || r.Org == ".." {
-		return nil, errors.New("an org and a repo are names, not . or ..")
+		return nil, errors.New("an org and a repo are names, and . and .. are not names")
 	}
 	err = st.guard(func() error {
 		adopted := ts(st.now())
@@ -466,10 +393,7 @@ func (st *Store) HideProviderRepo(provider, org, repo string, hidden bool) error
 	})
 }
 
-// ForgetProviderRepo removes a row for good.
-//
-// THE ONLY THING THAT EVER DELETES ONE. Discovery never does, which is what
-// makes it safe to run against a root that is temporarily not there.
+// ForgetProviderRepo removes a row for good. Nothing else deletes one.
 func (st *Store) ForgetProviderRepo(provider, org, repo string) error {
 	return st.guard(func() error {
 		_, err := st.db.Exec(`DELETE FROM provider_repo
@@ -480,13 +404,8 @@ func (st *Store) ForgetProviderRepo(provider, org, repo string) error {
 	})
 }
 
-// AdoptProviderRepos writes what a discovery run found, and answers how many
-// rows were new.
-//
-// DISCOVERY ONLY EVER ADDS. It never deletes a row, never un-hides one, and
-// running it twice adopts nothing the second time. That is what makes `hidden`
-// a durable no rather than a suggestion the next scan overrules, and it is what
-// makes a run against an unplugged drive harmless.
+// AdoptProviderRepos writes what a discovery run found, and answers how many rows were new. It only adds: it never
+// deletes a row or un-hides one, so a run against an unplugged drive is harmless.
 func (st *Store) AdoptProviderRepos(name string, found []ProviderRepo) (int, error) {
 	p, err := st.Provider(name)
 	if err != nil {
@@ -518,12 +437,7 @@ func (st *Store) AdoptProviderRepos(name string, found []ProviderRepo) (int, err
 	return added, err
 }
 
-// ProviderOrgs is the distinct orgs under a provider, for the picker's
-// datalist.
-//
-// Derived rather than stored: an org is a directory that happens to hold
-// repositories, and a row for one would mean deciding what an empty org folder
-// is.
+// ProviderOrgs is the distinct orgs under a provider, for the picker's datalist.
 func (st *Store) ProviderOrgs(name string) ([]string, error) {
 	repos, err := st.ProviderRepos(name)
 	if err != nil {
@@ -560,11 +474,8 @@ func knownKind(k string) bool {
 	return false
 }
 
-// slashed is the house path form: forward slashes, no trailing one.
-//
-// Every path in atrium's code is forward slashed. A root typed as
-// `D:\git\github` has to compare equal to one read back off the filesystem, or
-// containment checks quietly stop matching.
+// slashed is the house path form: forward slashes, no trailing one. A typed root has to compare equal to one read off
+// the filesystem.
 func slashed(s string) string {
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\\", "/")
 	for len(s) > 1 && strings.HasSuffix(s, "/") && !strings.HasSuffix(s, ":/") {

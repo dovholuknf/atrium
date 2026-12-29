@@ -8,12 +8,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `atrium db compact`.
-//
-// A room's database only grows unless it was made in incremental auto_vacuum
-// mode, and an existing file can only change mode with a full rebuild, which a
-// running room cannot allow. So the rebuild is done offline, into a new file,
-// and swapping it in is left to the operator with the room stopped.
+// `atrium db compact` rebuilds a stopped room's database into a new file, since a file can only change to incremental
+// auto_vacuum with a full rebuild. The operator swaps it in.
 
 func dbCmd() *cobra.Command {
 	c := &cobra.Command{

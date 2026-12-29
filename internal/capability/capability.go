@@ -1,9 +1,8 @@
 // Package capability is a room's inventory of what it can do: a declared list of named claims, a probe for each, and
-// the newest result of every probe. It imports nothing from the daemon, the hub or the store.
+// the newest result of every probe.
 //
-// A probe is an argv list and never a shell string. The only commands that run are the ones in the declared list, and
-// an asker names ids from it. Output is cut and scrubbed before it is kept, and the raw output never leaves this
-// package.
+// A probe is an argv list and never a shell string. Only the commands in the declared list run, and an asker names ids
+// from it. Output is cut and scrubbed before it is kept, and the raw output never leaves this package.
 package capability
 
 import (

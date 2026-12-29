@@ -46,7 +46,7 @@ func TestAReplayDrawnAtOneSizeAndAttachedAtAnotherHasNoOverprintedRows(t *testin
 			t.Parallel()
 			d := testDaemon(t)
 			f := newFakePTY()
-			t.Cleanup(func() { f.Close() })
+			t.Cleanup(func() { _ = f.Close() })
 			r := &runner{
 				taskID:   "overprint-" + c.name,
 				pty:      f,
@@ -56,11 +56,11 @@ func TestAReplayDrawnAtOneSizeAndAttachedAtAnotherHasNoOverprintedRows(t *testin
 				done:     make(chan struct{}),
 			}
 			wrap := func(s string) int { return (len(s) + c.drawCols - 1) / c.drawCols }
-			r.buf.Write([]byte("\x1b[2J\x1b[H> hello\r\n"))
-			r.buf.Write([]byte(inkFrame(0, sayLine, "  working...")))
-			r.buf.Write([]byte(inkFrame(wrap(sayLine)+1, sayLine, hookLine, "  working...")))
+			_, _ = r.buf.Write([]byte("\x1b[2J\x1b[H> hello\r\n"))
+			_, _ = r.buf.Write([]byte(inkFrame(0, sayLine, "  working...")))
+			_, _ = r.buf.Write([]byte(inkFrame(wrap(sayLine)+1, sayLine, hookLine, "  working...")))
 			for i := 0; i < 40; i++ {
-				r.buf.Write([]byte("filler row\r\n"))
+				_, _ = r.buf.Write([]byte("filler row\r\n"))
 			}
 			d.sup.add(r)
 
@@ -85,11 +85,11 @@ func TestAReplayDrawnAtOneSizeAndAttachedAtAnotherHasNoOverprintedRows(t *testin
 func TestACarriedFileDrawnAtTwoWidthsReplaysWithoutOverprintedRows(t *testing.T) {
 	t.Parallel()
 	before := carryRunner("card-two-widths", 1<<16, 120)
-	before.buf.Write([]byte("\x1b[2J\x1b[H> hello\r\n"))
-	before.buf.Write([]byte(inkFrame(0, sayLine, "  working...")))
-	before.buf.Write([]byte(inkFrame(2, sayLine, hookLine, "  working...")))
+	_, _ = before.buf.Write([]byte("\x1b[2J\x1b[H> hello\r\n"))
+	_, _ = before.buf.Write([]byte(inkFrame(0, sayLine, "  working...")))
+	_, _ = before.buf.Write([]byte(inkFrame(2, sayLine, hookLine, "  working...")))
 	before.buf.SetSize(60, 20)
-	before.buf.Write([]byte(inkFrame(0, "after the resize")))
+	_, _ = before.buf.Write([]byte(inkFrame(0, "after the resize")))
 
 	dir := t.TempDir()
 	if err := writeCarry(dir, "card-two-widths", before.carryFrom(1<<16)); err != nil {

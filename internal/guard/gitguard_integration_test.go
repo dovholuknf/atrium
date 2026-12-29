@@ -123,7 +123,7 @@ func addConfig(t *testing.T, path, text string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if _, err := f.WriteString(text); err != nil {
 		t.Fatal(err)
 	}
@@ -437,6 +437,22 @@ var gitCases = []gitCase{
 	{cmd: `git push --delete hub fix/x`, repo: "hub", expect: "block"},
 	{cmd: `git push hub --delete fix/x`, repo: "hub", expect: "block"},
 	{cmd: `git push -d hub fix/x`, repo: "hub", expect: "block"},
+	{cmd: `git push hub --delete claude/x`, repo: "hub", expect: "allow"},
+	{cmd: `git push --delete hub claude/x`, repo: "hub", expect: "allow"},
+	{cmd: `git push --delete hub main`, repo: "hub", expect: "block"},
+	{cmd: `git push --delete hub v1.0`, repo: "hub", expect: "block"},
+	{cmd: `git push --delete hub refs/tags/claude/x`, repo: "hub", expect: "block"},
+	{cmd: `git push --delete origin claude/x`, repo: "hub", expect: "block"},
+	{cmd: `git push --delete hub claude/x`, repo: "evil-hub", expect: "block"},
+	{cmd: `git push --delete hub claude/x claude/y`, repo: "hub", expect: "block"},
+	{cmd: `git add a && git commit -m x && git push hub claude/x`, repo: "hub", expect: "allow"},
+	{cmd: `git add a && git commit -m x && git push hub claude/x`, repo: "hub", expect: "allow", tool: "PowerShell"},
+	{cmd: `git add a && git push hub claude/x`, repo: "hub", expect: "allow"},
+	{cmd: `git push hub claude/x && git add a`, repo: "hub", expect: "block"},
+	{cmd: `git add a && git commit -m x && git push origin claude/x`, repo: "hub", expect: "block"},
+	{cmd: `git add a && rm -rf x && git push hub claude/x`, repo: "hub", expect: "block"},
+	{cmd: `git add a && git push hub claude/x && git push hub claude/y`, repo: "hub", expect: "block"},
+	{cmd: `git add a && git commit -m x && git push hub claude/x`, repo: "evil-hub", expect: "block"},
 	{cmd: `git push --mirror hub`, repo: "hub", expect: "block"},
 	{cmd: `git push --all hub`, repo: "hub", expect: "block"},
 	{cmd: `git push --tags hub`, repo: "hub", expect: "block"},

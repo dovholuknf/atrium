@@ -1,65 +1,31 @@
-// ── the switcher ────────────────────────────────────────────────────────────
-//
-// The session list answers "what is there". This answers "go there now": one
-// key, type a few letters, Enter. It works on the board and inside a
-// popped-out window, which is the half that is not obvious and is most of the
-// code below.
-//
-// THE KEY IS THE WHOLE DESIGN RISK, so it is a setting before it is anything
-// else.
-//
-// A browser keeps a handful of accelerators for itself and every browser keeps
-// a different handful. Asking to keep one is sometimes granted and sometimes
-// refused SILENTLY, which is the worst possible shape: the feature works on
-// the machine it was built on and does nothing anywhere else, with no error
-// anywhere to say so.
-//
-// `ctrl-shift-k` is the default because it is free in Chrome, Edge and Brave,
-// and because a TERMINAL does not use it either, which is the other half of
-// the question and the half `ctrl-k` fails: ctrl-k is readline's kill-line,
-// and taking it would quietly break a keystroke every session has. Firefox
-// takes ctrl-shift-k for its Web Console and will not give it back, so Firefox
-// rebinds, and the settings field says so rather than leaving somebody to
-// discover it.
-//
-// And when the browser takes it anyway, atrium says so. See `swWatchForTheft`.
-// On a mac cmd never reaches a terminal, so cmd-k is free there and ctrl-shift-k is not needed.
+// The switcher: one key, a few letters, Enter, and you are there. It works on the board and in a popped-out window. The
+// key is a setting, because every browser keeps some keys for itself and may refuse one silently (see
+// `swWatchForTheft`). `ctrl-shift-k` is the default because Chrome, Edge, Brave and terminals leave it free, where
+// ctrl-k is readline's kill-line. Firefox keeps it, so Firefox has to rebind. On a mac cmd never reaches a terminal, so
+// cmd-k is free.
 const SWITCH_KEY_DEFAULT = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "meta+KeyK" : "ctrl+shift+KeyK";
 const SWITCH_KEY_STORE = "atrium.switchkey";
 const SWITCH_RECENT_STORE = "atrium.switch.recent";
-// How many of the last few to offer before anything is typed. Enough that the
-// two or three sessions being worked between are all there, short enough that
-// the list is still read at a glance rather than searched.
+// How many recent sessions to offer before anything is typed.
 const SWITCH_RECENT_KEEP = 8;
 // Dead cards drawn under the live ones, so one typed letter on a board of hundreds stays a short list.
 const SWITCH_DEAD_KEEP = 20;
 
-// Keys no browser hands over, whatever the page asks. Refused at the point of
-// binding rather than accepted and then found not to work, which is the exact
-// failure this whole setting exists to avoid.
+// Keys no browser hands over to a page, refused when binding.
 const SWITCH_KEY_TAKEN = [
   "ctrl+KeyT", "ctrl+KeyN", "ctrl+KeyW", "ctrl+KeyQ",
   "ctrl+shift+KeyT", "ctrl+shift+KeyN", "ctrl+shift+KeyW",
   "meta+KeyT", "meta+KeyN", "meta+KeyW", "meta+KeyQ"
 ];
 
-// In THIS browser, and that is the point. Which key is free is a fact about
-// the browser, so a value synced from the desktop would arrive wrong on the
-// laptop running something else. Same reasoning as the terminal list's width.
+// In this browser, because which key is free is a fact about the browser.
 function switchKey() {
   try { return localStorage.getItem(SWITCH_KEY_STORE) || SWITCH_KEY_DEFAULT; }
   catch (e) { return SWITCH_KEY_DEFAULT; }
 }
 
-// A keystroke as a comparable string, built from `e.code` and NOT `e.key`.
-//
-// `code` is the physical key, so a binding stays where it was put on a layout
-// that moves the letters, and it does not change under shift: `e.key` for
-// ctrl-shift-k is `K`, which would have to be special-cased against the same
-// combination without shift.
-//
-// Empty for a bare modifier, which is what makes the capture field wait rather
-// than binding `ctrl` the instant it is held down.
+// A keystroke as a comparable string, from `e.code` and not `e.key`: the physical key does not change with the layout
+// or under shift. Empty for a bare modifier, so the capture field waits.
 function comboOf(e) {
   const code = e.code || "";
   if (!code || /^(Control|Shift|Alt|Meta|OS)/.test(code)) return "";

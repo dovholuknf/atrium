@@ -1,6 +1,6 @@
-// The walk in a tab of its own (walk.html). The drawer's code (js/walk.js) does all of the walking: this file is the
-// few board helpers it calls, and the boot. The address is `#task=<card>` and, for a pulls row, `&pr=<id>`, or
-// `#repo=<host/owner/repo>&branch=<name>` for a hub branch against its main, with no card.
+// The walk in a tab of its own (walk.html). js/walk.js does the walking, and this file is the board helpers it calls,
+// and the boot. The address is `#task=<card>` with `&pr=<id>` for a pulls row, or
+// `#repo=<host/owner/repo>&branch=<name>` for a hub branch with no card.
 
 let termTask = null;
 

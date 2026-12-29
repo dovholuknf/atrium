@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// A CONSTRAINT NEVER HALTS THE ROOM (r-new-review-f4466ea0): a foreign key on any
-// table, not only the event insert, is the caller's error.
+// A constraint never halts the room: a foreign key failure on any table is the caller's error.
 func TestAConstraintNeverHalts(t *testing.T) {
 	t.Parallel()
 	s := open(t)

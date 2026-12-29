@@ -1,23 +1,6 @@
-// ── what atrium thinks is on the input line ─────────────
-//
-// A say to a card waits until the operator's input line is empty and quiet, and
-// the line is atrium's MODEL of what was typed, built from the keystrokes the
-// attach socket carries. When the model drifts from what is really on screen,
-// a say sits held behind an empty prompt and nothing says why. This readout is
-// how that gets seen: the line atrium thinks is there, its length, the time
-// since the last keystroke, and whether the gate is open and why not. It is for
-// the operator and an agent debugging the gate together.
-//
-// OFF UNLESS ASKED FOR, and when off it costs nothing: no poll, no element.
-// Switched on PER CARD from the terminal's details, under "debug" (see js/peek-debug.js), or in the console:
-//
-//     localStorage.setItem("atrium.debug.typing." + termTask.id, "1")
-//
-// Shown only while the terminal shows a card that is switched on.
-//
-// Polled while on, from `GET /v1/tasks/{id}/typing`, rather than pushed on the
-// attach socket. The keystroke path is hot and the readout is a debug aid, so
-// the daemon does nothing extra per key for it. See internal/daemon/typedline.go.
+// What atrium thinks is on the input line. A say waits until that line is empty, and the line is a model built from the
+// attach socket's keystrokes, which can drift from the screen. This shows the model, so a say held behind an empty
+// prompt can be explained.
 
 // One key per card id, so switching one terminal on leaves the others alone.
 const TYPING_KEY = "atrium.debug.typing.";
@@ -110,12 +93,8 @@ function typingQuote(line) {
   return "“" + (t.length > 40 ? t.slice(0, 40) + "…" : t) + "”";
 }
 
-// What the line under the terminal says, one short sentence, in one place so the details drawer can reuse it. It
-// never copies the text being typed, which is on screen right above it. Nothing held: the count, or "line empty".
-// A message held: who it is from and the count. A message held behind a line that LOOKS empty (only blanks, so
-// the count means nothing to the eye) is the case the readout was built for, and only then is what atrium thinks
-// is there quoted, because only then is it news.
-// Returns { text, blocking }.
+// What the line under the terminal says, in one short sentence. The typed text is quoted only when a message is held
+// behind a line that looks empty.
 function typingGateText(s, held) {
   const n = s.count || 0;
   const chars = n + " char" + (n === 1 ? "" : "s");

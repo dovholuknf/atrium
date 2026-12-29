@@ -139,8 +139,5 @@ func (l *LimitedWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// EndOfLifeSaid is endoflife.Said, kept under its old name for the callers here.
-func EndOfLifeSaid(lifetime string, tags []string) bool { return endoflife.Said(lifetime, tags) }
-
 // EndOfLifeRefusalText is endoflife.RefusalText.
 const EndOfLifeRefusalText = endoflife.RefusalText

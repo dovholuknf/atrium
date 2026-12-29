@@ -76,7 +76,7 @@ func TestConcurrentViewportChangesLeavePtyRingAndViewersAgreeing(t *testing.T) {
 		sizes := f.resized()
 		if len(r.views) == 0 {
 			// The last viewer leaving keeps whatever size the pty had.
-			f.Close()
+			_ = f.Close()
 			continue
 		}
 		curCols, curRows := r.buf.CurrentSize()
@@ -87,6 +87,6 @@ func TestConcurrentViewportChangesLeavePtyRingAndViewersAgreeing(t *testing.T) {
 		if last != want || (viewport{curCols, curRows}) != want {
 			t.Fatalf("round %d: pty %+v, ring %dx%d, viewers agree on %+v", round, last, curCols, curRows, want)
 		}
-		f.Close()
+		_ = f.Close()
 	}
 }

@@ -138,8 +138,8 @@ func TestOldVersionsKeepTheirBytes(t *testing.T) {
 			t.Fatalf("v%d: %v", n, err)
 		}
 		var b bytes.Buffer
-		b.ReadFrom(f)
-		f.Close()
+		_, _ = b.ReadFrom(f)
+		_ = f.Close()
 		if b.String() != want {
 			t.Errorf("v%d holds %q, want %q (%+v)", n, b.String(), want, v)
 		}
@@ -202,13 +202,13 @@ func TestTextOverTheCapIsRefused(t *testing.T) {
 	five := strings.Repeat("a", 5<<20)
 	mustAdd(t, s, docIn("Five", "five.txt", five))
 	_, err := s.DocAdd(docIn("Six", "six.txt", five+"a"))
-	wantKind(t, err, DocTooBig)
+	_ = wantKind(t, err, DocTooBig)
 	// A file that is not text has the larger cap.
 	img := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 6<<20)...)
 	mustAdd(t, s, docIn("Pic", "p.png", string(img)))
 	big := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{2}, 20<<20)...)
 	_, err = s.DocAdd(docIn("Big", "big.png", string(big)))
-	wantKind(t, err, DocTooBig)
+	_ = wantKind(t, err, DocTooBig)
 }
 
 // PER-CARD, 30 PUBLISHES AN HOUR. A board upload is not counted, and another card has its own.
@@ -227,7 +227,7 @@ func TestACardIsLimitedToThirtyAnHour(t *testing.T) {
 			t.Fatalf("publish %d: %v", i, err)
 		}
 	}
-	wantKind(t, pub("room-e~a", "one too many"), DocRate)
+	_ = wantKind(t, pub("room-e~a", "one too many"), DocRate)
 	if err := pub("room-e~b", "other card"); err != nil {
 		t.Fatalf("another card is limited too: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestCapsMustBePositive(t *testing.T) {
 		Total       *int64 `json:"total"`
 		PerCardHour *int   `json:"per_card_hour"`
 	}{Text: &zero}})
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 }
 
 // EVERY SECRET RULE, ON CONTENT, through the one door DocAdd is.
@@ -338,10 +338,10 @@ func TestSecretContentIsRefusedWithTheRuleNamed(t *testing.T) {
 func TestEmptyAndTitleRules(t *testing.T) {
 	s := open(t)
 	_, err := s.DocAdd(docIn("t", "t.md", ""))
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 	// A title of only control characters, on a file with no name either.
 	_, err = s.DocAdd(DocInput{Title: "\r\n\t", Data: []byte("x"), Origin: "local", By: "operator", Name: "\x01"})
-	wantKind(t, err, DocBad)
+	_ = wantKind(t, err, DocBad)
 	r := mustAdd(t, s, docIn("A\r\nB\r\n", "t.md", "x"))
 	if d, _ := s.DocGet(r.Slug); d.Title != "A B" {
 		t.Fatalf("title %q", d.Title)
@@ -354,7 +354,7 @@ func TestEmptyAndTitleRules(t *testing.T) {
 		t.Fatalf("slug %q", r.Slug)
 	}
 	// A rename never changes the slug.
-	s.DocRetitle("usage-v2", "Something Else")
+	_ = s.DocRetitle("usage-v2", "Something Else")
 	if d, _ := s.DocGet("usage-v2"); d.Title != "Something Else" {
 		t.Fatalf("title %q", d.Title)
 	}
@@ -404,7 +404,7 @@ func TestTombstoneRestoreAndPurge(t *testing.T) {
 		t.Fatalf("a tombstone must answer: %+v %v", d, err)
 	}
 	_, _, err = s.DocOpen(r.Slug, 0)
-	wantKind(t, err, DocGone)
+	_ = wantKind(t, err, DocGone)
 	if err := s.DocRestore(r.Slug, false); err != nil {
 		t.Fatal(err)
 	}
@@ -424,19 +424,19 @@ func TestTombstoneRestoreAndPurge(t *testing.T) {
 		t.Fatal("the purged blob is still on disk")
 	}
 	_, _, err = s.DocOpen(r.Slug, 1)
-	wantKind(t, err, DocGone)
+	_ = wantKind(t, err, DocGone)
 	f, _, err := s.DocOpen(r.Slug, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+	_ = f.Close()
 	_, _, err = s.DocOpen(r.Slug, 9)
-	wantKind(t, err, DocNone)
+	_ = wantKind(t, err, DocNone)
 	_, err = s.DocPurge(r.Slug, 9)
-	wantKind(t, err, DocNone)
+	_ = wantKind(t, err, DocNone)
 
-	s.DocDelete(r.Slug, "operator")
-	wantKind(t, s.DocRestore(r.Slug, false), DocForbidden)
+	_ = s.DocDelete(r.Slug, "operator")
+	_ = wantKind(t, s.DocRestore(r.Slug, false), DocForbidden)
 	if err := s.DocRestore(r.Slug, true); err != nil {
 		t.Fatalf("the operator could not restore: %v", err)
 	}
@@ -452,13 +452,13 @@ func TestTombstoneRestoreAndPurge(t *testing.T) {
 func TestUnknownDocumentsAreRefusedNotFatal(t *testing.T) {
 	s := open(t)
 	_, err := s.DocGet("nope")
-	wantKind(t, err, DocNone)
-	wantKind(t, s.DocDelete("nope", "x"), DocNone)
-	wantKind(t, s.DocRetitle("nope", "T"), DocNone)
+	_ = wantKind(t, err, DocNone)
+	_ = wantKind(t, s.DocDelete("nope", "x"), DocNone)
+	_ = wantKind(t, s.DocRetitle("nope", "T"), DocNone)
 	in := docIn("", "a.md", "x")
 	in.Slug = "nope"
 	_, err = s.DocAdd(in)
-	wantKind(t, err, DocNone)
+	_ = wantKind(t, err, DocNone)
 	if halted, _ := s.Halted(); halted {
 		t.Fatal("a refusal halted the store")
 	}
@@ -532,10 +532,10 @@ func TestTheDailyCopyOfTheBlobs(t *testing.T) {
 	// A day later: a purged blob leaves the copy, and a blob that merely vanished from the live
 	// folder does NOT, which is what the copy is for.
 	dd, _ := s.DocGet(r2.Slug)
-	s.DocPurge(r2.Slug, 0)
-	os.Remove(s.blobPath(d.Versions[0].SHA))
+	_, _ = s.DocPurge(r2.Slug, 0)
+	_ = os.Remove(s.blobPath(d.Versions[0].SHA))
 	old := time.Now().Add(-25 * time.Hour)
-	os.Chtimes(filepath.Join(dir, docsStamp), old, old)
+	_ = os.Chtimes(filepath.Join(dir, docsStamp), old, old)
 	if _, err := s.CopyDocs(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +551,7 @@ func TestTheDailyCopyOfTheBlobs(t *testing.T) {
 func TestARefusedWriteLeavesNothing(t *testing.T) {
 	s := open(t)
 	_, err := s.DocAdd(docIn("Secret", "s.md", "AKIAIOSFODNN7EXAMPLE"))
-	wantKind(t, err, DocSecret)
+	_ = wantKind(t, err, DocSecret)
 	var n int
 	if err := s.guard(func() error { return s.db.QueryRow(`SELECT COUNT(*) FROM doc`).Scan(&n) }); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
@@ -612,11 +612,11 @@ func TestAVersionOfATombstonedDocumentIsGone(t *testing.T) {
 	in := docIn("", "d.md", "two")
 	in.Slug = r.Slug
 	_, err := s.DocAdd(in)
-	wantKind(t, err, DocGone)
+	_ = wantKind(t, err, DocGone)
 	if d, _ := s.DocGet(r.Slug); len(d.Versions) != 1 {
 		t.Fatalf("a version was added to a tombstone: %+v", d.Versions)
 	}
-	s.DocRestore(r.Slug, true)
+	_ = s.DocRestore(r.Slug, true)
 	mustAdd(t, s, in)
 }
 
@@ -653,7 +653,7 @@ func TestPurgeRacingAnAddOfTheSameBytesKeepsTheNewVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+	_ = f.Close()
 }
 
 // A PURGE THAT COULD NOT REMOVE ITS FILE IS RETRIED BY THE NEXT COPY PASS, which is the Windows case of
@@ -673,8 +673,8 @@ func TestAStuckPurgedFileIsRemovedOnTheNextCopyPass(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "backups")
 	// A stamp from a minute ago: the daily copy is not due, the retry still runs.
-	os.MkdirAll(dir, 0o700)
-	os.WriteFile(filepath.Join(dir, docsStamp), []byte("x"), 0o600)
+	_ = os.MkdirAll(dir, 0o700)
+	_ = os.WriteFile(filepath.Join(dir, docsStamp), []byte("x"), 0o600)
 	if _, err := s.CopyDocs(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -684,7 +684,7 @@ func TestAStuckPurgedFileIsRemovedOnTheNextCopyPass(t *testing.T) {
 	// A file that an unpurged version still uses is never swept.
 	live := mustAdd(t, s, docIn("Live", "l.md", "still wanted"))
 	ld, _ := s.DocGet(live.Slug)
-	s.CopyDocs(dir)
+	_, _ = s.CopyDocs(dir)
 	if _, err := os.Stat(s.blobPath(ld.Versions[0].SHA)); err != nil {
 		t.Fatal("a live blob was swept")
 	}

@@ -138,7 +138,7 @@ func countCards(path string) int {
 	if err != nil {
 		return -1
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM task`).Scan(&n); err != nil {

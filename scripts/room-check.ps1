@@ -1,4 +1,4 @@
-# Does a room meet a project's requirements? Run from THIS side, the hub's.
+# Does a room meet a project's requirements? Run from this side, the hub's.
 #
 #   pwsh -File scripts\room-check.ps1 sg3
 #   pwsh -File scripts\room-check.ps1 m1mini -Project D:\git\github\me\other
@@ -6,61 +6,53 @@
 #   pwsh -File scripts\room-check.ps1 sg3 -Fix -Yes         # The operator's alone on a real room
 #
 # It reads the project's atrium.requirements.yaml (docs/fabric/room-requirements-design.md), checks what the room has against
-# it, and with -Fix does what a script can do about the rest. The requirements are the design's section 4 table, one
-# `room-check` line each.
+# it, and with -Fix does what a script can do about the rest.
 #
-# THE FILE IS PARSED BY THE BINARY, `atrium requirements <file> --json`, and never by this script. The binary is -Binary,
-# else the running hub's own, else one built from this checkout into build.claude/. A binary that does not know the
-# subcommand is not used.
+# The binary parses the file, `atrium requirements <file> --json`. The binary is -Binary, else the running hub's own,
+# else one built from this checkout into build.claude/.
 #
-# IT CALLS, IT DOES NOT REIMPLEMENT
+# What each requirement runs:
 #   toolchain on disk   room-toolchain.ps1 -Check           (and, with -Fix, room-toolchain.ps1)
-#   clone, mirror       room-git.ps1 init <room> -Check      (and, with -Fix, room-git.ps1 init). A room-git that has no
-#                       -Check yet gives `skip`, never a crash
+#   clone, mirror       room-git.ps1 init <room> -Check      (and, with -Fix, room-git.ps1 init)
 #   hub-main fresh      git ls-remote, then room-git.ps1 push-base with -Fix
 #   permission gate     room-gate.ps1 -Check
-#   smoke               provision-room.ps1 -SmokeOnly        (LAUNCHES a small card on the room, which exits itself.
+#   smoke               provision-room.ps1 -SmokeOnly        (launches a small card on the room, which exits itself.
 #                                                             -NoSmoke leaves it out)
 #   the room's runners  GET /v1/harnesses through the hub, X-Atrium-Room: <room>
 #   atrium hooks        that row's setup check, and with -Fix -Yes POST /v1/hooks/install
-#   account             who the room runs as (the ssh login), by the same read-only probe provision-room.ps1 and
-#                       room-toolchain.ps1 use (scripts/room-account.ps1). ok, or warn naming the reason: an
-#                       administrator (Windows token, Administrators, Domain Admins, root, admin, sudo, wheel,
-#                       passwordless sudo) or the operator's own everyday account. Never a failure, never fixed, and it
-#                       does not move the exit code. -IAcceptRunningAsMe makes the warn an ok that still names the
-#                       reason, -OperatorAccount lists accounts that are the operator's. See docs/room-accounts.md
+#   account             who the room runs as (scripts/room-account.ps1). ok, or warn naming the reason. Never a failure,
+#                       never fixed. -IAcceptRunningAsMe makes the warn an ok that still names the reason,
+#                       -OperatorAccount lists accounts that are the operator's. See docs/room-accounts.md
 #   allowed-folders     `atrium room folders list --json` on the room (room-folders.ps1). ok with the roots when the list is
 #                       enforced, warn "no allowed folders set" when it is empty, skip when that atrium has no such verb.
-#                       With -Fix -Yes, `folders allow <clone> <clone>-worktrees`: a room's own setting, but it turns the
-#                       launch bound on, so it needs -Yes like the hooks do
-#   work-root           the work root the room's manifest records (provision-room.ps1 -WorkRoot), read only: the room's own
-#                       `atrium room setup --plan` (scripts/room-spec.ps1, from a room.yaml rebuilt from the manifest) says the
-#                       root, then `work-dirs`, `work-cache`, the four room settings and `agent-pack`. `human`, with the lines
-#                       an administrator runs, when the account cannot examine a parent folder of the root or cannot write it.
-#                       A warn when a folder, a cache or a setting is not yet where it should be, `skip` when the manifest
-#                       records no work root or the room's atrium has no `room setup`
+#                       With -Fix -Yes, `folders allow <clone> <clone>-worktrees`, because it turns the launch bound on
+#   work-root           the work root the room's manifest records, read only: the room's own `atrium room setup --plan`
+#                       (scripts/room-spec.ps1) says the root, then `work-dirs`, `work-cache`, the four room settings
+#                       and `agent-pack`. `human`, with the lines an administrator runs, when the account cannot examine
+#                       a parent folder of the root or cannot write it. A warn when a folder, a cache or a setting is
+#                       not where it should be, `skip` when the manifest records no work root or the room's atrium has
+#                       no `room setup`
 #   defender            Windows: room-defender.ps1 -Check, its `cover` lines. warn when real-time protection is on and the
-#                       room's state folder or card root is not excluded (a parent folder's exclusion counts), with the
-#                       Add-MpPreference line an administrator pastes. `unknown` when the account cannot read the
-#                       exclusions without elevation, which is neither met nor unmet. Never fixed here
+#                       room's state folder or card root is not excluded, with the Add-MpPreference line an
+#                       administrator pastes. `unknown` when the account cannot read the exclusions without elevation.
+#                       Never fixed here
 #   readable            Windows: room-defender.ps1's `readable` lines. warn when the account cannot read a folder on the
 #                       way to GOTMPDIR, TEMP, TMP or the card root, with the icacls line an administrator runs
 #   db-disk             Windows: free space on the drive holding the room's database, from the runner's daemon.json.
 #                       warn under 10 GB free. Never fixed here
-#   agent-pack          the agents and skills installed from the hub's mirror of the dotfiles repository (a row of the same
-#                       plan): warn when the pack is not installed, is older than the mirror's commit, or lacks an agent the
-#                       review panel names. Never fixed here: a provision run installs it
+#   agent-pack          the agents and skills installed from the hub's mirror (a row of the same plan): warn when the
+#                       pack is not installed, is older than the mirror's commit, or lacks an agent the review panel
+#                       names. Never fixed here
 #
-# WITHOUT -Fix IT WRITES NOTHING, on the room or here. (The smoke card is the one thing that runs.) With -Fix it does
-# every `apply` fix whose scope is machine or room. A fix at ACCOUNT scope (the hooks, which change every project and
-# every room on that account) and any RESTART need -Yes as well, and on a real room -Yes is the operator's alone. Before
-# either, the change is printed, with the file's backup path.
+# Without -Fix it writes nothing, on the room or here. With -Fix it does every `apply` fix whose scope is machine or
+# room. A fix at account scope (the hooks) and any restart need -Yes as well, and on a real room -Yes is the operator's
+# alone. Before either, the change is printed, with the file's backup path.
 #
-# ROWS THAT NEED WHAT IS NOT BUILT are `skip` and say what they wait for: the state dir, sign-in, `survives`, env,
-# services. A tool measured from ssh says so: `warn measured from ssh, not from the room`, unless the room answers
-# POST /v1/preflight through the hub, in which case its answer is used.
+# Rows that wait for something not built are `skip` and say so: the state dir, sign-in, `survives`, env, services. A
+# tool measured from ssh is `warn measured from ssh, not from the room`, unless the room answers POST /v1/preflight
+# through the hub.
 #
-# ONE LINE PER REQUIREMENT
+# One line per requirement:
 #
 #   room-check <requirement> <status> <detail>
 #
@@ -75,7 +67,7 @@
 #   4  unmet, and a human is needed
 #   5  met except a restart it was not allowed to do
 #
-# SCOPE. machine facts (toolchain on disk, clone, hub-main, worktrees, helpers) are shared by every room on the machine.
+# Scope. machine facts (toolchain on disk, clone, hub-main, worktrees, helpers) are shared by every room on the machine.
 # account facts (hooks, gate) by every room on the account: a room on a host another attached room also uses gets
 # `warn`, and its hooks are never rewritten toward the room being checked. room facts belong to the room named.
 
@@ -701,8 +693,8 @@ true
             Row 'statusline' 'human' "the account's .claude/settings.json has no statusLine command, so every agent on $Room shows none. $fixHint"
             Unmet 'human'
         } else {
-            # RUN IT ONCE with `{}` on stdin: a key naming a missing atrium reads the same as a good one.
-            # No session_id in the payload, so it does not append to the usage log.
+            # Run it once with `{}` on stdin, because a key naming a missing atrium reads the same as a good one. No
+            # session_id in the payload, so it does not append to the usage log.
             if ($script:remoteOS -eq 'windows') {
                 $m = [regex]::Match($slCmd, '^\s*(?:"([^"]+)"|(\S+))\s+(?:"([^"]+)"|(\S+))\s*$')
                 if (-not $m.Success) { $run = $null }
@@ -726,14 +718,11 @@ true
 
 # ── 6b. the folders the room may launch in ──────────────────────────────────
 
-# `atrium room folders list --json` on the room, through room-folders.ps1 (the verb is the room's, this only asks). A
-# room with a list is bounded to it and claude's folder trust is written for each, so no launch meets the trust dialog.
-# A room with NO list launches anywhere, as before, which is a warn: it works, and it can sit at a dialog nobody answers.
+# `atrium room folders list --json` on the room, through room-folders.ps1. A room with no list launches anywhere, which
+# is a warn: it can sit at a trust dialog nobody answers.
 #
-# -FIX NEEDS -YES HERE, though the setting belongs to one room. Setting a list turns the launch bound on, and a room
-# that launches in folders outside the clone and its worktrees (sg4 launches into D:\git) would start refusing them. So
-# like the hooks row it prints what it will do first, and only -Fix -Yes does it. It allows the clone and its
-# <clone>-worktrees folder, the default a new provision uses.
+# -Fix needs -Yes here, because a room that launches in folders outside the clone and its worktrees would start refusing
+# them. It allows the clone and its <clone>-worktrees folder.
 if (-not $info) {
     Row 'allowed-folders' 'skip' 'the room is not attached'
 } else {
@@ -766,10 +755,9 @@ if (-not $info) {
 
 # ── 6c. the work root and the agent pack ────────────────────────────────────
 
-# THE WORK ROOT the manifest records (provision-room.ps1 -WorkRoot), read only: every parent examinable by the account, the
-# root writable, and each cache pointed at it. A room with none recorded is a skip. An account that cannot examine a parent is
-# `human` with the lines an administrator runs, since Claude Code then raises a prompt nothing can answer. Anything else is a
-# warn, and a fix is a provision run.
+# The work root the manifest records (provision-room.ps1 -WorkRoot), read only. An account that cannot examine a parent
+# is `human` with the lines an administrator runs, since Claude Code then raises a prompt nothing can answer. Anything
+# else is a warn, fixed by a provision run.
 $mfs = if ($kind -eq 'windows') { "`$m = Join-Path `$HOME '.atrium\provision\manifest.json'; if (Test-Path -LiteralPath `$m) { 'manifest=' + ((Get-Content -LiteralPath `$m -Raw) -replace '\r?\n', ' ') }" }
        else { 'm="$HOME/.atrium/provision/manifest.json"; if [ -f "$m" ]; then echo "manifest=$(tr ''\n'' '' '' < "$m")"; fi' }
 $mfl = ConvertFrom-KeyValue (Invoke-Remote $mfs).Out
@@ -783,9 +771,9 @@ if (-not $mf) {
     Row 'agent-pack' 'skip' 'the manifest on the room records -NoAgentPack'
 } else {
     if (-not $mf.workroot) { Row 'work-root' 'skip' 'the manifest on the room records no work root (provision-room.ps1 -WorkRoot)' }
-    # The rows are the room's own: `atrium room setup --plan` on the room, from a room.yaml rebuilt from the manifest. The agent
-    # pack row is judged here against the commit the hub's mirror has, since the room is not told the hub's address.
-    # There is no default pack: a manifest that names no repository has no pack to judge.
+    # The rows are the room's own: `atrium room setup --plan` on the room, from a room.yaml rebuilt from the manifest.
+    # The agent pack row is judged here against the commit the hub's mirror has, since the room is not told the hub's
+    # address. A manifest that names no repository has no pack.
     $packRepo = "$($mf.agentpack.repo)"
     if (-not $packRepo) { $noPack = $true }
     $packBranch = if ($mf.agentpack.branch) { "$($mf.agentpack.branch)" } else { 'main' }
@@ -858,9 +846,9 @@ foreach ($rn in ($req.runners.Keys | Sort-Object)) {
     if (-not $req.runners[$rn].Smoke -and -not $req.runners[$rn].smoke) { continue }
     if ($NoSmoke) { Row "smoke.$rn" 'skip' '-NoSmoke'; continue }
     if (-not $info) { Row "smoke.$rn" 'skip' 'the room is not attached'; continue }
-    # ONE RUNNER PER CALL, named twice: -Runners because provision smokes only a runner it was told the room has,
-    # and -SmokeRunners so it smokes only this one. Provision's steps are `smoke:<runner>` (f-015), or a bare `smoke`
-    # for a line about the whole step.
+    # One runner per call, named twice: -Runners because provision smokes only a runner it was told the room has, and
+    # -SmokeRunners so it smokes only this one. Provision's steps are `smoke:<runner>`, or a bare `smoke` for a line
+    # about the whole step.
     $sa = @($Target, '-Name', $Room, '-SmokeOnly', '-Runners', $rn, '-SmokeRunners', $rn,
         '-SmokeTimeout', "$SmokeTimeout", '-HubAddr', $HubAddr) + $childSsh
     if ($clonePath) { $sa += @('-SmokeCwd', $clonePath) }

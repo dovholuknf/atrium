@@ -1,10 +1,7 @@
 # Issues assigned to you, as atrium intake items.
 #
-# A source is a command atrium runs on a timer whose stdout is a JSON array of
-# intake items. Atrium holds this script's path and an interval. `gh` holds the
-# token, in the keyring it already uses. Atrium never sees it, which is the rule
-# in docs/runtime/intake-design.md and the reason a source is a command rather than an
-# integration.
+# A source is a command atrium runs on a timer whose stdout is a JSON array of intake items. `gh` holds the token, and
+# atrium never sees it. See docs/runtime/intake-design.md.
 #
 # Point a source row at this:
 #
@@ -12,15 +9,11 @@
 #   args:     ["-NoProfile", "-File", "<this file>", "-WorktreeRoot", "D:/worktrees"]
 #   interval: 900
 #
-# Every field except source and external_id is optional. Those two are required
-# because together they are the deduplication key: the same number is an issue
-# in one tracker and a ticket in another.
+# Every field except source and external_id is optional. Those two together are the deduplication key.
 
 [CmdletBinding()]
 param(
-    # Where worktrees live, used to suggest a directory. The directory does not
-    # have to exist: an offered card can name somewhere nobody has made yet, and
-    # that is most of why the inbox is separate from launching.
+    # Where worktrees live, used to suggest a directory. The directory does not have to exist.
     [string] $WorktreeRoot = $env:WORKTREE_ROOT,
 
     # How many to report. A source reports what it can see and lets atrium work
@@ -48,9 +41,8 @@ $items = foreach ($issue in ($raw | ConvertFrom-Json)) {
         Join-Path $WorktreeRoot "github/$repo/issue-$($issue.number)"
     } else { '' }
 
-    # An engineering item names a repo and therefore a directory, so the card
-    # can be fully prepared and the prompt can be imperative. A support case
-    # cannot, which is what the other script in here is about.
+    # An engineering item names a repo and therefore a directory, so the prompt can be imperative. A support case
+    # cannot.
     [pscustomobject]@{
         source        = 'github'
         external_id   = $slug

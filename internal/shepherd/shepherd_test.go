@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
 
 // fakeStore is the hub row, in memory. phases is every phase it was saved with, in order.
 type fakeStore struct {
-	mu     sync.Mutex
 	row    State
 	has    bool
 	phases []Phase
@@ -154,7 +152,7 @@ func TestABugItemGoesFromCheckToAHeldPacket(t *testing.T) {
 	}
 }
 
-// THE ROW IS WRITTEN BEFORE EACH PHASE: the first save of each phase is the phase itself.
+// The row is written before each phase: the first save of each phase is the phase itself.
 func TestTheRowNamesEachPhaseBeforeItRuns(t *testing.T) {
 	r := newRig()
 	if _, err := New(r.env).Run(context.Background(), "bug-x"); err != nil {
@@ -177,7 +175,7 @@ func TestTheRowNamesEachPhaseBeforeItRuns(t *testing.T) {
 	}
 }
 
-// A KILLED SHEPHERD RESUMES: the stage phase fails once, and the second run neither launches again nor redoes the
+// A killed shepherd resumes: the stage phase fails once, and the second run neither launches again nor redoes the
 // worktree.
 func TestAShepherdThatDiedInStageResumesThereAndLaunchesOnce(t *testing.T) {
 	r := newRig()
@@ -214,7 +212,7 @@ func TestAShepherdThatDiedInStageResumesThereAndLaunchesOnce(t *testing.T) {
 	}
 }
 
-// A SHEPHERD CANCELLED MID-WAIT keeps its row at wait and goes on from there.
+// A shepherd cancelled mid-wait keeps its row at wait and goes on from there.
 func TestAShepherdCancelledWhileWaitingResumesInWait(t *testing.T) {
 	r := newRig()
 	r.hub.states = []string{"running", "running", "finished"}

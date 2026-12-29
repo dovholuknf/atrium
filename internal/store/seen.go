@@ -9,17 +9,9 @@ import (
 	"time"
 )
 
-// Whether the operator has seen a card's latest turn, and whether that turn
-// asked the operator questions they have not answered. See docs/runtime/seen-design.md.
-//
-// DURABLE, UNLIKE ACTIVITY. What a runner is doing right now dies with the
-// daemon because it would be a lie after a restart. Whether a turn was read is
-// the other kind of fact: it was true when it was written and stays true, and a
-// board that forgot it on a restart would mark every card unread or none.
-//
-// A TURN FACT, NOT A TRANSCRIPT. The questions are the numbered lines of one
-// `Open Questions:` block, bounded on the way in by the same caps an ask has.
-// Nothing else the session said is stored here or anywhere.
+// Whether the operator has seen a card's latest turn, and which questions that turn asked are not answered. Durable, so
+// a restart does not mark every card unread. The questions are the numbered lines of one `Open Questions:` block,
+// bounded by the caps an ask has. See docs/runtime/seen-design.md.
 
 // The ways a turn comes to be seen. Stored as text so the board and an agent
 // can say how, which is the difference between "they read it" and "they typed at
@@ -38,8 +30,9 @@ const (
 )
 
 // MaxTurnQuestions bounds how many questions one turn may leave on a card, and
-// MaxAsk bounds each one. Ten for the reason MaxOpenAsks is ten.
-const MaxTurnQuestions = MaxOpenAsks
+// MaxAsk bounds each one. It only bounds storage, so it is far past any real
+// reply: a list cut short shows a wrong count on the card.
+const MaxTurnQuestions = 100
 
 // Seen is one card's row.
 type Seen struct {
@@ -225,12 +218,8 @@ func (s *Store) SeenAll() (map[string]*Seen, error) {
 	return out, err
 }
 
-// NoteTurnEnded records that a turn ended, and what it asked.
-//
-// A turn with a block REPLACES the card's questions, because an agent that
-// re-surfaces its questions restates them. A turn with no block, or one whose
-// text could not be read, KEEPS them: a turn that ran because a peer reported
-// in has not answered what the operator was asked.
+// NoteTurnEnded records that a turn ended, and what it asked. A turn with a block replaces the card's questions. A turn
+// with none, or whose text could not be read, keeps them, because it answered nothing.
 func (s *Store) NoteTurnEnded(taskID string, q TurnQuestions) error {
 	at := ts(s.now())
 	return s.guard(func() error {
@@ -263,13 +252,10 @@ func (s *Store) NoteTurnEnded(taskID string, q TurnQuestions) error {
 	})
 }
 
-// MarkSeen records that the operator saw the latest turn, and reports whether
-// that changed anything.
+// MarkSeen records that the operator saw the latest turn, and reports whether that changed anything.
 //
-// `shown` is the turn end the board was looking at. One older than the stored
-// turn end is a board that has not heard about the newest turn yet, and marks
-// nothing, because what it showed was not that turn. Nil is a caller that saw
-// the terminal itself, which is always the newest turn.
+// `shown` is the turn end the board was looking at. One older than the stored turn end marks nothing. Nil is a caller
+// that saw the terminal itself, which is always the newest turn.
 func (s *Store) MarkSeen(taskID, via string, shown *time.Time) (bool, error) {
 	changed := false
 	err := s.guard(func() error {
@@ -323,13 +309,11 @@ func (s *Store) MarkAnswered(taskID, via string) (bool, error) {
 	return changed, err
 }
 
-// DismissQuestions answers the card's open questions without a reply, and
-// leaves seen_at alone: a dismissed question is not a read turn, which is why
-// MarkAnswered is not reused. Reports whether it dismissed, and whether it
-// refused because newer questions arrived than the ones `shown`.
+// DismissQuestions answers the card's open questions without a reply. It leaves seen_at alone, because a dismissed
+// question is not a read turn. Reports whether it dismissed, and whether it refused because questions newer than
+// `shown` arrived.
 //
-// `shown` is the questions_at the chip was drawn from, compared as times. A card
-// with nothing open answers false, false rather than an error.
+// `shown` is the questions_at the chip was drawn from. A card with nothing open answers false, false.
 func (s *Store) DismissQuestions(taskID string, shown time.Time) (dismissed, stale bool, err error) {
 	err = s.guard(func() error {
 		dismissed, stale = false, false
@@ -385,8 +369,7 @@ func (s *Store) seenRow(taskID string) (*Seen, error) {
 	return got, err
 }
 
-// ensureSeen creates a card's row if it has none. The NOT EXISTS guard makes a
-// second call a no-op without `INSERT OR IGNORE`, which Postgres does not have.
+// ensureSeen creates a card's row if it has none. NOT EXISTS and not `INSERT OR IGNORE`, which Postgres does not have.
 func (s *Store) ensureSeen(taskID string) error {
 	_, err := s.db.Exec(`INSERT INTO turn_seen (task_id)
 		SELECT ? WHERE NOT EXISTS (SELECT 1 FROM turn_seen WHERE task_id = ?)`, taskID, taskID)

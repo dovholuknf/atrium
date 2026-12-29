@@ -1,15 +1,6 @@
-// ── the persistent growler, the board's half ─────────────────────────────────
-//
-// Something waiting on a human that stays until it is handled, dismissed, or its reason ends. The hub holds the
-// state and says the WHOLE open set on every `growls` event, so this file keeps no state of its own that an event
-// does not replace.
-//
-// NOTHING IS FETCHED. The hub sends one `growls` event when each stream opens, so the set arrives on load and on a
-// reopen without asking. A board whose stream never sends one (a room served alone) draws nothing and behaves as it
-// did before this file.
-//
-// It lives in the toast host, pinned above the toasts by `order`, and is `sticky` so the toast cap neither counts
-// nor evicts it. That is the `hubToast` exemption, and it keeps `raiseToasts` putting it inside an open modal.
+// The persistent growler, the board's half: something waiting on a human that stays until it is handled, dismissed or
+// over. The hub sends the whole open set on every `growls` event and when a stream opens, so nothing is fetched. It
+// lives in the toast host, pinned above the toasts and `sticky`, so the cap does not evict it.
 
 // The set as the hub last said it, open and snoozed rows, in the order the hub sorted them.
 let growlSet = [];
@@ -32,19 +23,17 @@ const GROWL_NAME = {
   permission: ["permission", "permissions"], halt: ["halt", "halts"], blocked: ["blocked", "blocked"],
   question: ["question", "questions"], "deploy-hold": ["deploy-hold", "deploy-holds"], ci: ["CI notice", "CI notices"],
   "room-cpu": ["hot room", "hot rooms"], "runner-missing": ["missing runner", "missing runners"],
-  "runner-login": ["login to renew", "logins to renew"]
+  "runner-login": ["login to renew", "logins to renew"],
+  "auto-park": ["parked card", "parked cards"]
 };
-const GROWL_URGENCY = { permission: 1, halt: 2, blocked: 3, question: 4, "deploy-hold": 5, ci: 6, "room-cpu": 7, "runner-missing": 8, "runner-login": 8 };
+const GROWL_URGENCY = { permission: 1, halt: 2, blocked: 3, question: 4, "deploy-hold": 5, ci: 6, "room-cpu": 7, "runner-missing": 8, "runner-login": 8, "auto-park": 6 };
 const GROWL_SNOOZES = [["15 min", 15], ["1 h", 60], ["tomorrow 9am", 0]];
 
 function growlUrgency(g) { return g.urgency || GROWL_URGENCY[g.reason] || 9; }
 
-// THE GROWLER IS A SETTING, AND IT IS OFF UNLESS SWITCHED ON. Per browser, in localStorage beside the other view
-// prefs, read on every ask so every window follows a change with no message between them (the `storage` listener below
-// redraws). OFF draws nothing: no floating growler, no stack, no undo bar, no favicon dot or title flash, and no
-// growler tone. The set is still tracked and every raise, snooze and end is still logged, so the bell keeps the
-// alert and its count. Desktop notifications still follow the notify setting, and a permission request is carried
-// by the ordinary permission path (its keyed toast, tone and nag, the perms tab badge and the bell).
+// The growler is a setting, off by default, per browser. Off draws nothing and plays no tone, and the set is still
+// tracked and logged for the bell. Desktop notifications follow the notify setting, and permissions keep their own
+// path. A growler that must be acknowledged is drawn either way.
 const GROWLER_KEY = "atrium.growler";
 function growlOn() {
   try { return localStorage.getItem(GROWLER_KEY) === "1"; } catch (e) { return false; }
@@ -74,30 +63,24 @@ addEventListener("DOMContentLoaded", () => {
   if (c) c.checked = growlOn();
 });
 
-// THE BOARD DRAWS EVERY GROWLER, including a popped-out card's, because a growler is state like the card's badges.
-// A pop-out draws only its own card's. Neither switch hides one. See the design, section 7.
+// The board draws every growler, including a popped-out card's. A pop-out draws only its own card's. See the design,
+// section 7.
 function growlMine(g) { return !inPopout() || sameCard(growlCard(g), popoutCard()); }
 function growlDrawn() {
-  if (!growlOn()) return [];
-  return growlSet.filter(g => g.state === "open" && growlMine(g) && !growlQuiet.has(g.id));
+  const on = growlOn();
+  return growlSet.filter(g => (on || g.must_ack) && g.state === "open" && growlMine(g) && !growlQuiet.has(g.id));
 }
 
-// NOT DRAWN, BECAUSE YOU ARE ALREADY ON IT. A question or a blocked card raised while its own terminal is attached,
-// the tab visible and the window focused repeats what is on screen, so it is not drawn, not rung and not notified.
-// It is not logged either, since the bell counts what you did not see: it is logged if it later draws. The ids are
-// the growlers hidden that way, kept until the growler leaves the set or a reminder finds you looking elsewhere, when it draws like any other. Permissions, halts and
-// deploy holds are never quiet: a permission blocks the card, and the other two are not about one terminal.
+// A question or blocked card raised while you are on its terminal is not drawn, rung or logged. Its id is kept here
+// until it leaves the set or a reminder finds you elsewhere. Permissions, halts and deploy holds are never quiet.
 const growlQuiet = new Set();
 function growlAsks(g) { return g.reason === "question" || g.reason === "blocked"; }
 // `readySilenced` is the same rule the ready alert follows, across windows: this window focused and showing the
 // card, or another focused window that said it is. A pop-out focused on its own card covers the board.
 function growlOnIt(g) { return growlAsks(g) && readySilenced(growlCard(g)); }
 
-// A HIDDEN GROWLER IS RE-CHECKED, since "you are on it" ends without any event of the hub's: the window blurs, the tab
-// hides, another card is attached, the terminals view is left, a pop-out blurs or closes, a focus claim expires. A
-// quiet id whose rule no longer holds is let out and drawn, and nothing rings: it was announced when it was raised,
-// to the window you were reading. Asked on the events a window has and on a one second tick for the rest, which
-// costs nothing while no growler is hidden.
+// A hidden growler is checked again, because "you are on it" can end without an event from the hub. It is drawn then,
+// with no ring. Asked on the window's own events, and on a one second tick while one is hidden.
 function growlRecheck() {
   if (!growlQuiet.size) return;
   let back = false;
@@ -121,14 +104,6 @@ function growlHas(subject) {
   return !!subject && growlDrawn().some(g => g.subject && sameCard(g.subject, subject));
 }
 
-// A popped-out card's reminders belong to its pop-out, so that window's own switch holds them back and the board does
-// not ring in their place. This is the board's view of that, carried on the pop-out's claim.
-function growlMutedInPopout(g) {
-  if (inPopout()) return false;
-  const card = growlCard(g);
-  return !!card && poppedOut(card) && !!soloQuiet.get(card);
-}
-
 // The hub's event. `remind` is an array of ids on a reminder tick, which U2 turns into sound.
 function onGrowlsEvent(e) {
   let d;
@@ -139,9 +114,8 @@ function onGrowlsEvent(e) {
   growlHeard = true;
 }
 
-// A ROW THE LAST EVENT LEFT OUT IS NOT NEW. The event carries the most urgent 50, so a row raised before that event
-// and missing from it was live and cut, and it comes in when others end. Old reminders rang again after a deploy
-// that way. The slack covers a raise that was stamped before the event and stored after it.
+// A row the last event left out is not new. The event carries the most urgent 50, so an older row comes in when others
+// end. The slack covers a raise stamped before the event and stored after it.
 function growlLeftOut(g, at) {
   const t = Date.parse(at || ""), r = Date.parse(g.raised_at || "");
   return !isNaN(t) && !isNaN(r) && r <= t - 5000;
@@ -184,9 +158,8 @@ function growlApply(next, seed, remind, at) {
   if (!seed) growlAttend(raised, remind);
 }
 
-// EVERY OPEN WINDOW HEARS EVERY EVENT, and they share one localStorage and one toast log. A line or an alert
-// that every window made would be said once per window, so the first to claim a key says it. The key carries the
-// growler's `raised_at`, which the hub resets when a snooze ends, so a growler raised again is a new key.
+// Every open window hears every event, and they share one localStorage and toast log, so the first to claim a key says
+// it. The key carries `raised_at`, which the hub resets when a snooze ends, so a growler raised again is a new key.
 const GROWL_ONCE_KEY = "atrium.growl.once";
 function growlOnce(key) {
   try {
@@ -254,8 +227,7 @@ function growlFull(g) {
       `<div class="gr-head"><b>${esc(g.title)}</b></div><div class="gr-body gr-ci">${growlCIBodyHTML(g.body)}</div>` +
       `<div class="gr-acts"><button data-do="dismiss" data-tip="stops this alert">dismiss this</button></div></div>`;
   }
-  const off = (g.room_offline ? `<span class="gr-off">room offline</span>` : "") +
-    (growlMutedInPopout(g) ? `<span class="gr-off">muted in its window</span>` : "");
+  const off = g.room_offline ? `<span class="gr-off">room offline</span>` : "";
   const perm = g.reason === "permission";
   // A question is read whole, in a box that scrolls. Anything else keeps its one line.
   const asks = g.reason === "blocked" || g.reason === "question";
@@ -285,8 +257,9 @@ function growlFull(g) {
       `<button data-do="compose" aria-label="${big ? "fold the reply box" : "open a bigger reply box"}" ` +
       `data-tip="${big ? "fold it. your text stays" : "a bigger box to write in"}">${big ? "&#10514;" : "&#10530;"}</button></div></div>`;
   }
-  acts += `<button data-do="open">open</button><button data-do="snooze">remind me</button>` +
-    `<button data-do="dismiss" data-tip="stops this alert. the ? chip on the card stays">dismiss this</button>`;
+  acts += `<button data-do="open">open</button>` + (g.must_ack ? `<button data-do="ack">acknowledge</button>`
+    : `<button data-do="snooze">remind me</button>` +
+      `<button data-do="dismiss" data-tip="stops this alert. the ? chip on the card stays">dismiss this</button>`);
   const snooze = growlSnoozing === g.id
     ? `<div class="gr-snooze">${GROWL_SNOOZES.map(s => `<button data-snooze="${s[1]}">${s[0]}</button>`).join("")}</div>` : "";
   return `<div class="gr-full" data-id="${esc(g.id)}" data-reason="${esc(g.reason)}">` +
@@ -339,7 +312,8 @@ function growlGrow(box) {
 
 function growlRow(g) {
   return `<div class="gr-row" data-id="${esc(g.id)}" data-reason="${esc(g.reason)}"><span class="gr-t">${esc(g.title)}</span>` +
-    `${growlPrimary(g)}<button data-do="dismiss" data-tip="stops this alert. the ? chip on the card stays">&times;</button></div>`;
+    growlPrimary(g) + (g.must_ack ? `<button data-do="ack">acknowledge</button>`
+      : `<button data-do="dismiss" data-tip="stops this alert. the ? chip on the card stays">&times;</button>`) + `</div>`;
 }
 
 // One set of listeners for both faces. The drafts and the focus survive a redraw from an event.
@@ -550,6 +524,7 @@ async function growlAct(row, what) {
     }
     case "snooze": growlSnoozing = growlSnoozing === g.id ? "" : g.id; growlDraw(); return;
     case "dismiss": return growlPost(g, { do: "dismiss" }, true);
+    case "ack": return growlPost(g, { do: "ack" }, false);
   }
 }
 
@@ -581,6 +556,7 @@ async function growlOpenIt(g) {
   if (!await closeOpenDialogs()) return;
   const perm = g.reason === "permission";
   await landOnAlert(growlCard(g), perm ? "perms" : "", perm ? growlPermID(g) : "");
+  if (g.must_ack) return;
   // Open is an answer to the alert, so it goes the way "dismiss this" does, with the same undo.
   return growlPost(g, { do: "dismiss" }, true);
 }
@@ -758,8 +734,8 @@ toast = function (title, body, goTo, key, taskFor) {
 
 // ── asking for attention while the tab is not in front ───────────────────────
 // All of it follows the hub's `growls` event, so every screen agrees on when a reminder happened. The growler on
-// screen is state and is never held back by mute or the master switch. Sound and desktop notifications are, by
-// going through `alerting.play` and `notify`, which ask `notifyHeld` and the mute themselves.
+// screen is state and is never held back by the master switch. Sound and desktop notifications are, by
+// going through `alerting.play` and `notify`, which ask `notifyHeld` themselves.
 
 function growlIsOpen(id) { return growlSet.some(g => g.id === id && g.state === "open"); }
 
@@ -782,7 +758,7 @@ function growlAttend(raised, remind) {
 
 function growlSay(g, kind) {
   // The pop-out rings for its own card and for no other. The board does not ring for a card that is popped out,
-  // so the pop-out's switch and mute are what hold it back, and it rings even while the board has the focus, since
+  // so the switch holds it back, and it rings even while the board has the focus, since
   // nobody else will. Closing the pop-out hands it back to the board.
   if (inPopout() ? !growlMine(g) : poppedOut(growlCard(g))) return;
   if (!inPopout() && focusIsElsewhere()) return;
@@ -887,8 +863,7 @@ function growlAttention() {
       }
     } catch (e) {}
   }
-  // A window whose own switch is off keeps its title still.
-  if (n && !document.hasFocus() && !windowMuted()) {
+  if (n && !document.hasFocus()) {
     if (!growlTick) { growlTick = setInterval(growlTitleStep, 1500); growlTitleStep(); }
   } else {
     growlStopTitle();

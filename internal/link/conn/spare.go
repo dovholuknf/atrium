@@ -70,7 +70,7 @@ func (r *Room) dropSpare(c net.Conn) {
 	}
 	r.mu.Unlock()
 	if mine {
-		c.Close()
+		_ = c.Close()
 	}
 }
 
@@ -104,7 +104,7 @@ func (r *Room) takeSpare() net.Conn {
 	}
 	taken <- struct{}{}
 	if time.Since(at) >= spareLife {
-		c.Close()
+		_ = c.Close()
 		return nil
 	}
 	return c
@@ -125,7 +125,7 @@ func (r *Room) kindConn(ctx context.Context, session, kind string) (net.Conn, *b
 		if err == nil {
 			return c, br, w, nil
 		}
-		c.Close()
+		_ = c.Close()
 		if !w.OK && w.Error != "" {
 			return nil, nil, w, err
 		}
@@ -140,7 +140,7 @@ func (r *Room) kindConn(ctx context.Context, session, kind string) (net.Conn, *b
 	br := bufio.NewReader(c)
 	w, err := sayHello(c, br, hi)
 	if err != nil {
-		c.Close()
+		_ = c.Close()
 	}
 	return c, br, w, err
 }

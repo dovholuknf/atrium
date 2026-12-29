@@ -22,10 +22,8 @@ func logLevelFlag(c *cobra.Command, v *string) {
 	c.Flags().StringVar(v, "log-level", "", "debug, info, warn or error (default $"+oslog.LevelEnv+", else info)")
 }
 
-// redirectLogs points stdout, stderr and the log package at <dir>/<tag>.out and <tag>.err, appending after a start
-// line, and on Windows the process's stderr handle too, so a crash trace lands in the file. An empty dir, or a
-// stderr that is already a file, changes nothing: a restarted room keeps the log it was handed. A console stderr is
-// redirected, since the live scripts start the hub and rooms under a hidden one.
+// redirectLogs points stdout, stderr and the log package at <dir>/<tag>.out and <tag>.err, and on Windows the stderr
+// handle too, so a crash trace lands in the file. An empty dir, or a stderr that is already a file, changes nothing.
 func redirectLogs(dir, tag string) error {
 	if dir == "" || stderrIsFile() {
 		return nil

@@ -381,7 +381,7 @@ func (s *Store) FileOpen(name string) (*os.File, FileRow, error) {
 		return err
 	})
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, r, err
 	}
 	r.Downloads++

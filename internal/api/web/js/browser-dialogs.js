@@ -1,12 +1,7 @@
-// ── directory browser ───────────────────────────────────
-// Browses the DAEMON's filesystem. The browser's own picker reads whatever
-// machine the browser is on, so a board open on a phone would offer the phone's
-// folders to start a runner in.
+// The directory browser, for the daemon's filesystem. The browser's own picker reads the machine the browser is on.
 const browseDlg = document.getElementById("browse");
 let browseAt = { path: "", parent: "" };
-// What the operator PRESSED, which is what `use` hands back. The dialog used
-// to hand back the directory being listed however plainly a row looked chosen,
-// so choosing `bring-your-theme` and pressing the button gave you its parent.
+// What the operator pressed, which is what `use` hands back, and not the directory being listed.
 let browseSel = "";
 // This folder's children, held so the filter box can narrow them without
 // asking the daemon again.
@@ -15,17 +10,8 @@ let browseEntries = [];
 // launch form and the runner form.
 let browseInto_ = "l-cwd";
 
-// ESCAPE CLOSES THE PICKER.
-//
-// A modal `<dialog>` does this natively, but only while the focus is inside it,
-// and this one opens over a board whose terminal takes focus back on a redraw.
-// Listening on the document in the capture phase makes the answer independent
-// of where the caret happened to be, and the `open` guard keeps it from
-// touching anything when the picker is not up.
-//
-// `stopPropagation` because the picker STACKS: it opens over the settings,
-// fixture, source and harness dialogs, and without it one press would close
-// the picker and the form that asked for it.
+// Escape closes the picker. Listened for on the document in the capture phase, because the terminal takes focus back on
+// a redraw and a modal only handles Escape while it has the focus.
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !browseDlg.open) return;
   e.preventDefault();
@@ -49,8 +35,7 @@ async function browseTo(path) {
   try {
     data = await api("/v1/browse" + (path ? "?path=" + encodeURIComponent(path) : ""));
   } catch (e) {
-    // A path that no longer exists, or one the daemon cannot read. Fall back to
-    // the roots rather than leaving an empty dialog.
+    // A path that no longer exists, or one the daemon cannot read, falls back to the roots.
     if (path) { await browseTo(""); return; }
     // Said in the picker itself: a modal here would stack over the launch dialog.
     const note = document.getElementById("b-note");
@@ -87,9 +72,7 @@ function browseList() {
           <button class="into" data-tip="list what is inside">open&#8202;&#8250;</button>
         </div>`).join("")
     : `<div class="empty">${browseEntries.length ? "nothing here matches that" : "nothing to open in here"}</div>`;
-  // The path goes in an attribute and comes back through the DOM, never through
-  // an inline handler: HTML escaping is not JavaScript escaping, and a
-  // directory named `it's mine` breaks out of a quoted string literal.
+  // The path comes back through the DOM and not an inline handler, because HTML escaping is not JavaScript escaping.
   list.querySelectorAll(".drow").forEach(row => {
     const path = row.dataset.path;
     const name = row.querySelector(".dir");
@@ -137,8 +120,7 @@ function useBrowsed() {
   // The row that was pressed, and the folder being listed only when no row was.
   const path = browseSel || browseAt.path;
   if (!path) return;
-  // THE FIELD THAT ASKED. `browseInto` records which one opened the picker,
-  // and there are four: launch, source, fixture and harness.
+  // The field that asked, as `browseInto` recorded it: launch, source, fixture or harness.
   const into = document.getElementById(browseInto_) || document.getElementById("l-cwd");
   if (into) into.value = path;
   browseDlg.close();
@@ -153,18 +135,11 @@ document.getElementById("launch").addEventListener("keydown", e => {
   doLaunch();
 });
 
-// ── dialogs ─────────────────────────────────────────────
-// The browser's own confirm, alert and prompt are the wrong furniture in an
-// app that looks like this, and they block the whole page while they are up.
-// One promise-based dialog replaces all three.
+// Dialogs in the board's own look. The browser's confirm, alert and prompt block the whole page.
 const askDlg = document.getElementById("ask");
 
-// Who is waiting on the dialog that is up.
-//
-// There is ONE dialog element for every question the board asks, so a second
-// question arriving while one is on screen is not a second dialog. It is the
-// same one, rewritten. Held here so that caller can be answered rather than
-// left waiting on a promise nothing will ever settle.
+// Who is waiting on the dialog that is up. There is one dialog element for every question, so a second question
+// replaces the first, whose caller has to be answered.
 let askPending = null;
 
 function askClose(resolve, value) {
@@ -172,12 +147,8 @@ function askClose(resolve, value) {
   resolve(value);
 }
 
-// What a dialog answers with.
-//
-// A cancel is always `null`, whatever field is on screen, because the caller
-// distinguishes "did not choose" from "chose the empty string" and an input
-// cannot express the first. Otherwise the answer is whichever field the dialog
-// was built with, and the button's own value when it was built with neither.
+// What a dialog answers with. A cancel is always `null`, which is not the same as the empty string. Otherwise the
+// field's value, or the button's.
 function answerOf(opts, btnValue, input, choices) {
   if (btnValue === null) return null;
   if (opts.choices && opts.choices.length) return choices.value;
@@ -189,26 +160,15 @@ function answerOf(opts, btnValue, input, choices) {
 //   help (text for a (?) after the title) }
 function askUser(opts) {
   return new Promise(resolve => {
-    // A question asked while another one is up.
-    //
-    // `showModal` on a dialog that is already open THROWS `InvalidStateError`,
-    // and a caller that does not await this promise never sees the rejection,
-    // so the click looks like it did nothing. The header's share pill was
-    // exactly that: one stale dialog open somewhere and the pill was dead for
-    // the rest of the session.
-    //
-    // The new question wins, because it is the one the operator just asked for.
-    // Whoever was waiting on the old one is answered with a cancel, which is
-    // what they get for any other dismissal.
+    // A question asked while another one is up. `showModal` on an open dialog throws, so the first is closed and its
+    // caller is answered with a cancel.
     if (askPending) {
       const prior = askPending;
       askPending = null;
       prior(null);
     }
     askPending = resolve;
-    // Settling clears the slot first, so a dialog answered normally does not
-    // leave a stale resolver for the next question to cancel. Resolving twice
-    // is harmless, and the close event below always arrives after a button.
+    // Settling clears the slot first, so no stale resolver is left for the next question to cancel.
     const settle = v => {
       if (askPending === resolve) askPending = null;
       resolve(v);
@@ -235,9 +195,7 @@ function askUser(opts) {
       input.value = opts.value || "";
       input.placeholder = opts.placeholder || "";
     }
-    // Suggestions, when there is a known set. A datalist rather than a select
-    // because these lists are long to scroll and short to type into, and
-    // typing something not on the list stays possible.
+    // A datalist and not a select, so typing something not on the list stays possible.
     const list = document.getElementById("ask-list");
     if (list) {
       setHTML(list, (opts.list || [])
@@ -263,9 +221,7 @@ function askUser(opts) {
       choices.classList.toggle("as-list", rows > 1);
     }
 
-    // A confirmation that can be turned off. Only recorded on the affirmative
-    // button: ticking the box and then cancelling means "no, and stop asking",
-    // which would silently turn a refusal into a standing yes.
+    // Only recorded on the affirmative button, or ticking the box and cancelling would become a standing yes.
     const remember = document.getElementById("ask-remember");
     const rememberOn = document.getElementById("ask-remember-on");
     remember.hidden = !opts.rememberKey;
@@ -290,9 +246,8 @@ function askUser(opts) {
       // `press` is the click, kept apart so Enter can take it without a synthetic click, which dragclick.js can
       // mistake for the end of a drag and swallow.
       const press = async () => {
-        // A button that WORKS while the dialog stays up: `hold` is an async function. The dialog is not answered
-        // until it settles, every button is off and this one spins. It answers "close" to close the dialog with the
-        // button's value, and anything else leaves it open with only a dismiss, for a failure that must be read.
+        // A button that works while the dialog stays up: `hold` is an async function, and every button is off until it
+        // settles. "close" closes the dialog with the button's value. Anything else leaves it open with only a dismiss.
         if (b.hold) {
           const all = [...actions.querySelectorAll("button")];
           all.forEach(x => { x.disabled = true; });
@@ -318,12 +273,8 @@ function askUser(opts) {
       actions.appendChild(el);
     });
 
-    // Escape cancels, enter takes the last button, which is always the
-    // affirmative one. Same reflexes as the native dialog it replaces.
-    // A CLOSE EVENT FOR A DIALOG THAT IS OPEN BELONGS TO THE QUESTION BEFORE.
-    // `close` is queued, not fired, so a question asked straight after another
-    // was answered can be open again by the time the first one's event lands,
-    // and it answered the new question with a cancel before anybody saw it.
+    // Escape cancels, and enter takes the last button. A close event that lands while the dialog is open belongs to the
+    // question before, because `close` is queued, so it is ignored.
     askDlg.onclose = () => { if (!askDlg.open) settle(null); };
     // A dialog that is working is not dismissed by escape.
     askDlg.oncancel = e => { if (askDlg.dataset.busy) e.preventDefault(); };
@@ -346,21 +297,15 @@ function askUser(opts) {
       if (next) next.focus(); else document.activeElement.blur();
     }
     if (opts.input) { input.focus(); input.select(); }
-    // A list longer than its cap opens scrolled to the top, which can be
-    // nowhere near the row that is already chosen. Showing the selection is
-    // the whole reason for drawing the rows at once.
+    // Scrolls to the row that is already chosen.
     if (rows > 1 && choices.selectedIndex >= 0) {
       choices.options[choices.selectedIndex].scrollIntoView({ block: "nearest" });
     }
   });
 }
 
-// Drop-in shapes for the three things the native dialogs did.
-// Confirmations the operator has turned off.
-//
-// Kept by name rather than by wording, so rephrasing a question does not start
-// asking it again. Every one can be turned back on from the gear, or none of
-// them could be, and a dialog you dismissed once would be gone for good.
+// Confirmations the operator has turned off, kept by name, so rewording a question does not ask it again. The gear
+// turns them back on.
 const SKIP_KEY = "atrium.skipconfirm";
 
 function skippedConfirms() {
@@ -375,10 +320,7 @@ function skipConfirm(key, on) {
   paintSkipped();
 }
 
-// What a turned-off question is called in the gear. A key names the question,
-// not its wording, so it needs a phrase here to be recognisable. A key with no
-// entry still shows, under its own name, rather than disappearing from the one
-// screen that can turn it back on.
+// What a turned-off question is called in the gear. A key with no entry shows under its own name.
 const SKIP_LABELS = {
   "exit-terminal": "ask a runner to exit",
   "kill-runner": "terminate a runner",
@@ -389,10 +331,6 @@ const SKIP_LABELS = {
 };
 
 // The turned-off list, and the button that empties it.
-//
-// Whole list at once rather than one at a time: there is rarely more than one,
-// and the reason to come here is "something stopped asking me and I want it
-// back", which is answered by turning all of them back on.
 function paintSkipped() {
   const field = document.getElementById("s-skipped-field");
   const chip = document.getElementById("s-skipped");
@@ -408,14 +346,8 @@ function resetConfirms() {
   toast("those questions will be asked again");
 }
 
-// `rememberKey` makes the question skippable. Without one it always asks.
-//
-// The line is what a wrong answer costs. Stopping a runner is skippable
-// because you do it all day and the card and its history stay. Forgetting a
-// card, clearing a column, deleting a runner and turning a session loose
-// unattended have no key: each throws away something there is no way back to,
-// so each one asks every time.
-// `more` is more askUser options, and `style` on it is the answer button's.
+// `rememberKey` makes the question skippable. Without one it always asks, which is right for anything with no way back.
+// `more` is more askUser options.
 const confirmUser = (title, body, okLabel, rememberKey, more) => {
   if (rememberKey && skippedConfirms()[rememberKey]) return Promise.resolve(true);
   return askUser(Object.assign({}, more, {

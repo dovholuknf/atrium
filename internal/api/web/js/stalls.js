@@ -1,11 +1,6 @@
-// THE STALL RECORDER, behind the `stalls` switch in experimental features. Off, nothing below is installed.
-//
-// On, it keeps the last STALL_RING items that arrived (event stream messages, websocket frames, fetch answers), a
-// Long Animation Frames observer, and a 1 Hz heartbeat. A heartbeat that comes STALL_LATE_MS late is a frozen main
-// thread that came back: it is sent to POST /v1/board/stall with the longest script of the frame that covered it, and
-// the room logs one `[stall]` line. The ring and the beat are written to localStorage each second, so a tab that never
-// came back is reported by the next board to open with the switch on, as kind=lost.
-// New connections are watched, so switching it on takes a reload to see the event stream.
+// The stall recorder, behind the `stalls` switch in experimental features. It keeps the last STALL_RING items that
+// arrived, a Long Animation Frames observer and a 1 Hz heartbeat. A heartbeat STALL_LATE_MS late is a main thread that
+// was frozen, and is sent to POST /v1/board/stall.
 const STALL_KEY = "atrium.stalls.";
 const STALL_RING = 200;
 const STALL_LATE_MS = 2000;

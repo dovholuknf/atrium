@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dovholuknf/atrium/internal/base/cardroot"
 )
 
 func TestCloseRemovesAWorktreeAtriumDidNotMakeOnlyWhenAskedAndNeverTheMainCheckout(t *testing.T) {
@@ -110,5 +112,40 @@ func TestTerminateAndCleanUpDeletesTheCardsPlainFolderButNeverOneHoldingHome(t *
 	}
 	if exists(plain) {
 		t.Error("terminate and clean up left the card's plain folder")
+	}
+}
+
+func TestOnlyAWorktreeInsideTheCardRootIsOfferedTicked(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: a real server with git worktrees and a database")
+	}
+	t.Parallel()
+	oh, card, wt, _ := openForClose(t)
+	repo := filepath.ToSlash(filepath.Dir(git(t, wt, "rev-parse", "--path-format=absolute", "--git-common-dir")))
+	base := t.TempDir()
+	root := filepath.Join(base, "cards")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := oh.srv.st.SetSetting(cardroot.Setting, root); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		dir  string
+		want bool
+	}{{"cards/agent2", true}, {"cards2/agent2", false}, {"gwt", false}} {
+		dir := filepath.ToSlash(filepath.Join(base, filepath.FromSlash(c.dir)))
+		git(t, repo, "worktree", "add", "-b", strings.ReplaceAll(c.dir, "/", "-"), dir)
+		if err := oh.srv.st.SetWorktree(card, dir); err != nil {
+			t.Fatal(err)
+		}
+		rec := post(t, oh.h, "/v1/tasks/"+card+"/close", map[string]any{})
+		var pv closePreview
+		if err := json.Unmarshal(rec.Body.Bytes(), &pv); err != nil {
+			t.Fatal(err)
+		}
+		if f := pv.Foreign; f == nil || f.Why != "" || f.InCardRoot != c.want {
+			t.Errorf("%s: %+v, want in_card_root %v", c.dir, f, c.want)
+		}
 	}
 }

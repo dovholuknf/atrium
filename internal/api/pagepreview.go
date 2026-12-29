@@ -95,7 +95,7 @@ const PagePreviewCSP = pagePreviewCSP
 
 // pagePreview is a card's html, pdf, image or text file under read.html's header and its share group. The file itself is
 // drawn below it as the browser would: an html page in a frame of its own, so nothing of its layout changes.
-func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byte, prefix, name, id, rel string, folder, live, markup bool) {
+func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byte, prefix, name, id, rel string, folder, live, previews, markup bool) {
 	b := prefix + pageBoardDir
 	self := "./"
 	if !folder {
@@ -111,9 +111,16 @@ func pagePreview(w http.ResponseWriter, r *http.Request, kind string, text []byt
 		frame = self + "&" + pageFrameParam + "=1"
 	}
 	pdf := `/v1/tasks/` + url.PathEscape(id) + `/files/view?path=` + url.QueryEscape(rel)
-	attrs := `data-source="page"` + pagePreviewsAttr(true, markup) + ` data-kind="` + html.EscapeString(kind) + `" data-card="` + html.EscapeString(id) + `" data-path="` +
+	attrs := `data-source="page"` + pagePreviewsAttr(previews, markup) + ` data-kind="` + html.EscapeString(kind) + `" data-card="` + html.EscapeString(id) + `" data-path="` +
 		html.EscapeString(rel) + `"`
-	out := PagePreviewHTML(kind, name, text, b, raw, frame, pdf, attrs, pageMarkdownShare)
+	share := ""
+	if previews {
+		share = pageMarkdownShare
+	}
+	out := PagePreviewHTML(kind, name, text, b, raw, frame, pdf, attrs, share)
+	if kind == "html" {
+		out += `<link rel="stylesheet" href="` + html.EscapeString(b) + `css/yourqueue.css"><script src="` + html.EscapeString(b) + `js/verdict.js"></script>`
+	}
 	if live && kind != "html" {
 		out += pageWatchTag
 	}

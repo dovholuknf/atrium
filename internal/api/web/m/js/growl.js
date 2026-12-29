@@ -1,10 +1,6 @@
-// The growlers on the phone home: something waiting on the operator that stays until it is handled, dismissed or its
-// reason ends. The hub holds the state and says the WHOLE set on every `growls` event, which `mStore` keeps. Nothing
-// is fetched here. One growler is drawn in full and the rest are a count under it, which opens the stack in place.
-//
-// Copied in rather than shared with js/growl.js, like the rest of this page, so the board can change without touching
-// the phone. Every call says `via: "phone"`. The board-only parts (title, favicon, desktop notification, sound) are
-// not here: a phone has a bell and a push, and the hub sends that once per growler.
+// The growlers on the phone home: something waiting on the operator that stays until it is handled, dismissed or over.
+// The hub sends the whole set on every `growls` event, which `mStore` keeps. One is drawn in full, with the rest as a
+// count under it. Copied from js/growl.js, because this page loads none of the board's scripts.
 (function () {
   "use strict";
 
@@ -13,6 +9,7 @@
   const NAME = {
     permission: ["permission", "permissions"], halt: ["halt", "halts"], blocked: ["blocked", "blocked"],
     question: ["question", "questions"], "deploy-hold": ["deploy-hold", "deploy-holds"], ci: ["CI notice", "CI notices"],
+    "auto-park": ["parked card", "parked cards"],
   };
   const SNOOZES = [["15 min", 15], ["1 h", 60], ["tomorrow 9am", 0]];
   const UNDO_MS = 10000;
@@ -24,8 +21,8 @@
   let undo = null;
   const drafts = new Map();
 
-  // One tied to no card has no row to carry it, so the bell counts it. The rest ride their card's row chip.
-  function loose(g) { return g.reason === "ci" || g.reason === "deploy-hold" || !(g.card || g.card_id); }
+  // One tied to no card has no row to carry it, so the bell counts it, and a parked card has no chip for its own. The rest ride their card's row chip.
+  function loose(g) { return g.reason === "ci" || g.reason === "deploy-hold" || g.reason === "auto-park" || !(g.card || g.card_id); }
   function open() { return window.mStore.growls().filter(g => g.state === "open"); }
   function drawn() { return open().sort((a, b) => loose(b) - loose(a)); }
   function first(s) { return String(s || "").split("\n")[0]; }
@@ -82,8 +79,8 @@
     else if (g.reason === "deploy-hold") {
       acts += '<button data-do="lift">' + (liftArm === g.id ? "tap again to lift" : "lift") + "</button>";
     }
-    acts += '<button data-do="open">open</button><button data-do="snooze">remind me</button>' +
-      '<button data-do="dismiss">dismiss this</button>';
+    acts += '<button data-do="open">open</button>' + (g.must_ack ? '<button data-do="ack">acknowledge</button>'
+      : '<button data-do="snooze">remind me</button><button data-do="dismiss">dismiss this</button>');
     const snooze = snoozing === g.id
       ? '<div class="gm-opts">' + SNOOZES.map(s => '<button data-snooze="' + s[1] + '">' + s[0] + "</button>").join("") + "</div>" : "";
     const block = blocking === g.id
@@ -310,6 +307,7 @@
         if (back) { caret = [back.value.length, back.value.length]; back.focus(); back.setSelectionRange(caret[0], caret[1]); }
         return;
       }
+      case "ack": return post(g, { do: "ack" });
       case "dismiss": {
         if (!await post(g, { do: "dismiss" })) return;
         const mine = { g, until: Date.now() + UNDO_MS };

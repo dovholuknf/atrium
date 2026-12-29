@@ -1,26 +1,14 @@
 #!/usr/bin/env bash
-# Every skin sets the same variables, and every one of them exists in :root.
+# Every skin sets the same variables, and every one of them exists in :root. A skin that forgets one falls through to
+# the default skin's value and nothing fails.
 #
-# WHY THIS IS A SCRIPT AND NOT A LOOK. A skin that forgets one variable does
-# not fail. It falls through to `:root`, which is the DEFAULT skin, so the
-# board comes up with one element still wearing the navy palette. On a board
-# this size that is a single chip somewhere, and nobody finds it for a month.
-#
-# The first skin block in the file is the reference. Adding a variable to the
-# palette therefore fails here until all ten carry it, which is the point:
-# the expensive mistake is the tenth one being forgotten, not the first.
+# The first skin block in the file is the reference, so a variable added to the palette fails here until every skin has
+# it.
 
 set -euo pipefail
 
-# The stylesheets, which are where the skins are. This was a `<style>` block
-# inside `index.html`, then `board.css`, and is now a directory of files. The
-# indentation the awk below matches on is the indentation it had in the style
-# block, which every move has kept.
-#
-# EVERY FILE, CONCATENATED, and not the one the skins happen to be in today. A
-# skin block is a run of custom properties and nothing stops a later file adding
-# more of them, so naming one file here would check part of the palette and
-# report the rest as absent.
+# Every stylesheet, concatenated, because a skin's custom properties can be in more than one file. The awk below matches
+# on the indentation.
 web="$(dirname "$0")/../internal/api/web"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -54,30 +42,16 @@ awk '
   }
 ' "$board" | sort -u > "$work/pairs"
 
-# THE SKIN AND THE DERIVATIONS MUST BE ON THE SAME ELEMENT.
-#
-# The palette derives its solids from its triples, and a custom property is
-# resolved against the element it is DECLARED on. Declaring the derivations on
-# `:root` and the overrides on `body` therefore leaves every derived colour at
-# the default while every plain hex changes. That does not look like a bug: it
-# looks like a skin that is nearly right, with blue borders and blue pills on a
-# correct background.
-#
-# Nothing above catches it, because every skin still declares every variable.
+# The skin and the derivations must be on the same element. A custom property is resolved against the element it is
+# declared on, so derivations on `:root` with overrides on `body` leave every derived colour at the default.
 if grep -q '^  body\[data-skin=' "$board"; then
   echo "a skin is declared on \`body\`. it has to be on \`:root\`, beside the" >&2
   echo "derivations, or every derived colour stays at the default." >&2
   exit 1
 fi
 
-# EVERY VALUE HAS TO BE A COLOUR. A malformed one is not an error anywhere:
-# CSS drops the declaration, the variable falls back to its `:root` default, and
-# the result is one element wearing the wrong palette. Which is the same symptom
-# as a missing variable, arrived at a different way.
-#
-# Typing twenty palettes by hand produced a `#2C4468` written as `#2C4husband`
-# and a `5` that was a full-width one. Both parse as text and neither is a
-# colour.
+# Every value has to be a colour. CSS drops a malformed declaration without an error, and the variable falls back to its
+# `:root` default.
 awk '
   /^  :root\[data-skin="[^"]+"\] \{[ ]*$/ { inblock = 1 }
   inblock && /^  }/ { inblock = 0 }
@@ -135,18 +109,15 @@ while read -r v; do
   echo "$root" | grep -q -- "$v[ ]*:" || { echo "  $v is set by skins but has no :root default" >&2; fail=1; }
 done < "$work/reference"
 
-# The daemon holds the list the picker is built from and the validator refuses
-# against. A skin in the stylesheet and not in that list cannot be chosen; one
-# in the list and not in the stylesheet saves cleanly and changes nothing.
+# The picker is built from the daemon's list, and the validator refuses against it. A skin in only one of the two cannot
+# be chosen or changes nothing.
 go="$(dirname "$0")/../internal/api/skins.go"
 if [ -f "$go" ]; then
   awk '/^var Skins = \[\]string\{/ { inlist = 1; next }
        inlist && /^\}/ { inlist = 0 }
        inlist { if (match($0, /"[^"]+"/)) print substr($0, RSTART + 1, RLENGTH - 2) }
       ' "$go" | sort > "$work/golist"
-  # The default lives in `:root` rather than in a block of its own, so it is
-  # named in Go and has no `body[data-skin=]` rule. Expected, and dropped here
-  # rather than being a special case in the stylesheet.
+  # The default lives in `:root` and has no `body[data-skin=]` rule, so it is dropped here.
   default=$(grep -oE 'DefaultSkin = "[^"]+"' "$go" | head -1 | cut -d'"' -f2)
   grep -v "^$default$" "$work/golist" > "$work/golist-css" || true
   echo "$skins" | sort > "$work/csslist"

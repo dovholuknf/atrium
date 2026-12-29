@@ -25,7 +25,7 @@ func SettingOfFileReadOnly(path, key string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("open %s: %w", path, err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	var v string
 	err = db.QueryRow(`SELECT value FROM setting WHERE key = ?`, key).Scan(&v)
 	switch {
@@ -44,7 +44,7 @@ func claimFile(path string) error {
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 	// EXCLUSIVE locking is what a WAL database refuses while another process has it open,
 	// the same probe Compact makes.
@@ -73,7 +73,7 @@ func SettingOfFile(path, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	return s.Setting(key)
 }
 
@@ -90,6 +90,6 @@ func SetSettingOfFile(path, key, value string) error {
 	if err != nil {
 		return err
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	return s.SetSetting(key, value)
 }

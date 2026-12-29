@@ -14,10 +14,9 @@ func (s *Store) TouchHuman(id, via string, at time.Time) error {
 	})
 }
 
-// Park marks a card parked: `parked_at` set, and the status it had put back when
-// the wind-down has since filed it `dead`. One `status-changed` event carries
-// `parked: true`, because widening the event CHECK is a rebuild of the largest
-// table here. `extra` is merged into the payload (who parked it, and why).
+// Park marks a card parked: `parked_at` set, and the status it had put back when the wind-down has since filed it
+// `dead`. One `status-changed` event carries `parked: true`, because a new event kind means rebuilding the event table.
+// `extra` is merged into the payload.
 //
 // A card that is already parked is left as it is and reports false.
 func (s *Store) Park(id, was string, extra map[string]any) (bool, error) {
@@ -48,7 +47,11 @@ func (s *Store) Park(id, was string, extra map[string]any) (bool, error) {
 				return err
 			}
 		}
-		if _, err := tx.Exec(`UPDATE task SET parked_at = ? WHERE id = ?`, ts(n), id); err != nil {
+		var idle int64
+		if extra["by"] == "idle" {
+			idle, _ = extra["idle_for"].(int64)
+		}
+		if _, err := tx.Exec(`UPDATE task SET parked_at = ?, parked_idle = ? WHERE id = ?`, ts(n), idle, id); err != nil {
 			return err
 		}
 		payload := map[string]any{"from": prev.Status, "to": status, "parked": true, "was": status}
@@ -77,7 +80,7 @@ func (s *Store) Unpark(id, by string) (bool, error) {
 		if prev.ParkedAt == nil {
 			return nil
 		}
-		if _, err := tx.Exec(`UPDATE task SET parked_at = '' WHERE id = ?`, id); err != nil {
+		if _, err := tx.Exec(`UPDATE task SET parked_at = '', parked_idle = 0 WHERE id = ?`, id); err != nil {
 			return err
 		}
 		if _, err := s.appendEventOn(tx, id, EventStatusChanged,

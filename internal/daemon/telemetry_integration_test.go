@@ -359,3 +359,27 @@ func mustCardWithResume(t *testing.T, d *Daemon, wire, resume string) *store.Tas
 	}
 	return task
 }
+
+// An idle session keeps posting the weekly figure it last got, under a new time. Inside one reset window a limit only
+// climbs, so the card with the old figure reads the highest the room has seen: 95 and not 52.
+func TestAnIdleCardsOldWeeklyIsRaisedToTheWindowHigh(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: real ptys, processes and timers")
+	}
+	d, _, cancel, _ := startDaemon(t)
+	defer cancel()
+
+	busy := mustCardWithResume(t, d, "busy-week", "sess-busy-week")
+	idle := mustCardWithResume(t, d, "idle-week", "sess-idle-week")
+	reset := "2026-12-27T22:00:00Z"
+
+	d.onTelemetry(TelemetryEvent{SessionID: "sess-busy-week", ContextPct: 10, Weekly: &LimitEvent{Pct: 95, ResetsAt: reset}})
+	d.onTelemetry(TelemetryEvent{SessionID: "sess-idle-week", ContextPct: 10, Weekly: &LimitEvent{Pct: 52, ResetsAt: reset}})
+
+	if got := d.act.telemetry(busy.ID); got == nil || got.Weekly == nil || got.Weekly.Pct != 95 {
+		t.Fatalf("busy card weekly is %v, wanted 95", got)
+	}
+	if got := d.act.telemetry(idle.ID); got == nil || got.Weekly == nil || got.Weekly.Pct != 95 {
+		t.Fatalf("idle card weekly is %v, wanted 95", got)
+	}
+}

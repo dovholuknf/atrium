@@ -12,15 +12,8 @@ import (
 // to answer before saying it did not.
 var detachWait = 30 * time.Second
 
-// detachRoom is `atrium room --detach`: start the room in the background and
-// return once its own board answers.
-//
-// FOR A ROOM STARTED OVER SSH, which is how scripts/provision-room.ps1 starts
-// one when it installs no autostart. The room has to outlive the ssh session
-// that started it, and startDetached is the spawn that does: a new session on
-// Unix, a detached process that breaks away from the ssh job on Windows.
-//
-// A ROOM ALREADY ANSWERING IS LEFT ALONE, so running this twice starts one room.
+// detachRoom is `atrium room --detach`: start the room in the background, so it outlives an ssh session, and return
+// once its board answers.
 func detachRoom(l roomLaunch) error {
 	if _, err := (transport.Keys{Dir: l.dir}).Joined(); err != nil {
 		return err

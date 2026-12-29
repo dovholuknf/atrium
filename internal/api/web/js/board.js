@@ -1,32 +1,14 @@
-// ── being a guest ───────────────────────────────────────
-//
-// A LENT SESSION SERVES THIS SAME FILE, and the page had no idea.
-//
-// `overlay_guest.go` is an allowlist over one card: the terminal, that card,
-// the icon, and health. `/v1/tasks`, `/v1/events`, `/v1/permissions`,
-// `/v1/rooms` and every file endpoint answer 403 with a sentence saying so.
-// The page caught all of those, carried on with what it had, and drew its own
-// chrome with every list empty. Nothing leaked. It looked broken, and the
-// operator opening the bare share address asked whether it was a shadow copy
-// of his own board.
-//
-// The refusal IS the signal, so nothing new has to be served to detect it and
-// a board that is not lent pays one request at boot for the answer.
-//
-// The daemon's own sentence is kept rather than replaced. It is the one place
-// that knows what was shared, it is already written, and a second wording here
-// would be a copy that goes stale.
+// Being a guest. A lent session serves this same file, with only one card's routes allowed (`overlay_guest.go`), so the
+// page has to know it is one.
 let guestWord = "";
 function isGuest() { return guestWord !== ""; }
 
-// Resolved with the daemon's sentence when this page is a guest, and with the
-// empty string otherwise. Started at boot and held, because two things ask:
-// the boot block, and every affordance that would post a file.
+// The daemon's sentence when this page is a guest, else the empty string. Held, because boot and every affordance that
+// posts a file both ask.
 let guestKnown = Promise.resolve("");
 
-// `fetch` rather than `api`, because the STATUS is the question. `api` turns a
-// 403 into an exception that reads the same as a network failure, and a network
-// failure must not put a board into guest mode.
+// `fetch` and not `api`, because the status is the question, and a network failure must not put a board into guest
+// mode.
 async function askIfGuest() {
   try {
     const res = await fetch("/v1/tasks", { cache: "no-store" });
@@ -35,45 +17,8 @@ async function askIfGuest() {
   } catch (e) { return ""; }
 }
 
-// ── painting without repainting ─────────────────────────
-//
-// Replace a chunk of the page, WITHOUT destroying the part of it that did not
-// change.
-//
-// `innerHTML = html` throws away every node under the element, and a browser
-// has nowhere to put the scroll position, the text selection, the focus or the
-// running CSS transition of an element that no longer exists. So the view
-// jumped to the top, a drag-select died mid-drag, and the board flickered.
-// The board polls every five seconds AND redraws on every event, which on a
-// board with sixteen live agents is constant, so scrolling down a long column
-// was something you could not finish doing.
-//
-// Preserving the scroll offset around the swap was the previous answer here
-// and it was a lie: it fights the browser every frame, does nothing for
-// selection or focus, and goes wrong the moment the content above the viewport
-// changes height. It is gone. Nothing is thrown away now, so there is nothing
-// to put back.
-//
-// What happens instead is in `morphChildren`: the new markup is parsed
-// detached and reconciled against what is already on the page.
-//
-// Returns whether anything in the DOM actually moved. Callers that wire
-// listeners onto what they drew use that as their cue.
-// Whether a live selection touches this element.
-//
-// One caller, the card menu, which asks it whether a card is being READ rather
-// than pressed. It used to have a second: `setHTML` skipped a repaint that
-// would have destroyed a selection, which was the best that could be done
-// while a paint was an `innerHTML` assignment. The reconciler below settles it
-// properly by keeping the node the selection lives in, so the stall is gone
-// and this is only about the menu now.
-//
-// EITHER end counts. A sweep across a card overshoots its edge constantly, and
-// a selection that starts on a card and ends past it is held just as hard as
-// one that fits.
-//
-// Collapsed means a caret and nothing highlighted, which is every click on the
-// page, so it is not a selection worth standing a menu down for.
+// Painting without repainting: replace a chunk of the page without destroying what did not change. `innerHTML = html`
+// loses the selection, the scroll, the focus and the hover on every poll.
 function selectionTouches(el) {
   if (!el) return false;
   const sel = window.getSelection();
@@ -83,21 +28,11 @@ function selectionTouches(el) {
 
 function setHTML(el, html) {
   if (!el) return false;
-  // The string this element was last painted from. Compared rather than
-  // `el.innerHTML`, which is a fresh serialization and never matches markup
-  // written across several lines: the parser normalises the whitespace inside
-  // a tag, so the old equality check could not fire for anything on this
-  // board bigger than a single line.
-  //
-  // The child count guards the one way the cache can go stale, which is code
-  // elsewhere assigning `innerHTML` on the same element behind this function's
-  // back. It catches the realistic version of that, which is a wholesale
-  // replacement or a clear.
+  // The string this element was last painted from. `el.innerHTML` is a fresh serialization and never matches.
   if (el.__paintedFrom === html && el.__paintedKids === el.childNodes.length) return false;
 
-  // Parsed into an element of the SAME TAG, not a `<template>`, because the
-  // parser's answer depends on where the markup lands: rows outside a table
-  // and options outside a select are dropped on the floor.
+  // An element of the same tag, not a `<template>`, because the parser drops rows outside a table and options outside a
+  // select.
   const shadow = document.createElement(el.tagName);
   shadow.innerHTML = html;
   const changed = morphChildren(el, shadow);
@@ -106,28 +41,8 @@ function setHTML(el, html) {
   return changed;
 }
 
-// Reconcile one element's children against a freshly parsed copy of them.
-//
-// TWO TIERS, AND THE SECOND IS WHAT MAKES IT HOLD.
-//
-//   1. THE CONTAINER IS NEVER REBUILT. Children are matched by key, so a row
-//      that is still there keeps the exact node it had, wherever it moved to.
-//      Scroll, selection and focus survive because nothing that held them was
-//      destroyed.
-//   2. A MATCHED ROW IS NOT REBUILT EITHER. It is walked, and only the
-//      attributes and the text that actually differ are written. The fields
-//      that tick constantly, the age and the activity chip and the status
-//      class, land in the nodes that are already there.
-//
-// Tier one on its own swaps one bug for a quieter one. The age changes every
-// second, so the card being destroyed is the card being read: the scroll
-// position now survives and the selection dies anyway. That is a fix that
-// looks complete and is not, which is why both tiers are here.
-//
-// This is deliberately generic rather than a hand-written updater per view.
-// The board, the stack and the terminal switcher all paint through `setHTML`,
-// as does every list in every dialog, and a per-view updater would have fixed
-// one of them and left the rest to be discovered one at a time.
+// Reconcile one element's children against a freshly parsed copy. Children are matched by key, so a row that is still
+// there keeps its node wherever it moved, and only what differs inside is patched.
 function morphChildren(parent, source) {
   let changed = false;
 
@@ -139,9 +54,8 @@ function morphChildren(parent, source) {
     if (k && !keyed.has(k)) keyed.set(k, n);
   }
 
-  // A node that is re-inserted restarts its CSS animations and loses its hover, so a reorder moves as few as it can.
-  // The keyed rows already in the wanted order stay where they are (the longest increasing run of old positions) and
-  // only the rest are moved. Without it one row sinking from first to last re-inserted every row it passed.
+  // A re-inserted node restarts its animations and loses its hover, so rows already in order (the longest increasing
+  // run) stay and only the rest move.
   const stay = keptInOrder(parent, source, keyed);
   const claimed = new Set();
 
@@ -159,17 +73,12 @@ function morphChildren(parent, source) {
       if (mine) keyed.delete(k);
     } else if (cursor && !morphKey(cursor) &&
         cursor.nodeType === want.nodeType && cursor.nodeName === want.nodeName) {
-      // Unkeyed markup matches by position and shape. That is what a heading,
-      // a wrapper or a run of text is, and it is why an unkeyed list still
-      // benefits from this at all.
+      // Unkeyed markup, such as a heading or a run of text, matches by position and shape.
       mine = cursor;
     }
 
-    // The key came back on a different KIND of node: a group that used to be
-    // drawn as a list, a row that became a heading. That is a replacement and
-    // not a patch, and it is handled here rather than in `morphNode` because
-    // `morphNode` would have to remove the node the cursor is standing on and
-    // the cursor would be left pointing outside the tree.
+    // The key came back on a different kind of node, which is a replacement. Handled here, because `morphNode` would
+    // remove the node the cursor is on.
     if (mine && (mine.nodeType !== want.nodeType || mine.nodeName !== want.nodeName)) {
       if (mine === cursor) cursor = cursor.nextSibling;
       parent.removeChild(mine);
@@ -240,16 +149,8 @@ function onlyKeyedBetween(from, to) {
   return !!from;
 }
 
-// What makes two nodes THE SAME NODE across a repaint.
-//
-// `data-id` is the card, which is the case that matters and the precondition
-// this whole change rests on: every row on the board and in the stack already
-// carried one. The rest are the containers a card sits in, and they are keyed
-// for the same reason: a column or a group must not be rebuilt just because
-// its contents moved.
-//
-// `data-morph-key` is the escape hatch for markup that has no natural id.
-// Nothing without a key goes unreconciled, it just matches by position.
+// What makes two nodes the same node across a repaint. `data-id` is the card, and the rest are the containers a card
+// sits in.
 function morphKey(node) {
   if (!node || node.nodeType !== 1) return "";
   const d = node.dataset;
@@ -262,11 +163,7 @@ function morphKey(node) {
   return "";
 }
 
-// One node against its new version.
-//
-// The two are the same KIND of node. `morphChildren` is the only caller and it
-// guarantees that, because a node that has to be swapped rather than patched
-// has to be swapped where the cursor can see it happen.
+// One node against its new version, of the same kind. `morphChildren` guarantees that.
 function morphNode(mine, want) {
   // Text and comments. Written only when the text differs, which is what keeps
   // a selection alive over a card whose age is ticking two chips away.
@@ -276,22 +173,13 @@ function morphNode(mine, want) {
     return true;
   }
   let changed = morphAttrs(mine, want);
-  // A subtree the board has handed to something else, a terminal or a canvas
-  // or anything holding state the markup does not describe, is not the
-  // board's to reconcile. Its attributes still sync, its children are left
-  // alone.
+  // A subtree handed to something else, such as a terminal, is not the board's to reconcile. Its attributes still sync.
   if (mine.hasAttribute("data-morph-keep")) return changed;
   if (morphChildren(mine, want)) changed = true;
   return changed;
 }
 
-// Attributes, in both directions.
-//
-// Attributes and not properties, on purpose. Somebody who has typed into an
-// input or ticked a checkbox has made that element dirty, and the browser
-// stops reflecting the attribute into the value once they have. So writing
-// the attribute here updates a field nobody has touched, and leaves a
-// half-finished edit exactly where it was. Both of those are what you want.
+// Attributes and not properties, on purpose, so a field somebody has typed in keeps what they typed.
 function morphAttrs(mine, want) {
   let changed = false;
   const wanted = want.attributes;
@@ -320,10 +208,7 @@ function morphAttrs(mine, want) {
   return changed;
 }
 
-// `scrollParent` lived here. It found the ancestor whose scroll offset had to
-// be saved and put back around an `innerHTML` swap, and it went with the swap.
-// Nothing is destroyed now, so nothing needs finding and nothing needs putting
-// back.
+// `scrollParent` lived here. scripts/test-morph.js reads the reconciler up to this line.
 
 function ago(secs) {
   if (secs == null) return "";
@@ -334,16 +219,7 @@ function ago(secs) {
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);
   const m = Math.floor((secs % 3600) / 60);
-  // Past a day the minutes are noise: nothing is decided differently by
-  // "1d3h17m" than by "1d3h", and the extra digits make a column of ages
-  // harder to compare down.
-  // Two digits on everything but the leading unit, so a column of these lines
-  // up down the page. `6h9m` and `21h4m` differ by a character in the middle,
-  // which is exactly where the eye is trying to compare them: `6h09m` and
-  // `21h04m` put the h and the m in the same place on every row.
-  //
-  // Not on the FIRST unit, which would read as a clock rather than a duration
-  // and pad every short age with a zero nobody asked for.
+  // Two digits on everything but the leading unit, so a column of these lines up. Past a day the minutes are noise.
   const pad = n => String(n).padStart(2, "0");
   if (d) return d + "d" + (h ? pad(h) + "h" : "");
   if (h) return h + "h" + pad(m) + "m";
@@ -358,11 +234,7 @@ function sinceSecs(iso) {
   return Math.max(0, (Date.now() - t.getTime()) / 1000);
 }
 
-// When a session was first seen, as a date rather than a duration.
-//
-// "20h4m ago" answers how stale something is. It does not answer which day it
-// started, and after a night that is the question: a card carried over from
-// yesterday is a different thing from one opened this morning.
+// When a session was first seen, as a date, because a duration does not say which day it started.
 function firstSeen(iso) {
   if (!iso) return "";
   const t = new Date(iso);
@@ -370,11 +242,8 @@ function firstSeen(iso) {
   const now = new Date();
   const sameDay = t.toDateString() === now.toDateString();
   const pad = n => String(n).padStart(2, "0");
-  // Seconds, because this column is what the stack is ORDERED by and the order
-  // resolves to the second. Two rows a few seconds apart both reading `10:23`
-  // looked like the sort had given up, when the sort was right and the clock
-  // was rounding. Dropped for anything older than yesterday, where the second
-  // something happened is not a fact anybody wants.
+  // Seconds, because the stack is ordered by this and two rows a few seconds apart would look unsorted. Dropped for
+  // anything older than today.
   const clock = `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`;
   if (sameDay) return `today ${clock}`;
 
@@ -398,26 +267,7 @@ const isWaiting = cardWaiting;
 
 const VIEWS = ["board", "stack", "perms", "runners", "terms", "queue", "chat", "history", "usage", "audit", "chatter", "pulls", "hubrepos", "backlog", "items", "caps", "ciloop"];
 
-// BACK AND FORWARD, over the board's own moves.
-//
-// The board is one page that swaps views and attaches terminals, so the
-// browser's back button either did nothing or left atrium entirely. Every move
-// somebody makes is a place they might want to return to, and the two they
-// make constantly are switching view and switching session.
-//
-// THE ADDRESS BAR CARRIES THE VIEW, AS A ROUTE THAT STARTS WITH `#/`. See js/route.js.
-//
-// `#term=<id>` already means something here: it is how a popped-out window
-// resolves its card on load. A route always starts with `#/` and a pop-out
-// address with `#term=`, so the two strings can never be mistaken for each
-// other and a reload of a solo window has nothing to negotiate. A solo window
-// pushes no route at all.
-//
-// `pushState` carries a state object and the route as the URL, so back and
-// forward step through views, repos sub-views and change requests, and a copied
-// address lands on the same place. `localStorage` still answers "where was I
-// yesterday" for a bare address. History answers "where was I a moment ago"
-// inside this visit, and a route answers "go here".
+// Back and forward, over the board's own moves. Each view and each attached terminal is a history entry.
 let navApplying = false;
 
 function navState() {
@@ -434,11 +284,7 @@ function navState() {
   };
 }
 
-// Pushed only when something actually changed.
-//
-// Without this every repaint that re-ran `switchView` for the view already
-// showing would stack an entry, and back would appear broken by needing to be
-// pressed eleven times to move once.
+// Pushed only when something changed, or every repaint would stack an entry.
 function navPush() {
   if (termOnly() || navApplying) return;
   const now = navState();
@@ -462,14 +308,10 @@ function navReplace() {
   routeRecord(now);
 }
 
-// Going back is not a new move, so nothing here pushes. `navApplying` is what
-// stops `switchView` and `attachTask` recording the journey they are being
-// asked to undo.
+// Going back is not a new move. `navApplying` stops `switchView` and `attachTask` recording it.
 addEventListener("popstate", async (e) => {
   const s = e.state;
-  // Not ours. A solo window uses `replaceState` for its card and has no
-  // entries of its own, and anything else in this tab's history belongs to
-  // whatever was here before atrium.
+  // Not one of atrium's entries, or a solo window, which has none.
   if (!s || !s.atrium || termOnly()) return;
   routeRecord(s);
   const settled = routeApply(routeOfState(s));
@@ -487,13 +329,8 @@ addEventListener("popstate", async (e) => {
 
 function switchView(name) {
   if (viewOff(name)) name = "terms";
-  // A popped-out window is one terminal and nothing else, forever. It has no
-  // tabs to click, so every way it could become a board is indirect and none
-  // of them are obvious from the call site: a tag chip calls `filterByTag`,
-  // the in-terminal permission block offers "open in perms", a launch that
-  // lands on an unsupervised card falls through to the board. Each one turned
-  // the window you alt-tabbed to into a second board, which is the one thing
-  // it must never be. Locking it here catches the paths nobody has found yet.
+  // A popped-out window is one terminal and has no tabs to come back by, so any indirect way to another view stops
+  // here.
   if (termOnly() && name !== "terms") return;
   if (name !== "terms" && typeof lrLeave === "function") lrLeave("tab");
   document.querySelectorAll(".tab[data-view]").forEach(t => t.classList.toggle("on", t.dataset.view === name));
@@ -506,33 +343,23 @@ function switchView(name) {
   document.getElementById("board-count").hidden = name !== "board";
   // The filter drawer starts shut on every tab and every switch. See js/filter-drawer.js.
   fdReset();
-  // Painted on the way in rather than once at boot. The group pills are drawn
-  // by `paintGroupMode`, which runs whenever the mode changes and therefore may
-  // never have run; this needs the same, and the bar is cheap to redraw.
+  // Painted on the way in, because the pills may never have been drawn.
   if (name === "board") { paintBoardShow(); paintBoardSort(); }
-  // Fetched when you go there rather than on every poll. It is a question you
-  // go looking for, and a query against a table that only grows has no
-  // business running every few seconds while you are reading something else.
+  // Fetched when you go there and not on every poll, because its table only grows.
   if (name === "history") renderHistory(false);
   // Read when you go there, like history. It is kept current by `usage` events
   // while it is open. See js/usage-charts.js.
   if (name === "usage" && typeof loadUsageTab === "function") loadUsageTab();
-  // A command box built while this view was hidden measured as zero, exactly
-  // as a detached one does, so it is sized on the way in rather than only on
-  // the way past a poll.
+  // A command box built while this view was hidden measured as zero, so it is sized on the way in.
   if (name === "perms") sizeCommands();
-  // Anything measured while this view was hidden was measured against zeroes
-  // and discarded, so the bridge is placed on the way IN, on a layout that has
-  // a size. Cheap enough to sit on every scroll of the list, so it is cheap
-  // enough to sit here.
+  // Anything measured while this view was hidden came out as zero, so the bridge is placed on the way in.
   if (name === "terms") requestAnimationFrame(placeTabBridge);
   if (name === "terms" && typeof lrReturn === "function") requestAnimationFrame(() => lrReturn("tab"));
   placeToasts();
   // Which card this window is reading just changed if the terminals view came or went.
   sayWhetherFocused();
-  // Fetched on the way in, like history: a feed you go looking for, not one
-  // worth polling while you are reading something else. It also refreshes on an
-  // `audit` delta and on stream reconnect. See js/audit.js.
+  // Fetched on the way in, like history. It also refreshes on an `audit` delta and on stream reconnect. See
+  // js/audit.js.
   if (name === "audit" && typeof loadAudit === "function") loadAudit();
   // Read on the way in and on `more`, never polled and not live. See js/chatter.js.
   if (name === "chatter" && typeof loadChatter === "function") loadChatter(false);
@@ -547,13 +374,7 @@ function switchView(name) {
   if (name === "ciloop" && typeof loadCiLoop === "function") loadCiLoop();
   // Read on the way in, on an `item` event, and every 5s while it is on screen. See js/items.js.
   if (name === "items" && typeof startItems === "function") startItems();
-  // Where you were, so a reload puts you back. A restart of the daemon
-  // reloads every board it is serving, and landing on the board every time
-  // meant two clicks to get back to the terminal you were reading.
-  //
-  // localStorage rather than the URL, because the URL already means something
-  // here: `#term=` is a popped-out window, and a view in the hash would make
-  // every reload of a solo window a negotiation between the two.
+  // Where you were, so a reload puts you back. In localStorage, because the URL already names a card in a solo window.
   rememberWhereYouAre();
   // And a place to come back to. Not while going back, or pressing back would
   // record the arrival and leave forward pointing at where you just were.
@@ -561,53 +382,24 @@ function switchView(name) {
   repaintLists();
 }
 
-// Where you are, read off the page rather than off the last thing that was
-// called.
-//
-// It matters that this MEASURES rather than remembers. Writing the name into
-// storage inside `switchView` looks equivalent and is not: a toast click, an
-// alert, a launch that lands on the board and the restore itself all move the
-// view, and any one of them writing last leaves storage describing a view you
-// were on for a moment on your way somewhere else. The hidden attribute is the
-// view you are actually looking at.
+// Where you are, read off the page. Several paths change the view without going through `switchView`, so a remembered
+// name would be wrong.
 function rememberWhereYouAre() {
   if (termOnly()) return;
   try {
     const now = VIEWS.find(isViewing);
     if (now) localStorage.setItem("atrium.view", now);
-    // ONLY EVER WRITTEN, NEVER CLEARED HERE.
-    //
-    // This was the bug that made the whole restore look broken. The daemon
-    // answers HTTP before its fixtures start, so the first poll after a
-    // restart lists the card as not supervised, `renderTermList` calls
-    // `clearTermPane` because there is nothing to attach to, and clearing used
-    // to forget which session you were on. By the time the build id changed
-    // and the page reloaded, there was nothing left to go back to.
-    //
-    // Forgetting is a decision, so it is made where the decision is made:
-    // attaching something else overwrites this, and closing the terminal
-    // yourself clears it. A session that merely went away does neither.
+    // Only ever written, never cleared here. The first poll after a restart lists the card as not supervised and clears
+    // the pane, and clearing this too would lose the place to restore.
     if (termTask) localStorage.setItem("atrium.term", termTask.id);
   } catch (e) {}
 }
 document.querySelectorAll(".tab[data-view]").forEach(t => t.onclick = () => switchView(t.dataset.view));
 
-// What the runner is doing right now, as a chip.
-//
-// The column says what a card needs from you; this says whether it is moving.
-// Cards in running are otherwise indistinguishable whether the session is
-// grinding through a build or hung.
-//
-// Not drawn while the card is waiting: the column and the wait chip carry that.
-// Absent when the daemon has heard nothing recently, which is the case for a
-// runner with no hooks.
+// What the runner is doing right now, as a chip: working and hung otherwise look the same.
 function activityChip(t) {
   const a = t.activity;
-  // Nothing a finished card is doing is worth drawing, and drawing it is how a
-  // `thinking` badge ends up in the done column. Activity lives in memory and
-  // outlasts the status change that filed the card, so this is a second line
-  // of defence rather than the fix: whatever put a live session in `done` is
-  // the bug, and this stops it looking like a feature.
+  // Nothing a finished card is doing is worth drawing. Activity lives in memory and can outlast the status change.
   if (a && a.looks_idle && !isWaiting(t) && t.status !== "paused" && !staleActivity(t)) return looksIdleChip(a);
   if (!a || !a.what || isWaiting(t) || t.status === "paused" || staleActivity(t)) return "";
   const label = a.what === "tool"
@@ -615,20 +407,14 @@ function activityChip(t) {
     : esc(a.what);
   // "Running Bash for 40 minutes" says something the tool name alone does not.
   const age = a.seconds > 5 ? ` ${ago(a.seconds)}` : "";
-  // The count OR the list. The daemon keeps the count at least as large as the
-  // list, so these agree, and the badge is drawn off whichever says there is
-  // something to show rather than trusting one of them. A named subagent that
-  // did not raise the tally is still a subagent, and gating on the number
-  // alone is what hid them.
+  // The count or the list, whichever says there is something to show.
   const subs = Math.max(a.subagents || 0, (a.running || []).length);
   const sub = subs > 0
     ? `<span class="chip sub" data-tip="${esc(subagentTitle(a))}"
          onclick="event.stopPropagation();toggleSubagents(this)"
          >&#8618; ${subs}</span>`
     : "";
-  // Compacting is the one state worth explaining, because the right response
-  // to it is to do nothing: the session is rewriting what it knows, so a
-  // message sent now lands in a conversation that is about to forget it.
+  // Compacting is explained, because a message sent now lands in a conversation about to forget it.
   const why = a.what === "compacting"
     ? ` data-tip="this session is rewriting its context and is about to forget most of it. ` +
       `nothing says when a compaction ends, so this clears on the next thing the session does."`
@@ -636,12 +422,8 @@ function activityChip(t) {
   return `<span class="chip live ${esc(a.what)}"${why}>${label}${age}</span>${sub}`;
 }
 
-// THE CARD READS RUNNING BUT ITS SCREEN HAS GONE QUIET ON AN IDLE PROMPT: the
-// turn-end hook never arrived. Drawn in place of the live chip, so the spinner
-// STOPS (a board that keeps animating claims work it cannot see), as a hollow
-// ring with a gap in the warn colour. The daemon says it, from the pty, and takes
-// it down on any output, keystroke or hook, so there is no board state to clear.
-// See internal/daemon/looksidle.go.
+// The card reads running but its screen is quiet on an idle prompt: the turn-end hook never arrived. A hollow still
+// ring in place of the spinner, so the board does not claim work it cannot see.
 function looksIdleChip(a) {
   const tip = `no turn-end from the agent. its screen has been idle for ${ago(a.idle_seconds || 0)}.`;
   return `<span class="chip warn icon looksidle" aria-label="${esc(tip)}" data-tip="${esc(tip)}"
@@ -650,21 +432,15 @@ function looksIdleChip(a) {
     <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5" stroke-dasharray="26 8"/></svg></span>`;
 }
 
-// Stop the live marks while the tab is not on screen.
-//
-// The marks are composited and cost little, but sixteen of them over a WebGL
-// terminal is a count worth not paying for a tab nobody is looking at. One
-// class on the body, and the rules that move anything are switched off by it.
+// Stop the live marks while the tab is not on screen. One class on the body, and the rules that move anything read it.
 function stillWhenHidden() {
   const paint = () => document.body.classList.toggle("tabhidden", document.hidden);
   document.addEventListener("visibilitychange", paint);
   paint();
 }
 
-// What the count is made of, for the chip's tooltip. Named where the runner
-// says who they are, and honest when it does not: a runner that reports no id
-// moves the count and contributes no name, so this can be shorter than the
-// number beside it.
+// What the count is made of, for the tooltip. A runner that reports no id adds no name, so this can be shorter than the
+// count.
 function subagentTitle(a) {
   const running = a.running || [];
   if (!running.length) {
@@ -678,11 +454,8 @@ function subagentTitle(a) {
     : `${named}. click to expand.`;
 }
 
-// The subagents themselves, under the card that spawned them.
-//
-// Built on demand rather than always, because most cards have none and a card
-// is a row you scan past. Toggled on the chip, since the chip is the thing
-// that says there is something to open.
+// The subagents themselves, under the card that spawned them. Built when the chip is opened, because most cards have
+// none.
 function subagentList(a) {
   const running = a.running || [];
   const rows = running.map(s =>
@@ -712,41 +485,23 @@ function toggleSubagents(chip) {
   chip.classList.add("open");
 }
 
-// How much of its context window a session has burned, from its statusline.
-//
-// The single most useful thing on a card when you are deciding which of
-// sixteen agents to interrupt. A session at ninety percent is about to
-// compact, and compacting is where it forgets what you told it, so the one to
-// go and look at is that one and not whichever asked most recently.
-//
-// Drawn while the card is WAITING as well, unlike the activity chip. That is
-// exactly the moment the number decides something: whether to answer this one
-// now or let it sit.
-//
-// Absent for every runner whose statusline does not post, which is all of them
-// until one is wired up. See docs/runtime/statusline-telemetry.md.
+// How much of its context window a session has burned, from its statusline. Drawn from CTX_WARM up.
 const CTX_WARM = 60;
 const CTX_HOT = 85;
 
 function contextChip(t) {
   const c = t.telemetry;
-  // Nothing a finished card burned is worth drawing. The daemon forgets a
-  // card's telemetry when its session ends, so this is a second line of
-  // defence rather than the fix, in the same shape as the activity chip.
+  // Nothing a finished card burned is worth drawing.
   if (!c || over(t) || t.status === "paused") return "";
-  // The limits are drawn whether or not a context figure came with them. A
-  // session that has just started has burned nothing and the account it is
-  // running on can still be about to stop, which is the more urgent of the
-  // two facts.
+  // The limits are drawn with or without a context figure, because a fresh session's account can still be about to
+  // stop.
   const limits = limitChip("5h", c.five_hour) + limitChip("week", c.weekly);
   if (!c.pct) return limits;
   const heat = c.pct >= CTX_HOT ? " hot" : c.pct >= CTX_WARM ? " warm" : "";
   return `<span class="chip ctx${heat}" data-tip="${esc(contextTitle(c))}">ctx ${c.pct}%</span>` + limits;
 }
 
-// Past its context limit (the daemon's `warn`: the card's own limit, else the hub's for its harness, 200k for
-// claude by default) a card gets the small amber mark, and atrium cycles its context. The row's context line
-// (ctxLine) turns danger at the land-the-plane line. Never stored. The number is also in the card's details.
+// Past its context limit (the daemon's `warn`) a card gets the amber mark, and atrium cycles its context.
 function ctxWarnMark(t) {
   const c = t.context_size;
   if (!c || over(t) || t.status === "paused") return "";
@@ -760,11 +515,8 @@ function ctxWarnMark(t) {
       ><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h6"/><path d="M12 10.5v3M12 15.2v.1"/></svg></span>`;
 }
 
-// THE CONTEXT LINE ALONG A ROW'S BOTTOM EDGE: the context now against the land-the-plane line, the same drawing as
-// the details' meter (ctxMeter in js/peek.js), no text. The good colour under 60% of the land line, amber from 60%,
-// danger from 85%, with a one-off glow as it crosses (never a loop),
-// unless the card is cycling its context, which says that itself. Full at the line plus ten percent. Drawn from
-// the row's own context_size, so no read of its own. Same guards as the mark.
+// The context line along a row's bottom edge: the context now against the land-the-plane line, as in ctxMeter
+// (js/peek.js). Good under 60% of it, amber from 60%, danger from 85%.
 const CTX_LINE_WARM = 0.6;
 const CTX_LINE_HOT = 0.85;
 function ctxLine(t) {
@@ -778,9 +530,7 @@ function ctxLine(t) {
   return ctxMeter(c.tokens, landThePlaneK(t) * 1000, "ctxline" + heat + once, landTip(t));
 }
 
-// What is behind the percentage, for the tooltip. Tokens where the statusline
-// reported them, because the same percentage is a different amount of room on
-// a different window, and the model name is what says which window it is.
+// What is behind the percentage, for the tooltip: the tokens and the model, because windows differ in size.
 function contextTitle(c) {
   const parts = [];
   if (c.used && c.window) {
@@ -799,12 +549,7 @@ function contextTitle(c) {
   return parts.join(" · ");
 }
 
-// A rolling account limit, drawn only when it is close enough to change what
-// you do next.
-//
-// Below the threshold this is a fact about billing and not about this card,
-// and a chip that is always there is one nobody reads. Above it, it is the
-// reason the whole board is about to stop.
+// A rolling account limit, drawn only when it is close enough to change what you do next.
 const LIMIT_SHOW = 80;
 
 function limitChip(label, lim) {
@@ -815,8 +560,7 @@ function limitChip(label, lim) {
     >${label} ${lim.pct}%</span>`;
 }
 
-// When a limit comes back, as a duration rather than a timestamp. "in 2h14m"
-// is a decision, "2026-09-06T18:00:00Z" is arithmetic.
+// When a limit comes back, as a duration.
 function resetsIn(iso) {
   const at = new Date(iso);
   if (isNaN(at)) return "";
@@ -829,53 +573,26 @@ function fmtTokens(n) {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 }
 
-// A card atrium cannot vouch for: nothing heard from the session, and no
-// process id to ask the operating system about. It may be working, it may have
-// ended without a word, and the difference is not knowable from here.
-//
-// The label is about what atrium knows, not about what the agent is doing.
-// Guessing at the agent's state and being wrong is what makes a board stop
-// being believed.
+// A card atrium cannot vouch for: nothing heard from the session, and no process id to ask about. It may be working or
+// it may have ended.
 const isOutOfContact = (t) =>
   t.status === "running" && !t.pid && cardIdleAge(t) > NO_CONTACT_AFTER_SECONDS;
 
-// The mark of a card: the runner's shape, spinning while the card is working. THE ONE RUNNING MARK.
+// The mark of a card: the runner's shape, spinning while the card is working. The one running mark.
 function cardMark(t, state) {
   const mark = runnerMark(t.runner);
   if ((state || cardState(t)) !== "working") return mark;
   return mark.replace('class="rmark"', `class="rmark working ${esc((t.activity && t.activity.what) || "")}"`);
 }
 
-// The runner is a mark rather than the word. "claude" on every card in a
-// column of claude sessions spent the widest chip there saying nothing.
-//
-// One chip carries the state and how long it has been that way. Three things
-// were wrong with two. A ready card read "idle 30m" beside "waiting 31m", the
-// same minute off two clocks that start together, with a word the column had
-// stopped using. A dead card read "dead" beside "dead 1h". And a card in the
-// running column read "idle", the one column where that is a different claim
-// from the column it is sitting in. A waiting card times how long it has
-// waited. Everything else has only idle to time, and says so in its own
-// state's words: a dead card that has been dead an hour is telling you
-// something the word idle hides.
-//
-// NOTE: everything below is inside a template literal, so it must contain no
-// backtick. An HTML comment does not protect one: a backtick anywhere in here
-// ends the string, and the page then fails to parse with an error pointing at
-// whatever word came next rather than at the quote. Prose comments about this
-// markup belong out here, where they can use whatever punctuation they like.
+// One card on the board. One chip carries both the state and how long it has been that way.
 function cardHTML(t, wearAs) {
   const w = isWaiting(t);
   const state = cardState(t);
   // `wearAs` is the theme preview's: a palette from `wearOf`, or null for the skin's own look, whatever the setting says.
   const wear = wearAs === undefined ? cardWear(t) : wearAs;
-  // Clickable for the actions done most, because the alternative was opening
-  // the detail dialog for every pause and every attach.
-  //
-  // NOT draggable. A card is text you copy off far more often than a thing you
-  // move, and `draggable` is not a hint: it takes the pointerdown, so the
-  // selection never starts. `data-rank` stays because the menu's up and down
-  // are computed from the ranks on screen.
+  // Clickable for the actions done most. Not draggable, because a drag takes the pointer before the text can be
+  // selected.
   return `<div class="card s-${state}${w ? " waiting" : ""}${
       t.auto_approve ? " autoon" : ""}${termCold(t) ? " cold" : ""}${t.parked_at && !t.supervised ? " parked" : ""}${wear ? wear.cls : ""}${newCardClass(t)}"${
       wear ? ` style="${wear.style}"` : ""}
@@ -948,43 +665,12 @@ function cardHTML(t, wearAs) {
   </div>`;
 }
 
-// A QUESTION THE SESSION RAISED, drawn as a question.
-//
-// It used to land in `why` and be drawn by the line below it, so a question
-// raised five seconds ago and a note typed a week ago were the same italic
-// sentence. The reading was that somebody had written a strange note, and the
-// question itself went unanswered because nothing said it was one.
-//
-// They are not the same claim. `why` is WHAT THIS CARD IS FOR: written once,
-// read later, still true tomorrow. An ask is WHAT IT NEEDS NOW, and it stops
-// being true the moment somebody answers it. So it is its own field on the
-// card, drawn in its own voice, with a label in the words a person would use.
-//
-// A question put to another SESSION says so instead. That card is still
-// stopped and still counted, and you are not the one who owes it an answer,
-// which is a different thing to be looking at.
-// PRESSING IT ANSWERS IT, which is the other half of drawing it at all.
-//
-// A question you can read and not reply to sends you looking for the card, and
-// the reply box is on the card dialog, so the whole path was: read the
-// question, find the card, open it, scroll to the box. This is that path in
-// one press. Saying anything to a card already clears its ask, so nothing new
-// happens here: it is a way to reach something that was already there.
+// A question the session raised, drawn as a question and not as the note in `why`.
 function askLine(t) {
   if (!t.ask) return "";
   const peer = !!t.ask_peer;
   const label = peer ? `asked ${t.ask_peer}` : "this agent has a question";
-  // AND HOW MANY MORE THERE ARE.
-  //
-  // `t.ask` is the OLDEST outstanding question, and the card carries only that
-  // one, so a row drawing it alone says "there is a question" about a card
-  // that may have six. An ask used to be a single column and a second question
-  // destroyed the first. That is fixed; drawing one of several without saying
-  // so is the same loss told more quietly.
-  //
-  // The count rides down with the card, counted for the whole board in one
-  // query. Absent below two, because one question is what drawing the ask
-  // already means.
+  // And how many more there are. `t.ask` is only the oldest.
   const more = (t.asks_open || 0) - 1;
   const rest = more > 0 ? `<span class="askmore">+${more} more</span>` : "";
   const tip = peer
@@ -993,32 +679,14 @@ function askLine(t) {
       + "something to this card anyway"
     : "the session raised this itself. press to answer it: saying anything to "
       + "this card answers it, and the question comes off";
-  // `stopPropagation`, because a card and a stack row are both clickable and
-  // the ask sits inside them. Without it this fires the row's own handler too,
-  // which opens the same dialog and takes the focus straight back off the box.
+  // `stopPropagation`, because the row's own handler would open the same dialog and take the focus off the box.
   return `<div class="ask act" data-tip="${esc(tip)}"
     onclick="event.stopPropagation();answerAsk('${esc(t.id)}')"
     ><span class="asklabel">${esc(label)}</span>${esc(t.ask)}${rest}</div>`;
 }
 
-// Opens the card the question is on, with the cursor in the box that answers
-// it.
-//
-// Re-opening is skipped when that card's dialog is already up, since `openTask`
-// refetches the card and repaints the timeline, and doing that under somebody
-// who just pressed the question is a flash and a scroll for nothing.
-// Every other question this card is waiting on.
-//
-// NOT DRAWN AT ALL FOR ONE, which is the ordinary case: the field above IS
-// that question, and a list of one underneath it reads as a second thing.
-//
-// Fetched when the dialog opens rather than carried on every card in every
-// poll. The count comes down with the card and decides whether to ask at all,
-// so a board full of cards with one question each makes no extra request.
-//
-// A failure is silent and draws nothing. This is a detail on a dialog whose
-// main answer is already on screen, and a card that cannot list its other
-// questions is still worth opening.
+// Opens the card the question is on, with the cursor in the box that answers it. Not re-opened when it is already up,
+// because `openTask` repaints under the reader.
 async function paintMoreAsks(id, open) {
   const box = document.getElementById("d-ask-more");
   if (!box) return;
@@ -1045,14 +713,8 @@ async function paintMoreAsks(id, open) {
   box.hidden = false;
 }
 
-// Takes every outstanding question off a card and tells the session nothing.
-//
-// The count comes back rather than being assumed, because the card may have
-// been asked something else between the menu being drawn and the click.
-// ── new context ─────────────────────────────────────────
-// The context cycle: the limit prompt and its ack, then clear and wake, run by the
-// room. The card's `new_context` says which step it is on, or why it stopped. See
-// internal/daemon/newcontext.go and docs/runtime/context-cycle-design.md.
+// Takes every outstanding question off a card and tells the session nothing. The count comes back, because another may
+// have been asked since the menu was drawn.
 
 // One chip while a step runs, gone when the wake prompt lands. A step that
 // stopped leaves a red one with the reason, and clicking it takes it off.
@@ -1088,7 +750,7 @@ function parkedChip(t) {
 async function resumeParked(id) {
   try {
     await api(`/v1/tasks/${encodeURIComponent(id)}/resume`, { method: "POST" });
-    toast("resuming", "it is starting again on the same conversation");
+    toast("Resuming", "Picking up the same conversation where it left off.");
   } catch (e) {
     toast("could not resume", e.message);
     return;
@@ -1100,7 +762,7 @@ async function parkNow(id) {
   try {
     await api(`/v1/tasks/${encodeURIComponent(id)}/park`, { method: "POST" });
     termMarkParking(id);
-    toast("parked", "nothing is running now. resume starts the same conversation again");
+    toast("Parked", "Stopped. It uses no CPU or memory until you resume it, and resume picks up the same conversation.");
   } catch (e) {
     toast("could not park", e.message);
     return;
@@ -1150,39 +812,23 @@ async function answerAsk(id) {
   if (!(detail.open && current && current.id === id)) await openTask(id);
 }
 
-// ── grouping cards by project ───────────────────────────
-// A card shows its leaf directory, so `dotfiles` and `targetted-releases` sit
-// next to each other with nothing saying which repo either belongs to. With
-// several worktrees per repo the column is a list of names that mean something
-// only if you already know them.
-//
-// The rule is not atrium's to decide. The operator already has a worktree
-// layout with its own conventions, so both the grouping and the ordering are
-// JavaScript they can replace. The defaults below work with no configuration.
+// Grouping cards by project. A card shows its leaf directory, which does not say which repo it belongs to.
 
 // GROUPING_KEY, GROUPING_DEFAULTS, UNTAGGED and the grouping prefs live in js/cardrules.js, which the phone page loads too.
 
-// Defaults, shown in the settings dialog as the starting point and used when
-// nothing has been written.
-// DEFAULT_GROUP_BY and the project rule live in js/cardrules.js, which the phone page loads too.
+// Used when nothing has been written, and shown in the settings dialog. DEFAULT_GROUP_BY and the project rule are in
+// js/cardrules.js, which the phone page loads too.
 
 
 // DEFAULT_GROUP_ORDER is in js/cardrules.js too.
 
 
-// On by default. A board of leaf directory names says nothing about which
-// repo any of them belong to, and the default rule works with no setup.
-// `mode` is what a group IS: a project read out of the path, or a tag you
-// applied. `by` and `order` stay the escape hatch for anyone who wants
-// something neither of those describes.
+// On by default. `mode` is what a group is: a project read out of the path, or a tag. `by` and `order` are the
+// operator's own code.
 
 
-// EVERY TAB KEEPS ITS OWN VIEW. On or off, the group mode, the group order and the typed code are saved per tab, in
-// `atrium.grouping.<tab>`, so choosing `by tag` on the stack leaves the terminals as they were. What stays in the shared
-// `atrium.grouping` is what describes the cards and not a view: the operator's named groups and every group's colour.
-//
-// MIGRATION IS A FALLBACK, NOT A COPY. A tab with nothing of its own yet reads the view fields the shared key held before
-// the split, so nobody loses a setting, and the old key is never cleared. The first change on a tab writes its own copy.
+// Every tab keeps its own view, in `atrium.grouping.<tab>`. The shared `atrium.grouping` holds the groups themselves
+// and their colours.
 const GROUP_VIEW_NAMES = { board: "board", stack: "stack", terms: "terminals" };
 
 
@@ -1204,51 +850,14 @@ function setGrouping(patch, view) {
   repaintLists();
 }
 
-// A SECOND WINDOW FOLLOWS. The grouping, its order and every group's colour are
-// kept in this browser, which every window on the board shares, but only the
-// window that wrote the change repainted. The others kept the old colour and
-// the old order until their next poll, up to `POLL_MS` later, so a recolour
-// looked like it had not stuck. The browser tells every OTHER window when a
-// key changes, and that is the cue. Each tab's key is its own, so all of them are watched.
+// A second window follows. The grouping is kept in this browser, and only the window that wrote the change repaints
+// itself.
 window.addEventListener("storage", e => {
   if (e.key === GROUPING_KEY || GROUP_VIEWS.some(v => e.key === groupViewKey(v))) refresh();
 });
 
-// Compiles a function body once per render.
-//
-// Operator-supplied code running in the operator's own browser is not a
-// security question. A broken function taking the board down is, so a compile
-// or a call that throws falls back to the default and reports once.
-//
-// THE RULE THIS RESTS ON, WRITTEN DOWN BECAUSE IT IS NOT OBVIOUS:
-//
-//   AN EXPRESSION MAY BE STORED WHERE IT WAS TYPED. Anything wider needs a
-//   different mechanism, not a bigger text box.
-//
-// `groupingPrefs` reads `localStorage` and nothing else. That is what makes
-// `new Function` safe here, and it is safe by ACCIDENT rather than by design:
-// code that runs in this browser was typed into this browser, by whoever was
-// sitting at it, and somebody who can write it can already open dev tools.
-//
-// Three things would break that, and two of them are on the backlog:
-//
-//   - Storing the expression on the daemon. It becomes something one machine
-//     typed and another machine runs, which is the shape of a stored XSS.
-//     Wanted, reasonably: grouping is board-wide and today it is lost when you
-//     open a different browser. `internal/api/settings.go` refuses the field
-//     rather than leaving that to be discovered.
-//   - Federation. The second federation design puts many machines behind one
-//     board, and a grouping function shipped from a leaf and run in the
-//     forum's browser crosses a boundary that does not exist today.
-//   - What the function can already reach. These run with full page scope, so
-//     `fetch` is in hand, and the board can read the daemon's filesystem. A
-//     grouping function is a general-purpose exfiltration primitive the moment
-//     somebody other than the operator can supply one.
-//
-// If board-wide grouping is wanted, the options in order are a restricted
-// expression language, a `Worker` with `connect-src 'none'`, or a fixed menu
-// for the shared case with free expressions staying local. `docs/backlog.md`
-// has the argument.
+// Compiles a function body once per render. A compile or a call that throws falls back to the default and reports once,
+// so a broken function cannot take the board down.
 let groupingFault = "";
 function compiled(body, fallback, ...args) {
   const src = (body || "").trim() ? body : fallback;
@@ -1337,12 +946,7 @@ function grouperByMode(view) {
   return { many: false, of: t => [safeBy(t)], cmp: safeOrder };
 }
 
-// A color per group.
-//
-// Hashed from the name by default, so a project is colored the moment it
-// appears and keeps that color with nothing configured. A hash cannot know
-// that two projects you care about landed on similar hues, so an override
-// wins when there is one.
+// A colour per group, hashed from the name so it needs no setup. An override wins when there is one.
 function groupHue(name) {
   const set = groupingPrefs().hues || {};
   if (set[name] !== undefined) return set[name];
@@ -1431,12 +1035,8 @@ async function deleteGroupAsk(name) {
   refresh();
 }
 
-// Add a new group to the `custom` view.
-//
-// The name is a TAG under the hood, so `NormalizeTags` will lower case and
-// trim it; a bare `askText` accepts what the operator typed and the tag path
-// does the canonicalisation. A duplicate is a no-op with a toast, because
-// silently ignoring is how "two spellings of the same thing" happens.
+// Add a new group to the `custom` view. The name is a tag, so `NormalizeTags` lower-cases and trims it. A duplicate is
+// a no-op with a toast.
 async function addCustomGroup() {
   const raw = await askText("name this group",
     "It is a tag under the hood, so a card is filed into it by carrying that " +
@@ -1520,11 +1120,8 @@ function pickGroupHue(name) {
   }, 0);
 }
 
-// Renders a list of cards, split into project groups when grouping is on.
-//
-// A PINNED CARD IS NOT A GROUP. It was, and a column then held a "pinned 17" block inside "done 111". A pin is the star on the
-// card and a sort key: `pinnedFirst` puts pinned cards first in the column, and the sort is stable, so a pinned card is also
-// first inside whatever project group it falls in.
+// Renders a list of cards, split into groups when grouping is on. A pin is a sort key, not a group: `pinnedFirst` puts
+// pinned cards first inside each.
 function pinnedFirst(cards) {
   const pins = cards.filter(t => t.pinned).sort(byRank);
   return pins.concat(cards.filter(t => !t.pinned));
@@ -1558,25 +1155,14 @@ function cardsHTML(cards, g, keyPrefix) {
     if (g.handOrdered && name !== UNTAGGED) mine.sort(byRank);
     if (!name) return mine.map(t => cardHTML(t)).join("");
     const key = keyPrefix + ":" + name;
-    // FOLDED BY LANE AND NAME. It used to be by name alone, board wide, so shutting `web` in one column shut it
-    // in every column, and the operator could not read one lane while folding another. A card that changes
-    // status moves to another lane and is drawn there under that lane's own fold, which is the price of folds
-    // being per lane. See `laneFoldKey`.
+    // Folded by lane and name, so shutting a group in one column leaves it open in another.
     const fold = laneFoldKey(keyPrefix, name);
-    // UNTAGGED IN `custom` MODE STARTS SHUT, the way the offline group does.
-    // The point of a curated view is to see the buckets you built, not a heap
-    // of every card that lands in none of them. The fold list records what
-    // was CHANGED from the default, so an entry there re-opens it and the
-    // shape reads the same as every other fold.
-    //
-    // AN EMPTY GROUP STARTS SHUT TOO, by the same mechanism: nothing to look at until it gains a card, and an
-    // explicit open is the entry that records it.
+    // Untagged in `custom` mode starts shut, because a curated view is for the buckets you built. The fold list records
+    // what changed from the default.
     const shutByDefault = mine.length === 0
       || (name === UNTAGGED && groupingPrefs(g.view).mode === "custom");
     const shut = (isFolded(fold) === shutByDefault) ? " open" : "";
-    // Work you started and left. Drawn back rather than hidden: the point of
-    // the bucket is that it is findable, and the point of greying it is that
-    // it does not compete with what you are doing now.
+    // Work you started and left. Findable, and greyed so it does not compete.
     const cold = name === "dormant" ? " dormant" : "";
     // Keyed by the group's own name, so reordering the groups moves them
     // rather than rewriting each one with the next one's contents.
@@ -1592,17 +1178,13 @@ function cardsHTML(cards, g, keyPrefix) {
   }).join("");
 }
 
-// The order of a list somebody arranged by hand: the pinned bucket and every
-// custom group, in every view and under every sort. Rank is what move up, move
-// down and the strip's drag write. `cardTieBreak` keeps two equal ranks from
-// swapping between polls.
+// The order of a list somebody arranged by hand: the pinned bucket and every custom group. `cardTieBreak` keeps two
+// equal ranks from swapping between polls.
 function byRank(a, b) {
   return (a.rank || 0) - (b.rank || 0) || cardTieBreak(a, b);
 }
 
-// THE EMPTY GROUPS CHIP of a tab's SHOW row. On is today's behavior and the default, so what is stored is the off. Kept
-// per tab like the other chips, so hiding them on the stack leaves the terminals as they were.
-// `EMPTY_GROUPS_KEY` and `emptyGroupsOn` moved to js/cardrules.js, which the phone list reads too.
+// The empty groups chip of a tab's SHOW row. On by default, so what is stored is the off, per tab.
 const EMPTY_GROUPS_TIP = "on: groups with no cards are listed, with a 0. off: they are left out, and one comes back when a card lands in it";
 function emptyGroupsChip(view) {
   return fdChip("empty groups", emptyGroupsOn(view), "toggleEmptyGroups('" + view + "')", EMPTY_GROUPS_TIP, "emptygroups");
@@ -1633,8 +1215,7 @@ function emptyGroupHint(tag) {
 }
 
 // The fold key of one group in one lane. `keyPrefix` is the column id, or the status inside a column that holds
-// several, so two lanes never share a key. The name goes after a `|`, which `migrateLaneFolds` also uses to tell
-// these from the board-wide keys older versions wrote ("proj:<name>").
+// several. The name goes after a `|`, which `migrateLaneFolds` relies on.
 function laneFoldKey(keyPrefix, name) { return "proj:" + keyPrefix + "|" + name; }
 function pinFoldKey(keyPrefix) { return "pin:" + keyPrefix; }
 
@@ -1643,10 +1224,7 @@ function boardGroupEls() {
   return [...document.querySelectorAll("#board details[data-fold]")];
 }
 
-// COLLAPSE ALL / EXPAND ALL for the board tab. Writes the fold list in one go and repaints once, rather than
-// setting `open` on each element and leaving a `toggle` event per group to do the same thing one repaint at a
-// time. The list records what differs from how a group comes, so for the groups that come shut the entry means
-// open, exactly as the toggle listener reads it.
+// Collapse all or expand all for the board tab. Writes the fold list in one go and repaints once.
 function foldAllGroups(shut) {
   const list = foldedColumns();
   for (const el of boardGroupEls()) {
@@ -1664,19 +1242,8 @@ function foldAllGroups(shut) {
 // Is this group shut?
 function isFolded(key) { return foldedColumns().includes(key); }
 
-// Every fold on the board is written down from ONE listener, on the event the
-// browser fires when a `<details>` actually changes state.
-//
-// It used to be an `onclick` on each summary, which recorded the state being
-// LEFT rather than the state arrived at, and only for the one way of getting
-// there. Anything that opened a group without a click, and every repaint that
-// re-asserted the attribute, went unrecorded, so the stored answer and what
-// was on screen could disagree and the next paint would pick the stored one.
-// The symptom is a group you shut opening on its own.
-//
-// `toggle` does not bubble, so this captures. One listener rather than one per
-// element, because the board's markup is rebuilt by `morphChildren` and a
-// listener attached to an element does not survive being replaced.
+// Every fold on the board is written down from one listener, on the `toggle` a `<details>` fires after it has changed
+// state.
 addEventListener("toggle", e => {
   const el = e.target;
   if (!el || el.nodeType !== 1 || !el.dataset) return;
@@ -1684,55 +1251,22 @@ addEventListener("toggle", e => {
   if (!key) return;
   const list = foldedColumns();
   const i = list.indexOf(key);
-  // `el.open` is the state ARRIVED AT here, unlike the click handler this
-  // replaced, so there is no off-by-one to reason about.
-  //
-  // ONE GROUP STORES THE OPPOSITE, and it has to be said here rather than
-  // where it is drawn. The list records a group that is NOT AS IT COMES: for
-  // every group on the board that means shut, and for the offline group, which
-  // comes shut, it means open. Without this line opening that group writes
-  // nothing down and the next repaint closes it again, which reads as the
-  // board refusing to let you look.
-  //
-  // `untagged` in custom mode comes shut too, and the render says so with
-  // `data-fold-shut` because the key alone cannot. Read off the key, opening it
-  // wrote nothing, the next repaint shut it, shutting wrote the entry that the
-  // repaint draws as open, and the two went round with a refresh on every turn:
-  // a group expanding and collapsing on its own, in every window on the board.
+  // The list records a group that is not as it comes, so a group that starts shut stores the opposite.
   const inverted = key.startsWith("offline:") || el.dataset.foldShut === "1";
   const shut = inverted ? !!el.open : !el.open;
-  // NOTHING TO WRITE IS THE COMMON CASE AND IT HAS TO RETURN HERE. A repaint
-  // re-asserts the `open` attribute, setting an attribute fires `toggle`, and
-  // a `refresh()` below on a toggle that changed nothing is a repaint loop.
+  // It has to return here. A repaint sets `open`, which fires `toggle`, and a refresh on that is a loop.
   if (shut === (i >= 0)) return;
   if (shut) list.push(key); else list.splice(i, 1);
   localStorage.setItem("atrium.folded", JSON.stringify(list));
-  // A column's WIDTH depends on whether any of its groups are open: a column
-  // with everything shut is rows of nothing taking a fifth of the board.
-  // Waiting for the next poll means reading a freshly opened group in a narrow
-  // column for five seconds.
+  // A column's width depends on whether any of its groups are open, so do not wait for the next poll.
   repaintLists();
 }, true);
 
-// The last set of cards either view drew, so something built on demand can
-// find the card it belongs to without re-fetching. Written by both, because
-// only one of them runs at a time and both need the same answer.
+// The last set of cards either view drew, so something built on demand can find its card without a fetch.
 let lastTasks = [];
 let tasksLoaded = false;
 
-// How many supervised sessions are mid-turn, in the header.
-//
-// `activity.what` is what a runner is DOING, held in memory by the daemon and
-// fed by its hooks. `idle` and empty both mean sitting at a prompt, so anything
-// else is a turn in flight. The same test the restart script uses, because it
-// is the same question: how much work would stopping right now interrupt.
-//
-// Painted from whichever list just loaded rather than fetching its own. Every
-// view already asks for the tasks, and a header that polled separately would
-// be a second answer arriving at a different moment from the cards it counts.
-//
-// NOT DRAWN AT ZERO. A chip that says nothing is running is a chip you read
-// every time to learn nothing, and the quiet state is the common one.
+// How many supervised sessions are mid-turn, in the header: any `activity.what` but `idle` and empty.
 function paintWorking(tasks) {
   const el = document.getElementById("working");
   if (!el) return;
@@ -1750,24 +1284,7 @@ function paintWorking(tasks) {
     : n + " sessions are mid-turn. click to go to the terminals";
 }
 
-// WHEN THE TITLE CANNOT TELL TWO CARDS APART, FALL BACK TO THE WIRE NAME.
-//
-// The board shows `display_title` everywhere, which is the right thing: it is
-// the readable name of the work, and a launcher that passed a title said what
-// to call it. But several sessions launched into one worktree derive the same
-// title from the same repo and branch, and then the board draws a column of
-// identical cards with no way to say which is which.
-//
-// The wire name is unique per session even when the title is not, so the tie is
-// broken by appending it. Only for the cards that actually collide, so a board
-// where every title is already distinct is left completely alone. Stable across
-// polls because it keys off the wire name, not off draw order, so the
-// reconciler still keeps the row it did not have to rebuild.
-//
-// This is a hub-side display fix. It cannot make the derived names themselves
-// unique -- that is the launcher's job, and lands room-side -- but it stops the
-// operator from staring at duplicates on a board that already knows the
-// difference.
+// When two cards share a title, fall back to the wire name, which is unique.
 function disambiguateTitles(tasks) {
   const counts = {};
   for (const t of tasks) {
@@ -1782,10 +1299,7 @@ function disambiguateTitles(tasks) {
   }
 }
 
-// localWire strips this atrium's tenant prefix off a wire name, so a card on a
-// single-machine board does not repeat the machine's name. The separator is a
-// slash, and a local name never contains one (see store/tenant.go), so the tail
-// after the last slash is the session's own name.
+// localWire strips this atrium's tenant prefix off a wire name. A local name never contains a slash (store/tenant.go).
 function localWire(name) {
   const i = name.lastIndexOf("/");
   return i >= 0 ? name.slice(i + 1) : name;
@@ -1793,19 +1307,7 @@ function localWire(name) {
 
 async function renderBoard(signal) {
   const tasks = await boardCards(signal);
-  // SPLIT ONCE, HERE, AND NOT AT EVERY PLACE THAT COUNTS SOMETHING.
-  //
-  // Everything below this line works on cards from rooms that are answering,
-  // which is what makes every number on the board live only WITHOUT anybody
-  // remembering to filter: the column counts, the width each column earns, the
-  // working indicator, and anything reading `lastTasks`.
-  //
-  // A cached card last seen as running or blocked is not three things to do. It
-  // is work on a machine you cannot reach, and a number that includes it is
-  // wrong in the way that costs most, because it is a number you will look at.
-  //
-  // The offline ones are drawn from `offline`, in their own group, which
-  // carries its own count.
+  // Split once, here, so everything below works on cards from rooms that answer and no count has to filter for it.
   const everything = tasks || [];
   disambiguateTitles(everything);
   // A resting minion is left out of every list drawn below and every count taken from them (`cardHidden`). The working
@@ -1815,9 +1317,8 @@ async function renderBoard(signal) {
   lastTasks = everything; tasksLoaded = true;
   if (typeof pullsTasksMoved === "function") pullsTasksMoved();
   if (typeof trayQuestionsMoved === "function") trayQuestionsMoved();
-  // THE DRAWER'S FILTERS: the search text, and the subagents that roll up into their parent's card (`N subagents`).
-  // The rollup is worked out over every live card before the search, so a parent's badge does not move with what was
-  // typed. The columns are filtered below, where they are drawn.
+  // The drawer's filters: the search text, and the subagents that roll up into their parent's card. The rollup is
+  // worked out before the search, so a badge does not move with what was typed.
   const q = fdSearchText("board");
   const roll = subagentRollup(live, boardSubsOn());
   boardSubBadge = roll.badge;
@@ -1844,107 +1345,32 @@ async function renderBoard(signal) {
   const html = BOARD_COLUMNS.filter(col => {
     // A column whose chip is off is not drawn, and the others take its width.
     if (!drawCols.has(col.id)) return false;
-    // The inbox is the one column that should not be there when it is empty.
-    //
-    // Every other column earns its header while empty: it is somewhere a card
-    // can be filed, or "nothing needs permission" is worth reading. Neither is
-    // true here. Nothing files into the inbox, and nobody who has not wired up
-    // a source has anything to learn from an empty one.
+    // The inbox is the one column hidden when empty, because nothing files into it by hand.
     if (!col.hideWhenEmpty) return true;
-    // Work on a machine that is not answering still earns the column its
-    // header. The inbox vanishing while it holds a shut laptop's cards would
-    // be the board hiding the thing it was asked to remember.
+    // Work on a machine that is not answering still earns the column its header.
     return all.some(t => boardColumnOf(t) === col.id) ||
       offline.some(t => boardColumnOf(t) === col.id);
   }).map(col => {
     const inCol = columnOrder(all.filter(t => boardColumnOf(t) === col.id));
     const mine = col.id === "needs-you" ? needsYouOrder(inCol) : pinnedFirst(inCol);
-    // DONE IS THE RECORD, NOT WORK: only the recent few are drawn, the rest are one click away in the stack.
+    // Done is the record, not work, so only the recent few are drawn.
     const drawn = col.id === "done" ? doneCap(mine) : mine;
     const folded = foldedColumns().includes(col.id) ? " folded" : "";
-    // A column with nothing to SHOW gives its width back rather than holding
-    // an equal share for nothing. On a normal morning three of the five are
-    // empty, and an even split means the two columns you are actually reading
-    // get a third of the screen between them.
-    //
-    // Nothing to show, not nothing to hold: `finished` collapses its done and
-    // dead groups by default, so a column with six cards in it can be six rows
-    // of nothing while taking a fifth of the board. Folding a group is saying
-    // you are not reading it, and the width should follow.
-    //
-    // The header stays either way. A column that vanished when it emptied
-    // would take with it the answer to what is in it, and "nothing needs
-    // permission" is worth being able to see.
+    // A column with nothing to show gives its width back.
     const shown = mine.length;
-    // Approving everything means nothing can arrive here, so an empty
-    // permissions column is not "nothing is blocked right now", it is a column
-    // that cannot fill. It still shows if something IS in it: a paused card
-    // or a never rule still blocks, and one of those sitting there while the
-    // header says everything is approved is the single most confusing thing
-    // the board could hide.
-    // Approving everything means nothing can arrive here, so the column is not
-    // reporting "nothing is blocked", it is a column that cannot fill. Gone
-    // entirely rather than narrowed: a strip saying `empty` under a header
-    // saying APPROVING EVERYTHING is a place for your eye to go for no reason.
-    //
-    // Only while it is empty. A paused card or a never rule still blocks, and
-    // one of those sitting here while the header says everything is approved is
-    // the single most confusing thing the board could hide, so `mine.length`
-    // is part of the test and not an afterthought.
-    // Nothing in it, which is not the same question `shown` answers.
-    //
-    // `shown` counts the groups that are OPEN, so a column holding several
-    // statuses read as occupied whenever one of its groups was expanded, even
-    // with nothing in either. `finished` kept a full column's width to say
-    // DONE 0 and DEAD 0 and then `empty` underneath, three ways of saying the
-    // same nothing.
+    // With auto mode on nothing can arrive in permissions, so an empty one is not drawn. It still shows if something is
+    // in it: a paused card or a never rule still blocks.
     const bare = mine.length === 0;
     // `moot` is not here: that column has already returned above.
     const vacant = (bare || shown === 0) ? " vacant" : "";
 
-    // A column holding one status is a flat list. One holding several splits
-    // into groups, each with its own count and its own clear. Project groups
-    // nest inside either.
-    // An empty column holding several statuses drops its group headings too.
-    // Keyed on `bare` rather than on `vacant`, because a column can be narrow
-    // for two other reasons and both of those still have cards to show.
-    // What this column holds from rooms that are not answering, drawn under
-    // everything live in one group of its own. Worked out here because the
-    // split happened at the top: nothing below this line has to know.
+    // A column holding one status is a flat list. One holding several splits into groups, each with its own count and
+    // clear. An empty one drops its group headings.
     const lost = offline.filter(t => boardColumnOf(t) === col.id);
     const body = (bare && !lost.length ? `<div class="empty">empty</div>` : cardsHTML(drawn, g, col.id) + doneMoreHTML(mine, drawn)) +
       (lost.length ? offlineGroupHTML(lost, g, col.id) : "");
 
-    // Width follows how much is in it.
-    //
-    // Every column was `flex: 1 1 0`, so one card and nineteen got the same
-    // share and `running` sat as a mostly empty half of the board next to a
-    // `ready` that had to scroll.
-    //
-    // The square root, not the count. A column with four times the cards is
-    // not worth four times the width: a card is a fixed height, so the extra
-    // width buys nothing but a longer title, and a straight ratio would give
-    // one busy column the whole board.
-    //
-    // NOT ROUNDED, and that is the whole of what the square root was for.
-    // `Math.round(Math.sqrt(n))` has two values under a cap of two: `sqrt(2)`
-    // rounds to 1 and `sqrt(3)` rounds to 2, so a column jumped from narrowest
-    // to widest between two cards and three, and three cards and fifty one
-    // came out identical. A weight that follows content and then throws away
-    // every step except one boundary is a constant with extra arithmetic.
-    // `flex-grow` takes fractions, so it does not need to be an integer.
-    //
-    // The cap is FOUR and it divides the surplus only. Every column starts at
-    // a basis of 268 with a `min-width` to match, so no weight can squeeze the
-    // quiet column below the width its own cards need: that is what the basis
-    // is for, and it is why the old cap of two is not load bearing any more.
-    // The cap that remains is about how lopsided the leftover may get, not
-    // about protecting anybody.
-    //
-    // The comment that used to sit here said the basis was ZERO and justified
-    // the cap of two with it. That has been false since the basis became 268,
-    // and the stylesheet says so at length where `.board .col` is declared.
-    // Done is a fixed width, so only the columns that need you or are working share the surplus.
+    // Width follows how much is in it, by the square root, so a full column does not squeeze the rest.
     const weight = col.id === "done" ? 0 : Math.min(4, Math.max(1, Math.sqrt(mine.length)));
 
     return `<section class="col${folded}${vacant}${col.id === "done" ? " fixed" : ""}" data-column="${col.id}"
@@ -1961,9 +1387,7 @@ async function renderBoard(signal) {
       <div class="cards">${body}</div>
     </section>`;
   }).join("");
-  // Nothing to re-wire. Every handler a card has is an attribute in its own
-  // markup, so it comes back with the card. The listeners this used to attach
-  // on every redraw were the drag ones, and there are none.
+  // Every handler a card has is an attribute in its own markup, so it comes back with the card.
   setHTML(document.getElementById("board"), html);
 
   // Reported after the render, so a broken function shows an error and a board
@@ -1974,11 +1398,7 @@ async function renderBoard(signal) {
   }
 }
 
-// ── the drawer on the board ─────────────────────────────────────────────────
-//
-// SHOW is one chip per column, all on by default. Turning one off removes the column and the rest take its width.
-// Turning off the last one brings every column back, so it is never an empty board with no explanation. Stored as the
-// ids that are on, and cleared when that is all of them, so a stored value always means it differs from the default.
+// The drawer on the board. SHOW is one chip per column, all on by default.
 const BOARD_SHOW_KEY = "atrium.board.show";
 const BOARD_SUBS_KEY = "atrium.board.subagents";
 let boardSubBadge = new Map();
@@ -2053,8 +1473,8 @@ function needsYouOrder(cards) {
   return cards.slice().sort((a, b) => rank(a) - rank(b) || cardWaitSeconds(b, now) - cardWaitSeconds(a, now) || cardTieBreak(a, b));
 }
 
-// DONE DRAWS THE RECENT FEW: the 6 most recent, or every one finished in the last 24 hours, at most 12. Pinned cards are
-// first in the list, so they come first under the same cap.
+// Done draws the 6 most recent, or every one finished in the last 24 hours up to 12. Pinned cards come first under the
+// same cap.
 const DONE_MIN = 6, DONE_MAX = 12;
 function doneCap(cards) {
   const day = cards.filter(t => cardIdleAge(t) < 86400).length;
@@ -2094,25 +1514,6 @@ function boardSummary(show) {
 }
 
 // What order the cards come out in, inside whatever they are grouped by.
-//
-// The board used to draw whatever order the API returned, which is `rank`.
-// Rank is the order somebody set by hand with the card menu's up and down, and
-// nothing else writes it. That is a real answer for a column you arrange
-// yourself and no answer at all for the rest: a card's rank was set while it
-// was live and nothing touches it when the work ends, so the finished column
-// came out ten days, nine, eight, one, forty seconds, ten days again.
-//
-// So the order is a choice now, and it is on screen. The same two the terminals
-// page offers, because they are the same question asked about the same cards
-// and a third vocabulary would be one more thing to hold. `manual` is the third
-// only because rank still exists and something has to be able to reach it.
-//
-// APPLIED INSIDE THE GROUPING, NOT ACROSS IT. `cardsHTML` buckets by project or
-// tag while preserving the order it was handed, so sorting here sorts within
-// every group without touching which groups there are or what order they come
-// in. Group headings stay alphabetical, which is the rule the terminal strip
-// already follows and for the same reason: a heading that moved with its
-// contents would make the list rearrange itself while you read it.
 const BOARD_SORTS = {
   activity: {
     label: "activity",
@@ -2171,30 +1572,7 @@ function columnOrder(cards) {
 // pressing one that does nothing is worse than not having it.
 const PRUNABLE = ["done", "dead"];
 
-// One status inside a column that holds several. Collapsible, so `dead` can be
-// shut away while `done` stays open.
-//
-// `data-status` is this element's RECONCILER KEY and nothing else reads it. It
-// used to be the drop target's answer to "what status is a card dropped here",
-// and it outlived that: `morphKey` matches a group across a repaint by it, and
-// a group with no key is destroyed and rebuilt every paint, which takes the
-// scroll position and any selection inside it along.
-// offlineGroupHTML is the one group holding every unreachable room's cards.
-//
-// LAST IN ITS COLUMN AND SHUT UNLESS SOMEBODY OPENED IT. What is running is
-// what the board is for and is never pushed down the page by what is not, and
-// these cards cannot be opened or changed until that machine is back: open,
-// they are a screen of things that do not respond to being clicked. Shut, they
-// are one line saying the work still exists, which is the fact worth carrying.
-//
-// ONE GROUP, NOT ONE PER ROOM. It is the same kind of thing, which is work you
-// cannot touch right now, and four headings for four dead laptops is four times
-// the furniture for one fact.
-//
-// Shut is the opposite default to every other group here, which is why this
-// cannot just pass a key to `groupHTML`. The fold list records what was CHANGED
-// from its default, so a key absent from it means "as it comes", and as it
-// comes for this one is closed.
+// One status inside a column that holds several. Collapsible. `data-status` is only the reconciler's key.
 function offlineGroupHTML(cards, g, keyPrefix) {
   const key = "offline:" + keyPrefix;
   const open = isFolded(key) ? " open" : "";
@@ -2214,11 +1592,7 @@ function offlineGroupHTML(cards, g, keyPrefix) {
   </details>`;
 }
 
-// A GROUP THAT DEFAULTS TO SHUT INVERTS THE FOLD LIST, and that is why the
-// offline group reads `isFolded` as "open". The list is a record of what was
-// toggled away from its default, not a list of closed things, so one entry
-// means the same for both kinds of group: somebody changed their mind about
-// this one.
+// A group that starts shut inverts the fold list, so the offline group reads `isFolded` as "open".
 
 function groupHTML(status, cards, g) {
   const shut = isFolded("group:" + status) ? "" : " open";
@@ -2236,35 +1610,12 @@ function groupHTML(status, cards, g) {
   </details>`;
 }
 
-// Groups reuse the folded-columns list, prefixed, so open and shut survives a
-// reload the same way a column does. Written down by the `toggle` listener
-// above, which every group on the board shares.
+// Groups reuse the folded-columns list, prefixed. Written by the `toggle` listener above.
 
-// ── moving a card by hand ───────────────────────────────
-//
-// There is no dragging. It was the kanban idea, it was the only way to change
-// a card's status by hand, and it cost more than it earned: `draggable` on a
-// card means a pointerdown starts a drag rather than a selection, so a path, a
-// branch, a wire name or an error printed on a card could not be selected to
-// be copied. Copying one of those off a card is a daily thing. Moving a card
-// by hand is not, and a menu entry is the right weight for it.
-//
-// What replaced it is below, and it is the same two operations the drop did: a
-// status change from `moveItem`, and a reorder from `nudgeCard`.
+// Moving a card by hand, from its menu. There is no dragging, because a card's text is for selecting.
 
-// The columns a card can be filed into, as a flyout.
-//
-// Built from COLUMNS rather than from a list of statuses, so a column added to
-// the board turns up here without anybody remembering to, and `accepts: false`
-// keeps one out for the reason it always had.
-//
-// `paused` is left out although it accepts a card, because pausing costs
-// something: it stops the runner, and the `pause` entry is where that is
-// said. Two ways to pause is how two descriptions of it drift apart.
-//
-// Labelled by STATUS rather than by column, because the status is what the
-// card becomes and `finished` is a column holding two of them. Filing into it
-// means `done`, and an entry reading `finished` would not say which.
+// The columns a card can be filed into, as a flyout. Built from COLUMNS, so a new column turns up here, and `accepts:
+// false` keeps one out.
 function moveItem(id, t) {
   const to = COLUMNS
     .filter(c => c.accepts !== false && c.id !== "paused")
@@ -2284,23 +1635,7 @@ function moveItem(id, t) {
   };
 }
 
-// Up and down, one place at a time, within the list the card is drawn in.
-//
-// `rank` is the operator's own order inside a column, and dragging was the
-// only thing that ever wrote it. Without these two entries the field would
-// still sort every column and nothing could set it, which is a column ordered
-// by a number nobody can reach.
-//
-// Offered as a pair and never hidden AT THE END OF A LIST. Pressing one there
-// does nothing, which is what the end of a list is, and hiding the entry would
-// move every row under the pointer between one card and the next.
-//
-// OFFERED WHEREVER THE ORDER IS HELD TO RANK: the pinned bucket and every
-// custom group, in any view and under any sort, because the sort pill only
-// reorders the groups the board makes for itself. Anywhere else it is hidden
-// unless the board sort is manual. There the sort would throw the new rank away
-// on the next paint, and a control that visibly does nothing is worse than one
-// that does nothing at the end of a list, which at least has an end to blame.
+// Up and down, one place at a time, within the list the card is drawn in. `rank` is the operator's own order.
 function nudgeItems(id, t) {
   if (!handList(t) && boardSortMode() !== "manual") return null;
   return {
@@ -2314,16 +1649,8 @@ function nudgeItems(id, t) {
   };
 }
 
-// Moves a card one place, past exactly one neighbour.
-//
-// The neighbours come off the SCREEN rather than out of a fetch, because what
-// is on screen is the list somebody is looking at when they press this: a
-// column is split by status, then possibly by project or by pinned, and the
-// list that matters is the innermost one the card is drawn in.
-//
-// The new rank is the midpoint between the card it passes and whatever is on
-// the far side of that, which is the arithmetic the drop used and the reason
-// the column is ordered by a float: a move renumbers nothing else.
+// Moves a card one place, past exactly one neighbour. The neighbours come off the screen, because that is the list
+// somebody is looking at.
 async function nudgeCard(id, delta) {
   const board = document.getElementById("board");
   const card = board && !board.hidden
@@ -2334,9 +1661,8 @@ async function nudgeCard(id, delta) {
     const cards = [...scope.querySelectorAll(".card")];
     ranks = { at: cards.indexOf(card), of: cards.map(el => Number(el.dataset.rank)) };
   } else {
-    // THE STACK AND THE STRIP draw no ranks to count, so the list comes from
-    // the cards themselves: the pinned bucket, or the first of your groups the
-    // card is in. It is the same list those views draw, in the same order.
+    // The stack and the strip draw no ranks, so the list comes from the cards: the pinned bucket, or the first of your
+    // groups the card is in.
     const t = lastTasks.find(x => x.id === id);
     const hand = t && handList(t);
     if (!hand) {
@@ -2349,9 +1675,8 @@ async function nudgeCard(id, delta) {
   if (ranks.at < 0 || to < 0 || to >= ranks.of.length) return;
 
   const past = ranks.of[to];
-  // What is on the far side of the card being passed, or nothing when that
-  // card is the end of the list. Ranks ascend down the column, so a step off
-  // either end is one whole rank past it rather than a midpoint.
+  // What is on the far side of the card being passed, or nothing at the end of the list, where a step is one whole
+  // rank.
   const beyond = to + delta >= 0 && to + delta < ranks.of.length ? ranks.of[to + delta] : null;
   const rank = beyond === null ? past + delta : (past + beyond) / 2;
 
@@ -2359,11 +1684,8 @@ async function nudgeCard(id, delta) {
   refresh();
 }
 
-// The hand-ordered list a card is in, in rank order, or null when it is in none.
-// Pinned wins, because a pinned card is drawn in the pinned bucket and nowhere
-// else. A card in several of your groups moves in the first of them, in the
-// order the groups are listed. Its rank is one number, so it moves in the others
-// too.
+// The hand-ordered list a card is in, in rank order, or null. Pinned wins, then the first of your groups in the order
+// they are listed.
 function handList(t) {
   if (!t) return null;
   if (t.pinned) return lastTasks.filter(x => x.pinned).sort(byRank);
@@ -2388,10 +1710,8 @@ async function patchTask(id, body) {
     }
     if (res && res.resumed) { toast("resumed", "picked up where it left off"); return res; }
     if (res && res.resume_note) {
-      // Nothing started. A card in `running` with no process is the lie this
-      // whole board exists to avoid, so it is corrected here rather than left
-      // for the operator to notice. Handled in one place, so the menu, the
-      // dialog and an agent's own call all end up somewhere true.
+      // Nothing started, so a card in `running` would have no process. Corrected here, so the menu, the dialog and an
+      // agent's call all agree.
       if (body.status === "running") {
         await api(`/v1/tasks/${id}`, {
           method: "PATCH", headers: { "Content-Type": "application/json" },

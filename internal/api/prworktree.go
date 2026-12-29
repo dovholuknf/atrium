@@ -20,6 +20,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/rules"
 	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/store"
+	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
 // prWorktreeRef is where the head of a PR is fetched to, whatever branch it ends up on.
@@ -64,7 +65,7 @@ func (s *Server) makePRWorktree(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.st.Provider(r.PathValue("name"))
 	if err != nil {
-		// THE HUB PLACES BY HOST, so a room whose provider for that host has another name still takes the PR.
+		// The hub places by host, so a provider of another name still takes the PR.
 		if p = s.providerByHost(req.Host); p == nil {
 			writeErr(w, http.StatusNotFound, errNoProvider)
 			return
@@ -88,18 +89,9 @@ func (s *Server) makePRWorktree(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// prWorktree finds or makes the worktree of a pull request.
-//
-//   - The head ref and fork-ness come from the forge (View, FetchSpec), never from gh directly. A forge that
-//     is missing or logged out answers its own sentence, before anything is cloned.
-//   - A same-repo PR is checked out on its real head branch, a fork PR on `pr-<N>`.
-//   - A worktree already on that branch is the answer (`existed: true`).
-//   - A provider with no checkout of the repo does not refuse. The code comes through the scm clone path, which
-//     clones with its `hub` remote, and a repo it cannot clone answers gitsync.CloneFailed.
-//   - NO PROVIDER ROW IS NEEDED. With p nil the repo is the scm clone and the worktree goes under the scm folder's
-//     `worktrees/<host>/<org>/<repo>/<branch>`, so a pasted link works on a room nobody set a provider up on.
-//
-// The status is the HTTP status the caller answers with when err is not nil.
+// prWorktree finds or makes the worktree of a pull request: a same-repo PR on its real head branch, a fork PR on
+// `pr-<N>`. A worktree already on that branch is the answer. A repo with no checkout is cloned, after the forge has
+// answered.
 func (s *Server) prWorktree(ctx context.Context, p *store.Provider, req prWorktreeRequest) (prWorktreeResult, int, error) {
 	var res prWorktreeResult
 	if p != nil && !p.Worktrees {
@@ -133,9 +125,8 @@ func (s *Server) prWorktree(ctx context.Context, p *store.Provider, req prWorktr
 	ref := forge.Ref{Host: host, Org: req.Org, Repo: req.Repo, Number: req.Number}
 	steps := stepsOf(ctx)
 
-	// A CHECKOUT THE ROOM ALREADY HAS IS FOUND WHILE THE FORGE IS READ, so the two cost the longer of them and not the
-	// sum. A repo the room has to clone waits for the read, as it always did: a forge that is missing or logged out
-	// answers its own sentence before anything is cloned.
+	// Looked for while the forge is read. A clone waits for the read, so a forge that is logged out answers before
+	// anything is cloned.
 	type found struct {
 		repoPath, wtRoot string
 		cloned           bool
@@ -247,7 +238,7 @@ func (s *Server) prHeadFetch(kind, forgeCmd string) func(ctx context.Context, di
 		if spec.Hub == "" {
 			return fetchPRHead(ctx, dir, spec, dst, helper)
 		}
-		// THE HEAD IS IN THE HUB'S STORE: the room reads it through its link, never from the forge.
+		// The head is in the hub's store, and the room reads it through its link.
 		if s.HubSource == nil {
 			return errors.New("this room has no way to read the hub's store")
 		}
@@ -273,8 +264,7 @@ func (s *Server) haveCheckout(p *store.Provider, host, org, repo string) bool {
 }
 
 // repoCheckout is the checkout of host/org/repo a worktree hangs off, and the folder its worktrees go under: the
-// provider's when it has one, else the scm clone, cloned when it is not there, with its worktrees under the scm
-// folder's `worktrees/<host>`. cloned is whether this call made the clone, which the card then owns (store.ResClone).
+// provider's, else the scm clone, made when missing. cloned makes the card own the clone.
 func (s *Server) repoCheckout(ctx context.Context, p *store.Provider, host, org, repo string) (repoPath, wtRoot string, cloned bool, status int, err error) {
 	if p != nil && pathOnThisMachine(p.Root) && pathOnThisMachine(p.WorktreeRoot) {
 		repoPath, wtRoot = store.ProviderPath(p.Root, org, repo), p.WorktreeRoot
@@ -310,12 +300,27 @@ func pathOnThisMachine(p string) bool {
 	return p == "" || filepath.IsAbs(filepath.FromSlash(p))
 }
 
-// undoPRWorktree removes a worktree prWorktree made, and the branch when it made that too. A found worktree is
-// never touched. Errors are logged and not returned: a rollback says what it could not undo and carries on.
+// undoPRWorktree removes a worktree prWorktree made, and the branch when it made that too, and the clone when it made
+// that and nothing else hangs off it. A found worktree is never touched. Errors are logged and not returned: a rollback
+// says what it could not undo and carries on.
 func undoPRWorktree(res prWorktreeResult) {
-	if res.Existed || res.Path == "" || res.Repo == "" {
+	if res.Existed || res.Repo == "" {
 		return
 	}
+	if res.Path != "" {
+		undoWorktreeOnly(res)
+	}
+	if res.Cloned {
+		// cloneKeepReason keeps a clone atrium did not mark as made, and one holding anything not on a remote.
+		if why := cloneKeepReason(context.Background(), res.Repo, nil, nil); why != "" {
+			log.Printf("[atrium api] undo clone %s: kept: %s", logLine(res.Repo), why)
+		} else if err := wtfree.RemoveAllSoon(filepath.FromSlash(res.Repo)); err != nil {
+			log.Printf("[atrium api] undo clone %s: %v", logLine(res.Repo), err)
+		}
+	}
+}
+
+func undoWorktreeOnly(res prWorktreeResult) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	run := func(op gitexec.Op) {
@@ -347,9 +352,8 @@ func credentialHelper(kind, cmd string) string {
 	return "!" + cmd + " auth git-credential"
 }
 
-// fetchArgs is the -c config and the fetch for one PR head. A helper is set for this one command only: the configured ones
-// are reset, then the forge CLI's own is the only one asked. It answers from the CLI's login, so no token is read,
-// stored or put in the argv.
+// fetchArgs is the -c config and the fetch for one PR head. Only the forge CLI's credential helper is asked, so no
+// token is read, stored or put in the argv.
 func fetchArgs(spec forge.FetchSpec, dst, helper string) ([]string, gitexec.Fetch) {
 	noGC := []string{"gc.auto=0", "maintenance.auto=false"}
 	config := append([]string{"protocol.allow=never", "protocol.https.allow=always"}, noGC...)
@@ -402,9 +406,8 @@ func advisoryForkOf(got *rules.Resolved) *advisoryFork {
 
 func (f *advisoryFork) remote() string { return "ghsa-" + f.ghsa }
 
-// fetchAdvisoryFork adds the fork's remote to repoPath when it is missing and fetches the one ref the link names into
-// the remote's own namespace, so removing the remote deletes it too. It answers that ref and whether it added the
-// remote, which a failed fetch removes again.
+// fetchAdvisoryFork adds the fork's remote when it is missing and fetches one ref into its namespace. It answers
+// whether it added the remote, which a failed fetch removes.
 func (s *Server) fetchAdvisoryFork(ctx context.Context, repoPath, host, org, repo string, f *advisoryFork, helper string) (string, bool, error) {
 	remote := f.remote()
 	src, dst := "refs/heads/"+f.branch, "refs/remotes/"+remote+"/"+f.branch

@@ -215,7 +215,7 @@ func TestAWrappedParagraphSurvivesTheReplay(t *testing.T) {
 	t.Parallel()
 	const cols = 40
 	r := newRing(1<<16, cols)
-	r.Write([]byte("#: 1\r\nSev: high\r\nLocation: e2ee_tls.c:159\r\n"))
+	_, _ = r.Write([]byte("#: 1\r\nSev: high\r\nLocation: e2ee_tls.c:159\r\n"))
 	// One paragraph that OVERFLOWS the width, which is the shape that matters.
 	// A row shorter than the terminal followed by a carriage return really
 	// does overwrite itself, and a fixture built that way tests the terminal
@@ -224,8 +224,8 @@ func TestAWrappedParagraphSurvivesTheReplay(t *testing.T) {
 	// arrives and it lands at the start of the row below.
 	long := "Issue: the first row of this one runs past the width " +
 		"and keeps going onto a second row of the same paragraph"
-	r.Write([]byte(long + "\r"))
-	r.Write([]byte("and a continuation written after it\r\n"))
+	_, _ = r.Write([]byte(long + "\r"))
+	_, _ = r.Write([]byte("and a continuation written after it\r\n"))
 
 	live, widths, rows, _ := r.ReplaySized()
 	for _, want := range []string{"#: 1", "Sev: high", "Location: e2ee_tls.c:159"} {

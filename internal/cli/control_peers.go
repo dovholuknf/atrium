@@ -21,32 +21,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Working with the other agents on the board, as tools rather than as curl.
-//
-// Everything here already existed on the HTTP API and could be reached with a
-// shell. That is not the same as being usable: an agent driving another agent
-// through `curl` spends its attention on JSON quoting, on a shell that refuses
-// redirection, and on remembering which port. What it should be spending
-// attention on is what to say.
-//
-// THESE ARE ON THE CONTROL SERVER, not the daemon, and not because of the
-// restart problem that once put a restart tool here. It is that a stdio MCP
-// server is reachable from a session whether or not that session is on the
-// board, whether or not it is supervised, and whether or not `atrium` is on
-// the PATH. The last one is not hypothetical: the first time an agent was
-// asked to answer a peer, it could not, because `atrium tell` was a command
-// not found and nothing said so.
-//
-// WHAT THESE TOOLS ARE NOT. They are not a way to type into somebody else's
-// terminal on a whim. `atrium_say` goes through the message endpoint, which
-// types only where atrium owns the terminal and queues everywhere else, and
-// a peer never gets to type.
-// The tool inherits that and must keep inheriting it.
+// Working with the other agents on the board, as tools over the HTTP API.
 
-// peerTimeout bounds every call these tools make to the board.
-//
-// Short. All of them are local HTTP against a daemon on loopback, and the
-// failure worth reporting quickly is "no daemon", not "a slow one".
+// peerToolTimeout bounds every call these tools make to the board. Short, because all are loopback.
 const peerToolTimeout = 8 * time.Second
 
 // addPeerTools registers the agent-to-agent surface on the control server.
@@ -164,11 +141,7 @@ func addPeerTools(s *mcp.Server) {
 
 // ── talking to the board ────────────────────────────────────────────────────
 
-// board finds the running daemon, or says why it cannot.
-//
-// The address comes from the file the daemon writes rather than from a
-// constant, because a daemon on another port is a real arrangement and the
-// tools should follow it rather than guess the default and fail obscurely.
+// board finds the running daemon from the address file it writes, or says why it cannot.
 func board() (string, error) {
 	loc, err := readLocation()
 	if err != nil || strings.TrimSpace(loc.Board) == "" {
@@ -178,11 +151,7 @@ func board() (string, error) {
 	return strings.TrimRight(loc.Board, "/"), nil
 }
 
-// ask does one request against the board and decodes the answer.
-//
-// The BODY of a failure is returned, not just the status. Every refusal in
-// this API is a sentence written to be read by whoever caused it, and
-// flattening those into "400 Bad Request" throws away the only useful part.
+// ask does one request against the board and decodes the answer. A refusal's sentence is returned, not only its status.
 func ask(ctx context.Context, method, path string, body any, out any) error {
 	return askFor(ctx, peerToolTimeout, method, path, body, out)
 }
@@ -230,9 +199,8 @@ func askFor(ctx context.Context, wait time.Duration, method, path string, body a
 	return json.NewDecoder(res.Body).Decode(out)
 }
 
-// peerToolErr is a refusal from the board with its status kept. `bare` is an
-// answer with no sentence, which is how a room older than an endpoint says it
-// does not have one.
+// peerToolErr is a refusal from the board with its status kept. `bare` is an answer with no sentence, which is how an
+// older room says it has no such endpoint.
 type peerToolErr struct {
 	code int
 	msg  string
@@ -305,9 +273,7 @@ type Peer struct {
 	Status string `json:"status"`
 	Doing  string `json:"doing,omitempty"`
 	Where  string `json:"where,omitempty"`
-	// Waiting is how long it has wanted somebody, in seconds. The one number
-	// worth acting on: a peer that has been waiting an hour is a peer nobody
-	// answered.
+	// Waiting is how long it has wanted somebody, in seconds.
 	Waiting int `json:"waiting_seconds,omitempty"`
 	// Owned is whether atrium holds this session's terminal, which decides
 	// whether a message is typed or queued.
@@ -328,9 +294,7 @@ func peersHandler(ctx context.Context, _ *mcp.CallToolRequest, in PeersInput) (
 	*mcp.CallToolResult, PeersOutput, error) {
 
 	out := PeersOutput{Peers: []Peer{}}
-	// The environment names this session, which is how a runner learns its own
-	// handle. Absent when the caller is not one of atrium's runners, which is a
-	// perfectly ordinary way to use these tools and not an error.
+	// Absent when the caller is not one of atrium's runners, which is no error.
 	out.Me = strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 
 	var body struct {
@@ -343,9 +307,7 @@ func peersHandler(ctx context.Context, _ *mcp.CallToolRequest, in PeersInput) (
 		if t.Wire == out.Me && out.Me != "" {
 			continue
 		}
-		// A card with no session is a place, not somebody to talk to. Kept out
-		// unless asked for, because the list is long and the useful part of it
-		// is short.
+		// A card with no session is nobody to talk to.
 		live := t.Status != "done" && t.Status != "dead" && t.Status != "paused"
 		if !in.All && !live {
 			continue
@@ -374,9 +336,7 @@ func peersHandler(ctx context.Context, _ *mcp.CallToolRequest, in PeersInput) (
 		}
 	}
 	if !in.Rooms {
-		// THE CARDS TAGGED atrium:everywhere on other rooms, after this room's own.
-		// A room or a hub that predates them leaves the list as it is, and a hub
-		// that is not answering says so.
+		// The cards tagged atrium:everywhere on other rooms. An older room or hub leaves the list as it is.
 		var more struct {
 			Peers []Peer `json:"peers"`
 		}
@@ -398,9 +358,7 @@ func peersHandler(ctx context.Context, _ *mcp.CallToolRequest, in PeersInput) (
 // ── say ─────────────────────────────────────────────────────────────────────
 
 type SayInput struct {
-	// To is a handle from atrium_peers, or a card id. Both are accepted
-	// because both are things the caller has in hand, and refusing the one it
-	// happens to be holding is a puzzle rather than a rule.
+	// To is a handle from atrium_peers, or a card id.
 	To string `json:"to" jsonschema:"the handle, alias or card id to say it to"`
 	// Text is what to say, as one agent to another.
 	Text string `json:"text" jsonschema:"what to say, as one agent to another. the recipient is told who you are automatically, so do not announce yourself"`
@@ -421,10 +379,8 @@ type SayOutput struct {
 	Say string `json:"say,omitempty"`
 	// Via is how the name resolved: handle, alias or card.
 	Via string `json:"via,omitempty"`
-	// Delivered is `terminal`, `queued` or `typed-queued`. Different promises, and the
-	// caller has to know which one was made: typed into an idle runner has landed, queued
-	// has not and will not until that session next reaches a hook, and typed-queued is in
-	// the runner's own queued box and not read yet.
+	// Delivered is `terminal` (typed and landed), `queued` (waits for the session's next hook) or `typed-queued` (in
+	// the runner's own queue, not read yet).
 	Delivered string `json:"delivered"`
 	To        string `json:"to"`
 	// ToCard is the RECIPIENT's card id, never yours. It was `card`. See the
@@ -441,9 +397,7 @@ func sayHandler(ctx context.Context, _ *mcp.CallToolRequest, in SayInput) (
 	if strings.TrimSpace(in.Text) == "" {
 		return nil, out, fmt.Errorf("nothing to say")
 	}
-	// WHO IS SAYING IT, from the environment the room launched this session
-	// with. It used to send nobody, which the room reads as the operator, so a
-	// peer's words were typed as though the human had typed them.
+	// The room reads a message with no sender as the operator's.
 	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	body := map[string]any{"text": in.Text, "from": me, "to": in.To}
 	if w := strings.TrimSpace(in.When); w != "" {
@@ -476,8 +430,7 @@ func sayHandler(ctx context.Context, _ *mcp.CallToolRequest, in SayInput) (
 	}
 	err := ask(ctx, http.MethodPost, "/v1/say", body, &res)
 	if olderRoom(err) {
-		// A ROOM OLDER THAN THIS BINARY. A bare name takes the old way, now
-		// with the sender. Another room cannot be reached from it at all.
+		// A room older than this binary takes a bare name the old way, and cannot reach another room.
 		name, room, perr := address.SplitAddress(in.To)
 		if perr != nil {
 			return nil, out, perr
@@ -550,12 +503,7 @@ func sayNote(out SayOutput) SayOutput {
 	return out
 }
 
-// resolvePeer turns a handle or a card id into both.
-//
-// Handles are matched first and exactly. A card id is a ULID and a handle is a
-// name somebody chose, so the two cannot collide, and trying the name first
-// means a caller that pasted a handle never gets an obscure 404 from an
-// endpoint that wanted an id.
+// resolvePeer turns a handle or a card id into both. Handles first: the two cannot collide.
 func resolvePeer(ctx context.Context, who string) (id, handle string, err error) {
 	who = strings.TrimSpace(who)
 	if who == "" {
@@ -572,9 +520,7 @@ func resolvePeer(ctx context.Context, who string) (id, handle string, err error)
 			return t.ID, t.Wire, nil
 		}
 	}
-	// Then an alias, a live card before a done one and the newest first, the way
-	// the room resolves one. A dead card no longer answers. See
-	// internal/store/alias.go.
+	// Then an alias, a live card before a done one and the newest first, as in internal/store/alias.go.
 	if a := strings.ToLower(strings.TrimPrefix(who, "@")); a != "" {
 		var best *card
 		for i := range body.Tasks {
@@ -625,20 +571,8 @@ type LaunchInput struct {
 	Why      string `json:"why,omitempty" jsonschema:"what this is for, read back later"`
 	// Prompt is the first thing the new session is told.
 	Prompt string `json:"prompt,omitempty" jsonschema:"the first instruction it gets"`
-	// Brief is everything the new session needs to know before that.
-	//
-	// WRITTEN TO A FILE, not passed on the command line, and that is the whole
-	// difference between this and a long prompt. A prompt is said once: it is
-	// at the top of a conversation, it is the first thing to fall out of a
-	// compaction, and it cannot be consulted afterwards. A file in the working
-	// directory can be re-read at any point, survives compaction, is there when
-	// somebody takes the session over, and is still there tomorrow when the
-	// card is picked back up.
-	//
-	// It goes into `BRIEF.md` and the runner is told to read it. Not
-	// `CLAUDE.md`, deliberately: that file is loaded into every session in that
-	// directory forever, including ones nobody meant to brief, and writing one
-	// on somebody's behalf is a decision with no expiry.
+	// Brief is what the new session needs to know. Written to a file, so it survives a compaction and can be read
+	// again.
 	Brief string `json:"brief,omitempty" jsonschema:"context to hand the new session. written to BRIEF.md in its directory and read before it starts, so it survives compaction and can be re-read"`
 	// Runner names a configured harness. Empty means the room's default.
 	Runner string   `json:"runner,omitempty" jsonschema:"which configured runner to start. default is claude when the room has it, else the first runner it finds"`
@@ -682,10 +616,7 @@ type LaunchOutput struct {
 	Title  string `json:"title,omitempty"`
 	Status string `json:"status"`
 	Watch  string `json:"watch,omitempty"`
-	// Brief is where the briefing was written, when there was one. Returned so
-	// the caller can add to it later, which is the ordinary case: a peer that
-	// turns out to need one more fact should be given it in the file it
-	// already reads rather than only in a message it will forget.
+	// Brief is where the briefing was written, so the caller can add to it.
 	Brief string `json:"brief,omitempty"`
 	Note  string `json:"note,omitempty"`
 	// What the room ran it with, so a caller sees that the model it asked for took.
@@ -693,18 +624,10 @@ type LaunchOutput struct {
 	Effort string `json:"effort,omitempty"`
 }
 
-// briefFile is what a briefing is called in the new session's directory.
-//
-// One fixed name so that a second launch into the same directory replaces the
-// briefing rather than littering it with dated copies nobody reads. A stale
-// brief is worse than a missing one: the session believes it.
+// briefFile is one fixed name, so a second launch into a directory replaces the briefing.
 const briefFile = "BRIEF.md"
 
-// writeBrief puts the briefing where the new session will find it.
-//
-// Overwrites. See `briefFile`. The path is returned rather than assumed by the
-// caller, because the directory is the caller's and this is the only thing
-// that knows what was written into it.
+// writeBrief puts the briefing where the new session will find it, overwriting an old one, and returns the path.
 func writeBrief(cwd, brief string) (string, error) {
 	dir := strings.TrimSpace(cwd)
 	info, err := os.Stat(dir)
@@ -726,13 +649,7 @@ func writeBrief(cwd, brief string) (string, error) {
 	return filepath.ToSlash(path), nil
 }
 
-// briefPrompt puts the instruction to read the briefing ahead of the task.
-//
-// AHEAD, because the order is what makes it work: a session that reads the
-// task first starts answering it, and the briefing arrives as correction. The
-// task still has to be in the prompt rather than only in the file, or the
-// session reads a briefing and sits there waiting to be told what to do with
-// it.
+// briefPrompt puts the instruction to read the briefing ahead of the task, so it is read first.
 func briefPrompt(prompt string) string { return daemon.BriefPrompt(briefFile, prompt) }
 
 func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) (
@@ -754,8 +671,7 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 		return nil, out, fmt.Errorf("pass cwd for a directory you made, or repo for one atrium makes, not both")
 	}
 	harness := strings.TrimSpace(in.Runner)
-	// A LAUNCH SHOULD NAME AN ITEM but need not, resolved before a briefing is written or anything is posted. The attachment is the tag
-	// `atrium:item:<id>`, which the room and the hub both read, so the cross-room road needs no new field.
+	// Resolved before a briefing is written or anything is posted. The tag `atrium:item:<id>` is the attachment.
 	workID, filedNote, err := resolveLaunchItem(ctx, in.Item, in.Tags)
 	if err != nil {
 		return nil, out, err
@@ -774,23 +690,18 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 		}
 		in.Room = placed
 	}
-	// ANOTHER ROOM goes through this room's hub and touches nothing on this disk: no
-	// briefing written here and no directory looked at. This room's own name is the
-	// path below, untouched.
+	// Another room goes through this room's hub and touches nothing on this disk.
 	if r := strings.TrimSpace(in.Room); r != "" {
 		if done, o, err := launchAcrossRoom(ctx, in, harness, r); done {
 			return nil, o, err
 		}
 	}
 
-	// The briefing lands BEFORE the runner starts, or it is not a briefing.
-	// A session told to read a file that is not there yet reads nothing and
-	// reports that it read nothing, which is worse than no briefing at all
-	// because it looks like the file was empty.
+	// The briefing is written before the runner starts, or there would be nothing to read.
 	prompt := strings.TrimSpace(in.Prompt)
 	homeBrief := ""
 	if brief := strings.TrimSpace(in.Brief); brief != "" || workID != "" {
-		// THE ITEM'S STEP LINES AND FOLDER GO FIRST (item lifecycle L8). A hub that cannot answer costs the header only.
+		// The item's step lines and folder go first. A hub that cannot answer costs only the header.
 		if workID != "" {
 			brief = link.WithItemBrief(brief, link.ItemBrief(ctx, roomHubCall(strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))), workID))
 		}
@@ -813,10 +724,8 @@ func launchHandler(ctx context.Context, _ *mcp.CallToolRequest, in LaunchInput) 
 			out.Brief = path
 		}
 	}
-	// THE SAME LINEAGE THE HUB'S atrium_launch RECORDS, for the parts that are this room's: who
-	// launched it, the origin marker, the worker marker and the report line. Without them the room
-	// filed every stdio launch as the board's own dialog (`@human`), so the worker had no launcher
-	// and its reports and notices reached nobody. The hub's launch cap stays the hub's.
+	// The same lineage the hub's atrium_launch records. Without it the worker has no launcher and its reports reach
+	// nobody.
 	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	callerTags := in.Tags
 	if in.Resident {
@@ -1061,6 +970,9 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 		if who == "" && res.Task != nil {
 			out = *res.Task
 			out.Note = taskNote
+			if in.Says || in.Notices {
+				out.Note += " the says and notices of a card on another room are not read from here."
+			}
 			return nil, out, nil
 		}
 	}
@@ -1073,7 +985,7 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 		if ferr != nil {
 			return nil, out, ferr
 		}
-		return taskHandler(ctx, nil, TaskInput{Card: across, Events: in.Events})
+		return taskHandler(ctx, nil, TaskInput{Card: across, Events: in.Events, Says: in.Says, Notices: in.Notices})
 	}
 	var t card
 	if err := ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id), nil, &t); err != nil {
@@ -1111,6 +1023,7 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 			}
 		}
 	}
+	saysErr := ""
 	if in.Says {
 		var body struct {
 			Says []struct {
@@ -1130,7 +1043,9 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 				ResetKind   string `json:"reset_kind"`
 			} `json:"says"`
 		}
-		if err := ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id)+"/says", nil, &body); err == nil {
+		if err := ask(ctx, http.MethodGet, "/v1/tasks/"+url.PathEscape(id)+"/says", nil, &body); err != nil {
+			saysErr = "the says could not be read: " + err.Error() + ". "
+		} else {
 			for _, s := range body.Says {
 				ts := TaskSay{ID: s.ID, Via: s.Via, State: s.State, Channel: s.Channel, SentAt: s.SentAt,
 					DeliveredAt: s.DeliveredAt, Preview: s.Preview, ReplyWanted: s.ReplyWant,
@@ -1147,7 +1062,7 @@ func taskHandler(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (
 			}
 		}
 	}
-	out.Note = taskNote
+	out.Note = saysErr + taskNote
 	return nil, out, nil
 }
 
@@ -1226,12 +1141,8 @@ func isAcross(who string) bool {
 	return err == nil && room != ""
 }
 
-// localAfterAll reads the room's answer to an address that named a room. It
-// answers the name to find on this room when the address named this room
-// after all, and empty when the room reached the card elsewhere.
-//
-// A room older than this has no such endpoint. Its own room name is still
-// this room, and any other it cannot reach.
+// localAfterAll reads the room's answer to an address that named a room: the name to find here when it was this room
+// after all, empty when the card was reached elsewhere. An older room has no such endpoint and reaches only itself.
 func localAfterAll(ctx context.Context, who, local string, err error) (string, error) {
 	if olderRoom(err) {
 		name, room, perr := address.SplitAddress(who)
@@ -1272,7 +1183,7 @@ func exitHandler(ctx context.Context, _ *mcp.CallToolRequest, in ExitInput) (
 	if err != nil {
 		return nil, out, err
 	}
-	// NO CARD IS YOU. See the hub's exitHandler.
+	// No card is you. See the hub's exitHandler.
 	me := strings.TrimSpace(cardEnv(ctx, "ATRIUM_AGENT_NAME"))
 	who := strings.TrimSpace(in.Card)
 	if who == "" {
@@ -1322,9 +1233,8 @@ func exitHandler(ctx context.Context, _ *mcp.CallToolRequest, in ExitInput) (
 	return nil, out, nil
 }
 
-// aliasBeats says whether a card of status `s` created at `c` is the better
-// answer for an alias than the one already chosen (`bs`, `bc`): a live card
-// before a done one, then the newest.
+// aliasBeats says whether a card of status `s` created at `c` beats the one chosen (`bs`, `bc`) for an alias: live
+// before done, then the newest.
 func aliasBeats(s, c, bs, bc string) bool {
 	if (s == "done") != (bs == "done") {
 		return s != "done"

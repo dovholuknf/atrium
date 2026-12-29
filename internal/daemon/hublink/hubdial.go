@@ -5,13 +5,15 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
-	"fmt"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dovholuknf/atrium/internal/small"
 )
 
 // A connection to the hub, dialled by the room for a command on this machine.
@@ -63,9 +65,7 @@ func (d *Service) HubDialer() HubDialer {
 // handleHubDial is `POST /hubdial`, upgraded to the raw connection the room's ladder dialled to the hub.
 func (d *Service) HandleHubDial(w http.ResponseWriter, r *http.Request) {
 	refuse := func(status int, msg string) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		small.WriteJSONErr(w, status, errors.New(msg))
 	}
 	if !LoopbackPeer(r) {
 		refuse(http.StatusForbidden, "the hub is dialled from this machine only")
@@ -92,19 +92,19 @@ func (d *Service) HandleHubDial(w http.ResponseWriter, r *http.Request) {
 	}
 	hj, ok := w.(http.Hijacker)
 	if !ok {
-		up.Close()
+		_ = up.Close()
 		refuse(http.StatusInternalServerError, "this connection cannot be taken over")
 		return
 	}
 	c, rw, err := hj.Hijack()
 	if err != nil {
-		up.Close()
+		_ = up.Close()
 		return
 	}
 	_ = c.SetDeadline(time.Time{})
 	if _, err := io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: "+HubDialUpgrade+"\r\n\r\n"); err != nil {
-		c.Close()
-		up.Close()
+		_ = c.Close()
+		_ = up.Close()
 		return
 	}
 	JoinStreams(&ReaderConn{Conn: c, Br: rw.Reader}, up)

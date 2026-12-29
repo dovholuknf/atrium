@@ -45,10 +45,8 @@ type Options struct {
 
 // Host owns the ptys. It serves one daemon at a time, and any number of read-only probes.
 //
-// Everything a daemon cares about is here: spawning under a pty, draining the output ALWAYS (a pty nobody reads
-// fills its pipe and the runner blocks on a write, and that is the one thing that must never happen during a daemon
-// gap), the ring and its cuts, input, resize, signal, and the exit status kept until it is collected. Nothing that
-// is policy is here. The host knows a card only as the opaque `id` it was handed.
+// It always drains a pty's output, because a pty nobody reads fills its pipe and blocks the runner. It holds no policy,
+// and knows a card only as the opaque `id` it was handed.
 type Host struct {
 	opts  Options
 	logf  func(string, ...any)
@@ -210,11 +208,8 @@ func (h *Host) Close() {
 		}
 		_ = p.closer.Close()
 	}
-	// WAIT FOR THE GOROUTINES, so nothing logs after Close has returned. A test's logger panics the whole package
-	// when a goroutine logs after its test ended: TestWrappedRingIsTruncatedWithRebasedCuts at -count=3 died on
-	// "exited code=1" from await, which starts after the kill above and used to outlive Close. Bounded, because a
-	// pty read on a platform that does not unblock on close would otherwise hold the host open for good: the
-	// runners are killed, so the wait is tens of milliseconds, and the bound is only for a pty that never answers.
+	// Wait for the goroutines, so nothing logs after Close has returned: a test's logger panics when that happens. The
+	// wait is bounded, because a pty read that does not unblock on close would hold the host open.
 	waited := make(chan struct{})
 	go func() { h.wg.Wait(); close(waited) }()
 	select {
@@ -487,7 +482,8 @@ func (c *client) hello(q *Request) {
 		cur.close("taken over")
 		// A barrier: wait for the old daemon's in-flight verb, so it finishes before this daemon's first is answered.
 		h.verbMu.Lock()
-		h.verbMu.Unlock() //nolint:staticcheck // the point is the wait
+		//lint:ignore SA2001 the point is the wait
+		h.verbMu.Unlock()
 	} else if cur == nil {
 		h.logf("daemon connected (build %q, proto %d)", q.Build, q.Proto)
 	}
@@ -599,12 +595,11 @@ func (h *Host) drain(p *hpty) {
 	}
 }
 
-// await notes the runner's exit. The exit is published only after the ring has drained: to every attached client
-// it arrives on the same queue as the output, behind the last bytes.
+// await notes the runner's exit. The exit is published only after the ring has drained, so it reaches every attached
+// client behind the last bytes.
 //
-// "Drained" is the read ending, or, where the read does not end when the runner does (a ConPTY stays open until it
-// is closed), no bytes for a short quiet spell, bounded. A byte that still arrives after that is kept in the ring
-// like any other and reaches a later attach.
+// "Drained" is the read ending or, for a ConPTY, which stays open until it is closed, no bytes for a short bounded
+// spell. A byte that arrives later is kept in the ring and reaches a later attach.
 func (h *Host) await(p *hpty) {
 	defer h.wg.Done()
 	err := p.cmd.Wait()

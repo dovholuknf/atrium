@@ -153,7 +153,7 @@ func TestFileSinkRecentUnsupported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fs.Close()
+	defer func() { _ = fs.Close() }()
 	if _, err := fs.Recent("t", 10); err != ErrRecentUnsupported {
 		t.Fatalf("Recent returned %v, want ErrRecentUnsupported", err)
 	}
@@ -192,7 +192,9 @@ func TestEventSinkSettingAddsFileColdSink(t *testing.T) {
 	if err := first.SetSetting(SettingEventSink, "db,file"); err != nil {
 		t.Fatal(err)
 	}
-	first.Close()
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	// Reopen so configureSinks reads the setting.
 	s, err := Open(dbPath)
@@ -227,7 +229,7 @@ func TestEventSinkSettingAddsFileColdSink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s2.Close()
+	defer func() { _ = s2.Close() }()
 	hot, err := s2.Events(task.ID, 0)
 	if err != nil {
 		t.Fatal(err)

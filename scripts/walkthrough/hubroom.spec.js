@@ -1,11 +1,6 @@
-// The hub/room claim, recorded: kill the board, keep the agents.
-//
-// This is the demo, not a unit test. The Go suite already proves the transport
-// in milliseconds. What this proves is the thing you cannot assert in Go: that
-// a real browser, on a real board, watching a real agent, does not notice when
-// the process serving the page is killed and brought back.
-//
-// It goes slowly on purpose, and it pauses where a person would stop to read.
+// The hub and room split, recorded: a real browser on a real board, watching a real agent, does not notice when the
+// process serving the page is killed and brought back. A demo, not a test, so it goes slowly and pauses where a person
+// would stop to read.
 //
 // ── running it ──────────────────────────────────────────
 //
@@ -14,10 +9,9 @@
 //   npx playwright install chromium
 //   npx playwright test --config scripts/walkthrough/playwright.config.js --headed
 //
-// It starts its own hub and its own room on their own ports, against a
-// throwaway database under .uncommitted/ in this checkout, and stops both afterwards. It touches
-// nothing belonging to the atrium you have running: the room is --isolated and
-// its address file is under .uncommitted/, so no hook on this machine is aimed at it.
+// It starts its own hub and its own room on their own ports, against a throwaway database under .uncommitted/ in this
+// checkout, and stops both afterwards. The room is --isolated and its address file is under .uncommitted/, so no hook
+// on this machine is aimed at it.
 
 const { test, expect } = require("@playwright/test")
 const { spawn, execFileSync } = require("child_process")
@@ -40,8 +34,8 @@ let room = null
 
 // start runs atrium and collects its output in a file.
 //
-// ATRIUM_LOCATION IS THE DEMO'S OWN, because a room writes its address where
-// that names, and the session running this test inherited the live room's.
+// ATRIUM_LOCATION is the demo's own, because a room writes its address where that names, and this process inherited the
+// live room's.
 function start(args, log) {
   const out = fs.openSync(log, "w")
   const env = { ...process.env, ATRIUM_LOCATION: `${TREE}/room/daemon.json`, ATRIUM_SHARED_LOCATION: "-" }
@@ -91,9 +85,7 @@ test.beforeAll(async () => {
     return r.code === 200 && JSON.parse(r.body).rooms.length === 1
   })
 
-  // A runner to launch. The shell is the honest choice here: it is a real
-  // supervised process in a real pseudo terminal, which is the thing whose
-  // survival is the whole point, and it costs no tokens to run.
+  // A runner to launch. The shell is a real supervised process in a real pseudo terminal, and costs no tokens.
   const hs = JSON.parse((await get(`http://${BOARD}/v1/harnesses`)).body)
   const shell = hs.harnesses.find(h => h.id === "shell")
   shell.enabled = true
@@ -126,15 +118,11 @@ test("the board can be restarted without the agents noticing", async ({ page }) 
   const task = await made.json()
   expect(task.pid).toBeGreaterThan(0)
 
-  // WHAT THE BOARD DRAWS IS THE DISPLAY TITLE, which is the one that was asked
-  // for. The `title` field on the launch response is the derived wire name,
-  // `atrium-demo-71500`, which appears nowhere on screen. Asserting on that
-  // one fails while everything works, which is the worst kind of test.
+  // The board draws the display title. The `title` field on the launch response is the derived wire name, which appears
+  // nowhere on screen.
   const shown = "watch-me-survive"
 
-  // THE DEFAULT VIEW IS `stack`, FILTERED TO `ready`, and a running agent is
-  // not ready. Looking there and finding nothing is a test failing for a
-  // reason that has nothing to do with what it is testing.
+  // The default view is `stack`, filtered to `ready`, and a running agent is not ready.
   await page.getByRole("button", { name: /^all\s/ }).click()
 
   // The card appears without a reload, which means the event stream is flowing
@@ -150,9 +138,7 @@ test("the board can be restarted without the agents noticing", async ({ page }) 
     try { await get(`http://${BOARD}/_hub/health`); return false } catch (e) { return true }
   })
 
-  // THE CLAIM, asserted while the board is dead: the agent's process is
-  // untouched. Asked of the operating system rather than of atrium, because
-  // atrium is what is being doubted.
+  // While the board is dead the agent's process is untouched. Asked of the operating system, not of atrium.
   expect(alive(task.pid)).toBe(true)
   // And the room is still a working atrium at its own address, which is the
   // escape hatch.

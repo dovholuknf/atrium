@@ -2,9 +2,8 @@
 #
 #   pwsh -NoProfile -File scripts/test-room-disk.ps1
 #
-# The script room-check runs on the room is BUILT and RUN here against a daemon.json in a temporary folder, its db
-# written with forward slashes the way a room writes it. On Windows that is a path on the system drive, elsewhere one
-# under the temporary folder.
+# The script room-check runs on the room is built and run here against a daemon.json in a temporary folder, its db
+# written with forward slashes the way a room writes it.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'room-disk.ps1')
 

@@ -1,15 +1,5 @@
-// Package runnerprofile says, in one table, what each runner needs from
-// atrium's terminal and hooks that atrium cannot read off the bytes.
-//
-// Atrium's terminal was tuned against Claude Code, and codex was the first
-// runner to show that some of that tuning was claude's own habits rather than
-// the terminal's rules. A fact like that belongs to the runner, so it lives
-// here, keyed the way a harness row is recognised, instead of as an
-// `if codex` wherever it is needed.
-//
-// What each field is for, and what was measured, is on the field. A runner
-// with no row here gets the zero Profile, which is what claude needs: every
-// default below is claude's behaviour.
+// Package runnerprofile says, in one table, what each runner needs from atrium's terminal and hooks that atrium cannot
+// read off the bytes. A runner with no row gets the zero Profile, which is claude's behaviour.
 package runnerprofile
 
 import (
@@ -27,15 +17,12 @@ type Profile struct {
 	// Cmds are the command leaf names that are this runner.
 	Cmds []string
 
-	// CursorSettle is how long the board waits after the last output before
-	// it shows the terminal cursor. Zero writes the cursor straight through.
+	// CursorSettle is how long the board waits after the last output before it shows the terminal cursor. Zero writes
+	// the cursor straight through.
 	//
-	// For a runner whose output shows the cursor at a cell it was only
-	// drawing, and moves it to the prompt in a later write. Codex does this
-	// through ConPTY: on a live card 43% of its cursor shows landed away from
-	// the prompt, corrected by the next write in 2ms at the median and 13ms at
-	// the 90th percentile. Claude moves the cursor to its prompt before every
-	// show, so it needs none. See `js/termcursor.js`.
+	// For a runner that shows the cursor at a cell it was only drawing, and moves it to the prompt in a later write.
+	// Codex does this through ConPTY, corrected in 2ms at the median and 13ms at the 90th percentile. See
+	// `js/termcursor.js`.
 	CursorSettle time.Duration
 
 	// Hooks is the `claudeconf` hook target id atrium writes this runner's
@@ -44,26 +31,19 @@ type Profile struct {
 	// runner in `internal/cli/fakerunner_test.go` checks for each one.
 	Hooks string
 
-	// MidTurnInput says a line typed while the runner is mid-turn is read at
-	// its next step rather than lost or merged, so a message can be typed in
-	// without waiting for the turn to end. It seeds the harness row's
-	// `mid_turn_input`, which the operator can change on the runners page.
+	// MidTurnInput says a line typed while the runner is mid-turn is read at its next step, so a message can be typed
+	// in without waiting for the turn to end. It seeds the harness row's `mid_turn_input`, which the operator can
+	// change on the runners page.
 	//
-	// Claude Code queues typed input mid-turn and reads it at its next step.
-	// Codex steers it into the active turn: codex-cli 0.156.1 says "new user
-	// input is steered into the active turn" and tells its model "the user may
-	// send a new message while you are still working". Gemini and ollama are
-	// unmeasured, and ollama has no hooks, so it is never seen mid-turn.
+	// Claude Code queues typed input and reads it at its next step. Codex steers it into the active turn. Gemini and
+	// ollama are unmeasured.
 	MidTurnInput bool
 
-	// QueuesMidTurn says a line typed while the runner is mid-turn goes into the runner's own queued-message box
-	// and is not read until the next step boundary. A typed line is then not a delivered one: it is in the box. So
-	// atrium does not type into such a runner mid-turn at all and leaves the line to its hooks, which hand it to the
-	// model at the next tool call or the end of the turn. It seeds the harness row's `queues_mid_turn`.
+	// QueuesMidTurn says a line typed mid-turn sits unread in the runner's own queued-message box until the next step
+	// boundary. So atrium does not type into such a runner mid-turn, and leaves the line to its hooks. It seeds the
+	// harness row's `queues_mid_turn`.
 	//
-	// Claude Code does this, measured on 2.1.301 (docs/terminal/queued-box-findings.md): the box holds the line
-	// for the whole of a running tool call and absorbs it when the call returns. Codex steers typed input into the
-	// active turn, so it is read, and stays false.
+	// Claude Code does this (docs/terminal/queued-box-findings.md). Codex reads typed input at once, so it stays false.
 	QueuesMidTurn bool
 
 	// Unmeasured lists what this runner probably needs and nobody has
@@ -83,7 +63,7 @@ var Profiles = []Profile{
 	{ID: "gemini", Cmds: []string{"gemini"}, Hooks: "gemini",
 		Unmeasured: []string{
 			"cursor: an Ink app like claude, so probably draws its own cursor and needs no settle; " +
-				"trace one with scripts/replay-term-trace.js before setting CursorSettle",
+				"trace one with atrium replay before setting CursorSettle",
 		}},
 	{ID: "qwen", Cmds: []string{"qwen"}, Hooks: "qwen"},
 	{ID: "ollama", Cmds: []string{"ollama"},

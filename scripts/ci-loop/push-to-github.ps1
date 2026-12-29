@@ -1,24 +1,26 @@
 <#
 .SYNOPSIS
-  Pushes to GitHub without running anything the claude account can write. Runs in the operator's shell so the orchestrator can
-  push to origin and rerun CI without a credential of its own.
+  Pushes to GitHub without running anything the claude account can write. Runs in the operator's shell so the
+  orchestrator can push to origin and rerun CI without a credential of its own.
 
 .DESCRIPTION
   Install this script in a trusted, agent-nonwritable directory before running it.
   Polls <QueueDir>\inbox for one-line requests. Where the work happens:
 
-  - All git work happens in a private clone under -PrivateDir, ACL'd to the operator, SYSTEM and
-    Administrators only. The shared checkout (-Repo) is only a source of objects: it is fetched FROM,
-    never run IN (only git rev-parse --show-toplevel runs there, with the pins below, to find it when -Repo is not given). Its .git\config, config.worktree and hooks never apply to a git process this loop starts.
+  - All git work happens in a private clone under -PrivateDir, ACL'd to the operator, SYSTEM and Administrators only.
+    The shared checkout (-Repo) is only a source of objects: it is fetched from, never run in (only git rev-parse
+    --show-toplevel runs there, with the pins below, to find it when -Repo is not given). Its .git\config,
+    config.worktree and hooks never apply to a git process this loop starts.
   - land-history is a binary built once from a commit the operator approves at start, kept in the private dir. Nothing from
     the branch being landed is compiled or run. -Rebuild shows the land-code commits since the last pin and asks.
   - core.hooksPath, core.fsmonitor and submodule.recurse are pinned through GIT_CONFIG_COUNT for every git process,
     so no config file, including the operator's global one, can add a hook here.
-  - A request is moved to done\ and read from there BEFORE it runs. A request that cannot be moved never runs.
+  - A request is moved to done\ and read from there before it runs. A request that cannot be moved never runs.
     A .txt younger than 2 seconds waits for the next poll, so a half-written file is not read. A request or PR text
     that is a link, or over its size limit (1 KB, 64 KB), is never read, and a log that is a link is replaced.
-  - The shared checkout's branches are never switched or moved. Results come back as bundles in out\:
-    the orchestrator fetches from out\<request>.bundle (and <request>-ci.bundle for a split) and moves its own refs (see the log line each request prints).
+  - The shared checkout's branches are never switched or moved. Results come back as bundles in out\: the orchestrator
+    fetches from out\<request>.bundle (and <request>-ci.bundle for a split) and moves its own refs (see the log line
+    each request prints).
 
   Verbs:
     land <dev-branch>   one commit on origin/main with shared claude/main's exact tree, land, force-push to
@@ -28,9 +30,9 @@
                         shared hub/claude/<name> (a tree diff, not merge-base, since main squash-merges), land, force-push to
                         origin/<name>, open a PR to main with auto-merge unless it edits CI. A branch that mixes CI
                         and other files is split: origin/<name>-ci (CI only, PR without auto-merge) and origin/<name>
-                        A push to main needs the PR text: write <inbox>\<request>.pr.md BEFORE the request file, first line
-                        the PR title, the rest the description, in plain words: what changes for the operator and why. Refused
-                        (nothing pushed) without it, with a title that is a file, script, path or commit subject, or with
+                        A push to main needs the PR text: write <inbox>\<request>.pr.md before the request file, first
+                        line the PR title, the rest the description, in plain words: what changes for the operator and why.
+                        Refused (nothing pushed) without it, with a title that is a file, script, path or commit subject, or with
                         no description. The description is Features:, Changes: and Bugs fixed: sections of bullets, 500
                         words at most. A branch with no open PR is refused while an open PR to main has a batch-* head.
     release <version>   such as 0.0.6: when origin/main's head has that VERSION, the tag is new and ci.yml succeeded on that

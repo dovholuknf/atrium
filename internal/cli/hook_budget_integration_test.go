@@ -32,9 +32,9 @@ func silentListener(t *testing.T) string {
 	}()
 	t.Cleanup(func() {
 		close(done)
-		ln.Close()
+		_ = ln.Close()
 		for _, c := range conns {
-			c.Close()
+			_ = c.Close()
 		}
 	})
 	return "http://" + ln.Addr().String()
@@ -47,7 +47,7 @@ func closedAddress(t *testing.T) string {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
-	ln.Close()
+	_ = ln.Close()
 	return "http://" + addr
 }
 
@@ -102,7 +102,7 @@ func TestPermissionHookStopsRetryingAReplyThatKeepsDying(t *testing.T) {
 		posts.Add(1)
 		hj, _ := w.(http.Hijacker)
 		c, _, _ := hj.Hijack()
-		c.Close()
+		_ = c.Close()
 	}))
 	t.Cleanup(srv.Close)
 

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dovholuknf/atrium/internal/api"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/daemon/shared"
 	"github.com/dovholuknf/atrium/internal/gitsync"
@@ -313,7 +314,9 @@ func (d *Service) RevokeHubGit(card string, since time.Time) {
 	}
 	delete(d.HubGit.Issued, card)
 	if d.St != nil {
-		d.St.DeleteGitToken(card)
+		if err := d.St.DeleteGitToken(card); err != nil {
+			log.Printf("atrium: could not delete the git token for %s: %v", card, err)
+		}
 	}
 }
 
@@ -332,7 +335,9 @@ func (d *Service) RestoreHubGit() {
 	}
 	for _, g := range toks {
 		if t, err := d.St.Get(g.Card); err != nil || t == nil || !ct.RestoreHash(g.Card, g.Hash) {
-			d.St.DeleteGitToken(g.Card)
+			if err := d.St.DeleteGitToken(g.Card); err != nil {
+				log.Printf("atrium: could not delete the git token for %s: %v", g.Card, err)
+			}
 		}
 	}
 }
@@ -425,6 +430,9 @@ func (d *Service) CloneRoots() []string {
 		if v, err := d.St.Setting(k); err == nil && strings.TrimSpace(v) != "" {
 			out = append(out, strings.TrimSpace(v))
 		}
+	}
+	if v, err := d.St.Setting(api.SettingLaunchFolder); err == nil && strings.TrimSpace(v) != "" {
+		out = append(out, strings.TrimSpace(v))
 	}
 	return append(out, gitsync.DefaultRoot())
 }

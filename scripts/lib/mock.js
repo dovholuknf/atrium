@@ -1,12 +1,10 @@
 // The mocked daemon the headless board suite drives: one http server answering every endpoint the board reads, the cards
 // it answers with, and the mutable state a section sets to change an answer.
 //
-// ALL OF THAT STATE IS ONE OBJECT, `mock`. A section sets `mock.tasksMode = "worn"` where it used to set a module-level
-// `tasksMode`, and `mock.snapshot()` / `mock.reset(snapshot)` put every field back to how it was when the snapshot was
-// taken. That covers the loose `let`s and the objects a section mutates in place (the cards PIN, LOOSE, ALPHA, ROOM-G, the
-// switch rows HON, HOFF, FON, FOFF, LAND, the Set of dismissed questions, the write logs), so a unit that leaves one
-// changed cannot reach the next unit. A new piece of state a section changes goes on `mock` as `mock.name = initial`,
-// never as a module-level `let` or a `const` mutated in place: the listing in test-board-headless.js fails on a `let`.
+// All of that state is on one object, `mock`. A section sets `mock.tasksMode = "worn"`, and `mock.snapshot()` /
+// `mock.reset(snapshot)` put every field back, the objects a section mutates in place included, so a unit cannot reach
+// the next one. A new piece of state a section changes goes on `mock` as `mock.name = initial`, never as a module-level
+// `let` or a `const` mutated in place: the listing in test-board-headless.js fails on a `let`.
 //
 // What /v1/tasks answers depends on cards declared next to the sections that use them, so the harness hands the function
 // over: `hooks.tasks(reading)`.
@@ -27,16 +25,11 @@ Object.defineProperties(mock, {
   reset: { value(snap) { for (const k of Object.keys(snap)) this[k] = structuredClone(snap[k]); } },
 });
 
-// The board's xterm bundle, served off disk so a real Terminal is built. The
-// page loads these as `<script src="/vendor/...">`, which board-source leaves
-// external, and the attach-loop repro needs `openTerm` to build a real terminal
-// and open a socket rather than bail on a missing library.
+// The board's xterm bundle, served off disk so a real Terminal is built. board-source leaves these `<script
+// src="/vendor/...">` tags external.
 const WEB_ROOT = path.join(__dirname, "..", "..", "internal", "api", "web");
 
-// The mocked daemon. Its answers are mutable so the test can make /v1/tasks hang
-// and then recover with a different card.
-// status needs-input so the card lands in the stack view's default filter,
-// which opens showing that column. See stack.js stackShow().
+// needs-input, so the card lands in the stack view's default filter. See stack.js stackShow().
 const T1 = {
   id: "t1", status: "needs-input", display_title: "first card", runner: "claude",
   rank: 1, worktree: "/tmp/one", why: "", idle_seconds: 0, wait_seconds: 0,
@@ -44,9 +37,7 @@ const T1 = {
   tags: [], supervised: false, offline: false, pinned: false, auto_approve: false
 };
 const T2 = Object.assign({}, T1, { id: "t2", display_title: "second card" });
-// A card whose last turn nobody has seen, ending on two questions nobody has
-// answered. Its own card so the rest of this file's cards stay unmarked. See
-// docs/runtime/seen-design.md.
+// A card whose last turn nobody has seen, ending on two unanswered questions. See docs/runtime/seen-design.md.
 const SEEN = Object.assign({}, T1, {
   id: "seen1", display_title: "unread card",
   seen: { unseen: true, turn_ended_at: "2026-09-23T12:00:00.000Z", answered: false,
@@ -78,10 +69,8 @@ function qclickCards() {
 const SOLO = Object.assign({}, T1, {
   id: "s1", display_title: "solo card", supervised: true
 });
-// The card the attach-loop repro drives. Supervised on the single-card poll a
-// watchdog reads, so it always looks like it is "back" and worth attaching. Its
-// attach socket is mocked in the browser to close before it opens, which is the
-// exact failure that seized the screen.
+// The card the attach-loop repro drives. Supervised on the single-card poll, so it always looks worth attaching. Its
+// attach socket is mocked in the browser to close before it opens.
 const LOOP = Object.assign({}, T1, {
   id: "loop1", display_title: "loop card", supervised: true
 });
@@ -101,11 +90,8 @@ const HIST = {
   created_at: "2026-09-18T09:00:00Z", why: "did a thing", recap: "",
   worktree: "/tmp/old", archived_at: ""
 };
-// A pinned terminal whose runner was terminated: not supervised, still pinned,
-// so the strip draws it cold. This is the row that used to linger with no way to
-// remove it, since terminate is gone once the process is. `pinned` is mutable so
-// a PATCH can unpin it and the next /v1/tasks answer drops it, which is what
-// proves dismiss does not just hide it for one render.
+// A pinned terminal whose runner was terminated: not supervised, still pinned, so the strip draws it cold. `pinned` is
+// mutable so a PATCH can unpin it and the next /v1/tasks answer drops it.
 mock.PIN = {
   id: "pin1", status: "dead", display_title: "terminated card", runner: "claude",
   rank: 1, worktree: "/tmp/pinned", why: "", idle_seconds: 0, wait_seconds: 0,
@@ -161,9 +147,8 @@ const SHELVED1 = Object.assign({}, SUBLIVE, {
   supervised: false, pinned: false, spawned_by_id: ""
 });
 
-// Four live untagged cards served in ADDRESS order, which is not name order and
-// not activity order, so a view that sorts on the wrong key is caught. The
-// shape of the screenshot: named cards whose dim second line is the path.
+// Four live untagged cards served in address order, which is not name order and not activity order, so a view that
+// sorts on the wrong key is caught.
 const untaggedCard = (id, title, worktree, idle) => Object.assign({}, T1, {
   id, display_title: title, worktree, repo: worktree.split("/").pop(), branch: "b", origin: "https://" + worktree.slice(3) + ".git",
   idle_seconds: idle, supervised: true,
@@ -214,33 +199,25 @@ mock.wornTasks = [];
 // Whether the cached list agrees the loop card is attachable. Off during the
 // loop repro (the list lags the live card), on once it has recovered.
 mock.loopListSupervised = false;
-// How the mocked hub answers a card-scoped poll (GET /v1/tasks/<id>), which is
-// what a popped-out window opens on. `noroom` is the transient hub-restart state
-// (503, "no room is attached"), `gone` is a genuine missing card (404), and `ok`
-// returns the card.
+// How the mocked hub answers a card-scoped poll (GET /v1/tasks/<id>), which a popped-out window opens on. `noroom` is a
+// hub restart (503, "no room is attached"), `gone` is a missing card (404), and `ok` returns the card.
 mock.soloMode = "ok";       // ok | noroom | gone
-// Whether the mock answers the `/_hub/*` probes as a hub. Off by default so the
-// board runs as a plain daemon for the tests above; the room-picker test turns
-// it on and loads a fresh page. `roomGAttached` is the one room that flips from
-// disconnected to live under the open dropdown.
+// Whether the mock answers the `/_hub/*` probes as a hub. Off by default, so the board runs as a plain daemon. The
+// room-picker test turns it on and loads a fresh page. `roomGAttached` is the room that goes live under the open
+// dropdown.
 mock.hubMode = false;
 mock.setupFixed = [];
 mock.roomGAttached = false;
-// Whether the hub has a room to borrow `/v1/settings` from. False is the window
-// right after a hub restart: no room has re-attached, so the ALL-view read is
-// answered with the same 409 the real hub gives, and the board's load-time skin
-// read fails. Flipping it true and pushing a `rooms` event is a room attaching,
-// which is when the skin must heal without a reload. See the skin-heals test.
+// Whether the hub has a room to borrow `/v1/settings` from. False is the window right after a hub restart: the ALL-view
+// read is a 409. Flipping it true and pushing a `rooms` event is a room attaching.
 mock.hubHasRoom = true;
 // The hub restart gate's mocked state: whether a pause is held, and how many
 // times the board called each of its three endpoints.
 mock.gatePaused = false;
 // What `GET /_hub/restart` says is left of a countdown, for a window opened during one.
 mock.gateCountdownLeft = 0;
-// Which hub process `GET /_hub/restart` names, and whether the hub is away. Away
-// drops every stream and hub call on the floor, the way a stopped hub refuses
-// the connection, so the board's event stream keeps retrying. See
-// restartStaysSection.
+// Which hub process `GET /_hub/restart` names, and whether the hub is away. Away drops every stream and hub call, the
+// way a stopped hub refuses the connection. See restartStaysSection.
 mock.gateBoot = "boot-a";
 mock.hubAway = false;
 mock.gateRestartMode = "";
@@ -248,9 +225,8 @@ mock.gateAsked = 0;
 mock.gateSlowMs = 1500;
 // The board build `/v1/health` reports. A change makes the board reload.
 mock.healthBuild = "test";
-// Whether the service worker and its offline page are served, and whether the
-// page itself answers 502 the way a share in front of a stopped atrium does.
-// Off by default: every other section runs without a worker. See atriumDownSection.
+// Whether the service worker and its offline page are served, and whether the page itself answers 502 the way a share
+// in front of a stopped atrium does. See atriumDownSection.
 mock.serveSW = false;
 mock.page502 = false;
 // The reconnect delay the event stream asks for, in ms. 0 says nothing and leaves the browser's own 3s, which is what
@@ -262,9 +238,8 @@ mock.gateCalls = { input: 0, pause: 0, resume: 0 };
 mock.ALPHA = { name: "alpha", host: "alpha-host" };
 mock["ROOM-G"] = { name: "room-g", host: "room-g-host" };
 
-// The operational audit feed the hub serves, newest first, across two rooms and
-// a hub-level line so the room and kind filters have something to sort. `auditLive`
-// arms one extra event that the live-delta test makes appear without a reload.
+// The operational audit feed the hub serves, newest first, across two rooms and a hub-level line. `auditLive` arms one
+// extra event that the live-delta test makes appear without a reload.
 const AUDIT_BASE = [
   { id: "a4", at: "2026-09-19T12:06:00Z", room: "alpha", kind: "permission-requested",
     detail: "Bash: ls" },
@@ -293,21 +268,20 @@ function auditFeed() {
 }
 function resetAudit() { mock.auditLive = false; mock.auditMany = false; mock.auditManyLive = false; }
 
-// The board skin follows the room-picker scope: the ALL view (no X-Atrium-Room
-// header) wears the HUB's own skin, and each room wears its own. `skinFor` is
-// the mocked hub-plus-rooms state, keyed by scope with "" for the ALL/hub view.
-// A skin-only save in the ALL view lands on the hub (skinFor[""]); one made
-// while scoped to a room lands on that room, and never on the hub. The list is
-// the same across scopes; only the selected one differs.
+// The board skin follows the room-picker scope. `skinFor` is the skin per scope, keyed by room with "" for the ALL/hub
+// view. A skin-only save lands on the current scope. The list is the same across scopes.
 const SKINS = ["harbour", "moss", "noir", "ember", "vapor", "sandstone"];
 mock.skinFor = { "": "noir", alpha: "moss", "room-g": "ember" };
 function resetSkins() { mock.skinFor = { "": "noir", alpha: "moss", "room-g": "ember" }; }
 function settingsBody(room) {
   const skin = mock.skinFor[room] != null ? mock.skinFor[room] : mock.skinFor[""];
   return Object.assign({ global_auto: mock.gautoOn, global_auto_seconds: 0, board_skin: skin, board_skins: SKINS,
-    card_colors: mock.cardColorsMock, idle_park_after_now: mock.idleParkNow, idle_park_after_default: 7200,
+    card_colors: mock.cardColorsMock, list_view: mock.listView, idle_park_after_now: mock.idleParkNow, idle_park_after_default: 7200,
     idle_park_after_min: 1800 }, mock.kaSettings);
 }
+// The terminal list's shared sort and grouping the daemon holds (`list_view`), and what the board last sent.
+mock.listView = {};
+mock.listViewKeep = false;
 // The idle park timer the mocked room holds, seconds or "off", and every write the board made to it.
 mock.idleParkNow = 7200;
 mock.idleParkWrites = [];
@@ -326,9 +300,8 @@ mock.cardColorsMock = { default: "", repos: {
 // to a card's switch. See keepaliveSection.
 mock.kaSettings = {};
 mock.kaWrites = [];
-// The global auto switch the mocked daemon holds, and whether a room-scoped
-// settings read fails: the room the picker is scoped to has not re-attached yet,
-// so the hub cannot reach it. See the gauto-never-blank test.
+// The global auto switch the mocked daemon holds, and whether a room-scoped settings read fails because that room has
+// not re-attached.
 mock.gautoOn = false;
 mock.roomSettingsDown = false;
 // Every settings read answered, and how long each takes. A hub's answer takes
@@ -336,10 +309,8 @@ mock.roomSettingsDown = false;
 mock.settingsReads = 0;
 mock.settingsDelay = 0;
 mock.settingsHold = null;
-// The on/off switch rows: one runner and one fixture in each state, so the test
-// can compare the pill's box across an on row and an off row, and flip each way.
-// `switchFail` makes the next write refuse, which must put the pill back.
-// `switchWrites` is every write the switches made, as "METHOD path enabled".
+// The on/off switch rows: one runner and one fixture in each state. `switchFail` makes the next write refuse, which
+// must put the pill back. `switchWrites` is every write the switches made, as "METHOD path enabled".
 mock.HON = { id: "hon", label: "claude", cmd: "claude", args: [], enabled: true,
   found: "/usr/bin/claude", launch_mode: "pty" };
 mock.HOFF = Object.assign({}, mock.HON, { id: "hoff", label: "codex", cmd: "codex", enabled: false });
@@ -387,9 +358,9 @@ const stallHeld = [];
 
 const HTML = wholeBoard();
 
-// The file endpoints the walk drawer uses, answering from a directory per card and the way
-// internal/api/filetext.go does: a write quotes the hash it read, and a stale one is a 409 that hands back what
-// is there now. `walkDirs` is card id -> a TEMPORARY COPY, never a real review folder. See `walkSection`.
+// The file endpoints the walk drawer uses, answering from a directory per card as internal/api/filetext.go does: a
+// write quotes the hash it read, and a stale one is a 409 that hands back what is there now. `walkDirs` is card id -> a
+// temporary copy, never a real review folder. See `walkSection`.
 mock.walkDirs = {};
 // What `GET /v1/tasks/{id}/diff` answers for a card, as { code, body }, and `then` for the answers after this one.
 mock.walkBranch = {};
@@ -507,7 +478,7 @@ function walkRoute(req, res, url) {
   return true;
 }
 
-// THE UNIFIED CARD: one card per state, and 111 finished ones for the cap.
+// The unified card: one card per state, and 111 finished ones for the cap.
 const UC_AT = new Date(Date.UTC(2026, 8, 19, 12, 0, 0)).toISOString();
 const ucCard = (id, status, more) => Object.assign({
   id, status, display_title: id, runner: "claude", rank: 1, worktree: "/tmp/" + id, why: "", idle_seconds: 30, wait_seconds: 0,
@@ -577,9 +548,9 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  // THE PAGE AS A BROWSER GETS IT, one <script src> per file. HTML above is every script inlined as one, where a
-  // function declaration hoists across files, so a file calling one that loads later works here and throws live.
-  // Only `bootClean` asks for this. `/raw/<anything>` is the same page, for a pop-out or card path.
+  // The page as a browser gets it, one <script src> per file. In HTML above every script is inlined as one, so a file
+  // calling a function declared later works there and throws live. Only `bootClean` asks for this. `/raw/<anything>` is
+  // the same page, for a pop-out or card path.
   if (url === "/raw" || url.startsWith("/raw/")) {
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(fs.readFileSync(path.join(WEB_ROOT, "index.html")));
@@ -605,9 +576,7 @@ const server = http.createServer((req, res) => {
     res.end(HTML);
     return;
   }
-  // The xterm bundle off disk, so a real terminal is built. Confined to
-  // /vendor/ under the web root.
-  // The phone page itself, which the chat tab embeds (`chatTab`).
+  // The phone page, which the chat tab embeds (`chatTab`).
   if (url === "/m/" || url === "/m") {
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(fs.readFileSync(path.join(WEB_ROOT, "m", "index.html")));
@@ -623,12 +592,8 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  // A card-scoped poll, the one a popped-out window opens on. The hub answers a
-  // no-room restart with 503 and a genuine missing card with 404, and the solo
-  // window has to tell those apart. Placed before the list route, which is the
-  // exact path "/v1/tasks" with no trailing id.
-  // The typing gate readout's poll. Counted, so the section can prove it is not
-  // polled while the readout is off. See `typingSection`.
+  // The typing gate readout's poll. Counted, so the section can prove it is not polled while the readout is off. See
+  // `typingSection`.
   if (url.startsWith("/v1/tasks/") && url.endsWith("/typing")) {
     mock.typingPolls.push(req.url);
     sendJSON(res, mock.typingAnswer);
@@ -702,10 +667,6 @@ const server = http.createServer((req, res) => {
     // Ahead of the solo modes, which an earlier section can leave set: the
     // group sections read this card's tags for its menu.
     if (id === "filed1") { sendJSON(res, FILED); return; }
-    if (id.startsWith("ll-") && mock.tasksMode === "worn") {
-      const one = mock.wornTasks.find(t => t.id === id);
-      if (one) { sendJSON(res, one); return; }
-    }
     if ((id.startsWith("land-") || id.startsWith("cc-")) && !id.includes("/")) {
       if (mock.LAND[id]) { sendJSON(res, mock.LAND[id]); return; }
       res.writeHead(404, { "Content-Type": "application/json" });
@@ -728,7 +689,15 @@ const server = http.createServer((req, res) => {
     // The solo card under its room-tagged spelling, the form the hub serves
     // while more than one room is attached. See `popoutTagFlipSection`.
     if (id === "room-g~s1") { sendJSON(res, Object.assign({}, SOLO, { id: "room-g~s1" })); return; }
-    sendJSON(res, id === "s1" ? SOLO : id === "pin1" ? mock.PIN : (id === "t2" ? T2 : T1));
+    if (id.includes("/")) { sendJSON(res, T1); return; }
+    // The card the list holds, or the list and this read describe two cards under one id: the board paints from both,
+    // so whichever lands last wins and a check between them flakes. An unknown card is a 404, as a room answers it.
+    const listed = hooks.tasks(false);
+    const one = (Array.isArray(listed) && listed.find(t => t.id === decodeURIComponent(id))) ||
+      { s1: SOLO, pin1: mock.PIN, t1: T1, t2: T2 }[id];
+    if (one) { sendJSON(res, one); return; }
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "no such card" }));
     return;
   }
   if (url === "/v1/tasks") {
@@ -781,9 +750,7 @@ const server = http.createServer((req, res) => {
     sendJSON(res, { build: mock.healthBuild, settling: false, halted: false }); return;
   }
   if (url === "/v1/settings") {
-    // The scope is the room header the board's fetch wrapper adds, or "" for the
-    // ALL view. The hub answers the ALL view with its own skin and a room-scoped
-    // request with that room's, which is the whole of the feature.
+    // The scope is the room header the board's fetch wrapper adds, or "" for the ALL view.
     const room = req.headers["x-atrium-room"] || "";
     if (req.method === "POST" || req.method === "PUT") {
       let raw = "";
@@ -807,9 +774,13 @@ const server = http.createServer((req, res) => {
           sendJSON(res, settingsBody(room));
           return;
         }
-        // A skin-only save lands on the current scope: the hub for ALL, the room
-        // when scoped. Anything else in the ALL view still needs a room (409),
-        // which is the refusal the scoped skin does NOT get any more.
+        // A skin-only save lands on the current scope. Anything else in the ALL view still needs a room (409).
+        if (keys.length === 1 && keys[0] === "list_view") {
+          // Kept only for the unit that asks, so every other board test sees an empty shared setting as before.
+          if (mock.listViewKeep) mock.listView = body.list_view;
+          sendJSON(res, settingsBody(room));
+          return;
+        }
         if (keys.length === 1 && keys[0] === "card_colors") {
           mock.cardColorsMock = body.card_colors;
           sendJSON(res, settingsBody(room));
@@ -829,9 +800,7 @@ const server = http.createServer((req, res) => {
       });
       return;
     }
-    // A hub with no room to borrow from cannot answer the ALL view, the same 409
-    // the real proxy gives until a room re-attaches. A room-scoped read still
-    // goes straight to that room and is unaffected.
+    // A hub with no room to borrow from answers the ALL view with a 409. A room-scoped read still goes to that room.
     if (!room && !mock.hubHasRoom) {
       res.writeHead(409, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "pick a room first" }));
@@ -849,9 +818,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url === "/v1/themes") { sendJSON(res, { themes: [] }); return; }
-  // The plain-daemon stream and the hub's own spelling of it. On a hub the board
-  // opens `/v1/events/hub`, and the room-picker test writes a `rooms` event onto
-  // that one to make a room attach while the dropdown is open.
+  // The plain daemon's stream, and `/v1/events/hub`, which the board opens on a hub.
   if (url === "/v1/events" || url === "/v1/events/hub" || url.startsWith("/v1/events/room/")) {
     if (mock.sseRefuse) { mock.sseRefused++; res.writeHead(401, { "Content-Type": "application/json" }); res.end("{}"); return; }
     // An event stream that stays open and says nothing. The board polls for its
@@ -954,9 +921,7 @@ const server = http.createServer((req, res) => {
       owner_kind: "human", updated_at: "2026-10-13T12:00:00Z" }] });
     return;
   }
-  // The operational audit feed, newest first and filterable by room and kind the
-  // same way the hub serves it, so the pane's filters can be driven against a
-  // real response. See js/audit.js.
+  // The operational audit feed, newest first and filterable by room and kind, as the hub serves it. See js/audit.js.
   if (url === "/_hub/audit") {
     if (!mock.hubMode) { res.writeHead(404); res.end("not a hub"); return; }
     const q = new URL(req.url, "http://x").searchParams;
@@ -972,16 +937,10 @@ const server = http.createServer((req, res) => {
   res.writeHead(404); res.end("");
 });
 
-// THE MOCK BROADCASTS ITS CHANGES, the way the daemon does.
-//
-// The board no longer re-reads the cards on a clock: it reads them at load, on
-// a resync, and when the stream says something changed. Every change on a real
-// daemon is broadcast, so a mock whose answer changes without saying so is a
-// daemon that does not exist. This watches what `/v1/tasks` and
-// `/v1/permissions` would answer and, when either moves, says so on every open
-// stream: a sweep `task-removed` (no id, so the board reads the list again) or a
-// `permission`. `mockBroadcast` is off in the sections that count requests
-// against a stream the test drives itself.
+// The mock broadcasts its changes, the way the daemon does, because the board reads the cards only at load, on a
+// resync, and when the stream says something changed. This watches what `/v1/tasks` and `/v1/permissions` would answer
+// and, when either moves, puts a `task-removed` (no id, so the board reads the list again) or a `permission` on every
+// open stream. `mockBroadcast` is off in the sections that count requests against a stream the test drives itself.
 mock.mockBroadcast = true;
 // Counted so `eventDriven` can prove the board never asks for it.
 mock.waitingReads = 0;

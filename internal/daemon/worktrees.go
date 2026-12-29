@@ -55,9 +55,7 @@ func (d *Daemon) handleWorktreesAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 func worktreesFail(w http.ResponseWriter, code int, why string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": why})
+	small.WriteJSONErr(w, code, errors.New(why))
 }
 
 // worktreesRepo is a directory inside the repository: the one named, the clone of host/org/repo this room holds, or

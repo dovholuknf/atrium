@@ -13,9 +13,7 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// The cache keep-alive's HTTP half: the per-card switch, and the room's default
-// and suspension on the settings screen. The daemon owns the loop. See
-// docs/runtime/cache-keepalive-design.md.
+// The cache keep-alive's HTTP half. The daemon owns the loop. See docs/runtime/cache-keepalive-design.md.
 
 // setKeepalive flips one card's switch. `{"on": true}` turns it on, which also
 // clears any stopped state and restarts the card's budget.
@@ -41,9 +39,7 @@ func (s *Server) setKeepalive(w http.ResponseWriter, r *http.Request) {
 
 var errKeepaliveBody = errors.New(`the keep-alive switch takes {"on": true} or {"on": false}`)
 
-// keepaliveSettingsView adds the room's keep-alive settings to a settings
-// payload: the default for new cards, the suspension if there is one, and the
-// last week's refresh spend.
+// keepaliveSettingsView adds the room's keep-alive settings to a settings payload.
 func keepaliveSettingsView(st *store.Store, out map[string]any) {
 	out["cache_keepalive_default"] = st.KeepaliveDefaultOn()
 	out["cache_keepalive_suspended"] = st.KeepaliveSuspended()

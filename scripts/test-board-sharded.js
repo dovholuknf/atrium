@@ -10,25 +10,23 @@
 //   node scripts/test-board-sharded.js --logs dir         keep each shard's output in dir (default: a temp dir, kept on failure)
 //   node scripts/test-board-sharded.js --local            run here instead of on room-d (see below)
 //
-// WHERE IT RUNS. By default on room-d (ATRIUM_SUITE_ROOM names another room), through scripts/board-suite-remote.ps1,
-// which runs this tree as it is now, committed or not, and streams the report back with the suite's exit code. The
-// suite drives up to 15 browsers and lagged room-e, the machine a person works at, where room-d and room-a did not, at the
-// same wall time. It runs HERE, with a line saying why, when --local or ATRIUM_SUITE_LOCAL=1 is given, when this
-// machine is that room, when this repository has no git remote of that name (a worker on room-a has none), or with
-// --save-weights or --logs, which are about this machine's files.
+// By default it runs on room-d (ATRIUM_SUITE_ROOM names another room), through scripts/board-suite-remote.ps1, which
+// runs this tree as it is now, committed or not, and streams the report back with the suite's exit code. The suite
+// drives up to 15 browsers, which lags a machine a person works at. It runs here, with a line saying why, when
+// --local or ATRIUM_SUITE_LOCAL=1 is given, when this machine is that room, when this repository has no git remote of
+// that name, or with --save-weights or --logs.
 
 // Each shard is a separate node process with its own mock server on an ephemeral port and its own headless browser,
 // started with HEADLESS_UNITS=<its units>. The harness names the units and the groups that must stay together (see
 // PIN_GROUPS there). The balancing is greedy, longest first, from scripts/board-suite-weights.json, which a run with
 // --save-weights refreshes. A unit with no weight gets the median one.
 //
-// ONE merged report follows: every unit, slowest first, then the failures. Every failed unit is run once more, alone
-// on a quiet machine. A unit named in scripts/flaky-suite.json that fails both tries is reported as flaky and
-// still fails the run, one that passes the second time is a pass that is never read as a clean one: its row says
-// PASSED ON RETRY, a block gives its first-try error and both timings, and the run passes. A unit NOT on the list that
-// passes the second time is shown as LOAD in its own block and the run passes too. A unit that fails both tries
-// fails the run, as does any unit that did not run, any failure outside every unit, and, with --no-retry, any failure.
-// With no flags test-board-headless.js is still the plain serial run.
+// One merged report follows: every unit, slowest first, then the failures. Every failed unit is run once more, alone.
+//   fails both tries: the run fails. One named in scripts/flaky-suite.json is reported as flaky.
+//   on the flaky list, passes the second time: PASSED ON RETRY, with its first-try error and both timings. The run
+//     passes.
+//   not on the list, passes the second time: LOAD, in its own block. The run passes.
+// The run also fails on any unit that did not run, any failure outside every unit, and, with --no-retry, any failure.
 
 const { spawn, spawnSync } = require("child_process");
 const fs = require("fs");
@@ -42,10 +40,8 @@ const FLAKY = process.env.BOARD_FLAKY_FILE || path.join(HERE, "flaky-suite.json"
 const DEFAULT_WEIGHT_MS = 8000;
 
 // Three quarters of the cores. Each shard is a node and a Chromium with its renderer, GPU and network processes, and a
-// section spends much of its time sleeping on a timer, so this fills a machine without throttling it. More shards
-// finish sooner and fail more waits that were set on an idle machine.
-// BOARD_SHARDS overrides it: CI sets one per core, because a section is mostly a page waiting on a
-// timer. Measured on 4 pinned cores: 6 shards ran the suite in about 6 minutes.
+// section spends much of its time on a timer. More shards finish sooner and fail more waits that were set on an idle
+// machine. BOARD_SHARDS overrides it: CI sets one per core.
 function defaultShards() {
   const forced = parseInt(process.env.BOARD_SHARDS || "", 10);
   if (forced >= 1) return forced;

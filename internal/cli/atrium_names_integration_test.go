@@ -196,7 +196,7 @@ func TestRunLeavesAnAnsweringRoomAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	dead := "http://" + ln.Addr().String()
-	ln.Close()
+	_ = ln.Close()
 	stale := filepath.Join(dir, "stale.json")
 	if err := os.WriteFile(stale, []byte(`{"board":"`+dead+`","pid":1}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -221,23 +221,20 @@ func TestRunLeavesAnAnsweringRoomAlone(t *testing.T) {
 	}
 }
 
-// THE ONE-MACHINE CASE NEEDS NO JOIN STRING. The first `atrium run` names a
-// room after the machine, mints it a secret, and enrols it over its own link,
-// leaving keys a room can start from. A second run reuses the row.
 func TestRunMakesThisMachinesRoomOverItsOwnLink(t *testing.T) {
 	hubKeys := transport.Keys{Dir: filepath.Join(t.TempDir(), "hub")}
 	store, err := hubstore.Open(filepath.Join(hubKeys.Dir, "hub.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := free.Addr().String()
-	free.Close()
+	_ = free.Close()
 
 	side, err := openHub("direct", hubKeys, addr, "", "", func(secret string) (string, error) {
 		r, err := store.Spend(secret)

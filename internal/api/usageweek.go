@@ -8,11 +8,8 @@ import (
 	"time"
 )
 
-// UsageWeekReset is when the weekly usage limit resets: a fixed weekday and wall
-// time in a named zone, not a rolling seven days. The usage tab's "this week"
-// range starts at the last one. One per board, kept as a setting, so every
-// browser on the board agrees. The reset itself is worked out in the browser
-// (js/usage-charts.js), which is where the tab is drawn.
+// UsageWeekReset is when the weekly usage limit resets: a weekday and wall time in a named zone. A setting, so every
+// browser agrees. js/usage-charts.js works out the reset.
 type UsageWeekReset struct {
 	Day  string `json:"day"`  // sun, mon, tue, wed, thu, fri or sat
 	Time string `json:"time"` // 24 hour HH:MM

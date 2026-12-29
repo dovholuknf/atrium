@@ -16,11 +16,8 @@ type ChangesError struct {
 
 func (e *ChangesError) Error() string { return e.Msg }
 
-// cardChanges is what a card's worktree has changed. `?against=head|base` picks the comparison and `?turn=<at>` asks for one
-// reply's edits instead, and the two together are refused.
-//
-// IT TAKES NO PATH. Any query parameter but those two is a 400, so the endpoint cannot be
-// pointed at a directory or a file the card does not own.
+// cardChanges is what a card's worktree has changed, by `?against=head|base` or `?turn=<at>`. Any other parameter is a
+// 400, so it cannot be pointed at a path.
 func (s *Server) cardChanges(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, err := s.st.Get(id); err != nil {

@@ -1,6 +1,4 @@
-/* The walk drawer (js/walk.js). Colours come from the existing tokens only, so every skin
-   wears it with no edit. The four severity properties derive from the channel triples, so a skin that moves
-   --warn-rgb moves every MED chip with it. */
+/* The walk drawer (js/walk.js). The severity properties derive from the channel triples, so a skin moves them too. */
   :root {
     --sev-high: rgb(var(--danger-rgb));
     --sev-med: rgb(var(--warn-rgb));
@@ -8,9 +6,8 @@
     --sev-nit: var(--dim);
   }
 
-  /* The drawer never takes width from the terminal: a narrower pane is a pty resize, and the runner redraws its whole
-     screen for one. It lies over the terminal's right edge, or over the card list's column (`.in-list`, `walkPlace`).
-     The z-index stays under the held line and the paste box. */
+  /* The drawer lies over the terminal's right edge, or over the card list (`.in-list`, `walkPlace`), because a
+     narrower pane is a pty resize. The z-index stays under the held line and the paste box. */
   .term-body { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; position: relative; }
   .term-body > #t-screen { flex: 1 1 0; }
 

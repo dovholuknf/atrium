@@ -1,8 +1,7 @@
 # The db-disk row of room-check.ps1: free space on the drive holding the room's database, read as the runner from the
 # db its daemon.json names. Dot-sourced by room-check.ps1 and scripts/test-room-disk.ps1.
 #
-# [IO.DriveInfo] and not Get-PSDrive, whose read said nothing on sg3 (2026-12-10) for C:/Users/claude/.atrium/atrium.db
-# with 144 GB free. Any error comes back as error=<message>, so the row says why.
+# [IO.DriveInfo] and not Get-PSDrive, which can say nothing for a good drive. Any error comes back as error=<message>.
 
 $script:DbDiskWarnGB = 10
 

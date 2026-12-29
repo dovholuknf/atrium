@@ -24,10 +24,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/link/wire"
 )
 
-// POST /v1/restart-into is a deploy asking, through the hub, for this room to restart into a build it copied here.
-// It is on the link's handler only, and the token in restart.token says the asker is this machine's operator: the
-// hub cannot read it, ssh as the room's user can. The detached restarter is the old binary, so a new build that
-// never answers is put aside as .failed and the restarter runs the room itself.
+// POST /v1/restart-into restarts this room into a build a deploy copied here. On the link's handler only, and
+// restart.token proves the operator, since the hub cannot read it. The restarter is the old binary, so a build that
+// never answers is put aside.
 
 const (
 	restartTokenName = "restart.token"
@@ -210,9 +209,8 @@ func probeSwapExe(exe string) error {
 	return nil
 }
 
-// swapRoomBinary is the restarter's part: wait for the old room, swap newExe in, start it detached and wait for it to
-// answer. True means the new room is up and this process is done. False means this process, the old binary, runs the
-// room, and the old binary is back under its own name.
+// swapRoomBinary waits for the old room, swaps newExe in, starts it detached and waits for it to answer. False means
+// the old binary is back under its name and this process runs the room.
 func swapRoomBinary(l roomLaunch, newExe string, oldPid int, after time.Duration) bool {
 	self, err := rolebin.Executable()
 	if err != nil {
@@ -299,8 +297,8 @@ func swapSibling(self, tag string) string {
 	return strings.TrimSuffix(self, ext) + "." + tag + ext
 }
 
-// setAside clears the way for a new prev. A running one cannot be removed on Windows but can be renamed, so it is
-// moved to a stamped name, and stamped ones no longer running are swept.
+// setAside clears the way for a new prev. Windows cannot remove a running one but can rename it, so it gets a stamped
+// name, swept once it stops.
 func setAside(prev string) {
 	ext := filepath.Ext(prev)
 	stem := strings.TrimSuffix(prev, ext)

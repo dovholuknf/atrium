@@ -86,8 +86,8 @@ func (checkStep) Run(ctx context.Context, e *Env, st *State) (Outcome, error) {
 
 // ---- worktree ----
 
-// worktreeStep makes the worker's worktree at the base sha and asserts the HEAD it got, because a failed add that
-// goes on in the wrong directory is the failure the recipe was bitten by.
+// worktreeStep makes the worker's worktree at the base sha and asserts the HEAD it got, so a failed add never goes on
+// in the wrong directory.
 type worktreeStep struct{}
 
 func (worktreeStep) Phase() Phase { return PhaseWorktree }
@@ -102,7 +102,7 @@ func (worktreeStep) Run(ctx context.Context, e *Env, st *State) (Outcome, error)
 	}
 	if !have {
 		// The branch may be there from a run that died after making it.
-		if _, err := git(ctx, e, e.Cfg.Repo, gitexec.RevParseVerify{Rev: "refs/heads/" + branch, Quiet: true}); err == nil {
+		if _, verr := git(ctx, e, e.Cfg.Repo, gitexec.RevParseVerify{Rev: "refs/heads/" + branch, Quiet: true}); verr == nil {
 			_, err = git(ctx, e, e.Cfg.Repo, gitexec.WorktreeAdd{Path: wt, Commitish: branch})
 		} else {
 			_, err = git(ctx, e, e.Cfg.Repo, gitexec.WorktreeAdd{Path: wt, NewBranch: branch, Commitish: st.BaseSHA})
@@ -189,11 +189,10 @@ func configureWorktree(ctx context.Context, e *Env, wt string) error {
 // ---- launch ----
 
 // launchStep starts the worker as an isolated item owned by the human, so its end is one keyed notice and a state on
-// the hub, and the shepherd, which is not a session, is paged by nothing.
+// the hub.
 //
-// THE ONE WINDOW: a launch that started a card and died before the row was saved starts a second one on resume. The
-// card id is the only proof, and it is printed after the card exists. A card the first run made is visible on the
-// board by the item's tag, and `atrium close` removes it.
+// A launch that started a card and died before the row was saved starts a second one on resume. The first card is on
+// the board by the item's tag, and `atrium close` removes it.
 type launchStep struct{}
 
 func (launchStep) Phase() Phase { return PhaseLaunch }

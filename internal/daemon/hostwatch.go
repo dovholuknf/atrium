@@ -303,22 +303,59 @@ func hostLimits(f HostFlag) []string {
 	return out
 }
 
-func (d *Daemon) hostWhose(pid int) string {
+// hostWhose names the card whose session tree holds pid, so a child of a card's claude is not called foreign.
+func (d *Daemon) hostWhose(pid int, byPID map[int]roomstats.HostProc) string {
 	if d.hublinkService == nil {
 		return ""
 	}
-	p, ok, err := roomstats.ProcByPID(pid)
-	if err != nil || !ok {
-		return ""
+	places := d.CardPlaces()
+	return whoseTree(pid, byPID, func(at int) (roomstats.Proc, bool) {
+		p, ok, err := roomstats.ProcByPID(at)
+		if err != nil || !ok {
+			return p, false
+		}
+		hublink.ClassifyProc(&p, places, os.Getpid())
+		return p, true
+	})
+}
+
+// whoseTree walks pid's parents with look, which answers a classified process. "not started by atrium" is said only
+// when no card owns any ancestor.
+func whoseTree(pid int, byPID map[int]roomstats.HostProc, look func(int) (roomstats.Proc, bool)) string {
+	name := byPID[pid].Name
+	isVM := strings.HasPrefix(strings.ToLower(name), "vmmem") || strings.EqualFold(name, "vmwp.exe")
+	atrium := false
+	for at, i := pid, 0; at > 0 && i < 32; i++ {
+		p, ok := look(at)
+		if !ok {
+			break
+		}
+		via := ""
+		if at != pid {
+			via = " (via pid " + strconv.Itoa(at) + ")"
+		}
+		switch p.Kind {
+		case roomstats.ProcCardLive:
+			return "under live card " + p.Card + via
+		case roomstats.ProcCardClosed:
+			return "left by closed card " + p.Card + via
+		case roomstats.ProcAtrium:
+			atrium = true
+		}
+		next := p.PPID
+		if h, ok := byPID[at]; ok {
+			next = h.PPID
+		}
+		if next == at {
+			break
+		}
+		at = next
 	}
-	hublink.ClassifyProc(&p, d.CardPlaces(), os.Getpid())
-	switch p.Kind {
-	case roomstats.ProcCardLive:
-		return "under live card " + p.Card
-	case roomstats.ProcCardClosed:
-		return "left by closed card " + p.Card
-	case roomstats.ProcAtrium:
+	switch {
+	case atrium:
 		return "atrium's own"
+	case isVM:
+		return "a virtual machine's host process, not a card's"
 	}
 	return "not started by atrium"
 }
@@ -341,9 +378,13 @@ func (d *Daemon) hostTick(now time.Time) {
 			}
 		}
 		d.host.mu.Unlock()
+		byPID := make(map[int]roomstats.HostProc, len(procs))
+		for _, p := range procs {
+			byPID[p.PID] = p
+		}
 		whose := map[int]string{}
 		for _, pid := range ask {
-			whose[pid] = d.hostWhose(pid)
+			whose[pid] = d.hostWhose(pid, byPID)
 		}
 		me := currentUser()
 		d.host.mu.Lock()

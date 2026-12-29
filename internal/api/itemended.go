@@ -14,13 +14,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A BACKLOG ITEM ENDING ENDS ITS CARD. The hub says an item went done, dropped or held, and this is the room's answer
-// for each card attached to it. Done and dropped close the card the way atrium_close does, with nothing deleted: a dirty
-// worktree is stashed (kept when the room cannot stash) and a hub branch is kept. Held exits the runner and leaves the card,
-// which wakes with atrium_say wake.
-//
-// ONLY A CARD AN AGENT LAUNCHED FOR THAT ITEM. A card the human launched or owns, a resident, a director and the
-// orchestrator are never touched, whatever the hub says, because the hub's list of attached cards is a claim.
+// A backlog item that ends closes or, when held, exits its card, with nothing deleted. Only a card an agent launched
+// for that item: the hub's list of attached cards is a claim.
 
 const (
 	itemEndedOriginTag = "origin:agent"

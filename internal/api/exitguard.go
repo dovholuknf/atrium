@@ -18,32 +18,17 @@ const (
 	exitCeilingTag  = "atrium:context-ceiling"
 )
 
-// exitAsk is the body of `POST /v1/tasks/{id}/exit`.
-//
-// From is the card asking, as a handle, alias or id on THIS room, and it is
-// what makes the caller an agent. Empty is the operator: the board's button, a
-// person at a shell. Foreign says From is a name on another room, which is
-// never this room's card of the same name.
+// exitAsk is the body of `POST /v1/tasks/{id}/exit`. From is the card asking, empty for the operator. Foreign says From
+// is on another room.
 type exitAsk struct {
 	From    string `json:"from"`
 	Foreign bool   `json:"foreign"`
 	Force   bool   `json:"force"`
 }
 
-// guardExit decides whether `from` may ask `target` to leave. Nil is yes. The
-// second result says the exit goes ahead on a force, and should be recorded.
-//
-//   - No From: the operator. Anything, directors included.
-//   - The caller itself: yes, director or not. A per-item minion is a director
-//     and has to be able to end itself once it has landed.
-//   - A director (atrium:director or atrium:context-ceiling) that is not the
-//     caller: never an agent's to end, force or not. Only the operator.
-//   - A card the caller launched: yes.
-//   - Any other card: refused unless Force, which is recorded on the card.
-//
-// THE CALLER IS WHO IT SAYS IT IS. The route is as open as the rest of the
-// board, so this stops the mistake and not the attacker: a worker handing an
-// id it was given back to atrium_exit, which is how a director once went done.
+// guardExit decides whether `from` may ask `target` to leave. Nil is yes. The operator and the caller itself may, a
+// launcher may end its child, nobody else may end a director, and any other card needs Force. It stops mistakes, not
+// attackers.
 func (s *Server) guardExit(target *store.Task, in exitAsk) (forced bool, err error) {
 	from := strings.TrimSpace(in.From)
 	if from == "" {
@@ -60,9 +45,7 @@ func (s *Server) guardExit(target *store.Task, in exitAsk) (forced bool, err err
 		return false, fmt.Errorf("%s is a director. an agent cannot exit another's, force or not: only the operator can", target.DisplayTitle())
 	}
 	if in.Foreign {
-		// A cross-room launch records its launcher as `name@room`, the name the
-		// asking room gave it, and that is what a foreign `from` is. Matching it
-		// is the launched-child rule for a card launched across.
+		// A cross-room launch records its launcher as `name@room`, which is what a foreign `from` is.
 		if target.SpawnedBy != "" && strings.EqualFold(target.SpawnedBy, from) {
 			return false, nil
 		}
@@ -70,9 +53,7 @@ func (s *Server) guardExit(target *store.Task, in exitAsk) (forced bool, err err
 		if me.ID == target.ID {
 			return false, nil
 		}
-		// THE ID WHEN ONE IS RECORDED, the name only on a row from before there
-		// was one. A name can be reused by a later card, so it is the weaker
-		// proof and is never consulted once an id is there.
+		// The id when one is recorded, because a later card can reuse a name.
 		if target.SpawnedByID != "" {
 			if target.SpawnedByID == me.ID {
 				return false, nil
@@ -92,9 +73,8 @@ func (s *Server) guardExit(target *store.Task, in exitAsk) (forced bool, err err
 func (s *Server) guardedLeave(w http.ResponseWriter, r *http.Request) (exitAsk, bool) {
 	// An agent's ask names itself in `from`. See guardExit.
 	var in exitAsk
-	// NO BODY is the operator's (what the board and the older callers send). A body
-	// that does not parse is a 400, never the operator: a truncated one would
-	// otherwise lose its `from` and run unguarded.
+	// No body is the operator's. One that does not parse is a 400, or a truncated one would lose its `from` and run
+	// unguarded.
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("the request is not valid JSON: %w", err))
 		return in, false

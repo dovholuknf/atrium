@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // The rules of a push, design 3.2. A push is refused whole when any updated ref breaks one.
@@ -478,9 +479,9 @@ func (h *Hub) DeleteBranch(ctx context.Context, repo, branch string, openMerge f
 			h.audit("", "git-hub-push-unsettled", fmt.Sprintf("%s %s the push log could not release a deleted branch", ref.Name(), full))
 		}
 	}
-	h.audit("", "git-hub-branch-deleted", fmt.Sprintf("%s %s by=operator was %s", ref.Name(), full, short(tip)))
+	h.audit("", "git-hub-branch-deleted", fmt.Sprintf("%s %s by=operator was %s", ref.Name(), full, text.Shorten(tip, 12)))
 	s.RefreshView()
-	return branch + " was at " + short(tip) + " and is deleted", nil
+	return branch + " was at " + text.Shorten(tip, 12) + " and is deleted", nil
 }
 
 // removeCreated takes away a repository a push made and that took nothing, and the owner and host

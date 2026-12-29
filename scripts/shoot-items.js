@@ -97,7 +97,7 @@ const VIEWS = [
       await ctx.close();
     }
   }
-  // THE PHONE: the list, and the blocked item's page, at 390 wide.
+  // The phone: the list, and the blocked item's page, at 390 wide.
   const PHONE = [{ name: "phone-list", open: null }, { name: "phone-blocked", open: "f-ptyhost-reconnect" }, { name: "phone-design", open: "rd-item-lifecycle" }];
   for (const v of PHONE) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: "UTC" });

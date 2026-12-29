@@ -7,10 +7,8 @@ import (
 	"time"
 )
 
-// WHAT A CLOSE IS DOING, said while it does it, the way an open does (openprogress.go). A close can take a while
-// (a stash pushes to the hub, a worktree with node_modules is a long delete), so each step of closeCard in its own
-// order is broadcast as a `close-progress` event carrying the id the board sent with the close. A step says it is
-// running, then ok or fail with what git said. Every step is logged with its seconds, like the open's.
+// Each step of a close is broadcast as a `close-progress` event with the id the board sent, and logged with its
+// seconds.
 
 // closeProgressEvent is the event kind a step is broadcast as.
 const closeProgressEvent = "close-progress"

@@ -25,8 +25,8 @@ func TestLagConnTimesNothingWhenOff(t *testing.T) {
 		t.Skip(inputlag.Env + " is set, so the setting cannot switch the logging off")
 	}
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	c := lagWrap(a, "alpha").(*lagConn)
 	c.ws.Store(true)
 	go func() { _, _ = b.Read(make([]byte, 8)) }()
@@ -43,8 +43,8 @@ func TestLagConnTimesNothingWhenOff(t *testing.T) {
 func TestLagConnArmsOnlyOnUpgrade(t *testing.T) {
 	lagOnFor(t)
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	c := &lagConn{Conn: a, room: "alpha"}
 	buf := make([]byte, 64)
 
@@ -118,8 +118,8 @@ func TestOnlyControl(t *testing.T) {
 func TestLagConnIgnoresIdlePingPong(t *testing.T) {
 	lagOnFor(t)
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	c := &lagConn{Conn: a, room: "alpha"}
 	c.ws.Store(true)
 	buf := make([]byte, 64)

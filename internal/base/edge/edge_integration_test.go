@@ -8,9 +8,8 @@ import (
 	"testing"
 )
 
-// For CHOOSES BY THE ADDRESS: loopback names, the bound address, or every name
-// this machine has for a bind on every interface. Never any name at all.
-// Integration: a bind on every interface asks the OS for this machine's names.
+// For chooses by the address: loopback names, the bound address, or every name of this machine for a bind on every
+// interface. Integration, because the last one asks the OS.
 func TestForChoosesByAddress(t *testing.T) {
 	host, _ := os.Hostname()
 	cases := []struct {

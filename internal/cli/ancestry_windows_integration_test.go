@@ -14,10 +14,7 @@ import (
 	"time"
 )
 
-// OPENCODE RUNS ITS HOOKS FROM INSIDE ITSELF. The atrium plugin spawns the hook
-// straight from opencode.exe, so the hook's parent is the runner. This test
-// binary plays both parts: copied to opencode.exe it is the runner, and the
-// child it starts is the hook asking who its runner is.
+// The test binary copied to opencode.exe is the runner, and its child is the hook.
 func TestRunnerPIDFindsOpencode(t *testing.T) {
 	const role = "ATRIUM_TEST_ANCESTRY"
 	self := "-test.run=^TestRunnerPIDFindsOpencode$"

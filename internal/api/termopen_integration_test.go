@@ -71,11 +71,7 @@ func TestTerminalRefusesADirectoryThatIsGone(t *testing.T) {
 	}
 }
 
-// A DIRECTORY IS ONE ARGUMENT, whatever is in its name.
-//
-// This is the fence that matters, and the reason the configured string is split
-// here rather than handed to a shell. A directory called `x; shutdown` on the
-// other side of `cmd /c` is two commands.
+// A directory called `x; shutdown` handed to `cmd /c` is two commands.
 func TestTerminalPathIsNeverASecondCommand(t *testing.T) {
 	t.Parallel()
 	name, args := editorCommand(`wt.exe -d {path}`, `C:\work\x; shutdown -s`)
@@ -116,9 +112,7 @@ func TestTerminalRunsTheConfiguredCommand(t *testing.T) {
 	s := New(st)
 	task := cardIn(t, st, work)
 
-	// The test binary itself, with a filter that matches nothing, so something
-	// real starts and exits at once. The endpoint does not wait on it, which is
-	// the point of the whole feature: a terminal emulator returns immediately.
+	// The test binary with a filter that matches nothing: something real that starts and exits at once.
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

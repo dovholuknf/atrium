@@ -78,7 +78,7 @@ func (r *Recorder) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.f != nil {
-		r.f.Close()
+		_ = r.f.Close()
 		r.f = nil
 	}
 }
@@ -136,13 +136,13 @@ func (r *Recorder) writeLocked(e Entry) {
 		}
 		fi, err := f.Stat()
 		if err != nil {
-			f.Close()
+			_ = f.Close()
 			return
 		}
 		r.f, r.size = f, fi.Size()
 	}
 	if r.size >= r.max {
-		r.f.Close()
+		_ = r.f.Close()
 		r.f = nil
 		_ = os.Remove(r.path + ".1")
 		_ = os.Rename(r.path, r.path+".1")
@@ -155,7 +155,7 @@ func (r *Recorder) writeLocked(e Entry) {
 	n, err := r.f.Write(b)
 	r.size += int64(n)
 	if err != nil {
-		r.f.Close()
+		_ = r.f.Close()
 		r.f = nil
 	}
 }

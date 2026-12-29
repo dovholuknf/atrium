@@ -83,11 +83,11 @@ func TestADeadRoomDoesNotBlockTheDraw(t *testing.T) {
 		}
 	}()
 	t.Cleanup(func() {
-		ln.Close()
+		_ = ln.Close()
 		mu.Lock()
 		defer mu.Unlock()
 		for _, c := range held {
-			c.Close()
+			_ = c.Close()
 		}
 	})
 	t.Setenv("ATRIUM_HUB_URL", "http://"+ln.Addr().String())

@@ -1,10 +1,5 @@
-// Package claudeconf reads Claude Code's own permission settings and converts
-// them into atrium standing rules.
-//
-// The point is to start from what you already trust rather than re-approving
-// everything through the board. Claude Code writes its allow and deny lists to
-// settings.json files, in a pattern language close enough to atrium's that the
-// translation is mechanical.
+// Package claudeconf reads Claude Code's own permission settings and converts them into atrium standing rules, so
+// the operator does not approve again what they already trust.
 package claudeconf
 
 import (
@@ -49,8 +44,8 @@ type settingsFile struct {
 // project setting can override a global one.
 func SettingsPaths(projectDir string) []string {
 	var out []string
-	if home, err := os.UserHomeDir(); err == nil {
-		out = append(out, filepath.Join(home, ".claude", "settings.json"))
+	if p, err := UserSettingsPath(); err == nil {
+		out = append(out, p)
 	}
 	if projectDir != "" {
 		out = append(out,
@@ -150,12 +145,11 @@ func convert(raw, decision, source string, entries *[]Entry, skipped *[]Skipped)
 	})
 }
 
-// convertMCP turns one `mcp__` entry into a rule that matches the tool name and
-// takes any input. The accepted forms are in mcprule.Normalize.
+// convertMCP turns one `mcp__` entry into a rule that matches the tool name and takes any input. The accepted forms are
+// in mcprule.Normalize.
 //
-// A bare `mcp__*` DENY is imported as Broad, so it needs include_broad: it would
-// also block atrium's own tools, `atrium_done` among them. The same entry as an
-// allow is refused, as Claude Code refuses an unanchored allow glob.
+// A bare `mcp__*` deny is imported as Broad, so it needs include_broad: it would also block atrium's own tools. The
+// same entry as an allow is refused, as Claude Code refuses it.
 func convertMCP(raw, decision, source string, entries *[]Entry, skipped *[]Skipped) {
 	if raw == mcprule.Prefix+"*" && decision == "block" {
 		*entries = append(*entries, Entry{
@@ -178,14 +172,10 @@ type mcpAsk struct{ name, source string }
 
 // dropShadowedMCP removes an MCP allow that a deny or an ask covers.
 //
-// Claude Code evaluates deny, then ask, then allow, and specificity does not
-// change that, so `deny mcp__s__*` beside `allow mcp__s__t` blocks `t`. Atrium's
-// store lets the narrower rule win, which would approve it. Importing both
-// literally would make atrium more permissive than the file it was read from, so
-// the allow is dropped and reported, and an ask falls through to asking the human.
+// Claude Code evaluates deny, then ask, then allow, whatever the specificity. Atrium's store lets the narrower rule
+// win, so importing both would allow more than the source file does. The dropped allow is reported.
 //
-// The reverse pair, a broad allow and a narrow deny, is left alone: the store
-// answers it the same way Claude Code does. MCP only. See
+// A broad allow with a narrow deny is left alone: both sides answer it the same way. See
 // docs/runtime/mcp-rules-design.md, section 2.
 func dropShadowedMCP(entries []Entry, asks []mcpAsk, skipped *[]Skipped) []Entry {
 	out := entries[:0:0]
@@ -257,18 +247,15 @@ func translate(tool, arg string) string {
 
 func isCommandTool(tool string) bool { return tool == "Bash" }
 
-// translatePath rewrites a path pattern into the shape atrium sees on the
-// wire. The hook reports file operations as `<path> <- (...)`, and paths
-// arrive with Windows drive letters, so `//c/temp/**` has to become
-// `C:/temp/*` to match anything.
+// translatePath rewrites a path pattern into the shape the hook reports. Paths arrive with Windows drive letters, so
+// `//c/temp/**` becomes `C:/temp/*`.
 func translatePath(arg string) string {
 	p := strings.ReplaceAll(arg, `\`, "/")
 	// `//c/temp` and `/c/temp` are both the MSYS spelling of `C:/temp`.
 	if m := driveRe(p); m != "" {
 		p = m
 	}
-	// A trailing `**` covers everything below, which is what a single atrium
-	// star already does, since atrium stars cross separators.
+	// An atrium star crosses separators, so one star covers what `**` does.
 	p = strings.ReplaceAll(p, "**", "*")
 	if strings.HasSuffix(p, "/") {
 		p += "*"

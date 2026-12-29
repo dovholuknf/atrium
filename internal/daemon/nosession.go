@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"fmt"
-
 	"github.com/dovholuknf/atrium/internal/small"
 	"github.com/dovholuknf/atrium/internal/store"
 )
@@ -80,10 +78,4 @@ func (d *Daemon) sessionEnded(taskID string) bool {
 		}
 	}
 	return false
-}
-
-// goneNote is what the sender of an undeliverable say is told.
-func goneNote(t *store.Task) string {
-	return fmt.Sprintf("not sent: %s has no running session (it is %s). resume it first, then say it again.",
-		t.WireName, t.Status)
 }

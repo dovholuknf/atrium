@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // The hub's store over smart HTTP: fetch and push, at `/git/hub/<host>/<owner>/<repo>.git/...`.
@@ -372,7 +373,7 @@ func (rc *Receiver) advertisePush(w http.ResponseWriter, r *http.Request, ref Re
 			http.Error(w, "the hub could not prepare to serve that", http.StatusInternalServerError)
 			return
 		}
-		defer os.RemoveAll(tmp)
+		defer func() { _ = os.RemoveAll(tmp) }()
 		dir = filepath.Join(tmp, "p.git")
 		if _, err := rc.h.Store().git(r.Context(), "", gitexec.Init{Quiet: true, Bare: true, NoTemplate: true, Dir: dir}); err != nil {
 			http.Error(w, "the hub could not prepare to serve that", http.StatusInternalServerError)
@@ -423,13 +424,13 @@ func spool(r *http.Request, limit int64) (*os.File, int64, error) {
 		err = errTooBig
 	}
 	if err != nil {
-		f.Close()
-		os.Remove(f.Name())
+		_ = f.Close()
+		_ = os.Remove(f.Name())
 		return nil, 0, err
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		f.Close()
-		os.Remove(f.Name())
+		_ = f.Close()
+		_ = os.Remove(f.Name())
 		return nil, 0, err
 	}
 	return f, n, nil
@@ -483,8 +484,8 @@ func (rc *Receiver) push(w http.ResponseWriter, r *http.Request, ref Ref, exe st
 		return
 	}
 	defer func() {
-		f.Close()
-		os.Remove(f.Name())
+		_ = f.Close()
+		_ = os.Remove(f.Name())
 	}()
 
 	head := make([]byte, min(size, maxPushCommands))
@@ -737,7 +738,7 @@ func (rc *Receiver) push(w http.ResponseWriter, r *http.Request, ref Ref, exe st
 		if row.ReleasedBy != "" {
 			rc.h.audit(who.Room, "git-hub-branch-released", fmt.Sprintf("%s %s by=%s", name, row.Ref, row.ReleasedBy))
 		}
-		rc.h.audit(who.Room, "git-hub-push", fmt.Sprintf("%s %s %s..%s card=%s", name, row.Ref, short(row.Old), short(row.New), who.Card))
+		rc.h.audit(who.Room, "git-hub-push", fmt.Sprintf("%s %s %s..%s card=%s", name, row.Ref, text.Shorten(row.Old, 12), text.Shorten(row.New, 12), who.Card))
 	}
 	// A branch the push deleted and that is gone has no owner from here, so its next push is a new branch.
 	for _, ref := range dec.deletes {

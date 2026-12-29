@@ -5,13 +5,11 @@ import (
 	"time"
 )
 
-// Tokens per accepted work item, for the usage tab (r-015, design 3.5).
+// Tokens per accepted work item, for the usage tab.
 //
-// An item is the work ledger's `work_item`, keyed by the card it was raised on.
-// The cards linked to it are that card and every card it continues, back along
-// `continues`, since a relaunched worker is a new card on the same work. A card
-// linked to more than one accepted item in the range has its tokens divided
-// evenly between them, so nothing is counted twice.
+// The cards linked to an item are the card it was raised on and every card that one continues, back along `continues`.
+// A card linked to more than one accepted item in the range has its tokens divided evenly between them, so nothing is
+// counted twice.
 
 // ItemUsage is one accepted item's tokens. Counted is input, output and both
 // kinds of cache write. CacheRead is kept apart, because it is most of the

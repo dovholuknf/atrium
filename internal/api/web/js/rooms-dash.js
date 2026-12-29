@@ -1,46 +1,17 @@
-// The rooms dashboard: one tile per room in the header's room menu.
-//
-// ── what this file is for ────────────────────────────────────────────────────
-//
-// The room chip opens the same menu it always did, and a click on a tile still
-// focuses the board on that room (`pickRoom`). What changed is that each row
-// grew into a tile with three bands: the agents, the tokens and the machine.
-// The "all rooms" tile sits on top as the board-wide total.
-//
-// ── where the numbers come from ─────────────────────────────────────────────
-//
-// TWO SOURCES AND NO THIRD. The agent counts and the limit bars come from the
-// board's own card list (`lastTasks`), which every view already keeps current,
-// so they can never disagree with the columns next to them. Everything else
-// comes from a `room-stats` event, one snapshot per room, pushed by the room.
-// Nothing here asks for anything: no fetch, no poll, no timer. The board is
-// event-driven, and this is one more thing driven by an event.
-//
-// A FIELD A ROOM HAS NOT SHIPPED YET IS ABSENT. The tokens and disk bands show
-// a dash for it, the machine band says in words why there is no figure, and a
-// sample a room could not take is a gap in the line. A zero would be a lie.
-//
-// ── and the preview ─────────────────────────────────────────────────────────
-//
-// `?demo=rooms` runs the fixture at the bottom of this file. It is the stand-in
-// for the pushed event and nothing else: it builds snapshots in the event's
-// exact shape and hands them to `onRoomStats`, the same function the stream's
-// listener calls. See `ROOMS_DEMO` in js/rooms.js for how it is gated.
+// The rooms dashboard: one tile per room in the header's room menu, with the agents, the tokens and the machine, and an
+// "all rooms" tile on top. A click focuses the board on that room (`pickRoom`). The agent counts and limit bars come
+// from `lastTasks`, so they agree with the columns. The rest comes from the `room-stats` event, and nothing here
+// fetches. A field a room does not send is not drawn.
 
-// roomStats is the latest snapshot per room name. Replaced whole on every
-// event, because a snapshot is the room's complete answer at one moment and
-// merging two of them would draw a moment that never happened.
+// roomStats is the latest snapshot per room name. Replaced whole on every event, because a snapshot is complete.
 const roomStats = {};
 
 // A limit report older than this is not drawn. The bar is what a card last
 // said, and an hour-old percentage on a five-hour window is history.
 const LIMIT_FRESH_SECONDS = 3600;
 
-// onRoomStats takes one `room-stats` snapshot, from the stream or the preview.
-//
-// A snapshot of a version this board does not know is dropped rather than
-// guessed at. Only the tile it is about is redrawn, and the all-rooms tile,
-// since that is the sum it feeds.
+// onRoomStats takes one `room-stats` snapshot, from the stream or the preview. A version this board does not know is
+// dropped. Only its tile and the all-rooms tile are redrawn.
 function onRoomStats(snap) {
   if (!snap || typeof snap !== "object" || !snap.room) return;
   if (snap.v !== undefined && snap.v !== 1) return;
@@ -62,11 +33,8 @@ function paintRoomTile(name) {
   if (all) swapTile(all, allRoomsTileHTML(hubRooms, roomNow() === ""));
 }
 
-// swapTile replaces a tile and fades the numbers that moved.
-//
-// A number that changed carries its old text in `data-was`, which the stylesheet
-// fades out over the new one as it fades in. A number that did not change is
-// left alone, so a steady board stays still.
+// swapTile replaces a tile and fades the numbers that moved. A changed number carries its old text in `data-was` for
+// the stylesheet.
 function swapTile(el, html) {
   const was = {};
   el.querySelectorAll("[data-v]").forEach(n => { was[n.dataset.v] = n.textContent; });
@@ -85,11 +53,8 @@ function swapTile(el, html) {
 
 // ── the numbers ─────────────────────────────────────────────────────────────
 
-// roomCards is the cards on one room, or on every room when `name` is null.
-//
-// On a board scoped to one room the cards carry no room of their own, because
-// every one of them is that room's. In the preview the made-up rooms have
-// made-up cards, kept apart from `lastTasks` so the real columns never show them.
+// roomCards is the cards on one room, or on every room when `name` is null. The preview's made-up cards are kept apart
+// from `lastTasks`.
 function roomCards(name) {
   const all = roomsDemoLive ? roomsDemoCards
     : (typeof lastTasks !== "undefined" && Array.isArray(lastTasks) ? lastTasks : []);
@@ -104,10 +69,7 @@ function cardAsks(t) {
   return !!(s && !s.answered && Array.isArray(s.open_questions) && s.open_questions.length);
 }
 
-// agentCounts reads the four agent numbers off a list of cards.
-//
-// NEEDS YOU is permissions plus questions, the two things only a person can
-// clear. A card that finished its turn and asked nothing is idle.
+// agentCounts reads the four agent numbers off a list of cards. Needs-you is permissions plus questions.
 function agentCounts(cards) {
   const out = { running: 0, idle: 0, needs_you: 0, done_24h: 0 };
   const dayAgo = Date.now() - 86400000;
@@ -120,12 +82,8 @@ function agentCounts(cards) {
   return out;
 }
 
-// highestSeen is the highest limit any card reported in the last hour.
-//
-// ATRIUM DOES NOT KNOW WHICH ACCOUNT A ROOM RUNS UNDER, so this is never an
-// account's state. It is what a card said, labelled `highest seen`, with the
-// card, the age and the reset in its hint. Across rooms it is the highest of
-// them, never a sum: two cards at 60% of one window are not at 120%.
+// highestSeen is the highest limit any card reported in the last hour. Atrium does not know which account a room runs
+// under, so it is labelled `highest seen` and is never summed across rooms.
 function highestSeen(cards, key) {
   let best = null;
   for (const t of cards) {
@@ -174,16 +132,8 @@ function roomsHubBuild() {
 
 const RD_DASH = `<span class="rd-dash">&mdash;</span>`;
 
-// sparkSVG is a series as an inline SVG line, oldest point on the left.
-//
-// Redrawn from the array every time, never animated: a polyline is a few
-// hundred bytes and the browser draws it in no time. `hi` pins the top, so a
-// CPU line is out of 100 and not out of its own peak.
-//
-// A `null` IS A GAP AND NEVER A ZERO. A minute nobody sampled drawn as 0 would
-// read as an idle machine, so the line breaks there and each run of real
-// samples is its own polyline. A run of one is drawn as a dot (two equal points
-// and a round cap), since a line needs two.
+// sparkSVG is a series as an inline SVG line, oldest point on the left. `hi` pins the top. A `null` is a gap and never
+// a zero, because a minute nobody sampled is not an idle machine.
 function sparkSVG(series, cls, hi) {
   const real = Array.isArray(series) ? series.filter(v => v !== null && v !== undefined) : [];
   if (!real.length || series.length < 2) return `<span class="rd-spark ${cls} none"></span>`;
@@ -319,9 +269,8 @@ function latencyRow(key, l) {
     ${sparkSVG(l.drift_series_ms, "lag")}</div>`;
 }
 
-// machineBand is the CPU and its line, memory and its line, disk and worktrees.
-//
-// A failed sample sets `stale_since`: the figures stay, dimmed, with the time.
+// machineBand is the CPU, memory, disk and worktrees. A failed sample sets `stale_since`: the figures stay, dimmed,
+// with the time.
 function machineBand(key, m, d, s) {
   const st = machineState(m, s);
   const stale = m && m.stale_since ? hhmm(m.stale_since) : "";
@@ -403,16 +352,9 @@ function roomAlertBadge(al, room) {
   return items.length ? `<span class="chip bad rd-alert" data-tip="${esc(items.map(i => i.text).join(". "))}">${items.map(i => i.badge).join(", ")}</span>${copies}` : "";
 }
 
-// roomTileHTML is one room as a tile.
-//
-// KNOWS NOTHING ABOUT THE MENU. It takes the room record and its snapshot and
-// returns markup, so a rooms page can lay the same tiles out later. `on` marks
-// the room being looked at.
-//
-// The tile is the click that focuses the board on the room. The cog and the
-// needs-you count stop their click, so reaching for either is never also a
-// switch. A div with a button role and not a button, because it holds other
-// controls and a button inside a button is not markup a browser honours.
+// roomTileHTML is one room as a tile: the room record and its snapshot in, markup out. `on` marks the room being looked
+// at. The tile's click focuses the board on the room, and the cog and the needs-you count stop their own click. A div
+// with a button role, because a button may not hold buttons.
 function roomTileHTML(room, snap, on) {
   const name = esc(room.name);
   const q = name.replace(/'/g, "&#39;");
@@ -452,11 +394,8 @@ function roomTileHTML(room, snap, on) {
     </div></div>`;
 }
 
-// allRoomsTileHTML is the board-wide total, drawn above the rooms.
-//
-// Agents and tokens are summed across the latest snapshot per live room. The
-// limit bars are the highest across rooms, never summed. The third band says
-// how many rooms there are and how many are not on the hub's build.
+// allRoomsTileHTML is the board-wide total. Agents and tokens are summed across the latest snapshot per live room, and
+// the limit bars are the highest across rooms.
 function allRoomsTileHTML(rooms, on) {
   const cards = roomCards(null);
   const a = agentCounts(cards);
@@ -492,12 +431,8 @@ function allRoomsTileHTML(rooms, on) {
       if (!tight || used > tight.used) tight = { name: r.name, used };
     }
   }
-  // A row with nothing to say is not drawn, so there are no dashes. The build
-  // row needs a hub build to compare against, and is only a row when a room is
-  // off it: a count of zero is nothing to say. Busiest and tightest need a room
-  // that has reported. THE BAND HAS THREE ROWS AND NEVER MORE, because a fourth
-  // makes the all-rooms tile taller than the tokens band beside it. The
-  // warning outranks the memory line, which gives way to it.
+  // A row with nothing to say is not drawn. The build row shows only when a room is off the hub's build. Never more
+  // than three rows, or the tile is taller than the tokens band beside it, so the warning outranks the memory line.
   const buildRow = hub && off
     ? `<div class="rd-row rd-warn"><span><b data-v="all.offbuild" data-n="${off}">${off}</b> not the hub's build</span></div>` : "";
   const busyRow = busiest
@@ -529,11 +464,7 @@ function rtileKey(e, name) {
   pickRoom(name);
 }
 
-// roomNeedsYou opens a room's stack on what is waiting, from its needs-you count.
-//
-// The stack's filter is set to the two waiting columns, then the board goes to
-// that room, or straight to the stack if it is already there. The all-rooms
-// tile passes no name, which is the whole board.
+// roomNeedsYou opens a room's stack on the two waiting columns, from its needs-you count. No name is the whole board.
 function roomNeedsYou(name) {
   const menu = document.getElementById("rooms-menu");
   // The preview writes nothing real, so it only switches.
@@ -552,19 +483,8 @@ function roomNeedsYou(name) {
   pickRoom(name);
 }
 
-// ── the preview: `?demo=rooms` ──────────────────────────────────────────────
-//
-// Everything below runs only when `roomsDemoLive` is set, which `startRooms`
-// does once, for a board page opened with `?demo=rooms`. It is a pretend hub
-// with four made-up rooms, made-up cards on three of them, and a generator that
-// emits one snapshot per room every two seconds through `onRoomStats`.
-//
-// THE ONE TIMER IS THE STAND-IN FOR THE EVENT. The real board has no timer
-// here: the room pushes `room-stats` and the stream's listener calls the same
-// function this does.
-//
-// Time is compressed. Each tick shifts the series by one point, which in the
-// real event is one minute, so the lines move while you watch.
+// The preview, `?demo=rooms`: a pretend hub with four made-up rooms, run only when `roomsDemoLive` is set. Its one
+// timer stands in for the event and calls `onRoomStats`. Each tick shifts the series by one point.
 
 const ROOMS_DEMO_HUB_BUILD = "a91c2de";
 const ROOMS_DEMO_SET = [
@@ -580,7 +500,7 @@ const ROOMS_DEMO_SET = [
     up: 26 * 3600 + 3 * 60, cpu: 88, mem: 64e9, used: 49e9, disk: 1000e9, free: 318e9, rate: 72000,
     path: "E:\\worktrees", worktrees: 61, cards: { running: 11, idle: 1, perms: 1, done: 23 },
     runners: [["claude", true], ["codex", true], ["gemini", true]] },
-  // THIS BUILD SHIPS NO `machine`, so the band says the room does not report it.
+  // This build ships no `machine`.
   { name: "room-a", host: "room-a.local", os: "darwin", transport: "zrok",
     paths: [{ kind: "direct", state: "up", addr: "192.168.1.68:7779", mtls: true, rtt_ms: 11 }, { kind: "ziti", state: "none" }, { kind: "zrok", state: "on" }], version: ROOMS_DEMO_HUB_BUILD,
     up: 3 * 86400 + 5 * 3600, noMachine: true, disk: 256e9, free: 88e9, rate: 9000,

@@ -1,5 +1,5 @@
-// Package setupcheck is the one list of what a correct atrium setup is, read only. `atrium doctor` prints it and the
-// room answers it at GET /v1/setup, so a later bring-up can ask the same questions and show the same answers.
+// Package setupcheck is the one list of what a correct atrium setup is. `atrium doctor` prints it and the room answers
+// it at GET /v1/setup.
 //
 // It never writes, installs or restarts anything. A check says what it found and, when it is not ok, who fixes it and
 // how: atrium applies it, a person runs a command, or an administrator does.

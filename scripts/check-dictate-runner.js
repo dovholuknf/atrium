@@ -2,9 +2,9 @@
 //
 //   NODE_PATH=<dir with playwright> node scripts/check-dictate-runner.js
 //
-// It serves the concatenated board from board-source.js, the way scripts/check-pr-paste.js does. The attached card is a
-// codex card on a runner with no bracketed paste, so nothing Claude only can be what the mic waits for. The recorder is
-// stubbed to answer a clip, and the input the board would send to the terminal is captured.
+// It serves the concatenated board from board-source.js. The attached card is a codex card on a runner with no
+// bracketed paste. The recorder is stubbed to answer a clip, and the input the board would send to the terminal is
+// captured.
 
 const http = require("http");
 const { wholeBoard } = require("./board-source.js");

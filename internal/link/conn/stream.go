@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/dovholuknf/atrium/internal/base/text"
 	"github.com/dovholuknf/atrium/internal/link/wire"
 	"io"
 	"log"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dovholuknf/atrium/internal/base/remoteaccess"
 )
@@ -153,18 +155,10 @@ func splice(a, b net.Conn, linger time.Duration, stop <-chan struct{}) spliceRes
 	return res
 }
 
-// closeWrite half closes c where it can, looking through the link's buffered wrapper.
+// closeWrite half closes c where it can. The buffered wrapper passes it down.
 func closeWrite(c net.Conn) {
-	for {
-		switch v := c.(type) {
-		case interface{ CloseWrite() error }:
-			_ = v.CloseWrite()
-			return
-		case *buffered:
-			c = v.Conn
-		default:
-			return
-		}
+	if v, ok := c.(interface{ CloseWrite() error }); ok {
+		_ = v.CloseWrite()
 	}
 }
 
@@ -207,7 +201,7 @@ func (h *Hub) openStream(ctx context.Context, id, room, caller, claim string) (*
 		return nil, streamErr(http.StatusServiceUnavailable, "%s", h.offlineSentence(room))
 	}
 	a.mu.Lock()
-	unproven, acc, open := a.unproven, a.access, a.streams
+	unproven, acc := a.unproven, a.access
 	a.mu.Unlock()
 	switch {
 	case unproven != "":
@@ -219,12 +213,21 @@ func (h *Hub) openStream(ctx context.Context, id, room, caller, claim string) (*
 			"%s has remote access off. turn it on at that machine: atrium room remote-access on", a.name)
 	case !acc.Allows(caller):
 		return nil, streamErr(http.StatusForbidden, "%s does not offer ssh to %s", a.name, caller)
-	case open >= MaxStreams:
+	}
+
+	a.mu.Lock()
+	if a.streams >= MaxStreams {
+		a.mu.Unlock()
 		return nil, streamErr(http.StatusTooManyRequests, "%s already has %d open ssh streams", a.name, MaxStreams)
 	}
+	a.streams++
+	a.mu.Unlock()
 
 	conn, err := h.streamConn(ctx, a, id, caller)
 	if err != nil {
+		a.mu.Lock()
+		a.streams--
+		a.mu.Unlock()
 		return nil, err
 	}
 	s := &Stream{ID: id, Room: a.name, Caller: caller, Claim: claim, h: h, a: a, conn: conn, start: time.Now()}
@@ -234,9 +237,6 @@ func (h *Hub) openStream(ctx context.Context, id, room, caller, claim string) (*
 	if s.Via == "" {
 		s.Via = a.via
 	}
-	a.mu.Lock()
-	a.streams++
-	a.mu.Unlock()
 	return s, nil
 }
 
@@ -258,14 +258,14 @@ func (h *Hub) streamConn(ctx context.Context, a *attached, id, caller string) (n
 		req := fmt.Sprintf("GET /_link/ssh HTTP/1.1\r\nHost: atrium-link\r\nConnection: Upgrade\r\nUpgrade: %s\r\n"+
 			"X-Atrium-Caller: %s\r\nX-Atrium-Stream: %s\r\n\r\n", StreamUpgrade, caller, id)
 		if _, err := io.WriteString(c, req); err != nil {
-			c.Close()
+			_ = c.Close()
 			lastErr = err
 			continue
 		}
 		br := bufio.NewReader(c)
 		resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodGet})
 		if err != nil {
-			c.Close()
+			_ = c.Close()
 			lastErr = err
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 				continue
@@ -278,7 +278,7 @@ func (h *Hub) streamConn(ctx context.Context, a *attached, id, caller string) (n
 			}
 			_ = json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&body)
 			resp.Body.Close()
-			c.Close()
+			_ = c.Close()
 			if body.Error == "" {
 				body.Error = fmt.Sprintf("%s answered %s", a.name, resp.Status)
 			}
@@ -328,7 +328,7 @@ func (s *Stream) Abort() {
 }
 
 func (h *Hub) auditStream(room, kind, detail string) {
-	log.Printf("[hub] %s %s: %s", kind, logLine(room), logLine(detail))
+	log.Printf("[hub] %s %s: %s", kind, text.LogLine(room), text.LogLine(detail))
 	if h.OnStream != nil {
 		h.OnStream(room, kind, detail)
 	}
@@ -394,7 +394,11 @@ func CleanClaim(s string) string {
 		return r
 	}, s)
 	if len(s) > 100 {
-		s = s[:100]
+		n := 100
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		s = s[:n]
 	}
 	return strings.TrimSpace(s)
 }
@@ -459,7 +463,7 @@ func (r *Room) streamRefusal(w http.ResponseWriter, id, caller string, status in
 		remoteaccess.AppendLog(r.RemoteDir, remoteaccess.LogLine{Event: "refused", ID: id, Caller: caller, Error: msg,
 			End: time.Now()})
 	}
-	log.Printf("[link] ssh stream %s from %q refused: %s", logLine(id), caller, logLine(msg))
+	log.Printf("[link] ssh stream %s from %q refused: %s", text.LogLine(id), caller, text.LogLine(msg))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
@@ -506,19 +510,19 @@ func (r *Room) serveSSH(w http.ResponseWriter, req *http.Request) {
 	}
 	hj, ok := w.(http.Hijacker)
 	if !ok {
-		sshd.Close()
+		_ = sshd.Close()
 		r.streamRefusal(w, id, caller, http.StatusInternalServerError, "this connection cannot be taken over")
 		return
 	}
 	c, rw, err := hj.Hijack()
 	if err != nil {
-		sshd.Close()
+		_ = sshd.Close()
 		return
 	}
 	_ = c.SetDeadline(time.Time{})
 	if _, err := io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: "+StreamUpgrade+"\r\n\r\n"); err != nil {
-		c.Close()
-		sshd.Close()
+		_ = c.Close()
+		_ = sshd.Close()
 		return
 	}
 	// Bytes the server already read are the first of ssh's, and go onward first.
@@ -529,7 +533,7 @@ func (r *Room) serveSSH(w http.ResponseWriter, req *http.Request) {
 	start := time.Now()
 	via := r.viaNow()
 	r.logStream(remoteaccess.LogLine{Event: "open", ID: id, Caller: caller, Via: via, Start: start})
-	log.Printf("[link] ssh stream %s from %q to %s opened", logLine(id), caller, addr)
+	log.Printf("[link] ssh stream %s from %q to %s opened", text.LogLine(id), caller, addr)
 
 	res := splice(hub, sshd, streamLinger, o.stop)
 
@@ -543,7 +547,7 @@ func (r *Room) serveSSH(w http.ResponseWriter, req *http.Request) {
 	}
 	r.logStream(remoteaccess.LogLine{Event: "close", ID: id, Caller: caller, Via: via, Start: start, End: time.Now(),
 		BytesIn: res.ToB, BytesOut: res.FromB, EndedBy: ended})
-	log.Printf("[link] ssh stream %s from %q closed after %s, %s to sshd, %s from it, ended by %s", logLine(id), caller,
+	log.Printf("[link] ssh stream %s from %q closed after %s, %s to sshd, %s from it, ended by %s", text.LogLine(id), caller,
 		time.Since(start).Round(time.Second), byteCount(res.ToB), byteCount(res.FromB), ended)
 }
 
@@ -700,7 +704,7 @@ func (r *Room) OpenStream(ctx context.Context, target, claim string) (net.Conn, 
 	br := bufio.NewReader(conn)
 	w, err := sayHello(conn, br, hello{Kind: streamKind, Room: r.Name, Session: session})
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		// An older hub names the kinds it knows, and stream is not one of them.
 		if !w.OK && strings.Contains(w.Error, "a connection is control") && !strings.Contains(w.Error, streamKind) {
 			return nil, ErrStreamOld
@@ -712,16 +716,16 @@ func (r *Room) OpenStream(ctx context.Context, target, claim string) (net.Conn, 
 	}
 	_ = conn.SetDeadline(time.Now().Add(handshakeWait + 15*time.Second))
 	if err := writeJSON(conn, map[string]string{"room": target, "claim": CleanClaim(claim)}); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	var ans streamAnswer
 	if err := readJSON(br, &ans); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, fmt.Errorf("the hub did not answer the stream request: %v", err)
 	}
 	if !ans.OK {
-		conn.Close()
+		_ = conn.Close()
 		return nil, errors.New(ans.Error)
 	}
 	_ = conn.SetDeadline(time.Time{})

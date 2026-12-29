@@ -10,17 +10,12 @@ import (
 	"strings"
 )
 
-// EventSink is where a card's history goes. Two questions hide in the event
-// log, and a sink answers one or both of them:
+// EventSink is where a card's history goes. A sink is one or both of:
 //
-//   - HOT: "what are this card's last N events", asked every time a card opens.
-//     A hot sink serves Recent and is read on the board's critical path.
-//   - COLD: "everything that ever happened, kept somewhere durable", which
-//     nothing on the board reads. A cold sink is write-only and does not serve
-//     Recent.
+//   - Hot: it serves Recent, "this card's last N events", asked every time a card opens.
+//   - Cold: a durable, write-only trail that nothing on the board reads.
 //
-// Sinks compose rather than replace: a store writes every event to its hot sink
-// and fans the same event out to any cold sinks. See docs/backlog-2.md.
+// A store writes every event to its hot sink and to any cold sinks.
 type EventSink interface {
 	// Append records one event. A hot sink's Append is synchronous and on the
 	// halt path, because the board depends on the read it feeds. A cold sink's
@@ -34,17 +29,10 @@ type EventSink interface {
 // ErrRecentUnsupported is returned by Recent on a write-only cold sink.
 var ErrRecentUnsupported = errors.New("event sink does not serve Recent")
 
-// configureSinks wires the hot and cold sinks from the event_sink setting. It is
-// called once at Open, after migrate, with the db path so a file sink can put
-// its logs beside the database.
+// configureSinks wires the hot and cold sinks from the event_sink setting. It is called once at Open, after migrate,
+// with the db path so a file sink can put its logs beside the database. An unset or `db` setting adds no cold sink.
 //
-// The default is left untouched: an unset or `db` setting keeps the db table as
-// the hot sink and adds no cold sinks, so every existing install behaves exactly
-// as before. Only an explicit setting adds anything.
-//
-// Nothing here is fatal. A setting this build cannot honour is logged and
-// skipped, because a cold trail is a durability convenience and must never be
-// the reason the daemon refuses to start.
+// A setting this build cannot honour is logged and skipped, because a cold trail must never stop the daemon starting.
 func (s *Store) configureSinks(dbPath string) {
 	s.configureHotWindow()
 
@@ -92,11 +80,9 @@ func (s *Store) configureSinks(dbPath string) {
 // LatestAgentReports.
 var dbPinnedKinds = map[string]bool{EventCreated: true, EventSubmitted: true}
 
-// configureColdKinds reads event_cold_kinds and routes the named kinds to the
-// cold sinks alone. It runs after the cold sinks are wired, because with no
-// cold sink a cold-only event would be written nowhere; in that case the whole
-// setting is logged and ignored rather than silently dropping history. Pinned
-// kinds are skipped with a log line and the rest still apply.
+// configureColdKinds reads event_cold_kinds and routes the named kinds to the cold sinks alone. It runs after the cold
+// sinks are wired: with none, the whole setting is logged and ignored, so no history is lost. Pinned kinds are skipped
+// with a log line and the rest still apply.
 func (s *Store) configureColdKinds() {
 	raw, err := s.Setting(SettingEventColdKinds)
 	if err != nil {
@@ -124,14 +110,8 @@ func (s *Store) configureColdKinds() {
 	}
 }
 
-// configureHotWindow reads the byte bound and sets it on the db hot sink. An
-// unset, empty, non-numeric, or non-positive value leaves the sink unbounded,
-// which is the default: the db keeps every event and nothing rolls off. Only a
-// positive value opts a card's history into the rolling window.
-//
-// The hot sink is always the db sink in this phase, set in Open before this
-// runs, so the type assertion holds. A bad value is logged and ignored rather
-// than fatal, the same posture the rest of sink configuration takes.
+// configureHotWindow reads the byte bound and sets it on the db hot sink. Only a positive value sets one. Any other
+// value leaves the sink unbounded, and a bad one is logged.
 func (s *Store) configureHotWindow() {
 	raw, err := s.Setting(SettingEventWindowBytes)
 	if err != nil {
@@ -166,34 +146,20 @@ func splitSinkNames(raw string) []string {
 	return out
 }
 
-// dbSink is the event table, wrapped as a sink. This is the default hot sink and
-// what every install used before sinks existed, so its behaviour is exactly the
-// INSERT and the query that lived in tasks.go.
-//
-// It borrows the store's *sql.DB rather than owning it: the store opens and
-// closes the connection, and every call here runs inside the store's guard, so
-// contention retries and a hard failure halts, the same as before.
+// dbSink is the event table as a sink, the default hot one. It borrows the store's *sql.DB, and every call runs inside
+// the store's guard.
 type dbSink struct {
 	db *sql.DB
 
-	// windowBytes is the per-card hot-window bound in bytes of payload. Zero
-	// means unbounded, which is the default and phase-1 behaviour: nothing rolls
-	// off. A positive value rolls the oldest events off a card after each append
-	// so the table holds only a recent window. Set once at Open by configureSinks
-	// before any Append, so the writer never races the caller for it.
+	// windowBytes is the per-card bound in bytes of payload. Zero means unbounded. A positive value rolls the oldest
+	// events off a card after each append. Set once at Open, before any Append.
 	windowBytes int64
 }
 
 func newDBSink(db *sql.DB) *dbSink { return &dbSink{db: db} }
 
-// Append writes one row to the event table. The id, timestamp and payload are
-// already resolved on the Event, so two sinks fed the same event agree on all
-// three.
-//
-// When a window is set, the oldest events for this card roll off after the
-// insert, so the db holds only the recent window. This is what actually shrinks
-// the operational database over time; incremental auto_vacuum hands the freed
-// pages back to disk.
+// Append writes one row to the event table. The id, timestamp and payload are already on the Event, so every sink
+// agrees on them. When a window is set, the oldest events for this card roll off after the insert.
 func (d *dbSink) Append(taskID string, e *Event) error { return d.appendOn(d.db, taskID, e) }
 
 // appendOn is Append on a given connection, so an event can be part of the
@@ -210,15 +176,11 @@ func (d *dbSink) appendOn(q querier, taskID string, e *Event) error {
 	return nil
 }
 
-// rollOff deletes the oldest events for a card until the retained payload bytes
-// fit the window. It always keeps the NEWEST event, even one larger than the
-// whole window, so a card never loses the thing that just happened; only older
-// events roll off.
+// rollOff deletes the oldest events for a card until the retained payload bytes fit the window. It always keeps the
+// newest event, even one larger than the window.
 //
-// A running total over the newest-first order picks the cut: an event is dropped
-// once every event at least as new as it already fills the window. Payload bytes
-// are counted as a blob so multi-byte JSON is measured in bytes, not runes,
-// matching the byte the setting names.
+// An event is dropped once the running total, newest first, already fills the window. Payload is counted as a blob, so
+// the measure is bytes and not runes.
 func (d *dbSink) rollOff(q querier, taskID string, windowBytes int64) error {
 	_, err := q.Exec(
 		`DELETE FROM event
@@ -237,17 +199,10 @@ func (d *dbSink) rollOff(q querier, taskID string, windowBytes int64) error {
 	return err
 }
 
-// Recent returns the NEWEST limit events, oldest first within that window.
+// Recent returns the newest limit events, oldest first within that window. So the query takes the newest and the result
+// is reversed.
 //
-// The two halves pull opposite ways and both belong here: selecting `at ASC`
-// with a LIMIT takes the oldest N, which on a busy card is the day it was
-// created rather than what just happened. So the limit applies to the newest
-// end and the window is reversed before it is returned, which keeps the wire
-// oldest-first for the timeline.
-//
-// `id` breaks ties in the same direction as `at` in both clauses. These
-// timestamps have millisecond resolution and a hook can write two events inside
-// one.
+// `id` breaks ties in the same direction as `at`, because a hook can write two events inside one millisecond.
 func (d *dbSink) Recent(taskID string, limit int) ([]*Event, error) {
 	rows, err := d.db.Query(
 		`SELECT id, task_id, at, kind, payload FROM event

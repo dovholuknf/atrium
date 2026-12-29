@@ -46,7 +46,7 @@ type HubRecognisers struct {
 	Recognisers []*rules.Recogniser `json:"recognisers"`
 }
 
-// seedFunc reads the built-in rows. A HubForge holds one so a test can give a hub its own.
+// SeedFunc reads the built-in rows. A HubForge holds one so a test can give a hub its own.
 type SeedFunc func() ([]rules.Recogniser, error)
 
 // seedRows is the built-in rows, or the ones this forge was given instead.
@@ -60,7 +60,7 @@ func (f *HubForge) seedRows() SeedFunc {
 // recognisersMu serialises the read, seed and write of the two settings.
 var recognisersMu sync.Mutex
 
-// hubRecogniserRows reads the hub's rows, seeding any built-in row it has never held.
+// HubRecogniserRows reads the hub's rows, seeding any built-in row it has never held.
 func HubRecogniserRows(st ForgeSettings, seed SeedFunc) ([]*rules.Recogniser, error) {
 	recognisersMu.Lock()
 	defer recognisersMu.Unlock()
@@ -183,7 +183,7 @@ func sortedRecognisers(rows []*rules.Recogniser) []*rules.Recogniser {
 	return out
 }
 
-// saveHubRecogniser checks and stores one row. What atrium observed of the row (failures, last use) is kept from
+// SaveHubRecogniser checks and stores one row. What atrium observed of the row (failures, last use) is kept from
 // the row it replaces and never taken from the request, the same rule the room's table follows.
 func SaveHubRecogniser(st ForgeSettings, seed SeedFunc, in rules.Recogniser) (*rules.Recogniser, error) {
 	in, err := rules.CheckRecogniser(in)
@@ -219,7 +219,7 @@ func SaveHubRecogniser(st ForgeSettings, seed SeedFunc, in rules.Recogniser) (*r
 	return saved, nil
 }
 
-// deleteHubRecogniser removes one row. A built-in row stays deleted: its id is in the seeded list.
+// DeleteHubRecogniser removes one row. A built-in row stays deleted: its id is in the seeded list.
 func DeleteHubRecogniser(st ForgeSettings, seed SeedFunc, id string) error {
 	recognisersMu.Lock()
 	defer recognisersMu.Unlock()
@@ -247,7 +247,7 @@ func (p *Service) serveForgeRecognisers(w http.ResponseWriter, f *HubForge) {
 	crJSON(w, http.StatusOK, HubRecognisers{Recognisers: rows})
 }
 
-// hubRecognisersRoute answers the board's recogniser routes from the hub's table, in every view, since the table is
+// HubRecognisersRoute answers the board's recogniser routes from the hub's table, in every view, since the table is
 // the hub's and no room's. False leaves the request to the rest of the proxy: a hub with no forge wired keeps the old
 // per-room behaviour.
 func (p *Service) HubRecognisersRoute(w http.ResponseWriter, r *http.Request) bool {

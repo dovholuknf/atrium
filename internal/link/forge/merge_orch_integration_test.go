@@ -29,7 +29,7 @@ func TestMergeRefusedSaysToTheOrchestrator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	if _, _, err := st.RoleSet(hubstore.RoleOrchestrator, "room-c", "orch-card", "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestALandedRequestSetsItsCardsItemDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	if _, err := st.ItemFile(hubstore.ItemNew{ID: "f-x", Dept: "docs", Title: "t"}); err != nil {
 		t.Fatal(err)
 	}

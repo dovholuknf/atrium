@@ -4,7 +4,7 @@ package docshare
 
 import "testing"
 
-// A SECRET FILE NAME IS REFUSED, case-insensitively, on the path it was resolved to.
+// A secret file name is refused in any case.
 func TestSecretFileNames(t *testing.T) {
 	for _, n := range []string{".env", ".ENV", ".env.local", "deploy/.Env.prod", "prod.env", "server.PEM", "a/b/tls.key",
 		"id_rsa", "id_rsa.pub", "id_dsa", "ID_DSA.pub", ".htpasswd", ".HTPASSWD", "vault.kdbx", "Pass.KDBX",

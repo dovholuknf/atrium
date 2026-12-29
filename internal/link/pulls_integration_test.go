@@ -22,7 +22,6 @@ type seenReq struct {
 
 // pullsRoom is a fake room serving the pulls routes. `rows` is what `GET /v1/prs` lists.
 type pullsRoom struct {
-	name string
 	// rows are the list's rows, bare ids. Counts and nav_count are worked out from them.
 	rows []map[string]any
 	// old is a room on a build with no /v1/prs: every pulls route answers a bare 404.

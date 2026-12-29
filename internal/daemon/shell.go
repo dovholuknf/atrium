@@ -116,12 +116,6 @@ func (s *supervisor) addShell(r *runner) {
 	s.shells[r.taskID] = r
 }
 
-func (s *supervisor) removeShell(taskID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.shells, taskID)
-}
-
 func (s *supervisor) allShells() []*runner {
 	s.mu.Lock()
 	defer s.mu.Unlock()

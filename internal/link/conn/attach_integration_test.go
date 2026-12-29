@@ -35,7 +35,7 @@ func TestARoomWhoseRecordGoesIsLetGo(t *testing.T) {
 	}
 
 	hub, room := net.Pipe()
-	defer room.Close()
+	defer func() { _ = room.Close() }()
 	// The room's side has to be read continuously or the pipe blocks the hub.
 	go func() {
 		buf := make([]byte, 256)
@@ -73,8 +73,8 @@ func TestARoomWithNoRecordIsTurnedAway(t *testing.T) {
 	}
 
 	hub, room := net.Pipe()
-	defer hub.Close()
-	defer room.Close()
+	defer func() { _ = hub.Close() }()
+	defer func() { _ = room.Close() }()
 
 	go h.control(t.Context(), "athens", hello{}, hub, bufio.NewReader(hub), "")
 

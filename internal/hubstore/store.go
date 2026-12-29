@@ -159,7 +159,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 		}
 		defer func() {
 			if err != nil {
-				lock.Release()
+				_ = lock.Release()
 			}
 		}()
 	}
@@ -177,7 +177,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	// been told it may attach. Asked here instead, where the answer is still
 	// "refuse to start".
 	if err := sqlguard.Integrity(db, "the hub"); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	// Read back the mode in force. A fresh file is now incremental; an existing
@@ -185,7 +185,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	// alone and said quietly so a file that never shrinks is not a mystery.
 	incremental, err := sqlguard.AutoVacuumIncremental(db)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("read auto_vacuum: %w", err)
 	}
 	if !fresh && !incremental {
@@ -204,7 +204,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 	// the winner's work and carries on.
 	err = sqlguard.Migrate(s.migrate)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	return s, nil
@@ -214,7 +214,7 @@ func openStore(path string, hold bool) (st *Store, err error) {
 func (s *Store) Close() error {
 	s.g.Shut()
 	err := s.db.Close()
-	s.lock.Release()
+	_ = s.lock.Release()
 	return err
 }
 
@@ -264,15 +264,6 @@ func (s *Store) now() time.Time {
 }
 
 func ts(t time.Time) string { return t.UTC().Format(TimeFormat) }
-
-// tsOrEmpty keeps "never" as the empty string the schema stores, rather than a
-// zero time that reads as 1970 on a board.
-func tsOrEmpty(t *time.Time) string {
-	if t == nil {
-		return ""
-	}
-	return ts(*t)
-}
 
 // parseOrNil reads a timestamp column that is allowed to be empty.
 func parseOrNil(s string) *time.Time {

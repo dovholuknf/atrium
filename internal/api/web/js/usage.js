@@ -1,9 +1,4 @@
-// A card's token use on record, in its details and nowhere else.
-//
-// The room reads every Claude turn off the runner's own transcript and keeps a
-// row per turn with what started it. This draws the totals, the context now,
-// and the rows newest first. Nothing here is on the card face, the terminals
-// list or a toast: it is history, asked for by opening it. See
+// A card's token use, in its details only: the totals, the context now, and a row per turn, newest first. See
 // internal/daemon/usage.go.
 
 const USAGE_CAUSES = {
@@ -25,9 +20,8 @@ function usageTokens(n) {
   return String(n);
 }
 
-// Rows that are not a turn of the card's own: a keep-alive refresh fork, and
-// what the card's Claude subagents spent. Counted on their own cause lines,
-// never as turns.
+// Rows that are not a turn of the card's own: a keep-alive refresh, and what its subagents spent. Counted on their own
+// lines.
 const USAGE_NOT_TURNS = new Set(["keepalive", "subagent"]);
 
 // What a cause line counts: prompts and the API calls they took, refreshes, or

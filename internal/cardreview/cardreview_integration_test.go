@@ -55,7 +55,7 @@ func newRig(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
 	write(t, filepath.Join(dir, "lib", "a.txt"), "one\ntwo\nthree\n")
@@ -156,8 +156,12 @@ func TestFindingRefusesWhatItCannotMeasure(t *testing.T) {
 func TestApplyWritesInsideTheCardAndTakesTheNextFinding(t *testing.T) {
 	r := newRig(t)
 	r.start(t)
-	r.svc.Finding(r.ctx, "c1", r.dir, FindingIn{Cat: "HYGIENE", Edits: []Edit{{Path: "lib/a.txt", Old: "DEBUG print\n", New: ""}}})
-	r.svc.Finding(r.ctx, "c1", r.dir, FindingIn{Cat: "DEAD", Edits: []Edit{{Path: "lib/b.txt", Old: "alpha\n", New: ""}}})
+	if _, err := r.svc.Finding(r.ctx, "c1", r.dir, FindingIn{Cat: "HYGIENE", Edits: []Edit{{Path: "lib/a.txt", Old: "DEBUG print\n", New: ""}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Finding(r.ctx, "c1", r.dir, FindingIn{Cat: "DEAD", Edits: []Edit{{Path: "lib/b.txt", Old: "alpha\n", New: ""}}}); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := r.svc.Apply("c1", r.dir, 1); err != nil {
 		t.Fatal(err)

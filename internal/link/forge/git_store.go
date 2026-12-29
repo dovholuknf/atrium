@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
@@ -27,7 +28,7 @@ import (
 // The card headers are never read on this path. They are dropped from the request, and the push is the
 // operator's, with no room and no card.
 
-// serveGitStore answers anything under /git/ on the board's listeners.
+// ServeGitStore answers anything under /git/ on the board's listeners.
 func (p *Service) ServeGitStore(w http.ResponseWriter, r *http.Request) {
 	g := p.Git()
 	store, pass := strings.HasPrefix(r.URL.Path, gitsync.StorePrefix), strings.HasPrefix(r.URL.Path, gitsync.PassPrefix)
@@ -72,7 +73,7 @@ func gitReach(w http.ResponseWriter, r *http.Request) (reach string, ok bool) {
 	return "loopback", true
 }
 
-// readerKey is who the rate and the budget count a reader as: the reach and the peer's address.
+// ReaderKey is who the rate and the budget count a reader as: the reach and the peer's address.
 //
 // IT IS PER PEER ONLY WHERE THE PEER HAS A REAL ADDRESS. Loopback does, and so does a listener that hands out TCP
 // connections. A ziti service listener (and a zrok share, which rides ziti) does not: the SDK's RemoteAddr is
@@ -100,7 +101,8 @@ func (p *Service) GitCards(ctx context.Context, room, card string) (gitsync.Card
 	ans := c.Relay(ctx, "", wire.RelayRequest{Op: RelayCard, Room: room, To: card})
 	switch {
 	case ans.OK && ans.Task != nil:
-		return gitsync.CardState{Status: ans.Task.Status, IdleSeconds: ans.Task.Idle}, nil
+		return gitsync.CardState{Status: ans.Task.Status, IdleSeconds: ans.Task.Idle,
+			Closed: slices.Contains(ans.Task.Tags, closedTag)}, nil
 	case ans.Unreachable:
 		return gitsync.CardState{}, gitsync.ErrRoomUnreachable
 	case ans.Code == http.StatusNotFound:

@@ -22,6 +22,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/claudeconf"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
+	"github.com/dovholuknf/atrium/internal/base/text"
 )
 
 // The room's half of the merge queue: test one candidate the hub merged, and say how it went.
@@ -234,7 +235,7 @@ func (m *MergeRunner) report(rep MergeReport) {
 		cancel()
 		if err == nil || errors.Is(err, ErrReportRefused) || time.Now().After(deadline) {
 			if err != nil {
-				log.Printf("[git] merge %s: the hub did not take the verdict: %v", logLine(rep.N), err)
+				log.Printf("[git] merge %s: the hub did not take the verdict: %v", text.LogLine(rep.N), err)
 			}
 			return
 		}
@@ -283,7 +284,7 @@ func (m *MergeRunner) Run(ctx context.Context, j MergeJob) MergeReport {
 	}
 	defer func() { _, _ = gitIn(context.Background(), gitexec.DeleteRef{Ref: ref}) }()
 	if got, err := gitIn(ctx, gitexec.RevParseVerify{Rev: ref + "^{commit}", Quiet: true}); err != nil || strings.TrimSpace(got) != j.Candidate {
-		return cannot("the hub's candidate for run %d is not %s", j.N, short(j.Candidate))
+		return cannot("the hub's candidate for run %d is not %s", j.N, text.Shorten(j.Candidate, 12))
 	}
 	if _, err := gitIn(ctx, gitexec.CheckoutDetach{Quiet: true, Force: true, Commit: j.Candidate}); err != nil {
 		return cannot("could not check out the candidate in %s: %v", wt, gitWhy(err))
@@ -620,7 +621,7 @@ func (m *MergeRunner) Prune(ctx context.Context, p MergePrune) (bool, string, er
 		return false, pruneNoBranch, nil
 	}
 	if strings.TrimSpace(tip) != p.SHA {
-		return false, "the branch here is at " + short(strings.TrimSpace(tip)) + ", not the landed " + short(p.SHA), nil
+		return false, "the branch here is at " + text.Shorten(strings.TrimSpace(tip), 12) + ", not the landed " + text.Shorten(p.SHA, 12), nil
 	}
 	list, err := g.Git(ctx, clone, gitexec.WorktreeList{})
 	if err != nil {

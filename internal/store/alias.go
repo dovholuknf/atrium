@@ -8,20 +8,10 @@ import (
 	"strings"
 )
 
-// A card's alias: the short name the operator mentions it by.
+// A card's alias: the short name the operator mentions it by, accepted wherever a handle is. It is unique among live
+// cards. A card that has ended keeps its alias as a record but no longer holds it.
 //
-// Handles are made up by the board, `dotfiles-41800` or
-// `sa84-merger-owns-claude-main-workers-rep`, and nobody types those. An alias
-// is what somebody would type: `@dotfiles`, `@sa89`. It is accepted wherever a
-// handle is (`atrium_say`, `atrium_peers`, `atrium tell`), and it is unique
-// among LIVE cards. A card that has ended keeps its alias as a record of what
-// it was called, but no longer holds it, so the next worker launched as `sa89`
-// can take it.
-//
-// Lowercase, a letter or digit first, then letters, digits, `.`, `_` or `-`, at
-// most 32. Short enough to type, and nothing that reads as a path, a flag, or
-// a card id. A leading `@` is accepted and dropped, since that is how it is
-// written in a sentence.
+// Lowercase, a letter or digit first, then letters, digits, `.`, `_` or `-`, at most 32. A leading `@` is dropped.
 
 // MaxAliasLen is the longest alias a card may carry.
 const MaxAliasLen = 32
@@ -98,11 +88,9 @@ func (s *Store) setAlias(id, alias string, spare bool) error {
 	if isReserved(alias) {
 		return ErrReservedName
 	}
-	// A refusal is an answer, not a storage failure, so it is carried out of
-	// `guard` in this variable. Returned through it, guard would halt the
-	// store over somebody picking a name already in use.
-	// Qualified BEFORE the transaction: it reads a setting, and the store has one
-	// connection, which the transaction would be holding.
+	// A refusal is carried out in this variable, because an error returned through guard halts the store.
+	// The handle is qualified before the transaction: that reads a setting, and the transaction holds the store's one
+	// connection.
 	handle := s.Qualify(alias)
 	var taken *AliasTakenError
 	err := s.guard(func() error {
@@ -157,11 +145,8 @@ func (s *Store) setAlias(id, alias string, spare bool) error {
 
 // GetByAlias returns the card an alias means. A leading `@` is accepted.
 //
-// RESOLVING IS NOT HOLDING. A `done` card no longer holds its alias, so a new
-// worker can take it, but a worker that reported done still sits at its prompt
-// waiting to be sent back or exited, and the operator still calls it by that
-// name. So a done card that is not archived answers to it, behind any live card
-// with the same alias. A dead or archived card never does.
+// A `done` card no longer holds its alias but may still sit at its prompt. So it answers, behind any live card with the
+// same alias, until it is archived. A dead or archived card never does.
 func (s *Store) GetByAlias(alias string) (*Task, error) {
 	alias = NormalizeAlias(alias)
 	if alias == "" {
@@ -169,11 +154,7 @@ func (s *Store) GetByAlias(alias string) (*Task, error) {
 	}
 	var t *Task
 	err := s.guard(func() error {
-		// One query, live first, then newest. A `SetAlias` keeps two live cards
-		// from holding one, but a card that ended can be reopened after another
-		// took its alias, and then the one launched most recently is the one
-		// being meant. A done fallback lookup would be two round trips for the
-		// same ordering.
+		// Live first, then newest: a reopened card can share its alias with the card that took it.
 		got, err := s.getBy(`alias = ? AND status != '`+StatusDead+`' AND archived_at = '' `+
 			`ORDER BY (status = '`+StatusDone+`'), created_at DESC`, alias)
 		if err != nil {
@@ -185,19 +166,12 @@ func (s *Store) GetByAlias(alias string) (*Task, error) {
 	return t, err
 }
 
-// DefaultAlias is the alias a card starts with, read off its title's prefix:
-// the first word, ending at a colon. Two shapes give one:
+// DefaultAlias is the alias a card starts with, read off its title's prefix: the first word, ending at a colon. Two
+// shapes give one:
 //
-//   - A prefix with a digit, `sa89` from `sa89: typing gate`: a worker's
-//     number (item 35).
-//   - A prefix that is a name, `saorch` from `saorch: merger, owns ...`: what a
-//     resident session was called when it was named (backlog-2 item 47). This
-//     one needs a space after the colon, so a board-made title such as
-//     `main:dotfiles`, a branch and a folder, does not become `@main`. It must
-//     also not be a word a title opens with to say what KIND of work it is
-//     (`fix: ...`, `docs: ...`), which names nobody.
-//
-// A title that is just a sentence gives none.
+//   - A prefix with a digit: `sa89` from `sa89: typing gate`.
+//   - A prefix that is a name: `saorch` from `saorch: merger, owns ...`. It needs a space after the colon, so
+//     `main:dotfiles` gives none, and it must not be a word for the kind of work (`fix: ...`, `docs: ...`).
 func DefaultAlias(title string) string {
 	title = strings.TrimSpace(title)
 	i := strings.IndexAny(title, ": \t")
@@ -228,12 +202,8 @@ var workKinds = map[string]bool{
 	"style": true, "revert": true, "release": true, "main": true, "master": true,
 }
 
-// GiveDefaultAlias gives card id the alias its title makes, when it has none
-// yet. See DefaultAlias. A default another live card holds is not taken, and
-// why is written to the card's `alias_note`, so the card can say so rather
-// than just wearing nothing. Returns the alias given, or "".
-//
-// A clash is not an error here: a card starting without its default is fine.
+// GiveDefaultAlias gives card id the alias its title makes, when it has none yet. See DefaultAlias. A default another
+// live card holds is not taken, and the reason is written to the card's `alias_note`. Returns the alias given, or "".
 func (s *Store) GiveDefaultAlias(id, title string) (string, error) {
 	a := DefaultAlias(title)
 	if a == "" {
@@ -291,14 +261,11 @@ func BranchAlias(branch string) string {
 	return a
 }
 
-// GiveDefaultAliasFor is GiveDefaultAlias for a card that is new to the board: the
-// title's prefix when it has one, and otherwise the alias its git branch makes.
-// See BranchAlias.
+// GiveDefaultAliasFor is GiveDefaultAlias for a card that is new to the board: the title's prefix when it has one, and
+// otherwise the alias its git branch makes. See BranchAlias.
 //
-// The title wins, and a title default another card holds is not replaced by the
-// branch. A branch default another live card holds, or that is somebody's
-// handle, takes `-2`, `-3` and so on instead, since a branch name carries no
-// intent about the handle. A card that already has an alias keeps it.
+// A title default another card holds is not replaced by the branch. A branch default that is taken gets `-2`, `-3` and
+// so on. A card that already has an alias keeps it.
 func (s *Store) GiveDefaultAliasFor(id, title, branch string) (string, error) {
 	if DefaultAlias(title) != "" {
 		return s.GiveDefaultAlias(id, title)

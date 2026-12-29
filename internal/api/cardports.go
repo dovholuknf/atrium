@@ -20,20 +20,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A CARD'S PROCESSES AND PORTS, AS INVENTORY. Item
-// r-card-procs-ports. The process registry (a process atrium runs in a pty) is its own item: this is the half that
-// lets a card own what its agent started, so closing the card stops it.
-//
-//	POST /v1/tasks/{id}/ports {count}       free ports from the room's card range, recorded on the card
-//	POST /v1/tasks/{id}/own   {kind, ref}   record a proc (a pid), a dir or a port the card's agent made
-//
-// A PORT IS HANDED OUT ONCE. It is in the room's card range, outside every range Windows reserved, held by no live
-// row of any card here, and a loopback bind on it succeeds. The range is the setting ports.card_range, else a block
-// of 200 picked from the room's name, so two rooms on one machine land in different blocks. Previews keep
-// 50000-50999, so no block is there.
-//
-// A PROC IS A PID AND ITS START TIME, read when it is recorded. Close stops the tree only while the start time still
-// matches, so a pid the system gave to something else is never stopped. The sweep marks one gone or recycled freed.
+// A card's processes and ports, as inventory, so closing the card stops what its agent started. A port comes from the
+// room's card range (ports.card_range, else 200 picked from the room's name). A proc is a pid and its start time, so a
+// recycled pid is never stopped.
 
 // SettingCardPorts is the room's card port range, "lo-hi".
 const SettingCardPorts = "ports.card_range"

@@ -1,23 +1,5 @@
-// ── atrium is down, and nobody said it would be ──────────
-//
-// The event stream dropped with no restart announced, and atrium stopped
-// answering: it was stopped, or it crashed. Without this the board sat there
-// looking live with a small `reconnecting` in the header, and every click went
-// nowhere.
-//
-//   - five seconds after the stream drops, if atrium does not answer, a cover
-//     says so and counts how long it has been down
-//   - it asks again every two seconds, and the stream retries on its own
-//   - once atrium answers, it waits for the board to catch up the way the
-//     restart cover does, then comes down
-//
-// A PLANNED RESTART IS NOT THIS. The restart cover owns everything from the
-// countdown to the new hub, so this never shows while the countdown or the
-// restart cover is up. See js/hubrestart.js.
-//
-// A reload or a fresh visit while atrium is down never reaches this file: the
-// browser has no page to run it in. The service worker serves `down.html` for
-// that, which wears the same card. See sw.js.
+// Atrium is down, and nobody said it would be. Five seconds after the stream drops with no restart announced, and
+// atrium not answering, a cover says so and counts. It asks again every two seconds, and goes when atrium is back.
 
 // How long the stream may be down before the cover goes up. A stream that
 // blips and comes straight back is not atrium being down.
@@ -137,11 +119,8 @@ function onBoardStreamUp() {
   downKeepSkin();
 }
 
-// THE OFFLINE PAGE WEARS THE SKIN. It is served by the service worker with
-// atrium gone, so it cannot ask for the skin and cannot load the stylesheets.
-// The board writes the palette it is wearing down here instead, and the page
-// reads it back. Done on every stream open, which is often enough to follow a
-// skin change, and when the page goes.
+// The offline page wears the skin. The service worker serves it with atrium gone, so the board writes the palette down
+// here, on every stream open and when the page goes.
 function downKeepSkin() {
   try {
     const cs = getComputedStyle(document.documentElement);

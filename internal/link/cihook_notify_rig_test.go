@@ -20,7 +20,7 @@ func TestANoticeBecomesAGrowlerOnTheBoard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	for _, r := range []string{"room-e", "room-a"} {
 		if _, err := st.Add(r, hubstore.TransportDirect); err != nil {
 			t.Fatal(err)

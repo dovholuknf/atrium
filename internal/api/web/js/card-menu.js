@@ -1,13 +1,8 @@
-// ── card action menu ────────────────────────────────────
-// Right click a card. Each entry previously cost opening the detail dialog,
-// reading it, and closing it again.
+// The card's right-click menu.
 const cardMenuEl = document.getElementById("cardmenu");
 
-// Why a paused card cannot be started again, or "" when it can.
-//
-// Both answers come off the card itself: `resume_id` is the session's own id
-// for its conversation, and `runner` is which harness to start. Neither needs
-// asking the daemon.
+// Why a paused card cannot be started again, or "" when it can. Both answers come off the card: `resume_id` and
+// `runner`.
 function cannotResume(t) {
   const basic = cannotResumeCard(t);
   if (basic) return basic;
@@ -25,9 +20,8 @@ function cannotResume(t) {
 // and nothing already running it.
 const canResume = (t) => !!t.resume_id && !t.supervised;
 
-// A card launched lean starts lean again on every resume and restart, because
-// the tag is on the card. See internal/daemon/lean.go. Each place that starts
-// one says so and offers the full setup instead (backlog-2 item 64).
+// A card launched lean starts lean again on every resume and restart, because the tag is on the card. See
+// internal/daemon/lean.go. Each place that starts one says so and offers the full setup.
 const LEAN_TAG = "atrium:lean";
 const isLeanCard = (t) => (t.tags || []).some(x => x === LEAN_TAG);
 
@@ -56,45 +50,13 @@ function resumeEntries(id, t) {
   return out;
 }
 
-// A session that has only just come up, as opposed to one that finished a turn.
-//
-// Both land in the same column and the column is right about both: each is
-// sitting at its prompt waiting for you. What differs is what it has already
-// done, and saying "finished its turn" about a session launched ten seconds
-// ago claims work that never happened.
-//
-// The daemon decides this, not a stopwatch here. Elapsed time cannot tell a
-// session that came up and has been ignored for an hour from one that worked
-// for an hour and then stopped.
+// A session that has only just come up, as opposed to one that finished a turn. Both are in the same column.
 const justStarted = (t) => t.waiting_reason === "started";
 
-// A session that put a QUESTION to you, as opposed to one that ran out of
-// things to do.
-//
-// This is the distinction the board could not make: everything landed in
-// `ready` and read the same, whether somebody was blocked on your answer or an
-// agent had simply finished.
-//
-// TWO SOURCES, and the card asked if either says so, because they know
-// different halves of it:
-//
-//   - `waiting_reason` is INFERRED. Asking is a tool call, so the permission
-//     hook sees it by name before the turn ends. It knows that a question was
-//     asked and never what it was.
-//   - `ask` is WRITTEN, by the session itself with `atrium ask`. It carries
-//     the question.
-//
-// In the data rather than in the stylesheet, because everything else that
-// wants the difference reads it from here: the sort that ranks a question
-// above a card that merely stopped, and the alert that names what it is
-// interrupting you for.
+// A session that put a question to you, as opposed to one that ran out of things to do.
 const wasAsked = (t) => t.waiting_reason === "asked" || (!!t.ask && !t.ask_peer);
 
-// The question went to another SESSION rather than to you.
-//
-// Still stopped, still counted, still on the board. What changes is who owes
-// it an answer, which decides whether it is yours to act on and is the whole
-// reason the peer's name is stored beside the question.
+// The question went to another session and not to you. Still stopped and still counted, but not yours to answer.
 const askedAPeer = (t) => !!t.ask && !!t.ask_peer;
 
 // How far up a list of waiting cards a question puts one. Lower sorts first.
@@ -108,15 +70,8 @@ function readyBecause(t) {
     : "finished its turn and wants your next instruction";
 }
 
-// Takes a card back, and puts it where the truth is.
-//
-// Resuming does two things: it lifts the standing block on the card's
-// requests, and it starts the runner. When the second cannot happen there is
-// no process, so `running` would be a card describing something that is not
-// there. It goes to `finished` instead, which is what it is, and can be
-// launched fresh or forgotten from there.
-//
-// Keyed with resume and launch, because it starts the runner too.
+// Takes a card back. Resuming lifts the block on the card's requests and starts the runner. When the runner cannot
+// start, the card must not say `running`.
 function resumePausedCard(id) {
   return oneAtATime("launch:" + bareId(id), async () => {
     await patchTask(id, { status: "running" });
@@ -124,41 +79,14 @@ function resumePausedCard(id) {
   });
 }
 
-// Starts a finished card's runner again, onto the same card.
-//
-// The launch form rather than a silent relaunch, because resuming asks the same
-// questions launching does: which runner, in which directory. It arrives
-// pre-filled from the card and with the resume box already ticked.
-// `pick` is the conversation to resume, when the caller already knows it.
-// Anything else, including empty, means ask. `the last conversation` passes the
-// card's own resume id and never sees the modal; `choose...` passes nothing.
-// `full` starts a lean card with the operator's whole setup.
+// Starts a finished card's runner again, onto the same card, through the launch form filled in from the card.
 function resumeCard(id, t, where, pick, full) {
   const why = cannotResume(t);
   if (why) { toast("cannot resume", why); return; }
   return resumeNow(id, t, where, pick, full);
 }
 
-// Resuming, without asking anything.
-//
-// The launch form used to open pre-filled, which meant every resume was a
-// dialog whose every field was already correct and whose only useful control
-// was the button at the bottom. Resuming is not a decision: the runner, the
-// directory and the conversation all come off the card, and `cannotResume`
-// has already established that all three are known.
-//
-// The form is still there for starting something, where those three ARE the
-// decision.
-// Which conversation, when a directory has more than one.
-//
-// A card carries the last session atrium saw on it, and that is the right
-// default and not the whole truth: a directory accumulates conversations, and
-// the one worth picking up is often not the most recent. `claude --resume`
-// asks in a terminal; this asks here.
-//
-// ONE conversation is not a question, and asking it would be the same dialog
-// with the same single answer every time. Zero is not a question either: the
-// card's own resume id is all there is, and it is what resume already used.
+// Resumes without asking anything, because the card already holds every answer.
 async function pickSession(id, t) {
   let list = [];
   try {
@@ -188,17 +116,7 @@ async function pickSession(id, t) {
   return String(pick).trim();
 }
 
-// Throwing a conversation away.
-//
-// A directory collects them, and most are two exchanges and an `/exit`. They
-// cost nothing but they make the list above hard to read, which is the only
-// reason this exists.
-//
-// The transcript is the conversation: deleting the file is the whole
-// operation, and nothing atrium holds refers to it except a card's resume id.
-// A card pointing at one that has gone falls back to starting fresh, which is
-// what it did before the conversation existed.
-// One at a time: see oneAtATime in js/core.js.
+// Deletes one conversation: its transcript, which is Claude Code's file.
 function forgetSessions(id, t) { return oneAtATime("forget:" + id, () => forgetSessionsNow(id, t)); }
 
 async function forgetSessionsNow(id, t) {
@@ -241,20 +159,8 @@ async function forgetSessionsNow(id, t) {
   toast("forgotten", (gone && gone.title) || pick);
 }
 
-// A RESUME IS NOT OVER WHEN THE LAUNCH ANSWERS.
-//
-// `/v1/launch` returns when the runner is started, and the terminal has nothing
-// to show for several seconds after that on a big conversation. The card said
-// nothing in between, which read as a click that did nothing, and the answer to
-// that is a second click. So a resume is `opening` from the click until the
-// terminal's first output, and the card and the pane both say so.
-//
-// Keyed by bare id, because a room flip respells the id and it is the same card.
-//   opening   launching or waiting for output. A second resume only points here.
-//   slow      nothing after RESUME_BOUND_MS, or the launch failed. Says why, and
-//             a resume is allowed again, since the first one may be dead.
-// The state, the wording and the bound are in js/resume-opening.js, shared with the phone page. This is how the board
-// paints it, on the card, the row and the pane.
+// A resume is not over when the launch answers, because a big conversation takes several seconds to show anything. The
+// card says so until then.
 window.addEventListener("resume-opening", e => openingPaint(e.detail.id));
 
 // The chip on the card or row. In the template, so a redraw keeps it.
@@ -316,13 +222,8 @@ function resumeNow(id, t, where, pick, full, fail) {
 }
 
 async function resumeStart(id, t, where, pick, full, fail) {
-  // Which conversation, when the directory has more than one. Returns the
-  // card's own resume id without asking when there is nothing to choose
-  // between, and null when the choice was cancelled.
-  //
-  // Skipped entirely when the caller already knows, which is the common case:
-  // `the last conversation` is the card's own recorded id and there is nothing
-  // to choose. The modal is what `choose...` is for.
+  // Which conversation, when the directory has more than one. Returns the card's own resume id when there is nothing to
+  // choose between, and null when cancelled. Skipped when the caller already knows.
   const resume = pick ? pick : await pickSession(id, t);
   if (resume === null) return;
 
@@ -343,14 +244,7 @@ async function resumeStart(id, t, where, pick, full, fail) {
   try {
     task = await start(resume);
   } catch (e) {
-    // A REFUSED RESUME IS A FORK, NOT A DEAD END.
-    //
-    // This said "could not resume it" over a sentence that named both ways out
-    // and offered neither, under a single `ok`. The daemon knows which card is
-    // holding the conversation, because it looked it up to refuse, so both
-    // remedies are a button rather than an instruction to go and do something
-    // elsewhere. `ok` was the wrong word for it too: it meant "I accept that
-    // nothing happened".
+    // A refused resume offers the ways out: the daemon knows which card is holding the conversation.
     const busy = e.body && e.body.kind === "resume-busy" ? e.body : null;
     if (!busy && fail) { openingEnd(id); fail(e.message); return; }
     if (!busy) {
@@ -371,9 +265,7 @@ async function resumeStart(id, t, where, pick, full, fail) {
     });
     if (pick === "attach") { openingEnd(id); attachTask(busy.holder_id); return; }
     if (pick !== "fresh") { openingEnd(id); return; }
-    // The guard allows this explicitly: two runners in one directory with
-    // separate transcripts is a real thing to want. So it was already the
-    // permitted alternative the prose was describing.
+    // The guard allows two runners in one directory with separate transcripts.
     try {
       task = await start("");
     } catch (e2) {
@@ -393,18 +285,8 @@ async function resumeStart(id, t, where, pick, full, fail) {
   openingPaint(id);
 }
 
-// Whether a terminal window can be opened on the desktop, and the command that
-// would do it.
-//
-// A MACHINE SETTING, so it comes off `/v1/settings` rather than off the card:
-// every card in the same daemon gets the same answer. Empty means the operator
-// has not configured one, and the entry is absent rather than dimmed, because
-// there is nothing on a card that could fix it.
-//
-// A failure to read it reads as empty, which is also the right answer for the
-// one caller that fails: a guest holding a lent session is refused
-// `/v1/settings` outright, and a guest must not be offered a terminal on
-// somebody else's desktop.
+// Whether a terminal window can be opened on the desktop, and the command for it. A machine setting, so it comes off
+// `/v1/settings`. Empty means none is configured.
 async function machineTerminal() {
   try {
     return ((await api("/v1/settings")).terminal_command || "").trim();
@@ -413,12 +295,7 @@ async function machineTerminal() {
   }
 }
 
-// The board view the hub serves for this card's worktree, or null.
-//
-// A worker editing the board gets its own copy of it at `<name>.localhost`, with
-// the same API and data, so its change can be tried without touching the board
-// everybody else is on. Read when the menu
-// opens, and empty on a room's own board, which has no `/_hub/views`.
+// The board view the hub serves for this card's worktree at `<name>.localhost`, or null.
 async function cardBoardView(t) {
   if (!t.worktree) return null;
   const norm = p => String(p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
@@ -432,15 +309,8 @@ async function cardBoardView(t) {
   }
 }
 
-// Opens this card's directory in a terminal window, ON THE MACHINE THE SESSION
-// RUNS ON.
-//
-// The same correction the file open needs and more load-bearing here: this does
-// not open a terminal on the machine holding the browser. The daemon runs the
-// command, so the window appears wherever the daemon is, which is where the
-// files are. A terminal is exactly the thing somebody on a laptop reading a
-// board over a share would expect to get locally, so the toast says which
-// machine it went to.
+// Opens this card's directory in a terminal window on the machine the session runs on, which may not be the one holding
+// the browser.
 async function openDesktopTerminal(id) {
   try {
     await api(`/v1/tasks/${id}/open-terminal`, { method: "POST" });
@@ -464,48 +334,12 @@ function resumePausedItem(id, t) {
   };
 }
 
-// The flyout under "new agent here": one row per runner, each of which starts
-// that runner in this card's directory on the click.
-//
-// NO DIALOG, WHICH IS THE POINT. Putting a second agent beside the first is a
-// two-part question, which runner and which directory, and the directory is
-// already answered by the card the menu is open on. Everything the launch form
-// asks beyond that is optional, so asking it made the common case a form.
-//
-// ONE FLAT LIST, IN THE RUNNERS TAB'S OWN ORDER. It was grouped, with the
-// card's own runner held back under a heading, on the reasoning that two of
-// one agent in a directory is usually a mis-click. Three headings over five
-// rows is a menu explaining itself, and the rows already say which runner is
-// which. The operator reads the names, not the argument about them.
-//
-// A runner whose command is not on this machine is left out rather than dimmed.
-// `found` is empty when nothing answered on PATH, and a row that can only fail
-// is worse than no row, since the only fix is in the runners tab.
-//
-// A SHELL IS NOT AN AGENT and is not offered here. Every card already has
-// `open a shell here` two rows up, which opens one on the card rather than
-// making a second card to hold it. A shell on this list would be the same
-// thing again with a worse outcome.
-//
-// The full form is the last row, for the launch that does have a first
-// instruction or a model to name. Nothing is lost, it is just no longer the
-// only way through.
+// The flyout under "new agent here": one row per runner, each of which starts that runner in this card's directory on
+// the click.
 function newAgentSub(id, t) {
-  // A session already here means a new card in the same directory. Nothing
-  // here means this card takes the runner, which is what makes a card with a
-  // worktree and a finished session worth reopening rather than replacing.
+  // A session already here means a new card in the same directory. Nothing here means this card takes the runner.
   const onto = t.supervised ? null : id;
-  // THE RUNNERS ON THIS CARD'S MACHINE, AND NO OTHERS.
-  //
-  // `allHarnesses` is merged across every attached room when the board is
-  // looking at all of them, so a hub with two rooms listed `claude code`
-  // twice, identically, and picking either was a coin toss. It is not even an
-  // ambiguous question: this starts a runner in THIS CARD'S DIRECTORY, which
-  // is on this card's machine, so the only runners that could possibly do it
-  // are that machine's.
-  //
-  // `t.room` is empty on a plain daemon and on a board scoped to one room,
-  // where every row is from the same place and this filter passes everything.
+  // Only the runners on this card's machine, because `allHarnesses` is merged across every attached room.
   const mine = (allHarnesses || []).filter(h => (h.room || "") === (t.room || ""));
   const runnable = mine.filter(h => h.enabled && h.found && !isShellRunner(h));
 
@@ -513,14 +347,10 @@ function newAgentSub(id, t) {
     label: h.label || h.id,
     act: () => launchRunnerHere(h.id, t.worktree, onto, t.room)
   }));
-  // WHICH MACHINE THESE ARE ON, said once above them, and only when there is
-  // more than one machine to confuse them with. Without it the list is right
-  // and looks arbitrary: two rooms with the same runners drew the same names
-  // and nothing said why one set was missing.
+  // Which machine these are on, only when there is more than one.
   if (t.room) sub.unshift({ quiet: "on " + t.room });
-  // Only when there is nothing to run, which means no runner on that machine
-  // has a command that resolves. The form is still offered below it, because
-  // the form is where a runner gets pointed at something that does.
+  // Only when no runner on that machine has a command that resolves. The form is still offered, because a runner is
+  // configured there.
   if (!sub.length) {
     sub.push({ quiet: t.room
       ? `no runner on ${t.room} is ready`
@@ -533,27 +363,16 @@ function newAgentSub(id, t) {
   return sub;
 }
 
-// Whether a harness row is a bare shell rather than an agent.
-//
-// BY ITS COMMAND, not by its id. `shell` is what atrium seeds the row as and
-// an operator may have renamed it, added a second one, or pointed a row called
-// something else at `pwsh`. The command is the thing that decides what starts.
+// Whether a harness row is a bare shell. By its command and not its id, because an operator may rename the row or add
+// another.
 function isShellRunner(h) {
   const cmd = (h.cmd || "").toLowerCase();
   return h.id === "shell" ||
     ["pwsh", "powershell", "cmd", "bash", "sh", "zsh", "fish"].includes(cmd);
 }
 
-// File this card into one of the operator's `custom` groups. Only shown
-// when custom mode is on AND there is a group to file it into: an entry
-// with an empty flyout is a menu describing itself.
-//
-// A group is a TAG under the hood, so filing means adding the tag and
-// unfiling means removing it. The write is the same shape as any other tag
-// edit, which is why the toggle reads from `t.tags` and patches the whole
-// set.
-// Both menus say "add to group". `terms` also gets "create group...", and the board's menu names the group it takes
-// the card out of when there is only one.
+// Files this card into one of the operator's `custom` groups. Only shown when custom mode is on and there is a group to
+// file it into. A group is a tag.
 function groupItem(id, t, terms) {
   if (typeof groupingPrefs !== "function") return null;
   const p = groupingPrefs();
@@ -605,10 +424,8 @@ async function createGroupFor(id, t) {
   refresh();
 }
 
-// Take this card OUT of a group, said as its own entry. `add to group` already
-// unfiles by pressing a ticked group a second time, and nobody reads a tick in
-// a flyout called "add to" as the way out, so the way out had no name. One group
-// is one entry. Several open a flyout of just the ones the card is in.
+// Takes this card out of a group. Its own entry, because pressing a ticked group in `add to group` is not an obvious
+// way out.
 function outOfGroupItem(id, t, terms) {
   if (typeof groupingPrefs !== "function") return null;
   const p = groupingPrefs();
@@ -629,29 +446,7 @@ function outOfGroupItem(id, t, terms) {
 }
 
 async function cardMenu(e, id) {
-  // WITH TEXT SELECTED, THIS MENU STANDS ASIDE. Both buttons.
-  //
-  // Left click opens nothing, because a click is how a sweep across a card
-  // ends and a menu over the top of the thing you just highlighted is the drag
-  // bug arriving by another route.
-  //
-  // Right click opens NOTHING OF ATRIUM'S, which is the point: returning
-  // before `preventDefault` lets the browser's own menu through, and that is
-  // the one with Copy on it. A card menu that has no copy entry of its own,
-  // covering a selection, is the board taking the clipboard away at the exact
-  // moment somebody reached for it.
-  //
-  // So a card is two things depending on whether anything is highlighted: with
-  // nothing selected it is a control, and both buttons open this. With
-  // something selected it is text, and both buttons belong to the browser. One
-  // click on empty space collapses the selection and it is a control again.
-  //
-  // Both surfaces, because the stack draws the same card as a row and opens
-  // the same menu from it, and a title or a path is as worth copying there.
-  //
-  // Scoped to the card under the pointer rather than to the page. A selection
-  // left lying in a terminal or a dialog must not stop a card three columns
-  // away from opening, which is what testing the whole document would do.
+  // With text selected this menu stands aside, on both buttons, so a sweep across a card can be copied.
   if (selectionTouches(e.target.closest(".card, .stackrow"))) return;
   e.preventDefault();
   e.stopPropagation();
@@ -659,17 +454,7 @@ async function cardMenu(e, id) {
   // because the board may redraw it while the menu is being built.
   const anchor = e.target.closest(".card, .stackrow");
 
-  // A CARD ON A MACHINE THAT IS NOT ANSWERING OPENS NO MENU.
-  //
-  // Every entry on it would be refused by the hub, correctly and with a good
-  // sentence, but a menu of eleven things that all fail is worse than being
-  // told once. There is no read-only version of it either: the menu's first
-  // act is to fetch the card, and what would answer is the cache, which is
-  // what the board is already showing.
-  //
-  // No queueing behind it and no "we will do this when it comes back". A queue
-  // of intentions against a machine nobody has heard from is a second source of
-  // truth, and reconciling it is the part that goes wrong.
+  // A card on a machine that is not answering opens no menu, because the hub would refuse every entry. It says so once.
   const known = (typeof lastTasks !== "undefined" ? lastTasks : []).find(x => x.id === id);
   if (known && known.offline) {
     tellUser("that machine is not answering",
@@ -679,37 +464,21 @@ async function cardMenu(e, id) {
         when the room is back, and nothing is queued up in the meantime.</p>`);
     return;
   }
-  // The card, and whether this machine has a terminal command. Together rather
-  // than one after the other: the menu is drawn on a click and the settings
-  // read is not worth a second beat of waiting.
+  // The card, and whether this machine has a terminal command, read together so the menu opens once.
   const [t, termCmd] = await Promise.all([
     api(`/v1/tasks/${id}`),
     machineTerminal()
   ]);
   const view = await cardBoardView(t);
-  // Once, and then held. The menu is drawn on a click and a round trip here
-  // would open it a beat late every time. The runners are the same bargain:
-  // "new agent here" lists them, and a menu that opened without them would
-  // show an empty flyout on the first right click of a session.
+  // Read once and held, because the menu is drawn on a click and must not wait for a round trip.
   if (!allActions.length) await loadActions();
   await loadHarnesses();
 
-  // A card that is finished has nothing to terminate, and offering it produced
-  // a dialog that failed and changed nothing. Auto mode and pausing are the
-  // same: they answer future requests from a session that will not make any.
-  // A runner that outlived a done report is not finished.
+  // A finished card has nothing to terminate, pause or put in auto mode, unless its runner outlived it.
   const over = ["done", "dead", "paused"].includes(t.status) && !t.supervised;
 
-  // A card is a place as much as a session: it carries a worktree, and that
-  // outlives whatever ran in it. So the menu is ordered by what you came to
-  // do. Look at it, get to its terminal, run something in its directory, then
-  // change what it is.
-  // Auto mode as it actually behaves, not as this card is configured.
-  //
-  // The board-wide switch and the per-card one both end in approve, so a card
-  // reading `off` while the header said APPROVING EVERYTHING was the menu
-  // describing a field rather than an outcome. The click still toggles this
-  // card's own setting, which is the only one it owns.
+  // Ordered by what you came to do: look at it, get to its terminal, run something in its directory, then change what
+  // it is.
   const autoOn = !!t.auto_approve || !!globalAuto;
 
   const items = [
@@ -726,29 +495,11 @@ async function cardMenu(e, id) {
     },
     { label: "copy id", act: () => { if (navigator.clipboard) navigator.clipboard.writeText(id).catch(() => {}); toast(id, "id copied"); } },
     { sep: true },
-    // Offered only when there is one to close. `exit` in the shell does the
-    // same thing, and this is for the case where it is open on a card you are
-    // not looking at: a shell holds a process and a working directory, and the
-    // idle sweep will not get to it for half an hour.
+    // Offered only when a shell is open. It holds a process and a working directory until the idle sweep.
     t.shell ? { label: "close its shell", act: () => closeShellFor(id) } : null,
     { sep: true },
-    // Running something in this card's directory, which is the answer to
-    // "adopt": a session atrium started in a terminal cannot be taken over,
-    // because a pty cannot be adopted and `docs/terminal/supervision-design.md` records
-    // that there is no reattach on Windows. What CAN happen is a new runner,
-    // owned by atrium, in the same place and onto the same card.
-    //
-    // Both entries need a directory and nothing else, so they are offered on
-    // every card that has one, whatever state it is in. A card with a worktree
-    // and no session is exactly the case this is for.
-    // Starting something in this card's directory.
-    //
-    // The wording changes when one is already running, because so does the
-    // consequence. With nothing there this puts a runner on THIS card. With a
-    // session already going it cannot, so it opens a second card in the same
-    // directory: a different conversation, the same files, two agents editing
-    // them. That is occasionally what you want and never what you want by
-    // accident, so the label says NEW and the tip says the rest.
+    // Runs something in this card's directory. A session started outside atrium cannot be taken over, because a pty
+    // cannot be adopted. See `docs/terminal/supervision-design.md`.
     t.worktree ? {
       label: "new agent here",
       help: t.supervised
@@ -759,24 +510,7 @@ async function cardMenu(e, id) {
           "conversation, not the old one.",
       sub: newAgentSub(id, t)
     } : null,
-    // Only when it can. An entry that says "cannot resume" underneath itself
-    // is a menu explaining why it is there, which is a question it raised.
-    // In practice this is a card whose session is over and whose directory is
-    // still on disk, which is the case worth having.
-    // WHERE IS NOT ASKED, AND WHICH IS ONLY ASKED WHEN YOU WANT IT.
-    //
-    // This used to be `resume the conversation here` over the same `in
-    // terminals` / `in its own window` pair that attach uses, and then a modal
-    // asking which conversation whenever the directory held more than one. Two
-    // questions, neither of which the operator opened the menu to answer.
-    //
-    // Placement comes off `lastPlace`, which records where the card was last
-    // actually opened. Popping out and putting back are one click each, and
-    // that is the right moment to decide it: the card is in front of you.
-    //
-    // `the last conversation` is the common case and costs nothing now.
-    // `choose...` is the same modal as before, unchanged, for when the common
-    // case is wrong.
+    // Only when it can resume: the session is over and its directory is still on disk.
     t.worktree && canResume(t) && !cannotResume(t) ? {
       // A parked or paused card has a plain resume of its own further down, and no two rows in a menu share a label.
       label: t.parked_at || t.status === "paused" ? "resume another conversation" : "resume",
@@ -791,22 +525,15 @@ async function cardMenu(e, id) {
         "an exit. Deleting one only removes the transcript.",
       act: () => forgetSessions(id, t)
     } : null,
-    // Reading one later is the other half of collecting them, and the reduced
-    // shape is the reason: the transcript as written is not something anybody
-    // reads. `saveSession` lives with the file download it works like.
+    // The reduced transcript, to read later. `saveSession` lives with the file download it works like.
     t.worktree ? {
       label: "save a conversation…",
       help: "Writes one to a file: what you and the agent said as markdown, " +
         "or the whole transcript exactly as the runner wrote it.",
       act: () => saveSession(id, t)
     } : null,
-    // A REAL TERMINAL WINDOW, on the desktop, beside the board. Not a pane:
-    // `wt.exe` makes its own window and returns at once, so atrium cannot
-    // supervise it and does not try.
-    //
-    // Offered only when the operator has configured a command, and only on a
-    // card with a directory to open. The note says which machine, because that
-    // is the part a board read over a share gets wrong.
+    // A real terminal window on the desktop. `wt.exe` returns at once, so atrium does not supervise it. Offered only
+    // when a command is configured and the card has a directory.
     t.worktree && termCmd ? {
       label: "open in a terminal window",
       help: "Runs " + termCmd + " with this card's directory. The window opens " +
@@ -826,26 +553,13 @@ async function cardMenu(e, id) {
     actionItems(t),
     shareItem(t),
     { sep: true },
-    // Where the card goes, and where it sits. These two are what dragging was,
-    // and they are here rather than in the settings dialog because a column is
-    // a bucket of attention and this menu is what you already have open when
-    // you decide a card belongs in another one.
+    // Where the card goes, and where it sits.
     moveItem(id, t),
     nudgeItems(id, t),
     groupItem(id, t),
     outOfGroupItem(id, t),
     { label: t.pinned ? "unpin" : "pin to the top", act: () => togglePin(id, !t.pinned) },
-    // A toggle, drawn as one. It reads as a state you are looking at rather
-    // than a verb you are about to perform, which matters most in the case
-    // where the answer is already yes and the menu said "stop auto mode",
-    // a phrase you have to reason backwards from to learn what is on.
-    // Not pressable while the board-wide switch is on.
-    //
-    // Every request from this card is already being approved, so setting this
-    // card's own switch changes nothing you can observe: the same requests get
-    // the same answer for a different reason. An entry that reports a state
-    // and does nothing when pressed is worse than one that says why it cannot,
-    // so it says why.
+    // A toggle, drawn as the state it is in.
     over ? null : globalAuto ? {
       label: "auto mode", on: true, limited: true,
       help: "The board-wide switch is approving everything, including this " +
@@ -862,13 +576,8 @@ async function cardMenu(e, id) {
           "and a paused card still win.",
       act: () => patchTask(id, { auto_approve: !t.auto_approve }).then(refresh)
     },
-    // Pausing stops a runner, so it needs a runner atrium owns. Shown and
-    // dimmed rather than hidden: the entry disappearing on some cards and not
-    // others is a rule you have to infer, and the reason is one line.
-    //
-    // Resuming is never dimmed, whatever the card is. A paused card refuses
-    // every request its session makes and has to be liftable wherever you find
-    // it. Only its second half, starting the runner again, can fail.
+    // Pausing stops a runner, so it needs one atrium owns. Shown and dimmed with the reason where it cannot. Resuming
+    // is never dimmed.
     t.status === "paused" ? resumePausedItem(id, t)
       : t.parked_at && !t.supervised
         ? { label: "pause",
@@ -885,18 +594,7 @@ async function cardMenu(e, id) {
                 "started. This session is running somewhere else.",
               act: () => toast("cannot pause",
                 "atrium does not own this process, so it cannot stop it") },
-    // MAY ANOTHER SESSION TYPE INTO THIS TERMINAL.
-    //
-    // On by default, because the operator's position is that the pty is
-    // shared between himself and the agents, and a switch that has to be
-    // turned on before two agents can talk is one nobody turns on. This is
-    // for the exclusions, and a card lent over a share is the one that
-    // matters: the guest holds that terminal and was handed exactly one
-    // session.
-    //
-    // Only on a card atrium owns a terminal for. Everywhere else a peer
-    // message is queued whatever this says, so offering it would be a switch
-    // that changes nothing.
+    // Whether another session may type into this terminal. On by default.
     t.supervised ? {
       label: "peers may type here", on: t.peer_typing !== false,
       help: "Another session's message goes into this terminal when nobody is " +
@@ -912,10 +610,8 @@ async function cardMenu(e, id) {
         "is probably cold, so the first turn runs on a full context.",
       act: () => resumeParked(id)
     } : null,
-    // The same conversation, a fresh process. Only where atrium owns the terminal, since it types the exit
-    // keys. Shown and dimmed elsewhere, with the reason, like pause.
-    // Left out where atrium cannot do it: a session it does not own has no terminal to type into, and a
-    // parked card has no process to exit, so restart would only do what resume does.
+    // The same conversation in a fresh process. Dimmed with the reason where atrium does not own the terminal, because
+    // it types the exit keys.
     !over && !t.parked_at && t.supervised ? {
       label: "restart",
       help: (isLeanCard(t) ? "Comes back lean. " : "") + "Types the runner's exit keys (claude: ctrl-d twice), waits for it to leave, then starts it again " +
@@ -924,11 +620,8 @@ async function cardMenu(e, id) {
         "handoff / clear context.",
       act: () => restartCard(id)
     } : null,
-    // Cycle the context: the room has it write HANDOFF.<name>.md, clears it, and tells
-    // it to read the file back. Ctrl+Alt+N in an attached terminal does the same,
-    // and this is the one that always works, because some layouts send Ctrl+Alt
-    // for AltGr. Only where atrium owns the terminal, since the room types the
-    // steps.
+    // Cycles the context: the room has it write HANDOFF.<name>.md, clears it, and tells it to read the file back.
+    // Ctrl+Alt+N does the same, but some layouts send Ctrl+Alt for AltGr.
     t.supervised && !over ? {
       label: "handoff / clear context",
       help: "Has the session commit or stash and write a HANDOFF.<name>.md, clears its context and tells it to " +
@@ -951,15 +644,7 @@ async function cardMenu(e, id) {
     // The name to mention this card by. See js/alias.js.
     typeof aliasMenuItem === "function" ? aliasMenuItem(t) : null,
     typeof parentMenuItem === "function" ? parentMenuItem(t) : null,
-    // ANSWERED IN THE TERMINAL, which atrium cannot see.
-    //
-    // Every other way a question comes off a card delivers text to the
-    // session: saying something to it, sending its note, or the session
-    // declaring its work over. None of those is available to somebody who
-    // already replied by typing, which is how anybody sitting in front of a
-    // session replies. So the question stayed open, and since nothing expires
-    // one and the board falls back to the ask field when no waiting reason is
-    // set, every later turn-end on that card announced itself as a question.
+    // Marks a question as answered in the terminal, which atrium cannot see.
     (t.asks_open || 0) ? {
       label: t.asks_open === 1 ? "dismiss the question" : `dismiss ${t.asks_open} questions`,
       help: "Says nothing to the session. Takes the outstanding questions off this card without sending it " +
@@ -968,9 +653,7 @@ async function cardMenu(e, id) {
       act: () => dismissAsks(id)
     } : null,
     { sep: true },
-    // Everything about what this card IS, in one dialog. Last, because it is
-    // the one entry you go into rather than press: the ones above are single
-    // actions and this opens a room.
+    // Everything about what this card is, in one dialog.
     { label: "settings…", act: () => openTask(id) },
     { sep: true },
     // The work on its link is over: frees the worktree, branch, refs and review it holds. See closeCardAsk in
@@ -984,12 +667,7 @@ async function cardMenu(e, id) {
     } : null,
     t.pid > 0 && !over
       ? { label: "terminate", danger: true, act: () => killById(id) } : null,
-    // Deleting the CARD. The endpoint has been there since the beginning and
-    // nothing in the page reached it, so the only way to get rid of one was to
-    // wait for the sweep or to use curl.
-    //
-    // Last, under `terminate`, and marked dangerous. It is the one entry here
-    // that destroys something rather than changing it.
+    // Deletes the card. Last, and marked dangerous.
     { label: "forget this session…", danger: true, act: () => deleteCard(id, t) }
   ];
   showMenu(e, items);

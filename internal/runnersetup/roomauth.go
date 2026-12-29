@@ -23,3 +23,49 @@ func RoomAuthEnv(home string) map[string]string {
 	}
 	return out
 }
+
+const claudeTokenName = "CLAUDE_CODE_OAUTH_TOKEN"
+
+// SetRoomAuthToken stores the claude sign-in token in the room-auth env file, or removes its line when token is
+// empty. Every other line stays as it was. The file is replaced by a rename, so a reader never sees half of it.
+func SetRoomAuthToken(home, token string) error {
+	dir := filepath.Join(home, ".atrium", "room-auth")
+	path := filepath.Join(dir, "env")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	raw, _ := os.ReadFile(path)
+	var keep []string
+	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r", ""), "\n") {
+		if k, _, _ := strings.Cut(line, "="); line != "" && k != claudeTokenName {
+			keep = append(keep, line)
+		}
+	}
+	if token != "" {
+		keep = append(keep, claudeTokenName+"="+token)
+	}
+	if len(keep) == 0 {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	tmp, err := os.CreateTemp(dir, "env.*.new")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.WriteString(strings.Join(keep, "\n") + "\n")
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o600)
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}

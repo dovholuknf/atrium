@@ -17,14 +17,10 @@ import (
 // launch dialog. A card carrying it has nobody to report back to but the board.
 const HumanLauncher = "@human"
 
-// SetLineage records who launched a card. WRITTEN ONCE: it writes only while
-// both columns are still empty, so a reopen or an resume, which runs the
-// launch again, cannot overwrite the parent with whoever pressed the button
-// the second time.
+// SetLineage records who launched a card. It writes only while both columns are empty, so a reopen or a resume cannot
+// replace the parent with whoever pressed the button.
 //
-// The handle is qualified at this boundary, exactly as `Register` qualifies a
-// wire name, so a parent is named the way `GetByWireName` will look it up.
-// `@human` is not a wire name and is stored as it is.
+// The handle is qualified here, as Register qualifies a wire name, so GetByWireName finds it. `@human` is stored as is.
 func (s *Store) SetLineage(id, handle, parentID string) error {
 	handle = strings.TrimSpace(handle)
 	parentID = strings.TrimSpace(parentID)
@@ -99,20 +95,20 @@ func (s *Store) SetLauncher(id, handle, parentID string) error {
 	if handle != "" && handle != HumanLauncher && !strings.Contains(handle, "@") {
 		handle = s.Qualify(handle)
 	}
-	return s.guard(func() error {
-		if _, err := s.db.Exec(`UPDATE task SET spawned_by = ?, spawned_by_id = ? WHERE id = ?`,
+	return s.inTx(func(tx *Tx) error {
+		if _, err := tx.Exec(`UPDATE task SET spawned_by = ?, spawned_by_id = ? WHERE id = ?`,
 			handle, strings.TrimSpace(parentID), id); err != nil {
 			return err
 		}
 		// The work item carries its own copy of the launcher, and its arbiter is
 		// who a report goes to. An arbiter that is still the launcher follows it,
 		// and one somebody handed the work to does not.
-		if _, err := s.db.Exec(`UPDATE work_item SET arbiter_id = ?, arbiter_handle = ?
+		if _, err := tx.Exec(`UPDATE work_item SET arbiter_id = ?, arbiter_handle = ?
 			WHERE task_id = ? AND (arbiter_id = launcher_id OR arbiter_id = '')`,
 			strings.TrimSpace(parentID), handle, id); err != nil {
 			return err
 		}
-		_, err := s.db.Exec(`UPDATE work_item SET launcher_id = ?, launcher_handle = ? WHERE task_id = ?`,
+		_, err := tx.Exec(`UPDATE work_item SET launcher_id = ?, launcher_handle = ? WHERE task_id = ?`,
 			strings.TrimSpace(parentID), handle, id)
 		return err
 	})
@@ -218,12 +214,8 @@ func (s *Store) SawHook(id, which string) error {
 	})
 }
 
-// RecordNotice claims one automatic notice and reports whether it is new.
-//
-// The key names the one event that created the notice (the prompt that opened
-// an unreported turn, a tool call that ran too long), so a trigger seen on
-// every tick of the watchdog and again at the next turn end sends one notice,
-// not one per sighting. See docs/runtime/a2a-reliability-design.md.
+// RecordNotice claims one automatic notice and reports whether it is new. The key names the one event that created the
+// notice, so a trigger seen on every tick sends one notice. See docs/runtime/a2a-reliability-design.md.
 func (s *Store) RecordNotice(workerID, source, key string) (bool, error) {
 	fresh := false
 	err := s.guard(func() error {
@@ -242,6 +234,14 @@ func (s *Store) RecordNotice(workerID, source, key string) (bool, error) {
 	return fresh, err
 }
 
+// ForgetNotice takes back a claim whose message was never delivered, so a later pass sends it.
+func (s *Store) ForgetNotice(workerID, source, key string) error {
+	return s.guard(func() error {
+		_, err := s.db.Exec(`DELETE FROM a2a_notice WHERE worker_id = ? AND source = ? AND key = ?`, workerID, source, key)
+		return err
+	})
+}
+
 // NoticeAt is when a notice was claimed, and false when it never was.
 func (s *Store) NoticeAt(workerID, source, key string) (time.Time, bool) {
 	var raw string
@@ -254,16 +254,6 @@ func (s *Store) NoticeAt(workerID, source, key string) (time.Time, bool) {
 	}
 	at, err := parseTS(raw)
 	return at, err == nil
-}
-
-// ForgetNotices drops a worker's claimed notices from one source, so the next
-// sighting of that event is a new notice. For an event that can end and come
-// back, like a card falling back under the context threshold.
-func (s *Store) ForgetNotices(workerID, source string) error {
-	return s.guard(func() error {
-		_, err := s.db.Exec(`DELETE FROM a2a_notice WHERE worker_id = ? AND source = ?`, workerID, source)
-		return err
-	})
 }
 
 // PromptFYI is the `kind` a `prompted` event carries for a message its sender
@@ -280,16 +270,9 @@ func (t *Task) OwesReport() bool {
 	return t.ReportedAt == nil || t.ReportedAt.Before(*t.OwedAt)
 }
 
-// promptOwes decides whether one `prompted` event makes the card owe its
-// launcher a report: a prompt or message whose sender is the launcher. The
-// opening prompt names the session that asked for the launch as its sender, so
-// a reopen by the operator is not counted. The operator, a note, an action, atrium's own wake and a message
-// from any other session do not. Decided here, where the stamp is, so a door
-// written later cannot forget it.
-//
-// A launcher's fyi does not count either: it asks for no reply ("stop, nothing
-// else to do"), so the worker owes none, and no nudge or silent-stop notice
-// follows. The door that records the prompt writes `kind: fyi` on it.
+// promptOwes decides whether one `prompted` event makes the card owe its launcher a report: a prompt or message whose
+// sender is the launcher. The operator, a note, an action, atrium's own wake and a message from any other session do
+// not count. A launcher's `kind: fyi` does not count either, because it asks for no reply.
 func promptOwes(q querier, s *Store, taskID string, payload []byte) (bool, error) {
 	var p struct {
 		FromPeer string `json:"from_peer"`
@@ -386,12 +369,10 @@ func (t *Task) PromptKey() string {
 	return t.OwedAt.UTC().Format(time.RFC3339Nano)
 }
 
-// LauncherID is the BARE id of the card on THIS room that launched `t`, or "". COMPUTED, never
-// stored: the stored `spawned_by_id` is only the fallback it ends on. Resolved the way the daemon's
-// launcherOf finds a delivery's launcher: the card's `report_to` (a handle, alias or id), then
-// `spawned_by_id`, then `spawned_by` as a wire name. Empty for an operator launch (`@human`), for a
-// session nobody launched, and for a launcher on another room (`name@room`, `room~id`), which stay
-// in spawned_by and spawned_by_id.
+// LauncherID is the bare id of the card on this room that launched `t`, or "". It is computed the way the daemon's
+// launcherOf finds a delivery's launcher: the card's `report_to` (a handle, alias or id), then `spawned_by_id`, then
+// `spawned_by` as a wire name. Empty for an operator launch (`@human`), for a session nobody launched, and for a
+// launcher on another room.
 func (s *Store) LauncherID(t *Task) string {
 	if t == nil || t.SpawnedBy == "" || t.SpawnedBy == HumanLauncher {
 		return ""
@@ -428,11 +409,9 @@ func (s *Store) LocalCard(name string) *Task {
 	return nil
 }
 
-// LauncherIDs is LauncherID for every card at once, as one SELECT resolved in memory, for the list
-// that decorates every row (a per-row LauncherID is up to five queries a card on the store's one
-// connection). Keyed by card id; a card with no launcher is absent. NIL when the read fails, which
-// a caller takes as "ask LauncherID per card", never as "nobody has a launcher". Same order and same checks as
-// LauncherID, and a test holds the two equal over one table.
+// LauncherIDs is LauncherID for every card at once, in one SELECT, because a LauncherID per row is up to five queries
+// on the store's one connection. Keyed by card id, and a card with no launcher is absent. Nil when the read fails,
+// which means "ask LauncherID per card". It keeps the order and checks of LauncherID.
 func (s *Store) LauncherIDs() map[string]string {
 	type row struct{ id, wire, alias, status, archived, by, byID, reportTo string }
 	var rows []row

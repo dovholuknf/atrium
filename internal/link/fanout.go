@@ -1,6 +1,7 @@
 package link
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -131,21 +132,29 @@ var borrowed = map[string]bool{
 // borrowing the first room's would answer for a machine nobody named. So they
 // are answered by the one room in `X-Atrium-Room`, and with several attached and
 // none named they fall through to `needsARoom`, which asks. Not being a row here
-// is what makes that true, so do not add one. See cullroute_test.go.
+// is what makes that true, so do not add one. See cullroute_integration_test.go.
 
 // firstRoom is a room to borrow an answer from, chosen the same way every time
 // so two requests in one page load cannot disagree.
+//
+// A room on the hub's own machine first, then the longest attached, and the name only breaks a tie. A room that
+// joins later never takes the borrow from one already here, whatever it is called.
 func (p *Proxy) firstRoom() string {
 	rooms := p.hub.Rooms()
-	names := make([]string, 0, len(rooms))
-	for _, r := range rooms {
-		names = append(names, r.Name)
-	}
-	if len(names) == 0 {
+	if len(rooms) == 0 {
 		return ""
 	}
-	sort.Strings(names)
-	return names[0]
+	sort.SliceStable(rooms, func(i, j int) bool {
+		a, b := rooms[i], rooms[j]
+		if a.Local != b.Local {
+			return a.Local
+		}
+		if !a.Since.Equal(b.Since) {
+			return a.Since.Before(b.Since)
+		}
+		return a.Name < b.Name
+	})
+	return rooms[0].Name
 }
 
 // aggregate answers a list endpoint from every attached room.
@@ -694,6 +703,8 @@ func (p *Proxy) hubSettings(w http.ResponseWriter, r *http.Request) bool {
 		// they are never the same request. Anything else falls through to the
 		// borrow, which asks which room it is for.
 		payload, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(payload), r.Body))
+		r.ContentLength = int64(len(payload))
 		if err != nil {
 			return false
 		}
@@ -866,6 +877,10 @@ func (p *Proxy) hubSettingsBody(r *http.Request, stock Inventory) (map[string]an
 	p.settingsService().ApplyContextLimits(body)
 	// And the default worker model and budget, the hub's the same way. See workerpolicy.go.
 	p.settingsService().ApplyWorkerPolicy(body)
+	// And the list's sort and grouping, so a phone on the hub and a desktop on a room read one. See settings/listview.go.
+	p.settingsService().ApplyListView(body)
+	// And the usage pause's switch and limits. See settings/usagepause.go.
+	p.settingsService().ApplyUsagePause(body)
 	for k, v := range p.hubDictateView(stock) {
 		body[k] = v
 	}

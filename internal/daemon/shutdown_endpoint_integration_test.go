@@ -133,7 +133,8 @@ func TestShutdownEndpointAnswersBeforeStopping(t *testing.T) {
 		t.Errorf("the answer took %s, so the caller waited out the wind-down", answered)
 	}
 	select {
-	case <-errCh:
+	case err := <-errCh:
+		noteEnd(t, err)
 	case <-time.After(20 * time.Second):
 		t.Fatal("the daemon never stopped")
 	}
@@ -172,7 +173,8 @@ func TestShutdownEndpointRequiresItsToken(t *testing.T) {
 		t.Fatalf("the right token got %s", resp.Status)
 	}
 	select {
-	case <-errCh:
+	case err := <-errCh:
+		noteEnd(t, err)
 	case <-time.After(20 * time.Second):
 		t.Fatal("the daemon never stopped")
 	}

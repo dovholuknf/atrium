@@ -34,7 +34,7 @@ func TestAReplayAfterARestartKeepsWiderHistoryOnItsOwnWidth(t *testing.T) {
 	t.Parallel()
 	d := testDaemon(t)
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "reopened-wide",
 		pty:      f,
@@ -47,10 +47,10 @@ func TestAReplayAfterARestartKeepsWiderHistoryOnItsOwnWidth(t *testing.T) {
 	for i := 1; i <= 30; i++ {
 		transcript.WriteString(conptyLine(i, 60))
 	}
-	r.buf.Write([]byte(transcript.String()))
+	_, _ = r.buf.Write([]byte(transcript.String()))
 	// The pane attached narrower, and the session repainted its screen there.
 	r.buf.SetSize(57, 10)
-	r.buf.Write([]byte("\x1b[2J\x1b[H> prompt\x1b[K\r\n"))
+	_, _ = r.buf.Write([]byte("\x1b[2J\x1b[H> prompt\x1b[K\r\n"))
 	d.sup.add(r)
 
 	got := attachAs(t, d, "reopened-wide", 57, 10)
@@ -77,7 +77,7 @@ func TestAReplayAfterARestartKeepsWiderHistoryOnItsOwnWidth(t *testing.T) {
 func TestAWindDownDetachLeavesTheSizeTheSessionHad(t *testing.T) {
 	t.Parallel()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := &runner{
 		taskID:   "wind-down",
 		pty:      f,

@@ -1,8 +1,8 @@
 package store
 
-// THE ROOM'S OWN EVENT LOG. A write this room could not hand to the hub is a row here, numbered by this room with no
-// gap and no reuse (AUTOINCREMENT), and it stays until the hub took it. The hub keeps (room, seq) of what it applied,
-// so sending a row twice is safe. See docs/design/hub-offline-tolerance.md, stage 1.
+// The room's own event log. A write this room could not hand to the hub is a row here, numbered with no gap and no
+// reuse (AUTOINCREMENT), until the hub took it. The hub keeps (room, seq) of what it applied, so sending a row twice is
+// safe. See docs/design/hub-offline-tolerance.md, stage 1.
 
 // Kinds of room event.
 const (

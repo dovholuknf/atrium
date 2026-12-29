@@ -1,24 +1,7 @@
-// ── opt-in: how long a keystroke takes to come back ─────
-//
-// OFF UNLESS ASKED FOR, and when off every hook below is one boolean test.
-// Switched on PER CARD from the terminal's details, under "debug" (see js/peek-debug.js), or in the console:
-//
-//     localStorage.setItem("atrium.debug.inputlag." + termTask.id, "1")
-//
-// The browser times only while the terminal shows a card that is switched on. The hub and the room log for the whole
-// machine, so they are on while any card in this browser is.
-//
-// What it prints, all under `[atrium inputlag]`, is enough to tell the three causes
-// apart without anybody describing the lag:
-//
-//   the WIRE      the echo came back late but the page was idle
-//   the BOARD     a long task or a frame gap overlapped the keystroke
-//   a STORM       the fetch cap was full or queued when the key was slow
-//
-// A keystroke is timed from xterm's `onData` to the frame after its echo is
-// parsed. Only the FIRST unanswered keystroke is timed, the same rule the hub
-// and room use, so the three logs describe the same wait. Keys typed while one
-// is pending are counted, not timed. See docs/terminal/input-lag-logging.md.
+// Opt-in: how long a keystroke takes to come back. Switched on per card from the terminal's details (js/peek-debug.js)
+// or with `localStorage.setItem("atrium.debug.inputlag." + termTask.id, "1")`. The log tells apart a slow wire, a busy
+// page and a full fetch cap. A keystroke is timed from xterm's `onData` to the frame after its echo is parsed, and only
+// the first unanswered one, as on the hub and the room. See docs/terminal/input-lag-logging.md.
 
 // One key per card id, so switching one terminal on leaves the others alone.
 const LAG_KEY = "atrium.debug.inputlag.";
@@ -61,6 +44,7 @@ let lagRoutes = "";
 let lagStalls = [];
 let lagTimer = 0;
 let lagObserver = null;
+let lagFrameObserver = null;
 let lagRaf = 0;
 // What the socket already held when the timed key arrived, read BEFORE the key
 // is sent. Read after, it always counts the key's own frame.
@@ -72,9 +56,8 @@ function lagClock() {
   return new Date().toISOString().slice(11, 23);
 }
 
-// Which room the card is in and how that room reaches the hub, "claude-sg4 via ziti". The wire number is meaningless
-// without it: the same keystroke is 1ms on a room dialled over loopback and 85ms over an overlay. Empty on a board
-// that is one room, where there is no hop to name. `via` is what the room is on now, `transport` what it joined with.
+// Which room the card is in and how that room reaches the hub, "claude-sg4 via ziti", because the wire number depends
+// on it. Empty on a board that is one room. `via` is what the room is on now, `transport` what it joined with.
 function lagRoute(rooms, task) {
   const name = task && task.room;
   if (!name) return "";
@@ -131,9 +114,8 @@ function lagKeySent(t0, bytes) {
   };
 }
 
-// Called with the write callback `onmessage` was going to use. When a
-// keystroke is waiting, the echo is stamped now and the callback is wrapped to
-// stamp the parse and the paint. Otherwise it is returned untouched.
+// Called with the write callback `onmessage` was going to use. When a keystroke is waiting, the callback is wrapped to
+// stamp the echo, the parse and the paint. Otherwise it is returned untouched.
 function lagOnOutput(done) {
   if (!lagOn || !lagPending || lagPending.echo) return done;
   // A kept terminal's output, handled in the background with its card in `termTask`, is not this key's echo.
@@ -171,16 +153,8 @@ function lagFinish(s) {
   }
 }
 
-// ── a paste, step by step ───────────────────────────────
-//
-// One line per paste when the log is on, so a report of "the paste was slow"
-// says WHICH step was: the clipboard read, the upload, the send, the socket
-// draining, the runner's first output, or the box itself. Each step is a
-// `performance.now()` stamp and nothing more, and every hook is one boolean
-// test when the log is off.
-//
-//   [atrium inputlag] 12:00:00.123 paste (paste event) 812ms, cleared by output:
-//     event 0, clipboard 3.1, sent 4.0, shown 4.2, drained 9.5, output 11.0, cleared 812.4
+// A paste, step by step: one line per paste when the log is on, with a stamp for the clipboard read, the upload, the
+// send, the socket draining, the runner's first output and the box clearing.
 let lagPaste = null;
 
 function lagPasteStart(how) {
@@ -226,9 +200,29 @@ function lagStall(start, dur, how) {
     ` | ${lagFetches()}`);
 }
 
+// Names what ran in a slow frame: the script, its function and what invoked it, longest first.
+function lagFrameScripts(e) {
+  const list = (e.scripts || []).slice().sort((a, b) => b.duration - a.duration).slice(0, 4);
+  if (!list.length) return "no script (style, layout or paint)";
+  return list.map(x => `${x.sourceURL || "inline"}:${x.sourceFunctionName || "(anonymous)"}` +
+    ` via ${x.invoker || x.invokerType || "?"} ${x.duration.toFixed(0)}ms`).join("; ");
+}
+
 // A LONG TASK where the browser reports them, a frame gap where it does not.
 // Both at once would log every block twice.
 function lagWatchStalls() {
+  try {
+    if (PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) {
+      lagFrameObserver = new PerformanceObserver(list => {
+        for (const e of list.getEntries()) {
+          if (e.duration < LAG_STALL_MS) continue;
+          console.warn(`[atrium inputlag] ${lagClock()} slow frame ${e.duration.toFixed(0)}ms` +
+            ` (blocking ${e.blockingDuration.toFixed(0)}ms) | ${lagFrameScripts(e)}`);
+        }
+      });
+      lagFrameObserver.observe({ type: "long-animation-frame", buffered: false });
+    }
+  } catch (e) {}
   try {
     if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
       lagObserver = new PerformanceObserver(list => {
@@ -261,6 +255,7 @@ function lagStart() {
 
 function lagStop() {
   if (lagObserver) { lagObserver.disconnect(); lagObserver = null; }
+  if (lagFrameObserver) { lagFrameObserver.disconnect(); lagFrameObserver = null; }
   if (lagRaf) { cancelAnimationFrame(lagRaf); lagRaf = 0; }
   clearInterval(lagTimer);
   lagTimer = 0;
@@ -300,10 +295,8 @@ addEventListener("storage", e => {
   lagFollow();
 });
 
-// ONE CHECKBOX, EVERY HOP. The browser switches here for the card on screen, and the hub and the room switch from
-// the setting with no restart. Theirs is one switch for the whole machine, so it is on while any card in this browser
-// is. In the ALL view the hub passes the write to every room. Scoped to a room, `writeRoom` sends it to that room and
-// the hub reads it on the way past.
+// One checkbox, every hop. The browser switches for the card on screen. The hub and the room have one switch for the
+// whole machine, on while any card in this browser is. In the ALL view the hub passes the write to every room.
 async function saveInputLag(on) {
   toggleInputLag(on);
   const any = lagAnyOn();
@@ -319,9 +312,8 @@ async function saveInputLag(on) {
   }
 }
 
-// When the drawer or the gear opens, the box shows this card's switch, and the machine's answer only paints the
-// notes: a box on one card says nothing about another card, so the machine being on does not switch this one.
-// An old room that has never heard of the setting sends nothing, and that is not an "off".
+// The box shows this card's switch, and the machine's answer only paints the notes. An old room sends nothing, which is
+// not an "off".
 function syncInputLag(s) {
   lagFollow();
   if (!s || typeof s.input_lag_log !== "boolean") return;

@@ -1,5 +1,5 @@
-// A hub's change-request routes for the headless sections, in the shape of @fabric's stage 5 draft, so the board's LIVE path
-// (js/changereq-core.js talking to /_hub/change-requests) is tested and not the mock (js/changereq-mock.js, tested on its own).
+// A hub's change-request routes for the headless sections, so the board's live path (js/changereq-core.js talking to
+// /_hub/change-requests) is tested and not the mock (js/changereq-mock.js).
 // The repo is the one scripts/hubrepos-fixture.js makes (openziti/ziti), so a request's source branch is one of its pushed
 // branches and the repos Ledger can say so.
 //

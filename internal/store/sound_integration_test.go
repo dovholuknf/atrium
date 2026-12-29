@@ -46,8 +46,7 @@ func TestSoundIsStoredOnTheCard(t *testing.T) {
 	}
 }
 
-// The column was added to a table that already had rows, so a card written
-// before the migration has to read back rather than fail the scan.
+// A card written before the migration has to read back and not fail the scan.
 func TestACardFromBeforeTheSoundColumnStillReads(t *testing.T) {
 	t.Parallel()
 	s := open(t)

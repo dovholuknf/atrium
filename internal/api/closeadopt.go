@@ -4,19 +4,18 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/dovholuknf/atrium/internal/base/cardroot"
 	"github.com/dovholuknf/atrium/internal/base/gitexec"
 	"github.com/dovholuknf/atrium/internal/base/safepath"
+	"github.com/dovholuknf/atrium/internal/gitsync"
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// A card an agent launched with a worktree its inventory does not list, which is every worker launched before cards kept
-// an inventory and every worker whose launcher made the worktree itself, would close listing nothing and removing
-// nothing. The worktree it works in is the card's, so a close records it first and then frees it under the same rules as
-// any listed one: asked about when it holds work nowhere else has.
+// A worktree the card works in but its inventory does not list is recorded first, then freed under the same rules.
 
 // adoptWorktree adds the card's own worktree and its branch to the inventory when they are missing. It adopts only a
 // linked worktree of an agent-launched card, never a main checkout, a protected branch or a card the operator started.
@@ -99,6 +98,33 @@ type closeForeign struct {
 	Why      string `json:"why,omitempty"`
 	// Tangent is a folder with no git, a tangent's scratch folder or a plain one, which terminate and clean up deletes.
 	Tangent bool `json:"tangent,omitempty"`
+	// InCardRoot is a worktree inside the room's card root, where only cards work, so its removal is offered ticked.
+	InCardRoot bool `json:"in_card_root,omitempty"`
+}
+
+// inCardRoot says whether the folder lies inside this room's card root, links followed on both sides. False when
+// either cannot be read.
+func (s *Server) inCardRoot(dir string) bool {
+	set, err := s.st.Setting(cardroot.Setting)
+	if err != nil {
+		return false
+	}
+	scm, _ := s.st.Setting(gitsync.SettingSCMRoot)
+	root, err := cardroot.Resolve(set, gitsync.EffectiveSCMRoot(scm))
+	if err != nil {
+		return false
+	}
+	realRoot, err := safepath.Real(root)
+	if err != nil {
+		return false
+	}
+	real, err := safepath.Real(dir)
+	return err == nil && insideOn(runtime.GOOS, realRoot, real)
+}
+
+// insideOn says whether p lies under root and is not root itself, on a machine whose GOOS is goos.
+func insideOn(goos, root, p string) bool {
+	return safepath.WithinOn(goos, root, p) && !safepath.SameOn(goos, root, p)
 }
 
 // plainDir is the Detail of a ResDir row for a plain folder outside the scratch root that clean up adopted.
@@ -199,5 +225,6 @@ func (s *Server) foreignWorktree(ctx context.Context, t *store.Task, rows []*sto
 			}
 		}
 	}
+	f.InCardRoot = s.inCardRoot(dir)
 	return f
 }

@@ -212,7 +212,7 @@ func (p *Service) CIHookOf() *CIHook {
 	return p.ci
 }
 
-// serveCIHook answers POST /_hub/ci-hook and GET or PUT /_hub/ci-hook/routes. Loopback only: it is not a second public
+// ServeCIHook answers POST /_hub/ci-hook and GET or PUT /_hub/ci-hook/routes. Loopback only: it is not a second public
 // door, so a share or an overlay request is a 403.
 func (p *Service) ServeCIHook(w http.ResponseWriter, r *http.Request, sub string) {
 	h := p.CIHookOf()

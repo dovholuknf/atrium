@@ -1,23 +1,17 @@
 # Ask a running hub whether it may be restarted now. See docs/fabric/hub-restart-gate.md.
 #
-# A hub-only deploy calls this before it stops the hub. The hub waits until no
-# board has been used for -Idle seconds, shows every board a -Countdown second
-# toast that pauses the restart when clicked, and then answers. This script
-# prints that answer and exits with it:
+# A hub-only deploy calls this before it stops the hub. The hub waits until no board has been used for -Idle seconds,
+# shows every board a -Countdown second toast that pauses the restart when clicked, and then answers. This script prints
+# that answer and exits with it:
 #
-#   0  restart now. The hub said go, or it is older than the gate (404), or no
-#      hub is answering at all, so there is nobody to warn.
-#   3  do not restart. The boards never went quiet within -Wait seconds, or
-#      another deploy is already asking.
-#   4  do not restart. The hub went away or restarted while the ask was
-#      waiting, so whatever it would have answered is gone with it.
+#   0  restart now. The hub said go, or it is older than the gate (404), or no hub is answering at all.
+#   3  do not restart. The boards never went quiet within -Wait seconds, or another deploy is already asking.
+#   4  do not restart. The hub went away or restarted while the ask was waiting.
 #
-# A PAUSE HOLDS UNTIL SOMEBODY RESUMES IT. -Wait is how long the boards may stay
-# busy. It does not run while the restart is paused, and a resume starts it
-# over. The hub holds each request for at most -Hold seconds and this script
-# asks again, so no one request hangs for the whole pause.
+# A pause holds until somebody resumes it. -Wait does not run while the restart is paused, and a resume starts it over.
+# The hub holds each request for at most -Hold seconds and this script asks again.
 #
-# The gate restarts nothing itself. The caller does the restart, and only on 0.
+# The caller does the restart, and only on 0.
 #
 #   & scripts/hub-restart-gate.ps1
 #   if ($LASTEXITCODE -ne 0) { exit 0 }
@@ -81,8 +75,7 @@ while ($true) {
     $res = Invoke-WebRequest -Method Post -Uri "$Hub/_hub/restart" -Body $poll `
       -ContentType 'application/json' -TimeoutSec ([int]($Hold + $Countdown + 30)) -SkipHttpErrorCheck
   } catch {
-    # THE HUB DIED WHILE THE RESTART WAS HELD. Not a go: nobody said go, and a
-    # hub that is back by itself is a hub the deploy knows nothing about.
+    # The hub died while the restart was held. Not a go, because nobody said go.
     Write-Output "held: the hub went away while the restart was waiting ($($_.Exception.Message))"
     exit 4
   }

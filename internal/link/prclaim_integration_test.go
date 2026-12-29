@@ -290,7 +290,7 @@ func newClaimHubIdle(t *testing.T, running map[string]int, idle map[string]float
 	x.proxy = NewProxy(hub, nil, "", nil)
 	x.proxy.SetPRClaims(st)
 	x.front = httptest.NewServer(x.proxy)
-	x.done = func() { x.front.Close(); stop(); ln.Close(); st.Close() }
+	x.done = func() { x.front.Close(); stop(); _ = ln.Close(); _ = st.Close() }
 	return x
 }
 
@@ -530,7 +530,7 @@ func TestPullsViewFoldsTwoRowsWithOneKeyToTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	p := &Proxy{}
 	p.forgeService().SetPRClaims(st)
 	key := rules.PRKey("github.com", "openziti", "tlsuv", 378)

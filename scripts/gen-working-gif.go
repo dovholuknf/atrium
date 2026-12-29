@@ -1,31 +1,12 @@
 //go:build ignore
 
-// Generates `internal/api/web/working.gif`, the mark that says a session is
-// mid-turn.
+// Generates `internal/api/web/working.gif`, the mark that says a session is mid-turn.
 //
 //	go run scripts/gen-working-gif.go
 //
-// GENERATED RATHER THAN VENDORED. A binary somebody downloaded is a binary
-// nobody can change: the frame count, the speed and the colour are decisions,
-// and they should be readable and editable here rather than baked into bytes
-// with no source. It is thirty lines of the standard library.
-//
-// WHY A GIF AT ALL, when CSS can do this. It was CSS, animating `opacity` and
-// `transform`, which every account calls the cheap pair because they run on
-// the compositor without layout or paint. Measured on a real board with a
-// dozen sessions, the tab went from 7-9% of a core to 14-20%. The theory was
-// right about the KIND of work and wrong about the amount: each animated mark
-// becomes its own compositor layer, and a dozen of those beside a WebGL canvas
-// is not free.
-//
-// A GIF is decoded once and its frames are cached. What it costs after that is
-// one small blit per frame, and the frame rate is a number here rather than
-// whatever the display refreshes at.
-//
-// WHAT IT COSTS: the colour is baked in. The CSS version took `currentColor`,
-// so a mark wore its own session's theme. This cannot, so it is drawn in a
-// neutral light grey that reads on every skin, and the ring around it still
-// carries the session's colour.
+// A gif and not a CSS animation, because each animated mark becomes a compositor layer, and a dozen of those took the
+// tab from 7-9% of a core to 14-20%. The gif cannot take `currentColor`, so it is a neutral light grey that reads on
+// every skin.
 package main
 
 import (

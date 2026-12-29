@@ -134,6 +134,7 @@ func (s *Store) FindingGet(card string, num int) (Finding, error) {
 func (s *Store) Findings(card string) ([]Finding, error) {
 	var out []Finding
 	err := s.guard(func() error {
+		out = nil
 		rows, err := s.db.Query(`SELECT `+findingCols+` FROM card_finding WHERE card = ? ORDER BY num`, card)
 		if err != nil {
 			return err

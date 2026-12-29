@@ -11,11 +11,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/winproc"
 )
 
-// raise is internal/daemon/priority_windows.go's ptyRaise, for the ConPTYs the HOST opens now. The reasoning is
-// there and is not repeated: a keystroke crosses the runner and its console host, and both at Normal overslept by
-// 15 to 149ms under load. Above normal, and the runner's children are left alone on purpose. The daemon's
-// version reads a setting and belongs to the daemon, so this is the same steps without the store: on unless
-// ATRIUM_PRIORITY=normal, the switch the CLI's own raise honours.
+// raise puts a ConPTY's runner and console host above normal priority, and leaves the runner's children alone. The
+// reason is in internal/daemon/priority_windows.go's ptyRaise. It is on unless ATRIUM_PRIORITY=normal.
 //
 // Never fails a spawn.
 type raise struct {

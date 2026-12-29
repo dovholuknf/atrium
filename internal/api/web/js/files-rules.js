@@ -1,8 +1,8 @@
 // The file drawer's rules, as pure functions so scripts/test-files-rules.js can run them without a browser.
 
-// Whether `files/open` would open a window in front of the person at this browser. It runs the editor where the
-// card's room is, so only a browser on that same machine sees it: the board reached on loopback, and a card on the
-// board's own daemon or on the hub's own room. The same test `homeCanOpen` uses for a card's folder.
+// Whether `files/open` would open a window in front of the person at this browser. The editor runs where the card's
+// room is, so only for a board on loopback and a card on its own daemon or the hub's own room. The same test as
+// `homeCanOpen`.
 function fileOpensHere(id, host, rooms) {
   if (!/^(127\.0\.0\.1|localhost|\[::1\])$/.test(String(host || ""))) return false;
   const s = String(id || "");

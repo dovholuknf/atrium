@@ -192,6 +192,11 @@ func (d *Daemon) runnerCompactAtK(t *store.Task) int {
 	return c.WindowK - compactReserveK
 }
 
+// claudeSettingsIssues is what in the account's claude settings keeps the handoff from working at the room's limit.
+func (d *Daemon) claudeSettingsIssues(home string) []string {
+	return claudeconf.SettingsIssues(home, d.st.ContextLimits()["claude"], compactReserveK)
+}
+
 // compactsAtK is where the session will really compact, in thousands of tokens: the launch value less
 // claude's reserve. Derived from autocompactK, so the peek and the launch cannot disagree.
 func (d *Daemon) compactsAtK(t *store.Task) int {
@@ -221,6 +226,3 @@ func (d *Daemon) autocompactFor(t *store.Task) any {
 	}
 	return &Autocompact{LimitK: int(d.cardLimit(t) / 1000), WindowK: d.autocompactK(t), CompactsK: d.compactsAtK(t)}
 }
-
-// cycleTimeNow is the clock the cycle reads. A variable for a test.
-var cycleTimeNow = time.Now

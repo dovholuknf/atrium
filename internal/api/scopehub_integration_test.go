@@ -34,7 +34,6 @@ func (l *scopeLog) only(t *testing.T, want string) {
 	}
 }
 
-// EVERY PATH THAT RUNS `git worktree add` stamps this room's forwarder on the result, not only launch.
 func TestAPlainWorktreeIsScopedToThisRoom(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: a real server with git worktrees and a database")

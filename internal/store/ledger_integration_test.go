@@ -444,14 +444,16 @@ func TestACrashBetweenTheMoveAndTheNoticeLosesNothing(t *testing.T) {
 	if err := s.AppendEvent(worker.ID, EventExited, map[string]any{"by": "reaper"}); err == nil {
 		t.Fatal("the failed change reported success")
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s.failpointHook = nil
 
 	s, err = Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if w := mustItem(t, s, worker.ID); w.State != WorkOpen || w.EndedGeneration != 0 {
 		t.Fatalf("half a change survived: %+v", w)
 	}
@@ -503,13 +505,15 @@ func TestAReportFailingBetweenWritesLeavesNothing(t *testing.T) {
 			if err == nil {
 				t.Fatal("the failed report reported success")
 			}
-			s.Close()
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
 
 			s, err = Open(path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer s.Close()
+			defer func() { _ = s.Close() }()
 			got := mustGet(t, s, worker.ID)
 			if got.Recap != "" || got.ReportSHA != "" || got.Status == StatusDone || got.ReportedAt != nil {
 				t.Fatalf("half a report survived: recap=%q sha=%q status=%s reported=%v",
@@ -571,7 +575,9 @@ func TestTheSnapshotFileAndTheReadOnlyReaderAgree(t *testing.T) {
 	}
 
 	// The daemon down: the reader opens the database read only.
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	v, err := ReadLedger(path)
 	if err != nil {
 		t.Fatal(err)
@@ -594,7 +600,9 @@ func TestReadLedgerOnADatabaseWithNoLedger(t *testing.T) {
 	if _, err := s.db.Exec(`DROP TABLE work_item`); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	v, err := ReadLedger(path)
 	if err != nil || len(v.Open) != 0 {
 		t.Fatalf("v=%+v err=%v", v, err)

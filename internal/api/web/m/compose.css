@@ -1,8 +1,5 @@
-/* The composer and the permission rows of the phone page. Loaded after m.css.
-
-   COLOURS come from the skin variables the board defines (css/tokens.css and css/themes.css), read through
-   local names with a fallback each, so this file looks right under any skin and still draws if m.css names
-   its own. Nothing here is a literal colour outside a fallback. */
+/* The composer and the permission rows of the phone page. Loaded after m.css. Colours come from the board's skin
+   variables, each with a fallback. */
 .mc, .mp {
   --c-surface: var(--m-surface, var(--shell-0, #12293f));
   --c-raised: var(--m-raised, var(--card-0, #16324d));

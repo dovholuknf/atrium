@@ -26,7 +26,7 @@ func newMarkRunner(f *fakePTY) *runner {
 func TestMarkClearReachesTheReplayAndTheWatchersAndNotTheOutputClock(t *testing.T) {
 	t.Parallel()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := newMarkRunner(f)
 	r.deliverOutput([]byte("old line 1\r\n"))
 	_, _, _, _, _, updates := r.subscribeSized()
@@ -60,7 +60,7 @@ func TestTypingSlashClearMarksTheStreamBeforeTheBytesAndOtherTextDoesNot(t *test
 	}
 	t.Parallel()
 	f := newFakePTY()
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	r := newMarkRunner(f)
 	if ok, err := r.injectPeer("", "/clear"); err != nil || !ok {
 		t.Fatalf("injectPeer: %v %v", ok, err)

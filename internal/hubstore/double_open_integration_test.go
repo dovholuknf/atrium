@@ -31,7 +31,7 @@ func openTogether(t *testing.T, paths []string) []error {
 	wg.Wait()
 	for _, s := range stores {
 		if s != nil {
-			s.Close()
+			_ = s.Close()
 		}
 	}
 	return errs
@@ -87,7 +87,7 @@ func TestASecondOpenerOfAHeldStoreIsRefusedAndTheFirstIsUnharmed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("after the holder closed: %v", err)
 	}
-	again.Close()
+	_ = again.Close()
 }
 
 // A refused or shared open must not disturb the holder, and a crashed holder's leftover lock file must not block.
@@ -101,8 +101,8 @@ func TestASharedOpenBesideAHolderWorksAndAStaleLockFileDoesNotBlock(t *testing.T
 	if err != nil {
 		t.Fatalf("shared open beside the holder: %v", err)
 	}
-	shared.Close()
-	first.Close()
+	_ = shared.Close()
+	_ = first.Close()
 	if err := os.WriteFile(dblock.Path(path), []byte("999999\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -110,5 +110,5 @@ func TestASharedOpenBesideAHolderWorksAndAStaleLockFileDoesNotBlock(t *testing.T
 	if err != nil {
 		t.Fatalf("a lock file left by a crash blocked a restart: %v", err)
 	}
-	s.Close()
+	_ = s.Close()
 }

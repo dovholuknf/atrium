@@ -62,11 +62,7 @@ func TestAnExistingClaudeRowAlreadyDeclaresBracketedPaste(t *testing.T) {
 			"has wrapped past the enable still pastes raw")
 	}
 
-	// THE SHELL ROW IT USED TO CHECK IS GONE, and the backfill it was guarding
-	// against still must not invent one. A shell is a property of the machine
-	// now, not a runner: see `0053_shell_is_not_a_runner`. A migration that
-	// created a row while backfilling a column would be the harder bug, so it
-	// is checked here rather than assumed.
+	// A shell is a property of the machine and not a runner, so the backfill must not create a row for it.
 	if _, err := s.Harness("shell"); err == nil {
 		t.Fatal("something re-created a shell runner. a shell is the machine's, " +
 			"held in shell_command and found by shellpick")

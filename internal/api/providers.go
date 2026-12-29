@@ -18,51 +18,26 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// Reading the disk on a provider's behalf.
-//
-// The store holds what somebody declared. This file holds every question that
-// can only be answered by looking, which is why it is here: `internal/api` is
-// where atrium already reads filesystems (`browse.go`, `browseroots.go`,
-// `safepath`), and the store touches disk in exactly one place on a hot
-// registration path.
-//
-// Three jobs, and they are deliberately separate:
-//
-//   - DISCOVERY adopts what is already under a root. It only ever adds.
-//   - PRESENCE says whether a row's directory is there right now. Never stored.
-//   - THE REFUSAL decides whether worktree support may be turned off.
+// Reading the disk on a provider's behalf: discovery, which only adds rows, presence, and whether a worktree root is
+// empty.
 
 const (
-	// providerDepth is fixed and is no longer a setting.
-	//
-	// The mechanism this replaces needed a depth knob because it was INFERRING
-	// a layout from whatever directories happened to exist. A provider
-	// DECLARES the layout, so `root/org/repo` makes the depth a consequence
-	// rather than something for somebody to tune. Removing the knob is part of
-	// the point of the feature.
+	// providerDepth is fixed, because a provider's layout is `root/org/repo`.
 	providerDepth = 2
-	// The walk is bounded WHILE it reads rather than after, so a root pointed
-	// at something enormous costs a moment rather than the whole of it. This is
-	// the one thing the old scan got right and it carries over unchanged.
+	// Bounded while it reads, so a huge root costs a moment.
 	maxProviderDirs = 4000
 	// defaultAdopt is per provider, because the failure is per root: one
 	// holding five repositories beside one holding four hundred is ordinary.
 	defaultAdopt = 400
 	maxAdoptEver = 2000
-	// discoverDeadline bounds the WHOLE walk, which the old scan did not do. A
-	// dead network share answers `ReadDir` slowly rather than never, so a root
-	// on one could hold the request open for as long as it had directories.
+	// discoverDeadline bounds the whole walk, since a dead network share answers slowly.
 	discoverDeadline = 30 * time.Second
 	// blockersShown bounds the refusal's list. Past this it is a count, because
 	// an error listing four hundred directories is not a message.
 	blockersShown = 20
 )
 
-// discovery is what one run saw, and every field is reported.
-//
-// SKIPPED DIRECTORIES ARE COUNTED RATHER THAN DROPPED. Silently ignoring a
-// directory that is not a checkout is how somebody spends an afternoon working
-// out why one repository is missing from the list.
+// discovery is what one run saw. Skipped directories are counted, so a missing repository can be explained.
 type discovery struct {
 	Adopted   int `json:"adopted"`
 	AlreadyIn int `json:"already_known"`
@@ -77,27 +52,20 @@ type discovery struct {
 	Summary string `json:"summary"`
 }
 
-// discoverProvider walks a provider's root and adopts what it finds.
-//
-// IT NEVER DELETES A ROW and never un-hides one. A root that cannot be read
-// adopts nothing and leaves every existing row exactly as it was, which is what
-// makes a run against an unplugged drive harmless rather than destructive. See
-// the header on `store.ProviderRepo`.
+// discoverProvider walks a provider's root and adopts what it finds. It never deletes or un-hides a row, so an
+// unplugged drive is harmless.
 func discoverProvider(st *store.Store, p *store.Provider) discovery {
 	var d discovery
 
 	root := filepath.FromSlash(p.Root)
 	info, err := os.Stat(root)
 	if err != nil || !info.IsDir() {
-		// NOT AN ERROR THAT CHANGES ANYTHING. Reported, recorded on the row,
-		// and every repository stays where it is.
+		// Reported and recorded on the row. Every repository stays.
 		d.Error = "could not read that root: " + p.Root
 		d.Summary = d.Error
 		return d
 	}
-	// A ROOT THAT IS ITSELF A CHECKOUT IS NOT A ROOT. Adopting it would make
-	// both org and repo meaningless, since a root is a container of orgs and a
-	// checkout is a leaf.
+	// A root that is itself a checkout holds no orgs.
 	if isCheckout(root) {
 		d.Error = p.Root + " is itself a git checkout, so it is a repository rather than a root. " +
 			"point the provider at the directory above it"
@@ -123,9 +91,7 @@ func discoverProvider(st *store.Store, p *store.Provider) discovery {
 	seen := map[string]bool{}
 	visited := 0
 
-	// The walk is written out rather than using filepath.WalkDir, because the
-	// bound has to stop it WHILE reading and WalkDir's error return is a
-	// clumsier way to say that.
+	// Not filepath.WalkDir: the bound has to stop it while reading.
 	var walk func(dir string, level int, org string)
 	walk = func(dir string, level int, org string) {
 		if d.Truncated || ctx.Err() != nil {
@@ -137,9 +103,7 @@ func discoverProvider(st *store.Store, p *store.Provider) discovery {
 		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
-			// One unreadable directory is skipped, the same way the file
-			// picker skips one. An unreadable ROOT was already refused above,
-			// which is the case that matters.
+			// One unreadable directory is skipped. An unreadable root was refused above.
 			return
 		}
 		for _, e := range entries {
@@ -166,13 +130,8 @@ func discoverProvider(st *store.Store, p *store.Provider) discovery {
 				continue
 			}
 
-			// A CHECKOUT, AND THE WALK DOES NOT DESCEND INTO IT. A checkout's
-			// subdirectories are its source, and a vendored or submodule `.git`
-			// inside one is never reached.
-			//
-			// This covers both shapes: `root/org/repo` where `org` is the
-			// directory above, and `root/repo` where an org folder is itself a
-			// checkout and is adopted with no org at all.
+			// The walk does not descend into a checkout, so a vendored or submodule `.git` is never reached.
+			// `root/repo` is adopted with no org.
 			key := dedupeKey(child)
 			if seen[key] {
 				continue
@@ -262,11 +221,7 @@ func repoKey(org, repo string) string {
 	return strings.ToLower(strings.TrimSpace(org)) + "\x00" + strings.ToLower(strings.TrimSpace(repo))
 }
 
-// dedupeKey is the RESOLVED path, so a junction pointing back up the tree
-// cannot adopt the same directory twice under two names.
-//
-// A lexical comparison passes for a junction, because a junction is a real
-// directory entry whose string has nothing in common with its target.
+// dedupeKey is the resolved path, so a junction pointing back up the tree cannot adopt a directory twice.
 func dedupeKey(dir string) string {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
@@ -293,9 +248,7 @@ func excludeGlobs(s string) []string {
 	return out
 }
 
-// excluded matches a glob against the path relative to the root, and against
-// the last segment, so both `archive` and `openziti/*` do what they look like
-// they do.
+// excluded matches a glob against the path relative to the root, and against the last segment.
 func excluded(globs []string, rel string) bool {
 	if len(globs) == 0 {
 		return false
@@ -316,11 +269,7 @@ func excluded(globs []string, rel string) bool {
 	return false
 }
 
-// fillPresence says whether each row's directory is there RIGHT NOW.
-//
-// Derived on every read and never written back, which is the half of
-// `store.ProviderRepo` that stops a row from becoming a lie. See the header
-// there for why the other half is durable.
+// fillPresence says whether each row's directory is there now. Never written back.
 func fillPresence(repos []*store.ProviderRepo) {
 	for _, r := range repos {
 		path := r.Path
@@ -340,20 +289,8 @@ type blocker struct {
 	What string `json:"what"`
 }
 
-// worktreeRootBlockers answers whether a worktree root is empty, and when it is
-// not, what is in it.
-//
-// DIRECTORY ENTRIES RATHER THAN `git worktree list`, and that is the
-// load-bearing choice. Asking git would look more precise and would be weaker:
-// git can only see worktrees whose repository is still present and still has
-// them registered, and the thing this refusal exists to prevent is orphaning
-// directories that still exist and are still checked out. A worktree whose
-// repository was deleted is invisible to git and is precisely the case that
-// must not be silently abandoned. Counting entries is stronger and cheaper.
-//
-// The cost, said plainly: a stray `notes.txt` in the worktree root blocks the
-// toggle. That is why the refusal names every entry rather than saying "not
-// empty", so somebody deletes one file instead of hunting for it.
+// worktreeRootBlockers answers what is in a worktree root. It reads directory entries, because git cannot see a
+// worktree whose repository was deleted.
 func worktreeRootBlockers(root string) ([]blocker, error) {
 	root = strings.TrimSpace(root)
 	if root == "" {
@@ -362,13 +299,9 @@ func worktreeRootBlockers(root string) ([]blocker, error) {
 	entries, err := os.ReadDir(filepath.FromSlash(root))
 	if err != nil {
 		if os.IsNotExist(err) {
-			// A DIRECTORY THAT IS NOT THERE HOLDS NOTHING.
 			return nil, nil
 		}
-		// UNREADABLE IS NOT EMPTY. Permission denied, a disconnected drive, a
-		// dead share. Treating it as empty fails open on exactly the case where
-		// the directories are most likely to be there and least likely to be
-		// noticed.
+		// Unreadable is not empty: failing open would orphan directories nobody can see.
 		return nil, fmt.Errorf("could not read %s, so whether it is empty is unknown: %w", root, err)
 	}
 
@@ -385,12 +318,7 @@ func worktreeRootBlockers(root string) ([]blocker, error) {
 	return out, nil
 }
 
-// ignoredByTheOS is a NAMED LIST rather than a dotfile rule.
-//
-// These three are written by an operating system without being asked, so
-// treating them as evidence of a worktree would mean a directory that can never
-// be emptied by the person looking at it. A dotfile rule would be broader and
-// wrong: a `.git` under the worktree root is a real thing and must block.
+// ignoredByTheOS names the files an operating system writes unasked. Not a dotfile rule: a `.git` here must block.
 func ignoredByTheOS(name string) bool {
 	switch name {
 	case ".DS_Store", "Thumbs.db", "desktop.ini":
@@ -456,10 +384,7 @@ func branchOf(dir string) string {
 	return gitdisk.HeadBranch(gitdir)
 }
 
-// blockerMessage is the refusal, in the operator's terms.
-//
-// The last line names the way out, the same way `errOutsideRoots` names the
-// setting to change rather than just saying no.
+// blockerMessage is the refusal, with the way out in its last line.
 func blockerMessage(name, root string, all []blocker) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "worktree support for %s cannot be turned off while %s holds %d thing",
@@ -486,12 +411,8 @@ func blockerMessage(name, root string, all []blocker) string {
 
 // ── containment between providers ───────────────────────
 
-// errProviderOverlap refuses two providers that describe the same directories.
-//
-// Two roots that nest mean one directory adopted twice under two names, and a
-// toggle-off check that reads a directory the other provider still describes.
-// `safepath.Contained` answers "is this inside that" exactly, resolving
-// symlinks on both sides, which a string prefix does not.
+// providerOverlap refuses two providers whose roots nest, symlinks resolved, since one directory would be adopted
+// twice.
 func providerOverlap(all []*store.Provider, p store.Provider) error {
 	mine := []string{p.Root}
 	if p.Worktrees && p.WorktreeRoot != "" {
@@ -536,21 +457,9 @@ func nests(a, b string) bool {
 // errNoProvider is what the handlers answer with when a name matches nothing.
 var errNoProvider = errors.New("no provider by that name")
 
-// ── asking git, which is the only thing a provider cannot work out ──
-//
-// Moved here from the scan this feature replaced. A provider computes every
-// path it needs from what somebody declared, so the one question left for git
-// is which worktrees a repository already has, and that is asked per repository
-// when one is opened rather than for all of them at once.
-//
-// The eight-worker fan-out that used to sit beside these went with the scan. It
-// existed because the old list had to ask EVERY repository before it could draw
-// anything, which is a process spawn per repository. Nothing asks that question
-// any more.
+// Asking git which worktrees a repository has.
 
-// worktreeListTimeout is per repository. `git worktree list` reads a file in
-// `.git`, so a second is generous, and a repository on a share that cannot
-// answer in one must not hold the request.
+// worktreeListTimeout is per repository, so one on a dead share does not hold the request.
 const worktreeListTimeout = 2 * time.Second
 
 // projectWorktree is one worktree that already exists for a repository.
@@ -559,12 +468,8 @@ type projectWorktree struct {
 	Path   string `json:"path"`
 }
 
-// isCheckout reports whether a directory holds a `.git`, EITHER KIND.
-//
-// A `.git` directory is an ordinary checkout and a `.git` file is a worktree or
-// a submodule. Both are working directories a card can start in, so both count.
-// A bare repository has neither and is correctly not a checkout: a card cannot
-// start in one.
+// isCheckout reports whether a directory holds a `.git`, as a directory (a checkout) or a file (a worktree or
+// submodule). A card cannot start in a bare repository.
 func isCheckout(dir string) bool {
 	// codeql[go/path-injection] every caller's dir is a ProviderPath of ValidName or RepoSlug segments under a provider root
 	_, err := os.Stat(safepath.NoNUL(filepath.Join(dir, ".git")))
@@ -581,9 +486,7 @@ func worktreesOf(repo string) []projectWorktree {
 	defer cancel()
 	out, err := gitexec.Run(ctx, gitexec.Opts{Dir: filepath.FromSlash(repo)}, gitexec.WorktreeList{})
 	if err != nil {
-		// A repository git will not talk about contributes no worktrees. It is
-		// still a repository and still a directory to start in, so this is not
-		// a reason to drop it.
+		// Still a directory to start in, so it is not dropped.
 		return nil
 	}
 	return parseWorktreeList(string(out), repo)

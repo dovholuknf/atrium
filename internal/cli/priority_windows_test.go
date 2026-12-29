@@ -6,9 +6,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The hub and the room run above normal, and ATRIUM_PRIORITY=normal keeps them
-// where they started. Losing the raise brings the keystroke lag back on a busy
-// machine, and nothing else would notice. See priority_windows.go.
+// Without the raise the keystroke lag returns on a busy machine, and nothing else would notice. See
+// priority_windows.go.
 func TestTheHubAndTheRoomRunAboveNormal(t *testing.T) {
 	self := windows.CurrentProcess()
 	was, err := windows.GetPriorityClass(self)

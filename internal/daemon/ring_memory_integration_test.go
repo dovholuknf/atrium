@@ -18,7 +18,7 @@ func TestARingCostsWhatItHoldsNotItsCeiling(t *testing.T) {
 	if cap(r.data) != 0 {
 		t.Fatalf("an empty ring allocated %d bytes before anything was written", cap(r.data))
 	}
-	r.Write([]byte("PS C:\\> "))
+	_, _ = r.Write([]byte("PS C:\\> "))
 	if cap(r.data) > ringFloor {
 		t.Fatalf("a prompt's worth of output took a %d byte buffer, more than the %d floor",
 			cap(r.data), ringFloor)
@@ -26,7 +26,7 @@ func TestARingCostsWhatItHoldsNotItsCeiling(t *testing.T) {
 	// And a busy one grows to what it holds, within one doubling.
 	chunk := bytes.Repeat([]byte("a line of output\n"), 1<<10)
 	for r.retained() < 5<<20 {
-		r.Write(chunk)
+		_, _ = r.Write(chunk)
 	}
 	if got, held := cap(r.data), r.retained(); got > 2*held+len(chunk) {
 		t.Fatalf("holding %d bytes cost %d", held, got)
@@ -47,7 +47,7 @@ func TestABoardOfQuietRingsStaysSmall(t *testing.T) {
 		rings[i] = newRing(ceiling, testCols)
 		// What a reopened card prints before anybody looks: a banner and a
 		// prompt.
-		rings[i].Write(bytes.Repeat([]byte("resumed session banner line\r\n"), 40))
+		_, _ = rings[i].Write(bytes.Repeat([]byte("resumed session banner line\r\n"), 40))
 	}
 	runtime.GC()
 	runtime.ReadMemStats(&after)
@@ -87,7 +87,7 @@ func TestAGrowingRingHoldsExactlyTheLastBytes(t *testing.T) {
 		for i := range p {
 			p[i] = byte('a' + rng.Intn(26))
 		}
-		r.Write(p)
+		_, _ = r.Write(p)
 		model = append(model, p...)
 	}
 	// Sizes that land exactly on the slice's end, one short, one over, and a
@@ -125,7 +125,7 @@ func TestAGrowingRingHoldsExactlyTheLastBytes(t *testing.T) {
 func TestRaisingAQuietRingAllocatesNothing(t *testing.T) {
 	t.Parallel()
 	r := newRing(16<<20, testCols)
-	r.Write([]byte("hello\n"))
+	_, _ = r.Write([]byte("hello\n"))
 	before := cap(r.data)
 	r.Grow(512 << 20)
 	if cap(r.data) != before {
@@ -140,7 +140,7 @@ func TestRaisingAQuietRingAllocatesNothing(t *testing.T) {
 func TestAZeroRingHoldsNothing(t *testing.T) {
 	t.Parallel()
 	r := newRing(0, testCols)
-	r.Write([]byte("anything"))
+	_, _ = r.Write([]byte("anything"))
 	if r.retained() != 0 || len(r.raw()) != 0 {
 		t.Fatalf("a zero ring retained %d bytes", r.retained())
 	}

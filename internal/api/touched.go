@@ -12,9 +12,8 @@ import (
 	"time"
 )
 
-// The folders a card's session has touched, read from its latest transcript. They never widen what the board may
-// open. They only let the probe say that a relative path the agent printed is in a folder the session works in,
-// and that the folder is not an open path, so the board can tell the operator why the path is not a link.
+// The folders a card's session has touched, read from its latest transcript. They never widen what the board may open,
+// only explain why a path is not a link.
 
 // touchedTail is how much of the end of a transcript is read. The recent calls are the ones a path on screen came from.
 const touchedTail = 8 << 20
@@ -56,9 +55,11 @@ func scanTouched(worktree string) []string {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if info, err := f.Stat(); err == nil && info.Size() > touchedTail {
-		f.Seek(info.Size()-touchedTail, io.SeekStart)
+		if _, err := f.Seek(info.Size()-touchedTail, io.SeekStart); err != nil {
+			return nil
+		}
 	}
 	var out []string
 	seen := map[string]bool{}

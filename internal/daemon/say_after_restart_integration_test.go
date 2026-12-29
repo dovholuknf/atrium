@@ -26,7 +26,7 @@ func TestASayAfterARestartIsTypedIntoTheTerminalTheBoardAttachesTo(t *testing.T)
 	// The restart: the old runner is gone and the reopen starts a new one on the same card.
 	d.sup.removeRunner(first)
 	fresh := newFakePTY()
-	t.Cleanup(func() { fresh.Close() })
+	t.Cleanup(func() { _ = fresh.Close() })
 	r := &runner{
 		taskID: card.ID, pty: fresh, started: time.Now(),
 		buf: newRing(1<<16, 120), watchers: map[chan []byte]struct{}{}, done: make(chan struct{}),

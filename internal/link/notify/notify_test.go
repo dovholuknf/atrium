@@ -44,7 +44,7 @@ func notifyHelper(mode string) int {
 		if err != nil {
 			return 9
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		fmt.Fprintln(f, string(line))
 		return 0
 	case "fail":

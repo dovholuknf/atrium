@@ -19,7 +19,7 @@ func (d *Daemon) prConfig() pulls.Config {
 		Fork: func(ctx context.Context, spec pulls.ForkSpec) ([]byte, error) {
 			return cycle.RunForkProcess(ctx, cycle.ForkSpec(spec), d.hk.agentFork)
 		},
-		UserSettings: func() []byte { return d.hk.readUserSettings() },
+		UserSettings: func() []byte { b, _ := d.hk.readUserSettings(); return b },
 		LeanArgs: func(args []string, userSettings []byte, gateway string) ([]string, error) {
 			return leanArgs(args, userSettings, "", nil, leanKit{}, gateway, os.ReadFile, &d.hk)
 		},

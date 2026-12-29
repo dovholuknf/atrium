@@ -1,6 +1,5 @@
-// ── emerging features ────────────────────────────────────
-// One switch for each area that is not finished, kept on the hub at /v1/flags so every browser and origin reads the same.
-// Off by default. Loaded by the board and the phone page.
+// Emerging features: one switch for each area that is not finished, kept on the hub at /v1/flags. Off by default.
+// Loaded by the board and the phone page.
 const EMERGING_KEY = "atrium.emerging";
 const FLAGS_KEY = "atrium.flags";
 const FLAGS_HUB_KEY = "atrium.flags.hub";
@@ -64,8 +63,8 @@ emergingTabs();
 
 // On/off switches for finished parts of the board.
 const FLAGS = ["walk", "queue", "chat", "usage", "chatter", "pathlinks", "mic", "popout", "lastread", "artifacts", "answers",
-  "replies", "seen", "switcher", "paste", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "takeover", "previews", "trash", "chatbar", "panechat", "markup"];
-const FLAGS_DEFAULT_OFF = ["walk", "queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "takeover", "previews", "trash", "chatbar", "panechat", "markup", "previewlive"];
+  "replies", "seen", "switcher", "paste", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "takeover", "previews", "trash", "chatbar", "panechat", "markup", "journal"];
+const FLAGS_DEFAULT_OFF = ["walk", "queue", "attention", "headsup", "roomoff", "waitchip", "gatebar", "replytime", "stalls", "park", "takeover", "previews", "trash", "chatbar", "panechat", "markup", "previewlive", "mustack", "journal"];
 const FLAG_VIEWS = { queue: "queue", chat: "chat", usage: "usage", chatter: "chatter" };
 
 function flagsRead() {

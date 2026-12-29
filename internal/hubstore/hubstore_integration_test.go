@@ -58,7 +58,7 @@ func open(t *testing.T) *Store {
 	if err != nil {
 		t.Fatalf("could not open a fresh store: %v", err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -620,7 +620,7 @@ func TestItRefusesToStartOnADamagedDatabase(t *testing.T) {
 	}
 	s, err := Open(path)
 	if err == nil {
-		s.Close()
+		_ = s.Close()
 		t.Fatal("the hub opened a store that is not a database")
 	}
 }
@@ -640,7 +640,7 @@ func TestAStoreThatBreaksUnderneathUsHalts(t *testing.T) {
 
 	// The database going away under a running hub: a disk unmounted, a file
 	// deleted. Closing it is the reachable version of the same thing.
-	s.db.Close()
+	_ = s.db.Close()
 
 	if _, err := s.Add("athens", TransportDirect); err == nil {
 		t.Fatal("the store accepted work after its database had gone")
@@ -673,13 +673,13 @@ func TestAFreshStoreSaysSo(t *testing.T) {
 	if !s.Fresh() {
 		t.Fatal("a store that was just created does not read as fresh")
 	}
-	s.Close()
+	_ = s.Close()
 
 	again, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer again.Close()
+	defer func() { _ = again.Close() }()
 	if again.Fresh() {
 		t.Fatal("reopening the same store reads as fresh")
 	}
@@ -699,7 +699,7 @@ func TestItMakesItsOwnDirectoryOnAMachineThatHasNeverRunAHub(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a hub could not start on a clean machine: %v", err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if !s.Fresh() {
 		t.Fatal("a store made from nothing does not read as fresh")
 	}

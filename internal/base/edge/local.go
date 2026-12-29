@@ -5,24 +5,14 @@ import (
 	"net/http"
 )
 
-// LocalOperator reports whether a request is the machine's own user, at a
-// browser or a shell on this machine, as opposed to anybody a local proxy let
-// in.
-//
-// A LOOPBACK ADDRESS ALONE IS NOT ENOUGH. A share started by hand, `zrok share`
-// pointed at 127.0.0.1, connects from loopback on behalf of whoever reached the
-// share, so every "loopback means trusted" gate took the internet behind the
-// share's basic auth for the operator. Three things, all of them:
+// LocalOperator reports whether a request is the machine's own user, at a browser or a shell on this machine. A share
+// pointed at 127.0.0.1 also connects from loopback, so all three must hold:
 //
 //  1. the far end is a loopback address,
 //  2. the Host names loopback, which a proxy that keeps the public Host fails,
-//  3. no forwarding header is present. A header can only refuse: a caller can
-//     add one, but cannot strip one its proxy added.
+//  3. no forwarding header is present. A caller can add one, but cannot strip one its proxy added.
 //
-// zrok's proxy backend is httputil's reverse proxy: it appends X-Forwarded-For,
-// sets X-Proxy, and keeps the public Host, so it fails twice. Still open: a raw
-// TCP tunnel (ssh -L, socat), which carries no header and keeps a loopback Host,
-// and needs a machine account or a private token to set up. Security stage 2.
+// Still open: a raw TCP tunnel (ssh -L, socat) carries no header and keeps a loopback Host.
 func LocalOperator(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

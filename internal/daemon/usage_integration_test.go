@@ -45,7 +45,7 @@ func newUsageFix(t *testing.T) *usageFix {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	task, _, err := st.Register(store.Observed{WireName: "spender", Worktree: filepath.ToSlash(dir), Runner: "claude"})
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func (f *usageFix) lineTo(path, model string, at time.Time, id string, w5, w1, r
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		f.t.Fatal(err)
 	}
-	defer os.Chtimes(path, at, at)
+	defer func() { _ = os.Chtimes(path, at, at) }()
 	b, _ := json.Marshal(map[string]any{
 		"type": "assistant", "timestamp": at.Format(time.RFC3339Nano), "isSidechain": sidechain,
 		"message": map[string]any{"id": id, "model": model, "usage": map[string]any{
@@ -99,7 +99,7 @@ func (f *usageFix) lineTo(path, model string, at time.Time, id string, w5, w1, r
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	fmt.Fprintln(fh, string(b))
 }
 
@@ -344,7 +344,7 @@ func TestUsageCountsSubagentsOnceInTheirOwnRow(t *testing.T) {
 			t.Fatal(err)
 		}
 		seen := map[string]bool{}
-		cycle.ScanReplies(fh, func(r *cycle.MainReply) {
+		_, _ = cycle.ScanReplies(fh, func(r *cycle.MainReply) {
 			if seen[r.MessageID] || (p == a2 && r.MessageID == "m2") {
 				return
 			}
@@ -355,7 +355,7 @@ func TestUsageCountsSubagentsOnceInTheirOwnRow(t *testing.T) {
 			fileSum.CacheRead += r.CacheRead
 			fileSum.Output += r.Output
 		})
-		fh.Close()
+		_ = fh.Close()
 	}
 	all, byCause, err := f.st.SessionUsageTotals(f.task.ID)
 	if err != nil {

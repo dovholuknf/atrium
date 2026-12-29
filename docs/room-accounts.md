@@ -120,6 +120,14 @@ it only runs for a provision, not for `-Remove`, `-Restart` or `-SmokeOnly`. `ro
 is only ever `ok` or `warn`, never fixed and never counted as unmet. Provisioning never creates an account, so it never
 makes an administrator one. Whoever creates the account decides, and the next section creates a standard one.
 
+## Signing a room in to Claude
+
+A room whose account has no Claude login takes a token instead. Run `claude setup-token` on any machine you are signed
+in on, open that room's settings on the board and paste the result into Claude sign-in token. The hub passes the save
+to the room over the room link, and the room writes `CLAUDE_CODE_OAUTH_TOKEN` into `~/.atrium/room-auth/env`, keeping
+the other lines and owner-only. The token is not stored on the hub, not logged, and never sent back: the field says
+only whether one is set, and Clear removes it. `scripts/room-auth.ps1` writes the same file from a shell.
+
 ## New machines: agents and the shared folder
 
 A machine added from now on is provisioned as `agents`, with no flag. `provision-room.ps1` checks for the account on a

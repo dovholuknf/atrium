@@ -2,9 +2,8 @@
 //
 //   node --test --experimental-test-module-mocks scripts/opencode/atrium.test.mjs
 //
-// `node:child_process` is replaced, so every `atrium ...` the plugin starts is
-// answered here and nothing is spawned. What matters most is the edited
-// approval: what runs must be the edit or nothing, never the original.
+// `node:child_process` is replaced, so every `atrium ...` the plugin starts is answered here. After an edited approval,
+// what runs must be the edit or nothing, never the original.
 
 import { test, mock } from "node:test"
 import assert from "node:assert/strict"

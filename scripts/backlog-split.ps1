@@ -3,8 +3,7 @@
   Split docs/backlog-2.md into one file per item, docs/backlog/<dept>/<id>.md, and leave a one-line pointer.
 
 .DESCRIPTION
-  One-off, re-runnable on a newer base. backlog-2.md was the file every branch appended to, so every merge conflicted
-  on it. One file per item means two branches never write the same file.
+  Re-runnable on a newer base. One file per item means two branches never write the same file.
 
   - An item is a heading `## <id>. <title>` or, in the first groups, `### <id>. <title>`. `<id>` is a number with an
     optional letter (`12a`) or a lettered id (`u-005`).
@@ -13,8 +12,8 @@
   - Its table row, if it has one, becomes a `Status:` line under the title, unless the section already opens with
     one.
   - Headings in the body are raised so the item's own title is `#`. Code fences are left alone.
-  - A file that already exists (a director wrote the item into the new layout already) is KEPT, and the backlog-2
-    text is appended under `## From backlog-2.md, at the split` only when it is not already in there.
+  - A file that already exists is kept, and the backlog-2 text is appended under `## From backlog-2.md, at the split`
+    only when it is not already in there.
   - Group introductions (the text under `## Paused`, `## Bugs` and so on) go into docs/backlog/README.md's history.
 
   Nothing is committed.

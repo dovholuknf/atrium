@@ -13,14 +13,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/wtfree"
 )
 
-// THE CLONE A CARD MADE: an open that found no checkout of the repo cloned one into the scm folder (repoCheckout), and
-// the card that got the worktree owns that clone too (store.ResClone). Closing the card deletes it once its own
-// worktree and branches are gone, so a pasted link leaves nothing behind (u-005, decision 4).
-//
-// A CLONE IS SHARED BY WHATEVER CAME AFTER IT. Another card's worktree may hang off it, and somebody may have worked in
-// it. So it goes only when atrium made it, nothing else hangs off it, and it holds nothing that is not on a remote: no
-// changed files, no stash, no commit on a local branch that no remote has. Otherwise it is kept, the reason is said,
-// and the row stays live for the sweep to list.
+// The clone a card made goes with the card, but only when nothing else hangs off it and it holds nothing that is not on
+// a remote. Otherwise it is kept and the row stays live.
 
 // cloneKeepReason is why a clone must stay, or "" when it may go. mineWT are the card's own worktrees of it and
 // mineBranch its own branches, which the close removes first and so do not count.

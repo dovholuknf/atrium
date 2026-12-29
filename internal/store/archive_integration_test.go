@@ -53,13 +53,7 @@ func TestArchiveTakesDeadCardsOffTheBoard(t *testing.T) {
 	}
 }
 
-// A card that comes back to life comes back onto the board.
-//
-// This is the one that bit. A dead card is archived on a timer, and a dead
-// card revives all the time: its session says something, or a fixture starts
-// it again. Leaving the stamp on made the card invisible to every board query
-// while it was plainly running, which reached the operator as a terminal that
-// had started and was nowhere to be seen.
+// A card that comes back to life comes back onto the board. With the archive stamp left on, it would run unseen.
 func TestRevivingACardUnarchivesIt(t *testing.T) {
 	t.Parallel()
 	s := open(t)

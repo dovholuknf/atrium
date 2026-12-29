@@ -30,11 +30,19 @@ func readyPR(t *testing.T) (*Server, *store.Store, string, string) {
 	s, st, _ := prServer(t)
 	b := prDecode(t, prDo(s, s.postPR, "POST", "/v1/prs", `{"url":"`+prURL+`","head":"ad5ddf4aaaa"}`, ""))
 	id, dir := b.PR["id"].(string), filepath.FromSlash(b.PR["run_dir"].(string))
-	os.WriteFile(filepath.Join(dir, "findings", "01-med-tls.go-L5.txt"), []byte(findingText), 0o644)
-	os.WriteFile(filepath.Join(dir, "findings", "02-nit-x.go-L9.txt"),
-		[]byte("https://x/pull/1\nNIT x.go line 9: y := 1\n\n* naming\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "pr.diff"), []byte(diffText), 0o644)
-	st.SetPRState(id, store.PRReady, "", "")
+	if err := os.WriteFile(filepath.Join(dir, "findings", "01-med-tls.go-L5.txt"), []byte(findingText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "findings", "02-nit-x.go-L9.txt"),
+		[]byte("https://x/pull/1\nNIT x.go line 9: y := 1\n\n* naming\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pr.diff"), []byte(diffText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetPRState(id, store.PRReady, "", ""); err != nil {
+		t.Fatal(err)
+	}
 	return s, st, id, dir
 }
 
@@ -71,7 +79,9 @@ func TestFindingsAreParsedInWalkOrder(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	var b findingsBody
-	json.Unmarshal(w.Body.Bytes(), &b)
+	if err := json.Unmarshal(w.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
 	if len(b.Findings) != 2 {
 		t.Fatalf("%s", w.Body)
 	}
@@ -128,7 +138,9 @@ func TestFindingsNeedAReadyRow(t *testing.T) {
 	}
 	t.Parallel()
 	s, st, id, _ := readyPR(t)
-	st.SetPRState(id, store.PRRunning, "panel", "")
+	if _, err := st.SetPRState(id, store.PRRunning, "panel", ""); err != nil {
+		t.Fatal(err)
+	}
 	w := drawerDo(s, s.getPRFindings, "GET", "", id)
 	if w.Code != 409 || prDecode(t, w).Code != "not_ready" {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -142,9 +154,13 @@ func TestARunFolderOutsideTheRootIsOutside(t *testing.T) {
 	t.Parallel()
 	s, st, _ := prServer(t)
 	other := t.TempDir()
-	os.MkdirAll(filepath.Join(other, "findings"), 0o755)
+	if err := os.MkdirAll(filepath.Join(other, "findings"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	p, _, _ := st.CreatePR(store.NewPR{Org: "o", Repo: "r", Number: 1, Host: "github.com", RunDir: filepath.ToSlash(other)})
-	st.SetPRState(p.ID, store.PRReady, "", "")
+	if _, err := st.SetPRState(p.ID, store.PRReady, "", ""); err != nil {
+		t.Fatal(err)
+	}
 	w := drawerDo(s, s.getPRFindings, "GET", "", p.ID)
 	if w.Code != 403 || prDecode(t, w).Code != "outside" {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -155,7 +171,9 @@ func TestEditingAFindingBehindTheHash(t *testing.T) {
 	t.Parallel()
 	s, _, id, dir := readyPR(t)
 	var b findingsBody
-	json.Unmarshal(drawerDo(s, s.getPRFindings, "GET", "", id).Body.Bytes(), &b)
+	if err := json.Unmarshal(drawerDo(s, s.getPRFindings, "GET", "", id).Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
 	f := b.Findings[0]
 
 	if w := drawerDo(s, s.putPRFinding, "PUT", `{"text":"x"}`, id, f.Key); w.Code != 400 {
@@ -166,7 +184,9 @@ func TestEditingAFindingBehindTheHash(t *testing.T) {
 	}
 	w := drawerDo(s, s.putPRFinding, "PUT", `{"text":"x","hash":"stale"}`, id, f.Key)
 	var conflict struct{ Code, Text, Hash string }
-	json.Unmarshal(w.Body.Bytes(), &conflict)
+	if err := json.Unmarshal(w.Body.Bytes(), &conflict); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 409 || conflict.Code != "changed" || conflict.Hash != f.Hash || !strings.Contains(conflict.Text, "Evidence") {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -178,7 +198,9 @@ func TestEditingAFindingBehindTheHash(t *testing.T) {
 		OK        bool
 		Hash, Key string
 	}
-	json.Unmarshal(w.Body.Bytes(), &ok)
+	if err := json.Unmarshal(w.Body.Bytes(), &ok); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 200 || !ok.OK || ok.Key != "f-ffffffffff" || ok.Hash == f.Hash {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -191,7 +213,9 @@ func TestMarkingTheWalkReplacesOnlyThatLine(t *testing.T) {
 	t.Parallel()
 	s, _, id, dir := readyPR(t)
 	walkFile := filepath.Join(dir, "walk.txt")
-	os.WriteFile(walkFile, []byte("02-nit-x.go-L9.txt   deferred  2026-10-01T10:00Z\n"), 0o644)
+	if err := os.WriteFile(walkFile, []byte("02-nit-x.go-L9.txt   deferred  2026-10-01T10:00Z\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	w := drawerDo(s, s.walkPRFinding, "POST", `{"state":"done","url":"https://github.com/o/r/pull/1#discussion_r1"}`,
 		id, "f-3a9c01d4e2")
@@ -200,7 +224,9 @@ func TestMarkingTheWalkReplacesOnlyThatLine(t *testing.T) {
 		Walk   PRFindingWalk
 		Counts PRWalkCounts
 	}
-	json.Unmarshal(w.Body.Bytes(), &out)
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 200 || out.Walk.State != "done" || out.Walk.At == "" || out.Counts.Done != 1 || out.Counts.Deferred != 1 ||
 		out.Counts.Open != 0 {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -228,7 +254,9 @@ func TestAcceptedIsItsOwnWalkState(t *testing.T) {
 		Walk   PRFindingWalk
 		Counts PRWalkCounts
 	}
-	json.Unmarshal(w.Body.Bytes(), &out)
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 200 || out.Walk.State != "accepted" || out.Walk.URL != "" || out.Counts.Accepted != 1 ||
 		out.Counts.Done != 0 || out.Counts.Open != 1 {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -271,7 +299,9 @@ func TestTheWalkerLaunchSetAndClear(t *testing.T) {
 	s, st, id, dir := readyPR(t)
 	var sent map[string]any
 	s.Launch = func(body []byte) (*store.Task, error) {
-		json.Unmarshal(body, &sent)
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Error(err)
+		}
 		return cardIn(t, st, dir), nil
 	}
 
@@ -318,7 +348,9 @@ func TestTheWalkerNeedsAReadyRowAndALauncher(t *testing.T) {
 	if w := drawerDo(s, s.walkerPR, "POST", ``, id); w.Code != 500 || prDecode(t, w).Code != "launch_failed" {
 		t.Fatalf("failed launch: %d %s", w.Code, w.Body)
 	}
-	st.SetPRState(id, store.PRRunning, "panel", "")
+	if _, err := st.SetPRState(id, store.PRRunning, "panel", ""); err != nil {
+		t.Fatal(err)
+	}
 	if w := drawerDo(s, s.walkerPR, "POST", ``, id); w.Code != 409 || prDecode(t, w).Code != "not_ready" {
 		t.Fatalf("not ready: %d %s", w.Code, w.Body)
 	}

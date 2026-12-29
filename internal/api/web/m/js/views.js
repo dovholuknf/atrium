@@ -91,6 +91,8 @@
     const f = best.five_hour, w = best.weekly, parts = [];
     if (f) parts.push("5h " + f.pct + "%");
     if (w) parts.push("wk " + w.pct + "%");
+    const h = open && open.usage_hold, reset = h ? U.ts(h.resets_at) : 0;
+    if (h && !(reset && reset < Date.now())) parts.push("agents paused" + (reset ? " to " + clock(reset, Date.now()) : ""));
     n.textContent = parts.join(" \u00b7 ");
     n.hidden = !parts.length;
   }
@@ -164,6 +166,8 @@
     const gs = groups(now);
     const view = el("div", "im-view");
     body.appendChild(view);
+    const paused = new Set(window.mStore.cards().map(t => t.usage_hold).filter(h => h && (!h.resets_at || U.ts(h.resets_at) >= now)).map(h => h.text));
+    for (const text of paused) view.appendChild(el("p", "im-quiet", "Agents paused: " + text));
     if (!gs.length) { view.appendChild(el("p", "im-quiet", "No card has reported a limit yet.")); return; }
     const seen = {};
     for (const g of gs) {

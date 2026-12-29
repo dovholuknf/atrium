@@ -13,24 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// A session saying it is stuck, and what it needs.
-//
-// The other half of `atrium finish`. That one lets a session say its work is
-// over. This lets it say the opposite, and say WHY, which is the part nothing
-// else could carry.
-//
-// A stuck session already reaches `needs-input`, but by inference: a hook fires
-// at the end of a turn and atrium concludes nobody is typing. So the board can
-// say a card is waiting and cannot say what for, and the operator opens the
-// terminal and reads back through the scrollback to find out. That is the thing
-// the board exists to save them from.
-//
-// Named `ask` rather than `help` on the command line, because `atrium help` is
-// cobra's own and always will be.
-//
-// `--peer` routes the question to another session instead of onto the card.
-// The answer comes back through `atrium answer`, which is in `peer.go` with
-// the rest of the bus it rides.
+// `atrium ask` lets a session say it is stuck, and why.
 
 func newAsk() *cobra.Command {
 	var name, hubURL, peer string
@@ -67,25 +50,13 @@ func newAsk() *cobra.Command {
 			return reportStuck(cmd.OutOrStdout(), hubURL, name, ask, peer, !(carryOn || working))
 		}),
 	}
-	// --continue NAMES THE DECISION, NOT THE STATE.
-	//
-	// This was `--working`, which named the state the session is already in and
-	// which the reader already knows, and which reads as a claim about being
-	// busy rather than as a choice about what happens next. The only thing the
-	// flag controls is whether the card is filed as waiting.
-	//
-	// It also fixes an asymmetry: `atrium ask "..."` and `atrium ask --working
-	// "..."` were the pair, and nothing about the first said it stops. The pair
-	// now reads as stop by default, carry on by request, which is what it is.
 	c.Flags().BoolVar(&carryOn, "continue", false,
 		"you are carrying on rather than stopping, so do not file the card as waiting")
 	// The old name still works and is hidden, because it is written down in
 	// prompts and scripts this repo cannot reach.
 	c.Flags().BoolVar(&working, "working", false, "deprecated name for --continue")
 	_ = c.Flags().MarkHidden("working")
-	// The backquoted word is the ARGUMENT NAME, not emphasis. Cobra takes the
-	// first one in a flag's usage and prints it beside the flag, so
-	// "`atrium peers` lists the handles" rendered as `--peer atrium peers`.
+	// Cobra prints the first backquoted word as the argument's name.
 	c.Flags().StringVar(&peer, "peer", "",
 		"the `handle` of a session to ask instead of a human. atrium peers lists them")
 	c.Flags().StringVar(&name, "name", "",
@@ -109,13 +80,8 @@ func reportStuck(out io.Writer, hubURL, name, ask, peer string, blocked bool) er
 		return fmt.Errorf("could not work out which session this is. pass --name")
 	}
 
-	// THE TASK ID IS THIS SESSION'S, SO A NAMED SESSION MUST NOT SEND IT.
-	//
-	// The daemon resolves a card by id first, because an id is more reliable
-	// than a name. `ATRIUM_TASK_ID` is in the environment of the session
-	// running this, so with `--name` it names one session and the environment
-	// names another, and the ask lands on the wrong card with nothing said.
-	// Passing a name is saying which session this is about, so it wins.
+	// ATRIUM_TASK_ID is this session's and the daemon resolves by id first, so with `--name` it would put the ask on
+	// the wrong card.
 	taskID := ""
 	if name == "" {
 		taskID = os.Getenv("ATRIUM_TASK_ID")
@@ -156,9 +122,7 @@ func reportStuck(out io.Writer, hubURL, name, ask, peer string, blocked bool) er
 	}
 	_ = json.Unmarshal(raw, &answer)
 
-	// A handle nobody has answers with the ones that would have worked, and
-	// nothing was recorded. Same as `tell`, and for the same reason: a bare
-	// subcommand cannot make listing mandatory, so the failure has to teach.
+	// Nothing was recorded, so answer with the handles that would have worked, as `tell` does.
 	if resp.StatusCode == http.StatusNotFound && len(answer.Peers) > 0 {
 		fmt.Fprintf(out, "%s\n", answer.Error)
 		fmt.Fprintln(out, "\nthese are the sessions you can ask:")
@@ -179,9 +143,7 @@ func reportStuck(out io.Writer, hubURL, name, ask, peer string, blocked bool) er
 		return nil
 	}
 	if answer.Peer != "" {
-		// What the asker needs to know next, and the part a model gets wrong
-		// on its own: nobody has been interrupted and no answer is coming back
-		// in this turn.
+		// Nobody was interrupted, and no answer comes back in this turn.
 		if answer.Typed {
 			fmt.Fprintf(out, "asked %s. it was typed into that session's terminal, and the "+
 				"answer comes back the same way when it has one.\n", answer.Peer)
@@ -200,9 +162,6 @@ func reportStuck(out io.Writer, hubURL, name, ask, peer string, blocked bool) er
 		fmt.Fprintf(out, "asked, and %s is now waiting for somebody.\n", agent)
 		return nil
 	}
-	// Said plainly, because the difference matters to whoever is reading this
-	// in a transcript later: the question was recorded and nobody was
-	// interrupted.
 	fmt.Fprintf(out, "asked. the card says what you need, and is not filed as waiting.\n")
 	return nil
 }

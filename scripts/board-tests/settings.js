@@ -1,6 +1,6 @@
 // settings: settings, themes and skins, providers, preferences.
 //
-// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, previewLive, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, dictKeepsWords, dictSurvivesReload, dictNoDoubleSend, dictLock, dictLockBlocked, dictLockShots, settingsLabelsOneLine, boardStalls.
+// Units: helpTip, helpRoomPane, helpGearBoard, skinScope, skinHeal, settingsOnce, websiteSkin, prefsEverywhere, themePreview, themeLab, alias, parent, readTabSize, previewLive, readWidthSkin, themePicker, themePickerShots, dropdownsInstant, dictBoop, dictKeepsWords, dictSurvivesReload, dictNoDoubleSend, dictLock, dictLockBlocked, dictLockShots, settingsLabelsOneLine, settingsFillWidth, dictOff, toastHostKept, boardStalls.
 // `units` is what the harness runs, in suite order. `sections` is for HEADLESS_ONLY, which names a section and not a unit.
 // Alone: `node scripts/board-tests/settings.js` runs just these units, the way the full run would.
 const path = require("path");
@@ -10,11 +10,8 @@ const { mock, T1, landCard, resetSkins, SKINS, hubStreams } = require("../lib/mo
 const { fail } = require("../lib/results.js");
 const { landContext } = require("../lib/helpers.js");
 
-// The website skin is the one skin that carries rules beyond a palette: a
-// gradient primary button, a frosted header and a glow behind the board. Every
-// one is scoped to that skin, and the failure this guards is one leaking out, so
-// harbour is measured before the skin is worn and again after, and must match
-// both times, and a second skin must not pick any of it up either.
+// The website skin is the one skin with rules beyond a palette. Each is scoped to that skin, so harbour is measured
+// before and after wearing it and must match, and a second skin must not pick any of it up.
 async function websiteSkinSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const wp = await ctx.newPage();
@@ -64,8 +61,8 @@ async function websiteSkinSection(browser, base) {
     if (!/linear-gradient/.test(site.goBg) || site.goColor !== "rgb(4, 18, 29)" || !/rgba\(0, 227, 176/.test(site.goShadow)) {
       fail("the website skin's primary button is not the gradient on its glow: " + JSON.stringify(site));
     }
-    // The header went opaque on 2026-10-05 (u-new-board-gpu-cpu-fix): a blur over a moving board cost the GPU a
-    // repaint of everything behind it. Only the walk drawer's header is still frosted.
+    // The header is opaque, because a blur over a moving board repaints everything behind it. Only the walk drawer's
+    // header is frosted.
     if (site.hdFilter !== "none" || !/^rgb\(/.test(site.hdBg.split(" ").slice(1).join(" "))) {
       fail("the website skin's header is not opaque and unfiltered: " + site.hdFilter + " " + site.hdBg);
     }
@@ -98,9 +95,7 @@ async function websiteSkinSection(browser, base) {
   }
 }
 
-// A load asks `/v1/settings` from several places, and on a hub those asks land
-// inside the first one's round trip. They share it: one read per load, and every
-// reader still gets the answer (the skin is worn).
+// A load asks `/v1/settings` from several places. They share one read, and every reader still gets the answer.
 async function settingsOnceSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const sp = await ctx.newPage();
@@ -108,9 +103,7 @@ async function settingsOnceSection(browser, base) {
   mock.hubMode = true;
   let release;
   mock.settingsHold = new Promise(r => { release = r; });
-  // This page's reads, not the server's. In the full run the main page is still
-  // open and reads settings on its own clock, which the server count took for a
-  // second read by this load.
+  // This page's reads, not the server's: in the full run the main page is still open and reads settings too.
   let settingsReads = 0;
   let roomsLanded = false;
   sp.on("request", r => { if (new URL(r.url()).pathname === "/v1/settings") settingsReads++; });
@@ -143,12 +136,9 @@ async function settingsOnceSection(browser, base) {
   }
 }
 
-// TRYING A TERMINAL'S THEME OPENS THE BOARD'S OWN PANEL, the one trying a skin
-// opens, rather than a copy of it: titled for the terminal, the same arrows,
-// escape and enter, the project as its default answer and an edit button. A
-// preview repaints the terminal as you step; nothing is saved until "use it";
-// cancel and escape put back what was there; the skin lab still works through
-// the same component.
+// Trying a terminal's theme opens the panel that trying a skin opens: titled for the terminal, the same arrows, escape
+// and enter, the project as its default answer and an edit button. A preview repaints the terminal, nothing is saved
+// until "use it", and cancel and escape put back what was there.
 async function themeLabSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage();
@@ -264,9 +254,8 @@ async function themeLabSection(browser, base) {
   }
 }
 
-// A THEME PREVIEW RECOLOURS THE CARD, not only the terminal: the attached row,
-// its bridge, the pane's frame and the stack card follow the picker, for that
-// card alone. Cancelling, detaching and switching cards put the saved colours
+// A theme preview recolours the card as well as the terminal: the attached row, its bridge, the pane's frame and the
+// stack card follow the picker, for that card alone. Cancelling, detaching and switching cards put the saved colours
 // back, nothing is written while previewing, and "use it" survives a reload.
 async function themePreviewSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -462,9 +451,8 @@ async function parentSection(browser, base) {
 }
 
 // ── a card's alias ────────────────────────────────────────────────────────
-// A card with an alias wears it as an `@name` chip, one without draws none, the
-// card menu and the terminal list both offer "alias…", and setting one PATCHes
-// the card with what was typed. See js/alias.js and docs/test-plan.md BS.
+// A card with an alias wears it as an `@name` chip, one without draws none, the card menu and the terminal list both
+// offer "alias…", and setting one PATCHes the card with what was typed. See js/alias.js.
 async function aliasSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const ap = await ctx.newPage();
@@ -505,7 +493,7 @@ async function aliasSection(browser, base) {
     if (!w || w.body.alias !== "@dotfiles") fail("setting an alias did not PATCH it: " + JSON.stringify(mock.aliasWrites));
 
     // A default another card holds: a `no alias` chip saying who, and the menu
-    // says it too. Backlog-2 item 47.
+    // says it too.
     const clash = await ap.evaluate(t1 => {
       const box = document.createElement("div");
       const note = "no alias: its default is taken. @saorch is already the alias of sa84, card c9";
@@ -517,9 +505,8 @@ async function aliasSection(browser, base) {
     if (!/@saorch is already the alias of sa84/.test(clash.tip)) fail("a clashing default does not say why on the card: " + JSON.stringify(clash));
     if (!/@saorch/.test(clash.help) || clash.note !== "taken") fail("the alias menu does not say why there is none: " + JSON.stringify(clash));
 
-    // THE TERMINAL BAR. An alias takes the far-left slot as `@saorch`, drawn as
-    // a handle, with the repo and branch in the tooltip. None keeps the label.
-    // It follows an alias changed under it, and a click on it sets one.
+    // The terminal bar. An alias takes the far-left slot as `@saorch`, with the repo and branch in the tooltip. None
+    // keeps the label. It follows an alias changed under it, and a click on it sets one.
     const bar = await ap.evaluate(t1 => {
       const t = Object.assign({}, t1, { id: "t1", worktree: "D:/git/github/dovholuknf/atrium",
         repo: "atrium", branch: "claude/main", display_title: "saorch: merger" });
@@ -563,8 +550,8 @@ async function aliasSection(browser, base) {
     if (dragged) fail("a drag that selected the bar's name still opened the alias dialog");
     await ap.evaluate(() => window.getSelection().removeAllRanges());
 
-    // THE COPY ICON. It writes `@handle`, flashes a check on itself with no toast, and does not open the rename.
-    // A drag selecting across it copies nothing. The card's chip has the same icon.
+    // The copy icon. It writes `@handle`, flashes a check on itself with no toast, and does not open the rename. A drag
+    // selecting across it copies nothing. The card's chip has the same icon.
     await ap.evaluate(() => { window.__clip = []; navigator.clipboard.writeText = async t => { window.__clip.push(t); }; });
     const toastsBefore = await ap.evaluate(() => document.querySelectorAll(".toast").length);
     await ap.evaluate(() => document.getElementById("t-copy").click());
@@ -606,10 +593,10 @@ async function aliasSection(browser, base) {
   if (errors.length) fail("the alias page threw: " + errors.join(" | "));
 }
 
-// ── the read tab's own text size and scrollbar (u-read-tab-text-size) ────
-// A long document must scroll in the read tab, and A-/A+ must size the document text only, under a key of
-// its own, surviving a reload and never touching the board's origin zoom. RTS_SHOTS=<dir> takes pictures;
-// RTS_BEFORE=1 only takes them (the old page has no controls to check).
+// ── the read tab's own text size and scrollbar ───────────────────────────
+// A long document must scroll in the read tab, and A-/A+ must size the document text only, under a key of its own,
+// surviving a reload and never touching the board's origin zoom. RTS_SHOTS=<dir> takes pictures, and RTS_BEFORE=1 only
+// takes them.
 async function readTabSizeSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -745,11 +732,10 @@ async function previewLiveSection(browser, base) {
   if (errors.length) fail("previewLive threw: " + errors.join(" | "));
 }
 
-// ── the read tab's width and skin (u-reader-width-and-skins) ─────────────
-// The rendered page was a 52rem column on any window, so a four-column table wrapped every cell. Width is now
-// narrow / wide / full, a table stays in the column and scrolls inside it, and the page wears the board's skin with a picker of
-// its own. RW_SHOTS=<dir> takes pictures, named by RW_PREFIX (before|after). RW_BEFORE=1 only takes them, since the
-// old page has none of the controls.
+// ── the read tab's width and skin ────────────────────────────────────────
+// Width is narrow / wide / full, a table stays in the column and scrolls inside it, and the page wears the board's skin
+// with a picker of its own. RW_SHOTS=<dir> takes pictures, named by RW_PREFIX (before|after). RW_BEFORE=1 only takes
+// them.
 async function readWidthSkinSection(browser, base) {
   const was = mock.tasksMode;
   mock.tasksMode = "land";
@@ -873,13 +859,9 @@ async function readWidthSkinSection(browser, base) {
 }
 
 // ── the board skin follows the room-picker scope ────────────────────────
-// THREE SCOPES, THREE SKINS, HELD AT ONCE. The ALL view wears the hub's skin,
-// and each of two rooms wears its own, so scoping ALL -> alpha -> room-g reads
-// three different skins back. Then: a save in one scope reaches only that
-// scope and leaks into no other, switching scope re-applies each
-// independently, and a room attaching does not clobber the ALL skin. A fresh
-// context keeps this test's per-scope localStorage out of the others'.
-// Both rooms live, so all three scopes are pickable.
+// The ALL view wears the hub's skin, and each of two rooms wears its own. A save in one scope reaches only that scope,
+// and a room attaching does not change the ALL skin. A fresh context keeps this test's per-scope localStorage out of
+// the others'.
 async function skinScopeSection(browser, base) {
   mock.hubMode = true;
   mock.roomGAttached = true;
@@ -902,13 +884,9 @@ async function skinScopeSection(browser, base) {
         JSON.stringify(want) + ". The mock holds " + JSON.stringify(mock.skinFor));
       return false;
     });
-  // THE LOAD'S OWN SETTINGS READS HAVE TO LAND BEFORE A SAVE. The remembered
-  // skin paints at once, so the right skin on screen does not mean the board has
-  // finished reading. A save made then was painted over by a read answered
-  // before it, and the wait for the new skin ran out: the flaky main-flow
-  // timeout. Counted per request, so this waits on the reads, not a clock.
-  // A reload abandons the old page's reads without always saying so, so the set
-  // starts over when the page does.
+  // The load's own settings reads have to land before a save, or a read answered earlier paints over it. The remembered
+  // skin paints at once, so the right skin on screen does not mean the reads are done. A reload abandons the old page's
+  // reads, so the set starts over when the page does.
   const settingsOut = new Set();
   const isSettings = r => new URL(r.url()).pathname === "/v1/settings";
   skin.on("request", r => { if (isSettings(r)) settingsOut.add(r); });
@@ -998,9 +976,8 @@ async function skinScopeSection(browser, base) {
       fail("saving room-g's skin leaked into another scope: " + JSON.stringify(mock.skinFor));
     }
 
-    // Switching scope re-applies each saved skin independently: ALL is vapor,
-    // alpha is sandstone, room-g is the default harbour (drawn by removing the
-    // attribute), and each is read fresh on its own reload.
+    // Switching scope re-applies each saved skin independently: ALL is vapor, alpha is sandstone, and room-g is the
+    // default harbour, drawn by removing the attribute.
     await scopeTo(null, "vapor");
     await scopeTo("alpha", "sandstone");
     await picker();
@@ -1010,24 +987,14 @@ async function skinScopeSection(browser, base) {
     ]);
     await wears(null, "scoped back to room-g");
 
-    // Back to ALL: the hub skin is what it was, and a room attaching or
-    // leaving does not change it. This is the bug the operator hit on a deploy: a
-    // room connecting swapped his theme to its own skin and its leaving
-    // reverted it, though he never changed scope off ALL.
+    // Back to ALL: a room attaching or leaving does not change the hub skin, because ALL is not the scope of the room
+    // that changed.
     //
-    // To catch it, the answer a re-read WOULD give is moved out from under the
-    // settled skin: skinFor[""] is changed to a different skin, so any re-fetch
-    // of the ALL scope now returns `ember`. A room attaching or detaching must
-    // still leave the applied `vapor` alone, because the skin has settled and
-    // ALL is not the scope of the room that changed. The old code re-read the
-    // skin on every attached-set flip and would repaint to `ember` here.
+    // skinFor[""] is changed here, so a re-read of the ALL scope would answer `ember` and repaint the settled `vapor`.
     await scopeTo(null, "vapor");
     const allWas = mock.skinFor[""];
     mock.skinFor[""] = "ember";
-    // Past loadHubRooms' 2s throttle, so the `rooms` event below actually runs
-    // its body rather than being coalesced away. Then a room leaves and one
-    // attaches: two changes to the attached set, neither of which is the ALL
-    // scope the operator is on, so the settled skin must not move.
+    // Past loadHubRooms' 2s throttle, so the `rooms` event below runs its body.
     const pastThrottle = h => skin.waitForFunction(h => hubRead !== h && Date.now() - hubRead >= 2000, h, { timeout: slow(15000) });
     await pastThrottle(null);
     // The re-read a room flip would do is `bootSkin`, counted. A stream that reopens meanwhile reads settings too,
@@ -1071,13 +1038,8 @@ async function skinScopeSection(browser, base) {
 }
 
 // ── a persisted skin heals when a room attaches, with no reload ──────────
-// The board loads against a hub that has no room to borrow settings from
-// yet, the window right after a hub restart. The ALL-view `/v1/settings`
-// read is a 409, so the load-time skin read fails and the board is on the
-// default dark. This is exactly what the operator saw: a deploy restarts the hub,
-// he reloads before a room is back, and the paper skin never paints. When a
-// room attaches the read succeeds, and the skin must heal there rather than
-// waiting for another manual reload.
+// Right after a hub restart no room is attached, so the ALL-view `/v1/settings` read is a 409 and the board is on the
+// default dark. When a room attaches the read succeeds, and the skin must heal there.
 async function skinHealSection(browser, base) {
   mock.hubMode = true;
   mock.hubHasRoom = false;
@@ -1582,9 +1544,9 @@ async function dropdownsInstantSection(browser, base) {
   if (!bad) console.log("dropdownsInstant ok");
 }
 
-// THE THEME PICKER AND ITS PREVIEW, four things: the picker keeps a theme for one card or for the whole repo; attaching
-// never recolours a card; the panel holds only what is acted on; and one card-and-terminal preview serves the themes
-// editor, the card colours pane and the panel.
+// The theme picker and its preview: the picker keeps a theme for one card or for the whole repo, attaching never
+// recolours a card, the panel holds only what is acted on, and one card-and-terminal preview serves the themes editor,
+// the card colours pane and the panel.
 async function themePickerSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const p = await ctx.newPage();
@@ -1717,8 +1679,8 @@ async function themePickerSection(browser, base) {
   if (!bad) console.log("themePicker ok");
 }
 
-// NOT IN THE DEFAULT RUN: `THEMEPICKER_SHOTS=/dir HEADLESS_ONLY=themePickerShots`. Writes the three pictures the change is
-// judged by, and uses only what both sides of the change have, so it runs before and after.
+// Not in the default run: `THEMEPICKER_SHOTS=/dir HEADLESS_ONLY=themePickerShots`. Writes the three pictures the change
+// is judged by.
 async function themePickerShotsSection(browser, base) {
   const dir = process.env.THEMEPICKER_SHOTS;
   if (!dir) return;
@@ -1856,6 +1818,97 @@ async function settingsLabelsOneLineSection(browser, base) {
   }
 }
 
+// Every settings page reaches the right edge of its pane. SETTINGS_SHOTS=<dir> writes a picture of each.
+async function settingsFillWidthSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await ctx.newPage();
+  try {
+    await p.goto(base, { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof showSettingsPane === "function", null, { timeout: slow(15000) });
+    await p.evaluate(() => { document.getElementById("settings").showModal(); paintSettings(); });
+    const names = await p.evaluate(() => Array.from(document.querySelectorAll("#settings .pane")).map(x => x.dataset.name));
+    if (names.length < 5) fail("settingsFillWidth: the settings dialog has " + names.length + " panes");
+    for (const name of names) {
+      await p.evaluate(n => showSettingsPane(n), name);
+      await frames(p, 2);
+      const short = await p.evaluate(() => {
+        const pane = document.querySelector("#settings .pane:not([hidden])");
+        const right = pane.getBoundingClientRect().right;
+        return Array.from(pane.querySelectorAll(":scope > *, .ac-block, .hintline, .pane-lead, .ac-lead"))
+          .filter(e => e.getClientRects().length && getComputedStyle(e).display !== "inline" && getComputedStyle(e).maxWidth !== "none")
+          .filter(e => right - e.getBoundingClientRect().right > 40)
+          .map(e => (e.id || e.className || e.tagName) + " stops " + Math.round(right - e.getBoundingClientRect().right) + "px short");
+      });
+      if (short.length) fail("settingsFillWidth: " + name + ": " + short.join(", "));
+      if (process.env.SETTINGS_SHOTS) await p.screenshot({ path: path.join(process.env.SETTINGS_SHOTS, "settings-" + name.replace(/\W+/g, "-") + ".png") });
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
+// Off is the first dictation choice: no key and no header mic. A browser that never chose keeps Right Ctrl and the mic,
+// and "mic only" keeps the mic.
+async function dictOffSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  try {
+    const p = await ctx.newPage();
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof setDictKey === "function" && !!document.querySelector(".dict-mic"), null, { timeout: slow(15000) });
+    const got = await p.evaluate(() => {
+      flagSet("mic", true);
+      const mic = () => document.querySelector(".dict-mic").getClientRects().length > 0;
+      const arms = code => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { code, key: "Control", bubbles: true, cancelable: true }));
+        const on = !!dictArm;
+        document.dispatchEvent(new KeyboardEvent("keyup", { code, key: "Control", bubbles: true, cancelable: true }));
+        return on;
+      };
+      const fresh = { key: dictKey(), mic: mic(), arms: arms("ControlRight") };
+      document.querySelector("#dk-ptt button").onclick();
+      const off = { key: dictKey(), mic: mic(), arms: arms("ControlRight") || arms("Space") || arms(""), map: document.getElementById("dk-map").textContent };
+      setDictKey("off");
+      const micOnly = { mic: mic(), arms: arms("ControlRight") };
+      return { fresh, off, micOnly };
+    });
+    if (got.fresh.key !== "right-ctrl" || !got.fresh.mic || !got.fresh.arms) fail("dictOff: a browser that never chose lost dictation: " + JSON.stringify(got.fresh));
+    if (got.off.key !== "none" || got.off.mic || got.off.arms || !/off/.test(got.off.map)) fail("dictOff: the first choice did not turn it off: " + JSON.stringify(got.off));
+    if (!got.micOnly.mic || got.micOnly.arms) fail("dictOff: mic only changed: " + JSON.stringify(got.micOnly));
+  } finally {
+    await ctx.close();
+  }
+}
+
+// A dialog that redraws itself with innerHTML must not take the toasts and the tooltip with it.
+async function toastHostKeptSection(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const errors = [];
+  try {
+    const p = await ctx.newPage();
+    p.on("pageerror", e => errors.push(String(e)));
+    await p.goto(base + "/", { waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => typeof toast === "function" && typeof raiseToasts === "function", null, { timeout: slow(15000) });
+    const got = await p.evaluate(async () => {
+      const d = document.createElement("dialog");
+      document.body.appendChild(d);
+      d.showModal();
+      const inside = d.contains(document.getElementById("toasts"));
+      d.innerHTML = "<p>redrawn</p>";
+      toast("same task", "x");
+      const same = /same task/.test(document.getElementById("toasts").textContent);
+      d.innerHTML = "<p>again</p>";
+      await Promise.resolve();
+      const back = ["toasts", "tip"].map(id => !!document.getElementById(id));
+      d.close();
+      return { inside, same, back };
+    });
+    if (!got.inside || !got.same || got.back.includes(false)) fail("toastHostKept: a redrawn dialog lost the hosts: " + JSON.stringify(got));
+    if (errors.length) fail("toastHostKept: page errors: " + errors.join(" | "));
+  } finally {
+    await ctx.close();
+  }
+}
+
 // Help under a field is a ? after its label, never a paragraph. The tip shows on hover and on keyboard focus, and
 // Escape takes it away without closing the dialog it is in.
 async function helpTipSection(browser, base) {
@@ -1939,9 +1992,9 @@ async function helpGearBoardSection(browser, base) {
   }
 }
 
-// THE LOOK PAGE, the one page for how a card looks: the font list
-// has a proportional group, an override is added from what atrium knows and none exists on a fresh browser, and an
-// exported theme is the Windows Terminal scheme that import reads. The selected nav entry has no bar down its edge.
+// The look page, the one page for how a card looks: the font list has a proportional group, an override is added from
+// what atrium knows and none exists on a fresh browser, and an exported theme is the Windows Terminal scheme that
+// import reads. The selected nav entry has no bar down its edge.
 async function themeLookSection(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const p = await ctx.newPage();
@@ -2078,10 +2131,13 @@ const units = [
   { name: "dictLockShots", run: ({ browser, base }) => dictLockShotsSection(browser, base) },
   { name: "dropdownsInstant", run: ({ browser, base }) => dropdownsInstantSection(browser, base) },
   { name: "settingsLabelsOneLine", run: ({ browser, base }) => settingsLabelsOneLineSection(browser, base) },
+  { name: "settingsFillWidth", run: ({ browser, base }) => settingsFillWidthSection(browser, base) },
+  { name: "dictOff", run: ({ browser, base }) => dictOffSection(browser, base) },
+  { name: "toastHostKept", run: ({ browser, base }) => toastHostKeptSection(browser, base) },
   { name: "themeLook", run: ({ browser, base }) => themeLookSection(browser, base) },
   { name: "boardStalls", run: ({ browser, base }) => boardStallsSection(browser, base) },
 ];
-const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, previewLive: previewLiveSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, dictKeepsWords: dictKeepsWordsSection, dictSurvivesReload: dictSurvivesReloadSection, dictNoDoubleSend: dictNoDoubleSendSection, dictLock: dictLockSection, dictLockBlocked: dictLockBlockedSection, dictLockShots: dictLockShotsSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection };
+const sections = { helpTip: helpTipSection, helpRoomPane: helpRoomPaneSection, helpGearBoard: helpGearBoardSection, skinScope: skinScopeSection, skinHeal: skinHealSection, settingsOnce: settingsOnceSection, prefsEverywhere: prefsEverywhereSection, themePreview: themePreviewSection, themeLab: themeLabSection, alias: aliasSection, parent: parentSection, readTabSize: readTabSizeSection, previewLive: previewLiveSection, readWidthSkin: readWidthSkinSection, themePicker: themePickerSection, themePickerShots: themePickerShotsSection, dropdownsInstant: dropdownsInstantSection, dictBoop: dictBoopSection, dictKeepsWords: dictKeepsWordsSection, dictSurvivesReload: dictSurvivesReloadSection, dictNoDoubleSend: dictNoDoubleSendSection, dictLock: dictLockSection, dictLockBlocked: dictLockBlockedSection, dictLockShots: dictLockShotsSection, themeLook: themeLookSection, boardStalls: boardStallsSection, settingsLabelsOneLine: settingsLabelsOneLineSection, settingsFillWidth: settingsFillWidthSection, dictOff: dictOffSection, toastHostKept: toastHostKeptSection };
 
 module.exports = { units, sections };
 if (require.main === module) require("../lib/alone.js")(units);

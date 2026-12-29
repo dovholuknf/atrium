@@ -1,20 +1,6 @@
-// The phone page's permission rows, mounted into #m-perms for one card (or for every card when cardId is null).
-//
-// Each pending request from `mStore.perms()` is a row: the tool, the command or path in monospace, and three
-// actions with 44px targets. approve, deny, and deny with a reason. The reason is how a block says "do X
-// instead", so it opens a field in place and goes with the block.
-//
-// THE SAME CALL AS THE BOARD (`decide` in js/settings-spine.js): `POST /v1/permissions/{id}/decide` with
-// `{decision: "approve" | "block", reason, forever, prefix, kind, command}`. A request that came from a room is
-// answered by that room's own daemon, so the room (`room`, or the tag on the id) goes in `X-Atrium-Room` and the
-// daemon's own id for it (`perm_id`, or the id without its tag) in the path.
-//
-// NOT HERE, ON PURPOSE: "always" and "never", and editing the command before approving. Both need the scope
-// picker the board draws under its row, and a rule made by a thumb on a small screen without that scope in
-// front of it is a rule wider than anyone agreed to. The phone answers one request at a time.
-//
-// Rows are kept by request id, so a reason someone is typing survives every update. A row answered somewhere
-// else leaves with a short fade. Everything is set with textContent: a command is model output.
+// The phone page's permission rows, mounted into #m-perms for one card, or for every card when cardId is null. Each is
+// the tool, the command or path, and approve, deny, and deny with a reason. The same call as the board's `decide` in
+// js/settings-spine.js.
 (function () {
   "use strict";
 
@@ -54,9 +40,8 @@
     return pre;
   }
 
-  // Through `mNet.api`, which adds the room the page is scoped to. A request seen in the all-rooms view has a tagged
-  // id (`room~id`) and a `room`, and the hub routes a permission path only by the `X-Atrium-Room` header, so the
-  // room and the bare id are split off the tag and the room goes in that header.
+  // Through `mNet.api`, which adds the room. A request in the all-rooms view has a tagged id (`room~id`), and the hub
+  // routes a permission path only by the `X-Atrium-Room` header, so the tag is split into the header and the bare id.
   async function decide(p, decision, reason) {
     const net = window.mNet;
     const room = p.room || net.roomOf(p.id) || "";

@@ -107,7 +107,7 @@ func (r *Room) Relay(ctx context.Context, req wire.RelayRequest) (RelayAnswer, e
 		}
 		return ans, fmt.Errorf("%w: %v", ErrRelayDown, err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if err := conn.SetDeadline(time.Now().Add(relayWait)); err != nil {
 		return ans, fmt.Errorf("%w: %v", ErrRelayDown, err)
 	}

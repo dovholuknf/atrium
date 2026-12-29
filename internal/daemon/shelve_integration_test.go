@@ -18,7 +18,7 @@ func TestCancelPendingReleasesTheAgent(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 
@@ -75,7 +75,7 @@ func TestShelvedTaskBlocksNewRequests(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 
@@ -121,7 +121,7 @@ func TestUnshelvedTaskAsksAgain(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 	st := d.Store()
 

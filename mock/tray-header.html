@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en" data-skin="linen">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atrium: notifications header, final design (mock)</title>
+<!-- The board's real stylesheets and the real header markup from index.html at 52bbd6cc. Only the mock bar, the tooltip
+     bubble and the stand-in state painting below are new. -->
+<link rel="stylesheet" href="../internal/api/web/css/tokens.css">
+<link rel="stylesheet" href="../internal/api/web/css/chrome.css">
+<link rel="stylesheet" href="../internal/api/web/css/cards.css">
+<link rel="stylesheet" href="../internal/api/web/css/notify.css">
+<link rel="stylesheet" href="../internal/api/web/css/rows.css">
+<link rel="stylesheet" href="../internal/api/web/css/dialogs.css">
+<link rel="stylesheet" href="../internal/api/web/css/themes.css">
+<style>
+  html, body { height: auto; }
+  body { background: var(--bg-0); color: var(--body); font-family: var(--sans); padding: 20px 26px 70px; display: flex !important; flex-direction: row !important; flex-wrap: nowrap; gap: 40px; align-items: flex-start; }
+  .side { width: 380px; }
+  .side h1 { margin: 0 0 6px; font: 600 20px/1.2 var(--sans); color: var(--head); }
+  .side p { margin: 0 0 10px; color: var(--label); font-size: var(--fs-md); line-height: 1.45; }
+  .side ul { margin: 0; padding-left: 18px; color: var(--body); font-size: var(--fs-sm); line-height: 1.6; }
+  #toastlog[open] { position: relative; inset: auto; margin: 0; width: 420px; height: 500px; max-height: none; top: auto; animation: none; }
+  .tray-wrap { zoom: 1.6; }
+  #toastlog .tlrow { cursor: default; }
+  /* the board's tooltip is drawn by its script; here a bubble shows the same text, forced open for the button chosen */
+  .thtip { position: absolute !important; z-index: 60; top: 56px; right: 12px; max-width: 320px; padding: 6px 10px; border-radius: var(--r-sm);
+    background: var(--shell-0); color: var(--body); border: 1px solid var(--stroke); box-shadow: var(--shadow-pop);
+    font: 400 var(--fs-sm)/1.4 var(--sans); white-space: normal; }
+  .thtip[hidden] { display: none; }
+  #toastlog .dlg-head { position: relative; }
+  .th-ring { position: relative; }
+  .mockbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 99; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 7px 14px; background: #1c1812; color: #e8dfc9; border-top: 2px solid var(--wait); font-size: var(--fs-sm); }
+  .mockbar b { letter-spacing: .12em; color: var(--wait); font-size: var(--fs-xs); }
+  .mockbar button, .mockbar select { background: #2b251b; color: #e8dfc9; border: 1px solid #4a4130; padding: 3px 10px; border-radius: var(--r-sm); cursor: pointer; font: inherit; }
+  .mockbar button.on { background: var(--wait); color: #fff; border-color: var(--wait); }
+  .mockbar .sp { flex: 1; }
+  .mockbar .grp { display: inline-flex; gap: 4px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="side">
+  <h1>Notifications header</h1>
+  <p>The final design as built. Click any control, or use the MOCK bar for every state.</p>
+  <ul>
+    <li><b>clear</b>: 58px, far left, empties the log and closes notifications.</li>
+    <li><b>bell, window, note</b>: alerts in every window, this window only, sound. A struck glyph and a tint mean held back.</li>
+    <li><b>x</b>: small, set apart from the rail so a slip does not close it.</li>
+    <li>The strip below holds the scope note, journal, phone view and the all / mine only filter.</li>
+    <li>Each rail tip says the action, then where it stands.</li>
+  </ul>
+</div>
+<div class="tray-wrap">
+<dialog id="toastlog" open>
+  <div class="dlg-head">
+    <button id="toastlog-clear" class="tl-clear" data-a="clear">clear</button>
+    <div class="grow"><h2>Notifications</h2></div>
+    <div class="tl-rail">
+      <button id="toastlog-toggle" class="tl-ico" data-a="alerts" aria-pressed="false"></button>
+      <button id="toastlog-window" class="tl-ico" data-a="win" aria-pressed="false"></button>
+      <button id="toastlog-sound" class="tl-ico" data-a="sound" aria-pressed="false"></button>
+    </div>
+    <button id="toastlog-close" class="tl-x" data-a="close" aria-label="close notifications">&#10005;</button>
+    <div class="thtip" id="thbubble" hidden></div>
+  </div>
+  <div class="tl-sub">
+    <span id="toastlog-scope" class="hintline" hidden></span>
+    <span class="grow"></span>
+    <button id="toastlog-phone" data-a="x" style="display:none">phone view</button>
+    <button id="toastlog-journal" data-a="x" aria-pressed="false">journal</button>
+    <button id="toastlog-mine" data-a="mine" aria-pressed="false">all</button>
+  </div>
+  <div class="dlg-body"><div id="toastlog-list" class="toastlog"></div></div>
+</dialog>
+</div>
+
+<div class="mockbar">
+  <b>MOCK</b>
+  <span class="grp">alerts <button data-k="off">on</button></span>
+  <span class="grp">this window <button data-k="mute">live</button></span>
+  <span class="grp">sound <button data-k="soundoff">on</button></span>
+  <span class="grp">filter <button data-k="mine">all</button></span>
+  <span class="grp">log <button data-k="full" class="on">full</button><button data-k="empty">empty</button></span>
+  <span class="grp">phone view <button data-k="phone">hidden</button></span>
+  <span class="grp">tooltip <button data-k="t-toggle">bell</button><button data-k="t-window">window</button><button data-k="t-sound">sound</button><button data-k="t-clear">clear</button><button data-k="t-close">x</button><button data-k="t-none" class="on">none</button></span>
+  <span class="sp"></span>
+  <span>skin</span><select id="skin"><option>linen</option><option>frost</option><option>slate</option></select>
+</div>
+
+<script>
+const S = { off: false, mute: false, soundoff: false, mine: false, full: true, phone: false, tip: 'none' };
+const $ = id => document.getElementById(id);
+const ROWS = [
+  ['2m ago', 'blocker', 'mock-review asked a question', 'which skin should the new header default to?'],
+  ['9m ago', '', 'tray-header-5 finished', 'the five options are on the board'],
+  ['21m ago', '', 'journal landed on main', 'migration 0049 applied'],
+  ['1h ago', '', 'sg3-shells finished', 'wsl bash first is on claude/main'],
+  ['2h ago', '', 'daily-journal asked a question', 'renumber to 0049?'],
+  ['3h ago', 'agent', 'sub-agent finished', 'a card another session launched'],
+];
+// The same text and glyphs js/notify.js sets on the three rail buttons.
+function tips() {
+  return {
+    'toastlog-toggle': [S.off ? '\u{1F515}' : '\u{1F514}', S.off ? 'turn on: alerts are off in every window' : 'turn off: alerts are on', S.off],
+    'toastlog-window': [S.mute ? '\u{1F6AB}' : '\u{1F5A5}', S.mute ? 'unmute this window: alerts are muted here' : 'mute this window: alerts are on here', S.mute],
+    'toastlog-sound': [S.soundoff ? '\u{1F507}' : '\u266B', S.soundoff ? 'turn on: sound is off' : 'turn off: sound is on', S.soundoff],
+  };
+}
+function paint() {
+  const t = tips();
+  for (const id in t) { const e = $(id); e.textContent = t[id][0]; e.setAttribute('aria-label', t[id][1]); e.setAttribute('aria-pressed', String(!!t[id][2])); }
+  const sc = $('toastlog-scope'); sc.hidden = !(S.off || S.mute); sc.textContent = S.off ? 'off in every window' : 'off in this window';
+  const m = $('toastlog-mine'); m.textContent = S.mine ? 'mine only' : 'all'; m.setAttribute('aria-pressed', String(S.mine));
+  $('toastlog-phone').style.display = S.phone ? 'inline-flex' : 'none';
+  $('toastlog-list').innerHTML = S.full
+    ? ROWS.filter(r => !(S.mine && r[1] === 'agent')).map(r => `<div class="tlrow${r[1] === 'blocker' ? ' blocker' : ''}${r[1] === 'agent' ? ' agent' : ''}"><div class="tlwhen">${r[0]}</div><div class="tlwhat"><b>${r[2]}</b> <span class="tlbody">${r[3]}</span></div></div>`).join('')
+    : '<div style="padding:30px 16px;color:var(--dim);font-size:var(--fs-sm);text-align:center">nothing yet. what the board tells you collects here.</div>';
+  const tip = $('thbubble'), map = { toggle: 'toastlog-toggle', window: 'toastlog-window', sound: 'toastlog-sound' };
+  const text = map[S.tip] ? t[map[S.tip]][1] : S.tip === 'clear' ? 'clear: empty the log and close notifications' : S.tip === 'close' ? 'close notifications' : '';
+  tip.hidden = !text; tip.textContent = text;
+  const btn = { toggle: 'toastlog-toggle', window: 'toastlog-window', sound: 'toastlog-sound', clear: 'toastlog-clear', close: 'toastlog-close' }[S.tip];
+  if (btn) { const r = $(btn), h = $(btn).closest('.dlg-head'); tip.style.right = 'auto'; tip.style.left = Math.max(8, Math.min(r.offsetLeft + r.offsetWidth / 2 - 100, h.clientWidth - 262)) + 'px'; }
+  const set = (k, txt, on) => { const b = document.querySelector(`.mockbar [data-k=${k}]`); if (b) { if (txt) b.textContent = txt; b.classList.toggle('on', on); } };
+  set('off', S.off ? 'off' : 'on', S.off); set('mute', S.mute ? 'muted' : 'live', S.mute); set('soundoff', S.soundoff ? 'off' : 'on', S.soundoff);
+  set('mine', S.mine ? 'mine only' : 'all', S.mine); set('full', null, S.full); set('empty', null, !S.full); set('phone', S.phone ? 'shown' : 'hidden', S.phone);
+  for (const k of ['toggle', 'window', 'sound', 'clear', 'close', 'none']) set('t-' + k, null, S.tip === k);
+}
+$('toastlog').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]'); if (!a) return; const k = a.dataset.a;
+  if (k === 'alerts') S.off = !S.off; else if (k === 'win') S.mute = !S.mute; else if (k === 'sound') S.soundoff = !S.soundoff;
+  else if (k === 'mine') S.mine = !S.mine; else if (k === 'clear') S.full = false;
+  paint();
+});
+$('toastlog').addEventListener('mouseover', e => {
+  const a = e.target.closest('[data-a]'); const k = a && a.dataset.a;
+  const m = { alerts: 'toggle', win: 'window', sound: 'sound', clear: 'clear', close: 'close' }[k];
+  if (m && S.tip !== m) { S.tip = m; paint(); }
+});
+$('toastlog').addEventListener('mouseleave', () => { S.tip = 'none'; paint(); });
+document.querySelector('.mockbar').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return; const k = b.dataset.k;
+  if (k.startsWith('t-')) S.tip = k.slice(2);
+  else if (k === 'full') S.full = true; else if (k === 'empty') S.full = false; else S[k] = !S[k];
+  paint();
+});
+$('skin').onchange = e => { document.documentElement.dataset.skin = e.target.value; };
+paint();
+</script>
+</body>
+</html>

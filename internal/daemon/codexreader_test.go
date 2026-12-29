@@ -13,7 +13,7 @@ func TestCodexRolloutReadsPromptsAndRepliesOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	rs, ps, err := parseCodexRollout(f)
 	if err != nil {
 		t.Fatal(err)

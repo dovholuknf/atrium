@@ -1,14 +1,5 @@
-// The efficacy page of the items tab: how WELL the process worked.
-// A page of the items tab, reached from its `efficacy` pill and
-// left by its crumb, drawn into #items-list by `itemsPaint`.
-//
-// THIS FILE ONLY DRAWS. The data is `itemsData.efficacy` (js/items-data.js), the hub's `GET /_hub/work/efficacy`, a read of what the hub's
-// last collect derived. Four rules it keeps, each from the design:
-//   - A DASH IS NOT A ZERO. A figure with no value is drawn "-", and a bar for a period with none is a stub, never an empty bar.
-//   - EVERY FIGURE SAYS OBSERVED OR REPORTED, and "observed only" asks the hub to drop the reported inputs from all of them.
-//   - THE ARROW IS GOOD OR BAD, not up or down: teal when better, orange when worse, neutral when under the noise floor. A week with
-//     fewer than 5 landed items says "too few to trend", and a rate over fewer than 5 is greyed with its count.
-//   - DOLLARS ARE ESTIMATES at list price, and say so.
+// The efficacy page of the items tab: how well the process worked, from its `efficacy` pill. This file only draws
+// `itemsData.efficacy`, the hub's `GET /_hub/work/efficacy`. A dash is not a zero.
 let effData = null;            // what the hub answered for the query below
 let effBy = "week";
 let effObservedOnly = false;

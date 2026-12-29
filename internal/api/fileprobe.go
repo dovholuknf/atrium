@@ -14,25 +14,9 @@ import (
 	"github.com/dovholuknf/atrium/internal/base/safepath"
 )
 
-// Which of these words are actually files.
-//
-// The board underlines a path in a terminal so it can be clicked open, and the
-// only hard part of that is NOT UNDERLINING EVERYTHING. A terminal is full of
-// things shaped like a filename and not one: `v2.1.263`, `zrok.io`, `foo.bar()`,
-// `Opus 5`. Every rule that tells them apart by looking is wrong somewhere, and
-// wrong here means a page of noise with underlines under half the words.
-//
-// So the board does not decide. It finds candidates, sends them here, and this
-// answers which ones exist. The rule becomes "it is a link if it is a file",
-// which is the rule anybody would have asked for.
-//
-// A BATCH, because the alternative is one request per word on a line and the
-// board asks on hover. Bounded on both axes: the batch and each path.
-//
-// IT NEVER LEAVES THE CARD except for an atrium path or an `open_paths` folder. A path that
-// resolves outside those is simply absent from the answer, which is the
-// same thing this says about a path that is not there, so it reports no more
-// about the machine than `files/list` already does.
+// Which of these words are files, so the board underlines only real paths in a terminal. A bounded batch, because the
+// board asks on hover. A path outside the card, an atrium path or an `open_paths` folder is absent from the answer,
+// like one that is not there.
 
 // maxProbe is how many candidates one request may carry. A terminal line at
 // any sane width cannot hold more path-shaped words than this.
@@ -150,9 +134,8 @@ func under(root, p string) string {
 	return filepath.Join(root, rel)
 }
 
-// probeAlias spells a path the way this machine does. An agent in WSL or Git Bash prints `/d/work/x` for
-// `D:/work/x`, and any agent prints `~/x` for the home directory. Neither means anything to the Go filesystem
-// calls, and both are only ever a way of naming a place the containment check then judges as usual.
+// probeAlias turns `/d/work/x` (WSL, Git Bash) and `~/x` into paths this machine's filesystem calls take. Containment
+// still judges the result.
 func probeAlias(want string) string {
 	if want == "~" || strings.HasPrefix(want, "~/") || strings.HasPrefix(want, `~\`) {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -167,13 +150,7 @@ func probeAlias(want string) string {
 	return want
 }
 
-// probeOne answers for a single candidate.
-//
-// An absolute path is allowed IF IT LANDS INSIDE THE CARD, which is the common
-// case worth supporting: a runner prints the full path far more often than a
-// relative one. `safepath.Contained` is what decides, and it follows symlinks
-// on both sides, so a link pointing out of the worktree is refused the same as
-// a `..` would be.
+// probeOne answers for a single candidate. An absolute path is allowed if it lands inside the card, symlinks followed.
 func probeOne(root, realCard, want string, roots func() []string, near func() []string) (probeHit, bool) {
 	var full string
 	var outside bool

@@ -35,7 +35,7 @@ func TestMergerLaunchNamesARepoTheRoomMakesAWorktreeOf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	c := launchCaller{in: make(chan ctl.LaunchInput, 1)}
 	p := New(Calls{Ctl: func() ctl.Caller { return c }, BacklogStore: func() *hubstore.Store { return st },
 		WorkOfTags: func([]string) string { return "f-1" }})
@@ -54,7 +54,7 @@ func TestMergerStartsOnAnItemWithAResultAndOnNoItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	for item, want := range map[string]string{"f-1": "rerun:f-1", "": ""} {
 		c := launchCaller{in: make(chan ctl.LaunchInput, 1)}
 		p := New(Calls{Ctl: func() ctl.Caller { return c }, BacklogStore: func() *hubstore.Store { return st },
@@ -74,7 +74,7 @@ func TestMergerIsRecordedWithTheRoomOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	c := launchCaller{in: make(chan ctl.LaunchInput, 1)}
 	p := New(Calls{Ctl: func() ctl.Caller { return c }, BacklogStore: func() *hubstore.Store { return st },
 		WorkOfTags: func([]string) string { return "f-1" }})

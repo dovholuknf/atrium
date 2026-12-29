@@ -19,7 +19,7 @@ func TestWireControlMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	home := filepath.Join(dir, "home")
 	path := filepath.ToSlash(filepath.Join(home, ".atrium", "mcp.json"))
 
@@ -135,14 +135,14 @@ func TestAReopenedRoomRepairsAMissingControlMCP(t *testing.T) {
 	if _, err := first.st.SaveHarness(*h); err != nil {
 		t.Fatal(err)
 	}
-	first.Close()
+	_ = first.Close()
 
 	opts.AgentAddr, opts.HumanAddr = freePort(t), freePort(t)
 	second, err := testNew(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { second.Close() })
+	t.Cleanup(func() { _ = second.Close() })
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("mcp.json was not repaired: %v", err)
 	}

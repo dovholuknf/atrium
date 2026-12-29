@@ -22,8 +22,8 @@ func TestRoleSetReplacesTheHolderButNotTesters(t *testing.T) {
 	if ok, _ := s.IsHolder(RoleOrchestrator, "ROOM-E", "c2"); !ok {
 		t.Fatal("the new holder does not hold it")
 	}
-	s.RoleSet(RoleTester, "room-d", "t1", "orch")
-	s.RoleSet(RoleTester, "room-a", "t2", "orch")
+	_, _, _ = s.RoleSet(RoleTester, "room-d", "t1", "orch")
+	_, _, _ = s.RoleSet(RoleTester, "room-a", "t2", "orch")
 	if got, _ := s.Roles(RoleTester); len(got) != 2 {
 		t.Fatalf("testers: %+v", got)
 	}
@@ -53,7 +53,7 @@ func TestStageMovesForwardOnlyAndKeepsWhatItWasGiven(t *testing.T) {
 	if _, err := s.FlowSetStage(FlowSet{ItemID: "nope", Stage: "idea"}); !errors.Is(err, ErrItemNotFound) {
 		t.Fatalf("no item: %v", err)
 	}
-	s.ItemFile(newItem("f-x", "fabric"))
+	_, _ = s.ItemFile(newItem("f-x", "fabric"))
 	f, err := s.FlowSetStage(FlowSet{ItemID: "f-x", Stage: "implementing", By: "orch"})
 	if err != nil || f.Stage != "implementing" {
 		t.Fatalf("set: %+v %v", f, err)
@@ -88,8 +88,8 @@ func TestChecksAndDeploysAreKeyedBySha(t *testing.T) {
 	if _, err := s.CheckAdd("abc1234", "sanity", "pass", "merger"); err != nil {
 		t.Fatal(err)
 	}
-	s.CheckAdd("abc1234", "go-tests", "fail", "tester")
-	s.CheckAdd("def5678", "sanity", "timeout", "merger")
+	_, _ = s.CheckAdd("abc1234", "go-tests", "fail", "tester")
+	_, _ = s.CheckAdd("def5678", "sanity", "timeout", "merger")
 	if got, _ := s.Checks("abc1234", 0); len(got) != 2 || got[0].Name != "go-tests" {
 		t.Fatalf("checks: %+v", got)
 	}
@@ -99,7 +99,7 @@ func TestChecksAndDeploysAreKeyedBySha(t *testing.T) {
 	if _, err := s.CheckAdd("abc1234", "sanity", "maybe", ""); !IsRefusal(err) {
 		t.Fatalf("result: %v", err)
 	}
-	s.DeploySet("ROOM-E", "abc1234", "merger")
+	_, _ = s.DeploySet("ROOM-E", "abc1234", "merger")
 	d, err := s.DeploySet("room-e", "def5678", "merger")
 	if err != nil || d.SHA != "def5678" {
 		t.Fatalf("deploy: %+v %v", d, err)
@@ -160,7 +160,7 @@ func TestEpochOpensOnceAndClosesWithTheTips(t *testing.T) {
 
 func TestTheMockStagesAreOffUntilTheExperimentalSettingIsOn(t *testing.T) {
 	s := open(t)
-	s.ItemFile(newItem("f-off", "fabric"))
+	_, _ = s.ItemFile(newItem("f-off", "fabric"))
 	for _, f := range []FlowSet{{ItemID: "f-off", Stage: "mocked"}, {ItemID: "f-off", Stage: "idea", UI: true}} {
 		if _, err := s.FlowSetStage(f); !errors.Is(err, ErrMockStagesOff) {
 			t.Fatalf("%+v: %v", f, err)
@@ -173,8 +173,8 @@ func TestTheMockStagesAreOffUntilTheExperimentalSettingIsOn(t *testing.T) {
 
 func TestAUIItemIsNotBuiltBeforeItsMockIsReviewedAndApproved(t *testing.T) {
 	s := open(t)
-	s.SetMockStages(true)
-	s.ItemFile(newItem("f-ui", "fabric"))
+	_ = s.SetMockStages(true)
+	_, _ = s.ItemFile(newItem("f-ui", "fabric"))
 	if _, err := s.FlowSetStage(FlowSet{ItemID: "f-ui", Stage: "mocked", By: "author", UI: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -211,13 +211,13 @@ func TestAUIItemIsNotBuiltBeforeItsMockIsReviewedAndApproved(t *testing.T) {
 
 func TestANonUIItemKeepsItsStagesAndGitMayRaiseAUIItem(t *testing.T) {
 	s := open(t)
-	s.SetMockStages(true)
-	s.ItemFile(newItem("f-plain", "fabric"))
+	_ = s.SetMockStages(true)
+	_, _ = s.ItemFile(newItem("f-plain", "fabric"))
 	if f, err := s.FlowSetStage(FlowSet{ItemID: "f-plain", Stage: "implementing"}); err != nil || f.UI {
 		t.Fatalf("non-UI: %+v %v", f, err)
 	}
-	s.ItemFile(newItem("f-ui2", "fabric"))
-	s.FlowSetStage(FlowSet{ItemID: "f-ui2", Stage: "idea", UI: true})
+	_, _ = s.ItemFile(newItem("f-ui2", "fabric"))
+	_, _ = s.FlowSetStage(FlowSet{ItemID: "f-ui2", Stage: "idea", UI: true})
 	if f, err := s.FlowSetStage(FlowSet{ItemID: "f-ui2", Stage: "implemented", FromGit: true}); err != nil || f.Stage != "implemented" {
 		t.Fatalf("git: %+v %v", f, err)
 	}

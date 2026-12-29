@@ -95,7 +95,7 @@ func newPushRig(t *testing.T) *pushRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	ns := newFakeStore()
 	n := NewNotifier(ns)
 	rig := &pushRig{st: st, n: n, svc: newFakePush(t), ns: ns, now: time.Unix(1_800_000_000, 0)}
@@ -184,12 +184,13 @@ func TestPushBodyPhrasesAndUrgency(t *testing.T) {
 	for _, c := range []struct{ reason, body, urgency string }{
 		{ReasonPermission, "wants permission", "high"},
 		{ReasonQuestion, "asked you something", "normal"},
-		{ReasonInput, "is waiting for you", "normal"},
-		{ReasonFinished, "finished its turn", "normal"},
+		{ReasonLogin, "needs a claude login: run /login on that machine", "normal"},
+		{ReasonReminder, "set a reminder for now", "normal"},
+		{ReasonAutoPark, "was parked after 14 days idle", "normal"},
 	} {
 		rig.now = rig.now.Add(10 * time.Minute)
 		before := len(rig.svc.requests())
-		pushSink{rig.p}.Send(context.Background(), Notice{Name: "c", Reason: c.reason, Card: "r~" + c.reason, Room: "r"})
+		pushSink{rig.p}.Send(context.Background(), Notice{Name: "c", Reason: c.reason, Card: "r~" + c.reason, Room: "r", Idle: "14 days"})
 		reqs := rig.svc.requests()
 		if len(reqs) != before+1 {
 			t.Fatalf("%s: no push", c.reason)
@@ -199,6 +200,27 @@ func TestPushBodyPhrasesAndUrgency(t *testing.T) {
 		_ = json.Unmarshal(decryptPush(t, last.body, b.priv, b.auth), &got)
 		if got["body"] != c.body || last.hdr.Get("Urgency") != c.urgency {
 			t.Errorf("%s: body %q urgency %q", c.reason, got["body"], last.hdr.Get("Urgency"))
+		}
+	}
+}
+
+// Only a card or the operator needing an answer reaches a phone. Every other reason is a quiet success.
+func TestPushSendsOnlyWhatNeedsTheOperator(t *testing.T) {
+	rig := newPushRig(t)
+	rig.subscribe(t, newBrowser(t), "phone")
+	_ = rig.p.SetEnabled(true)
+	for reason, want := range map[string]bool{
+		ReasonPermission: true, ReasonQuestion: true, ReasonLogin: true, ReasonReminder: true, ReasonAutoPark: true, ReasonUsage: true,
+		ReasonInput: false, ReasonFinished: false, ReasonRunaway: false, ReasonCI: false,
+	} {
+		rig.now = rig.now.Add(10 * time.Minute)
+		before := len(rig.svc.requests())
+		res := pushSink{rig.p}.Send(context.Background(), Notice{Name: "c", Reason: reason, Card: "r~" + reason, Room: "r"})
+		if !res.OK {
+			t.Errorf("%s: not ok: %+v", reason, res)
+		}
+		if got := len(rig.svc.requests()) > before; got != want {
+			t.Errorf("%s: pushed=%v want %v", reason, got, want)
 		}
 	}
 }
@@ -338,7 +360,7 @@ func TestPushCapIsEightAndNeverEvicts(t *testing.T) {
 		}
 	}
 	_, _, err := rig.p.Subscribe(newBrowser(t).sub(rig.endpoint("ninth"), "ninth"))
-	if err == nil || err.Error() != "8 devices already get alerts. Remove one in the desktop gear first." {
+	if err == nil || err.Error() != "8 devices already get alerts. Remove one in the desktop gear first" {
 		t.Fatalf("the ninth: %v", err)
 	}
 	subs, _ := rig.st.PushSubs()

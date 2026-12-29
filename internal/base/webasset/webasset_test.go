@@ -36,7 +36,7 @@ func get(t *testing.T, s *Server, name string, hdr map[string]string) *httptest.
 	return rec
 }
 
-// A SCRIPT IS GZIPPED FOR A BROWSER THAT TAKES IT, and the body unzips to the file.
+// A script is gzipped for a browser that takes it, and the body unzips to the file.
 func TestAScriptIsGzipped(t *testing.T) {
 	s := New(tree())
 	rec := get(t, s, "js/core.js", map[string]string{"Accept-Encoding": "gzip, deflate, br"})
@@ -62,7 +62,7 @@ func TestAScriptIsGzipped(t *testing.T) {
 	}
 }
 
-// NO GZIP WITHOUT ASKING, or when the browser says q=0, and the tags differ.
+// No gzip without asking, or when the browser says q=0, and the tags differ.
 func TestPlainWhenNotAsked(t *testing.T) {
 	s := New(tree())
 	zipped := get(t, s, "js/core.js", map[string]string{"Accept-Encoding": "gzip"})
@@ -92,7 +92,7 @@ func TestARevalidationIsNotModified(t *testing.T) {
 	}
 }
 
-// A FILE CHANGED ON DISK is re-read, with a new ETag, so an edit shows on the next reload.
+// A file changed on disk is re-read, with a new ETag.
 func TestAChangedFileGetsANewTag(t *testing.T) {
 	fsys := tree()
 	s := New(fsys)

@@ -856,7 +856,7 @@ func readAdvert(body []byte, skip map[string]bool) (map[string]string, bool) {
 	if err != nil || flush || !strings.HasPrefix(string(data), "# service=git-upload-pack") {
 		return nil, false
 	}
-	data, flush, rest, err = readPkt(rest)
+	_, flush, rest, err = readPkt(rest)
 	if err != nil || !flush {
 		return nil, false
 	}

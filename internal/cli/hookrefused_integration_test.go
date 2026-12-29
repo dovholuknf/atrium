@@ -10,15 +10,8 @@ import (
 	"time"
 )
 
-// A REFUSED HOOK IS AN UNREACHABLE HOOK, stage 1 of the security design.
-// Whatever the agent listener answers, 401, 403, 500 or a body that is not the
-// answer, no hook says anything to Claude Code: the permission falls to its own
-// prompt, the turn ends as it would, and nothing else is printed. So no later
-// stage can brick a session by refusing it.
-//
-// AND NO HOOK LOOKS LIKE A BROWSER. The browser edge passes a request carrying
-// neither Origin nor Sec-Fetch-Site, which is what keeps every hook working
-// under CrossOriginProtection.
+// Whatever the agent listener answers, no hook says anything to Claude Code, so a refusal cannot brick a session. No
+// hook sends Origin or Sec-Fetch-Site, so the browser edge passes it.
 func TestARefusedHookIsAnUnreachableHook(t *testing.T) {
 	answers := []struct {
 		code int

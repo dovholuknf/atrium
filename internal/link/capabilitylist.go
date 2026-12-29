@@ -10,6 +10,7 @@ import (
 
 	"github.com/dovholuknf/atrium/internal/base/edge"
 	"github.com/dovholuknf/atrium/internal/capability"
+	"github.com/dovholuknf/atrium/internal/link/jsonio"
 )
 
 // SettingCapabilityList holds the YAML a person edited.
@@ -45,8 +46,7 @@ func (p *Proxy) capabilityList() (CapabilityList, error) {
 // serveCapabilityList answers GET and PUT /_hub/capability-list. A save is local only, since every room runs what it says.
 func (p *Proxy) serveCapabilityList(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, msg string) {
-		w.WriteHeader(code)
-		fmt.Fprintf(w, `{"error":%q}`, msg)
+		jsonio.Fail(w, code, msg)
 	}
 	p.mu.Lock()
 	st := p.capStore

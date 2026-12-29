@@ -141,6 +141,9 @@ func (d *Daemon) keepClearedLine(taskID, text, from string, quiet time.Duration)
 	}
 	msg := fmt.Sprintf("You had '%s' on the line and did not send it within %d minutes, so I cleared it.",
 		shown, int(staleLineAfter.Minutes()))
+	if t, err := d.st.Get(taskID); err == nil && t.DisplayTitle() != "" {
+		msg = t.DisplayTitle() + ": " + msg
+	}
 	file := ""
 	dir := filepath.Join(filepath.Dir(d.opts.DBPath), "cards", taskID, "cleared-lines")
 	if err := os.MkdirAll(dir, 0o700); err != nil {

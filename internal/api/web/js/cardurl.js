@@ -1,11 +1,6 @@
-// ── a card has an address made of names ──────────────────────────────────
-//
-// `/alias/<alias>` opens a card's terminal on its own, the way `#term=<id>` does. `/room/<room>/<name>` is the
-// qualified form that never clashes, and `/room/<room>` is the board scoped to that room.
-//
-// THE PAGE DOES NOT RESOLVE A NAME ITSELF. It asks the hub's handle-addressed route, `GET /v1/tasks/<alias>` or
-// `GET /v1/tasks/<name>@<room>`, once per open and never on a timer. What comes back is a card, a 404 with what
-// would have worked, or a 409 naming every card the alias reaches.
+// A card has an address made of names. `/alias/<alias>` opens a card's terminal, as `#term=<id>` does.
+// `/room/<room>/<name>` is the qualified form that never clashes, and `/room/<room>` is the board scoped to that room.
+// The hub resolves the name (`GET /v1/tasks/<alias>` or `<name>@<room>`).
 
 // The first segments the server owns, which `/<room>/terminal/<name>` is never read from. Kept with internal/base/cardurl.
 const CARD_URL_OWNED = ["alias", "room", "m", "v1", "js", "css", "icons"];
@@ -40,12 +35,8 @@ function cardUrlIsCard() {
   return !!s && s.kind !== "room";
 }
 
-// termOnly reports whether this window is a popped-out terminal.
-// An old `#term=` link wins over a path, so every link already sent keeps working.
-//
-// HERE, AND THIS FILE LOADS RIGHT AFTER core.js, because a dozen files ask it and some ask from a callback. Between
-// two script tags the browser runs whatever network callback is ready, so a fetch answered before solo.js had loaded
-// threw "termOnly is not defined" now and then. Nothing in this file runs at load.
+// termOnly reports whether this window is a popped-out terminal. A `#term=` link wins over a path. This file loads
+// right after core.js, because callbacks in other files ask this before solo.js has loaded.
 function termOnly() { return /^#term=/.test(location.hash) || cardUrlIsCard(); }
 
 // `/room/<room>` scopes the board the way picking the room in the header does. Written before anything asks for the
@@ -60,11 +51,9 @@ function cardUrlScope() {
   } catch (e) {}
 }
 
-// The path a card is linked by, or "" when it has neither an alias nor a handle and `#term=` is all there is.
-//
-// `/alias/` unless another live card holds that alias, or this card is done and a live one does. Then it is
-// `/room/<room>/<name>`. `all` is the list to check the clash against, which a window showing one card does not
-// have, so it defaults to what the board knows.
+// The path a card is linked by, or "" when it has neither an alias nor a handle. `/alias/` unless another live card
+// holds that alias, then `/room/<room>/<name>`. `all` is the list to check the clash against, by default what the board
+// knows.
 function cardUrlPath(t, all) {
   if (!t) return "";
   const alias = cardUrlName(t.alias);
@@ -315,13 +304,8 @@ function cardUrlNotice(notes) {
   box.appendChild(x);
 }
 
-// ── a way out of a card's own window ─────────────────────────────────────
-//
-// A card opened by its address has no header and no list, so it had no way back but the address bar. Two controls:
-// "all cards" is a plain link to the board, and "cards" opens the switcher, the card picker this window still has.
-// One copy rides in the terminal bar, and a second floats over a phone's terminal, where the bar is a tray that stays
-// shut until it is pulled. CSS shows the one that fits. A pop-out opened by `#term=` gets them at any width, and its
-// bar copy has no "all cards": that link opened a second board beside the one that popped it out.
+// A way out of a card's own window: "all cards" links to the board, and "cards" opens the switcher. One copy rides in
+// the terminal bar, and a second floats over a phone's terminal, where the bar is hidden.
 function cardUrlWayOut() {
   if (document.getElementById("cardurl-way")) return;
   const make = id => {

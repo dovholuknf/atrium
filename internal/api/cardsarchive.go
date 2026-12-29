@@ -15,20 +15,8 @@ import (
 	"github.com/dovholuknf/atrium/internal/store"
 )
 
-// CLOSING BY WORKTREE: the call gwt's Remove-Worktree makes before it deletes a folder. Item g-close-by-cwd.
-//
-//	POST /v1/cards/archive {cwd, wait, work}
-//
-// Every live card whose cwd is that folder is closed through the same close a board press runs (closeCard), so the
-// worktree, branch, review and runner go the way they do for POST /v1/tasks/{id}/close. A card is matched on its own
-// worktree and on any worktree row of its inventory.
-//
-// NO DIALOG, SO NO ASK IS LEFT OPEN. A worktree holding work nowhere else has is stashed to the hub when the room can,
-// and kept otherwise, never deleted, unless `work` says keep, stash or delete. The caller is about to delete the folder
-// itself, which is why the default is the cautious one.
-//
-// wait true answers once every close has finished. Without it the answer is 202 at once, naming the cards, and the
-// closes run behind it.
+// POST /v1/cards/archive {cwd, wait, work} closes every live card on a folder, before gwt deletes it. No dialog, so
+// unsaved work is stashed when the room can and kept otherwise, unless `work` says keep, stash or delete.
 
 type archiveRequest struct {
 	Cwd  string `json:"cwd"`

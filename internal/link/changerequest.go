@@ -82,10 +82,9 @@ var crIDRe = regexp.MustCompile(`^cr_[1-9][0-9]{0,17}$`)
 const crBody = jsonio.Body
 
 var (
-	crJSON      = jsonio.JSON
-	crFail      = jsonio.Fail
-	crDecode    = jsonio.Decode
-	crDecodeMax = jsonio.DecodeMax
+	crJSON   = jsonio.JSON
+	crFail   = jsonio.Fail
+	crDecode = jsonio.Decode
 )
 
 // ── who is asking ───────────────────────────────────────

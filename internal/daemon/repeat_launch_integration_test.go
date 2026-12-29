@@ -22,7 +22,7 @@ func TestASecondLaunchOntoAStartingCardAnswersTheFirst(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	h := slowHarness(t, d)
@@ -74,7 +74,7 @@ func TestALaunchOntoALiveCardLongAfterItStartedIsStillRefused(t *testing.T) {
 	d, _, cancel, errCh := startDaemon(t)
 	defer func() {
 		cancel()
-		<-errCh
+		noteEnd(t, <-errCh)
 	}()
 
 	h := briefHarness(t, d)

@@ -8,28 +8,15 @@ import (
 	"time"
 )
 
-// Harness is a runner atrium knows how to start: claude, codex, ollama, a bare
-// shell, or anything else you add. Nothing about a harness is special-cased in
-// code. It is a command line, a working directory, an environment, and a way to
-// resume, which is why adding a new one is configuration rather than a change
-// here.
+// Harness is a runner atrium knows how to start: claude, codex, ollama, or anything else you add. It is a command line,
+// a working directory, an environment, and a way to resume. Nothing about one is special-cased in code.
 type Harness struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	Enabled bool   `json:"enabled"`
 	Cmd     string `json:"cmd"`
-	// BinPath is an explicit path to this runner's binary on THIS room, used
-	// instead of resolving Cmd against the room process PATH.
-	//
-	// PATH is not enough on its own. A runner can be installed on a machine and
-	// still be invisible to the room because the directory it landed in was not
-	// on the PATH the room process was started with, which is exactly what
-	// happened on sgg: claude installed to a user bin dir the room could not
-	// see, and the only fix was relaunching the room with PATH patched. An
-	// explicit path is the per-room "configured as to what it supports" answer,
-	// and it makes availability reliable: the question becomes whether this
-	// path exists on this room rather than whether a name resolves. Empty means
-	// fall back to PATH resolution of Cmd. See docs/fabric/runner-scoping-design.md.
+	// BinPath is an explicit path to this runner's binary on this room, used instead of resolving Cmd against the room
+	// process's PATH, which may not have it. Empty means resolve Cmd. See docs/fabric/runner-scoping-design.md.
 	BinPath string            `json:"bin_path"`
 	Args    []string          `json:"args"`
 	Cwd     string            `json:"cwd"`
@@ -47,71 +34,35 @@ type Harness struct {
 	// transcript under a project folder named for the cwd, copied to the clone's. Empty is a session found by its id
 	// from any folder, so nothing is copied.
 	ForkCopy string `json:"fork_copy"`
-	// PromptArgs are appended to Args to hand the runner an opening
-	// instruction. {prompt} is substituted with the text.
-	//
-	// Configured per runner for the same reason resuming is: there is no
-	// common answer. Claude and codex read a bare argument as the first thing
-	// to work on, and a shell would try to execute it. Empty means this runner
-	// cannot be given an opening prompt, and a launch that supplies one is
-	// refused rather than starting a session that will never read it.
+	// PromptArgs are appended to Args to hand the runner an opening instruction. {prompt} is substituted with the text.
+	// Empty means this runner cannot take one, and a launch that supplies one is refused.
 	PromptArgs []string `json:"prompt_args"`
-	// ModelArgs name a model for one launch. {model} is substituted with it.
+	// ModelArgs name a model for one launch. {model} is substituted with it. Empty means this runner cannot be asked
+	// for one, and a launch that names one is refused, because a session on the wrong model is hard to notice.
 	//
-	// Per runner for the third time and for the same reason as the two above:
-	// there is no common spelling. Claude takes `--model <name>`, a shell has
-	// no model at all and would try to execute the flag. Empty means this
-	// runner cannot be asked for a model, and a launch that names one is
-	// REFUSED rather than started on the default, because a session quietly
-	// running on the wrong model is not visible until the output or the bill
-	// is wrong.
-	//
-	// This is not a list of models and must not become one. It is the shape of
-	// the argument. Which models exist changes every few months, and a list
-	// held here would ship out of date.
+	// This is the shape of the argument, never a list of models.
 	ModelArgs []string `json:"model_args"`
-	// EffortArgs name a thinking effort for one launch, with {effort} where the
-	// level goes. The same rules as ModelArgs: empty means this runner cannot be
-	// asked for one and a launch that does is refused, and it is the shape of
-	// the argument, never a list of levels. Claude takes `--effort <level>`,
-	// codex takes it as a config override.
+	// EffortArgs name a thinking effort for one launch, with {effort} where the level goes. The rules are those of
+	// ModelArgs.
 	EffortArgs []string `json:"effort_args"`
-	// AutocompactArgs name the size at which the runner compacts its own context, with
-	// {autocompact} where the value goes, in the form the runner reads (claude takes
-	// `--autocompact 330k`). Atrium computes the value for every card from its own context
-	// limit, so the runner's compaction is the backstop behind atrium's new context. Empty
-	// means this runner has no such flag, and nothing is passed: unlike a model, this is
-	// never asked for by a person, so a runner without it is not refused.
+	// AutocompactArgs name the size at which the runner compacts its own context, with {autocompact} where the value
+	// goes, in the form the runner reads (claude takes `--autocompact 330k`). Atrium computes the value from the card's
+	// context limit, as a backstop behind its own new context. Empty means nothing is passed.
 	AutocompactArgs []string `json:"autocompact_args"`
-	// ContextLimitK was this runner's context limit, in thousands of tokens. No longer read: the hub's
-	// context_limits, keyed by harness, took its place. Kept so an old row still loads.
+	// ContextLimitK is not read: the hub's context_limits, keyed by harness, decides. Kept so an old row still loads.
 	ContextLimitK int `json:"context_limit_k"`
 	// ModelEnv and EffortEnv name an environment variable that carries the
 	// value, for a runner that takes it that way rather than as a flag. Empty
 	// on every seeded row. A runner may map a field by args, by env or both.
 	ModelEnv  string `json:"model_env"`
 	EffortEnv string `json:"effort_env"`
-	// ExitKeys is what to send to ask this runner to exit, in order.
-	//
-	// There is no common answer: a shell takes `exit` and a newline, claude
-	// takes control-d twice, ollama and codex take it once. Sending the wrong
-	// one leaves the process running until its terminal is closed underneath
-	// it, which is what an exit button exists to avoid.
-	//
-	// Tokens, not bytes, so the field can be written by hand. See ExitBytes.
+	// ExitKeys is what to send to ask this runner to exit, in order. A wrong one leaves the process running. They are
+	// tokens and not bytes. See ExitBytes.
 	ExitKeys []string `json:"exit_keys"`
-	// Prepare is a shell command run before the runner starts, whose resulting
-	// environment the runner inherits.
+	// Prepare is a shell command run before the runner starts, whose resulting environment the runner inherits.
 	//
-	// This is how a shell function that puts tools on PATH reaches an agent.
-	// The habit it replaces is opening a terminal, running the function, and
-	// starting the agent from that shell, which works and cannot be done from
-	// a board.
-	//
-	// The environment is captured and handed over, rather than the runner
-	// being started underneath a shell. Under a shell, the runner is no longer
-	// the process atrium owns, which costs the exit keys, the liveness check
-	// and the terminate button.
+	// The runner is not started under that shell, because then atrium would not own its process: exit keys, the
+	// liveness check and terminate would fail.
 	Prepare string `json:"prepare"`
 	// BracketedPaste enables markers for runners that keep the mode on throughout
 	// their session. The startup enable sequence can fall out of scrollback, so
@@ -127,15 +78,8 @@ type Harness struct {
 	// read until its next step, so atrium leaves such a line to the runner's hooks and does not type it.
 	// Seeded from `runnerprofile`. See saywhen.go.
 	QueuesMidTurn bool `json:"queues_mid_turn"`
-	// Package is where this runner is installed from, so atrium can ask
-	// whether a newer one is published without running the runner to find out.
-	//
-	// An npm package name today, because both runners that have one come from
-	// npm. It is the NAME OF A THING TO ASK ABOUT and not a registry client:
-	// atrium reads the version out of the installed package's own metadata and
-	// asks the public registry what the latest is, and does neither if this is
-	// empty. A bare shell has no version and ollama ships as a platform
-	// installer, so empty is the right answer for both and means "do not ask".
+	// Package is the npm package this runner is installed from, so atrium can ask whether a newer one is published. The
+	// installed version is read from the package's own metadata. Empty means do not ask.
 	Package string `json:"package"`
 	// LoginRead names the reader for this runner's login store, so the room can say when the login is out or about
 	// to expire. "claude" and "codex" are the readers there are. Empty means the room reads nothing and says nothing.
@@ -157,14 +101,8 @@ const (
 	LaunchPTY    = "pty"
 )
 
-// DefaultHarnesses are seeded on first run. They are ordinary rows: edit,
-// disable, or delete any of them, and add your own.
-//
-// Only claude is enabled, because it is the only one whose invocation is known
-// to work on this machine. The rest are scaffolding with a plausible command,
-// left off until their command line is confirmed.
-// SEEDED ONCE, ON FIRST RUN. A harness is a row the operator may have edited,
-// and rewriting it on every start would throw that away.
+// DefaultHarnesses are seeded once, on first run, and never rewritten, because the operator may have edited them. Only
+// claude is enabled.
 func DefaultHarnesses() []Harness {
 	return []Harness{
 		// Use a PTY by default so atrium can attach, terminate, and check liveness.
@@ -191,15 +129,8 @@ func DefaultHarnesses() []Harness {
 			Notes: "resume needs a session id, which only a runner that reports one can supply",
 		},
 		{
-			// `codex resume <SESSION_ID>` takes the same uuid codex puts in
-			// `session_id` on every hook payload, so the id a card records is
-			// the id that picks the conversation back up. Confirmed against
-			// codex-cli 0.153.2, where `codex resume --help` names the
-			// argument as a session uuid.
-			//
-			// A subcommand rather than a flag, which is why it is the whole
-			// argument list and not something appended: `resume` displaces
-			// the prompt, and `resume_args` replaces `args` by design.
+			// `codex resume <SESSION_ID>` takes the uuid codex puts in `session_id` on every hook payload. It is a
+			// subcommand, so `resume_args` is the whole argument list.
 			ID: "codex", Label: "codex", Enabled: false, Cmd: "codex",
 			LaunchMode: LaunchPTY, Sort: 20, ExitKeys: []string{"ctrl-d"},
 			// --no-alt-screen keeps codex in the normal buffer, the only one xterm.js scrolls back.
@@ -224,26 +155,8 @@ func DefaultHarnesses() []Harness {
 			ExitKeys: []string{"ctrl-d"},
 			Notes:    "set the model in args. ollama has no permission config to import",
 		},
-		// THERE IS NO `shell` RUNNER, AND THAT IS THE POINT.
-		//
-		// There was one, and it was a second answer to a question the machine
-		// had already answered. A shell is not something atrium can be
-		// configured to start: it is a property of the machine, held in the
-		// `shell_command` setting and found by `internal/shellpick` when that
-		// is empty, and `shellFor` reads it FRESH every time a shell is
-		// opened. The runner row was a copy of that taken on first run and
-		// then frozen, so changing the setting moved one shell and left the
-		// other one starting the program from months ago.
-		//
-		// It fitted the shape badly too. A runner is a command, a way to
-		// resume, a way to be given a prompt and a model, a set of hooks and a
-		// rules file. A shell has none of those. Half the row was blank and
-		// the other half was ignored, and `isShellRunner` existed purely to
-		// keep it out of the list of things that can be started as an agent.
-		//
-		// A shell is still one press away, on the terminal of any card that
-		// has one, which is where somebody wants a shell: beside the agent, in
-		// its directory. See `shellFor` in internal/daemon/shell.go.
+		// There is no `shell` runner. A shell belongs to the machine: the `shell_command` setting, else
+		// internal/shellpick, read each time one is opened. See shellFor in internal/daemon/shell.go.
 	}
 }
 
@@ -481,15 +394,10 @@ func (s *Store) SaveHarness(h Harness) (*Harness, error) {
 	return s.Harness(h.ID)
 }
 
-// ExitBytes turns the configured exit tokens into what to write to a terminal.
+// ExitBytes turns the configured exit tokens into what to write to a terminal. A token is a control key by name or
+// literal text to type.
 //
-// A token is either a control key by name or literal text to type. Names
-// rather than escape sequences, so the field is writable without knowing that
-// control-d is 0x04.
-//
-// Returns one entry per token, because the sequence matters: claude wants two
-// separate control-d presses, and sending them as one write is not the same
-// thing to a program reading a terminal.
+// It returns one entry per token, because claude needs two separate control-d presses and not one write of both.
 func (h *Harness) ExitBytes() [][]byte {
 	var out [][]byte
 	for _, k := range h.ExitKeys {

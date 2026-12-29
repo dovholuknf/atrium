@@ -7,37 +7,15 @@ import (
 	"time"
 )
 
-// ReplayWindow is how long a decided request stays replayable.
+// ReplayWindow is how long a decided request stays replayable, so a daemon that dies between recording a decision and
+// answering does not ask the operator twice.
 //
-// A dedup key exists for one failure: the daemon dies between recording a
-// decision and answering, the agent reconnects and re-posts, and the operator
-// must not be asked twice. That gap is seconds.
-//
-// It is bounded because a key cannot be trusted to identify one ATTEMPT. The
-// obvious way to build one, and the way the permission hook does build one, is
-// to hash the session, the tool and the command, which is stable across a
-// retry and also stable across running the same command again tomorrow.
-// Without a window, one `block` answered once would replay against every
-// identical command in that session for the life of the card, and replays
-// write no audit event, so the refusals would be silent.
-//
-// Two minutes: far longer than a crash and reconnect, far shorter than the gap
-// between deliberately running the same command twice.
+// It is bounded because the permission hook's key hashes the session, the tool and the command, and so is the same when
+// the command runs again tomorrow. Without it, one `block` would silently answer every identical command.
 const ReplayWindow = 2 * time.Minute
 
-// ExactKeyPrefix marks a dedup key that identifies one ATTEMPT rather than one
-// command, and is therefore not subject to the window above.
-//
-// The window exists for one reason: a key built by hashing session, tool and
-// command cannot tell a retry from the same command run again tomorrow, so a
-// decision has to stop being replayable before tomorrow arrives. A runner's
-// own `tool_use_id` has neither problem. It is issued per attempt, so a key
-// carrying one means exactly what a dedup key is supposed to mean, and letting
-// it replay forever is correct: that attempt has one answer.
-//
-// Prefixed rather than flagged, because the key is the only thing carried
-// through to the row. A prefix travels with it and cannot be lost between the
-// request and the lookup.
+// ExactKeyPrefix marks a dedup key that identifies one attempt, such as a runner's own `tool_use_id`. It is not subject
+// to the window above, because one attempt has one answer.
 const ExactKeyPrefix = "tu:"
 
 // ExactKey wraps a runner's tool-use id as a dedup key that never goes stale.
@@ -51,15 +29,8 @@ func exactKey(k string) bool { return strings.HasPrefix(k, ExactKeyPrefix) }
 // the one decision that must never be replayed.
 const DecidedByMessage = "message"
 
-// RecordPermission stores a pending permission request. dedupKey makes the
-// call idempotent: if the daemon dies between a decision and its write, the
-// agent reconnects and re-posts the same request, and the operator must not be
-// asked the same question twice. A repeated key returns the existing row, along
-// with whether it has already been decided.
-//
-// A decided row older than ReplayWindow is not replayed. It is a fresh
-// question that happens to look identical, and answering it from history would
-// be answering against a situation that has moved on.
+// RecordPermission stores a pending permission request. A repeated dedupKey returns the existing row, along with
+// whether it has already been decided. A decided row older than ReplayWindow is not replayed: it is a fresh question.
 func (s *Store) RecordPermission(taskID, tool, command, dedupKey, details string) (*Permission, bool, error) {
 	var (
 		p       *Permission
@@ -82,15 +53,8 @@ func (s *Store) RecordPermission(taskID, tool, command, dedupKey, details string
 					p = existing
 					return nil
 				case existing.DecidedBy == DecidedByMessage:
-					// A message delivery is never replayed. That block was not
-					// a judgement on the command, it was a courier, and its
-					// text tells the model to retry. Replaying it hands back
-					// the same already-delivered message and tells it to retry
-					// again, which is a loop the model cannot get out of and
-					// which fires for a message that has already landed.
-					//
-					// Falls through to a fresh question, which is what the
-					// retry is: this command has still never been answered.
+					// A message delivery is never replayed. Its text tells the model to retry, so replaying it would
+					// loop. The retry is a fresh question.
 					dedupKey = ""
 				case exactKey(existing.DedupKey):
 					// One attempt, one answer, for as long as the row lives.
@@ -102,11 +66,8 @@ func (s *Store) RecordPermission(taskID, tool, command, dedupKey, details string
 					p, decided = existing, true
 					return nil
 				default:
-					// Decided and stale. The old row keeps the key, and
-					// UNIQUE is on (task_id, dedup_key), so this request
-					// cannot carry it. Losing it costs nothing: this attempt
-					// is the one being asked about now, and it is about to be
-					// asked properly.
+					// Decided and stale. The old row keeps the key, and UNIQUE is on (task_id, dedup_key), so this
+					// request goes without one.
 					dedupKey = ""
 				}
 			}
@@ -172,7 +133,11 @@ func scanPermission(sc interface{ Scan(...any) error }) (*Permission, error) {
 }
 
 func (s *Store) permissionBy(where string, args ...any) (*Permission, error) {
-	row := s.db.QueryRow(`SELECT `+permColumns+` FROM permission WHERE `+where+` LIMIT 1`, args...)
+	return permissionByOn(s.db, where, args...)
+}
+
+func permissionByOn(q querier, where string, args ...any) (*Permission, error) {
+	row := q.QueryRow(`SELECT `+permColumns+` FROM permission WHERE `+where+` LIMIT 1`, args...)
 	return scanPermission(row)
 }
 
@@ -218,8 +183,8 @@ func (s *Store) DecidePermission(id, decision, reason string) (*Permission, erro
 // a replayed request cannot flip an answer.
 func (s *Store) DecidePermissionBy(id, decision, reason, by string) (*Permission, error) {
 	var p *Permission
-	err := s.guard(func() error {
-		existing, err := s.permissionBy(`id = ?`, id)
+	err := s.inTx(func(tx *Tx) error {
+		existing, err := permissionByOn(tx, `id = ?`, id)
 		if err != nil {
 			return err
 		}
@@ -228,7 +193,7 @@ func (s *Store) DecidePermissionBy(id, decision, reason, by string) (*Permission
 			return nil
 		}
 		n := s.now()
-		if _, err := s.db.Exec(
+		if _, err := tx.Exec(
 			`UPDATE permission SET decided_at = ?, decision = ?, reason = ?, decided_by = ?
 			 WHERE id = ?`,
 			ts(n), decision, reason, by, id); err != nil {
@@ -239,7 +204,7 @@ func (s *Store) DecidePermissionBy(id, decision, reason, by string) (*Permission
 		// The command and the tool are copied onto the event, not left to be
 		// looked up. An audit line has to say what was allowed without a join
 		// against a table that prune can empty.
-		if err := s.appendEvent(existing.TaskID, EventPermDecided, map[string]any{
+		if _, err := s.appendEventOn(tx, existing.TaskID, EventPermDecided, map[string]any{
 			"id": id, "decision": decision, "reason": reason, "by": by,
 			"tool": existing.Tool, "command": existing.Command,
 		}); err != nil {
@@ -251,12 +216,11 @@ func (s *Store) DecidePermissionBy(id, decision, reason, by string) (*Permission
 	return p, err
 }
 
-// RewriteCommand replaces the command on a pending request, recording that the
-// human changed it. Only pending requests can be rewritten: editing something
-// already answered would make the audit log lie.
+// RewriteCommand replaces the command on a pending request, recording that the human changed it. An answered request
+// cannot be rewritten, because the audit log would lie.
 func (s *Store) RewriteCommand(id, command string) error {
-	return s.guard(func() error {
-		existing, err := s.permissionBy(`id = ?`, id)
+	return s.inTx(func(tx *Tx) error {
+		existing, err := permissionByOn(tx, `id = ?`, id)
 		if err != nil {
 			return err
 		}
@@ -266,12 +230,13 @@ func (s *Store) RewriteCommand(id, command string) error {
 		if existing.Command == command {
 			return nil
 		}
-		if _, err := s.db.Exec(`UPDATE permission SET command = ? WHERE id = ?`, command, id); err != nil {
+		if _, err := tx.Exec(`UPDATE permission SET command = ? WHERE id = ?`, command, id); err != nil {
 			return err
 		}
-		return s.appendEvent(existing.TaskID, EventPermRequested, map[string]any{
+		_, err = s.appendEventOn(tx, existing.TaskID, EventPermRequested, map[string]any{
 			"id": id, "rewritten": true, "from": existing.Command, "to": command,
 		})
+		return err
 	})
 }
 
@@ -300,48 +265,20 @@ func (s *Store) GetPermission(id string) (*Permission, error) {
 
 // PendingForTask returns the undecided requests belonging to one task.
 func (s *Store) PendingForTask(taskID string) ([]*Permission, error) {
-	var out []*Permission
-	err := s.guard(func() error {
-		out = nil
-		rows, err := s.db.Query(
-			`SELECT id FROM permission WHERE task_id = ? AND decided_at IS NULL
-			 ORDER BY requested_at ASC`, taskID)
-		if err != nil {
-			return err
-		}
-		var ids []string
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return err
-			}
-			ids = append(ids, id)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return err
-		}
-		rows.Close()
-		for _, id := range ids {
-			p, err := s.permissionBy(`id = ?`, id)
-			if err != nil {
-				return err
-			}
-			out = append(out, p)
-		}
-		return nil
-	})
-	return out, err
+	return s.pending(`task_id = ? AND decided_at IS NULL`, taskID)
 }
 
 // PendingPermissions returns undecided requests, oldest first.
 func (s *Store) PendingPermissions() ([]*Permission, error) {
+	return s.pending(`decided_at IS NULL`)
+}
+
+// pending returns the requests matching where, oldest first.
+func (s *Store) pending(where string, args ...any) ([]*Permission, error) {
 	var out []*Permission
 	err := s.guard(func() error {
 		out = nil
-		rows, err := s.db.Query(`SELECT id FROM permission
-			WHERE decided_at IS NULL ORDER BY requested_at ASC`)
+		rows, err := s.db.Query(`SELECT id FROM permission WHERE `+where+` ORDER BY requested_at ASC`, args...)
 		if err != nil {
 			return err
 		}
