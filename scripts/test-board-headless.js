@@ -34844,7 +34844,8 @@ async function phoneNestSection(browser, base) {
         const r = w.querySelector(".row"), f = w.querySelector(".tkidfold");
         if (!r) return;
         depth[r.dataset.id] = Number(w.style.getPropertyValue("--depth") || 0);
-        if (f) counts[r.dataset.id] = (f.classList.contains("shut") ? "shut " : "open ") + ((f.querySelector(".tkidn") || {}).textContent || "");
+        // The phone says the count in words ("3 sub"), the desktop as a bare number, so only the number is compared.
+        if (f) counts[r.dataset.id] = (f.classList.contains("shut") ? "shut " : "open ") + ((f.querySelector(".tkidn") || {}).textContent || "").replace(/ sub$/, "");
       });
       return { rows, counts, depth };
     });
@@ -35541,10 +35542,9 @@ async function mHomeSection(browser) {
       await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
       const names = await p.$$eval("#m-list .row .tname", e => e.map(x => x.textContent));
       if (names.join(",") !== "oldest,reporter,read me,newest") fail(tag + "needs-you order is not oldest wait first: " + names.join(","));
-      // The row is the desktop's: no reason sentence, the "? N" chip says what is asked and the held line names a
-      // permission.
-      const chip = await p.$$eval("#m-list .row", e => e.map(r => ((r.querySelector(".chip.wchip") || {}).textContent || "").replace(/\s+/g, " ").trim()));
-      if (chip[0] !== "? 2") fail(tag + "first row's wait chip is '" + chip[0] + "', want '? 2'");
+      // The row's second line says what it waits on, and the held line names a permission.
+      const chip = await p.$$eval("#m-list .row", e => e.map(r => ((r.querySelector(".cl-why") || {}).textContent || "").replace(/\s+/g, " ").trim()));
+      if (chip[0] !== "asks 2 questions") fail(tag + "first row's second line is '" + chip[0] + "', want 'asks 2 questions'");
       const held = await p.$$eval("#m-list .row .theld", e => e.map(x => x.textContent));
       if (!held.some(w => /go test \.\/\.\.\./.test(w))) fail(tag + "the permission line is missing: " + held.join("|"));
       if (await p.$(".row .chip.room")) fail(tag + "a room tag shows with one room");

@@ -15,7 +15,7 @@
   function options(q) {
     const re = /\(([a-z])\)\s*(.+?)(?=\s*\([a-z]\)|$)/gi, out = [];
     let m;
-    while ((m = re.exec(String(q)))) out.push({ k: m[1].toLowerCase(), rec: REC.test(m[2]), v: m[2].replace(REC, "").replace(/[\s?.!]+$/, "") });
+    while ((m = re.exec(String(q)))) out.push({ k: m[1].toLowerCase(), rec: REC.test(m[2]), v: m[2].replace(REC, "").replace(/[\s,;]+or[\s?.!]*$/i, "").replace(/[\s?.!]+$/, "") });
     return out.length > 1 ? out : [];
   }
   // The question as html, a URL a tappable span (a link inside a button does not take a tap), the rest as inline markdown.
@@ -264,5 +264,5 @@
     host.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".q-mic, .q-chip, .q-opt, .q-done")) e.preventDefault(); });
   }
 
-  window.mAnswers = { html, bind, yesNo, short, message, next, label, take, draw, shows, holding: () => Array.from(states.values()).some(holds) };
+  window.mAnswers = { html, bind, yesNo, options, short, message, next, label, take, draw, shows, holding: () => Array.from(states.values()).some(holds) };
 })();

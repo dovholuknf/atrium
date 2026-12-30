@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -1506,6 +1507,13 @@ func (s *Server) flushTask(id string) {
 	}
 	s.pend.send.Lock()
 	defer s.pend.send.Unlock()
+	// A timer goroutine has no caller to recover it, and a row decorator reading a package hook that belongs to a
+	// room being torn down would otherwise end the whole process over one board event.
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[atrium api] task event for %s dropped: %v\n%s", id, r, debug.Stack())
+		}
+	}()
 	t, err := s.st.Get(id)
 	if err != nil {
 		return

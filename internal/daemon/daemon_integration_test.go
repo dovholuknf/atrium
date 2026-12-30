@@ -65,7 +65,7 @@ func closeAtCleanup(t testing.TB, d *Daemon) {
 		}
 		_ = d.Close()
 		releaseDB(t, filepath.FromSlash(d.opts.DBPath))
-		listLeft(t, filepath.Dir(filepath.FromSlash(d.opts.DBPath)))
+		releaseDir(t, filepath.Dir(filepath.FromSlash(d.opts.DBPath)))
 	})
 }
 
@@ -78,6 +78,22 @@ func listLeft(t testing.TB, dir string) {
 		}
 		return nil
 	})
+}
+
+// releaseDir deletes dir and all it holds as soon as nothing holds a file in it. The room's own files, such as
+// .atrium/mcp.json, can be held a moment on Windows by a scanner or a handle still closing, and the temp dir's cleanup
+// deletes once and fails the test on the first refusal.
+func releaseDir(t testing.TB, dir string) {
+	t.Helper()
+	var err error
+	if !testwait.PollEvery(50*time.Millisecond, 10*time.Second, func() bool {
+		err = os.RemoveAll(dir)
+		return err == nil
+	}) {
+		t.Errorf("%s is still held 10s after the daemon closed: %v", dir, err)
+		listLeft(t, dir)
+		testdiag.Dump(t, "the daemon's dir is still held after the daemon closed")
+	}
 }
 
 // releaseDB waits until the database at path and its WAL files are gone, deleting each as soon as nothing holds it.

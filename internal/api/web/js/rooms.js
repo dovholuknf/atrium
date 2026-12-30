@@ -121,13 +121,14 @@ function paintRooms() {
   // Rooms set up differently, said here because this chip is always in view. Missing hooks leave activity and messages
   // inert with no other sign. Every attached room counts, scoped or not.
   const drift = roomsWithSetupIssues();
-  const differing = relDiffering(drift, relGone()).size;
+  const differs = relDiffering(drift, relGone());
+  const differing = differs.size;
   let up = document.getElementById("rooms-u");
   if (!up) { up = document.createElement("span"); up.id = "rooms-u"; up.className = "upn"; el.appendChild(up); }
   up.hidden = !differing;
   up.innerHTML = differing ? `&middot; ${differing}<span class="w"> differ</span>` : "";
   el.classList.toggle("warn", differing > 0);
-  el.classList.toggle("red", drift.some(d => d.issues.some(i => i.red)));
+  el.classList.toggle("red", differing > 0 && drift.some(d => differs.has(d.name) && d.issues.some(i => i.red)));
   // One popup on hover: the hint rides in the checklist rather than in a tooltip beside it.
   delete el.dataset.tip;
   paintSetupPop(drift, hint);
@@ -188,7 +189,7 @@ const relTotal = () => Math.max(hubRooms.filter(r => !roomAway(r.name)).length, 
 const relWarns = i => i.kind === "build" || i.id === "claudesettings" || relRedKinds.has(i.kind);
 // relDiffering is the names that differ, the count the pill shows. The menu does not repeat it.
 function relDiffering(drift, gone) {
-  return new Set(drift.filter(d => d.issues.some(i => relWarns(i) && i.id !== "claudesettings")).map(d => d.name));
+  return new Set(drift.filter(d => d.issues.some(i => i.kind === "build")).map(d => d.name));
 }
 const relRedKinds = new Set(["login", "runner", "hot"]);
 const T = ' data-tip="click to focus"';

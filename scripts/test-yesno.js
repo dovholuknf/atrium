@@ -19,4 +19,13 @@ const cases = [
 ];
 let bad = 0;
 for (const [q, want] of cases) if (yesNo(q) !== want) { console.error("FAIL: " + q + " want " + want); bad++; }
+const opts = [
+  ['Which mock: (a) A, "two lines", live at http://x/m (recommended) or (b) B, the second?', ["A, \"two lines\", live at http://x/m", "B, the second"]],
+  ["(a) squash (recommended), or (b) rebase?", ["squash", "rebase"]],
+  ["(a) color or (b) size?", ["color", "size"]],
+];
+for (const [q, want] of opts) {
+  const got = window.mAnswers.options(q).map(o => o.v);
+  if (got.join("|") !== want.join("|")) { console.error("FAIL options: " + q + " got " + got.join("|")); bad++; }
+}
 process.exit(bad ? 1 : 0);
