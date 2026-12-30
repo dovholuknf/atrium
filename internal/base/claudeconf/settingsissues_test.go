@@ -11,13 +11,13 @@ func TestSettingsIssues(t *testing.T) {
 	cases := []struct {
 		name, json, want string
 	}{
-		{"fine", `{"statusLine":{"type":"command","command":"/a/atrium statusline"},"autoCompactWindow":253000}`, ""},
+		{"fine", `{"statusLine":{"type":"command","command":"/a/atrium statusline"},"autoCompactWindow":300000}`, ""},
 		{"off", `{"statusLine":{"command":"/a/atrium.exe statusline"},"autoCompactEnabled":false}`, ""},
-		{"window unset", `{"statusLine":{"command":"/a/atrium statusline"}}`, `"autoCompactWindow": 253000`},
-		{"window too low", `{"statusLine":{"command":"/a/atrium statusline"},"autoCompactWindow":230000}`, `"autoCompactWindow": 253000`},
-		{"window too high", `{"statusLine":{"command":"/a/atrium statusline"},"autoCompactWindow":400000}`, "never shows"},
+		{"window unset", `{"statusLine":{"command":"/a/atrium statusline"}}`, `"autoCompactWindow": 300000`},
+		{"window too low", `{"statusLine":{"command":"/a/atrium statusline"},"autoCompactWindow":230000}`, `"autoCompactWindow": 300000`},
+		{"window high", `{"statusLine":{"command":"/a/atrium statusline"},"autoCompactWindow":400000}`, ""},
 		{"top of range", `{"statusLine":{"command":"/a/atrium statusline"},"autoCompactWindow":266000}`, ""},
-		{"wrong status line", `{"statusLine":{"command":"bash ~/s.sh"},"autoCompactWindow":253000}`, "not atrium statusline"},
+		{"wrong status line", `{"statusLine":{"command":"bash ~/s.sh"},"autoCompactWindow":300000}`, "not atrium statusline"},
 	}
 	for _, c := range cases {
 		home := t.TempDir()

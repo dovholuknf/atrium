@@ -67,6 +67,104 @@ was saved.
 
 Then open `http://127.0.0.1:7778`.
 
+## A dev VM as a room
+
+A Windows VM on Hyper-V makes a good room for builds and for agents you would rather not run on your desktop.
+
+1. **Make the VM.** Give it a fixed amount of memory (20 GB works), several cores (12 worked) and turn on nested
+   virtualization, which WSL 2 needs inside it:
+
+   ```powershell
+   Set-VMProcessor -VMName <vm> -ExposeVirtualizationExtensions $true
+   ```
+
+2. **Make an account for the room** and let the hub reach it over ssh. The room runs as that account and never as an
+   administrator. See [Run the agents as their own user](./accounts.md).
+3. **From the hub's machine, provision it.** This installs atrium in the account's home, joins the room to the hub and
+   registers it to start at logon:
+
+   ```powershell
+   pwsh -File scripts/provision-room.ps1 <account>@<vm> -Name <room> -Runners claude
+   ```
+
+   It calls `atrium rooms add` for you. By hand, run `atrium rooms add <room>` on the hub and `atrium room join
+   <join string>` in the VM. A machine joined by hand has no autostart, so start it detached with `atrium room
+   --detach` (or `atrium room --dir <dir>/room --db <dir>/atrium.db --http 127.0.0.1:7781 --agent <agent address>`,
+   hidden). To register the logon task afterwards, run `scripts/atrium-autostart.ps1 -Verb room` in the VM, or rerun
+   provision with `-Autostart`. `-NoAutostart` skips it and the room then runs only until the VM restarts or the
+   account logs out. The logon task runs when the account logs in, so after a VM restart the room is down until then.
+4. **Optional, Linux tools through WSL 2.** In the VM, signed in as the room's account (a distro belongs to the account
+   that installed it):
+
+   ```powershell
+   wsl --install -d Ubuntu-24.04 --name agent-ubuntu --location D:\wsl\agent-ubuntu
+   ```
+
+   In `%USERPROFILE%\.wslconfig`, cap memory, stop WSL from shutting down an idle distro, and turn off localhost
+   forwarding:
+
+   ```ini
+   [general]
+   instanceIdleTimeout=-1
+
+   [wsl2]
+   vmIdleTimeout=-1
+   memory=10GB
+   localhostForwarding=false
+   ```
+
+   With forwarding on, WSL offers the distro's `127.0.0.1` ports on the VM's own `127.0.0.1`. A room in the distro and
+   a room on the VM both use 7777 and 7781, so the distro could take the VM room's ports.
+
+   In the distro, make the user `agents`, put it in the `docker` group and install the tools from Ubuntu's own packages:
+
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y docker.io docker-compose-v2 docker-buildx build-essential cmake ninja-build git jq
+   sudo usermod -aG docker agents
+   printf '[boot]\nsystemd=true\n[user]\ndefault=agents\n[interop]\nappendWindowsPath=false\n' | sudo tee /etc/wsl.conf
+   ```
+
+   `appendWindowsPath=false` keeps the VM's Windows programs off the room's `PATH`. `wsl --shutdown`, in the VM, makes
+   both files take effect. It stops every distro of that account.
+
+### The distro as a room of its own
+
+The distro joins as a Linux room beside the VM's own. It dials the hub's LAN address through WSL's NAT, so nothing
+listens outside it and no port is forwarded.
+
+1. On the hub, run `atrium rooms add agent-ubuntu`.
+2. In the distro, as `agents`, put the hub's Linux build at `~/.local/bin/atrium` and add any toolchain that is not in
+   `/usr/bin`, such as Go, to `PATH` in `~/.profile`. The service records the login shell's `PATH` when it is installed,
+   so install it again after you change that.
+3. Join, then install the service from an atrium checkout. `ATRIUM_LINGER=1` starts it with the distro, with nobody
+   logged in:
+
+   ```bash
+   atrium room join <join string> --no-run
+   ATRIUM_EXE=$HOME/.local/bin/atrium ATRIUM_SERVICE_VERB=room ATRIUM_LINGER=1 bash scripts/atrium-service.sh install
+   ```
+
+4. Sign the runner in once, such as `claude auth login`.
+5. WSL starts no distro at boot. In the VM, in an elevated PowerShell as the account that owns the distro, register a
+   task that does:
+
+   ```powershell
+   $action = New-ScheduledTaskAction -Execute C:\Windows\System32\wsl.exe `
+     -Argument '-d agent-ubuntu -u agents -e sleep infinity'
+   $boot = New-ScheduledTaskTrigger -AtStartup
+   $again = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1)
+   $who = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$env:USERNAME" -LogonType S4U -RunLevel Limited
+   $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
+     -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+   Register-ScheduledTask agent-ubuntu-keepalive -Action $action -Trigger $boot, $again -Principal $who -Settings $set
+   ```
+
+   It runs with nobody logged in and opens no window. After a `wsl --shutdown` it starts the distro again within a
+   minute, and the room comes back with it. To keep the distro down, disable the task first.
+
+`atrium ssh add` keeps a list of ssh targets. Nothing reads it to grant access, so it is not a step here.
+
 ## Three ways to join
 
 `atrium room join` takes a transport:

@@ -1812,6 +1812,18 @@ async function roomsSetupSection(browser, base) {
     has("a settings warning alone made the pill say differ", !s.warn && !(await p.evaluate(() => /differ/.test(document.getElementById("rooms").textContent))), s);
     has("the settings warning left the room's row", /autoCompactWindow is 300000/.test(await p.evaluate(() => document.getElementById("setuppop").textContent)), s);
 
+    // A fresh room on the same build, with missing hooks, no login and no pack, is not a differing room.
+    await p.evaluate(() => applyHubRooms([{ name: "alpha", setup: { answering: true, issues: [
+      { id: "hooks", kind: "hooks", text: "11 missing" },
+      { id: "login", kind: "login", text: "claude is not logged in", red: true },
+      { id: "pack", kind: "pack", text: "no agent pack installed" }] } },
+      { name: "room-g" }], null));
+    await p.waitForFunction(() => !/differ/.test(document.getElementById("rooms").textContent), null, { timeout: slow(5000) }).catch(() => {});
+    s = await pill();
+    has("hooks, login and pack alone made the pill say differ", !s.warn && !(await p.evaluate(() => /differ/.test(document.getElementById("rooms").textContent))), s);
+    has("the pill went red for a room on the same build", !(await p.evaluate(() => document.getElementById("rooms").classList.contains("red"))), s);
+    has("the login problem left the room's row", /not logged in/.test(await p.evaluate(() => document.getElementById("setuppop").textContent)), s);
+
     // A room that does not answer is not a setup problem.
     await p.evaluate(() => applyHubRooms([{ name: "alpha", setup: { answering: false, issues: [] } },
       { name: "room-g" }], null));
@@ -2495,7 +2507,7 @@ async function roomsReleaseSection(browser, base) {
       return { red: pill.classList.contains("red"), sum: /rooms? differ/.test(pop.textContent) ? pop.textContent : "",
         ks: [...pop.querySelectorAll(".it.red .k")].map(e => e.textContent), color: getComputedStyle(pill).color };
     });
-    has("a room with a login or runner problem did not turn the chip red", red.red, red);
+    has("a room with a login or runner problem turned the chip red on a matching build", !red.red, red);
     has("the popup does not list login and runner in red", red.ks.join() === "login,runner" || red.ks.join() === "runner,login", red);
     has("the menu repeats the count the pill already shows", !red.sum, red);
     await p.evaluate(() => { roomStats[hubRooms[0].name] = {}; paintRooms(); });

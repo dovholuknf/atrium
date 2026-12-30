@@ -34,16 +34,13 @@ func SettingsIssues(home string, limitK, reserveK int) []string {
 	if limitK <= 0 || (doc.Enabled != nil && !*doc.Enabled) {
 		return out
 	}
-	want := limitK*11/10 + reserveK
+	const want = 300
 	switch {
 	case doc.Window == nil || *doc.Window < 1000:
 		out = append(out, fmt.Sprintf("autoCompactWindow is not set, so claude compacts near its own default, under the %dk context limit. set \"autoCompactWindow\": %d", limitK, want*1000))
 	case int(*doc.Window/1000) <= limitK+reserveK:
 		out = append(out, fmt.Sprintf("autoCompactWindow is %d, so claude compacts at %dk, under the %dk context limit. set \"autoCompactWindow\": %d",
 			int(*doc.Window), int(*doc.Window/1000)-reserveK, limitK, want*1000))
-	case *doc.Window*3/4 > float64(limitK*1000):
-		out = append(out, fmt.Sprintf("autoCompactWindow is %d, so the status line's yellow at 75%% comes after the %dk context limit and never shows. set \"autoCompactWindow\": %d",
-			int(*doc.Window), limitK, want*1000))
 	}
 	return out
 }

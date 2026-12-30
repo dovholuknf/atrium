@@ -176,11 +176,11 @@
     const say = [run && run + " running", wait && wait + " need" + (wait === 1 ? "s" : "") + " you"].filter(Boolean);
     const tip = shut ? total + " under this one" + (say.length ? ": " + say.join(", ") : "") + ". tap to show them"
       : "hide the cards this one launched";
-    return '<button type="button" class="tkidfold' + (shut ? " shut" : "") + (run ? " running" : "") + '" data-kids="' + U.esc(t.id) +
+    return '<button type="button" class="tkidfold cl-fold' + (shut ? " shut" : "") + (run ? " running" : "") + '" data-kids="' + U.esc(t.id) +
       '" aria-expanded="' + String(!shut) + '" aria-label="' + U.esc(tip) + '"><span class="tcaret">' + (shut ? "&#9656;" : "&#9662;") + "</span>" +
-      (shut ? '<span class="chip tkidn">' + total + "</span>" +
-        (run ? '<span class="chip tkidrun"><i class="tkidspin"></i>' + run + "</span>" : "") +
-        (wait ? '<span class="chip warn tkidwait">' + wait + "&#8239;!</span>" : "") : "") + "</button>";
+      (shut ? '<span class="chip tkidn">' + total + " sub</span>" +
+        (run ? '<span class="chip tkidrun"><i class="tkidspin"></i>' + run + " run</span>" : "") +
+        (wait ? '<span class="chip warn tkidwait">' + wait + " need you</span>" : "") : "") + "</button>";
   }
 
   // The all list is the desktop terminal list's own set of cards: `termListed` against the show chips, so paused, dead, minion
@@ -223,12 +223,19 @@
     const named = main && main !== path;
     const op = openingState(t.id);
     const w = op ? 0 : waitCount(t);
-    const wait = w ? '<span class="chip wchip wtip hasq" aria-label="waiting on you"><span class="wq">? ' + w + "</span></span>" : "";
-    const opening = op ? (op.state === "slow" ? '<span class="chip warn opening slow">' + U.esc(op.why) + "</span>"
-      : '<span class="chip opening"><span class="m-spin" aria-hidden="true"></span>' + openingText + "\u2026</span>") : "";
+    const opening = op ? (op.state === "slow" ? '<span class="opening slow">' + U.esc(op.why) + "</span>"
+      : '<span class="opening"><span class="m-spin" aria-hidden="true"></span>' + openingText + "\u2026</span>") : "";
     const room = o.many ? window.mNet.roomOf(t.id) || t.room || "" : "";
     const roomChip = room ? '<span class="chip room" style="--rhue:' + roomHue(room) + '">' + U.esc(room) + "</span>" : "";
-    const chips = opening + wait + roomChip;
+    const first = item.reasons && item.reasons[0];
+    const kind = op ? "working" : first ? first.kind : workingNow(t) ? "working" : "done";
+    const doing = opening || (first ? first.text : U.esc(U.activityText(t)));
+    const known = (item.reasons || []).map(r => r.since).filter(Boolean);
+    const since = known.length ? Math.min.apply(null, known) : U.ts(t.last_activity_at);
+    const age = since ? U.ago(Date.now() - since) : "";
+    const ageTip = known.length ? "waiting since" : "last activity";
+    const ageEl = age ? '<span class="cl-age" role="img" data-tip="' + ageTip + '" aria-label="' + ageTip + " " + age + '">' + age + "</span>" : "";
+    const sub = '<div class="cl-sub">' + (doing ? '<span class="cl-why" data-k="' + kind + '">' + doing + "</span>" : "") + (o.fold || "") + "</div>";
     const slot = dormantOn(t) ? '<span class="tstate"><span class="dmark"></span></span>'
       : workingNow(t) ? '<span class="tstate"><i class="tkidspin"></i></span>' : '<span class="tstate">' + coldMark(t) + "</span>";
     const perm = !op && t.status === "needs-permission" ? permsFor(t, o.perms)[0] : null;
@@ -236,9 +243,8 @@
     return '<div class="card tab row' + (o.kid ? " kid" : "") + (cold ? " cold" : "") + (dormantOn(t) ? " dormant" : "") +
       (w ? " wyou" : "") + wear.cls + '" data-id="' + U.esc(t.id) + '" style="' + U.esc(wear.vars) + '">' +
       '<div class="card-line"><div class="title"><span class="pin ' + (t.pinned ? "on" : "") + '">' + (t.pinned ? "&#9733;" : "&#9734;") + "</span>" + slot +
-      '<span class="tstack"><span class="tname' + (named ? "" : " aspath") + '">' + U.esc(named ? main : path) + "</span>" +
-      (named ? '<span class="tpath">' + U.esc(path) + "</span>" : "") + "</span></div>" +
-      (chips ? '<div class="chips">' + chips + "</div>" : "") + (o.fold || "") + "</div>" + held + "</div>";
+      '<span class="tstack"><span class="tname' + (named ? "" : " aspath") + '">' + U.esc(named ? main : path) + "</span></span></div>" +
+      roomChip + ageEl + "</div>" + sub + held + "</div>";
   }
 
   function makeWrap(key, cls) {

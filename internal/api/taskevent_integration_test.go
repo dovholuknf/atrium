@@ -318,3 +318,10 @@ func TestPublishTaskPendingStopsWithTheServer(t *testing.T) {
 		t.Fatal("a publish after Close armed a timer")
 	}
 }
+
+func TestAPanickingRowHookDropsTheEventAndNotTheProcess(t *testing.T) {
+	srv, st, work := fileServer(t)
+	srv.hk.heldNoticesOf = func(*store.Task) (int, string) { panic("hook of a room that is gone") }
+	card := cardIn(t, st, work)
+	srv.flushTask(card.ID)
+}
