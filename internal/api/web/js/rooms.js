@@ -188,7 +188,7 @@ const relTotal = () => Math.max(hubRooms.filter(r => !roomAway(r.name)).length, 
 const relWarns = i => i.kind === "build" || i.id === "claudesettings" || relRedKinds.has(i.kind);
 // relDiffering is the names that differ, the count the pill shows. The menu does not repeat it.
 function relDiffering(drift, gone) {
-  return new Set(drift.filter(d => d.issues.some(relWarns)).map(d => d.name));
+  return new Set(drift.filter(d => d.issues.some(i => relWarns(i) && i.id !== "claudesettings")).map(d => d.name));
 }
 const relRedKinds = new Set(["login", "runner", "hot"]);
 const T = ' data-tip="click to focus"';

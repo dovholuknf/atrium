@@ -1804,6 +1804,14 @@ async function roomsSetupSection(browser, base) {
     has("the tip still names room-g's hooks after the fix", !/room-g\n(  [^\n]*\n)*  hooks:/.test(s.tip), s);
     has("the pill stopped warning while alpha still has a build issue", s.warn, s);
 
+    // A matching build with only a settings warning is not a differing room.
+    await p.evaluate(() => applyHubRooms([{ name: "alpha", setup: { answering: true, issues: [{ id: "claudesettings", kind: "settings", text: "autoCompactWindow is 300000" }] } },
+      { name: "room-g" }], null));
+    await p.waitForFunction(() => !/differ/.test(document.getElementById("rooms").textContent), null, { timeout: slow(5000) }).catch(() => {});
+    s = await pill();
+    has("a settings warning alone made the pill say differ", !s.warn && !(await p.evaluate(() => /differ/.test(document.getElementById("rooms").textContent))), s);
+    has("the settings warning left the room's row", /autoCompactWindow is 300000/.test(await p.evaluate(() => document.getElementById("setuppop").textContent)), s);
+
     // A room that does not answer is not a setup problem.
     await p.evaluate(() => applyHubRooms([{ name: "alpha", setup: { answering: false, issues: [] } },
       { name: "room-g" }], null));
