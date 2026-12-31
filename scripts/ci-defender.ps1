@@ -1,27 +1,18 @@
-# Windows Defender on a hosted CI runner: say whether it is on, measure what it costs a never-seen executable, and
-# on GitHub's runner exclude the folders the tests write binaries to, then measure again.
+# Windows Defender on a hosted CI runner: say whether it is on, measure what it costs a never-seen executable, and on
+# GitHub's runner exclude the folders the tests write binaries to, then measure again.
 #
 #   pwsh -NoProfile -File scripts\ci-defender.ps1
 #
-# WHY. scripts/test-time-guard.sh flagged internal/ptyhost's TestStartRunsADetachedHostFromACopy at 8 to 12 s on
-# the windows-latest runner, and internal/base/detach's TestStartOutsideJobAnswersTheProgramNotCmd at 7 to 14 s. Both
-# start an executable that did not exist a moment before. On a Windows box with real-time protection on, the first
-# CreateProcess of a fresh copy of a 7 MB test binary takes 2.8 to 3.4 s and the second 20 ms: Defender scans a
-# file it has not seen before the process may run. That the hosted runner does the same was a belief, so this
-# prints the evidence into the machine step of every Windows job: real-time protection on or off, the exclusions
-# already there, and the first and second start of a fresh copy of go.exe, before and after the exclusions.
+# With real-time protection on, Defender scans a file it has not seen before the process may run, which adds seconds to
+# the first start of a fresh test binary.
 #
-# WHAT IT EXCLUDES, and only when GITHUB_ACTIONS is set, so a developer's machine is measured and never changed:
-# TEMP, where go test links its binaries and t.TempDir lives, RUNNER_TEMP, GOCACHE, GOTMPDIR when it is set, and
-# the checkout's build.claude. The runner is a throwaway machine and these folders hold only what this job built.
-# scripts/room-defender.ps1 is the careful version for a room that lives on.
+# The exclusions are made only when GITHUB_ACTIONS is set: TEMP, where go test links its binaries, RUNNER_TEMP, GOCACHE,
+# GOTMPDIR when it is set, and the checkout's build.claude. A developer's machine is measured and never changed.
+# scripts/room-defender.ps1 is the version for a room.
 #
-# NEVER FAILS THE STEP. Everything is inside one try, and the exit code is always 0: an answer that is missing is
-# said and the tests run as they did before. Every line is prefixed ci-defender.
+# It never fails the step: the exit code is always 0. Every line is prefixed ci-defender.
 #
-# WRITTEN AS A FILE, NEVER PASTED INTO A SHELL. Defender's behaviour signatures flag a command line that carries the
-# exclusion cmdlet (Trojan:Win32/PowExcEnv on 2026-10-17, which blocked the bash that was writing this file with a
-# heredoc). A file on disk with the same text is fine, as scripts/room-defender.ps1 has been.
+# Never paste this into a shell. Defender flags a command line that carries the exclusion cmdlet, and a file is fine.
 
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'

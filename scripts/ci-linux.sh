@@ -6,23 +6,14 @@
 #   scripts/ci-linux.sh -- go test -count=20 -run TestX ./internal/daemon/
 #                                  anything else, in the same container, once
 #
-# THE UBUNTU JOB, AS CLOSE AS A CONTAINER GETS. The same Go as go.mod, node 22,
-# a user that is not root (the runner is uid 1001, and a test of a permission
-# refusal passes as root), four CPUs like the runner, no pwsh (nothing on Linux
-# runs PowerShell, so a step that wants it is the bug), and
-# a fresh copy of the tree rather than a mount of it: what a checkout would
-# hold, plus whatever is uncommitted here, and nothing .gitignore leaves out. A
-# mount would hand the container this machine's build.claude/ and a .git file
-# that points at a Windows path.
+# As close to the ubuntu job as a container gets: the Go of go.mod, node 22, a user that is not root (a test of a
+# permission refusal passes as root), four CPUs, no pwsh, and a fresh copy of the tree with whatever is uncommitted
+# here. A mount would hand the container this machine's build.claude/ and a .git file that points at a Windows path.
 #
-# The artefacts ci.sh writes (build.claude/ci/) come back to
-# build.claude/ci-linux/<when>-<run>/ here, so a failure in the container is
-# read the same way as a failure on GitHub.
+# The artefacts ci.sh writes (build.claude/ci/) come back to build.claude/ci-linux/<when>-<run>/ here.
 #
-# NO `docker run -i`. The tree goes in with `docker cp`, the output comes out
-# with `docker logs -f` and the exit code with `docker wait`. None of those
-# attach to the container, and attaching is what a docker daemon reached over
-# tcp (sg4's, at DOCKER_HOST=tcp://127.0.0.1:2375) silently drops.
+# No `docker run -i`, because a docker daemon reached over tcp drops an attach. The tree goes in with `docker cp`, the
+# output comes out with `docker logs -f` and the exit code with `docker wait`.
 
 set -uo pipefail
 

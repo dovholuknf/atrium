@@ -1,33 +1,20 @@
 //go:build ignore
 
-// Reads `go test -json` on stdin and prints what a person reading a CI log
-// needs, as it happens and again at the end. Run by scripts/ci.sh:
+// Reads `go test -json` on stdin and prints what a person reading a CI log needs. Run by scripts/ci.sh:
 //
 //	go test -json ./... | go run scripts/ci-report.go -dir build.claude/ci
 //
-// THE LOG HAS TO EXPLAIN A FAILURE BY ITSELF. Plain `go test` prints the whole
-// output of a failing package, which for internal/daemon is thousands of log
-// lines from fifteen hundred tests that passed, with the one that failed
-// somewhere inside. This prints, per package, one ok or FAIL line with its
-// time; per failed test, its own output and nothing else; for a package that
-// died without a failing test (a timeout, a panic, a crash), the end of its
-// output, which is where the panic and the running tests are; and at the end,
-// every failure again, the slowest tests and the slowest packages.
+// It prints, per package, one ok or FAIL line with its time; per failed test, its own output; for a package that died
+// without a failing test, the end of its output; and at the end every failure again, the slowest tests and the slowest
+// packages. Failures and times are also grouped by the buckets of scripts/test-buckets.json.
 //
-// Into -dir it writes what is too big for the log: <package>.txt with the
-// whole output of each failed package, and timings.tsv with every test's
+// Into -dir it writes <package>.txt with the whole output of each failed package, and timings.tsv with every test's
 // time. scripts/ci.sh also tees the raw stream there as go-test.json.
 //
-// BY BUCKET. scripts/test-buckets.json names a bucket per API surface (`hub/backlog`, `api/prs`), and the stream is
-// grouped by it, since go test reports a package and a package is internal/link's 819 tests. A failed test is printed
-// with its bucket, the end of the report says how many tests, how many failures and how many seconds each bucket took,
-// and the failures are listed by bucket. See bucketing below. A test no bucket owns, or no bucket file, is not grouped.
+// Exit status 1 when anything failed.
 //
-// Exit status 1 when anything failed, so the caller does not have to parse.
-//
-// With -guard-only it prints nothing of the above. It reads the same stream, and
-// says only which packages and tests ran longer than the limits and are not on
-// the allowlist, as WARN lines, and always exits 0. scripts/test-time-guard.sh runs it that way. See guard below.
+// With -guard-only it prints only WARN lines for packages and tests over the time limits and not on the allowlist, and
+// always exits 0. scripts/test-time-guard.sh runs it that way.
 package main
 
 import (
@@ -334,12 +321,9 @@ func writeTimings(path string, times []timing) {
 	}
 }
 
-// THE TIME GUARD. A suite that has been made fast stays fast only if something
-// says so when it is not. A package past defaultPkgLimit seconds, or one test past
-// defaultTestLimit, is a WARN line unless scripts/test-time-allow.txt has a line
-// for it. Speed is not a functional check, so a warning never changes the exit status. A line carries a ceiling in seconds, which replaces the default for
-// that package or test, and a reason. The ceilings are a ratchet: set a little
-// over what the thing takes today, and lower when it is made faster.
+// The time guard. A package past defaultPkgLimit seconds, or a test past defaultTestLimit, is a WARN line unless
+// scripts/test-time-allow.txt has a line for it. A line carries its own ceiling in seconds and a reason. Lower a
+// ceiling when the test is made faster. A warning never changes the exit status.
 const (
 	defaultPkgLimit  = 60
 	defaultTestLimit = 5
@@ -447,10 +431,10 @@ func listedNote(listed bool) string {
 	return ""
 }
 
-// BUCKETS. A Go bucket is a package and the test files `tests` globs name (see scripts/test-buckets.js, which lints the
-// same file and which this must agree with: `*` is any run but `/`, `**` crosses folders, a name in full beats a glob,
-// and a file no bucket of its package owns is in that package's `rest` bucket). go test -json names a test and a
-// package and never a file, so the file's top level test functions are read to find the bucket of a test.
+// Buckets. A Go bucket is a package and the test files its `tests` globs name. It must agree with
+// scripts/test-buckets.js: `*` is any run but `/`, `**` crosses folders, a name in full beats a glob, and a file no
+// bucket of its package owns is in that package's `rest` bucket. go test -json never names a file, so the files' top
+// level test functions are read to find the bucket of a test.
 type bucketDef struct {
 	Package string   `json:"package"`
 	Rest    bool     `json:"rest"`
