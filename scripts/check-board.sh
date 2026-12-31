@@ -247,6 +247,12 @@ if ! node "$here/scripts/test-notify-rules.js"; then
   fail=1
 fi
 
+# A script that starts a full browser on Windows without the profile seed locks the account out after ten launches.
+if ! node "$here/scripts/test-no-logon-probe.js"; then
+  echo "a browser launch would make a failed Windows logon. see above." >&2
+  fail=1
+fi
+
 # The same guards in a real browser, with the board on a localhost port and every endpoint mocked. Skips itself, exit 0,
 # when Playwright or its browser is not installed.
 #

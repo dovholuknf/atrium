@@ -30,9 +30,14 @@ const (
 )
 
 // MaxTurnQuestions bounds how many questions one turn may leave on a card, and
-// MaxAsk bounds each one. It only bounds storage, so it is far past any real
-// reply: a list cut short shows a wrong count on the card.
-const MaxTurnQuestions = 100
+// MaxQuestion bounds each one, in bytes. They only bound storage, so both are far
+// past any real reply: a list cut short shows a wrong count on the card, and a
+// question cut short loses what the operator has to decide on. MaxAsk is not used
+// here, because an ask is a sentence or two and a question carries its context.
+const (
+	MaxTurnQuestions = 100
+	MaxQuestion      = 8000
+)
 
 // Seen is one card's row.
 type Seen struct {
@@ -380,7 +385,7 @@ func (s *Store) ensureSeen(taskID string) error {
 func boundQuestions(in []string) []string {
 	out := []string{}
 	for _, q := range in {
-		q = truncateAsk(strings.TrimSpace(q))
+		q = truncateQuestion(strings.TrimSpace(q))
 		if q == "" {
 			continue
 		}

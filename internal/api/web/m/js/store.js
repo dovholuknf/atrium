@@ -173,6 +173,8 @@
         try { localStorage.removeItem(key); } catch (e) {}
       }
       window.dispatchEvent(new Event("m-skin"));
+      // The card colours live in these settings, and the rows read them through js/themes.js.
+      if (typeof repoColorsHave === "function") { repoColorsHave(s); mark("cards"); }
     } catch (e) {}
   }
 

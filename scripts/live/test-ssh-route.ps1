@@ -8,7 +8,7 @@ function Check([string]$What, [bool]$Ok) {
 }
 
 $ast = [System.Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot\live-common.ps1", [ref]$null, [ref]$null)
-foreach ($n in 'Resolve-SshRoute', 'Get-RoomSshUser', 'Get-SshFailure', 'Test-RemoteAccount', 'ConvertTo-Base64Utf8', 'New-DetachedCommand', 'Read-DetachedCommand', 'Wait-SwapDone', 'New-RestartIntoRead', 'Invoke-RestartInto') {
+foreach ($n in 'Resolve-SshRoute', 'Get-RoomSshUser', 'Get-SshFailure', 'Test-RemoteAccount', 'ConvertTo-Base64Utf8', 'New-DetachedCommand', 'ConvertTo-WslCommand', 'Read-DetachedCommand', 'Wait-SwapDone', 'New-RestartIntoRead', 'Invoke-RestartInto') {
   $def = $ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }, $true) |
     Select-Object -First 1
   . ([scriptblock]::Create($def.Extent.Text))
@@ -101,6 +101,12 @@ Check 'an unknown os has no detached command' $threw
 $threw = $false
 try { [void](New-DetachedCommand 'windows' $script) } catch { $threw = $true }
 Check 'windows: no detached command, the room swaps itself' $threw
+$unit = New-DetachedCommand 'wsl' $script
+Check 'wsl: a systemd user unit runs the script, since wsl kills a nohup child' ($unit -match 'systemd-run --user .*deploy-swap\.sh > \S*deploy-swap\.out 2>&1" && echo detached$' -and $unit -notmatch 'nohup')
+Check 'no distro leaves the command as it is' ((ConvertTo-WslCommand '' $mac) -ceq $mac)
+$inWsl = ConvertTo-WslCommand 'd1' $mac
+Check 'a distro command carries the script as base64 to sh in that distro' ($inWsl -match "^wsl -d d1 -u agents -e sh -c 'echo (\S+) \| base64 -d \| sh'$" -and
+  [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Matches[1])) -ceq $mac)
 Check 'the mac read command names the output file' ((Read-DetachedCommand 'mac') -match 'deploy-swap\.out')
 
 $read = New-RestartIntoRead '(Join-Path $HOME ''atrium-zrok.new.exe'')' '(Join-Path $HOME ''.atrium-zrok\room\restart.token'')'

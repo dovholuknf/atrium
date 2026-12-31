@@ -32314,7 +32314,7 @@ async function main() {
       
       u001Audit: u001AuditSection,
       pasteStart: pasteStartSection, pasteDone: pasteDoneSection, pasteOldRoom: pasteOldRoomSection, pasteTwice: pasteTwiceSection, pasteBusyCursor: pasteBusyCursorSection, pasteClose: pasteCloseSection,
-      growlQuestionShots: growlQuestionShotsSection, growlQuestionBody: growlQuestionBodySection, growlReplyGrow: growlReplyGrowSection, growlChoices: growlChoicesSection, replies: repliesSection, repliesOf: repliesOfSection, repliesShots: repliesShotsSection, growlStable: growlStableSection, growlOnIt: growlOnItSection, mGrowlQuestion: mGrowlQuestionSection, mOpenQ: mOpenQSection, mAnswerQ: mAnswerQSection, mAnswerKeep: mAnswerKeepSection, mAnswerSend: mAnswerSendSection, mAnswerStay: mAnswerStaySection, mEarlyLines: mEarlyLinesSection,mChatThumbs: mChatThumbsSection, mCleanUpForeign: mCleanUpForeignSection,mGrowlStack: mGrowlStackSection,
+      growlQuestionShots: growlQuestionShotsSection, growlQuestionBody: growlQuestionBodySection, growlReplyGrow: growlReplyGrowSection, growlChoices: growlChoicesSection, replies: repliesSection, repliesOf: repliesOfSection, repliesShots: repliesShotsSection, growlStable: growlStableSection, growlOnIt: growlOnItSection, mGrowlQuestion: mGrowlQuestionSection, mOpenQ: mOpenQSection, mAnswerQ: mAnswerQSection, mAnswerKeep: mAnswerKeepSection, mAnswerFiles: mAnswerFilesSection, mAnswerSend: mAnswerSendSection, mAnswerStay: mAnswerStaySection, mEarlyLines: mEarlyLinesSection,mChatThumbs: mChatThumbsSection, mCleanUpForeign: mCleanUpForeignSection,mGrowlStack: mGrowlStackSection,
       discreteGroup: discreteGroupSection, groupingPerView: groupingPerViewSection, repoColors: repoColorsSection, workerCardColors: workerCardColorsSection, borderColourLag: borderColourLagSection, minionPredicate: minionPredicateSection, minionNeedsYou: minionNeedsYouSection, minionReadyQuiet: minionReadyQuietSection, termMinionHidden: termMinionHiddenSection, boardMinionHidden: boardMinionHiddenSection, stackMinionHidden: stackMinionHiddenSection, phoneMinionHidden: phoneMinionHiddenSection, parkedStays: parkedStaysSection, noResumeButton: noResumeButtonSection, terminalsOneLine: terminalsOneLineSection, controlsCompact: controlsCompactSection, offCardActions: offCardActionsSection, termHeaderSize: termHeaderSizeSection, popupFit: popupFitSection, peekLaunch: peekLaunchSection, mReload: mReloadSection, mReconnect: mReconnectSection, mActivityRead: mActivityReadSection, mReadRetry: mReadRetrySection, mWorking: mWorkingSection, mOwnMessages: mOwnMessagesSection, mQueuedSay: mQueuedSaySection, mBubbles: mBubblesSection, mRecapSheet: mRecapSheetSection,
       mHomeOrder: mHomeOrderSection, cardUrlWayOut: cardUrlWayOutSection, phoneBoot: phoneBootSection, sayEnter: sayEnterSection, sendArrow: sendArrowSection, mTables: mTablesSection, mMarkdown: mMarkdownSection, mHostile: mHostileSection, mBubbleLinks: mBubbleLinksSection, mPictures: mPicturesSection, soundPhone: soundPhoneSection, phoneBell: phoneBellSection, mBell: mBellSection,
       mHomeOrder: mHomeOrderSection, cardUrlWayOut: cardUrlWayOutSection, phoneBoot: phoneBootSection, sayEnter: sayEnterSection, sendArrow: sendArrowSection, mTables: mTablesSection, mMarkdown: mMarkdownSection, mHostile: mHostileSection, mBubbleLinks: mBubbleLinksSection, mPictures: mPicturesSection, phoneRedirect: phoneRedirectSection,
@@ -34266,6 +34266,7 @@ async function main() {
     await unit("mOpenQ", () => mOpenQSection(browser));
     await unit("mAnswerQ", () => mAnswerQSection(browser));
     await unit("mAnswerKeep", () => mAnswerKeepSection(browser));
+    await unit("mAnswerFiles", () => mAnswerFilesSection(browser));
     await unit("mAnswerSend", () => mAnswerSendSection(browser));
     await unit("mAnswerStay", () => mAnswerStaySection(browser));
     await unit("mEarlyLines", () => mEarlyLinesSection(browser));
@@ -37423,7 +37424,10 @@ async function mAnswerQSection(browser) {
     if (s.open !== 0 || s.chips.join() !== "Yes,No" || s.focus !== "q-box") fail(tag + "a yes or no question opens with its chips and the box focused: " + JSON.stringify(s));
     await p.tap(".q-item.open .q-chip[data-v=yes]");
     s = await state();
-    if (s.open !== 1 || s.chips.length || s.focus !== "q-box") fail(tag + "Yes should answer and open the next question with no chips: " + JSON.stringify(s));
+    if (s.open !== 0 || s.ans[0]) fail(tag + "a tap on Yes should select it and leave the question open: " + JSON.stringify(s));
+    await p.tap(".q-item.open .q-done");
+    s = await state();
+    if (s.open !== 1 || s.chips.length || s.focus !== "q-box") fail(tag + "Done after Yes should answer and open the next question with no chips: " + JSON.stringify(s));
     await p.keyboard.type(LONG);
     const mic = await p.evaluate(() => { const m = document.querySelector(".q-item.open .q-mic"); return { wired: !!m && m.dataset.wired === "1", label: m && m.getAttribute("aria-label") }; });
     if (!mic.wired || mic.label !== "hold to talk") fail(tag + "the answer mic is not wired to the shared recorder: " + JSON.stringify(mic));
@@ -37464,6 +37468,86 @@ async function mAnswerQSection(browser) {
   if (!bad) console.log("mAnswerQ ok");
 }
 
+// A long item whose "?" is followed by its context: all of it is drawn, it has Yes and No, and nothing is on before a tap.
+// Pictures attached to an answer go up like the message box's, wait for the send, and are named on that answer's line. One
+// that did not upload stops the send, and taking it off lets the answer go.
+async function mAnswerFilesSection(browser) {
+  const tag = "mAnswerFiles: ";
+  const LONG = "Point your agent instructions at agent-ubuntu instead of agentwsl (recommended)? " + "Some cleanup is left, and venvs need a reinstall. ".repeat(12) + "Report: `D:\\git\\atrium\\.uncommitted\\agentwsl-survey-1230.md`";
+  const st = mServer({});
+  st.tasks = [mCard("af-a", { display_title: "asks", runner: "claude", status: "needs-input", waiting_since: mIso(M_MIN),
+    seen: { turn_ended_at: mIso(M_MIN), questions_at: mIso(M_MIN), answered: false, open_questions: [LONG, "(a) squash (recommended) or (b) rebase? A squash loses the history."] } })];
+  st.replies["af-a"] = { source: "transcript", replies: [{ at: mIso(M_MIN), text: "Decide please." }] };
+  await st.open();
+  try {
+    const { ctx, p, errors } = await mPage(browser, st, { width: 412, height: 892 }, "linen");
+    const sent = [];
+    let ups = 0, letGo = () => {};
+    const gate = new Promise(r => { letGo = r; });
+    await p.route("**/v1/tasks/af-a/message", r => { sent.push(r.request().postDataJSON().text); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ delivered: "terminal" }) }); });
+    await p.route("**/v1/tasks/af-a/files", async r => {
+      const n = ++ups;
+      if (n === 1) return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "disk full" }) });
+      if (n === 3) await gate;
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ paths: ["/in/shot-" + n + ".png"] }) });
+    });
+    await p.waitForSelector('#m-list .row[data-id="af-a"]', { timeout: slow(10000) });
+    await p.tap('#m-list .row[data-id="af-a"]');
+    await p.waitForSelector("#m-card-extras .q-item", { timeout: slow(5000) });
+    await p.waitForFunction(() => { const s = document.getElementById("m-card"); return s.classList.contains("on") && !s.getAnimations().length; }, null, { timeout: slow(10000) });
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const add = async name => {
+      const [fc] = await Promise.all([p.waitForEvent("filechooser", { timeout: slow(5000) }), p.tap(".q-item.open .q-attach")]);
+      await fc.setFiles({ name, mimeType: "image/png", buffer: png });
+    };
+    const chip = (st, n) => p.waitForFunction(([s, k]) => document.querySelectorAll('.q-item.open .q-files .mc-file[data-state="' + s + '"]').length === k, [st, n], { timeout: slow(5000) }).catch(() => fail(tag + "no " + n + " chip in state " + st));
+    const on = () => p.evaluate(() => [...document.querySelectorAll(".q-item.open .on[data-v]")].map(b => b.dataset.v).join());
+    const fill = sel => p.evaluate(s => getComputedStyle(document.querySelector(s)).backgroundColor, sel);
+    await p.tap('.q-item[data-i="0"] .q-head');
+    const text = await p.evaluate(() => { const t = document.querySelector(".q-item.open .q-text"); return { s: t.textContent, cut: t.scrollHeight > t.clientHeight + 1 }; });
+    if (!text.s.endsWith("agentwsl-survey-1230.md") || text.cut) fail(tag + "the question is cut: " + JSON.stringify(text));
+    if (await p.locator(".q-item.open .q-chip").count() !== 2) fail(tag + "a question with its context after it has no Yes and No");
+    if (await on() || await fill(".q-chip[data-v=yes]") !== await fill(".q-chip[data-v=no]")) fail(tag + "the recommended button looks selected before a tap");
+    await p.tap(".q-item.open .q-chip[data-v=no]");
+    await p.tap(".q-item.open .q-chip[data-v=yes]");
+    if (await on() !== "yes") fail(tag + "the second tap did not move the selection: " + await on());
+    await add("bad.png");
+    await chip("err", 1);
+    // closed and sent with it: nothing goes, and both the answer and the note say why
+    await p.tap(".q-item.open .q-done");
+    await p.tap("#q-send");
+    await p.waitForFunction(() => /bad\.png did not upload: disk full/.test((document.querySelector(".q-sendnote") || {}).textContent || ""), null, { timeout: slow(5000) }).catch(() => fail(tag + "a send with a failed picture does not say so"));
+    const lost = await p.evaluate(() => (document.querySelector('.q-item[data-i="0"] .q-ans') || {}).textContent);
+    if (sent.length || lost !== "yes · 1 file, 1 did not upload") fail(tag + "an answer left without its picture: " + JSON.stringify({ sent, lost }));
+    await p.tap('.q-item[data-i="0"] .q-head');
+    if (await on() !== "yes") fail(tag + "opening the answer again lost its selection");
+    await p.tap(".q-item.open .q-files .mc-fx");
+    await chip("err", 0);
+    await add("one.png");
+    await chip("ok", 1);
+    await p.keyboard.type("see the picture");
+    await add("two.png");
+    await chip("up", 1);
+    await mShot(p, "answerfiles-open");
+    await p.tap(".q-item.open .q-done");
+    const closed = await p.evaluate(() => (document.querySelector('.q-item[data-i="0"] .q-ans') || {}).textContent);
+    if (closed !== "yes. see the picture · 2 files") fail(tag + "the closed answer: " + closed);
+    if (await on() || await p.locator(".q-item.open .q-opt").count() !== 2) fail(tag + "the options open with one selected, or are not two");
+    await p.tap('.q-item.open .q-opt[data-v="(b) rebase"]');
+    await p.tap(".q-item.open .q-done");
+    await p.tap("#q-send");
+    await p.waitForFunction(() => /Sending/.test((document.getElementById("q-send") || {}).textContent || ""), null, { timeout: slow(5000) }).catch(() => fail(tag + "the send does not wait for the upload"));
+    if (sent.length) fail(tag + "sent before the picture was up: " + JSON.stringify(sent));
+    letGo();
+    await p.waitForFunction(() => !document.querySelector("#m-card-extras .q-item"), null, { timeout: slow(5000) }).catch(() => fail(tag + "the sent answers did not clear"));
+    const want = "Q1 (Point your agent instructions at agent-ubuntu instead of): yes. see the picture /in/shot-2.png /in/shot-3.png";
+    if (sent.length !== 1 || sent[0].split("\n")[0] !== want || !/: \(b\) rebase$/.test(sent[0])) fail(tag + "the message: " + JSON.stringify(sent));
+    if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
+    await ctx.close();
+  } finally { await st.close(); }
+  if (!bad) console.log("mAnswerFiles ok");
+}
+
 // The message box's Send takes the picked answers with its text as one message. An untouched question is not sent, a
 // refused send keeps both, an empty box sends the answers alone, and a card already answered sends only the text.
 async function mAnswerSendSection(browser) {
@@ -37497,6 +37581,7 @@ async function mAnswerSendSection(browser) {
     if (!await off()) fail(tag + "Send is lit with no answer and no text");
     await p.tap('.q-item[data-i="0"] .q-head');
     await p.tap(".q-item.open .q-chip[data-v=yes]");
+    await p.tap(".q-item.open .q-done");
     // typed, and never closed with Done
     await p.keyboard.type("Harbour");
     if (await off()) fail(tag + "a picked answer did not light Send");
@@ -37568,6 +37653,7 @@ async function mAnswerStaySection(browser) {
     await p.fill("#m-compose .mc-box", "and tag it");
     await p.tap('.q-item[data-i="0"] .q-head');
     await p.tap(".q-item.open .q-chip[data-v=yes]");
+    await p.tap(".q-item.open .q-done");
     await p.keyboard.type("Harbour");
     if (await p.locator(".q-item.open textarea").count() !== 1) fail(tag + "a question has more than its answer box");
     await mShot(p, "answerstay-typed");

@@ -371,7 +371,7 @@
     "m-card": {
       "page": "the phone's card screen: output, messages, resume, uploads",
       "units": [
-        "mCard", "mCardUrl", "mResume", "mOwnMessages", "mQueuedSay", "mBubbles", "mRecapSheet", "mOutputAt", "mStickBottom", "mCardUpload", "mOpenQ", "mAnswerQ", "mAnswerKeep", "mAnswerSend", "mAnswerStay", "mChatThumbs", "mCleanUpForeign", "mPrompts", "mMyMessages"
+        "mCard", "mCardUrl", "mResume", "mOwnMessages", "mQueuedSay", "mBubbles", "mRecapSheet", "mOutputAt", "mStickBottom", "mCardUpload", "mOpenQ", "mAnswerQ", "mAnswerKeep", "mAnswerFiles", "mAnswerSend", "mAnswerStay", "mChatThumbs", "mCleanUpForeign", "mPrompts", "mMyMessages"
       ],
       "sources": ["internal/api/web/m/js/card.js", "internal/api/web/m/js/resume.js", "internal/api/web/m/js/answers.js"],
       "tests": ["scripts/test-yesno.js"],

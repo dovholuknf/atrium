@@ -6,6 +6,7 @@
 //
 // These are recordings, slow on purpose (`slowMo`, and pauses where a person would read), so the timeout is five
 // minutes and not the default 30 seconds.
+require("../lib/no-logon-probe.js")
 const { defineConfig } = require("@playwright/test")
 
 // The pace, in milliseconds between actions. The only knob worth turning.

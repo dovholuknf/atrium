@@ -293,11 +293,16 @@ func truncateStage(stage string) string {
 
 // truncateAsk cuts on a rune boundary, so truncating never leaves invalid
 // UTF-8 in a field the board renders.
-func truncateAsk(ask string) string {
-	if len(ask) <= MaxAsk {
-		return ask
+func truncateAsk(ask string) string { return truncateAt(ask, MaxAsk) }
+
+// truncateQuestion is truncateAsk for an open question, which is longer.
+func truncateQuestion(q string) string { return truncateAt(q, MaxQuestion) }
+
+func truncateAt(s string, max int) string {
+	if len(s) <= max {
+		return s
 	}
-	return strings.TrimSpace(text.CutBytes(ask, MaxAsk)) + "..."
+	return strings.TrimSpace(text.CutBytes(s, max)) + "..."
 }
 
 // Asking reports whether this card has a question nobody has answered.

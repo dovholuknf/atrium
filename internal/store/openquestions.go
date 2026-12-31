@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 // The heading, read leniently: `Open Questions:`, bold, or a markdown heading.
@@ -20,7 +19,7 @@ var (
 // An indented line continues the item above it, and so does a numbered line indented deeper than the first item. The
 // first non-blank line after an item that is neither an item nor indented ends the block.
 //
-// Bounded by MaxTurnQuestions and MaxAsk. The store bounds a list again on the way in.
+// Bounded by MaxTurnQuestions and MaxQuestion. The store bounds a list again on the way in.
 func OpenQuestions(text string) (list []string, block bool) {
 	lines := []string{}
 	sc := bufio.NewScanner(strings.NewReader(text))
@@ -46,14 +45,7 @@ func OpenQuestions(text string) (list []string, block bool) {
 		}
 		q := strings.TrimSpace(cur.String())
 		if q != "" && len(list) < MaxTurnQuestions {
-			if len(q) > MaxAsk {
-				q = q[:MaxAsk]
-				// Not in the middle of a character.
-				for !utf8.ValidString(q) {
-					q = q[:len(q)-1]
-				}
-			}
-			list = append(list, q)
+			list = append(list, truncateQuestion(q))
 		}
 		cur = nil
 	}

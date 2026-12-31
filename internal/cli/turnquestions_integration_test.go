@@ -102,17 +102,17 @@ func TestOpenQuestionsAreBounded(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("Open Questions:\n")
 	for i := 0; i < store.MaxTurnQuestions+5; i++ {
-		b.WriteString("1. " + strings.Repeat("é", 400) + "\n")
+		b.WriteString("1. " + strings.Repeat("é", store.MaxQuestion) + "\n")
 	}
 	got, _ := openQuestions(b.String())
 	if len(got) != store.MaxTurnQuestions {
 		t.Fatalf("kept %d, want %d", len(got), store.MaxTurnQuestions)
 	}
 	for _, q := range got {
-		if len(q) > store.MaxAsk {
+		if len(q) > store.MaxQuestion+3 {
 			t.Fatalf("a question of %d bytes", len(q))
 		}
-		if !strings.HasSuffix(q, "é") {
+		if !strings.HasSuffix(q, "é...") {
 			t.Fatal("cut in the middle of a character")
 		}
 	}
@@ -246,5 +246,21 @@ func TestOwnTurnReadsTheLastRealPrompt(t *testing.T) {
 	}
 	if ownTurn(filepath.Join(dir, "missing.jsonl")) || ownTurn("") {
 		t.Error("an unreadable transcript was taken for an own turn")
+	}
+}
+
+// A question that carries its context is longer than an ask, and none of it is cut on the way to the card.
+func TestALongQuestionIsKeptWhole(t *testing.T) {
+	item := "Point your agent instructions at agent-ubuntu instead of agentwsl (recommended)? agent-ubuntu is the WSL room " +
+		"inside sg4vm, and it runs on the current build. A yes changes `$DOTFILES\\claude\\agentwsl.md` and the agentwsl " +
+		"line in your global CLAUDE.md. Some cleanup is left: about 89 scripts still name `/home/claude`, the NetBox and " +
+		"ziti-webrtc containers must be recreated, the gh and Claude logins were not copied, and venvs and node_modules " +
+		"need a reinstall. Report: `D:\\git\\github\\dovholuknf\\atrium\\.uncommitted\\agentwsl-survey-1230.md`"
+	if len(item) <= store.MaxAsk {
+		t.Fatalf("the item is %d bytes, too short to prove anything", len(item))
+	}
+	got, _ := openQuestions("Open Questions:\n\n---\n\n1. " + item + "\n")
+	if len(got) != 1 || got[0] != item {
+		t.Fatalf("got %q", got)
 	}
 }

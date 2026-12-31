@@ -1210,7 +1210,7 @@ function Format-RoomSkew($Row, [string]$HubCommit) {
 # Get-DeployNext is the command that deploys the rooms Get-RoomSkew found stale or offline. sg4-control takes the
 # opt-in form and a room deploy does not know is named on its own line, to be done by hand.
 function Get-DeployNext([string[]]$Names, [string]$Script) {
-  $deployable = 'hub', 'claude-sg4', 'sg3', 'm1mini', 'oldmini-vm', 'sg5vm', 'sgg', 'sgg-zrok'
+  $deployable = 'hub', 'claude-sg4', 'sg3', 'm1mini', 'oldmini-vm', 'sg5vm', 'agent-ubuntu', 'sgg', 'sgg-zrok', 'sg4vm'
   $rooms = @($Names | Where-Object { $_ -in $deployable })
   $cmds = @()
   if ($rooms.Count) { $cmds += "pwsh -NoProfile -File $Script -Rooms $($rooms -join ',')" }
@@ -1295,17 +1295,29 @@ function Test-RemoteAccount([string]$Script, [string]$Who = $env:USERNAME) {
 # The swap stops the room, and over "<room>.atrium" the ssh session rides that room, so it can die mid-swap. On mac
 # New-DetachedCommand builds the ssh command that writes $Script to a file on the room machine and starts it there under
 # nohup, its output going to ~/.atrium/<Tag>.out and ending in $SwapDone. Read-DetachedCommand reads that file back.
+# In a WSL distro ('wsl') a systemd user unit runs it, because WSL kills a nohup or setsid child when the wsl call exits.
 # A Windows room swaps itself, see Invoke-RestartInto.
 $SwapDone = 'SWAP-DONE'
 function ConvertTo-Base64Utf8([string]$Text) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text)) }
 function New-DetachedCommand([string]$Os, [string]$Script, [string]$Tag = 'deploy-swap') {
-  if ($Os -ne 'mac') { throw "New-DetachedCommand is for mac, not ${Os}, a windows room swaps itself" }
+  if ($Os -notin 'mac', 'wsl') { throw "New-DetachedCommand is for mac and wsl, not ${Os}, a windows room swaps itself" }
   $body = $Script + ' ; echo ' + $SwapDone
-  return 'mkdir -p ~/.atrium ; echo ' + (ConvertTo-Base64Utf8 $body) + ' | base64 --decode > ~/.atrium/' + $Tag + '.sh ; ' +
-    'rm -f ~/.atrium/' + $Tag + '.out ; nohup sh ~/.atrium/' + $Tag + '.sh > ~/.atrium/' + $Tag + '.out 2>&1 < /dev/null & echo detached'
+  $write = 'mkdir -p ~/.atrium ; echo ' + (ConvertTo-Base64Utf8 $body) + ' | base64 --decode > ~/.atrium/' + $Tag + '.sh ; ' +
+    'rm -f ~/.atrium/' + $Tag + '.out ; '
+  if ($Os -eq 'wsl') {
+    return $write + 'systemd-run --user --quiet --collect sh -c "sh ~/.atrium/' + $Tag + '.sh > ~/.atrium/' + $Tag + '.out 2>&1" && echo detached'
+  }
+  return $write + 'nohup sh ~/.atrium/' + $Tag + '.sh > ~/.atrium/' + $Tag + '.out 2>&1 < /dev/null & echo detached'
 }
 function Read-DetachedCommand([string]$Os, [string]$Tag = 'deploy-swap') {
   return 'cat ~/.atrium/' + $Tag + '.out 2>/dev/null'
+}
+
+# ConvertTo-WslCommand is $Command to run as agents in the WSL distro $Distro of a Windows ssh host, or $Command itself
+# with no distro. It goes as base64, so PowerShell on the host reads none of it.
+function ConvertTo-WslCommand([string]$Distro, [string]$Command) {
+  if (-not $Distro) { return $Command }
+  "wsl -d $Distro -u agents -e sh -c 'echo $(ConvertTo-Base64Utf8 $Command) | base64 -d | sh'"
 }
 
 # A Windows room started from an ssh session stays a child of sshd and spins a core once the client is gone (sg3), so a

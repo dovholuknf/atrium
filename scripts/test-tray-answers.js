@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const { wholeBoard } = require("./board-source.js");
 
+require("./lib/no-logon-probe.js");
 let chromium;
 try { ({ chromium } = require("@playwright/test")); } catch (e) {
   try { ({ chromium } = require("playwright")); } catch (e2) {
