@@ -503,18 +503,22 @@ function groupMatches(p, name, tags) {
 const RECENCY_ORDER = ["1h", "4h", "today", "yesterday", "this week", "this month", "dormant"];
 
 // The newest activity anywhere in a card's tree. A child row is drawn under its parent and never gets a group of its own.
-function treeActivityAt(t) {
+// A working card is active now, however old its stamp, as the activity sort places it. `kids` is `cardNest`'s map, the
+// desktop terminal list's own when it is left out.
+function treeActivityAt(t, kids) {
+  if (workingNow(t)) return new Date();
   let at = new Date(t.last_activity_at);
-  for (const k of (typeof termKids !== "undefined" && termKids.get(t.id)) || []) {
-    const kid = treeActivityAt(k);
+  const under = kids || (typeof termKids !== "undefined" ? termKids : null);
+  for (const k of (under && under.get(t.id)) || []) {
+    const kid = treeActivityAt(k, kids);
     if (isNaN(at) || kid > at) at = kid;
   }
   return at;
 }
 
 // Which age bucket a card falls in. Calendar boundaries, not rolling windows, and the buckets nest so a card lands in one.
-function recencyBucket(t) {
-  const at = treeActivityAt(t);
+function recencyBucket(t, kids) {
+  const at = treeActivityAt(t, kids);
   if (isNaN(at)) return "dormant";
   const now = Date.now();
   if (now - at <= 3600000) return "1h";
@@ -536,8 +540,9 @@ function recencyBucket(t) {
 }
 
 // The grouper for the modes that read nothing but the card and the saved prefs: a named rule, age, tag and your own
-// groups. Null for project and for typed code, which the board compiles. `of` answers a LIST of group names.
-function cardGrouperFor(p) {
+// groups. Null for project and for typed code, which the board compiles. `of` answers a LIST of group names. `kids` is for
+// `treeActivityAt`.
+function cardGrouperFor(p, kids) {
   const code = p.mode === "code" || (!p.picked && !!String(p.by || "").trim());
   if (code) return null;
   if (GROUP_RULES[p.mode]) {
@@ -546,7 +551,7 @@ function cardGrouperFor(p) {
       cmp: groupOrderCmp("name") };
   }
   if (p.mode === "recency") {
-    return { of: t => [recencyBucket(t)], cmp: (a, b) => RECENCY_ORDER.indexOf(a) - RECENCY_ORDER.indexOf(b) };
+    return { of: t => [recencyBucket(t, kids)], cmp: (a, b) => RECENCY_ORDER.indexOf(a) - RECENCY_ORDER.indexOf(b) };
   }
   if (p.mode === "tag") {
     return {
@@ -615,9 +620,9 @@ function cardListOrder(tasks, mode, byAge, label) {
 
 // The cards cut into headings, as [{name, cards}] in the grouper's order. A card with several tags is under each. Null
 // when grouping is off, so the caller draws one flat list. Project is the project the worktree path names.
-function cardListSections(cards, p) {
+function cardListSections(cards, p, kids) {
   if (!p.on) return null;
-  const g = cardGrouperFor(p) || { of: t => [cardProjectOf(t)], cmp: groupOrderCmp("name") };
+  const g = cardGrouperFor(p, kids) || { of: t => [cardProjectOf(t)], cmp: groupOrderCmp("name") };
   const by = new Map();
   for (const t of cards) {
     let names = [];

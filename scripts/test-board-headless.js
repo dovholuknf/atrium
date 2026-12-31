@@ -23461,6 +23461,37 @@ async function mHomeOrderSection(browser) {
       if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
       await ctx.close();
     }
+    // By activity and by age: one activity time places a row, names its group and is its age, sub-cards included. The
+    // finished card nobody read needs you and no show chip lists it, so it is what made needs you larger than all.
+    const DAY = 24 * 60 * M_MIN;
+    st.tasks = [
+      mCard("disp", { alias: "dispatch", status: "needs-input", supervised: true, waiting_since: mIso(3 * DAY), last_activity_at: mIso(3 * DAY) }),
+      mCard("sub", { alias: "sub", supervised: true, spawned_by_id: "disp", activity: { what: "tool" }, last_activity_at: mIso(2 * DAY) }),
+      mCard("qa", { alias: "qa", status: "needs-input", supervised: true, last_activity_at: mIso(10 * M_MIN),
+        seen: { answered: false, open_questions: ["which?"], questions_at: mIso(2 * DAY) } }),
+      mCard("fin", { alias: "fin", status: "done", supervised: false, last_activity_at: mIso(20 * M_MIN),
+        seen: { unseen: true, turn_ended_at: mIso(20 * M_MIN) } }),
+    ];
+    st.listView = {};
+    st.perms = [];
+    st.store = {};
+    const { ctx, p, errors } = await mPage(browser, st, M_VIEWS[0], "");
+    const tag = "mHomeOrder activity: ";
+    await p.waitForSelector("#m-list .row", { timeout: slow(10000) });
+    const ages = () => p.$$eval("#m-list .rw:not(.leaving) .row", e => e.map(r => r.dataset.id + ":" + ((r.querySelector(".cl-age") || {}).textContent || "")));
+    const counts = await p.$$eval("#m-seg-needs em, #m-seg-all em", e => e.map(x => x.textContent));
+    if (counts.join("/") !== "3/4") fail(tag + "needs you / all count " + counts.join("/") + ", want 3/4");
+    let got = (await ages()).join(",");
+    if (got !== "disp:3d,qa:2d,fin:20m") fail(tag + "the needs list shows " + got + ", want each wait, oldest first");
+    await p.tap("#m-seg-all");
+    await p.tap("#m-opts-btn");
+    await pick(p, '[data-opt="group"][data-val="recency"]');
+    got = (await ages()).join(",");
+    if (got !== "disp:now,qa:10m,fin:20m") fail(tag + "all by age shows " + got + ", want the launcher of a working card first and each activity age");
+    const h = await heads(p);
+    if (h.join("|") !== "1h 4") fail(tag + "the age groups are " + h.join("|") + ", want every card in 1h");
+    if (errors.length) fail(tag + "page errors: " + errors.join(" | "));
+    await ctx.close();
   } finally { await st.close(); }
   if (!bad) console.log("mHomeOrder ok");
 }
@@ -29551,7 +29582,8 @@ async function mHomeLiveSection(browser) {
   // The needs list is every wait owed, listed on the desktop or not: a wait the operator owes is never hidden.
   const needSet = live.filter(t => needSince(t) !== null && !t.archived_at);
   const needIds = new Set(needSet.map(t => t.id));
-  const allSet = live.filter(listedOnDesktop);
+  // The all list is the desktop's set and every card that needs you, so it is never the smaller of the two.
+  const allSet = live.filter(t => listedOnDesktop(t) || needIds.has(t.id));
   const expected = state => {
     const all = state.mode === "all";
     const listed = all ? allSet : needSet;
