@@ -6,68 +6,52 @@
 #   bash scripts/ci.sh --list           the step names
 #   bash scripts/ci.sh --group board    one group of steps, as one workflow job runs it (--list-groups names them)
 #
-# THE WORKFLOW CONTAINS NO LOGIC. `.github/workflows/ci.yml` checks out the code, installs Go and node, and calls this.
-# That is the whole rule and the reason for it is ordinary: a check that only exists inside a YAML file can only be
-# debugged by pushing, and every push is a five minute round trip to find out you got a quoting wrong.
+# `.github/workflows/ci.yml` checks out the code, installs Go and node, and calls this. Nothing below may assume a tool
+# that is not also in Git Bash.
 #
-# It follows that this has to work on a developer's machine, which here means Windows with Git Bash, a Mac, or Linux.
-# Nothing below assumes a tool that is not also in Git Bash.
-#
-# THE TOOLCHAIN IS CHECKED, NOT INSTALLED. Go must be the version go.mod names and node must be major 22, or the run
-# stops before it checks anything (CI_ALLOW_TOOLCHAIN=1 turns that into a loud warning, for a machine that cannot have
-# them). A missing node is a failure: a skipped check that reads as green is worse than a red one.
+# The toolchain is checked and not installed. Go must be the version go.mod names and node must be major 22, or the run
+# stops (CI_ALLOW_TOOLCHAIN=1 turns that into a warning). A missing node is a failure.
 # The board groups (board, board-*) need no Go and the job does not install it. go-test groups call node for the flaky list.
 #
-# THE REPORT. build.claude/ci/summary.md says what ran, how long each step took, which tests failed with the end of
-# their output, the slowest tests, and the line that reproduces the run. The workflow copies it to the run's summary.
+# build.claude/ci/summary.md says what ran, how long each step took, which tests failed with the end of their output,
+# the slowest tests, and the line that reproduces the run. The workflow copies it to the run's summary.
 #
-# FLAKY_REPEAT=N runs the test steps of flaky-go and flaky-board (and flaky-board-1|2) N times in a row, 1 when unset, and
-# ci.yml sets it once for the three flaky jobs. Every pass runs even after one fails, each failing row carries "[pass i/N]",
-# and a failure in any pass fails the job. The clean-tree, toolchain and install steps are not repeated.
+# FLAKY_REPEAT=N runs the test steps of flaky-go and flaky-board (and flaky-board-1|2) N times in a row, 1 when unset.
+# Every pass runs even after one fails, each failing row carries "[pass i/N]", and a failure in any pass fails the job.
+# The clean-tree, toolchain and install steps are not repeated.
 #
-# A flaky test is a failure. There is no rerun and no quarantine list. The one exception is the board's pixel and
-# timing units on scripts/board-visual-units.txt: the board-visual step runs them and a failure there is reported but
-# never fails the exit status, in whichever group it runs. They are run and reported, never dropped.
-# The sharded board runner alone retries a failed unit once, alone. A unit on scripts/flaky-suite.json that then passes is
-# marked PASSED ON RETRY in the log and the summary, never reads as a clean pass, and does not fail the job. Any other
-# unit that passes on retry is marked LOAD, listed the same way and does not fail the job either.
+# A flaky test is a failure. The one exception is the board's pixel and timing units on scripts/board-visual-units.txt:
+# a failure there is reported but never fails the exit status.
+# Only the sharded board runner retries a failed unit, once and alone. A unit on scripts/flaky-suite.json that then
+# passes is marked PASSED ON RETRY, any other is marked LOAD, and neither fails the job.
 
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
 
-all_steps="machine toolchain flaky-go flaky-board gofmt go-vet go-build go-test go-race time-guard govulncheck board board-visual skins contrast opencode release parse powershell ps-tests clean-tree"
+all_steps="machine toolchain flaky-go flaky-board gofmt go-vet lint go-build go-test go-race time-guard govulncheck board board-visual skins contrast opencode release parse powershell ps-tests clean-tree"
 
-# GROUPS. The workflow runs one job per group and platform, so the Go tests, the Go checks and the board run side by
-# side and a run takes as long as its slowest group. time-guard reads go-test's stream, so they share a group, and each
+# Groups. The workflow runs one job per group and platform. time-guard reads go-test's stream, so they share a group,
+# and each
 # group ends with clean-tree, which only looks at what that job did.
 #
-# THE FLAKY SUITE RUNS FIRST. scripts/flaky-suite.json lists every test known to fail now and then, and the flaky groups
-# run only those, with no quarantine: a failure fails the job, and a board unit gets one retry (a go test gets none), so
-# a listed unit that fails and then passes is marked PASSED ON RETRY and does not fail the job. Every other step skips
-# them, so a test runs in exactly one place, and the workflow starts these first with no `needs`, and each platform's
-# check jobs wait on that platform's flaky job, so the tests known to fail answer fast and the two groups never share
-# runners.
+# scripts/flaky-suite.json lists every test known to fail now and then. The flaky groups run only those, and every other
+# step skips them. Each platform's check jobs wait on its flaky jobs, so the two never share runners.
 #
-# THE FLAKY SUITE IS TWO JOBS PER PLATFORM. flaky-go is the flaky go tests: it needs Go and no node. flaky-board is the
-# flaky board units and the flaky check scripts (they drive playwright) on one shard so no unit loads another: it needs
-# node and no Go. flaky-board-1 and flaky-board-2 are its two halves by weight (board_units says how), kept for local runs.
+# flaky-go is the flaky go tests: it needs Go and no node. flaky-board is the flaky board units and the flaky check
+# scripts, on one shard so no unit loads another: it needs node and no Go. flaky-board-1 and flaky-board-2 are its two
+# halves by weight (board_units says how), kept for local runs.
 #
-# THE GO TESTS ARE TWO JOBS ON WINDOWS. go-test-1 and go-test-2 are the go-test step over half the suite each, split by
-# wall time (the go-test step says how), so a run waits on half of internal/daemon and not all of it. go-test is the
-# whole suite in one job, which the faster macos and linux runners use.
+# go-test-1 and go-test-2 are half of the go-test step each, split by wall time, for the slow windows runners. go-test
+# is the whole suite. board-1 and board-2 are half the gating units each, and board is all of them.
 #
-# THE BOARD IS TWO JOBS TOO. board-1 and board-2 are the board step over half the gating units each (board_units
-# says how they are halved), and board is all of them in one job.
+# The checks with no platform in them (the skins, the contrast, the opencode plugin, the release refusals, the script
+# parses) ride with go-checks, on the linux job only (linux_job_only). The PowerShell parse and tests are Windows only
+# and skip themselves elsewhere.
 #
-# THE SMALL CHECKS RIDE WITH go-checks, the shortest job, and not with the board, the longest: the skins, the
-# contrast, the opencode plugin, the release refusals and the script parses have no platform in them and run once, on
-# the linux job (linux_job_only). The PowerShell parse and tests are Windows only and skip themselves elsewhere.
-#
-# THE MERGED GROUPS use fewer runners. go-checks-visual is go-checks and board-visual in one job, go-all is go-test,
-# go-checks and board-visual in one. board-visual never fails the exit status (soft_nfail), so merging it hides no
-# go-checks failure and no go-checks failure hides it.
+# go-checks-visual is go-checks and board-visual in one job, and go-all is go-test, go-checks and board-visual in one,
+# to use fewer runners. board-visual never fails the exit status (soft_nfail), so neither hides the other's failure.
 group_list="flaky-go flaky-board flaky-board-1 flaky-board-2 go-all go-test go-test-1 go-test-2 go-checks go-checks-visual board board-1 board-2 board-visual board-1-visual build-board-1 race-board-2"
 group_steps() {
   case "$1" in
@@ -75,9 +59,9 @@ group_steps() {
     flaky-board|flaky-board-1|flaky-board-2) echo "flaky-board,clean-tree" ;;
     go-test) echo "go-build,go-test,time-guard,clean-tree" ;;
     go-test-1|go-test-2) echo "go-test,time-guard,clean-tree" ;;
-    go-checks) echo "gofmt,go-vet,go-race,govulncheck,skins,contrast,opencode,release,parse,powershell,ps-tests,clean-tree" ;;
-    go-checks-visual) echo "gofmt,go-vet,go-race,govulncheck,skins,contrast,opencode,release,parse,powershell,ps-tests,board-visual,clean-tree" ;;
-    go-all) echo "go-build,go-test,time-guard,gofmt,go-vet,govulncheck,skins,contrast,opencode,release,parse,powershell,ps-tests,clean-tree" ;;
+    go-checks) echo "gofmt,go-vet,lint,go-race,govulncheck,skins,contrast,opencode,release,parse,powershell,ps-tests,clean-tree" ;;
+    go-checks-visual) echo "gofmt,go-vet,lint,go-race,govulncheck,skins,contrast,opencode,release,parse,powershell,ps-tests,board-visual,clean-tree" ;;
+    go-all) echo "go-build,go-test,time-guard,gofmt,go-vet,lint,govulncheck,skins,contrast,opencode,release,parse,powershell,ps-tests,clean-tree" ;;
     board-visual) echo "board-visual,clean-tree" ;;
     board|board-1|board-2) echo "board,clean-tree" ;;
     board-1-visual) echo "board,board-visual,clean-tree" ;;
@@ -122,9 +106,8 @@ fail=0; nfail=0; soft_nfail=0
 mark_fail() { fail=1; nfail=$((nfail + 1)); }
 # Reported in the log, the summary and failing.tsv, but not counted against the job: only board-visual's failures.
 hard_failed() { [ $((nfail - soft_nfail)) -gt 0 ]; }
-# ARTEFACTS. What is too big for the log goes here, and ci.yml uploads the folder with the run: go test's raw -json
-# stream, every failed package's whole output, every test's time, the goroutine dumps a failing test writes, and
-# summary.md.
+# Artefacts. ci.yml uploads this folder with the run: go test's raw -json stream, every failed package's whole output,
+# every test's time, the goroutine dumps a failing test writes, and summary.md.
 artefacts="build.claude/ci"
 # --only keeps the last go-test.json unless go-test is being rerun, so time-guard can read it.
 kept=""
@@ -192,16 +175,15 @@ linux_job_only() {
   if [ -n "${GITHUB_ACTIONS:-}" ] && [ "$os" != linux ]; then echo "skipped: runs once, on the linux job."; return 0; fi
   return 1
 }
-# THE BOARD'S UNITS, split by scripts/board-visual-units.txt (one unit a line, # for a comment). `board_units gating`
-# is every unit not on the list, `board_units visual` the ones on it, both comma separated. A name on the list that
-# the suite no longer has is an error, so the list cannot rot.
+# The board's units, split by scripts/board-visual-units.txt (one unit a line, # for a comment). `board_units gating` is
+# every unit not on the list, `board_units visual` the ones on it, both comma separated. A name on the list that the
+# suite no longer has is an error.
 #
-# `board_units gating-1` and `gating-2` are the gating units in two halves of about equal time, for the two board
-# jobs (`flaky-1` and `flaky-2` are the flaky board units the same way, and `flaky-scripts-1` and `-2` the flaky check
-# scripts that go with each, weighed at a measured 113 s unless the weight file has "script:<name>"): the harness's pin
-# groups stay whole, and each goes, longest first, to the half with less so far, weighed by
-# scripts/board-suite-weights.json (a unit it lacks weighs the median). The same arithmetic as test-board-sharded.js
-# and deterministic, so the two jobs never both run a unit and never both leave one out.
+# `board_units gating-1` and `gating-2` are the gating units in two halves of about equal time. `flaky-1` and `flaky-2`
+# are the flaky board units the same way, and `flaky-scripts-1` and `-2` the flaky check scripts that go with each. The
+# harness's pin groups stay whole, and each goes, longest first, to the half with less so far, weighed by
+# scripts/board-suite-weights.json (a unit it lacks weighs the median, a script 113 s). Deterministic, so the two jobs
+# together run every unit once.
 board_units() {
   HEADLESS_LIST=1 node scripts/test-board-headless.js | node -e '
     const fs = require("fs");
@@ -256,10 +238,9 @@ board_env_probe() {
   node scripts/board-env-probe.js 2>&1 | tee "$artefacts/$1"
 }
 # The merged report of a sharded run: one row per unit (unit, time, result), then FAILED sections each unit with its
-# first error line indented under it. A unit that passed only on retry and is NOT on the flaky list fails the run too, so
-# it is counted as failed. One that IS on the flaky list passes the run and is not counted as failed: it goes to
-# retried.tsv, with its timings. The shards' own output, which the runner keeps on a failure or a retried pass and names
-# on a "shard output:" line, is copied into the artifacts.
+# first error line indented under it. A unit that passed only on retry counts as failed, unless it is on the flaky list:
+# then it goes to retried.tsv, with its timings. The shards' own output, named on a "shard output:" line, is copied into
+# the artifacts.
 board_report() {
   local name="$1" log="$2" n_units n_bad n_checks dir
   n_units="$(awk '$3 ~ /^(PASS|PASSED|FAIL|NOT|LOAD|FLAKY)$/' "$log" | wc -l | tr -d ' ')"
@@ -287,10 +268,8 @@ board_report() {
 # Said once, in the summary: the machine and the toolchain, as the run saw them.
 machine_note=""
 
-# THE SAME RUN HERE AS ON A RUNNER. A runner has four CPUs, so a laptop with twenty runs four packages at a time and
-# four threads in each, like it does, unless CI_CPUS says otherwise. -count=1 because a cached pass is not a pass:
-# setup-go restores the test cache on a runner, and a rerun here would replay the last result without running
-# anything.
+# Four packages at a time and four threads in each, like a runner, unless CI_CPUS says otherwise. -count=1 because a
+# cached pass is not a pass, and setup-go restores the test cache.
 cpus="${CI_CPUS:-4}"
 export GOMAXPROCS="$cpus"
 # A shell inside an atrium room carries ATRIUM_* pointers at the live room, and a runner has none. testguard scrubs
@@ -302,7 +281,7 @@ for v in $leaked; do unset "$v"; done
 # an untracked one. The tree may be dirty to begin with on a laptop, so it is compared, not required to be empty.
 git_before="$(git status --porcelain --untracked-files=all 2>/dev/null | grep -v ' build\.claude/' | sort)"
 
-# THE SUMMARY. Written at the end however the run ends.
+# The summary, written at the end however the run ends.
 write_summary() {
   close_step
   local f="$artefacts/summary.md" verdict="PASSED"
@@ -398,9 +377,8 @@ echo "node:        $(node --version 2>/dev/null || echo none)"
 if [ "$os" = windows ]; then
   echo "pwsh:        $(pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' 2>/dev/null || echo none)"
 fi
-# Defender on the hosted Windows runner: whether it scans, what a never-seen executable pays, and the folders the
-# tests write binaries to excluded, with the cost measured again after. Only on GitHub's runner, which is thrown
-# away: a developer's machine is never changed by a CI script. It never fails the step. scripts/ci-defender.ps1.
+# Defender on the hosted Windows runner: whether it scans, and the folders the tests write binaries to excluded. Only on
+# GitHub's runner, and it never fails the step. scripts/ci-defender.ps1.
 if [ "$os" = windows ] && [ -n "${GITHUB_ACTIONS:-}" ] && command -v pwsh >/dev/null 2>&1; then
   pwsh -NoProfile -File scripts/ci-defender.ps1 || echo "ci-defender: did not run (exit $?)"
 fi
@@ -558,6 +536,11 @@ if step go-vet "go vet"; then
   check "go vet" go vet -tags integration $(go list -m -f '{{.Path}}/...')
 fi
 
+if step lint "staticcheck and errcheck"; then
+  # Runs once, on the linux job: lint.sh always reads the linux files. Fails on any finding.
+  linux_job_only || check "lint" bash scripts/lint.sh
+fi
+
 if step go-build "go build"; then
   # `-o build.claude/` even though `./...` writes nothing anybody keeps. Go builds in this repository land in
   # build.claude/ and never in the root, and there is a hook that enforces it on a developer's machine.
@@ -574,12 +557,10 @@ if step go-build "go build"; then
 fi
 
 if step go-test "go test"; then
-  # 20 minutes, not go test's 10. internal/daemon is about 1600 tests and takes 550 to 600 s on a windows-latest
-  # runner, so the default killed it mid-run and the dump read like a hang when nothing was stuck.
+  # 20 minutes and not go test's 10, because internal/daemon takes 550 to 600 s on a windows-latest runner.
   #
-  # -json through scripts/ci-report.go, which prints one line per package, the output of each failed test and
-  # nothing of the ones that passed, the end of a package that died without a failing test, and the slowest tests.
-  # The raw stream is kept whole.
+  # -json through scripts/ci-report.go, which prints one line per package, the output of each failed test, the end of a
+  # package that died without a failing test, and the slowest tests. The raw stream is kept whole.
   started=$(date +%s)
   # ALL the tests, unit and integration. CI is the only place the integration tests run. See scripts/test.sh.
   # go_test_run <label> <go test args>: the stream kept whole in <label>.json, and through the reporter live.
@@ -588,7 +569,10 @@ if step go-test "go test"; then
     dir="$artefacts/go-test.$label"; mkdir -p "$dir"
     bash scripts/test.sh full -json -timeout 20m "$@" 2>&1 | tee "$dir/stream.json" | go run scripts/ci-report.go -dir "$dir"
     local codes=("${PIPESTATUS[@]}")
-    [ "${codes[0]}" = "0" ] && [ "${codes[2]}" = "0" ]
+    if [ "${codes[0]}" = "0" ] && [ "${codes[2]}" = "0" ]; then return 0; fi
+    # A package that passed every test can still fail the run, so the exit codes are named here.
+    echo "go test $label exited nonzero: test.sh ${codes[0]}, tee ${codes[1]}, ci-report ${codes[2]}" >&2
+    return 1
   }
   flaky_skip="$(node scripts/flaky-suite.js go-regex)"
   skip_flaky=(); [ -n "$flaky_skip" ] && skip_flaky=(-skip "$flaky_skip")
@@ -597,12 +581,10 @@ if step go-test "go test"; then
     mv "$artefacts/go-test.all/stream.json" "$artefacts/go-test.json"
     mv "$artefacts"/go-test.all/* "$artefacts/" 2>/dev/null
   else
-    # THE TWO PARTS, each about half the suite's wall time on a windows-latest runner (run 39040667475, -p 4):
-    # internal/daemon was 480 of the 1480 package seconds, so no split by package halves anything, and daemon is cut
-    # by test name instead. Part 1 is daemon's TestA to TestF (51% of its seconds on windows, 44% on linux, 42% on
-    # macos) with gitsync, api, cli and three small packages. Part 2 is the rest of daemon with every other package,
-    # so a new package lands in part 2 and none is left out. go test takes one -run for every package named, so a
-    # part is two invocations side by side: daemon's one binary and -p 3 of the rest, the four binaries a whole run has.
+    # The two parts, each about half the suite's wall time on a windows-latest runner. internal/daemon is a third of it,
+    # so it is cut by test name. Part 1 is daemon's TestA to TestF with gitsync, api, cli and three small packages. Part
+    # 2 is the rest of daemon with every other package, so a new package lands there. go test takes one -run for every
+    # package named, so a part is two invocations side by side: daemon's one binary and -p 3 of the rest.
     daemon="./internal/daemon"; cut='^Test[A-F]'
     part1="./internal/gitsync ./internal/api ./internal/cli ./internal/ptyhost ./internal/deployready ./internal/roomspec"
     if [ "$part" = 1 ]; then
@@ -617,6 +599,7 @@ if step go-test "go test"; then
     go_test_run rest -p $((cpus - 1)) ${skip_flaky[@]+"${skip_flaky[@]}"} $rest; rest_ok=$?
     wait "$daemon_pid"; daemon_ok=$?
     go_ok=$(( rest_ok || daemon_ok ))
+    [ "$go_ok" = "0" ] || echo "go test part $part exited nonzero: rest $rest_ok, daemon $daemon_ok" >&2
     # The merged stream is what time-guard reads and the files the summary reads come from, so the reporter runs
     # once more over it, quietly: its text is in go-test.report.txt. The parts' own folders are then redundant.
     cat "$artefacts/go-test.daemon/stream.json" "$artefacts/go-test.rest/stream.json" > "$artefacts/go-test.json"
@@ -666,8 +649,8 @@ if step go-race "go test -race (unit tests)"; then
 fi
 
 if step time-guard "test time guard"; then
-  # A package over 60s or a test over 5s is a WARN line, or over its ceiling in scripts/test-time-allow.txt. Speed is not
-  # a functional check, so the guard exits 0 and the job stays green. Reads the stream kept above.
+  # A package over 60s or a test over 5s is a WARN line, or over its ceiling in scripts/test-time-allow.txt. The guard
+  # exits 0.
   # The self-test and the parser's Go tests run first, so a broken guard is not taken for a fast suite.
   check "time guard self-test" bash scripts/test-time-guard-test.sh
   check "time guard parser" go test scripts/ci-report.go scripts/ci-report_test.go
@@ -691,17 +674,15 @@ fi
 
 if step board "the board"; then
   # Includes the headless browser run. Any screenshots it takes go under build.claude/ and are not compared.
-  # The whole suite, so it says so: check-board.sh refuses a full run without FULL_SUITE=1.
-  # SHARDED: the serial headless run was 25 to 30 minutes per OS. test-board-sharded.js runs the same units as parallel
-  # shards (one per core of the runner, 2 to 16) and prints one merged report. ATRIUM_SUITE_LOCAL=1 keeps it on the
-  # runner, never dispatched to another room.
+  # FULL_SUITE=1 because check-board.sh refuses a full run without it. test-board-sharded.js runs the units as parallel
+  # shards (one per core, 2 to 16) and prints one merged report. ATRIUM_SUITE_LOCAL=1 keeps it on the runner.
   cores="$( (nproc || sysctl -n hw.ncpu) 2>/dev/null)"
   [ -n "$cores" ] || cores="${NUMBER_OF_PROCESSORS:-4}"
   shards=$cores; [ "$shards" -ge 2 ] || shards=2; [ "$shards" -le 16 ] || shards=16
   board_log="$artefacts/board.log"
-  # THE BOARD IS TWO RUNS. The units on scripts/board-visual-units.txt measure pixels and wait on timers, so a runner's
-  # fonts or load fail them and no code change does. They run in the board-visual group, which never reddens the run.
-  # This step runs every other unit, or half of them in the board-1 and board-2 groups (board_units).
+  # The units on scripts/board-visual-units.txt measure pixels and wait on timers, so a runner's fonts or load fail
+  # them. They run in the board-visual group. This step runs every other unit, or half of them in the board-1 and
+  # board-2 groups (board_units).
   gating="$(board_units "gating${part:+-$part}")"
   board_run() {
     env FULL_SUITE=1 HEADLESS_SHARDED=1 ATRIUM_SUITE_LOCAL=1 SKIP_DRAWER_CHECK=1 BOARD_SHARDS="$shards" HEADLESS_UNITS="$gating" \

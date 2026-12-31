@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
-# Tell the hub a CI run failed. The script decides what is sent, and the workflow only carries it.
+# Tell the hub a CI run finished. The script decides what is sent, and the workflow only carries it.
 #
 #   ci-notify.sh [EVENT_FILE] [--conclusion C | --needs "RESULTS" [--expected-skipped N] [--check]] [--out FILE] [--url URL] [--secret S] [--local]
 #
 # With no EVENT_FILE the body is built from this run's own context: GITHUB_REPOSITORY, GITHUB_RUN_ID,
 # GITHUB_RUN_ATTEMPT, GITHUB_WORKFLOW, GITHUB_WORKFLOW_REF, GITHUB_HEAD_REF or GITHUB_REF_NAME, GITHUB_SHA (a pull
-# request's own head sha from GITHUB_EVENT_PATH when jq is there), GITHUB_EVENT_NAME and GITHUB_SERVER_URL, in the one
-# shape the hub reads (a workflow_run event's fields). That is what the ci workflow's last job runs. --conclusion is
-# failure, timed_out, cancelled, success or action_required, default failure. Run by hand outside GitHub, every field
-# the run would give falls back to the repo's git state, a fresh run id and dovholuknf/atrium.
-# With EVENT_FILE (a workflow_run event JSON) the body is that event as is, which replays a recorded run. Anything
+# request's own head sha from GITHUB_EVENT_PATH when jq is there), GITHUB_EVENT_NAME and GITHUB_SERVER_URL, in the shape
+# of a workflow_run event's fields. Outside GitHub, a missing field falls back to the repo's git state and a fresh run
+# id. With EVENT_FILE (a workflow_run event JSON) the body is that event as is. Anything else exits 3 and writes
+# nothing.
+#
+# --conclusion is failure, timed_out, cancelled, success or action_required, default failure.
 # --needs takes the space-separated results of the jobs the run waited on and picks the conclusion: failure if any
-# failed or was skipped, cancelled if any was cancelled, else success. A skipped job means a gate stopped the run,
-# except as many as --expected-skipped N (default 0), the jobs a manual dispatch's os and suite left out on purpose.
+# failed or was skipped, cancelled if any was cancelled, else success. --expected-skipped N (default 0) allows N skipped
+# jobs.
 # --jobs takes the forge's per job conclusions and turns a success into failure or cancelled when a job was not green. With
 # no --jobs, GH_TOKEN and the runner's GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT and GITHUB_REPOSITORY make it ask the forge itself,
 # and a lookup that fails or reads no jobs is failure, as is any job conclusion but success, skipped or neutral.
-# else exits 3 and writes nothing. --check with --needs writes and sends nothing and exits 0 only for success, else 1.
-# The body is written to --out (default build.claude/ci-notify-body.json) and that path is printed. With no --url
-# that is all it does, and the ziti-hook step carries the body. With --url it POSTs the body with the secret in
-# X-Ziti-Hook-Secret. --local is http://127.0.0.1:7778/_hub/ci-hook, the hub's loopback route, so a route can be
-# tried without GitHub. The secret comes from --secret or ATRIUM_CI_HOOK_SECRET, and is never printed.
+# --check with --needs writes and sends nothing and exits 0 only for success, else 1.
+#
+# The body is written to --out (default build.claude/ci-notify-body.json) and that path is printed. With --url it is
+# also POSTed with the secret in X-Ziti-Hook-Secret. --local is http://127.0.0.1:7778/_hub/ci-hook, the hub's loopback
+# route. The secret comes from --secret or ATRIUM_CI_HOOK_SECRET, and is never printed.
 #
 # Exit codes: 0 sent or written, 2 a usage problem, 3 EVENT_FILE is not a workflow_run event, 1 the POST failed.
 set -uo pipefail
