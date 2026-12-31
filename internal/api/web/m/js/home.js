@@ -145,10 +145,10 @@
   }
 
   // The rows as [{key, label, rows}] sections. No label means no heading, which is grouping off.
-  function sections(rows) {
+  function sections(rows, kids) {
     const p = cardGroupingPrefs("terms");
     const by = new Map(rows.map(r => [r.card, r]));
-    const cut = cardListSections(rows.map(r => r.card), p);
+    const cut = cardListSections(rows.map(r => r.card), p, kids);
     if (!cut) return [{ key: "", label: "", rows }];
     return cut.filter(g => g.cards.length || emptyGroupsOn("terms")).map(g => ({ key: "g:" + g.name, label: g.name || (p.mode === "tag" || p.mode === "custom" ? UNTAGGED : "uncategorized"),
       rows: g.cards.map(c => by.get(c)), many: true }));
@@ -185,12 +185,14 @@
 
   // The all list is the desktop terminal list's own set of cards: `termListed` against the show chips, so paused, dead, minion
   // and subagent cards are hidden the way the desktop hides them. With the dead chip on, the cards that ended come back too.
+  // A card that needs you is listed whatever the chips say, so this list always holds the whole needs list.
   function allList(cards, perms, now) {
     const show = termShow();
     const rows = [];
     cards.forEach(t => {
       if (t.archived_at) return;
-      if (termListed(t, show) || termJustQuit(t) || (show.has("dead") && termEnded(t) && !cardHidden(t))) rows.push({ card: t, reasons: reasons(t, perms, now) });
+      const rs = reasons(t, perms, now);
+      if (rs.length || termListed(t, show) || termJustQuit(t) || (show.has("dead") && termEnded(t) && !cardHidden(t))) rows.push({ card: t, reasons: rs });
     });
     return rows;
   }
@@ -230,8 +232,10 @@
     const first = item.reasons && item.reasons[0];
     const kind = op ? "working" : first ? first.kind : workingNow(t) ? "working" : "done";
     const doing = opening || (first ? first.text : U.esc(U.activityText(t)));
-    const known = (item.reasons || []).map(r => r.since).filter(Boolean);
-    const since = known.length ? Math.min.apply(null, known) : U.ts(t.last_activity_at);
+    // The needs list shows the wait it is ordered by. Any other list, and either one cut by age, shows the activity time
+    // that places the row.
+    const known = o.byWait ? (item.reasons || []).map(r => r.since).filter(Boolean) : [];
+    const since = known.length ? Math.min.apply(null, known) : treeActivityAt(t, o.kids).getTime();
     const age = since ? U.ago(Date.now() - since) : "";
     const ageTip = known.length ? "waiting since" : "last activity";
     const ageEl = age ? '<span class="cl-age" role="img" data-tip="' + ageTip + '" aria-label="' + ageTip + " " + age + '">' + age + "</span>" : "";
@@ -328,19 +332,21 @@
       const rows = forAll ? sortRows(kept) : kept;
       const nest = nestRows(rows, forAll);
       const subs = termSubsOn();
-      const deep = cardGroupModeOf(cardGroupingPrefs("terms")) === "project";
+      const groupMode = cardGroupModeOf(cardGroupingPrefs("terms"));
+      const deep = groupMode === "project";
+      const byWait = !forAll && groupMode !== "recency";
       // A row, then the rows under it while it is open, at any depth. A heading counts them all, as the desktop's does.
       // `inherit` is the theme a child with none of its own is tinted from, passed down as the desktop's `termRow` does.
       const push = (n, sk, depth, inherit, under) => {
         const kids = nest.kids.get(n.card.id) || [];
         const shut = kids.length > 0 && cardKidsShut(n.card, subs);
         const fold = kids.length ? foldHTML(n.card, nest.kids, shut, perms, now) : "";
-        const html = rowHTML(n, { kid: depth > 0, inherit, many, perms, deep: deep && under, fold });
+        const html = rowHTML(n, { kid: depth > 0, inherit, many, perms, deep: deep && under, fold, byWait, kids: nest.kids });
         entries.push({ key: "c:" + (sk ? sk + "|" : "") + n.card.id, html, sig: html, depth });
         const down = themeSource(n.card) || (inherit && termTintOf(inherit)) || null;
         if (!shut) kids.forEach(k => push(nest.by.get(k), sk, depth + 1, down, under));
       };
-      sections(nest.top).forEach(s => {
+      sections(nest.top, nest.kids).forEach(s => {
         if (s.label) {
           const n = s.rows.length + s.rows.reduce((m, r) => m + cardKidsCount(r.card.id, () => true, nest.kids), 0);
           const html = '<h2 class="grp">' + U.esc(s.label) + " <em>" + n + "</em></h2>";
