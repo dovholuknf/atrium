@@ -196,6 +196,19 @@
     });
   }
 
+  // THE FILE PICKER'S LOOK AND WHAT IT TAKES, shared by the composer and the answer box. It takes images too, and a phone
+  // offers its camera from the same picker, so there is no camera button of its own.
+  const CLIP = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a5.5 5.5 0 0 1-8-8L13 4.5a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function fileInput(got) {
+    const input = el("input", "mc-input");
+    input.type = "file";
+    input.hidden = true;
+    input.accept = "image/*,application/pdf,text/*,.md,.json,.csv,.log";
+    input.multiple = true;
+    input.addEventListener("change", () => { const list = Array.from(input.files || []); input.value = ""; if (list.length) got(list); });
+    return input;
+  }
+
   // HOST AGNOSTIC. The composer does not know where its text goes, the host says.
   //
   //   opts.send(text)   how the text leaves, returning (or resolving to) { kind, text } as `outcome` does, or
@@ -248,28 +261,16 @@
     send.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">' +
       '<path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" ' +
       'stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    // The file picker, on the phone page only. The terminal's compact bar takes pastes and drops. It takes images too,
-    // and a phone offers its camera from the same picker, so there is no camera button of its own.
+    // The file picker, on the phone page only. The terminal's compact bar takes pastes and drops.
     if (!opts.compact && !(opts.canUpload && !opts.canUpload())) {
-      const pick = (label, svg, accept) => {
-        const input = el("input", "mc-input");
-        input.type = "file";
-        input.hidden = true;
-        input.accept = accept;
-        input.multiple = true;
-        const btn = el("button", "mc-attach mc-pick");
-        btn.type = "button";
-        btn.setAttribute("aria-label", label);
-        btn.innerHTML = svg;
-        btn.addEventListener("pointerdown", e => e.preventDefault());
-        btn.addEventListener("click", () => input.click());
-        input.addEventListener("change", () => { const got = Array.from(input.files || []); input.value = ""; if (got.length) attach(got); });
-        return [btn, input];
-      };
-      const ico = d => '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      const file = pick("attach a file or image", ico("M21 12.5l-8.5 8.5a5.5 5.5 0 0 1-8-8L13 4.5a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l8-8"),
-        "image/*,application/pdf,text/*,.md,.json,.csv,.log");
-      row.append(file[0], file[1]);
+      const input = fileInput(attach);
+      const btn = el("button", "mc-attach mc-pick");
+      btn.type = "button";
+      btn.setAttribute("aria-label", "attach a file or image");
+      btn.innerHTML = CLIP;
+      btn.addEventListener("pointerdown", e => e.preventDefault());
+      btn.addEventListener("click", () => input.click());
+      row.append(btn, input);
       row.classList.add("with-attach");
     }
     const mic = window.atriumVoice && !document.body.classList.contains("chat-embed") && !(opts.compact && !document.body.classList.contains("term-phone")) ? el("button", "mc-mic") : null;
@@ -427,6 +428,7 @@
       held.forEach(a => { a.held = true; });
       // The settled chips leave with the message and come back with its text if it fails.
       const settled = state.atts.filter(a => a.status !== "up");
+      const lines = () => qa.text + (typed ? "\n" + typed : "");
       ta.value = "";
       state.last = "";
       writeDraft(cardId, "");
@@ -437,7 +439,7 @@
       refresh();
       ta.focus({ preventScroll: true });
       const names = (state.hide ? all.filter(a => a.status !== "err") : held).map(a => a.name).join(" ");
-      tell("m-send", { id: cardId, key, text: (qa ? qa.text + (typed ? "\n" + typed : "") : typed) || (cm.length ? cm.length + " review comment" + (cm.length > 1 ? "s" : "") : names), state: "pending" });
+      tell("m-send", { id: cardId, key, text: (qa ? lines() : typed) || (cm.length ? cm.length + " review comment" + (cm.length > 1 ? "s" : "") : names), state: "pending" });
       let ok = false, why = "";
       const tSend = performance.now(), marks = [];
       const mark = n => marks.push(n + " " + Math.round(performance.now() - tSend));
@@ -450,6 +452,8 @@
           const add = (state.hide ? all : held).filter(a => a.status === "ok").map(a => a.path).filter(pth => typed.indexOf(pth) < 0);
           text = (typed + " " + add.join(" ")).trim();
         }
+        // The files of the answers go up on their own, and the answers' text names them only once they have landed.
+        if (qa) await qa.ready();
         if (cm.length) text = quoteAll(cm) + (text ? "\n" + text : "");
         if (qa) text = qa.text + (text ? "\n" + text : "");
         // An unknown capability is read as "cannot", so a send never guesses a paste into a runner that
@@ -796,19 +800,45 @@
     });
   }
 
+  // One picked file and its chip, not yet uploaded.
+  function newAtt(f) {
+    const a = {
+      file: f, name: f.name || "file", status: "up", path: "", err: "", start: null, end: null, broken: false,
+      url: f.type && f.type.indexOf("image/") === 0 ? guard(() => URL.createObjectURL(f)) || "" : ""
+    };
+    chipOf(a);
+    return a;
+  }
+  const progressOf = mine => pct => { for (const a of mine) { a.pct = pct; if (a.status === "up" && a.el) paintChip(a); } };
+  // What an upload answered for one file: its path, or why there is none.
+  function settle(a, path, failed) {
+    if (failed || !path) { a.status = "err"; a.err = failed || "no path came back"; }
+    else { a.status = "ok"; a.path = String(path); }
+    paintChip(a);
+  }
+
+  // The same upload for files that belong to something other than the message box, an answer's. Answers the files at once,
+  // each with its chip in `el` and a `batch` that resolves when it has settled. The caller keeps and places them.
+  let loose = 0;
+  function uploadFor(cardId, list) {
+    const mine = Array.from(list || []).map(newAtt);
+    loose++;
+    const batch = defaultUpload(cardId, mine.map(a => a.file), progressOf(mine)).then(r => ({ paths: (r && r.paths) || [] }), e => ({ paths: [], failed: e && e.message ? e.message : String(e || "failed") }))
+      .then(r => { loose--; mine.forEach((a, i) => { if (a.status !== "gone") settle(a, r.paths[i], r.failed); }); });
+    mine.forEach(a => { a.batch = batch; });
+    return mine;
+  }
+
   // Uploads a batch as one request and returns once every chip has settled, with the paths that went in.
   async function attach(list) {
     const state = cur;
     list = Array.from(list || []);
     if (!state || !list.length) return [];
     if (state.opts.canUpload && !state.opts.canUpload()) return [];
-    const mine = list.map(f => ({
-      file: f, name: f.name || "file", status: "up", path: "", err: "", start: null, end: null, broken: false,
-      url: f.type && f.type.indexOf("image/") === 0 ? guard(() => URL.createObjectURL(f)) || "" : ""
-    }));
+    const mine = list.map(newAtt);
     for (const a of mine) {
       state.atts.push(a);
-      state.files.appendChild(chipOf(a));
+      state.files.appendChild(a.el);
     }
     state.files.classList.add("on");
     state.files.scrollLeft = state.files.scrollWidth;
@@ -827,9 +857,8 @@
 
   async function run(state, list, mine) {
     let res = null, failed = "";
-    const progress = pct => { for (const a of mine) { a.pct = pct; if (a.status === "up" && a.el) paintChip(a); } };
     try {
-      res = await (state.opts.upload ? state.opts.upload(list) : defaultUpload(state.id, list, progress));
+      res = await (state.opts.upload ? state.opts.upload(list) : defaultUpload(state.id, list, progressOf(mine)));
     } catch (e) {
       failed = e && e.message ? e.message : String(e || "failed");
     }
@@ -839,14 +868,13 @@
     const landed = [];
     mine.forEach((a, i) => {
       if (!state.atts.includes(a)) { a.status = "gone"; return; } // its chip was removed while it was going up
-      if (failed || !paths[i]) { a.status = "err"; a.err = failed || "no path came back"; }
-      else { a.status = "ok"; a.path = String(paths[i]); landed.push(a); }
-      paintChip(a);
+      settle(a, paths[i], failed);
+      if (a.status === "ok") landed.push(a);
     });
     // A message already waiting on these takes their paths itself.
-    const loose = landed.filter(a => !a.held);
-    if (loose.length) {
-      landAtts(state, loose);
+    const free = landed.filter(a => !a.held);
+    if (free.length) {
+      landAtts(state, free);
     } else {
       state.refresh();
     }
@@ -892,7 +920,7 @@
   }
 
   // Whether a send or an upload is in flight on the mounted card, which a page reload would lose.
-  const busy = () => !!cur && (cur.sending > 0 || cur.uploading > 0);
+  const busy = () => loose > 0 || (!!cur && (cur.sending > 0 || cur.uploading > 0));
   // Whether the mounted box holds something a reload would lose and nothing saves: an attached file or a review comment.
   const holding = () => !!cur && (cur.atts.length > 0 || cur.cmts.length > 0);
   // A message that did not come from the box, with the same pending row, paste fallback and delivery note. Resolves to
@@ -925,7 +953,7 @@
     const id = e.detail && e.detail.id, n = cur && cur.el.querySelector(".mc-note"), bare = x => window.mNet ? window.mNet.bareId(x) : String(x);
     if (cur && id && bare(id) === bare(cur.id) && n && n.dataset.kind === "queued") cur.say("", "");
   });
-  window.mCompose = { mount, unmount, insert, quote, attach, busy, holding, addComment, quoteAll, sendText, wireMic };
+  window.mCompose = { mount, unmount, insert, quote, attach, busy, holding, addComment, quoteAll, sendText, wireMic, fileInput, uploadFor, revoke, CLIP };
   // Words from a clip sent again after a reload join the card's draft, never sent. The desk's js/dictate.js overrides this.
   if (window.atriumVoice) window.atriumVoice.onRecovered = (text, card) => {
     if (!text || !card) return;

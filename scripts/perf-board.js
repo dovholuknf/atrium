@@ -36,6 +36,7 @@ if (argv.includes("--diff")) {
   process.exit(0);
 }
 
+require("./lib/no-logon-probe.js");
 let pw;
 try { pw = require("playwright"); } catch (e) { pw = require("playwright-core"); }
 const { chromium } = pw;

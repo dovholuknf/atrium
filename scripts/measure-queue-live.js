@@ -4,6 +4,7 @@
 //   CHANNEL=msedge|chrome   GPU=0 for --disable-gpu   SECS=8 seconds of wheel
 //
 // Prints frame times, long tasks, and the main thread's busiest trace events during the scroll.
+require("./lib/no-logon-probe.js");
 let chromium;
 try { ({ chromium } = require("@playwright/test")); } catch (e) { ({ chromium } = require("playwright")); }
 

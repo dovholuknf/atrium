@@ -50,6 +50,8 @@ Check 'sg4-control gets the -Control -IKnowItKillsMyShell form' ($next -match '(
 Check 'sg4-control is not in -Rooms' ($next -notmatch '-Rooms [^\r\n]*sg4-control')
 Check 'a room the script cannot deploy is said, not dropped' ($next -match '(?m)^nowhere has no deploy target')
 Check 'a stale oldmini-vm is in the -Rooms command' ((Get-DeployNext @('oldmini-vm') 'X:/d.ps1') -eq 'pwsh -NoProfile -File X:/d.ps1 -Rooms oldmini-vm')
+Check 'a stale agent-ubuntu is in the -Rooms command' ((Get-DeployNext @('agent-ubuntu') 'X:/d.ps1') -eq 'pwsh -NoProfile -File X:/d.ps1 -Rooms agent-ubuntu')
+Check 'a stale sg4vm is in the -Rooms command' ((Get-DeployNext @('sg4vm') 'X:/d.ps1') -eq 'pwsh -NoProfile -File X:/d.ps1 -Rooms sg4vm')
 Check 'a stale sg5vm is in the -Rooms command' ((Get-DeployNext @('sg5vm') 'X:/d.ps1') -eq 'pwsh -NoProfile -File X:/d.ps1 -Rooms sg5vm')
 
 $attached = @($attached | ForEach-Object { [pscustomobject]@{ name = $_.name; commit = $hub; local = $_.local } })

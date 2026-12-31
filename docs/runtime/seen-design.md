@@ -111,7 +111,8 @@ the `---` and blank lines are optional. Items are `1.` or `1)`. An indented line
 first non-blank line after an item that is neither an item nor indented ends the block. The LAST block in the
 message wins, because a message that quotes an earlier block and then asks its own means the second.
 
-Bounded: 100 questions, 500 characters each. The cap only bounds storage, and a block over it keeps the first 100.
+Bounded: 100 questions, 8000 bytes each. The caps only bound storage. A block over the first keeps the first 100, and a
+question over the second ends in `...`.
 
 A heading with no items it can read is recorded as "asked, text unknown". The card shows a question mark with no
 count, and an agent is told the questions exist and could not be read.

@@ -5,8 +5,8 @@
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms sg3,m1mini,sgg   # remote rooms only
 #   pwsh -NoProfile -File ...\atrium-deploy.ps1 -Rooms all -WhatIf      # say every step, change nothing
 #
-# -Rooms takes any of hub, claude-sg4, sg3, m1mini, oldmini-vm, sg5vm, sgg, sgg-zrok, or `local` (hub, claude-sg4,
-# the default) or `all`. The order is fixed: remote rooms first, because they touch no terminal here, then claude-sg4,
+# -Rooms takes any of hub, claude-sg4, sg3, m1mini, oldmini-vm, sg5vm, agent-ubuntu, sgg, sgg-zrok, sg4vm, or `local`
+# (hub, claude-sg4, the default) or `all`. The order is fixed: remote rooms first, because they touch no terminal here, then claude-sg4,
 # then the hub (deploy-hub-only.ps1), then sg4-control.
 #
 # sgg-zrok is a second, --isolated room on sgg, as localai, in ~/.atrium-zrok, on 7787 and 7791, linking over zrok. It
@@ -105,7 +105,7 @@ if ($why) { Stop-Early "refusing: $why" }
 $noGo = Find-Go
 if ($noGo) { Stop-Early $noGo }
 
-$remoteNames = 'sg3', 'm1mini', 'oldmini-vm', 'sg5vm', 'sgg', 'sgg-zrok'
+$remoteNames = 'sg3', 'm1mini', 'oldmini-vm', 'sg5vm', 'agent-ubuntu', 'sgg', 'sgg-zrok', 'sg4vm'
 try { $want = Resolve-DeployRooms -Rooms $Rooms -Control:$Control -IKnowItKillsMyShell:$IKnowItKillsMyShell }
 catch { Stop-Early "FATAL: $($_.Exception.Message)" }
 $local = @($want | Where-Object { $_ -in 'hub', 'claude-sg4', 'sg4-control' })
@@ -212,13 +212,13 @@ $bareOpts = @('-o', 'ConnectTimeout=25', '-o', 'BatchMode=yes')
 $bareCap = 35
 # Over <room>.atrium the ssh session rides the room being stopped. On mac the swap runs detached (nohup) and writes to a
 # file, and the hub is waited on, reading the file whenever ssh answers. A Windows room swaps itself (Request-RestartInto).
-function Start-DetachedSwap([string]$Name, [string]$SshHost, [string]$Os, [string]$Script, [datetime]$Since, [int]$Budget) {
+function Start-DetachedSwap([string]$Name, [string]$SshHost, [string]$Os, [string]$Script, [datetime]$Since, [int]$Budget, [string]$Wsl = '') {
   $back = { Test-RoomBackOnHub $Name $Since $commit }
-  $launch = Invoke-SshOnce "ssh $Name swap launch" @($SshHost, (New-DetachedCommand $Os $Script)) $diagCap
+  $launch = Invoke-SshOnce "ssh $Name swap launch" @($SshHost, (ConvertTo-WslCommand $Wsl (New-DetachedCommand $(if ($Wsl) { 'wsl' } else { $Os }) $Script))) $diagCap
   if ($launch.TimedOut -or $launch.Code -ne 0 -or $launch.Out -notmatch 'detached') {
     return [pscustomobject]@{ Back = $false; Out = "DETACH-FAILED $($launch.Out)"; TimedOut = $launch.TimedOut }
   }
-  $readCmd = Read-DetachedCommand $Os
+  $readCmd = ConvertTo-WslCommand $Wsl (Read-DetachedCommand $Os)
   $read = {
     $x = Invoke-Capped $ssh ($bareOpts + @($SshHost, $readCmd)) $diagCap
     if ($x.TimedOut -or $x.Code -ne 0) { throw 'read failed' }
@@ -293,6 +293,9 @@ $remote = @{
   'sg3'    = @{ GOOS = 'windows'; GOARCH = 'amd64'; Dest = 'atrium.new.exe'
     Exe = '''C:/Users/claude/atrium.new.exe'''; Token = '''C:/Users/claude/.atrium/room/restart.token'''
     Log = 'Get-Content C:/Users/claude/.atrium/room/room.log -Tail 300' }
+  'sg4vm' = @{ GOOS = 'windows'; GOARCH = 'amd64'; Dest = '/D:/atrium/bin/atrium.new.exe'; SshName = 'claudevm'
+    Exe = '''D:/atrium/bin/atrium.new.exe'''; Token = '''D:/atrium/hub/room/restart.token'''
+    Log = 'Get-Content D:/atrium/hub/room/room.log -Tail 300' }
   'sgg'    = @{ GOOS = 'windows'; GOARCH = 'amd64'; Dest = 'atrium.new.exe'
     Exe = '(Join-Path $HOME ''atrium.new.exe'')'; Token = '(Join-Path $HOME ''.atrium\room\restart.token'')'
     Log = 'Get-Content (Join-Path $HOME ''.atrium\room\room.log'') -Tail 300' }
@@ -319,6 +322,15 @@ $remote = @{
       'systemctl --user restart atrium ; exit $rc'
     Retry = 'systemctl --user restart atrium'
     Log = 'journalctl --user -u atrium -n 300 --no-pager' }
+  # A WSL distro on the Windows VM claudevm, reached over the VM's ssh. The build is copied to the VM's home, and Wsl
+  # names the distro the swap, the read and the log run in.
+  'agent-ubuntu' = @{ GOOS = 'linux'; GOARCH = 'amd64'; Dest = 'atrium-linux.new'; SshName = 'claudevm'; Wsl = 'agent-ubuntu'
+    Swap = '( cp -f /mnt/c/Users/claude/atrium-linux.new ~/.local/bin/atrium.new || exit 1 ; ' +
+      'systemctl --user stop atrium ; cp -pf ~/.local/bin/atrium ~/.local/bin/atrium.prev && ' +
+      'mv -f ~/.local/bin/atrium.new ~/.local/bin/atrium && chmod +x ~/.local/bin/atrium ; rc=$? ; ' +
+      'systemctl --user restart atrium ; exit $rc )'
+    Retry = 'systemctl --user restart atrium'
+    Log = 'journalctl --user -u atrium -n 300 --no-pager' }
 }
 
 $selfSwap = @{ 'claude-sg4' = @{ Bin = $AtriumBinDir; Serves = $RoomServes }; 'sg4-control' = @{ Bin = $CtlBinDir; Serves = $CtlServes } }
@@ -327,7 +339,7 @@ $selfSwap.Keys | ForEach-Object { $HubVerdict[$_] = $localCommit }
 $script:swapStart = Get-Date
 $script:sshHosts = @{}
 function Show-RoomLog([string]$Name) {
-  $r = Invoke-Ssh "log tail ${Name}" @($script:sshHosts[$Name], $remote[$Name].Log) $diagCap
+  $r = Invoke-Ssh "log tail ${Name}" @($script:sshHosts[$Name], (ConvertTo-WslCommand $remote[$Name].Wsl $remote[$Name].Log)) $diagCap
   if ($r.TimedOut) { Say "${Name}: log tail hung, skipped. the verdict is the hub's, not the log's"; return }
   ($r.Out -split "`n" | Select-Object -Last 15) | ForEach-Object { Say "  ${Name} log: $_" }
 }
@@ -388,7 +400,7 @@ foreach ($name in $remoteNames) {
     else { "stop, wait up to ${portWait}s for the port, swap (old kept as atrium.prev), start" }
   Invoke-Step "ssh ${name}: $how" {
     $script:swapRes = if ($os -eq 'windows') { Request-RestartInto $name $sshHost $r }
-      else { Start-DetachedSwap $name $sshHost $os $r.Swap $start $swapCap }
+      else { Start-DetachedSwap $name $sshHost $os $r.Swap $start $swapCap $r.Wsl }
     $script:swapOut = @($swapRes.Out -split "`r?`n" | Where-Object { $_ -and $_ -ne $SwapDone })
     $swapOut | ForEach-Object { Say "  ${name}: $_" }
   }
@@ -412,7 +424,7 @@ foreach ($name in $remoteNames) {
   # The old room can outlive the port check by a moment and answer the detach: wait for the port again, detach once more.
   if (($swapOut -join "`n") -match 'left it running|not attached') {
     Say "${name}: detach found the old room still running. retrying once"
-    $retryRes = Start-DetachedSwap $name $sshHost $os $r.Retry $start $swapCap
+    $retryRes = Start-DetachedSwap $name $sshHost $os $r.Retry $start $swapCap $r.Wsl
     $retryOut = @($retryRes.Out -split "`r?`n" | Where-Object { $_ -and $_ -ne $SwapDone })
     $retryOut | ForEach-Object { Say "  ${name}: $_" }
     if ($retryRes.Out -like 'DETACH-FAILED*') { $results[$name] = 'failed - the swap retry could not be started on the room'; continue }

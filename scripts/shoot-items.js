@@ -16,6 +16,7 @@ const fs = require("fs");
 const ROOT = path.resolve(process.env.ROOT || path.join(__dirname, ".."));
 const { wholeBoard } = require(path.join(ROOT, "scripts", "board-source.js"));
 
+require("./lib/no-logon-probe.js");
 let chromium;
 try { ({ chromium } = require("@playwright/test")); } catch (e) {
   try { ({ chromium } = require("playwright")); } catch (e2) { console.log("playwright is not installed"); process.exit(0); }

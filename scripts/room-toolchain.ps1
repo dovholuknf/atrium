@@ -38,6 +38,11 @@
 # warn` gives the command. scripts/test-touched.sh finds <prefix>/playwright/node_modules itself.
 # -NoPlaywright leaves the step out.
 #
+# With node in -Tools, `logon-probe` on Windows puts scripts/lib/no-logon-probe.js in ~/.atrium/toolchain and preloads it into
+# every node through the user's NODE_OPTIONS, so a browser that any card's Playwright starts makes no failed Windows logon.
+# No browser policy stops that logon. A new card has it without a room restart. A browser that no node starts is not covered.
+# With -StateDir the file is written there and the user's variable is not touched.
+#
 # PATH. The room reads its PATH once, when it starts, so what this records only reaches a room that is started after.
 # The record is ~/.atrium/toolchain/path.txt, one directory per line, and this script only ever adds to it. What the
 # room's start reads it through:
@@ -390,6 +395,19 @@ Tell ($Names -split ',')
     if (-not (B)) { $o = & $NodeExe $C install chromium 2>&1 | Out-String
         if (-not (B)) { "err=playwright install chromium failed: $(($o.Trim() -split "`n")[-1])"; 'rc=3'; exit 3 } }
     "pw.have=$(V)"; 'pw.browser=True'
+#@logonprobe
+    $f = Join-Path $T 'no-logon-probe.js'; $opt = '--require "' + ($f -replace '\\', '/') + '"'
+    $cur = "$([Environment]::GetEnvironmentVariable('NODE_OPTIONS', 'User'))"
+    $file = (Test-Path -LiteralPath $f) -and [IO.File]::ReadAllText($f) -ceq $Js
+    $var = [bool]$StateDir -or $cur.Contains($opt)
+    "lp.file=$f"; "lp.had=$($file -and $var)"
+    if ($Mode -ne 'install') { exit 0 }
+    if (-not $file) { New-Item -ItemType Directory -Force -Path $T | Out-Null; [IO.File]::WriteAllText("$f.tmp", $Js); Move-Item -LiteralPath "$f.tmp" -Destination $f -Force }
+    # Every node on the account loads it, so it has to load before the variable names it.
+    $env:NODE_OPTIONS = $opt; $o = & $NodeExe -e 0 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { "err=node does not start with $f preloaded, so NODE_OPTIONS was not set: $(($o.Trim() -split "`n")[0])"; 'rc=3'; exit 3 }
+    if (-not $var) { [Environment]::SetEnvironmentVariable('NODE_OPTIONS', "$cur $opt".Trim(), 'User') }
+    'lp.have=True'
 '@
 
 # Unix. The room's view of PATH is the login shell's, which the wrapper in Invoke-Remote already put in PATH.
@@ -492,6 +510,8 @@ function Get-Payload {
         # Only the section for this act, to keep the payload short. Sections start at a #@name line.
         $parts = [regex]::Split($winPayload, '(?m)^#@(\w+)\r?\n')
         $common = $parts[0]; $sec = ''
+        # This one carries a whole script and calls none of the helpers, which would put it over the limit.
+        if ($act -eq 'logonprobe') { $common = ($common -split '(?m)^function ')[0] }
         for ($i = 1; $i -lt $parts.Count; $i += 2) { if ($parts[$i] -eq $act) { $sec = $parts[$i + 1] } }
         $head + "`n" + $common + $sec
     } else {
@@ -499,6 +519,9 @@ function Get-Payload {
         $head + "`n" + $unixPayload
     }
 }
+
+# Without its comment lines, or the payload is over the limit.
+function Get-LogonProbeJs { (@('// atrium scripts/lib/no-logon-probe.js, put here by room-toolchain.ps1') + @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'lib/no-logon-probe.js') | Where-Object { $_ -notmatch '^\s*//' })) -join "`n" }
 
 # A test hook: the encoded size of every Windows payload with values as long as a real call makes them, then exit.
 if ($PayloadSizes) {
@@ -508,6 +531,7 @@ if ($PayloadSizes) {
         File = 'PortableGit-2.56.0-64-bit.7z.exe'; Sha = ('0123456789abcdef' * 4); Kind = 'sfx'; Strip = '0'; NewDirs = ((1..4 | ForEach-Object { "$longDir$_" }) -join ';') }
     foreach ($a in 'probe', 'install', 'record', 'verify') { Write-Host "payload $a $((New-EncodedCommand (Get-Payload $a $gv.Clone())).Length)" }
     Write-Host "payload playwright $((New-EncodedCommand (Get-Payload 'playwright' @{ Mode = 'install'; NodeExe = "$longDir\node\node.exe"; PwVersion = '1.64.1' })).Length)"
+    Write-Host "payload logonprobe $((New-EncodedCommand (Get-Payload 'logonprobe' @{ Mode = 'install'; NodeExe = "$longDir\node\node.exe"; Js = (Get-LogonProbeJs) })).Length)"
     foreach ($a in ($script:CActs.Keys | Sort-Object)) { Write-Host "payload $a $((New-EncodedCommand (Get-CPayload $a (Get-CWorstVars $a))).Length)" }
     exit 0
 }
@@ -1150,6 +1174,22 @@ if ('node' -in $Tools -and -not $NoPlaywright) {
         }
         if ($pk['pw.deps'] -and $pk['pw.deps'] -ne 'done') { Step 'playwright-deps' 'warn' "chromium is missing OS libraries and there is no passwordless sudo. run as root: $($pk['pw.deps'])" }
         elseif ($pk['pw.deps'] -eq 'done') { Step 'playwright-deps' 'done' 'installed the OS libraries chromium needs' }
+    }
+}
+
+# ── 6d. no failed Windows logon from a browser a card starts ────────────────
+
+if ('node' -in $Tools -and $script:remoteOS -eq 'windows') {
+    $nodeExe = if ($found['node'].Good) { $found['node'].Path } else { "$(Get-BinDir 'node')${sep}node.exe" }
+    if (-not $found['node'].Good -and ($Check -or $script:rc -ne 0)) {
+        Step 'logon-probe' $(if ($Check) { 'warn' } else { 'skip' }) 'node is not there yet, so its preload is not set'
+    } else {
+        $lr = Invoke-Remote (Get-Payload 'logonprobe' @{ Mode = $(if ($Check) { 'check' } else { 'install' }); NodeExe = $nodeExe; Js = (Get-LogonProbeJs) })
+        $lk = ConvertFrom-KeyValue $lr.Out
+        if ($lk['lp.had'] -eq 'True' -and ($Check -or $lk['lp.have'] -eq 'True')) { Step 'logon-probe' 'ok' "node preloads $($lk['lp.file'])" }
+        elseif ($Check -and $lk.ContainsKey('lp.had')) { Step 'logon-probe' 'warn' "a full browser a card starts makes a failed Windows logon. would write $($lk['lp.file']) and add it to the user's NODE_OPTIONS" }
+        elseif ($lk['lp.have'] -eq 'True') { Step 'logon-probe' 'done' "node preloads $($lk['lp.file']) through $(if ($StateDir) { 'nothing yet: -StateDir leaves the user''s NODE_OPTIONS alone' } else { 'the user''s NODE_OPTIONS. a new card has it, one that is running does not' })" }
+        else { Step 'logon-probe' 'fail' $(if ($lk.err) { $lk.err } else { "the logon-probe step on $where exited $($lr.Code)" }); Note-Fail 3 }
     }
 }
 

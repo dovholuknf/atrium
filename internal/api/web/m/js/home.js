@@ -244,7 +244,7 @@
       (w ? " wyou" : "") + wear.cls + '" data-id="' + U.esc(t.id) + '" style="' + U.esc(wear.vars) + '">' +
       '<div class="card-line"><div class="title"><span class="pin ' + (t.pinned ? "on" : "") + '">' + (t.pinned ? "&#9733;" : "&#9734;") + "</span>" + slot +
       '<span class="tstack"><span class="tname' + (named ? "" : " aspath") + '">' + U.esc(named ? main : path) + "</span></span></div>" +
-      roomChip + ageEl + "</div>" + sub + held + "</div>";
+      roomChip + (dormantOn(t) ? '<span class="chip dchip">dormant</span>' : "") + ageEl + "</div>" + sub + held + "</div>";
   }
 
   function makeWrap(key, cls) {

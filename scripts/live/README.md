@@ -132,3 +132,10 @@ about 10s.
 
 sgg-zrok is a second room on sgg, so its row in `atrium-deploy.ps1` carries `SshName = 'sgg'` and it is reached, user
 included, by sgg's name and never its own.
+
+agent-ubuntu is a WSL distro on claudevm, so its row carries `SshName = 'claudevm'` and `Wsl = 'agent-ubuntu'`. scp puts
+the build in the VM's home, and every later command runs in the distro through `wsl` (`ConvertTo-WslCommand`).
+The swap runs there as a systemd user unit, because WSL kills a nohup child as soon as the `wsl` call exits.
+
+sg4vm is the Windows room on claudevm itself, so its row carries `SshName = 'claudevm'` too. Its binary and store are
+on D:.

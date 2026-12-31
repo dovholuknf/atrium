@@ -4,6 +4,7 @@ package store
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -197,7 +198,7 @@ func TestQuestionsAreBounded(t *testing.T) {
 	s := open(t)
 	task := askCard(t, s, "orchestrator")
 	stepClock(t, s)
-	long := make([]byte, MaxAsk*3)
+	long := make([]byte, MaxQuestion*3)
 	for i := range long {
 		long[i] = 'q'
 	}
@@ -212,8 +213,16 @@ func TestQuestionsAreBounded(t *testing.T) {
 	if len(got.Questions) != MaxTurnQuestions {
 		t.Fatalf("kept %d questions, want %d", len(got.Questions), MaxTurnQuestions)
 	}
+	// One past an ask's bound is a question with its context, and is kept whole.
+	whole := strings.Repeat("w", MaxAsk*4)
+	if err := s.NoteTurnEnded(task.ID, TurnQuestions{Known: true, Block: true, List: []string{whole}}); err != nil {
+		t.Fatal(err)
+	}
+	if q := seenOf(t, s, task.ID).Questions; len(q) != 1 || q[0] != whole {
+		t.Fatalf("a %d byte question was not kept whole", len(whole))
+	}
 	for _, q := range got.Questions {
-		if len(q) > MaxAsk+8 {
+		if len(q) > MaxQuestion+8 {
 			t.Fatalf("a question of %d bytes was kept", len(q))
 		}
 	}

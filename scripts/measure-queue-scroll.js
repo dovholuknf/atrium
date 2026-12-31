@@ -16,6 +16,7 @@ const fs = require("fs");
 
 const ROOT = path.resolve(path.join(__dirname, ".."));
 const { wholeBoard } = require(path.join(ROOT, "scripts", "board-source.js"));
+require("./lib/no-logon-probe.js");
 let chromium;
 try { ({ chromium } = require("@playwright/test")); } catch (e) { ({ chromium } = require("playwright")); }
 const HTML = wholeBoard();

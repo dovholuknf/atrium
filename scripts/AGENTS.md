@@ -63,6 +63,11 @@ Most take `-WhatIf`, `-Check` or a dry run by default.
   `git`, which only `ATRIUM_TEST_GIT=1` adds (CI runs it in `test.sh full`), and the run fails when one of its test
   files needs another tag the run does not pass. The whole board suite is for after landing: `check-board.sh`,
   `test-board-headless.js` and `test-board-sharded.js` refuse a full run without `FULL_SUITE=1`.
+- **A script that starts a full browser (`executablePath`, `channel`, headed) loads `lib/no-logon-probe.js` first.** On
+  Windows each fresh profile otherwise makes one failed logon, and ten lock the account. The default headless shell makes
+  none. `test-no-logon-probe.js` pins it. `room-toolchain.ps1` preloads the same file into every node of a Windows room's
+  account (`NODE_OPTIONS`), for the scripts a card writes itself. Deleting it from `~/.atrium/toolchain` without clearing
+  the variable stops every node there.
 - `check-board.sh` syntax-checks the board, which nothing else parses before a browser does. `check-powershell.ps1`
   checks every `.ps1` parses, Windows job only. The `test-*.ps1` files are tests of scripts and run on Windows only.
 - **`merge-check.ps1` is every check a merge needs**, and refuses a branch that adds a `CLAUDE.md`. Those are
